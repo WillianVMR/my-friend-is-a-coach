@@ -571,25 +571,25 @@ function MarkerDetails({ goal }: { goal: Goal }) {
           figures={[{ name: 'Sport', value: sportName(sport) }]}
         />
       )}
-      {goal.test_week_first_day !== null &&
-        goal.test_week_last_day !== null && (
-          <p className={styles.goalSays}>
-            {testWeekSentence(
-              goal.test_week_first_day,
-              goal.test_week_last_day,
-            )}
-          </p>
+      <div className={styles.markerSays}>
+        {goal.test_week_first_day !== null &&
+          goal.test_week_last_day !== null && (
+            <p>
+              {testWeekSentence(
+                goal.test_week_first_day,
+                goal.test_week_last_day,
+              )}
+            </p>
+          )}
+        {goal.focus_weeks !== null && goal.block_first_day !== null && (
+          <p>{focusBlockSentence(goal.focus_weeks, goal.block_first_day)}</p>
         )}
-      {goal.focus_weeks !== null && goal.block_first_day !== null && (
-        <p className={styles.goalSays}>
-          {focusBlockSentence(goal.focus_weeks, goal.block_first_day)}
-        </p>
-      )}
-      {target !== null && <p className={styles.goalSays}>{target}</p>}
-      {notPracticed !== null && (
-        <p className={styles.notPracticed}>{notPracticed}</p>
-      )}
-      <p className={styles.goalSays}>{MARKER_NOT_PLANNED}</p>
+        {target !== null && <p>{target}</p>}
+        {notPracticed !== null && (
+          <p className={styles.notPracticed}>{notPracticed}</p>
+        )}
+        <p>{MARKER_NOT_PLANNED}</p>
+      </div>
     </>
   )
 }
