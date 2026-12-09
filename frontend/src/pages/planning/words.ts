@@ -1,5 +1,6 @@
 import type {
   BrickKind,
+  PlanEventDay,
   CommandKind,
   BriefBy,
   PhaseName,
@@ -7,8 +8,15 @@ import type {
   PlanSession,
   SessionCommand,
   SetBy,
+  WeekEvent,
   WeekKind,
 } from '../../api/types'
+import {
+  formatDay,
+  formatWeekdayAndDay,
+  formatWeekdayInFull,
+} from '../../format'
+import { shiftDays } from '../calendar/days'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
@@ -161,4 +169,57 @@ export const ACTION_NAMES: Record<SessionCommand, string> = {
   delete_session: 'Delete',
   lock_session: 'Lock',
   unlock_session: 'Unlock',
+}
+
+/**
+ * The weekdays of the server's days in words: "Friday", "Saturday and
+ * Sunday", three or more that follow each other as "Wednesday to Friday",
+ * others with commas and "and". It decides nothing about which days.
+ */
+function weekdaysInWords(days: string[]): string {
+  const names = days.map(formatWeekdayInFull)
+  const following =
+    days.length >= 3 &&
+    days.every(
+      (day, index) => index === 0 || shiftDays(days[index - 1]!, 1) === day,
+    )
+  if (following) return `${names[0]} to ${names[names.length - 1]}`
+  if (names.length === 1) return names[0]!
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/**
+ * An event of a generated week in words, from the server's `events` alone:
+ * "B event on Saturday 20 Mar: its day is kept free, and Wednesday to Friday
+ * are lighter days.", "C event on Wednesday 17 Mar: its day is kept free.",
+ * "A event on Sunday 28 Mar.", and for a B event in the week after, "B event
+ * on Tuesday 23 Mar: Saturday and Sunday are lighter days."
+ */
+export function weekEventSentence(event: WeekEvent): string {
+  const head = `${event.priority} event on ${formatWeekdayAndDay(event.day)}`
+  const lighter =
+    event.light_days.length === 0
+      ? null
+      : `${weekdaysInWords(event.light_days)} ${
+          event.light_days.length === 1
+            ? 'is a lighter day'
+            : 'are lighter days'
+        }`
+  // An A event's day is not closed: its week is the taper's.
+  if (event.priority === 'A') return `${head}.`
+  if (!event.in_week)
+    return lighter === null ? `${head}.` : `${head}: ${lighter}.`
+  const free = `${head}: its day is kept free`
+  return lighter === null ? `${free}.` : `${free}, and ${lighter}.`
+}
+
+/**
+ * An event a plan read besides its own A event, as the outline lists it: "B
+ * event on 20 Mar 2027 (3 lighter days)", "C event on 17 Mar 2027". The
+ * number is the server's.
+ */
+export function planEventInWords(event: PlanEventDay): string {
+  const head = `${event.priority} event on ${formatDay(event.day)}`
+  if (event.priority !== 'B') return head
+  return `${head} (${event.light_days} ${event.light_days === 1 ? 'lighter day' : 'lighter days'})`
 }

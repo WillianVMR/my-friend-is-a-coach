@@ -45,6 +45,7 @@ import {
   SPORT_NAMES,
   levelName,
   sessionMarks,
+  weekEventSentence,
 } from './words'
 
 /**
@@ -268,6 +269,11 @@ function Week({
           .
         </p>
       )}
+      {week.events.map((one) => (
+        <p key={`${one.day}-${one.priority}`} className={styles.says}>
+          {weekEventSentence(one)}
+        </p>
+      ))}
       {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
        * leaves out what limited the easy riding. The server judges the next
