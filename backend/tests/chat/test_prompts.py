@@ -112,8 +112,13 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
 
 
 def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None:
-    named = set(re.findall(r"\bget_[a-z_]+", COACH))
+    # Every tool's name, whatever word it starts with, and every name the prompt writes
+    # that starts as a tool's does.
+    not_named = [name for name in TOOLS if not re.search(rf"\b{name}\b", COACH)]
+    starts = "|".join(sorted({name.split("_", 1)[0] for name in TOOLS}))
+    named = set(re.findall(rf"\b(?:{starts})_[a-z_]+", COACH))
 
+    assert not_named == []
     assert named == set(TOOLS)
 
 
