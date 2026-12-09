@@ -1859,6 +1859,16 @@ export type CommandSent =
     }
   /** A stored change of the week's current plan, by its id (step 13 of stage 3). */
   | { type: 'revert_change'; change: string }
+  /**
+   * "Make again": the week made again around what is kept, sent alone and
+   * naming nothing (step 14 of stage 3).
+   */
+  | { type: 'regenerate_week' }
+  /**
+   * "Apply thresholds": the week's sessions set on the thresholds in force,
+   * which the server reads, sent alone and naming nothing (step 14 of stage 3).
+   */
+  | { type: 'apply_threshold' }
 
 /** A command's `type`, as a change of the History lists its kinds. */
 export type CommandKind = CommandSent['type']
@@ -1908,7 +1918,7 @@ export interface ChangeEntry {
    * The commands' own `type`s, in the order sent: a week made again
    * (`regenerate_week`) and thresholds applied (`apply_threshold`) included.
    */
-  kinds: (CommandKind | 'regenerate_week' | 'apply_threshold')[]
+  kinds: CommandKind[]
   /** For a revert, the change it reverts; null for any other change. */
   reverts: RevertedChange | null
   /** A revert of it stands that was not itself reverted. */

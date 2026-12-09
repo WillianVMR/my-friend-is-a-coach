@@ -1,7 +1,7 @@
 import type {
   BrickKind,
   BriefBy,
-  ChangeEntry,
+  CommandKind,
   PhaseName,
   PlannedSport,
   PlanSession,
@@ -132,7 +132,7 @@ export function sessionMarks(
  * the change it reverts, so it has no word here.
  */
 export const CHANGE_KINDS: Record<
-  Exclude<ChangeEntry['kinds'][number], 'revert_change'>,
+  Exclude<CommandKind, 'revert_change'>,
   string
 > = {
   move_session: 'Moved',
