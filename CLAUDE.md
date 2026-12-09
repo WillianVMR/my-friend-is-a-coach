@@ -524,7 +524,10 @@ both sides on every push.
   and the validator calls it too. `hr_ceiling_beats` (`targets.py`) is the only
   place a heart rate ceiling's beats are worked out: the LTHR of the session's
   sport less `below_lthr`, None without that LTHR. The boundaries are defaults the athlete has not
-  reviewed (R9).
+  reviewed (R9). A stored session is set on other thresholds by `on_thresholds`
+  (`sessions.py`, "Apply thresholds"), which calls those three and
+  `planned_load`, and nothing else: a field added to the snapshot or to a step is
+  added there by hand (spec R126), and `can_set` says whether it can.
 - The validators (`app/validation/`, spec 11.1) return every violation and never
   raise on what the constructors accepted; whether one is hard or a warning is the
   caller's. Every case is a row of `CASES` in `violation.py`, with its unit and a
@@ -591,6 +594,21 @@ both sides on every push.
   (`sports_planned` in `stored.py`, the bike alone when it names none);
   `REASONS` and `LIMITED_BY` stay the bike's. Open water is never planned (spec
   R51): a swim goes to the pool alone.
+  Since step 14 of stage 3 it builds around kept sessions (`WeekInputs.kept`, a
+  tuple of sessions on days of the week, spec 10.2 "A week built around kept
+  sessions, as built"), which is how "Make again" is made: a kept session counts
+  wherever a placed key session does, a window its time overlaps is taken
+  (`free_windows`), a day with a kept leg of a brick is closed, and a violation
+  counts only when its invariant, case and where are not among those the kept
+  sessions break alone (the baseline, `finding`, `_baseline`), for the week's
+  rules too. On a day that holds kept sessions `place_keys` checks the day's most
+  and `NEVER_ON_ONE_DAY` itself (`room_beside_kept`), because the baseline would
+  hide a session added on a day the kept ones already overfill: keep that check.
+  Each count of key sessions includes the kept ones, and a sport whose kept
+  sessions hold its long one gets no second (`long_kept`, `kept_easy`). A week
+  with nothing kept must stay byte for byte what it was: checked on 4,000 drawn
+  weeks against `main` before the step and held by a property in
+  `test_week_kept_properties.py`.
 - Where a week's bricks go is `app/planner/bricks.py`: `asked` (a brick on a
   planned day that is not the rest day, every sport of its kind planned; any
   other is not looked at, so a brick of a sport not practiced is kept and not
@@ -778,7 +796,10 @@ both sides on every push.
 - What a generated week adds up to (`load`, `seconds` and `by_sport` of
   `GET /plan/weeks`) is worked out when read from its stored sessions that stand,
   and is not stored. `thresholds_changed` compares every threshold the plan is made with,
-  by its sports, and the run's LTHR for a plan that read it. So are a week's bricks left out (`left_out`, by the planner's
+  by its sports, and the run's LTHR for a plan that read it, as in force on the
+  week's last day by what is confirmed now, with the week's thresholds
+  (`week_thresholds_of`, spec R13), not the plan's snapshot: after "Apply
+  thresholds" it is false. So are a week's bricks left out (`left_out`, by the planner's
   `left_out` over the copy's `bricks_planned` and the stored sessions, each with
   `LEFT_OUT`; none for an edited week, `GeneratedWeek.edited`) and a session's
   `brick` (kind, leg, legs): `brick_of` (`app/api/planned.py`) works it out from the
@@ -805,7 +826,10 @@ both sides on every push.
   nothing itself: every figure is the planner's.
 - `HOLDS_LOCKED` (spec 10.2): Generate again refuses a week whose newest plan
   holds a session that is locked and listed (`_holds_locked`), whatever
-  `replace` says, until `RegenerateWeek` (step 14) keeps locked sessions. A
+  `replace` says. Since step 14 of stage 3 it still does, and its sentence names
+  the way that keeps what is locked: "That week holds a locked session. Make it
+  again around what is locked, or unlock it first." (`RegenerateWeek`, a change
+  of the week, not a Generate). The mock's copy of the sentence follows it. A
   deleted locked session does not refuse; a skipped one does. A Generate whose
   inputs are the stored plan's answers that plan and writes nothing only when its
   week is not edited (`GeneratedWeek.edited`; a lock alone is no edit). An edited
@@ -846,6 +870,25 @@ both sides on every push.
   before `changes_nothing`: `revert_not_alone`, `no_such_change`,
   `already_as_before`, `past_change` (a session it would set is on a day that has
   passed, or would be put on one: the change is not reverted, whole).
+  Since step 14 of stage 3 two more stand alone in their list, checked with the
+  revert's in the order revert, regenerate, apply (`_ALONE`), their six cases after
+  `past_change` and before `changes_nothing` (spec 12.1, "A week made again and
+  thresholds applied, as built"). `RegenerateWeek` keeps every session of a day
+  gone by, every standing locked one from today on, the standing legs of a brick
+  with a locked leg, skipped and deleted ones, and asks `build_week` with
+  `Editing.rebuild` changed in three things only (the kept as its kept, no window
+  before today, the target less the skipped load of days gone by); a window a
+  skipped session from today on overlaps is not handed over, so it is not
+  brought back. A built session equal to a replaced one is that session; others
+  are added as the engine's, not locked; the rest replaced become `deleted`.
+  `ApplyThreshold` sets every standing session from today on, locked ones
+  included, on `Editing.thresholds` by `on_thresholds`. A builder's refusal rides
+  on `Refusal.builder` and is said by `sentence_of` in the builder's own sentence:
+  the routes say every command's refusal through `sentence_of`, never
+  `SENTENCES[...]`. `Editing.rebuild` and `Editing.thresholds` are None by default
+  and filled by `read_week` alone; a command that needs one without it raises.
+  `Editing.snapshot` is the week's thresholds, which every edit makes sessions
+  with.
 - What a week's history says of a change is `app/editing/history.py`, pure:
   `reverts` (the change a list of one revert names), `reverted` (a revert of it
   stands that was not itself reverted, worked out from the newest back),
@@ -855,6 +898,9 @@ both sides on every push.
   way whether a change takes a revert. No column says reverted, and rows of
   `plan_change` are only ever added: do not add `reverted_by`, nor a route that
   reverts (a revert goes through the commands' preview and apply).
+  `week_thresholds` is the week's thresholds (spec R12): the snapshot of the newest
+  change of one `ApplyThreshold` that is not `reverted`, else the plan's. No
+  column says it; it is worked out from the stored changes each time.
 - The preview and its token (`app/editing/preview.py`, spec 12.1) are pure. A
   side adds up the sessions that stand alone, as `GET /plan/weeks` and the
   Calendar do, projects the Sunday's fitness and fatigue with `averaged`, and
@@ -885,10 +931,19 @@ both sides on every push.
   (spec 12.4) reads a week's plans, newest first, in four queries, writes nothing
   and takes no lock; an earlier plan's changes take no revert, and a file not
   installed as it was still has its history read, with no change taking a revert.
+  `read_week` fills `Editing.rebuild` (`_rebuild`: from the plan as stored its
+  file, the plan week's row, sports, the copy's levels, brief with the bricks it
+  was asked (`_rebuild_brief`) and own split, the week's thresholds; as stored
+  now the windows, limits, preferences, fitness and week before, read once with
+  what the week is judged against) and `Editing.thresholds` (the thresholds in
+  force today, by Generate's own `store.snapshot_in_force` with the plan's file).
+  A session a week made again adds is written as the engine's, not locked.
 - What an edit of a week may hold (`options` in `app/editing/options.py`, spec
   12.3, "The editor's reading as built") is pure: the days open with their
   windows, each listed session's commands (`takes`), lengths and levels, the
-  templates and `adds`. Each condition is the commands' own check, asked of
+  templates, `adds`, and since step 14 of stage 3 `regenerates` and
+  `applies_thresholds`, whether `[RegenerateWeek()]` and `[ApplyThreshold()]` are
+  applied now, asked of `apply` itself. Each condition is the commands' own check, asked of
   `_Applying` itself, and `tests/editing/test_options_properties.py` holds that a
   kind listed is applied and one not listed is refused. Never decide in a second
   place what a session takes: change the command's check and the options follow.
@@ -951,6 +1006,12 @@ both sides on every push.
   take `hr_ceiling=` (off by default), the last two through `hr_ceilinged`, a
   file with a heart rate ceiling laid on; `shown_norwegian` is the shipped
   Norwegian file. Without them every value is drawn as before.
+  `kept_week_inputs` draws `brief_week_inputs`, builds it and keeps part of the
+  week, with sessions of `sessions` added and one kept session moved at times;
+  `redo_cases` draws a generated week as the builder makes it (its inputs the
+  editing's `rebuild`), each session's flags, a today and thresholds in force,
+  for the properties of "Make again" and "Apply thresholds", which run on 300
+  examples each.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -1353,7 +1414,15 @@ both sides on every push.
   offers a revert only where the server says one is taken (`takes_revert`) and
   says the sentence of a later change only beside it; it decides nothing by date,
   place or status. What a change did in words is `CHANGE_KINDS`, beside
-  `SESSION_MARKS` in `words.ts`.
+  `SESSION_MARKS` in `words.ts`. "Make again" (`MakeAgain.tsx`, between "Add a
+  session" and "Remove this week") and "Apply thresholds", in the thresholds
+  notice of `WeekSection.tsx`, stand where the options say `regenerates` and
+  `applies_thresholds`, and nowhere else; each is one more thing the editor opens
+  (`regenerate`, `applyThresholds` in `weekEditor.ts`), its one command previewed
+  at once and applied with its token, one action at a time. The impact panel
+  names its heading by the command and shows the preview's `thresholds` in
+  Settings' words (`thresholdWords.ts`), comparing nothing. When the event changed
+  too, its sentence stands inside the thresholds notice.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
@@ -1392,13 +1461,16 @@ both sides on every push.
   `?plan=file-changed` the edited week whose file is no longer installed,
   `?plan=removed` a week after "Remove this week", `?plan=history` a week
   changed four times with an earlier plan, its History showing every state at
-  once, and `?plan=norwegian` the
+  once, `?plan=thresholds` the triathlon scene's week made with thresholds that
+  no longer hold, offering "Apply thresholds" until applied, and `?plan=norwegian` the
   triathlon scene's week made with a Made-up Norwegian file, with a key ride of
   Threshold 8-minute repeats whose work steps stay at or below 160 bpm and a
   key run of Threshold 6-minute run repeats whose ceiling has no beats (the list is above
   `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Every generated week of the scenes can be edited,
-  and an apply is kept per scene while the mock runs. Publishing goes by
+  and an apply is kept per scene while the mock runs. "Make again" is offered on a
+  week changed since it was generated or last made again: at first under
+  `edited`, `removed`, `history` and `thresholds`, never under `file-changed`. Publishing goes by
   `?publish=off|replaced|other-length` on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
   list is above `PUBLISH_SCENES`); a session that cannot be sent is the one of

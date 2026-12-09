@@ -25,13 +25,17 @@ from uuid import UUID
 
 from app.athlete.availability import Window
 from app.editing.commands import (
+    ApplyThreshold,
     Editing,
     Held,
+    Refusal,
+    RegenerateWeek,
     _a_day,
     _an_id,
     _Applying,
     _Refused,
     _whole,
+    apply,
 )
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner.fill import STEP, _down, _up
@@ -158,13 +162,18 @@ class TemplateOption:
 @dataclass(frozen=True)
 class WeekOptions:
     """What an edit of the week may hold now: its seven days from its Monday, its listed
-    sessions with what each takes, the templates a replace or an add may name, and
-    whether a session can be added (a day is open and there is a template)."""
+    sessions with what each takes, the templates a replace or an add may name, whether
+    a session can be added (a day is open and there is a template), and whether the
+    week can be made again and set on the thresholds in force (step 14 of stage 3).
+    Those two are False unless told otherwise, so that options made before the step
+    stand as they were (a ruling of step 14 of stage 3)."""
 
     days: tuple[DayOption, ...]
     sessions: tuple[SessionOption, ...]
     templates: tuple[TemplateOption, ...]
     adds: bool
+    regenerates: bool = False
+    applies_thresholds: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.days, tuple) or len(self.days) != _DAYS_IN_A_WEEK:
@@ -182,6 +191,10 @@ class WeekOptions:
             raise ValueError("a week's templates are template options")
         if not isinstance(self.adds, bool):
             raise ValueError("a session can be added or not")
+        if not isinstance(self.regenerates, bool):
+            raise ValueError("a week can be made again or not")
+        if not isinstance(self.applies_thresholds, bool):
+            raise ValueError("a week can be set on the thresholds in force or not")
 
 
 def _passes(check: Callable[[], object]) -> bool:
@@ -284,7 +297,12 @@ def options(
     - every key and easy template of the week's phase whose sport the plan plans
       and that the snapshot can make (the commands' own check of a template), keys
       first and then easy ones, each in the file's order;
-    - whether a session can be added: some day is open and there is a template.
+    - whether a session can be added: some day is open and there is a template;
+    - whether the week can be made again (`regenerates`) and set on the thresholds in
+      force (`applies_thresholds`): whether `[RegenerateWeek()]` and
+      `[ApplyThreshold()]` are applied now, asked of `apply` itself, and False when
+      the editing lacks what the command needs (`rebuild`, `thresholds`), as R15, a
+      ruling approved with the plan, says (step 14 of stage 3).
     """
     applying = _Applying(sessions, editing)
     every: tuple[KeyTemplate | FillTemplate, ...] = (*applying.keys, *applying.fills)
@@ -310,4 +328,8 @@ def options(
         ),
         templates=templates,
         adds=any(one.open for one in days) and bool(templates),
+        regenerates=editing.rebuild is not None
+        and not isinstance(apply(sessions, [RegenerateWeek()], editing), Refusal),
+        applies_thresholds=editing.thresholds is not None
+        and not isinstance(apply(sessions, [ApplyThreshold()], editing), Refusal),
     )

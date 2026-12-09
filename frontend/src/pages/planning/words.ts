@@ -1,7 +1,7 @@
 import type {
   BrickKind,
-  CommandKind,
   BriefBy,
+  CommandKind,
   LeftOut,
   PhaseName,
   PlannedSport,
@@ -156,6 +156,9 @@ export const CHANGE_KINDS: Record<
   lock_session: 'Locked',
   unlock_session: 'Unlocked',
   add_session: 'Added',
+  // A week made again and thresholds applied (step 14 of stage 3, R16).
+  regenerate_week: 'Made again',
+  apply_threshold: 'Thresholds applied',
 }
 
 /**

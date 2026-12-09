@@ -50,22 +50,39 @@ import {
  * 13 of stage 3): the revert of one stored change, previewed at once with no
  * question first, the impact panel being the confirmation as for a skip, and
  * applied like any change (a ruling approved with the plan).
+ *
+ * "Make again" and "Apply thresholds" are two more things it opens (step 14
+ * of stage 3, R15, a ruling approved with the plan): each previews its one
+ * command at once, with no form and no question, the impact panel being the
+ * confirmation as for a revert, and is applied like any change. Each is
+ * offered where the options say so (`regenerates`, `applies_thresholds`),
+ * and nowhere else.
  */
 
 /**
  * What is open under the week: one session's actions, the form of a session
- * added, the question before the week's sessions are removed, or the revert
- * of one change of the week's History, named by its id.
+ * added, the question before the week's sessions are removed, the revert of
+ * one change of the week's History, named by its id, the week made again, or
+ * the thresholds in force applied.
  */
 export type Opened =
   | { kind: 'session'; id: string }
   | { kind: 'add' }
   | { kind: 'remove' }
   | { kind: 'revert'; change: string }
+  | { kind: 'regenerate' }
+  | { kind: 'thresholds' }
 
 /** The button whose request is out, so that it alone says so. */
 export type Pressed =
-  'preview' | 'apply' | 'again' | 'remove' | 'revert' | SessionCommand
+  | 'preview'
+  | 'apply'
+  | 'again'
+  | 'remove'
+  | 'revert'
+  | 'regenerate'
+  | 'thresholds'
+  | SessionCommand
 
 /** A preview answered: the commands it shows, the server's answer and the button that asked. */
 export interface Shown {
@@ -97,6 +114,10 @@ export interface Editor {
   removeButtonId: string
   /** The id of the Undo or Revert button of a change of the History. */
   revertButtonId: (change: string) => string
+  /** The id of "Make again". */
+  regenerateButtonId: string
+  /** The id of "Apply thresholds". */
+  thresholdsButtonId: string
   /** No other session's actions and no add may be opened now. */
   oneAtATime: boolean
   toggleSession: (session: string) => void
@@ -111,6 +132,10 @@ export interface Editor {
   setDraft: (draft: EditDraft) => void
   /** Preview the revert of the change of this id, opened in place of anything else. */
   revert: (change: string, from: HTMLElement) => void
+  /** Preview the week made again, opened in place of anything else. */
+  regenerate: (from: HTMLElement) => void
+  /** Preview the thresholds in force applied, opened in place of anything else. */
+  applyThresholds: (from: HTMLElement) => void
   preview: (
     commands: CommandSent[],
     from: HTMLElement,
@@ -158,6 +183,8 @@ export function useWeekEditor(
   const addButtonId = `${ids}-add`
   const removeButtonId = `${ids}-remove`
   const revertButtonId = (change: string) => `${ids}-revert-${change}`
+  const regenerateButtonId = `${ids}-regenerate`
+  const thresholdsButtonId = `${ids}-thresholds`
   const byId = (id: string) => () => document.getElementById(id)
 
   const reset = () => {
@@ -169,20 +196,30 @@ export function useWeekEditor(
     setFailed(null)
   }
 
+  /** The button that opened what is open, where the focus goes back. */
+  const buttonOf = (was: Opened) => {
+    switch (was.kind) {
+      case 'add':
+        return addButtonId
+      case 'remove':
+        return removeButtonId
+      case 'revert':
+        return revertButtonId(was.change)
+      case 'regenerate':
+        return regenerateButtonId
+      case 'thresholds':
+        return thresholdsButtonId
+      case 'session':
+        return changeButtonId(was.id)
+    }
+  }
+
   const close = () => {
     if (out.current) return
     const was = opened
     reset()
     if (was !== null) {
-      focusNext.current = byId(
-        was.kind === 'add'
-          ? addButtonId
-          : was.kind === 'remove'
-            ? removeButtonId
-            : was.kind === 'revert'
-              ? revertButtonId(was.change)
-              : changeButtonId(was.id),
-      )
+      focusNext.current = byId(buttonOf(was))
     }
   }
 
@@ -247,6 +284,20 @@ export function useWeekEditor(
     if (out.current) return
     open({ kind: 'revert', change })
     void preview([{ type: 'revert_change', change }], from, 'revert')
+  }
+
+  // A week made again and thresholds applied: one command each, naming
+  // nothing, previewed at once as a revert is.
+  const regenerate = (from: HTMLElement) => {
+    if (out.current) return
+    open({ kind: 'regenerate' })
+    void preview([{ type: 'regenerate_week' }], from, 'regenerate')
+  }
+
+  const applyThresholds = (from: HTMLElement) => {
+    if (out.current) return
+    open({ kind: 'thresholds' })
+    void preview([{ type: 'apply_threshold' }], from, 'thresholds')
   }
 
   const choose = (
@@ -340,6 +391,8 @@ export function useWeekEditor(
     addButtonId,
     removeButtonId,
     revertButtonId,
+    regenerateButtonId,
+    thresholdsButtonId,
     oneAtATime: shown !== null || pressed !== null,
     toggleSession,
     toggleAdd,
@@ -348,6 +401,8 @@ export function useWeekEditor(
     choose,
     setDraft,
     revert,
+    regenerate,
+    applyThresholds,
     preview: (commands, from, which) => void preview(commands, from, which),
     cancel,
     apply: () => void apply(),

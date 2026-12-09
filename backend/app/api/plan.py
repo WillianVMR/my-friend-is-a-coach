@@ -51,6 +51,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
+from app.editing.store import week_thresholds_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import bricks, store
@@ -192,10 +193,12 @@ class MadeFrom(BaseModel):
     # The athlete's own split the plan was made with, in the order bike, run,
     # swim; null when it was made with none (events, stage 3).
     own_split: list[BriefPercent] | None
-    # On some day of the plan's generated week, a threshold the plan is made
-    # with, as the thresholds stand now, is not the one the plan was made with:
-    # the bike's FTP and LTHR when the bike is planned, the run's threshold pace
-    # when the run is, the swim's CSS when the swim is.
+    # On the last day of the plan's generated week, a threshold the plan is made
+    # with, as the thresholds stand now, is not the one of the week's thresholds
+    # (those of the newest "Apply thresholds" not reverted, else the plan's): the
+    # bike's FTP and LTHR when the bike is planned, the run's threshold pace when
+    # the run is, the swim's CSS when the swim is, and the run's LTHR for a plan
+    # that read it (R13, step 14 of stage 3; the Norwegian step of stage 3).
     thresholds_changed: bool
     # The event the plan was made for (its name and day, or none) is not the
     # event Generate would read now for the plan's week; an event whose day has
@@ -1080,20 +1083,24 @@ def _stored_plan(
 
 
 def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: date) -> MadeFrom:
-    """What the plan was made from, and whether its thresholds or its event have changed
-    since.
+    """What the plan was made from, whether the week's thresholds are no longer those in
+    force, and whether its event has changed since.
 
     Decided (spec 12.1): a value confirmed later leaves the week's targets as
-    they were, and Planning says so. A ruling of step 11: the thresholds
-    changed when, on any day of the plan's generated week, Monday to Sunday,
-    a threshold in force by what is confirmed now is not the one in the plan's
-    snapshot; one that appears where the snapshot had none, or the reverse,
-    counts. Nothing changes the week by itself. The thresholds compared are
-    those the plan is made with, by its sports (`_MADE_WITH`, decided by the
-    athlete on 2026-12-07, step 10 of stage 3): another sport's are not read.
-    The run's LTHR is compared with the snapshot's `run_lthr` (none when the
-    key is absent) only for a plan that read it (`reads_run_lthr`, the
-    Norwegian step of stage 3).
+    they were, and Planning says so. The thresholds changed when, for some
+    threshold the plan is made with, the value in force on the last day of the
+    plan's generated week, by what is confirmed now, is not the one of the week's
+    thresholds (`week_thresholds_of`: those of the newest change that applied
+    thresholds and is not reverted, else the plan's snapshot); one that appears
+    where the week's had none, or the reverse, counts (R13, a ruling approved with
+    the plan, step 14 of stage 3). This replaces "on any day of the week, Monday to
+    Sunday", a ruling of step 11 of stage 2, since after "Apply thresholds" an
+    earlier day of the week would keep saying the thresholds changed. Nothing
+    changes the week by itself. The thresholds compared are those the plan is made
+    with, by its sports (`_MADE_WITH`, decided by the athlete on 2026-12-07, step
+    10 of stage 3): another sport's are not read. The run's LTHR is compared the
+    same way, on the same day, with the week's thresholds' `run_lthr`, only for a
+    plan that read it (`reads_run_lthr`, the Norwegian step of stage 3).
 
     Decided by the athlete on 2026-12-08 (events, stage 3): when the event changes,
     nothing stored changes, and the week is marked. The event changed when the
@@ -1104,22 +1111,21 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     the athlete's pick).
     """
     snapshot = copy["snapshot"]
-    days = week_of(plan.week_start).days
+    week = week_thresholds_of(session, plan)
+    last_day = week_of(plan.week_start).last_day
     changed = False
     for sport in sports_planned(copy):
         held = stored_thresholds.confirmed(session, plan.athlete_id, sport)
         for kind in _MADE_WITH[sport]:
-            for day in days:
-                one = stored_thresholds.in_force(held.get(kind, []), day)
-                # A threshold pace or a CSS is in the snapshot only when held.
-                if (None if one is None else one.value) != snapshot.get(kind):
-                    changed = True
+            one = stored_thresholds.in_force(held.get(kind, []), last_day)
+            # Each kind of `_MADE_WITH` is a field of a snapshot by the same name.
+            if (None if one is None else one.value) != getattr(week, kind):
+                changed = True
     if reads_run_lthr(copy):
         held = stored_thresholds.confirmed(session, plan.athlete_id, "run")
-        for day in days:
-            one = stored_thresholds.in_force(held.get("lthr", []), day)
-            if (None if one is None else one.value) != snapshot.get("run_lthr"):
-                changed = True
+        one = stored_thresholds.in_force(held.get("lthr", []), last_day)
+        if (None if one is None else one.value) != week.run_lthr:
+            changed = True
     event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
     series_last_day = copy["series_last_day"]
     return MadeFrom(
@@ -1163,10 +1169,10 @@ def _own_split(copy: Mapping[str, Any]) -> list[BriefPercent] | None:
 
 
 # The thresholds a plan is made with, by its sports: what `store` reads into a
-# plan's snapshot for each sport planned (`store._snapshot`). The run's LTHR is
-# not among them: a plan reads it only when a run key template of its file has a
-# heart rate ceiling, which its copy says (`reads_run_lthr`), and `_made_from`
-# compares it then. No plan reads a maximum heart rate.
+# plan's snapshot for each sport planned (`store.snapshot_in_force`). The run's
+# LTHR is not among them: a plan reads it only when a run key template of its
+# file has a heart rate ceiling, which its copy says (`reads_run_lthr`), and
+# `_made_from` compares it then. No plan reads a maximum heart rate.
 _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
     "bike": ("ftp", "lthr"),
     "run": ("threshold_pace",),
