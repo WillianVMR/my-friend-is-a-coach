@@ -15149,7 +15149,21 @@ athlete on 2026-12-08).
     the outline, the week builder, the validators, the stored plan, the publisher
     and the editing are untouched; the routes answer the new fields null or empty
     and the bounds and test days for every athlete. No methodology file changed.
-  - **The checker's own runs:** added after the whole suite is run.
+  - **The checker's own runs:** at `42099d4`, the last commit of part 1 that
+    changes code (only these documents follow it): backend `ruff check`, `ruff
+    format --check` and `mypy` clean, the whole suite 7,534 passed on the
+    checker's own test database, and the eight reference fixtures written anew
+    and unchanged; frontend lint, format check, type check and build clean and
+    1,148 tests passed. The checker read every commit's diff; worked the block's
+    days and the days the form starts from out by hand; read every number of the
+    threshold tests' file against the proposal the athlete accepted and worked
+    its hash out again; read three of the sources' pages again through a fetch
+    of its own (Allen's, Friel's and Mosley's), and the page whose title was
+    corrected; confirmed with a throwaway application outside the repository
+    that a strict number field answers a literal `NaN` with a 500 (R148); and
+    looked at Settings in the mock at desktop and at phone width
+    (`inputs=marker`, the form on `inputs=first`, `inputs=set`). `main` had not
+    moved when the runs were made (`5272b88`).
   - **What is left:**
     - Part 2: the planner reading a marker goal (the focus, the test week, the
       test's session from the file), Generate, the copy and the editing, Planning,
