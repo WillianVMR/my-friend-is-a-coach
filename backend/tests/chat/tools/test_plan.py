@@ -120,6 +120,8 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
             },
             # Its week was made with no brief.
             "brief": None,
+            # The Polarized file plans no double threshold day.
+            "doubles_left_out": [],
         },
     }
 
@@ -240,6 +242,7 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
                 "event_changed": plan["made_from"]["event_changed"],
             },
             "brief": None if week is None else week["brief"],
+            "doubles_left_out": [] if week is None else week["doubles_left_out"],
         },
     }
 

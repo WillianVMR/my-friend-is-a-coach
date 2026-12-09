@@ -920,8 +920,8 @@ def read_planned_session(
 
     `installed`, the application's methodologies, says whether the plan's file is
     installed as it was, for the session's place in a double threshold day
-    (`double_of`); without it `double` is null. The coach's tool passes none, since it
-    names no such field (double-threshold days, stage 3)."""
+    (`double_of`); without it `double` is null. The route and the coach's tool both pass
+    it, so the two say the same place (double-threshold days, stage 3)."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
