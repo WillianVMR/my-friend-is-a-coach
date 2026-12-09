@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.calendar import CalendarActivity, CalendarWeek, PlannedZone, read_calendar
 from app.api.planned import PlanSession
 from app.chat.tool import Tool, ToolContext
-from app.chat.tools.common import the_athlete
+from app.chat.tools.common import DoublePlace, double_place, the_athlete
 
 
 class WeekArguments(BaseModel):
@@ -46,6 +46,8 @@ class PlannedItem(BaseModel):
     brick_kind: str | None
     brick_leg: int | None
     brick_legs: int | None
+    # Its place among a double threshold day's two sessions; null for none.
+    double: DoublePlace | None
     # engine (Generate made it) or manual (the athlete changed it).
     origin: str
     locked: bool
@@ -245,6 +247,7 @@ def _session(one: PlanSession) -> PlannedItem:
         brick_kind=None if one.brick is None else one.brick.kind,
         brick_leg=None if one.brick is None else one.brick.leg,
         brick_legs=None if one.brick is None else one.brick.legs,
+        double=double_place(one.double),
         origin=one.origin,
         locked=one.locked,
         skipped=one.skipped,
@@ -275,6 +278,8 @@ GET_WEEK = Tool(
         " and, for a week a plan generated, what its planned sessions add up to with the"
         " planned time in each zone beside the target of the week's phase, whether it was"
         " changed by hand since it was generated and the rules it breaks after that change."
+        " A planned session's `double`, null for none, is its place among the two threshold"
+        " key sessions of a double threshold day."
         " Call it when the"
         " athlete asks about a week, a day, a session or a ride and you need to find it. The"
         " argument `day` is any day of the week wanted, as YYYY-MM-DD. Names and titles are"

@@ -40,7 +40,8 @@ class HistorySession(PlanSession):
     A ruling of step 13 of stage 3: it is described by `session_fields` like a stored
     session, from a row built in memory from the stored change and never added to the
     database session. It is given no other session of its day and no warning's place,
-    so its `brick` is null and `warned` false: an entry shows a session on its own, and
+    so its `brick` and its `double` are null and `warned` false (the double days of
+    stage 3 follow the bricks): an entry shows a session on its own, and
     the rules broken after the change are the entry's `violations`. The plan as approved
     said "as the impact panel shows a session", which shows a brick's place and the mark
     of a broken rule; this shows neither.
@@ -208,4 +209,6 @@ def _entry(read: ChangeRead, week_id: uuid.UUID) -> ChangeEntry:
 def _session(held: Held, week_id: uuid.UUID) -> HistorySession:
     row = held_row(held, week_id)
     # Deleted: not listed, asked of the row as everywhere (`PlannedSession.listed`).
-    return HistorySession.model_validate({**session_fields(row, (), ()), "deleted": not row.listed})
+    return HistorySession.model_validate(
+        {**session_fields(row, (), (), None), "deleted": not row.listed}
+    )

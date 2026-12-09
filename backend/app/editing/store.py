@@ -63,12 +63,14 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import store
 from app.planner.brief import WeekBrief, shares
+from app.planner.doubles import wished
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_span, week_windows
 from app.planner.stored import (
     bricks_asked,
     brief_planned,
+    doubles_planned,
     snapshot_from_json,
     split_planned,
     sports_planned,
@@ -396,7 +398,10 @@ def _rebuild(
     brief the week was made with (`_rebuild_brief`) and the athlete's own split the plan
     was made with (`split_planned`, as the week builder's `shares`, None for a plan made
     with none: events, stage 3), which binds the rebuild as the brief's split does (a
-    ruling of step 14 of stage 3, after pick 2). As stored now: each day's windows,
+    ruling of step 14 of stage 3, after pick 2), and the double threshold days the plan
+    read (`doubles_planned`) as the week's stored kind wishes them (`wished`: none for
+    a recovery or a taper week), which bind it as the split does (a ruling of the
+    checker after R130; double-threshold days, stage 3). As stored now: each day's windows,
     the limits, the fitness before the week and the week before's sessions exactly as
     the week is judged against (`checked`, read once for both), and the preferences.
 
@@ -415,13 +420,15 @@ def _rebuild(
     context = checked.context
     preferences = stored_preferences(session, athlete.id)
     split = split_planned(copy)
+    # The table takes only the names the planner gives.
+    kind = cast(WeekKind, week_row.kind)
     return WeekInputs(
         methodology=methodology,
         week=OutlineWeek(
             week=week_of(week_row.week_start),
             # The table takes only the names the planner gives.
             phase=cast(PhaseName, week_row.phase),
-            kind=cast(WeekKind, week_row.kind),
+            kind=kind,
             planned_days=week_row.planned_days,
             target_load=week_row.target_load,
             set_by=cast(SetBy, week_row.set_by),
@@ -437,6 +444,7 @@ def _rebuild(
         brief=_rebuild_brief(copy, preferences),
         shares=None if split is None else shares(dict(split)),
         events=context.events,
+        doubles=wished(doubles_planned(copy), kind),
     )
 
 

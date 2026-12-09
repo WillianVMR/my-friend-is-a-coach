@@ -1508,3 +1508,64 @@ def test_downgrade_from_0027_removes_the_lighter_days_and_upgrade_works_again(
     command.upgrade(alembic_config(migrated_database), "0027")
 
     assert "light_days" in {column["name"] for column in inspect(engine).get_columns("goal")}
+
+
+# --- migration 0028: the athlete's double threshold days ----------------------------------
+
+
+def test_migration_0028_adds_empty_double_days_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0027")
+    _store_a_planning_row_at_0012(engine)
+    before = _planning_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0028")
+
+    assert _planning_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select double_days from planning_setting")).all() == [([],)]
+    assert "ck_planning_setting_double_days" in {
+        check["name"] for check in inspect(engine).get_check_constraints("planning_setting")
+    }
+
+
+@pytest.mark.parametrize("days", ["'{}'", """'{"tue": true}'""", "'\"tue\"'", "'null'"])
+def test_migration_0028_holds_the_double_days_to_an_array(engine: Engine, days: str) -> None:
+    _store_a_planning_row_at_0012(engine)
+
+    with pytest.raises(IntegrityError) as refused, engine.begin() as connection:
+        connection.execute(text(f"update planning_setting set double_days = {days}::jsonb"))  # noqa: S608
+
+    assert "ck_planning_setting_double_days" in str(refused.value)
+
+
+def test_downgrade_from_0028_removes_them_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0027")
+    _store_a_planning_row_at_0012(engine)
+    planning_before = _planning_rows(engine)
+    checks_before = {
+        check["name"] for check in inspect(engine).get_check_constraints("planning_setting")
+    }
+    command.upgrade(alembic_config(migrated_database), "0028")
+    with engine.begin() as connection:
+        connection.execute(text("""update planning_setting set double_days = '["tue", "thu"]'"""))
+
+    command.downgrade(alembic_config(migrated_database), "0027")
+
+    inspector = inspect(engine)
+    assert "double_days" not in {
+        column["name"] for column in inspector.get_columns("planning_setting")
+    }
+    assert {check["name"] for check in inspector.get_check_constraints("planning_setting")} == (
+        checks_before
+    )
+    assert _planning_rows(engine) == planning_before
+
+    command.upgrade(alembic_config(migrated_database), "0028")
+
+    assert "double_days" in {
+        column["name"] for column in inspect(engine).get_columns("planning_setting")
+    }

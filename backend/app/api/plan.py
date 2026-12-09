@@ -33,6 +33,7 @@ from app.api.planned import (
     EditViolation,
     MadeSession,
     PlanSession,
+    installed_phase,
     made_session,
     plan_session,
     session_fields,
@@ -54,7 +55,7 @@ from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
-from app.planner import bricks, store
+from app.planner import bricks, doubles, store
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
@@ -100,6 +101,7 @@ from app.planner.stored import (
     bricks_asked,
     brief_filled,
     brief_planned,
+    doubles_left_out,
     events_built,
     events_planned,
     parameters,
@@ -351,6 +353,14 @@ class LeftOut(BaseModel):
     sentence: str
 
 
+class DoubleLeftOut(BaseModel):
+    """A double threshold day wished of a week that the week does not hold, with its fixed
+    sentence (double-threshold days, stage 3)."""
+
+    day: Weekday
+    sentence: str
+
+
 class BriefSetBrick(BaseModel):
     day: Weekday
     kind: BrickKind
@@ -437,6 +447,11 @@ class PlannedWeek(BaseModel):
     # The bricks asked of the week that it does not hold, by day; empty when
     # none was left out. Worked out when read (the brick step of stage 3).
     left_out: list[LeftOut]
+    # The double threshold days wished of the week that it does not hold, in
+    # weekday order; empty when none was left out, for an edited week and when the
+    # plan's file is not installed as it was. Worked out when read
+    # (double-threshold days, stage 3).
+    doubles_left_out: list[DoubleLeftOut]
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
     # The athlete's own split its plan was made with, in the order bike, run, swim;
@@ -480,6 +495,9 @@ class MadeWeek(BaseModel):
     sessions: list[MadeSession]
     # The bricks asked of the week that it does not hold, by day.
     left_out: list[LeftOut]
+    # The double threshold days wished of the week that it does not hold, in
+    # weekday order.
+    doubles_left_out: list[DoubleLeftOut]
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
     # The athlete's own split its plan is made with, in the order bike, run, swim;
@@ -926,6 +944,7 @@ def get_plan_weeks(
 @router.get("/plan/sessions/{session_id}", responses={404: {"description": NO_SUCH_SESSION}})
 def get_planned_session(
     session_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> PlannedSessionDetail:
     """One planned session with its steps, their targets and its workout text. Writes nothing.
@@ -936,7 +955,7 @@ def get_planned_session(
     of it is what the publisher stored (`app.publishing.publish`).
     """
     try:
-        return read_planned_session(session, session_id)
+        return read_planned_session(session, session_id, request.app.state.methodologies)
     except NoSuchSession:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
 
@@ -947,9 +966,18 @@ class NoSuchSession(Exception):
     sentence = NO_SUCH_SESSION
 
 
-def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSessionDetail:
+def read_planned_session(
+    session: Session,
+    session_id: uuid.UUID,
+    installed: Mapping[str, LoadedMethodology] | None = None,
+) -> PlannedSessionDetail:
     """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
-    it too. Raises NoSuchSession when it is not found."""
+    it too. Raises NoSuchSession when it is not found.
+
+    `installed`, the application's methodologies, says whether the plan's file is
+    installed as it was, for the session's place in a double threshold day
+    (`double_of`); without it `double` is null. The route and the coach's tool both pass
+    it, so the two say the same place (double-threshold days, stage 3)."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
@@ -984,6 +1012,33 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
             )
         )
     )
+    # The week's phase of the plan's file as installed, and the other key sessions of
+    # its day that stand, which say whether it is one of a double threshold day's two
+    # (double-threshold days, stage 3).
+    phase = (
+        None
+        if installed is None or not row.is_key or not row.stands
+        else installed_phase(
+            plan,
+            # The table takes only the planner's names.
+            cast(PhaseName, session.get_one(PlanWeekRow, row.plan_week_id).phase),
+            installed,
+        )
+    )
+    day_keys = (
+        ()
+        if phase is None
+        else tuple(
+            session.scalars(
+                select(PlannedSessionRow).where(
+                    PlannedSessionRow.plan_week_id == row.plan_week_id,
+                    PlannedSessionRow.local_date == row.local_date,
+                    PlannedSessionRow.is_key,
+                    PlannedSessionRow.stands,
+                )
+            )
+        )
+    )
     (value,) = store.session_values([row])
     # Its week's warnings, which say whether it is named by one.
     warnings = store.warnings_of(session, [plan.id]).get(plan.id, ())
@@ -997,7 +1052,13 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
     published = row.remote_event_id is not None
     return PlannedSessionDetail.model_validate(
         {
-            **session_fields(row, day_legs, [one.where for one in warnings]),
+            **session_fields(
+                row,
+                # Each row once, though a leg may also be a key session after an edit.
+                tuple({one.id: one for one in (*day_legs, *day_keys)}.values()),
+                [one.where for one in warnings],
+                phase,
+            ),
             "week_start": plan.week_start,
             "snapshot": SessionSnapshot(
                 ftp=value.snapshot.ftp,
@@ -1464,6 +1525,8 @@ def planned_week(
     places = [one.where for one in generated.warnings]
     copy = generated.plan.parameters
     sports = sports_planned(copy)
+    # The table takes only the planner's names.
+    phase = installed_phase(generated.plan, cast(PhaseName, generated.phase.name), installed)
     seconds = sum(row.seconds for row in standing)
     counted = [(row.sport, row.seconds, row.planned_load) for row in standing]
     return PlannedWeek(
@@ -1482,7 +1545,7 @@ def planned_week(
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
-        sessions=[plan_session(row, rows, places) for row in rows],
+        sessions=[plan_session(row, rows, places, phase) for row in rows],
         # A week that was edited says none: once a session was changed by hand,
         # skipped or deleted, the week is the athlete's (step 11 of stage 3).
         left_out=[]
@@ -1494,6 +1557,7 @@ def planned_week(
             store.session_values(generated.rows),
             events_built(copy),
         ),
+        doubles_left_out=_doubles_left_out(store.doubles_left_out_of(generated, installed)),
         brief=_brief_set(
             copy,
             generated.plan.methodology_id,
@@ -1552,6 +1616,7 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
     # A stable sort: two sessions of one day and start stay in the order built, as
     # their stored ids would keep them.
     sessions = sorted(made.built.week.sessions, key=lambda one: (one.day, one.start))
+    phase = methodology.phase(first.phase)
     seconds = sum(one.seconds for one in sessions)
     counted = [(one.sport, one.seconds, one.load) for one in sessions]
     return MadeWeek(
@@ -1567,10 +1632,13 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         by_sport=[_sport_share(sport, counted, seconds) for sport in sports],
         limited_by=_limited_by(made.built.limited_by, sports),
         above_target=made.built.above_target,
-        sessions=[made_session(one, title_of(methodology, one), sessions) for one in sessions],
+        sessions=[
+            made_session(one, title_of(methodology, one), sessions, phase) for one in sessions
+        ],
         left_out=_left_out(
             copy, first.week.first_day, first.planned_days, sessions, events_of(made.inputs)
         ),
+        doubles_left_out=_doubles_left_out(doubles_left_out(copy, first.kind, sessions, phase)),
         brief=_brief_set(
             copy, methodology.methodology.id, methodology.sha256, first.phase, installed
         ),
@@ -1674,6 +1742,15 @@ def _left_out(
         )
         for day, kind in found
     ]
+
+
+def _doubles_left_out(days: Sequence[Weekday]) -> list[DoubleLeftOut]:
+    """The double threshold days a week does not hold, as the planner read them
+    (`app.planner.store.doubles_left_out_of` for a stored week,
+    `app.planner.stored.doubles_left_out` for a week made and not stored), each with
+    the planner's fixed sentence; nothing is worked out here (double-threshold days,
+    stage 3)."""
+    return [DoubleLeftOut(day=day, sentence=doubles.LEFT_OUT) for day in days]
 
 
 def _sport_share(

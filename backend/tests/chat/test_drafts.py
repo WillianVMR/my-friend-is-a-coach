@@ -219,3 +219,106 @@ def test_a_row_holds_one_draft_at_most() -> None:
     row = messages.results(built("a"), built("b"))
 
     assert [one.id for one in drafts_of(messages.stored)] == [row]
+
+
+# --- double threshold days (double-threshold days, stage 3) -----------------------------------
+
+# A draft as `propose_brief` stored it before a session said its place in a double threshold
+# day and a week its double days left out: written out by hand, with no key of either.
+OLDER = json.dumps(
+    {
+        "week_start": "2027-01-18",
+        "week_end": "2027-01-24",
+        "brief": {
+            "why": TRIMMED,
+            "load": None,
+            "split": None,
+            "bricks": None,
+            "days": None,
+            "keys": [{"template": "bike_long_intervals", "name": "Long intervals", "level": 1}],
+            "long": None,
+        },
+        "refused": None,
+        "in_the_way": None,
+        "replaces": False,
+        "edited": False,
+        "same_as_planned": False,
+        "week": {
+            "target_load": 80.0,
+            "set_by": "progression",
+            "load": 80.0,
+            "planned_seconds": 3600,
+            "by_sport": [{"sport": "bike", "planned_seconds": 3600, "load": 80.0, "share": 1.0}],
+            "limited_by": "The easy riding stops at the week's target load.",
+            "left_out": [],
+            "sessions": [
+                {
+                    "day": "2027-01-19",
+                    "start": "06:00",
+                    "length_seconds": 3600,
+                    "title": "Long intervals",
+                    "sport": "bike",
+                    "environment": "trainer",
+                    "key": True,
+                    "level": 1,
+                    "load": 80.0,
+                    "reason": "One of the week's key sessions.",
+                    "brick_kind": None,
+                    "brick_leg": None,
+                    "brick_legs": None,
+                }
+            ],
+        },
+    }
+)
+
+
+def found_in(content: str) -> tuple[Any, ...]:
+    messages = Messages()
+    messages.athlete()
+    messages.calls(propose("a"))
+    messages.results(built("a", content))
+    return drafts_of(messages.stored)
+
+
+def test_a_draft_stored_before_double_days_still_reads_with_none() -> None:
+    (found,) = found_in(OLDER)
+
+    week = found.result.week
+    assert week is not None
+    assert week.doubles_left_out == []
+    assert [one.double for one in week.sessions] == [None]
+    # The current model writes a week with no double day exactly as the older shape.
+    assert json.loads(found.result.model_dump_json()) == json.loads(OLDER)
+
+
+def test_a_draft_with_a_double_day_and_one_left_out_reads_with_both() -> None:
+    older = json.loads(OLDER)
+    session = older["week"]["sessions"][0]
+    evening = {**session, "start": "18:00", "double": {"session": 2, "sessions": 2}}
+    older["week"]["sessions"] = [{**session, "double": {"session": 1, "sessions": 2}}, evening]
+    older["week"]["doubles_left_out"] = [{"day": "thu", "sentence": "A made-up sentence"}]
+
+    (found,) = found_in(json.dumps(older))
+
+    week = found.result.week
+    assert week is not None
+    assert [(one.day, one.sentence) for one in week.doubles_left_out] == [
+        ("thu", "A made-up sentence")
+    ]
+    assert [None if one.double is None else one.double.session for one in week.sessions] == [
+        1,
+        2,
+    ]
+
+
+def test_a_none_written_out_is_a_shape_the_model_does_not_write_and_no_draft() -> None:
+    # The reading stays strict: the model leaves out a session's `double` when it has none,
+    # and a week's `doubles_left_out` when empty, so either written out is no draft.
+    with_null = json.loads(OLDER)
+    with_null["week"]["sessions"][0]["double"] = None
+    with_empty = json.loads(OLDER)
+    with_empty["week"]["doubles_left_out"] = []
+
+    assert found_in(json.dumps(with_null)) == ()
+    assert found_in(json.dumps(with_empty)) == ()

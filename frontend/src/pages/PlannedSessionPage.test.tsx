@@ -219,6 +219,33 @@ describe('the page of a planned session', () => {
     ).toBeInTheDocument()
   })
 
+  it('says a session of a double threshold day is one: its place, and that each of the two has its own window', async () => {
+    backend({
+      [SESSION]: session({
+        ...OUTDOORS,
+        double: { session: 2, sessions: 2 },
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('Endurance ride outdoors')
+    expect(
+      screen.getByText(
+        'Session 2 of 2 of a double threshold day: two threshold sessions on one day, each in its own window.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a double threshold day for a session that is in none', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.queryByText(/double/i)).toBeNull()
+  })
+
   it('says nothing of a brick for a session that is no leg', async () => {
     backend({ [SESSION]: json(planSessionExample) })
 

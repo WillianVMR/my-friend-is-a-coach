@@ -38,6 +38,13 @@ session at the same place, so a placement broken at one step can become whole
 at a later one, by a run of hard days that merges into one the kept sessions
 already made too long; the search may then miss such a placement, never answer
 one that does not stand. With no kept session nothing of this is read.
+
+On a phase whose file has a `double_days` block (double-threshold days of stage
+3), the search never puts a key session on a day that already holds one, placed
+or kept (`_Search.run`): W-SPACING makes room for a double day there, so it no
+longer keeps two key sessions off one day, and the builder plans a double day
+only where the athlete named one (`app.planner.doubles`), placing it before the
+search as a kept session is. On any other phase the search is as before.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -63,7 +70,9 @@ from app.validation.week import (
 # ramp, are of the whole week, which the caller judges once it is built. W-EVENT
 # keeps a key session off the lighter days before a B event (step 15 of stage 3):
 # of a key session it finds only that, which only grows as sessions are added.
-JUDGED = frozenset({"W-SPACING", "W-HARDROW", "W-CROSS", "W-EVENT", "S-WINDOW", "S-DAYMAX"})
+JUDGED = frozenset(
+    {"W-SPACING", "W-DOUBLE", "W-HARDROW", "W-CROSS", "W-EVENT", "S-WINDOW", "S-DAYMAX"}
+)
 
 
 def _seconds(moment: time) -> int:
@@ -236,6 +245,9 @@ class _Search:
         self.most_a_day = (
             sessions_per_day_max(context.methodology.phase(phase), context.limits) if kept else 0
         )
+        # R4 of double-threshold days: on a phase that plans them, a day of a key
+        # session takes no other key session from the search.
+        self.one_key_a_day = context.methodology.phase(phase).key_sessions.double_days is not None
         self.placed: list[PlannedSession] = []
         self.used: list[int] = []
         self.earlier_alike = _earlier_alike(ordered)
@@ -285,6 +297,10 @@ class _Search:
             if at in self.used or not place.holds(session):
                 continue
             if self.kept and not self.room_beside_kept(place.day, session):
+                continue
+            if self.one_key_a_day and any(
+                one.key and one.day == place.day for one in (*self.placed, *self.kept)
+            ):
                 continue
             self.placed.append(replace(session, day=place.day, start=place.window.start))
             self.used.append(at)
@@ -338,7 +354,12 @@ def place_keys(
     its sports (`_Search.room_beside_kept`), and a placement stands when the
     validator finds none of `JUDGED` beyond `baseline`, what the week of the
     kept sessions alone breaks, by invariant, case and where (a ruling approved
-    with the plan, R5). With none, the search is exactly as before.
+    with the plan, R5). With none, the search is exactly as before. The week
+    builder hands a try's double days in with the kept sessions, and judges them
+    beside `baseline`, not in it (double-threshold days of stage 3).
+
+    On a phase whose file has a `double_days` block, no key session goes to a day
+    that holds a key session, placed or kept (R4 of double-threshold days).
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)

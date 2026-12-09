@@ -9,6 +9,13 @@ A session that is a leg of a brick says so (`brick`), worked out from the legs
 of its day in its plan week (`brick_of`), so every route that lists or shows a
 session hands it the rows that hold its day (the brick step of stage 3).
 
+A session that is one of a double threshold day's two says so (`double`), worked
+out from the sessions that stand of its day in its plan week and the week's phase
+of the plan's own file (`double_of`), by the planner's one rule
+(`app.planner.doubles.double_days`), and only when that file is installed with the
+hash the plan was made with (`installed_phase`); otherwise null
+(double-threshold days, stage 3).
+
 A session says whose it is as it stands (`origin`), whether it is locked and
 whether it is skipped (step 11 of stage 3). A deleted one is listed nowhere.
 
@@ -27,7 +34,7 @@ held session as a row in memory (`held_row`) and a change's violations
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, cast
 
@@ -35,13 +42,16 @@ from pydantic import BaseModel
 
 from app.athlete.availability import clock_text
 from app.athlete.bricks import BrickKind, kind_of
+from app.db.models import Plan as PlanRow
 from app.db.models import PlanChange
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.commands import Held
 from app.editing.stored import StoredViolation, violation_from_json
-from app.methodology.schema import Environment, Sport
+from app.methodology.loader import LoadedMethodology
+from app.methodology.schema import Environment, Methodology, PhaseName, Sport
+from app.planner.doubles import double_days
 from app.planner.model import PlannedSession, Reason, reason_sentence
-from app.planner.store import row_values
+from app.planner.store import row_values, session_values
 from app.validation.violation import Where
 
 
@@ -65,6 +75,14 @@ class SessionBrick(BaseModel):
     legs: int
 
 
+class SessionDouble(BaseModel):
+    """One of a double threshold day's sessions: its place, 1 or 2, in time order, and how
+    many sessions the day holds, always 2 (double-threshold days, stage 3)."""
+
+    session: int
+    sessions: int
+
+
 class PlanSession(BaseModel):
     """One planned session of a generated week, as a list shows it; its steps are on its page."""
 
@@ -83,6 +101,8 @@ class PlanSession(BaseModel):
     reason: SessionReason
     # Null for a session that is no leg of a brick.
     brick: SessionBrick | None
+    # Null for a session that is not one of a double threshold day's two.
+    double: SessionDouble | None
     origin: Origin
     locked: bool
     # True for a session kept and marked, which adds nothing to its week.
@@ -197,12 +217,73 @@ def _brick(leg: int, legs: Sequence[tuple[int, Sport]]) -> SessionBrick | None:
     return SessionBrick(kind=kind, leg=leg, legs=len(ordered))
 
 
+def installed_phase(
+    plan: PlanRow, phase: PhaseName, installed: Mapping[str, LoadedMethodology]
+) -> Methodology | None:
+    """The phase `phase`, merged, of the methodology file `plan` was made with, when that
+    file is installed with the hash the plan was made with (the rule the Calendar's
+    target uses); None otherwise, since what a double day is depends on the file
+    (double-threshold days, stage 3)."""
+    loaded = installed.get(plan.methodology_id)
+    if loaded is None or loaded.sha256 != plan.methodology_hash:
+        return None
+    return loaded.phase(phase)
+
+
+def double_of(
+    row: PlannedSessionRow, rows: Sequence[PlannedSessionRow], phase: Methodology | None
+) -> SessionDouble | None:
+    """The session's place in a double threshold day, from `rows`, which hold at least the
+    sessions of its day in its plan week, and `phase`, the week's phase of the plan's file
+    (`installed_phase`); None for a session that is not one of a double day's two, and
+    for every session when `phase` is None (double-threshold days, stage 3).
+
+    The day is judged by the planner's own rule (`app.planner.doubles.double_days`)
+    over the sessions of the day that stand: a skipped or deleted session is in no
+    double day, and a day an edit leaves with two threshold sessions is one.
+    """
+    if phase is None or not row.stands or not row.is_key:
+        return None
+    # Only key sessions can make a double day, so only they are read back; the
+    # session itself first, whether `rows` hold it or not.
+    of_day = [row] + [
+        one
+        for one in rows
+        if one.id != row.id
+        and one.plan_week_id == row.plan_week_id
+        and one.local_date == row.local_date
+        and one.stands
+        and one.is_key
+    ]
+    values = session_values(of_day)
+    return _place(values[0], double_days(values, phase).get(row.local_date))
+
+
+def _place(
+    session: PlannedSession, found: tuple[PlannedSession, PlannedSession] | None
+) -> SessionDouble | None:
+    """The place of `session` in its day's double day `found`, or None when it is not one of
+    the two (or the day is none)."""
+    if found is None:
+        return None
+    if found[0] is session:
+        return SessionDouble(session=1, sessions=2)
+    if found[1] is session:
+        return SessionDouble(session=2, sessions=2)
+    return None
+
+
 def session_fields(
-    row: PlannedSessionRow, rows: Sequence[PlannedSessionRow], warnings: Sequence[Where]
+    row: PlannedSessionRow,
+    rows: Sequence[PlannedSessionRow],
+    warnings: Sequence[Where],
+    phase: Methodology | None,
 ) -> dict[str, object]:
     """The stored columns of a session as `PlanSession`'s fields, for it and what extends it;
-    `rows` hold at least the sessions of its day in its plan week (`brick_of`), and
-    `warnings` are the places of its week's warnings (`warned`)."""
+    `rows` hold at least the sessions of its day in its plan week (`brick_of`,
+    `double_of`), `warnings` are the places of its week's warnings (`warned`) and
+    `phase` is the week's phase of the plan's file as installed (`installed_phase`),
+    None where no double day is said."""
     # The table takes only the sports, environments and reasons the plan knows.
     reason = cast(Reason, row.reason)
     sport = cast(Sport, row.sport)
@@ -221,6 +302,7 @@ def session_fields(
         # or swim and easy running or swimming (step 10 of stage 3).
         "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
         "brick": brick_of(row, rows),
+        "double": double_of(row, rows, phase),
         # The table takes only the two origins.
         "origin": cast(Origin, row.origin),
         "locked": row.locked,
@@ -231,11 +313,14 @@ def session_fields(
 
 
 def plan_session(
-    row: PlannedSessionRow, rows: Sequence[PlannedSessionRow], warnings: Sequence[Where]
+    row: PlannedSessionRow,
+    rows: Sequence[PlannedSessionRow],
+    warnings: Sequence[Where],
+    phase: Methodology | None,
 ) -> PlanSession:
-    """A stored session as a list describes it; `rows` and `warnings` as `session_fields`
-    takes them."""
-    return PlanSession.model_validate(session_fields(row, rows, warnings))
+    """A stored session as a list describes it; `rows`, `warnings` and `phase` as
+    `session_fields` takes them."""
+    return PlanSession.model_validate(session_fields(row, rows, warnings, phase))
 
 
 # --- a session made and not stored (step C3 of the coach) ----------------------------------
@@ -259,6 +344,8 @@ class MadeSession(BaseModel):
     reason: SessionReason
     # Null for a session that is no leg of a brick.
     brick: SessionBrick | None
+    # Null for a session that is not one of a double threshold day's two.
+    double: SessionDouble | None
     # Always the engine's: nobody has changed a week not stored.
     origin: Origin
     # Always false, for the same reason.
@@ -268,12 +355,14 @@ class MadeSession(BaseModel):
 
 
 def made_session(
-    session: PlannedSession, title: str, sessions: Sequence[PlannedSession]
+    session: PlannedSession, title: str, sessions: Sequence[PlannedSession], phase: Methodology
 ) -> MadeSession:
     """A session of a week made, as `plan_session` would describe it once stored, from the
     planner's value and its title; `sessions` hold at least the sessions of its day, for
-    its brick. Generate stores such a session made by the engine, not locked and planned
-    (`app.planner.store`), so it is described so (step C3 of the coach)."""
+    its brick and its double day, and `phase` is the week's phase of the file it is made
+    with, installed by definition (double-threshold days, stage 3). Generate stores
+    such a session made by the engine, not locked and planned (`app.planner.store`),
+    so it is described so (step C3 of the coach)."""
     return MadeSession(
         day=session.day,
         start=clock_text(session.start),
@@ -297,8 +386,18 @@ def made_session(
                 if one.day == session.day and one.brick is not None
             ],
         ),
+        double=_made_double(session, sessions, phase),
         origin="engine",
         locked=False,
         skipped=False,
         warned=False,
     )
+
+
+def _made_double(
+    session: PlannedSession, sessions: Sequence[PlannedSession], phase: Methodology
+) -> SessionDouble | None:
+    """The place of a session made and not stored in its day's double threshold day, by
+    the same rule as `double_of`; every session of a week made stands."""
+    of_day = [one for one in sessions if one.day == session.day]
+    return _place(session, double_days(of_day, phase).get(session.day))

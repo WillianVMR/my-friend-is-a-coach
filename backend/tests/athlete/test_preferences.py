@@ -12,6 +12,10 @@ from app.athlete.preferences import (
     BRICK_ON_LONG_RUN_DAY,
     BRICK_ON_REST_DAY,
     DEFAULTS,
+    DOUBLE_ON_BRICK_DAY,
+    DOUBLE_ON_LONG_RIDE_DAY,
+    DOUBLE_ON_LONG_RUN_DAY,
+    DOUBLE_ON_REST_DAY,
     LONG_RUN_AFTER_LONG_RIDE,
     LONG_RUN_ON_LONG_RIDE_DAY,
     LONG_RUN_ON_REST_DAY,
@@ -21,6 +25,7 @@ from app.athlete.preferences import (
     SPLIT_OFF_THE_STEPS,
     Preferences,
     check,
+    doubles_in_order,
     in_sport_order,
     in_weekday_order,
 )
@@ -370,6 +375,158 @@ def test_the_split_refusals_come_after_the_bricks(
             long_run_day=long_run_day,
             bricks=bricks,
             split=[("bike", 3), ("run", 5)],
+        )
+
+    assert refused.value.sentence == sentence
+
+
+# --- the double threshold days ------------------------------------------------------------
+
+
+def test_the_double_day_sentences_are_the_agreed_ones() -> None:
+    assert DOUBLE_ON_REST_DAY == "A double threshold day cannot be on the rest day"
+    assert DOUBLE_ON_LONG_RIDE_DAY == "A double threshold day cannot be on the long ride's day"
+    assert DOUBLE_ON_LONG_RUN_DAY == "A double threshold day cannot be on the long run's day"
+    assert DOUBLE_ON_BRICK_DAY == "A double threshold day cannot be on a brick's day"
+
+
+def test_there_are_no_double_days_by_default() -> None:
+    assert DEFAULTS.doubles == ()
+    assert PLANNING_DEFAULTS["double_days"] == []
+    assert Preferences(long_ride_day=None, rest_day=None, easy_rides="trainer").doubles == ()
+
+
+def test_double_days_are_put_in_weekday_order_a_day_twice_once() -> None:
+    assert doubles_in_order(["sun", "tue", "fri", "tue"]) == ("tue", "fri", "sun")
+    assert doubles_in_order(["mon", "mon"]) == ("mon",)
+    assert doubles_in_order([]) == ()
+
+
+@pytest.mark.parametrize(
+    ("long_ride_day", "rest_day", "long_run_day", "bricks", "doubles"),
+    [
+        ("sat", "mon", "thu", [], ["tue"]),
+        ("sat", "mon", "thu", [("sun", "bike_run")], ["tue", "fri"]),
+        # Named twice, a day is that day once.
+        ("sat", "mon", "thu", [], ["wed", "wed"]),
+        # Without any day said, a double threshold day may be on any day, every
+        # day of the week among them: no file's most is counted here.
+        (None, None, None, [], ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
+        # The day before and the day after the long days are none of them.
+        ("sat", "mon", "wed", [], ["fri", "sun", "tue", "thu"]),
+        ("sat", "mon", "thu", [("tue", "swim_bike")], []),
+    ],
+)
+def test_double_days_on_days_that_go_with_the_others_pass(
+    long_ride_day: Weekday | None,
+    rest_day: Weekday | None,
+    long_run_day: Weekday | None,
+    bricks: list[tuple[Weekday, BrickKind]],
+    doubles: list[Weekday],
+) -> None:
+    check(
+        long_ride_day=long_ride_day,
+        rest_day=rest_day,
+        long_run_day=long_run_day,
+        bricks=bricks,
+        doubles=doubles,
+    )
+
+
+@pytest.mark.parametrize(
+    ("long_ride_day", "rest_day", "long_run_day", "bricks", "doubles", "sentence"),
+    [
+        ("sat", "mon", "thu", [], ["mon"], DOUBLE_ON_REST_DAY),
+        (None, "mon", None, [], ["mon"], DOUBLE_ON_REST_DAY),
+        ("sat", "mon", "thu", [], ["sat"], DOUBLE_ON_LONG_RIDE_DAY),
+        ("sat", None, None, [], ["sat"], DOUBLE_ON_LONG_RIDE_DAY),
+        ("sat", "mon", "thu", [], ["thu"], DOUBLE_ON_LONG_RUN_DAY),
+        (None, None, "thu", [], ["thu"], DOUBLE_ON_LONG_RUN_DAY),
+        ("sat", "mon", "thu", [("tue", "bike_run")], ["tue"], DOUBLE_ON_BRICK_DAY),
+        (None, None, None, [("fri", "swim_run")], ["wed", "fri"], DOUBLE_ON_BRICK_DAY),
+    ],
+)
+def test_a_double_day_on_a_day_taken_is_refused(
+    long_ride_day: Weekday | None,
+    rest_day: Weekday | None,
+    long_run_day: Weekday | None,
+    bricks: list[tuple[Weekday, BrickKind]],
+    doubles: list[Weekday],
+    sentence: str,
+) -> None:
+    with pytest.raises(Refused) as refused:
+        check(
+            long_ride_day=long_ride_day,
+            rest_day=rest_day,
+            long_run_day=long_run_day,
+            bricks=bricks,
+            doubles=doubles,
+        )
+
+    assert refused.value.sentence == sentence
+
+
+@pytest.mark.parametrize(
+    ("bricks", "doubles", "sentence"),
+    [
+        # The long ride on Saturday, the rest day on Monday, the long run on
+        # Thursday. Pair by pair, each rule on every double day before the next,
+        # whatever order the days are sent in: the rest day's before the long
+        # ride's,
+        ([], ["sat", "mon"], DOUBLE_ON_REST_DAY),
+        # before the long run's,
+        ([], ["thu", "mon"], DOUBLE_ON_REST_DAY),
+        # before a brick's;
+        ([("tue", "bike_run")], ["tue", "mon"], DOUBLE_ON_REST_DAY),
+        # the long ride's before the long run's,
+        ([], ["thu", "sat"], DOUBLE_ON_LONG_RIDE_DAY),
+        # before a brick's;
+        ([("tue", "bike_run")], ["tue", "sat"], DOUBLE_ON_LONG_RIDE_DAY),
+        # the long run's before a brick's.
+        ([("tue", "bike_run")], ["tue", "thu"], DOUBLE_ON_LONG_RUN_DAY),
+        # Every rule of the bricks before any double day's, their last among them.
+        ([("mon", "bike_run")], ["mon"], BRICK_ON_REST_DAY),
+        ([("thu", "bike_run")], ["mon"], BRICK_ON_LONG_RUN_DAY),
+        ([("thu", "bike_run")], ["thu"], BRICK_ON_LONG_RUN_DAY),
+    ],
+)
+def test_the_double_day_refusals_come_after_the_bricks_in_their_order(
+    bricks: list[tuple[Weekday, BrickKind]], doubles: list[Weekday], sentence: str
+) -> None:
+    with pytest.raises(Refused) as refused:
+        check(
+            long_ride_day="sat",
+            rest_day="mon",
+            long_run_day="thu",
+            bricks=bricks,
+            doubles=doubles,
+        )
+
+    assert refused.value.sentence == sentence
+
+
+@pytest.mark.parametrize(
+    ("bricks", "doubles", "sentence"),
+    [
+        ([], ["mon"], DOUBLE_ON_REST_DAY),
+        ([], ["sat"], DOUBLE_ON_LONG_RIDE_DAY),
+        ([], ["thu"], DOUBLE_ON_LONG_RUN_DAY),
+        # The last of the double days' rules before the split's first.
+        ([("tue", "bike_run")], ["tue"], DOUBLE_ON_BRICK_DAY),
+    ],
+)
+def test_the_split_refusals_come_after_the_double_days(
+    bricks: list[tuple[Weekday, BrickKind]], doubles: list[Weekday], sentence: str
+) -> None:
+    # A split off the steps, the split's first refusal.
+    with pytest.raises(Refused) as refused:
+        check(
+            long_ride_day="sat",
+            rest_day="mon",
+            long_run_day="thu",
+            bricks=bricks,
+            doubles=doubles,
+            split=[("bike", 3), ("run", 97)],
         )
 
     assert refused.value.sentence == sentence

@@ -169,6 +169,7 @@ def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
                         "brick_legs": None
                         if session["brick"] is None
                         else session["brick"]["legs"],
+                        "double": session["double"],
                         "origin": session["origin"],
                         "locked": session["locked"],
                         "skipped": session["skipped"],

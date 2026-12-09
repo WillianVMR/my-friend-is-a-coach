@@ -30,6 +30,7 @@ PLANNING_DEFAULTS: dict[str, Any] = {
     "long_run_day": None,
     "bricks": {},
     "split": None,
+    "double_days": [],
 }
 
 

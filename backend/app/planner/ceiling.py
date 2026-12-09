@@ -8,7 +8,9 @@ is planned for the sports the plan is made for, the bike alone unless told
 otherwise (`sports`, as `WeekInputs.sports`; step 9 of stage 3), with the
 athlete's own split when there is one (`shares`, as `WeekInputs.shares`; events,
 stage 3), never a week brief's: a brief is of one week, and the ceilings are of
-every week of a phase.
+every week of a phase. They read no double threshold day either
+(`WeekInputs.doubles` stays empty here), as they read no brick and no brief
+(double-threshold days, stage 3).
 """
 
 from collections.abc import Mapping, Sequence

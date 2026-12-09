@@ -1,5 +1,5 @@
-"""The athlete's own split stored with the preferences (spec 3.4, events, stage 3). Every
-value here is made up."""
+"""The athlete's own split and double threshold days stored with the preferences (spec
+3.4, stage 3). Every value here is made up."""
 
 from typing import Any
 
@@ -11,6 +11,7 @@ from app.athlete.availability import Sport
 from app.athlete.inputs import Refused
 from app.athlete.preferences import (
     DEFAULTS,
+    DOUBLE_ON_BRICK_DAY,
     SPLIT_NOT_THE_WHOLE,
     Preferences,
     save_preferences,
@@ -127,4 +128,69 @@ def test_a_refused_split_writes_nothing(engine: Engine, athlete: Athlete) -> Non
         save(engine, athlete, Preferences("sat", "mon", "outdoor", split=()))
 
     assert refused.value.sentence == SPLIT_NOT_THE_WHOLE
+    assert every_table(engine) == before
+
+
+# --- the double threshold days ------------------------------------------------------------
+
+
+def double_days_column(engine: Engine) -> object:
+    with Session(engine) as session:
+        return session.scalars(select(PlanningSetting.double_days)).one()
+
+
+def test_before_anything_is_saved_there_are_no_double_days(
+    engine: Engine, athlete: Athlete
+) -> None:
+    assert stored(engine, athlete).doubles == ()
+
+
+def test_only_double_days_make_the_row_stored_as_an_array(engine: Engine, athlete: Athlete) -> None:
+    assert save(engine, athlete, Preferences(None, None, "trainer", doubles=("tue",))) is True
+
+    assert double_days_column(engine) == ["tue"]
+    assert stored(engine, athlete) == Preferences(None, None, "trainer", doubles=("tue",))
+
+
+def test_double_days_are_stored_and_read_back_in_weekday_order_a_day_twice_once(
+    engine: Engine, athlete: Athlete
+) -> None:
+    save(engine, athlete, Preferences("sat", "mon", "outdoor", doubles=("fri", "tue", "fri")))
+
+    assert double_days_column(engine) == ["tue", "fri"]
+    assert stored(engine, athlete).doubles == ("tue", "fri")
+
+
+def test_the_same_double_days_twice_in_any_order_write_nothing(
+    engine: Engine, athlete: Athlete
+) -> None:
+    save(engine, athlete, Preferences("sat", "mon", "outdoor", doubles=("tue", "fri")))
+    before = every_table(engine)
+
+    again = Preferences("sat", "mon", "outdoor", doubles=("fri", "tue", "tue"))
+    assert save(engine, athlete, again) is False
+    # Every column, `updated_at` among them, is as it was.
+    assert every_table(engine) == before
+
+
+def test_double_days_taken_away_are_empty(engine: Engine, athlete: Athlete) -> None:
+    save(engine, athlete, Preferences("sat", "mon", "outdoor", doubles=("tue",)))
+
+    assert save(engine, athlete, Preferences("sat", "mon", "outdoor")) is True
+    assert double_days_column(engine) == []
+    assert stored(engine, athlete).doubles == ()
+
+
+def test_refused_double_days_write_nothing(engine: Engine, athlete: Athlete) -> None:
+    save(engine, athlete, Preferences("sat", "mon", "outdoor", doubles=("tue",)))
+    before = every_table(engine)
+
+    with pytest.raises(Refused) as refused:
+        save(
+            engine,
+            athlete,
+            Preferences("sat", "mon", "outdoor", bricks=(("fri", "bike_run"),), doubles=("fri",)),
+        )
+
+    assert refused.value.sentence == DOUBLE_ON_BRICK_DAY
     assert every_table(engine) == before

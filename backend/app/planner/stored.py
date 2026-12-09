@@ -31,7 +31,9 @@ is read back by `brief_planned`, who filled it and why by `brief_filled` (the
 week brief, stage 3). The athlete's own split the plan was made with is read
 back by `split_planned` (events, stage 3). The events the plan read besides its
 own A event are read back by `events_planned`, and with it by `events_built`
-(step 15 of stage 3, part 2).
+(step 15 of stage 3, part 2). The athlete's double threshold days the plan read
+are read back by `doubles_planned`, and those a generated week does not hold by
+`doubles_left_out` (double-threshold days, stage 3).
 """
 
 import math
@@ -42,8 +44,9 @@ from typing import Any, get_args
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.split import fault
-from app.methodology.schema import Sport
+from app.methodology.schema import Methodology, Sport
 from app.planner.brief import KeyChoice, WeekBrief
+from app.planner.doubles import left_out, wished
 from app.planner.model import (
     Anchor,
     EventDay,
@@ -51,10 +54,12 @@ from app.planner.model import (
     Item,
     PlannedHrCeiling,
     PlannedRepeat,
+    PlannedSession,
     PlannedStep,
     Snapshot,
     StepKind,
 )
+from app.planner.outline import WeekKind
 from app.planner.plan import BriefBy, MadePlan, with_own_event
 from app.planner.reads import reads_run_lthr as plan_reads_run_lthr
 from app.planner.week import BIKE, RUN, SPORTS
@@ -78,6 +83,8 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after the B and C events of step 15 of stage 3: `events` is written only
 # for a plan that read an event besides its own A event, so a copy with none is
 # exactly what it was.
+# Still 1 after double threshold days (stage 3): `"doubles"` in `"preferences"` is
+# written only for a plan that reads one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -383,6 +390,11 @@ def parameters(made: MadePlan) -> dict[str, Any]:
       brick (`app.planner.bricks.asked`), so a plan with none it reads, every
       plan of the bike alone among them, leaves the key out, and two plans that
       differ by a brick they read never compare equal.
+    - `"doubles"` in `"preferences"`, the list of the athlete's double threshold
+      days the plan read (`PlanInputs.doubles`), weekdays in weekday order, only
+      when it holds one (double-threshold days, stage 3): a plan reads them only
+      on a file with a `double_days` block, so every other plan leaves the key
+      out, and two plans that differ by them never compare equal.
 
     The week brief (stage 3), each written only when the plan reads it, by the
     same rule:
@@ -430,6 +442,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     ]
     if bricks:
         preferences["bricks"] = bricks
+    if inputs.doubles:
+        preferences["doubles"] = list(inputs.doubles)
     copy: dict[str, Any] = {
         "version": PARAMETERS_VERSION,
         "today": inputs.today.isoformat(),
@@ -554,6 +568,54 @@ def bricks_planned(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], 
     if not isinstance(stored, list) or not stored:
         raise ValueError("a plan's bricks are a list of one or more pairs of weekday and kind")
     return _bricks_from(stored)
+
+
+def doubles_planned(copy: Mapping[str, Any]) -> tuple[Weekday, ...]:
+    """The athlete's double threshold days a stored plan read, from its copy of the inputs,
+    as `PlanInputs.doubles` holds them: weekdays in weekday order, each once
+    (double-threshold days, stage 3).
+
+    `parameters` writes `"doubles"` in `"preferences"` only when the plan read one,
+    so a copy without the key read none, and so does one without `"preferences"`,
+    as a plan stored by hand in a test may be. A ValueError for a `"doubles"` that
+    is not a list of one or more weekdays, each once, in weekday order.
+    """
+    preferences = copy.get("preferences", {})
+    if not isinstance(preferences, Mapping) or "doubles" not in preferences:
+        return ()
+    stored = preferences["doubles"]
+    if (
+        not isinstance(stored, list)
+        or not stored
+        or not all(isinstance(one, str) and one in WEEKDAYS for one in stored)
+    ):
+        raise ValueError("a plan's double days are a list of one or more weekdays")
+    places = [WEEKDAYS.index(one) for one in stored]
+    if places != sorted(set(places)):
+        raise ValueError("a plan's double days are in weekday order, each once")
+    return tuple(WEEKDAYS[place] for place in places)
+
+
+def doubles_left_out(
+    copy: Mapping[str, Any],
+    kind: WeekKind,
+    sessions: Iterable[PlannedSession],
+    phase: Methodology,
+) -> tuple[Weekday, ...]:
+    """The double threshold days a generated week was wished and does not hold, in weekday
+    order (double-threshold days, stage 3): `app.planner.doubles.left_out` of the days the
+    week's `kind` wishes of the copy's (`wished` of `doubles_planned`), over `sessions`,
+    the week's sessions, and `phase`, the week's phase of the plan's file, merged.
+
+    None for a copy that read no double day, nor for a recovery or a taper week. Its
+    caller answers none for an edited week (`GeneratedWeek.edited`), as for the bricks
+    left out (`app.api.plan._left_out`, which a generated week and a week made and not
+    stored both ask). Pure: no table.
+    """
+    asked = wished(doubles_planned(copy), kind)
+    if not asked:
+        return ()
+    return left_out(asked, sessions, phase)
 
 
 def bricks_asked(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], ...]:

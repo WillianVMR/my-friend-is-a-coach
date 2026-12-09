@@ -1,9 +1,10 @@
 # Every number in this file is proposed from the sources below, or says beside
 # it that no published source gives it. The athlete reviewed them and accepted
-# them on 2026-12-08 (R9).
+# them on 2026-12-08, and the double days' numbers on 2026-12-09 (R9).
 # The file is an approximation of the Norwegian method without lactate control
 # (spec 9.5): its threshold work is held just below threshold by power, pace and
-# a heart rate ceiling, in single sessions, with no double-threshold days.
+# a heart rate ceiling, in single sessions and, on the weekdays the athlete
+# names, in double-threshold days of two short sessions.
 # The zone shares count time by intensity (spec 8.1): warm-ups, recoveries and
 # cool-downs are low time, and only work between the thresholds is moderate:
 # for a ride above 75% of FTP up to 100%, for a run above 88% of threshold speed
@@ -20,15 +21,18 @@
 # a triathlete's week of three key sessions holds one of each sport, two
 # threshold and one high, in the plans measured on 2026-12-08 (R75).
 # Two numbers rest on no source that states them: the 44 hours between key
-# sessions and the heart rate ceiling's 5 beats below LTHR.
+# sessions and the heart rate ceiling's 5 beats below LTHR. Nor do three things
+# of the double days fixed in code: a double day's sessions at their first level,
+# the order of two sports in a day, and a double day on the bike alone.
 schema_version: 1
 id: norwegian
 name: Norwegian
-version: 1
+version: 2
 summary: >
   Most training time at low intensity, with frequent threshold work held just
   below threshold by power, pace and a heart rate ceiling, and a small share at
-  high intensity. Single threshold sessions, no double-threshold days. An
+  high intensity. Single threshold sessions, and double-threshold days, two
+  short threshold sessions on one day, on the weekdays the athlete names. An
   approximation of the Norwegian method without lactate control. For the bike,
   the run and the swim.
 sports: [bike, run, swim]
@@ -39,12 +43,17 @@ sources:
     author: Tønnessen E, Sandbakk Ø, Sandbakk SB, Seiler S, Haugen T
     year: 2024
     url: https://doi.org/10.1007/s40279-024-02067-4
-    supports: key_sessions.per_week (two to three hard days); per_sport_max.bike; bike_threshold_8min and bike_threshold_12min (repeat lengths, rests, the top levels); run_threshold_6min and run_threshold_3min (repeats, rests, levels); swim_threshold_100s (its top level, about 45 minutes of work) and swim_threshold_200s (200 m repeats, 30 s rest); the top of the threshold zone at 87% of maximum heart rate, behind hr_ceiling
+    supports: key_sessions.per_week (two to three hard days); per_sport_max.bike; bike_threshold_8min and bike_threshold_12min (repeat lengths, rests, the top levels); run_threshold_6min and run_threshold_3min (repeats, rests, levels); swim_threshold_100s (its top level, about 45 minutes of work) and swim_threshold_200s (200 m repeats, 30 s rest); the top of the threshold zone at 87% of maximum heart rate, behind hr_ceiling; key_sessions.double_days.per_week_max (double threshold sessions twice a week); the training day as the unit of stress, behind a double day counting once
+  - title: "Best-Practice Training Characteristics Within Olympic Endurance Sports as Described by Norwegian World-Class Coaches"
+    author: Sandbakk Ø, Tønnessen E, Sandbakk SB, Losnegard T, Seiler S, Haugen T
+    year: 2025
+    url: https://doi.org/10.1186/s40798-025-00848-3
+    supports: key_sessions.double_days.per_week_max (three heavy days a week, two of them with double threshold sessions); the longer repeats first on a double day; double days for running, swimming and triathlon, and none described for road cycling
   - title: 'Does Lactate-Guided Threshold Interval Training within a High-Volume Low-Intensity Approach Represent the "Next Step" in the Evolution of Distance Running Training?'
     author: Casado A, Foster C, Bakken M, Tjelta LI
     year: 2023
     url: https://doi.org/10.3390/ijerph20053782
-    supports: 'intensity_distribution.zones (low''s lower bound, moderate''s upper bound); key_sessions.per_week (threshold days and one harder session); run_threshold_6min (5 x 6 min, 1 min); run_threshold_3min (10 x 1000 m, 1 min, and short repeats run faster than long ones); max_hard_days_in_row; the direction of phases.taper.intensity_distribution; no number of its own claims the model is proven ("no controlled studies have tested the efficacy of this training model")'
+    supports: 'intensity_distribution.zones (low''s lower bound, moderate''s upper bound); key_sessions.per_week (threshold days and one harder session); run_threshold_6min (5 x 6 min, 1 min); run_threshold_3min (10 x 1000 m, 1 min, and short repeats run faster than long ones); max_hard_days_in_row; the direction of phases.taper.intensity_distribution; no number of its own claims the model is proven ("no controlled studies have tested the efficacy of this training model"); key_sessions.double_days.per_week_max (two double sessions and one harder session a week); the longer repeats in the morning; two threshold sessions removed in the competitive period, behind double days in build weeks only'
   - title: "The Training Characteristics of World-Class Distance Runners: An Integration of Scientific Literature and Results-Proven Practice"
     author: Haugen T, Sandbakk Ø, Seiler S, Tønnessen E
     year: 2022
@@ -54,7 +63,7 @@ sources:
     author: Talsnes RK, Torvik PØ, Skovereng K, Sandbakk Ø
     year: 2024
     url: https://doi.org/10.3389/fphys.2024.1428536
-    supports: the work ranges of the bike and run threshold templates (90% of the speed at 4 mmol/L held 2.6 to 3.0 mmol/L); heart rate rising within a session at constant speed, behind hr_ceiling
+    supports: the work ranges of the bike and run threshold templates (90% of the speed at 4 mmol/L held 2.6 to 3.0 mmol/L); heart rate rising within a session at constant speed, behind hr_ceiling; key_sessions.double_days.hours_between_min (6.5 hours between two short sessions); each of the two half the long session, behind the first level
   - title: A Longitudinal Case Study of the Training of the 2012 European 1500m Track Champion
     author: Tjelta LI
     year: 2013
@@ -76,7 +85,7 @@ sources:
     author: Bakken M
     year: 2026
     url: https://www.mariusbakken.com/double-threshold-training.html
-    supports: 'max_hard_days_in_row ("at least one full easy day between sessions is not optional"); run_threshold_3min''s work held at or under threshold pace ("the more inaccurate method you use for control, the larger the margins you must have"); heart rate as the practical substitute for lactate, behind hr_ceiling ("Heart rate is the most practical substitute, but it should not be used alone")'
+    supports: 'max_hard_days_in_row ("at least one full easy day between sessions is not optional"); run_threshold_3min''s work held at or under threshold pace ("the more inaccurate method you use for control, the larger the margins you must have"); heart rate as the practical substitute for lactate, behind hr_ceiling ("Heart rate is the most practical substitute, but it should not be used alone"); key_sessions.double_days.hours_between_min (six to eight hours between sessions); longer repeats in the morning; two double-threshold days a week'
   # Read as abstracts only (paywalled), on 2026-12-08.
   - title: "Cardiac parasympathetic reactivation following exercise: implications for training prescription"
     author: Stanley J, Peake JM, Buchheit M
@@ -238,6 +247,17 @@ key_sessions:
   # bike: Tønnessen 2024's road cycling (read in full); run and swim, lower than
   # the elite's for an amateur: no published source (R9).
   per_sport_max: {bike: 3, run: 2, swim: 2}
+  # per_week_max: Casado 2023, Tønnessen 2024 and Sandbakk 2025 (read in full)
+  # and Bakken (a coach's page). hours_between_min, from the end of the day's
+  # first session to the start of its second: Bakken's six to eight hours (a
+  # coach's page) and Talsnes 2024's 6.5 hours of recovery (read in full). The
+  # longer repeats first in a day of one sport is Casado 2023's and Sandbakk
+  # 2025's for the run (read in full). Fixed in code and resting on no source
+  # read (R9): a double day's sessions at their first level for an amateur
+  # (Talsnes 2024's two half sessions and Casado 2023's week give the
+  # direction), the order of two sports in a day, and a double day on the bike
+  # alone.
+  double_days: {per_week_max: 2, hours_between_min: 6}
   templates:
     # The work range of both threshold rides, 88-94% of FTP, is spec 9.5's
     # default, backed by Talsnes 2024 and Rønnestad 2025 (read in full; the 96%
