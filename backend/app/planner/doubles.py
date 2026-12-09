@@ -18,7 +18,8 @@ tries (`asked_days`, R1), what each holds (`planned_doubles`, R2) and which
 wished days a built week left out, with its sentence (`left_out`, `LEFT_OUT`,
 R5). The builder places them and builds the week around them
 (`app.planner.week.weeks_by_count`); it never plans one on a day the athlete did
-not name.
+not name. Which weeks wish double days at all is `wished` (piece 4b): build weeks
+only.
 """
 
 from collections import Counter, defaultdict
@@ -30,6 +31,7 @@ from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.week import Week, week_of
 from app.methodology.schema import KeyTemplate, LevelRef, Methodology, Repeat, Sport, Step
 from app.planner.model import PlannedSession, Snapshot
+from app.planner.outline import WeekKind
 from app.planner.sessions import can_resolve, key_session
 
 
@@ -99,6 +101,15 @@ class DoubleDay:
     def sports(self) -> frozenset[Sport]:
         """The sports the day holds, each once: how W-KEYS counts it for each sport."""
         return frozenset(one.sport for one in self.sessions)
+
+
+def wished(days: Sequence[Weekday], kind: WeekKind) -> tuple[Weekday, ...]:
+    """The weekdays a week of `kind` wishes for double days (`WeekInputs.doubles`): the
+    athlete's `days` as given in a `build` week, none in a recovery or a taper week (a
+    double day is planned only in a build week, a rule fixed in code; piece 4b of
+    double-threshold days). The plan, its stored copy's readers and "Make again" all ask
+    it; which of the days a week then tries is `asked_days`, inside the builder."""
+    return tuple(days) if kind == "build" else ()
 
 
 def first_level(template: KeyTemplate) -> int | None:

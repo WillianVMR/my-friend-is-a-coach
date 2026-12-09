@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.methodology.schema import Methodology
-from app.planner.doubles import double_days, is_threshold
+from app.planner.doubles import double_days, is_threshold, wished
 from app.planner.model import PlannedSession
 from tests.strategies import double_days_laid
 from tests.validation.weeks import (
@@ -114,3 +114,17 @@ def test_a_day_of_the_week_before_is_found_when_given(tmp_path: Path) -> None:
         sunday_before: (first, second),
         THURSDAY: (thursday[0], thursday[1]),
     }
+
+
+# --- which weeks wish double days (`wished`, piece 4b) ------------------------------------
+
+
+def test_a_build_week_wishes_the_athletes_double_days_as_given() -> None:
+    assert wished(("tue", "thu"), "build") == ("tue", "thu")
+    assert wished(["wed"], "build") == ("wed",)
+    assert wished((), "build") == ()
+
+
+def test_a_recovery_or_a_taper_week_wishes_none() -> None:
+    assert wished(("tue", "thu"), "recovery") == ()
+    assert wished(("tue", "thu"), "taper") == ()

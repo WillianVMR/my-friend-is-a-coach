@@ -4,6 +4,7 @@ Every number is made up: the steps of `tests.planner.plans`, the reference
 cyclist of `tests.planner.reference` and the inputs of `tests.strategies`.
 """
 
+import hashlib
 import json
 from dataclasses import replace
 from datetime import date
@@ -712,6 +713,25 @@ def test_the_copy_of_a_plan_of_the_bike_and_the_swim_holds_no_long_run_day() -> 
 
     assert found["sports"] == ["bike", "swim"]
     assert "long_run_day" not in found["preferences"]
+
+
+# The SHA-256 of the copy of the reference build week of the bike alone and of three
+# sports, as JSON with its keys sorted: pinned on the commit before double threshold days
+# (stage 3) and unchanged after it, since a plan that reads no double day writes nothing
+# of them (`parameters`). A change to what a copy holds changes these on purpose.
+PINNED_COPIES = {
+    ("bike",): "011aeb6defd60b3b58bdb123a8fff83db530c9e99e502547ff471f319ca6414f",
+    ("bike", "run", "swim"): "a50c4ff69efc4a7814874deb3de9f440975101bace14302409d456c6e3024154",
+}
+
+
+@pytest.mark.parametrize("sports", list(PINNED_COPIES))
+def test_the_copy_of_a_plan_with_no_double_day_is_byte_for_byte_as_it_was(
+    sports: tuple[Sport, ...],
+) -> None:
+    text = json.dumps(copy_for(sports), sort_keys=True)
+
+    assert hashlib.sha256(text.encode()).hexdigest() == PINNED_COPIES[sports]
 
 
 def test_copies_that_differ_only_by_the_sports_are_not_the_same() -> None:

@@ -21,7 +21,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Literal
 
-from app.athlete.availability import Limits, Weekday, Window
+from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.split import SENTENCES as SPLIT_SENTENCES
@@ -32,6 +32,7 @@ from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, Phase
 from app.planner import brief as briefs
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
+from app.planner.doubles import wished
 from app.planner.fill import planned_shares
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
@@ -112,6 +113,13 @@ class PlanInputs:
     is a ValueError here. It is the shares of every week the plan builds, the
     ceilings' and the first week's, but in a first week whose brief sets a split,
     which wins (`shares_of`).
+
+    `doubles` are the athlete's double threshold days as the plan reads them
+    (double-threshold days, stage 3): weekdays in weekday order, each once, or a
+    ValueError; none by default. Its caller passes them only for a methodology
+    whose file has a `double_days` block (`app.planner.store.own_doubles`).
+    Every week the plan builds is asked for them by its kind (`wished`: a build
+    week only); the ceilings never read them.
     """
 
     today: date
@@ -133,10 +141,23 @@ class PlanInputs:
     brief_by: BriefBy = "athlete"
     brief_why: str | None = None
     split: tuple[tuple[Sport, int], ...] | None = None
+    doubles: tuple[Weekday, ...] = ()
 
     def __post_init__(self) -> None:
         if self.split is not None:
             _hold_split(self.split, self.sports)
+        _hold_doubles(self.doubles)
+
+
+def _hold_doubles(doubles: object) -> None:
+    """Refuse, with a ValueError, double days a plan cannot read (`PlanInputs.doubles`)."""
+    if (
+        not isinstance(doubles, tuple)
+        or not all(isinstance(one, str) and one in WEEKDAYS for one in doubles)
+        or [WEEKDAYS.index(one) for one in doubles]
+        != sorted({WEEKDAYS.index(one) for one in doubles})
+    ):
+        raise ValueError("the athlete's double days are weekdays in weekday order, each once")
 
 
 def _hold_split(split: object, sports: Sequence[Sport]) -> None:
@@ -356,7 +377,8 @@ def _held(inputs: PlanInputs) -> _Held:
 def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> BuiltWeek | Refusal:
     """The outline's first week built from the week's own windows, the fitness and the
     week before's sessions (none without a week before), with `brief` and the athlete's
-    split (`shares_of`), which a split of the brief's comes before."""
+    split (`shares_of`), which a split of the brief's comes before, and the athlete's
+    double days as the week's kind wishes them (`wished`)."""
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -371,6 +393,7 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             sports=inputs.sports,
             brief=brief,
             shares=shares_of(inputs),
+            doubles=wished(inputs.doubles, outline.weeks[0].kind),
         )
     )
 
