@@ -163,3 +163,72 @@ def test_the_triathlon_week_made_holds_its_brick_and_names_its_key_session(
 def test_a_week_made_has_the_stored_weeks_fields_but_what_only_storing_gives() -> None:
     assert set(MadeWeek.model_fields) == set(PlannedWeek.model_fields) - STORED_ONLY
     assert set(MadeSession.model_fields) == set(PlanSession.model_fields) - {"id"}
+
+
+# The triathlete's own split, a standing preference on Settings (events, stage 3): on the
+# split's steps of 5, each at least 10, adding up to 100, and not the default 50, 30, 20.
+OWN_SPLIT = {"bike": 40, "run": 40, "swim": 20}
+# A brief of the triathlete's week that sets no split.
+NO_SPLIT_BRIEF = WeekBrief(load=400.0, keys=(KeyChoice("run_long_intervals"),))
+# A brief of the triathlete's week whose split is neither the own split nor the default.
+SPLIT_BRIEF = WeekBrief(split={"bike": 60, "run": 25, "swim": 15})
+
+
+def with_own_split(engine: Engine, athlete_id: uuid.UUID, split: dict[str, int] | None) -> None:
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        setting.split = split
+
+
+def drafted(engine: Engine, athlete_id: uuid.UUID, brief: WeekBrief | None) -> MadeWeek:
+    """The week drafted now with `brief`, filled by the coach, as `made_week` shows it."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        why = None if brief is None else WHY
+        draft = draft_week(session, athlete, INSTALLED, NOW, brief=brief, why=why, by="coach")
+    assert isinstance(draft.made, MadePlan), draft.made
+    return made_week(draft.made, INSTALLED)
+
+
+def built(week: MadeWeek) -> dict[str, Any]:
+    """What a week holds, whose split it was made with aside."""
+    return week.model_dump(include={"target_load", "load", "seconds", "by_sport", "sessions"})
+
+
+@pytest.mark.parametrize("brief", [None, NO_SPLIT_BRIEF], ids=["no brief", "a brief with no split"])
+def test_with_the_athletes_own_split_a_draft_with_no_split_is_the_week_generate_stores(
+    engine: Engine, brief: WeekBrief | None
+) -> None:
+    athlete_id = a_triathlete(engine)
+    without = drafted(engine, athlete_id, brief)
+    with_own_split(engine, athlete_id, OWN_SPLIT)
+    why = None if brief is None else WHY
+
+    made, stored = made_and_stored(engine, athlete_id, brief, why, "coach")
+
+    # Same sessions, same sums by sport: the draft is the week Generate stored.
+    assert made.model_dump() == shared(stored)
+    own = [{"sport": "bike", "percent": 40}, {"sport": "run", "percent": 40}]
+    own.append({"sport": "swim", "percent": 20})
+    assert [one.model_dump() for one in made.own_split or []] == own
+    # The own split is what the week was built with: the default builds another week.
+    assert without.own_split is None
+    assert made.by_sport != without.by_sport
+
+
+def test_a_brief_that_sets_a_split_wins_over_the_athletes_own_split_in_a_draft_and_in_generate(
+    engine: Engine,
+) -> None:
+    athlete_id = a_triathlete(engine)
+    without = drafted(engine, athlete_id, SPLIT_BRIEF)
+    with_own_split(engine, athlete_id, OWN_SPLIT)
+
+    made, stored = made_and_stored(engine, athlete_id, SPLIT_BRIEF, WHY, "coach")
+
+    assert made.model_dump() == shared(stored)
+    # The brief's split builds the same week whether or not the athlete has a split of
+    # their own: the own split is read, and the brief's wins.
+    assert made.own_split is not None
+    assert built(made) == built(without)
