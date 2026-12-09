@@ -79,8 +79,9 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
-        "loads, the activities done with their names, lengths, distances and loads, and the "
-        "week's sums."
+        "loads, the activities done with their names, lengths, distances and loads, the "
+        "week's sums, and whether a generated week was changed by hand and the rules it "
+        "breaks."
     ),
     "get_planned_session": (
         "When it reads a planned session: its title, day, steps and targets, its template "
@@ -88,8 +89,9 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
-        "event's name and day, what the plan was made from, and the brief its generated "
-        "week was made with, with the reason you gave."
+        "event's name and day, what the plan was made from, the brief its generated week "
+        "was made with, who filled it and the reason given, and whether the week Generate "
+        "makes now is planned and changed by hand."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "

@@ -16,6 +16,7 @@ from app.methodology.loader import Installed
 from app.planner.ready import MISSING
 from tests.api.made_up_plans import Made, ftp_step, store_plan
 from tests.api.test_plan import an_athlete
+from tests.api.test_week_marks import preview_and_apply
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, read, refusal
 
 pytestmark = pytest.mark.db
@@ -59,7 +60,12 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
     assert call(engine, installed, athlete_id, GET_PLAN, {}) == {
         "today": "2027-01-13",
         # On a Wednesday Generate makes the next Monday's week, which this plan holds.
-        "next_week": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": True},
+        "next_week": {
+            "week_start": "2027-01-18",
+            "week_end": "2027-01-24",
+            "planned": True,
+            "edited": False,
+        },
         # The athlete has no sync, no FTP, no window and no methodology.
         "missing": [
             MISSING["stale_sync"],
@@ -189,11 +195,11 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
     after = screen["next"]
     return {
         "today": screen["today"],
-        # The tool gives the provider these three and no more: a field the screen gains
+        # The tool gives the provider these four and no more: a field the screen gains
         # is not a field the tool gained.
         "next_week": None
         if after is None
-        else {key: after[key] for key in ("week_start", "week_end", "planned")},
+        else {key: after[key] for key in ("week_start", "week_end", "planned", "edited")},
         "missing": [one["sentence"] for one in screen["missing"]],
         "plan": None
         if plan is None
@@ -269,6 +275,25 @@ def test_a_plan_generated_with_a_brief_is_the_one_planning_shows(
         "days": None,
         "keys": [{"template": "bike_long_intervals", "name": "Long intervals", "level": 1}],
         "long": None,
+    }
+
+
+def test_the_week_generate_makes_now_says_it_was_changed_by_hand(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    assert generated.status_code == 200, generated.text
+    session_id = generated_week(api)["sessions"][0]["id"]
+    preview_and_apply(api, [{"type": "skip_session", "session": session_id}])
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["next_week"] == {
+        "week_start": "2027-01-18",
+        "week_end": "2027-01-24",
+        "planned": True,
+        "edited": True,
     }
 
 
