@@ -38,6 +38,7 @@ from app.methodology.schema import (
     LevelRef,
     LthrTarget,
     Repeat,
+    Sport,
     Step,
 )
 from app.planner.load import planned_load
@@ -359,7 +360,8 @@ def can_set(session: PlannedSession, snapshot: Snapshot) -> bool:
     return _why_not_set(session, snapshot) is None
 
 
-def _set_step(step: PlannedStep, snapshot: Snapshot) -> PlannedStep:
+def _set_step(step: PlannedStep, snapshot: Snapshot, sport: Sport) -> PlannedStep:
+    # `sport` is the session's: a heart rate ceiling reads the LTHR of that sport.
     resolved = resolve(step.anchor, step.range, snapshot)
     if resolved is None:
         # Cannot happen: `on_thresholds` refuses such a snapshot first.
@@ -370,7 +372,15 @@ def _set_step(step: PlannedStep, snapshot: Snapshot) -> PlannedStep:
             # Cannot happen: a step by distance is against CSS, refused first without one.
             raise ValueError("the snapshot holds no css")
         seconds = seconds_by_distance(step.metres, step.range, snapshot.css)
-    return replace(step, seconds=seconds, resolved=resolved)
+    ceiling = step.hr_ceiling
+    if ceiling is not None:
+        # The ceiling's beats below LTHR stay; its beats follow the snapshot's LTHR of
+        # the session's sport (the Norwegian step of stage 3), None without one.
+        ceiling = PlannedHrCeiling(
+            below_lthr=ceiling.below_lthr,
+            beats=hr_ceiling_beats(sport, ceiling.below_lthr, snapshot),
+        )
+    return replace(step, seconds=seconds, resolved=resolved, hr_ceiling=ceiling)
 
 
 def on_thresholds(session: PlannedSession, snapshot: Snapshot) -> PlannedSession:
@@ -383,7 +393,11 @@ def on_thresholds(session: PlannedSession, snapshot: Snapshot) -> PlannedSession
     (`planned_load`); and the snapshot is the session's. Everything else stays: the day,
     the start, the sport, the environment, the template, the level, the key flag, the
     reason, the category, each step's kind, anchor, range, power equivalent and metres,
-    a repeat's count and the place in a brick. A session made from a template on one
+    a repeat's count and the place in a brick. A step's heart rate ceiling keeps its
+    beats below LTHR and has its beats worked out anew against the snapshot's LTHR of
+    the session's sport (`hr_ceiling_beats`, None without one); a step without one stays
+    without, and a ceiling never stops a session being set (the Norwegian step of stage
+    3, brought in line by step 14 of stage 3). A session made from a template on one
     snapshot and set on another is the session made from it on the other (a property
     holds it). Nothing is rounded here. Raises ValueError exactly when `can_set` is
     false.
@@ -392,9 +406,12 @@ def on_thresholds(session: PlannedSession, snapshot: Snapshot) -> PlannedSession
     if reason is not None:
         raise ValueError(reason)
     steps: tuple[Item, ...] = tuple(
-        PlannedRepeat(count=item.count, steps=tuple(_set_step(one, snapshot) for one in item.steps))
+        PlannedRepeat(
+            count=item.count,
+            steps=tuple(_set_step(one, snapshot, session.sport) for one in item.steps),
+        )
         if isinstance(item, PlannedRepeat)
-        else _set_step(item, snapshot)
+        else _set_step(item, snapshot, session.sport)
         for item in session.steps
     )
     return replace(

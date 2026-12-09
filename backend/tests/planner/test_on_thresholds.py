@@ -5,7 +5,8 @@ made on the thresholds of `BEFORE` (an FTP of 250 W, an LTHR of 160 bpm, a
 threshold pace of 270 s/km and a CSS of 100 s/100 m) and set on those of `AFTER`
 (300 W, 150 bpm, 240 s/km and 90 s/100 m), all made up. Every expected number is
 worked out by hand beside it; the property at the end holds that a session set on
-other thresholds is the session made from its template on them.
+other thresholds is the session made from its template on them, heart rate ceilings
+and the run's LTHR drawn too.
 """
 
 from dataclasses import replace
@@ -18,10 +19,17 @@ from hypothesis import strategies as st
 
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate
-from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.model import (
+    PlannedHrCeiling,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    Snapshot,
+)
 from app.planner.sessions import can_resolve, can_set, fill_session, key_session, on_thresholds
 from tests.methodology.documents import three_sports, write
 from tests.strategies import (
+    hr_ceilinged,
     made_up,
     shown_made_up,
     shown_polarized,
@@ -120,6 +128,68 @@ def test_a_run_by_pace_takes_the_new_threshold_pace(three: LoadedMethodology) ->
         snapshot=AFTER,
     )
     assert moved.load == pytest.approx(5 / 6 * 169 / 256 * 100, rel=TOLERANCE)
+
+
+def test_a_run_with_a_heart_rate_ceiling_takes_the_new_run_lthr(three: LoadedMethodology) -> None:
+    # The made-up file with a ceiling 5 beats below LTHR on its key templates of the
+    # bike and the run (the Norwegian step of stage 3), made on a run's LTHR of 170 bpm.
+    ceilinged = hr_ceilinged(three, 5)
+    made = key_session(
+        key_of(ceilinged, "run_made_up_repeats"),
+        1,
+        day=DAY,
+        start=START,
+        snapshot=replace(BEFORE, run_lthr=170.0),
+    )
+    # 170 - 5 = 165 on the work steps alone.
+    assert made.steps[1] == PlannedRepeat(
+        count=5,
+        steps=(
+            PlannedStep(
+                "work",
+                180,
+                "threshold_pace",
+                (1.0, 1.05),
+                None,
+                (257, 270),
+                hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=165),
+            ),
+            PlannedStep("recovery", 120, "threshold_pace", (0.6, 0.7), None, (386, 450)),
+        ),
+    )
+
+    moved = on_thresholds(made, replace(AFTER, run_lthr=180.0))
+    gone = on_thresholds(made, AFTER)
+
+    # The paces as in the run by pace above; the ceiling keeps its 5 beats below
+    # LTHR, its beats 180 - 5 = 175, and with no run's LTHR none. The bike's LTHR
+    # of 150 is not read for a run.
+    warm = PlannedStep("warmup", 900, "threshold_pace", (0.7, 0.8), None, (300, 343))
+    rest = PlannedStep("recovery", 120, "threshold_pace", (0.6, 0.7), None, (343, 400))
+    cool = PlannedStep("cooldown", 600, "threshold_pace", (0.7, 0.8), None, (300, 343))
+
+    def work(beats: int | None) -> PlannedStep:
+        return PlannedStep(
+            "work",
+            180,
+            "threshold_pace",
+            (1.0, 1.05),
+            None,
+            (229, 240),
+            hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=beats),
+        )
+
+    assert moved == replace(
+        made,
+        steps=(warm, PlannedRepeat(count=5, steps=(work(175), rest)), cool),
+        snapshot=replace(AFTER, run_lthr=180.0),
+    )
+    assert gone == replace(
+        made,
+        steps=(warm, PlannedRepeat(count=5, steps=(work(None), rest)), cool),
+        snapshot=AFTER,
+    )
+    assert can_set(made, AFTER)
 
 
 def test_a_swim_by_distance_takes_new_seconds_and_a_new_load(three: LoadedMethodology) -> None:
@@ -241,20 +311,26 @@ def files() -> st.SearchStrategy[LoadedMethodology]:
 
 @given(
     files(),
-    snapshots(every=True) | snapshots(),
-    snapshots(every=True) | snapshots(),
+    snapshots(every=True, run_lthr=True) | snapshots(run_lthr=True),
+    snapshots(every=True, run_lthr=True) | snapshots(run_lthr=True),
     st.integers(1, 300),
     st.booleans(),
     st.none() | st.integers(1, 3),
+    st.none() | st.integers(1, 20),
 )
 def test_a_session_set_on_other_thresholds_is_the_session_made_on_them(
-    methodology: LoadedMethodology,
+    drawn: LoadedMethodology,
     first: Snapshot,
     second: Snapshot,
     minutes: int,
     long: bool,
     brick: int | None,
+    below: int | None,
 ) -> None:
+    # The run's LTHR and heart rate ceilings drawn too (the Norwegian step of stage 3):
+    # `below` puts a ceiling that many beats below LTHR on the key templates of the
+    # bike and the run that may have one (`hr_ceilinged`), None leaves the file as drawn.
+    methodology = drawn if below is None else hr_ceilinged(drawn, below)
     for phase in methodology.phases.values():
         for template in phase.key_sessions.templates:
             if not can_resolve(template, first):

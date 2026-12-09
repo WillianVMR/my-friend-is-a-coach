@@ -62,11 +62,17 @@ from app.editing.stored import (
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import store
-from app.planner.brief import WeekBrief
+from app.planner.brief import WeekBrief, shares
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_windows
-from app.planner.stored import bricks_asked, brief_planned, snapshot_from_json, sports_planned
+from app.planner.stored import (
+    bricks_asked,
+    brief_planned,
+    snapshot_from_json,
+    split_planned,
+    sports_planned,
+)
 from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
 
@@ -353,8 +359,11 @@ def _rebuild(
 
     From the plan as stored: its methodology file, the outline's week from the plan's
     generated week's row (week, phase, kind, planned days, target load, set by), the
-    plan's sports, the levels of its copy, the week's thresholds (`snapshot`) and the
-    brief the week was made with (`_rebuild_brief`). As stored now: each day's windows,
+    plan's sports, the levels of its copy, the week's thresholds (`snapshot`), the
+    brief the week was made with (`_rebuild_brief`) and the athlete's own split the plan
+    was made with (`split_planned`, as the week builder's `shares`, None for a plan made
+    with none: events, stage 3), which binds the rebuild as the brief's split does (a
+    ruling of step 14 of stage 3, after pick 2). As stored now: each day's windows,
     the limits, the fitness before the week and the week before's sessions exactly as
     the week is judged against (`checked`, read once for both), and the preferences.
 
@@ -366,6 +375,7 @@ def _rebuild(
     copy = plan.parameters
     context = checked.context
     preferences = stored_preferences(session, athlete.id)
+    split = split_planned(copy)
     return WeekInputs(
         methodology=methodology,
         week=OutlineWeek(
@@ -386,6 +396,7 @@ def _rebuild(
         before=tuple(context.before),
         sports=sports_planned(copy),
         brief=_rebuild_brief(copy, preferences),
+        shares=None if split is None else shares(dict(split)),
     )
 
 
@@ -407,8 +418,10 @@ def read_week(
     the plan's sports, and `changes` every stored change of the plan by id, which
     a revert reads (step 13 of stage 3). Since step 14 of stage 3 it holds too
     the week to make again (`_rebuild`) and the thresholds in force today for the
-    plan's sports, read by Generate's own reader (`store.snapshot_in_force`, R10),
-    so that the options, a preview and an apply all read them.
+    plan's sports, read by Generate's own reader (`store.snapshot_in_force`, R10)
+    with the plan's own methodology file, so that a plan whose file reads the run's
+    LTHR reads it as Generate does (the Norwegian step of stage 3), and so that the
+    options, a preview and an apply all read them.
     """
     plan = _plan_of(session, athlete, week_start)
     methodology = _methodology(plan, installed)
@@ -426,7 +439,7 @@ def read_week(
         today,
         changes,
         rebuild=_rebuild(session, athlete, plan, week_row, methodology, checked, snapshot),
-        thresholds=store.snapshot_in_force(session, athlete.id, sports, today),
+        thresholds=store.snapshot_in_force(session, athlete.id, sports, today, methodology),
     )
     return WeekToEdit(
         plan=plan,

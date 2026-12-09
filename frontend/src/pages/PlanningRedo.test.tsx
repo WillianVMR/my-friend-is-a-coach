@@ -99,8 +99,20 @@ const options = (changes: Partial<EditOptions>): EditOptions => ({
 const APPLY_PREVIEW: CommandsPreview = {
   ...commandsPreviewExample,
   thresholds: {
-    before: { ftp: 250, lthr: 160, threshold_pace: 270, css: null },
-    after: { ftp: 262, lthr: 160, threshold_pace: null, css: 98 },
+    before: {
+      ftp: 250,
+      lthr: 160,
+      threshold_pace: 270,
+      css: null,
+      run_lthr: null,
+    },
+    after: {
+      ftp: 262,
+      lthr: 160,
+      threshold_pace: null,
+      css: 98,
+      run_lthr: null,
+    },
   },
 }
 
@@ -404,8 +416,20 @@ describe('the thresholds notice and "Apply thresholds"', () => {
       [PREVIEW]: json({
         ...commandsPreviewExample,
         thresholds: {
-          before: { ftp: 250, lthr: 160, threshold_pace: null, css: null },
-          after: { ftp: 262, lthr: 164, threshold_pace: null, css: null },
+          before: {
+            ftp: 250,
+            lthr: 160,
+            threshold_pace: null,
+            css: null,
+            run_lthr: null,
+          },
+          after: {
+            ftp: 262,
+            lthr: 164,
+            threshold_pace: null,
+            css: null,
+            run_lthr: null,
+          },
         },
       } satisfies CommandsPreview),
     })
@@ -423,6 +447,53 @@ describe('the thresholds notice and "Apply thresholds"', () => {
         .getAllByRole('rowheader')
         .map((one) => one.textContent),
     ).toEqual(['Bike FTP', 'Bike LTHR'])
+  })
+
+  it('says the run’s LTHR in the words of Settings, last, when either side holds it', async () => {
+    const user = userEvent.setup()
+    const { region } = await openWeek({
+      [PLAN]: json(PLAN_OUTDATED),
+      [PREVIEW]: json({
+        ...commandsPreviewExample,
+        thresholds: {
+          before: {
+            ftp: 250,
+            lthr: 160,
+            threshold_pace: 270,
+            css: null,
+            run_lthr: 170,
+          },
+          after: {
+            ftp: 250,
+            lthr: 160,
+            threshold_pace: 270,
+            css: null,
+            run_lthr: 176,
+          },
+        },
+      } satisfies CommandsPreview),
+    })
+
+    await user.click(
+      within(region).getByRole('button', { name: 'Apply thresholds' }),
+    )
+    const shown = await panelNamed(region, 'Apply the thresholds in force')
+    const table = within(shown).getByRole('table', {
+      name: 'The thresholds now and after the change',
+    })
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .map((row) =>
+          [...row.querySelectorAll('th, td')].map((cell) => cell.textContent),
+        ),
+    ).toEqual([
+      ['', 'Now', 'After'],
+      ['Bike FTP', '250 W', '250 W'],
+      ['Bike LTHR', '160 bpm', '160 bpm'],
+      ['Run threshold pace', '4:30/km', '4:30/km'],
+      ['Run LTHR', '170 bpm', '176 bpm'],
+    ])
   })
 
   it('a refusal of its preview says the server’s sentence by the notice, and no panel', async () => {

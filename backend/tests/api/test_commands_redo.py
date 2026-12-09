@@ -23,9 +23,11 @@ from app.db.models import Athlete, Plan, PlanChange
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed
+from app.planner.model import flat_steps
 from app.planner.store import HOLDS_LOCKED
+from app.planner.stored import steps_from_json
 from tests.api.made_up_plans import store_planned
-from tests.api.test_plan import a_day, a_ready_athlete
+from tests.api.test_plan import THRESHOLDS_FROM, a_day, a_ready_athlete, a_ready_triathlete
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import (
     MADE_AT,
@@ -39,6 +41,8 @@ from tests.editing.stored_week import (
     sessions,
 )
 from tests.editing.test_store import published
+from tests.planner import reference
+from tests.planner.hr_ceilings import CEILINGED_ID, ceilinged
 
 pytestmark = pytest.mark.db
 
@@ -295,8 +299,20 @@ def test_the_preview_of_an_apply_says_the_thresholds_before_and_after_and_no_oth
     confirmed(engine, week.athlete_id, "ftp", 260.0, None, NOW)
 
     assert preview(api, [APPLY_THRESHOLDS])["thresholds"] == {
-        "before": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
-        "after": {"ftp": 260.0, "lthr": 160.0, "threshold_pace": None, "css": None},
+        "before": {
+            "ftp": 250.0,
+            "lthr": 160.0,
+            "threshold_pace": None,
+            "css": None,
+            "run_lthr": None,
+        },
+        "after": {
+            "ftp": 260.0,
+            "lthr": 160.0,
+            "threshold_pace": None,
+            "css": None,
+            "run_lthr": None,
+        },
     }
     assert preview(api, [REGENERATE])["thresholds"] is None
     assert (
@@ -444,6 +460,96 @@ def test_thresholds_applied_and_reverted_through_the_routes(
     changed(api, [an_add(options(api), later=True)])
     (second,) = [one for one in snapshots(engine) if one not in with_first]
     assert snapshots(engine)[second][2] == old
+
+
+# Monday the 18th at 12:00 in São Paulo: the first day of the week, so every day is from
+# today on.
+MONDAY_NOON = datetime(2027, 1, 18, 15, 0, tzinfo=UTC)
+
+
+def run_ceilings(engine: Engine) -> dict[str, list[int | None]]:
+    """The beats of the heart rate ceilings of each stored run key session's work steps, by
+    id; only the runs that stand."""
+    with Session(engine) as session:
+        rows = session.scalars(
+            select(PlannedSessionRow).where(
+                PlannedSessionRow.sport == "run",
+                PlannedSessionRow.is_key.is_(True),
+                PlannedSessionRow.status == "planned",
+            )
+        )
+        return {
+            str(row.id): [
+                None if one.hr_ceiling is None else one.hr_ceiling.beats
+                for one in flat_steps(steps_from_json(row.steps))
+                if one.kind == "work"
+            ]
+            for row in rows
+        }
+
+
+def test_thresholds_applied_set_the_beats_of_a_runs_ceiling_on_the_runs_lthr_in_force(
+    api: TestClient, engine: Engine, clock: Clock
+) -> None:
+    # The ready triathlete planned with the Polarized file with a ceiling 5 beats below
+    # LTHR on its key templates of the bike and the run (the Norwegian step of stage 3),
+    # a run's LTHR of 170 confirmed from the 1st of December, and the week of the 18th
+    # generated on the 13th with a brief asking for the file's first run key template as
+    # its one key session: the plan reads the run's LTHR.
+    api.app.state.methodologies = Installed(  # type: ignore[attr-defined]
+        [reference.polarized(), ceilinged(methodology_id=CEILINGED_ID)]
+    )
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session, methodology_id=CEILINGED_ID)
+        for back in range(28):
+            a_day(session, athlete, date(2027, 1, 13) - timedelta(days=back), 50.0, 50.0)
+        athlete_id = athlete.id
+    with Session(engine) as session, session.begin():
+        thresholds.confirm(
+            session,
+            session.get_one(Athlete, athlete_id),
+            sport="run",
+            kind="lthr",
+            value=170.0,
+            valid_from=THRESHOLDS_FROM,
+            source="manual",
+            now=NOW,
+        )
+    response = api.post(
+        GENERATE,
+        json={"week_start": "2027-01-18", "brief": {"keys": [{"template": "run_short_intervals"}]}},
+    )
+    assert response.status_code == 200, response.text
+    made = run_ceilings(engine)
+    # The week holds a run key session, each work step's ceiling 170 - 5 = 165.
+    assert made
+    assert all(beats == [165] * len(beats) and beats for beats in made.values())
+    assert thresholds_changed(api) is False
+
+    # On Monday the 18th the athlete confirms a run's LTHR of 176 from that day.
+    clock.now = MONDAY_NOON
+    with Session(engine) as session, session.begin():
+        thresholds.confirm(
+            session,
+            session.get_one(Athlete, athlete_id),
+            sport="run",
+            kind="lthr",
+            value=176.0,
+            valid_from=None,
+            source="manual",
+            now=MONDAY_NOON,
+        )
+    assert thresholds_changed(api) is True
+    shown = preview(api, [APPLY_THRESHOLDS])["thresholds"]
+    assert (shown["before"]["run_lthr"], shown["after"]["run_lthr"]) == (170.0, 176.0)
+
+    changed(api, [APPLY_THRESHOLDS])
+
+    # Every run key session stands from today on: its ceilings are 176 - 5 = 171.
+    applied = run_ceilings(engine)
+    assert set(applied) == set(made)
+    assert all(beats == [171] * len(beats) for beats in applied.values())
+    assert thresholds_changed(api) is False
 
 
 def an_add(found: dict[str, Any], *, later: bool = False) -> dict[str, Any]:

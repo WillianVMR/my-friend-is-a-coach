@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { explain } from '../../api/explain'
+import type { ThresholdKind } from '../../api/thresholds'
 import type {
   CommandSent,
   EditedSession,
@@ -148,18 +149,22 @@ function headingOf(commands: CommandSent[]): string {
 }
 
 /**
- * The thresholds of a plan's snapshot, each with the sport whose threshold it
- * is, so that it is named and written in the words of Settings: the FTP and
- * the LTHR are the bike's, the threshold pace the run's, the CSS the swim's.
+ * The thresholds of a plan's snapshot, each with the sport and the kind of
+ * threshold it is, so that it is named and written in the words of Settings:
+ * the FTP and the LTHR are the bike's, the threshold pace the run's, the CSS
+ * the swim's, and `run_lthr` the run's LTHR, held only for a plan whose file
+ * reads it.
  */
 const SNAPSHOT_THRESHOLDS = [
-  { field: 'ftp', sport: 'bike' },
-  { field: 'lthr', sport: 'bike' },
-  { field: 'threshold_pace', sport: 'run' },
-  { field: 'css', sport: 'swim' },
+  { field: 'ftp', sport: 'bike', kind: 'ftp' },
+  { field: 'lthr', sport: 'bike', kind: 'lthr' },
+  { field: 'threshold_pace', sport: 'run', kind: 'threshold_pace' },
+  { field: 'css', sport: 'swim', kind: 'css' },
+  { field: 'run_lthr', sport: 'run', kind: 'lthr' },
 ] as const satisfies readonly {
   field: keyof SessionSnapshot
   sport: keyof typeof THRESHOLD_SPORTS
+  kind: ThresholdKind
 }[]
 
 /**
@@ -172,8 +177,8 @@ function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
   const rows = SNAPSHOT_THRESHOLDS.filter(
     ({ field }) => before[field] !== null || after[field] !== null,
   )
-  const value = (field: keyof SessionSnapshot, held: number | null) =>
-    held === null ? '–' : written(field, held)
+  const value = (kind: ThresholdKind, held: number | null) =>
+    held === null ? '–' : written(kind, held)
   return (
     <table className={styles.impactTable}>
       <caption>The thresholds now and after the change</caption>
@@ -185,11 +190,11 @@ function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ field, sport }) => (
+        {rows.map(({ field, sport, kind }) => (
           <tr key={field}>
-            <th scope="row">{`${THRESHOLD_SPORTS[sport]} ${SPOKEN[field]}`}</th>
-            <td>{value(field, before[field])}</td>
-            <td>{value(field, after[field])}</td>
+            <th scope="row">{`${THRESHOLD_SPORTS[sport]} ${SPOKEN[kind]}`}</th>
+            <td>{value(kind, before[field])}</td>
+            <td>{value(kind, after[field])}</td>
           </tr>
         ))}
       </tbody>

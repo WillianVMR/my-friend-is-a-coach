@@ -6254,6 +6254,7 @@ function weekThresholds(scene: PlanScene): SessionSnapshot {
     lthr: made?.lthr ?? null,
     threshold_pace: made?.threshold_pace ?? null,
     css: made?.css ?? null,
+    run_lthr: made?.run_lthr ?? null,
   }
 }
 
@@ -7569,13 +7570,15 @@ const TRIATHLON_SNAPSHOT = {
 /**
  * The thresholds in force under the `thresholds` scene, invented: each
  * confirmed since its plan was made, an FTP of 260 W, an LTHR of 168, a
- * threshold pace of 4:25/km (265 s) and a CSS of 1:38/100 m (98 s).
+ * threshold pace of 4:25/km (265 s) and a CSS of 1:38/100 m (98 s); the
+ * scene's file reads no run's LTHR.
  */
 const THRESHOLDS_IN_FORCE = {
   ftp: 260,
   lthr: 168,
   threshold_pace: 265,
   css: 98,
+  run_lthr: null,
 }
 
 const by = (

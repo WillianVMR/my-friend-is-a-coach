@@ -12,6 +12,7 @@ answer, and every value expected of that is worked out by hand beside its test.
 
 import dataclasses
 from datetime import UTC, date, datetime, time
+from fractions import Fraction
 from typing import Any
 
 import pytest
@@ -174,6 +175,8 @@ def test_the_week_is_read_with_the_week_to_make_again_and_the_thresholds_in_forc
     assert dict(rebuild.levels) == {}
     assert rebuild.brief is None
     assert rebuild.kept == ()
+    # The copy names no split of the athlete's own.
+    assert rebuild.shares is None
     # As stored now and as the week is judged: the windows, the limits, no fitness and
     # nothing before, and the preferences' defaults, none being stored.
     context = found.checked.context
@@ -242,6 +245,30 @@ def test_the_levels_and_the_brief_of_the_copy_are_read(engine: Engine) -> None:
     ]
     assert rebuild.brief.bricks == ()
     assert (rebuild.brief.load, rebuild.brief.split, rebuild.brief.days) == (None, None, None)
+
+
+def test_the_athletes_own_split_of_the_copy_binds_the_week_made_again(engine: Engine) -> None:
+    # A copy of a plan of the bike and the run made with the athlete's own split of 70
+    # and 30 percent (events, stage 3): the week is made again on 7/10 and 3/10, as
+    # Generate made it, whatever the preferences hold now (a ruling of step 14 of
+    # stage 3).
+    athlete_id = an_athlete(engine)
+    ids = store_planned(
+        engine,
+        athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT,
+        parameters={**PARAMETERS, "sports": ["bike", "run"], "split": {"bike": 70, "run": 30}},
+    )
+
+    rebuild = read(engine, StoredWeek(athlete_id, *ids)).editing.rebuild
+
+    assert rebuild is not None
+    assert rebuild.sports == ("bike", "run")
+    assert dict(rebuild.shares or {}) == {"bike": Fraction(7, 10), "run": Fraction(3, 10)}
+    assert rebuild.brief is None
 
 
 @pytest.mark.parametrize(

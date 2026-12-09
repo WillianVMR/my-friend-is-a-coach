@@ -286,15 +286,24 @@ function Week({
       ) : (
         <p className={styles.says}>{week.limited_by.sentence}</p>
       )}
-      {newest && plan.made_from.thresholds_changed && <ThresholdsNotice />}
-      {newest && plan.made_from.event_changed && (
-        <p className={styles.warning}>
-          The event changed since this week was generated. The week stays as it
-          was made.
-          {plan.is_next &&
-            ' Generate again to plan it for the event now in force.'}
-        </p>
+      {newest && plan.made_from.thresholds_changed && (
+        <ThresholdsNotice
+          event={
+            plan.made_from.event_changed ? (
+              <p>
+                <EventChanged isNext={plan.is_next} />
+              </p>
+            ) : null
+          }
+        />
       )}
+      {newest &&
+        !plan.made_from.thresholds_changed &&
+        plan.made_from.event_changed && (
+          <p className={styles.warning}>
+            <EventChanged isNext={plan.is_next} />
+          </p>
+        )}
       {week.left_out.map((one) => (
         <p key={one.day} className={styles.says}>
           {leftOutSentence(one)}
@@ -311,14 +320,32 @@ function Week({
 }
 
 /**
+ * The event changed since the week was generated, as the server says
+ * (`event_changed`; events, stage 3), with how to plan it for the event now in
+ * force when the week is the one Generate makes.
+ */
+function EventChanged({ isNext }: { isNext: boolean }) {
+  return (
+    <>
+      The event changed since this week was generated. The week stays as it was
+      made.
+      {isNext && ' Generate again to plan it for the event now in force.'}
+    </>
+  )
+}
+
+/**
  * A week made with thresholds that no longer hold, as the server says
  * (`thresholds_changed`, R13), and "Apply thresholds" where the week's
  * options say it takes one (`applies_thresholds`, R15; rulings approved with
  * the plan, step 14 of stage 3). The screen relates the two to nothing
  * else. Pressed, the button previews the one command at once in the impact
  * panel, as "Make again" does; a refusal is the server's sentence, said here.
+ * When the event changed too, its sentence (`event`) stands in the same box
+ * right after the thresholds' and before the button, in the same look (a
+ * ruling of step 14 of stage 3, after the merge of the events step).
  */
-function ThresholdsNotice() {
+function ThresholdsNotice({ event }: { event: ReactNode }) {
   const editor = useEditor()
   const offered = editor?.options?.applies_thresholds === true
   const isThis = editor?.opened?.kind === 'thresholds'
@@ -331,6 +358,7 @@ function ThresholdsNotice() {
         This week was made with thresholds that no longer hold. Its targets stay
         as they were made.
       </p>
+      {event}
       {editor !== null && offered && (
         <button
           id={editor.thresholdsButtonId}

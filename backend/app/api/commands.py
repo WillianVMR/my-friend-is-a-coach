@@ -541,6 +541,8 @@ def _snapshot(snapshot: Snapshot) -> SessionSnapshot:
         lthr=snapshot.lthr,
         threshold_pace=snapshot.threshold_pace,
         css=snapshot.css,
+        # Held only for a plan whose file reads it (the Norwegian step of stage 3).
+        run_lthr=snapshot.run_lthr,
     )
 
 
