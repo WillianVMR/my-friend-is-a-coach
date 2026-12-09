@@ -46,7 +46,7 @@ from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused
 from app.chat.numbers import holds_a_number
 from app.chat.tool import Tool, ToolContext, ToolRefusal
-from app.chat.tools.common import the_athlete
+from app.chat.tools.common import DoubleDayLeftOut, DoublePlace, double_place, the_athlete
 from app.db.models import Athlete
 from app.methodology.schema import Sport
 from app.planner.brief import WeekBrief
@@ -240,6 +240,10 @@ class DraftSession(BaseModel):
     brick_kind: str | None
     brick_leg: int | None
     brick_legs: int | None
+    # Its place among a double threshold day's two sessions; left out of the result for
+    # none, so a draft stored before this field reads as it was written
+    # (`app.chat.drafts`; double-threshold days, stage 3).
+    double: DoublePlace | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DraftWeek(BaseModel):
@@ -258,6 +262,12 @@ class DraftWeek(BaseModel):
     limited_by: str
     # By day.
     left_out: list[DraftLeftOut]
+    # The double threshold days the athlete wished of the week that it does not hold, by
+    # weekday; left out of the result when there is none, so a draft stored before this
+    # field reads as it was written (`app.chat.drafts`; double-threshold days, stage 3).
+    doubles_left_out: list[DoubleDayLeftOut] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     # By day, then start.
     sessions: list[DraftSession]
 
@@ -510,6 +520,9 @@ def _week(week: MadeWeek) -> DraftWeek:
         left_out=[
             DraftLeftOut(day=one.day, kind=one.kind, sentence=one.sentence) for one in week.left_out
         ],
+        doubles_left_out=[
+            DoubleDayLeftOut(day=one.day, sentence=one.sentence) for one in week.doubles_left_out
+        ],
         sessions=[_session(one) for one in week.sessions],
     )
 
@@ -529,6 +542,7 @@ def _session(one: MadeSession) -> DraftSession:
         brick_kind=None if one.brick is None else one.brick.kind,
         brick_leg=None if one.brick is None else one.brick.leg,
         brick_legs=None if one.brick is None else one.brick.legs,
+        double=double_place(one.double),
     )
 
 
@@ -544,7 +558,9 @@ PROPOSE_BRIEF = Tool(
         " numbers; `refused`, the engine's sentence when it refuses the brief or the week,"
         " so you change the brief and draft again; what Generate would answer now"
         " (`in_the_way`, `replaces`, `edited`, `same_as_planned`); and the week built, with"
-        " its sessions."
+        " its sessions. A session's `double`, given only for one, is its place in a double"
+        " threshold day; `doubles_left_out`, given only when there is one, the double threshold"
+        " days the athlete wished that the week does not hold."
     ),
     arguments=ProposeArguments,
     label="Drafting the week's brief",

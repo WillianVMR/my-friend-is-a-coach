@@ -40,6 +40,7 @@ from app.api.planned import (
     EditViolation,
     PlanSession,
     edited_outside,
+    installed_phase,
     plan_session,
     stored_violations,
 )
@@ -419,6 +420,13 @@ def _week(
     # The listed sessions, by day, then start, as the store reads them.
     rows = () if generated is None else generated.rows
     places = [] if generated is None else [one.where for one in generated.warnings]
+    # The week's phase of the plan's file as installed, for a session's double day.
+    phase = (
+        None
+        if generated is None
+        # The table takes only the phases the planner names.
+        else installed_phase(generated.plan, cast(PhaseName, generated.week.phase), installed)
+    )
     summary = summarize(
         week,
         [
@@ -452,6 +460,7 @@ def _week(
                         row,
                         rows,
                         places,
+                        phase,
                         # A generated week is of the newest plan of its week.
                         None
                         if generated is None

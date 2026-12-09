@@ -28,6 +28,7 @@ SPEC_TABLE = [
     ("W-DIST", "week"),
     ("W-KEYS", "week"),
     ("W-SPACING", "week"),
+    ("W-DOUBLE", "week"),
     ("W-HARDROW", "week"),
     ("W-RAMP", "week"),
     ("W-HOURS", "week"),
@@ -88,11 +89,23 @@ def test_the_cross_sport_rules_fail_four_ways() -> None:
     ]
 
 
-def test_the_table_holds_eighteen_invariants() -> None:
+def test_the_table_holds_nineteen_invariants() -> None:
     # Fourteen of step 9, W-LONG and S-LENGTH, which bring back two bounds of
-    # the methodology file, S-BRICK of the brick step of stage 3 and W-EVENT of
-    # step 15 of stage 3.
-    assert len(INVARIANTS) == 18
+    # the methodology file, S-BRICK of the brick step of stage 3, W-DOUBLE of
+    # the double-threshold days of stage 3 and W-EVENT of step 15 of stage 3.
+    assert len(INVARIANTS) == 19
+
+
+def test_a_double_threshold_day_fails_five_ways() -> None:
+    # In the order of the cases at one place: the day's key sessions, then what
+    # a double day is held to, then the week's count of them.
+    assert [(one.name, one.unit) for one in CASES if one.invariant == "W-DOUBLE"] == [
+        ("more_than_two", "sessions"),
+        ("not_threshold", None),
+        ("above_first_level", None),
+        ("too_soon_after_first", "hours"),
+        ("too_many_days", "days"),
+    ]
 
 
 def test_the_lighter_days_fail_three_ways() -> None:

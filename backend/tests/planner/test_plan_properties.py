@@ -14,6 +14,7 @@ from fractions import Fraction
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.athlete.availability import WEEKDAYS
 from app.methodology.loader import LoadedMethodology
 from app.planner import brief as briefs_module
 from app.planner.brief import BriefLimits, WeekBrief, check, on_the_steps
@@ -27,9 +28,22 @@ from app.planner.plan import (
     first_position,
     make_plan,
 )
-from app.planner.stored import bricks_asked, brief_planned, parameters, split_planned
+from app.planner.stored import (
+    bricks_asked,
+    brief_planned,
+    doubles_planned,
+    parameters,
+    split_planned,
+)
 from app.planner.week import SENTENCES, Refusal, WeekInputs, build_week
-from tests.strategies import athlete_splits, brief_limits, briefs, plan_brief, plan_inputs
+from tests.strategies import (
+    athlete_splits,
+    brief_limits,
+    briefs,
+    double_days_laid,
+    plan_brief,
+    plan_inputs,
+)
 
 
 def key_templates(methodology: LoadedMethodology) -> list[str]:
@@ -149,8 +163,10 @@ def made_before_the_brief(inputs: PlanInputs) -> MadePlan | Refusal:
 def test_with_no_brief_and_no_brick_day_a_plan_is_made_as_before_the_brief(
     drawn: PlanInputs,
 ) -> None:
-    # `plan_inputs` draws brick days; they are taken away here.
+    # `plan_inputs` draws brick days; they are taken away here. It draws no double
+    # threshold day (double-threshold days, stage 3): a plan with none is as before.
     inputs = replace(drawn, preferences=replace(drawn.preferences, bricks=()))
+    assert inputs.doubles == ()
 
     answer = make_plan(inputs)
 
@@ -197,3 +213,26 @@ def test_a_plan_with_the_athletes_split_is_made_or_refused_and_its_copy_reads_it
     copy = parameters(answer)
     assert split_planned(copy) == split
     assert split_planned(json.loads(json.dumps(copy))) == split
+
+
+@given(st.data())
+def test_a_plan_with_double_days_is_made_or_refused_and_its_copy_reads_them_back(
+    data: st.DataObject,
+) -> None:
+    """A plan whose file has a `double_days` block laid on (2 a week, 6 hours apart) and
+    with double threshold days drawn, any weekdays in weekday order (double-threshold
+    days, stage 3), never raises, and the copy of its inputs reads those days back,
+    through JSON too; a plan with none writes no key."""
+    inputs: PlanInputs = data.draw(plan_inputs())
+    doubles = tuple(day for day in WEEKDAYS if data.draw(st.booleans(), label=day))
+    laid = replace(inputs, methodology=double_days_laid(inputs.methodology), doubles=doubles)
+
+    answer = make_plan(laid)
+
+    assert isinstance(answer, MadePlan | Refusal)
+    if not isinstance(answer, MadePlan):
+        return
+    copy = parameters(answer)
+    assert ("doubles" in copy["preferences"]) == bool(doubles)
+    assert doubles_planned(copy) == doubles
+    assert doubles_planned(json.loads(json.dumps(copy))) == doubles

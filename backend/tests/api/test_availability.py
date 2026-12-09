@@ -458,6 +458,7 @@ def test_the_limits_leave_the_preferences_as_they_were(
         "long_run_day": "wed",
         "bricks": {"sat": "bike_run"},
         "split": {"bike": 100},
+        "doubles": ["tue"],
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
@@ -476,6 +477,8 @@ def test_the_limits_leave_the_preferences_as_they_were(
         "split_read": True,
         "split_rules": {"step": 5, "least": 10},
         "split_start": [{"sport": "bike", "percent": 100}],
+        # The shipped files, which the application starts with, and none chosen.
+        "doubles_offered": False,
     }
 
 

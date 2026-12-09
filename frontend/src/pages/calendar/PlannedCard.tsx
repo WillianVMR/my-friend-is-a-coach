@@ -1,14 +1,16 @@
 import { Link } from 'react-router'
 import type { PlanSession } from '../../api/types'
 import { formatDuration, formatNumber } from '../../format'
-import { SESSION_SPORTS, sessionMarks } from '../planning/words'
+import { doublePlace, SESSION_SPORTS, sessionMarks } from '../planning/words'
 import styles from './calendar.module.css'
 
 /**
  * One planned session of a generated week (spec 4.1, step 12): its title,
  * which leads to the session's own page, how long it is planned to last and
  * its planned load, "Key session" for a key one and, for a leg of a brick,
- * its place among the legs ("Brick 1 of 2"), as the server numbers it.
+ * its place among the legs ("Brick 1 of 2"), as the server numbers it, and
+ * for one of a double threshold day's two sessions its place ("Double
+ * threshold 1 of 2"), from the server's `double` alone.
  *
  * It says "Planned" and its sport in words ("Planned ride", "Planned run",
  * "Planned swim"), not only in its outline and colour, and is drawn apart
@@ -44,6 +46,11 @@ export function PlannedCard({
         {session.brick !== null && (
           <span>
             Brick {session.brick.leg} of {session.brick.legs}
+          </span>
+        )}
+        {session.double !== null && (
+          <span className={styles.doublePlace}>
+            {doublePlace(session.double)}
           </span>
         )}
       </span>

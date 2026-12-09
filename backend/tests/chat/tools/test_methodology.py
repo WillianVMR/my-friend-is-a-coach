@@ -87,6 +87,8 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
             "per_week_min": 1,
             "per_week_max": 2,
             "per_sport_most": [{"sport": "bike", "most": 2}],
+            # The made-up file plans no double threshold day.
+            "double_days": None,
         },
         "templates": [
             template(
@@ -149,6 +151,7 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "key_sessions_per_week_min": 1,
                 "key_sessions_per_week_max": 1,
                 "progression": cycle,
+                "double_days": None,
                 "weeks": None,
             }
         ],
@@ -183,6 +186,7 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
                 {"sport": one["sport"], "most": one["max"]}
                 for one in page["key_sessions"]["per_sport_max"]
             ],
+            "double_days": page["key_sessions"]["double_days"],
         },
         "templates": [
             # The heart rate ceiling's sentence is the page's and not the tool's.
@@ -207,6 +211,7 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
                 "key_sessions_per_week_min": one["per_week_min"],
                 "key_sessions_per_week_max": one["per_week_max"],
                 "progression": one["progression"],
+                "double_days": one["double_days"],
                 "weeks": one["weeks"],
             }
             for one in page["phases"]

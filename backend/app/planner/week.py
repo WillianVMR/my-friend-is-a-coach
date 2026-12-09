@@ -33,6 +33,13 @@ sessions, and a violation counts only when its invariant, case and where are not
 among those of the week of the kept sessions alone (`_baseline`, a ruling
 approved with the plan, R5). A week with no kept session is built exactly as
 before.
+
+A week may be asked for double threshold days (`WeekInputs.doubles`;
+double-threshold days, stage 3): two threshold sessions on a day the athlete
+named, on a phase whose file plans them (`app.planner.doubles`). They are placed
+before the key sessions and the week is built around them; a double day that
+cannot be held is left out and the week is worked again, the last try being the
+week without them. A week with none wished is built exactly as before.
 """
 
 import math
@@ -59,7 +66,8 @@ from app.methodology.schema import (
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
-from app.planner.events import closed_days, keys_given_up, light_days
+from app.planner.doubles import DoubleDay, asked_days, planned_doubles
+from app.planner.events import closed_days, event_days, keys_given_up, light_days
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -82,7 +90,7 @@ from app.planner.schedule import Finding, finding, free_windows, place_keys
 from app.planner.sessions import anchors, fill_session, key_session
 from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
-from app.validation.week import ON_THE_BOUND, WeekContext, validate_week
+from app.validation.week import ON_THE_BOUND, WeekContext, sessions_per_day_max, validate_week
 
 # What stopped the easy training from being longer.
 LimitedBy = Literal["target", "hours", "windows", "distribution", "ramp"]
@@ -223,6 +231,12 @@ class WeekInputs:
     a B or a C event is closed by the caller, as the store closes it: windows on
     it, or events that are not a tuple of `EventDay`, are a ValueError. With no
     event, or only events far from the week, it is built exactly as before them.
+
+    `doubles` are the weekdays wished for double threshold days in this week
+    (double-threshold days, stage 3), none by default: in weekday order, each
+    once, or a ValueError. Whoever fills it decides in which weeks; the builder
+    takes it as given and reads it only on a phase whose file has a
+    `double_days` block (`weeks_by_count`).
     """
 
     methodology: LoadedMethodology
@@ -239,6 +253,7 @@ class WeekInputs:
     kept: tuple[PlannedSession, ...] = ()
     shares: Mapping[Sport, Fraction] | None = None
     events: tuple[EventDay, ...] = ()
+    doubles: tuple[Weekday, ...] = ()
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -271,6 +286,8 @@ class WeekInputs:
         if self.shares is not None:
             _hold_shares(self.shares, self.sports)
         hold_events(self.events, self.windows)
+        if not _in_weekday_order(self.doubles):
+            raise ValueError("a week's double days are weekdays in weekday order, each once")
 
 
 def hold_events(events: object, windows: Mapping[date, Sequence[Window]]) -> None:
@@ -281,6 +298,16 @@ def hold_events(events: object, windows: Mapping[date, Sequence[Window]]) -> Non
         raise ValueError("the events are a tuple of EventDay")
     if any(windows.get(day) for day in closed_days(events)):
         raise ValueError("the day of a B or a C event has no window")
+
+
+def _in_weekday_order(days: object) -> bool:
+    """Whether `days` is a tuple of weekdays, each once, in weekday order."""
+    if not isinstance(days, tuple):
+        return False
+    if not all(isinstance(one, str) and one in WEEKDAYS for one in days):
+        return False
+    places = [WEEKDAYS.index(one) for one in days]
+    return all(earlier < later for earlier, later in pairwise(places))
 
 
 def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) -> None:
@@ -586,6 +613,49 @@ def _choose(
         if taken.get(template.sport, 0) < per_sport_max.get(template.sport, 0):
             chosen.append(template)
             taken[template.sport] = taken.get(template.sport, 0) + 1
+    return chosen
+
+
+def _choose_beside(
+    cycle: Sequence[KeyTemplate],
+    first: int,
+    count: int,
+    per_sport_max: Mapping[Sport, int],
+    beside: Mapping[Sport, int],
+) -> list[KeyTemplate]:
+    """The `count` single key sessions of a week that holds double days (R3 of
+    double-threshold days, stage 3): `beside` counts, for each sport, the double days
+    that hold it, each once, toward its `per_sport_max`.
+
+    The first is the next template of category `high` in the cycle walked from
+    `first`, wrapping round, whose sport is still under its most; then the cycle is
+    walked from `first` as `_choose` walks it, that high template passed over, each
+    template taken while its sport is under its most. With no such high template, the
+    walk alone. A count of 0 or no template chooses nothing.
+    """
+    chosen: list[KeyTemplate] = []
+    if count == 0 or not cycle:
+        return chosen
+    taken = Counter(beside)
+    high: str | None = None
+    for at in range(len(cycle)):
+        template = cycle[(first + at) % len(cycle)]
+        if template.category == "high" and taken[template.sport] < per_sport_max.get(
+            template.sport, 0
+        ):
+            chosen.append(template)
+            taken[template.sport] += 1
+            high = template.id
+            break
+    for at in range(len(cycle) * count):
+        if len(chosen) == count:
+            break
+        template = cycle[(first + at) % len(cycle)]
+        if template.id == high:
+            continue
+        if taken[template.sport] < per_sport_max.get(template.sport, 0):
+            chosen.append(template)
+            taken[template.sport] += 1
     return chosen
 
 
@@ -1068,6 +1138,7 @@ def _count_week(
     judge_ramp: bool,
     bricks: Sequence[BrickSlots] = (),
     baseline: frozenset[Finding] = frozenset(),
+    doubles: Sequence[DoubleDay] = (),
 ) -> CountWeek:
     """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3).
 
@@ -1086,6 +1157,16 @@ def _count_week(
     in every week judged, with `baseline` what they break alone (`_baseline`).
     A long session the brief asks of a sport whose kept sessions hold its long
     one is not read.
+
+    `doubles` are the double days of the try (double-threshold days, stage 3),
+    none by default: their sessions are placed already, as kept sessions are, so
+    the key sessions go around them (`place_keys`, which takes them with the kept
+    ones and holds every day of a key session to one: R4), their days are closed
+    to every other session (no window of theirs is an easy slot) and they count
+    wherever placed key sessions do (`slots_by_sport`, `_Easy`). Unlike kept
+    sessions they are judged: `baseline` is of the kept sessions alone, and a week
+    with a double day passes every check as any built week does. With none, as
+    before.
     """
     phase_name = inputs.week.phase
     kept = inputs.kept
@@ -1094,6 +1175,8 @@ def _count_week(
         key_session(one, level, day=monday, start=_MADE_AT, snapshot=inputs.snapshot)
         for one, level in chosen
     )
+    of_doubles = tuple(one for double in doubles for one in double.sessions)
+    double_dates = {double.day for double in doubles}
     placed = place_keys(
         keys,
         week=inputs.week.week,
@@ -1102,7 +1185,7 @@ def _count_week(
         preferences=inputs.preferences,
         sports=inputs.sports,
         brick_days=[WEEKDAYS[one.day.weekday()] for one in bricks],
-        kept=kept,
+        kept=(*kept, *of_doubles),
         baseline=baseline,
     )
     if placed is None:
@@ -1119,12 +1202,18 @@ def _count_week(
         inputs=inputs,
         phase_name=phase_name,
         context=context,
-        keys=(*placed, *kept),
+        keys=(*placed, *of_doubles, *kept),
         slots=slots_by_sport(
             phase=phase,
             days=days,
-            windows=context.windows,
-            keys=placed,
+            # A double day holds nothing else: none of its windows is an easy slot.
+            windows=context.windows
+            if not doubles
+            else {
+                day: () if day in double_dates else of_day
+                for day, of_day in context.windows.items()
+            },
+            keys=(*placed, *of_doubles),
             limits=inputs.limits,
             preferences=inputs.preferences,
             snapshot=inputs.snapshot,
@@ -1251,6 +1340,8 @@ def _less_kept(
     by_count: Mapping[int, Chosen],
     kept_keys: Sequence[PlannedSession],
     per_sport_max: Mapping[Sport, int],
+    beside: Mapping[Sport, int] | None = None,
+    doubles: int = 0,
 ) -> dict[int, Chosen]:
     """The key sessions each count adds beside the kept key sessions (a ruling approved with
     the plan, R6; step 14 of stage 3). Each count includes the kept ones.
@@ -1268,6 +1359,11 @@ def _less_kept(
     count does not add a key session the week could not hold (W-KEYS) while a template
     of another sport fits.
 
+    With double days (double-threshold days, stage 3), `doubles` of them, each count
+    includes them too: `beside` counts each double day once for each sport it holds,
+    with the kept key sessions, toward `per_sport_max`, and the templates are cut to the
+    count less the kept key sessions and the double days. With none, as above.
+
     Two counts that come to the same templates are the same week, and only the first,
     the higher count, is kept, so that it is built once: the weeks built from them would
     be equal, so which of them `_chosen` takes changes nothing.
@@ -1283,12 +1379,13 @@ def _less_kept(
             if at is not None:
                 del left[at]
         taken = Counter(one.sport for one in kept_keys)
+        taken.update(beside or {})
         within: Chosen = []
         for template, level in left:
             if taken[template.sport] < per_sport_max.get(template.sport, 0):
                 within.append((template, level))
                 taken[template.sport] += 1
-        within = within[: max(count - len(kept_keys), 0)]
+        within = within[: max(count - len(kept_keys) - doubles, 0)]
         if within not in found.values():
             found[count] = within
     return found
@@ -1381,6 +1478,33 @@ def weeks_by_count(
       count as placed sessions (`place_keys`, `slots_by_sport`, `_Easy`), and
       a week passes when the checks find nothing beyond what the kept sessions
       break alone (`_baseline`); `broken` names only what is beyond it.
+
+    Double threshold days (`WeekInputs.doubles`; double-threshold days, stage 3),
+    read only on a phase whose file has a `double_days` block:
+
+    - the days tried are `app.planner.doubles.asked_days` (R1: planned, not the
+      rest day, no kept session, no brick asked, no key sessions named in the
+      brief, room for two sessions a day, at most `per_week_max`), and what each
+      holds is `planned_doubles` (R2), worked out once: a day with no pair is
+      left out at once;
+    - the tries (R3): all those double days, then without the earliest, and so
+      on to none, each the whole procedure above (every count, the bricks' loop
+      inside it); a later try keeps the other days' pairs as worked out, not
+      worked out again. A try with double days is answered only when one of
+      its counts has a week within its target (`BuiltWeek.above_target`
+      false); a try whose weeks are all above the target gives way to the next,
+      as one with no week does, since a double day is held only in a week within
+      its target (the numbers the athlete accepted say a week too small for two
+      double days gets one). The last, with no double day, is answered whatever
+      it holds, and is exactly the week without them;
+    - in a try, a count is of key days: k less the double days single key
+      sessions (`_counts_beside`, `_choose_beside`, the first of them of category
+      `high`), and a count below the double days is not tried. The double days'
+      sessions are placed before the search and judged, not taken into the
+      baseline (`_count_week`).
+
+    A wished day the week does not hold is said by `app.planner.doubles.left_out`.
+    Nothing here refuses because of a double day.
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
@@ -1399,6 +1523,7 @@ def weeks_by_count(
         events=inputs.events,
     )
     by_count = _asked_keys(phase, inputs)
+    cycle: tuple[KeyTemplate, ...] = ()
     if by_count is None:
         cycle = key_cycle(phase, inputs.sports)
         if first is None:
@@ -1423,16 +1548,17 @@ def weeks_by_count(
     baseline = _baseline(inputs, context)
     kept_days = {one.day for one in kept}
     preferences = inputs.preferences
+    bricks_asked = asked(
+        _bricks_wished(inputs),
+        inputs.week.week,
+        inputs.week.planned_days,
+        preferences.rest_day,
+        inputs.sports,
+        inputs.events,
+    )
     bricks = [
         found
-        for day, kind in asked(
-            _bricks_wished(inputs),
-            inputs.week.week,
-            inputs.week.planned_days,
-            preferences.rest_day,
-            inputs.sports,
-            inputs.events,
-        )
+        for day, kind in bricks_asked
         # A brick asked on a day that holds a kept session is left out before any
         # count is tried (step 14 of stage 3).
         if day not in kept_days
@@ -1448,6 +1574,116 @@ def weeks_by_count(
         )
         is not None
     ]
+    planned = planned_doubles(
+        asked_days(
+            inputs.doubles,
+            week=inputs.week.week,
+            planned_days=inputs.week.planned_days,
+            rest_day=preferences.rest_day,
+            kept_days=kept_days,
+            brick_days={day for day, _ in bricks_asked},
+            phase=phase,
+            keys_named=inputs.brief is not None and inputs.brief.keys is not None,
+            most_a_day=sessions_per_day_max(phase, inputs.limits),
+            event_days=event_days(inputs.events),
+            light_days=light_days(inputs.events),
+        ),
+        windows=context.windows,
+        sports=inputs.sports,
+        phase=phase,
+        snapshot=inputs.snapshot,
+        before=inputs.before,
+    )
+    # The tries of double days (R3): all of them, then without the earliest, and so
+    # on; the last, with none, is the week of today's code. A try with double days is
+    # answered only with a week within its target (the checker's ruling, piece 6).
+    for at in range(len(planned) + 1):
+        doubles = planned[at:]
+        counts = by_count
+        if doubles:
+            counts = _counts_beside(
+                doubles,
+                inputs=inputs,
+                phase=phase,
+                cycle=cycle,
+                first=first or 0,
+                kept_keys=kept_keys,
+            )
+        weeks = _with_bricks(
+            counts,
+            bricks,
+            inputs=inputs,
+            phase=phase,
+            context=context,
+            days=days,
+            target=target,
+            judge_ramp=judge_ramp,
+            baseline=baseline,
+            doubles=doubles,
+        )
+        if not doubles or any(
+            one.built is not None and not one.built.above_target for one in weeks
+        ):
+            return weeks
+    # Cannot happen: the last try has no double day and returns.
+    raise ValueError("the last try has no double day")
+
+
+def _counts_beside(
+    doubles: Sequence[DoubleDay],
+    *,
+    inputs: WeekInputs,
+    phase: Methodology,
+    cycle: Sequence[KeyTemplate],
+    first: int,
+    kept_keys: Sequence[PlannedSession],
+) -> dict[int, Chosen]:
+    """The single key sessions of each count of key days tried beside `doubles` (R3 of
+    double-threshold days, stage 3).
+
+    A count is of key days, as W-KEYS counts them: a count k of `_counts` adds k less
+    the double days single key sessions (`_choose_beside`, each at its level), and a
+    count below the double days is not tried. Each double day counts once for each
+    sport it holds toward `per_sport_max`. With kept key sessions, each count includes
+    them too (`_less_kept`). Two counts that come to the same templates are built once,
+    as the higher.
+    """
+    bounds = phase.key_sessions
+    beside = Counter(sport for one in doubles for sport in one.sports)
+    found: dict[int, Chosen] = {}
+    given_up = keys_given_up(inputs.events, inputs.week.week.days)
+    for count in _counts(phase, inputs.week.planned_days, inputs.sports, given_up):
+        if count < len(doubles):
+            continue
+        chosen = [
+            (one, level_of(one, inputs.levels))
+            for one in _choose_beside(
+                cycle, first, count - len(doubles), bounds.per_sport_max, beside
+            )
+        ]
+        if chosen not in found.values():
+            found[count] = chosen
+    if kept_keys:
+        found = _less_kept(found, kept_keys, bounds.per_sport_max, beside, len(doubles))
+    return found
+
+
+def _with_bricks(
+    by_count: Mapping[int, Chosen],
+    bricks: Sequence[BrickSlots],
+    *,
+    inputs: WeekInputs,
+    phase: Methodology,
+    context: WeekContext,
+    days: Sequence[date],
+    target: float | None,
+    judge_ramp: bool,
+    baseline: frozenset[Finding],
+    doubles: Sequence[DoubleDay],
+) -> tuple[CountWeek, ...]:
+    """The week of every count, with the bricks: when no count has a week, the earliest
+    brick is left out and every count is worked again, until a count has a week or no
+    brick is left (`weeks_by_count`)."""
     while True:
         weeks = tuple(
             _count_week(
@@ -1461,6 +1697,7 @@ def weeks_by_count(
                 judge_ramp=judge_ramp,
                 bricks=bricks,
                 baseline=baseline,
+                doubles=doubles,
             )
             for count, chosen in by_count.items()
         )

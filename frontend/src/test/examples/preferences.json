@@ -16,5 +16,7 @@
     { "sport": "bike", "percent": 50 },
     { "sport": "run", "percent": 30 },
     { "sport": "swim", "percent": 20 }
-  ]
+  ],
+  "doubles": ["tue", "fri"],
+  "doubles_offered": false
 }

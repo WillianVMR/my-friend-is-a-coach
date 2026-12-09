@@ -840,6 +840,45 @@ describe('what is planned', () => {
   }
 
   /**
+   * The example with Thursday's two easy rides made the two sessions of a
+   * double threshold day, made up, as the server would place them.
+   */
+  function withDouble(calendar: Calendar): Calendar {
+    const [first, ...rest] = calendar.weeks
+    return {
+      ...calendar,
+      weeks: [
+        {
+          ...first!,
+          days: first!.days.map((one) =>
+            one.day !== '2026-11-26'
+              ? one
+              : {
+                  ...one,
+                  planned: [
+                    {
+                      ...one.planned[0]!,
+                      key: true,
+                      double: { session: 1, sessions: 2 },
+                    },
+                    {
+                      ...one.planned[1]!,
+                      title: 'Threshold 100 m swim repeats',
+                      sport: 'swim',
+                      environment: 'pool',
+                      key: true,
+                      double: { session: 2, sessions: 2 },
+                    },
+                  ],
+                },
+          ),
+        },
+        ...rest,
+      ],
+    }
+  }
+
+  /**
    * The example after changes by hand (step 12 of stage 3), made up:
    * Tuesday's Short intervals changed by hand, locked and named by a warning,
    * Thursday's first easy ride skipped, and the week's one warning, at
@@ -979,6 +1018,27 @@ describe('what is planned', () => {
       expect(
         card(await day('Tuesday 24 November 2026'), 'Short intervals'),
       ).not.toHaveTextContent(/brick/i)
+    })
+
+    it('says a session of a double threshold day is one, with its place, and nothing of one on another session', async () => {
+      backend({ [NOVEMBER]: json(withDouble(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const thursday = await day('Thursday 26 November 2026')
+      expect(
+        within(card(thursday, 'Endurance ride on the trainer')).getByText(
+          'Double threshold 1 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        within(card(thursday, 'Threshold 100 m swim repeats')).getByText(
+          'Double threshold 2 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        card(await day('Tuesday 24 November 2026'), 'Short intervals'),
+      ).not.toHaveTextContent(/double/i)
     })
 
     it('marks a card in words, short enough for the month: by hand, locked, breaking a rule, and skipped with its title struck through', async () => {
@@ -1333,6 +1393,28 @@ describe('what is planned', () => {
       expect(
         card(await listed('Tue 24 Nov'), 'Short intervals'),
       ).not.toHaveTextContent(/brick/i)
+    })
+
+    it('says a session of a double threshold day is one, with its place', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withDouble(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const thursday = await listed('Thu 26 Nov')
+      expect(
+        within(card(thursday, 'Endurance ride on the trainer')).getByText(
+          'Double threshold 1 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        within(card(thursday, 'Threshold 100 m swim repeats')).getByText(
+          'Double threshold 2 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        card(await listed('Tue 24 Nov'), 'Short intervals'),
+      ).not.toHaveTextContent(/double/i)
     })
 
     it('marks a card in words on a phone too, a skipped one struck through', async () => {

@@ -1120,6 +1120,7 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 "reason": {"case": one.reason, "sentence": REASONS[one.reason]},
                 # A plan of the bike alone has no brick.
                 "brick": None,
+                "double": None,
                 # Generate stores a session as the engine's, not locked and planned.
                 "origin": "engine",
                 "locked": False,
@@ -1131,6 +1132,7 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
             for id, one in zip(ids, sessions, strict=True)
         ],
         "left_out": [],
+        "doubles_left_out": [],
         # Made with no brief and no split of the athlete's.
         "brief": None,
         "own_split": None,
@@ -1319,6 +1321,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "load": 70.0,
         "reason": {"case": "key", "sentence": "One of the week's key sessions."},
         "brick": None,
+        "double": None,
         "origin": "engine",
         "locked": False,
         "skipped": False,

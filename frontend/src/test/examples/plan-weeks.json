@@ -36,6 +36,7 @@
             "sentence": "One of the week's key sessions."
           },
           "brick": null,
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -58,6 +59,7 @@
             "sentence": "Easy riding that brings the week to its load."
           },
           "brick": null,
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -80,6 +82,7 @@
             "sentence": "The week's long ride."
           },
           "brick": null,
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -88,6 +91,7 @@
         }
       ],
       "left_out": [],
+      "doubles_left_out": [],
       "brief": null,
       "own_split": null,
       "events": [],
@@ -141,6 +145,7 @@
             "sentence": "Easy riding that brings the week to its load."
           },
           "brick": null,
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -167,6 +172,7 @@
             "leg": 1,
             "legs": 2
           },
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -193,6 +199,7 @@
             "leg": 2,
             "legs": 2
           },
+          "double": null,
           "origin": "engine",
           "locked": false,
           "skipped": false,
@@ -207,6 +214,7 @@
           "sentence": "This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it."
         }
       ],
+      "doubles_left_out": [],
       "brief": {
         "by": "athlete",
         "why": "A made-up reason",

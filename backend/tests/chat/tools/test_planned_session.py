@@ -100,6 +100,8 @@ def test_a_session_is_its_page_with_each_target_in_the_field_of_its_unit(
         "brick_kind": None,
         "brick_leg": None,
         "brick_legs": None,
+        # The made-up file plans no double threshold day.
+        "double": None,
         "origin": "engine",
         "locked": False,
         "skipped": False,
@@ -162,6 +164,7 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
         "brick_kind": None if brick is None else brick["kind"],
         "brick_leg": None if brick is None else brick["leg"],
         "brick_legs": None if brick is None else brick["legs"],
+        "double": page["double"],
         "origin": page["origin"],
         "locked": page["locked"],
         "skipped": page["skipped"],

@@ -7,8 +7,10 @@ file and the field at fault.
 
 Three files ship: `polarized_80_20.yaml`, the first and the example of the format,
 `pyramidal.yaml` (spec 9.3, 9.6) and `norwegian.yaml` (spec 9.5), an approximation of
-the Norwegian method without lactate control. Each is pinned by its SHA-256 in a test
-of its own, so a change to a shipped file is made on purpose.
+the Norwegian method without lactate control, which plans double threshold days on the
+weekdays the athlete names (the only shipped file with `double_days`, below). Each is
+pinned by its SHA-256 in a test of its own, so a change to a shipped file is made on
+purpose.
 
 The order of the key templates matters. The week builder takes each sport's key
 templates in turn, in the order the file writes them, so that order decides which
@@ -47,6 +49,22 @@ The plan gives it in beats from the LTHR of the template's own sport, the bike's
 a ride and the run's for a run. A swim template cannot carry one, nor can a template
 whose targets are against `lthr` or one with no work step, and a fill template has
 no such field. A template that leaves it out writes nothing, never `null`.
+
+A file may plan double threshold days, two threshold sessions (key templates of
+category `moderate`) on one day, with `double_days` under `key_sessions`, as
+`double_days: {per_week_max: 2, hours_between_min: 6}`: `per_week_max` is the most
+double days a week, a whole number from 1 and no more than `per_week.max`, and
+`hours_between_min` the whole hours, 1 to 12, from the end of the day's first session
+to the start of its second. The athlete names the weekdays. What is not a number is
+fixed in code: each session is at its template's first level, a double day is planned
+in build weeks only, and in a day of one sport the template with the longer work step
+comes first. A file with the block has at least two key templates of category
+`moderate` in each of its sports, does not limit a day to one session, and names
+`min_hours_between_key_sessions` with at least 24 hours, since a double day is
+measured as one unit against those hours and only that rule keeps two key sessions
+off one day where no double day was named. A phase
+keeps the file's block unless it writes its own, and cannot remove it. A file that
+plans none leaves the block out, never `null`.
 
 ## Coach notes
 

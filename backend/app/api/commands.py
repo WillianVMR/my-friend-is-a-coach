@@ -43,7 +43,7 @@ from app.editing.commands import sentence_of
 from app.editing.options import SessionCommand, WeekOptions, options
 from app.editing.preview import Side, changed
 from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
-from app.methodology.schema import Sport
+from app.methodology.schema import Methodology, Sport
 from app.planner import store
 from app.planner.model import Snapshot
 from app.validation.violation import Violation
@@ -379,6 +379,9 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
         before = found.preview.before
         after = found.preview.after
         editing = found.read.editing
+        # The plan's file is installed as it was, or the store refused: a session says
+        # its double threshold day (double-threshold days, stage 3).
+        phase = editing.methodology.phase(editing.phase)
         applies = len(said.commands) == 1 and isinstance(said.commands[0], ApplyThresholdSent)
         return CommandsPreview(
             token=found.token,
@@ -388,9 +391,10 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
                 week_id,
                 (False,) * len(before.violations),
                 changed(before.sessions, after.sessions),
+                phase,
             ),
             after=_side(
-                after, week_id, found.preview.new, changed(after.sessions, before.sessions)
+                after, week_id, found.preview.new, changed(after.sessions, before.sessions), phase
             ),
             # The store read the thresholds in force for every week it read.
             thresholds=ThresholdsApplied(
@@ -580,7 +584,11 @@ def _violations(violations: Sequence[Violation], new: Sequence[bool]) -> list[Ed
 
 
 def _side(
-    side: Side, week_id: uuid.UUID, new: Sequence[bool], touched: Sequence[bool]
+    side: Side,
+    week_id: uuid.UUID,
+    new: Sequence[bool],
+    touched: Sequence[bool],
+    phase: Methodology,
 ) -> PreviewSide:
     rows = [held_row(one, week_id) for one in side.sessions]
     # A session of a side is warned by that side's own violations (a ruling of step 12
@@ -588,7 +596,9 @@ def _side(
     places = [one.where for one in side.violations]
     return PreviewSide(
         sessions=[
-            EditedSession.model_validate({**session_fields(row, rows, places), "changed": is_it})
+            EditedSession.model_validate(
+                {**session_fields(row, rows, places, phase), "changed": is_it}
+            )
             for row, is_it in zip(rows, touched, strict=True)
         ],
         load=side.load,

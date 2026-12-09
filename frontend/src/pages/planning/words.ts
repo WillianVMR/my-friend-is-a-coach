@@ -3,6 +3,7 @@ import type {
   PlanEventDay,
   BriefBy,
   CommandKind,
+  DoubleLeftOut,
   DriftField,
   DriftKind,
   LeftOut,
@@ -10,6 +11,7 @@ import type {
   PlannedSport,
   PlanSession,
   SessionCommand,
+  SessionDouble,
   SetBy,
   WeekEvent,
   WeekKind,
@@ -20,6 +22,7 @@ import {
   formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
+import { WEEKDAY_NAMES } from '../settings/weekdays'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
@@ -84,6 +87,24 @@ export const BRICK_NAMES: Record<BrickKind, string> = {
  */
 export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
   `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
+
+/**
+ * A double threshold day in words (double-threshold days, stage 3), each read
+ * from the server's `double` and `doubles_left_out` alone: the line naming the
+ * day's two sessions on Planning, a session's place on the Calendar's card and
+ * on Planning ("Double threshold 1 of 2"), its place in a sentence on its page,
+ * and a double day left out of a week.
+ */
+export const DOUBLE_DAY_NAME = 'Double threshold day'
+
+export const doublePlace = ({ session, sessions }: SessionDouble) =>
+  `Double threshold ${session} of ${sessions}`
+
+export const doubleSentence = ({ session, sessions }: SessionDouble) =>
+  `Session ${session} of ${sessions} of a double threshold day: two threshold sessions on one day, each in its own window.`
+
+export const doublesLeftOutSentence = ({ day, sentence }: DoubleLeftOut) =>
+  `${WEEKDAY_NAMES[day]}’s double threshold day is not in this week. ${sentence}`
 
 /** Who filled a generated week's brief, as the heading of what it set. */
 export const BRIEF_BY: Record<BriefBy, string> = {

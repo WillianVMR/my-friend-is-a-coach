@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.api.athlete import NO_ATHLETE
+from app.api.planned import SessionDouble
 from app.chat.tool import ToolContext, ToolRefusal
 from app.db.models import Athlete
 
@@ -25,6 +26,31 @@ class NoArguments(BaseModel):
     """A tool that takes nothing."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class DoublePlace(BaseModel):
+    """A session's place in a double threshold day, as the screens say it: 1 or 2 in time
+    order, of the day's two (double-threshold days, stage 3)."""
+
+    session: int
+    sessions: int
+
+
+def double_place(double: SessionDouble | None) -> DoublePlace | None:
+    """The place the screens' read answers (`app.api.planned.double_of`), renamed and
+    never worked out again."""
+    if double is None:
+        return None
+    return DoublePlace(session=double.session, sessions=double.sessions)
+
+
+class DoubleDayLeftOut(BaseModel):
+    """A double threshold day the athlete wished of a week that the week does not hold,
+    with the planner's fixed sentence."""
+
+    # The weekday, as mon to sun.
+    day: str
+    sentence: str
 
 
 def by_unit[T](anchor: Anchor, value: T, prefix: str) -> dict[str, T | None]:

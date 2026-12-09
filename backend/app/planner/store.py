@@ -28,7 +28,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.athlete import goals
 from app.athlete import thresholds as stored_thresholds
-from app.athlete.availability import overrides_from, stored_limits, stored_week
+from app.athlete.availability import Weekday, overrides_from, stored_limits, stored_week
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.methodology import standing, stored_choice
@@ -51,11 +51,13 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Category, Environment, Sport
+from app.methodology.schema import Category, Environment, PhaseName, Sport
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
 from app.planner.brief import BriefCase, WeekBrief
+from app.planner.doubles import double_days
 from app.planner.events import closed_days
 from app.planner.model import EventDay, EventPriority, PlannedSession, Reason, Snapshot
+from app.planner.outline import WeekKind
 from app.planner.plan import (
     Before,
     BriefBy,
@@ -84,6 +86,7 @@ from app.planner.reads import (
 )
 from app.planner.ready import MISSING, MissingCase, missing
 from app.planner.stored import (
+    doubles_left_out,
     parameters,
     same_inputs,
     snapshot_from_json,
@@ -375,6 +378,36 @@ def _generated_week(
         edited=any(row.origin == "manual" or not row.stands for row in every),
         warnings=warnings,
         outside=outside,
+    )
+
+
+def doubles_left_out_of(
+    generated: GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+) -> tuple[Weekday, ...]:
+    """The double threshold days a generated week was wished and does not hold, in weekday
+    order (double-threshold days, stage 3), for the routes to answer beside the bricks
+    left out (`app.api.plan._left_out`).
+
+    `app.planner.stored.doubles_left_out` of the plan's copy, the week's stored kind, its
+    sessions that stand and its phase of the plan's own file, merged, when that file is
+    installed with the same hash (`installed`, the application's methodologies). None
+    for an edited week (`GeneratedWeek.edited`), as the bricks': once a session was
+    changed by hand, skipped or deleted, the week is the athlete's. None either when
+    the plan's file is not installed as it was, since what a double day is depends on
+    the file (a ruling of piece 4b: the week is not judged against another file).
+    """
+    if generated.edited:
+        return ()
+    plan = generated.plan
+    loaded = installed.get(plan.methodology_id)
+    if loaded is None or loaded.sha256 != plan.methodology_hash:
+        return ()
+    return doubles_left_out(
+        plan.parameters,
+        # The table takes only the planner's names.
+        cast(WeekKind, generated.week.kind),
+        session_values(generated.standing),
+        loaded.phase(cast(PhaseName, generated.phase.name)),
     )
 
 
@@ -691,7 +724,9 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     )
 
 
-def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> dict[str, int]:
+def levels_last_planned(
+    session: Session, athlete_id: uuid.UUID, week: Week, methodology: LoadedMethodology
+) -> dict[str, int]:
     """The level of each key template as it was last planned before `week`, by template id.
 
     A key session's level, when the brief does not set it, is the level that
@@ -707,6 +742,15 @@ def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> 
     for byte what it was, and a plan stored before the brief still compares
     equal. Two queries, whatever the length of the history, as
     `sessions_to_publish`.
+
+    When `methodology`, the file the plan is made with, has a `double_days` block
+    in its base (double-threshold days, stage 3), the key sessions of every double
+    day (`app.planner.doubles.double_days` itself, over the sessions read) are left
+    out of the reading: a double day's sessions stand at their first level and
+    leave each template's level as it was (accepted by the athlete on 2026-12-09).
+    The second query then reads whole rows, to give the rule the sessions it
+    reads. On a file without the block the reading is exactly as before, query
+    for query.
     """
     newest: dict[date, uuid.UUID] = {}
     for plan_id, monday in session.execute(
@@ -717,17 +761,23 @@ def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> 
         newest.setdefault(monday, plan_id)
     if not newest:
         return {}
-    rows = session.execute(
-        select(PlannedSessionRow.template_id, PlannedSessionRow.level)
-        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
-        .where(
-            PlanWeek.plan_id.in_(newest.values()),
-            PlannedSessionRow.is_key,
-            PlannedSessionRow.stands,
+    rows: Iterable[tuple[str, int | None]]
+    if methodology.methodology.key_sessions.double_days is not None:
+        rows = _levels_beside_double_days(session, newest.values(), methodology)
+    else:
+        rows = session.execute(
+            select(PlannedSessionRow.template_id, PlannedSessionRow.level)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(
+                PlanWeek.plan_id.in_(newest.values()),
+                PlannedSessionRow.is_key,
+                PlannedSessionRow.stands,
+            )
+            # Ids are UUIDv7, which follow the order the sessions were stored in.
+            .order_by(
+                PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id
+            )
         )
-        # Ids are UUIDv7, which follow the order the sessions were stored in.
-        .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
-    )
     latest: dict[str, int | None] = {}
     for template_id, level in rows:
         latest[template_id] = level
@@ -736,6 +786,29 @@ def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> 
         for template_id, level in sorted(latest.items())
         if level is not None and level > 0
     }
+
+
+def _levels_beside_double_days(
+    session: Session, plan_ids: Collection[uuid.UUID], methodology: LoadedMethodology
+) -> list[tuple[str, int | None]]:
+    """The template and level of each key session that stands of the plans `plan_ids`, by
+    day, start and id, but those of a double day (`double_days` over them, with the base
+    of `methodology`, which has the block): what `levels_last_planned` reads on a file
+    that plans double days (double-threshold days, stage 3)."""
+    rows = session.scalars(
+        select(PlannedSessionRow)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .where(
+            PlanWeek.plan_id.in_(plan_ids),
+            PlannedSessionRow.is_key,
+            PlannedSessionRow.stands,
+        )
+        # Ids are UUIDv7, which follow the order the sessions were stored in.
+        .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
+    ).all()
+    # Every row read is a key session, so a double day's two are all its day holds.
+    days = double_days(session_values(rows), methodology.methodology)
+    return [(row.template_id, row.level) for row in rows if row.local_date not in days]
 
 
 def _reference_load(
@@ -881,6 +954,9 @@ def week_reading(
       included;
     - the athlete's own split, when it names exactly the planned sports, else
       none (`own_split`; decided by the athlete on 2026-12-08, events, stage 3);
+    - the athlete's double threshold days, only when the methodology's file has a
+      `double_days` block in its base, else none (`own_doubles`; double-threshold
+      days, stage 3);
     - the event, and the days of the week a B or a C event closes
       (`event_and_closed`);
     - the events whose day is from the Monday before the plan's first week to
@@ -891,7 +967,8 @@ def week_reading(
       today on and the closed days;
     - the levels last planned (`levels_last_planned`): each key template at the
       level it was last planned at in a week before, else at its first
-      (decided by the athlete on 2026-12-08);
+      (decided by the athlete on 2026-12-08), a double day's sessions left out on
+      a file with the block;
     - the reference load and the fitness (`_reference_load`, `fitness_before`),
       from the series of the planned sports added up (R31), up to the last day
       of the series of all sports (`series_last_day`);
@@ -932,7 +1009,7 @@ def week_reading(
         limits=stored_limits(session, athlete_id),
         preferences=preferences,
         snapshot=snapshot,
-        levels=levels_last_planned(session, athlete_id, week),
+        levels=levels_last_planned(session, athlete_id, week, methodology),
         reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
         fitness=fitness_before(session, athlete_id, week, sports, last_day),
         series_last_day=last_day,
@@ -943,6 +1020,7 @@ def week_reading(
         brief_why=why,
         split=own_split(preferences, sports),
         events=events,
+        doubles=own_doubles(preferences, methodology),
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
 
@@ -962,6 +1040,17 @@ def own_split(
     # A stored split passed the rule of `app.athlete.split` when it was saved, so
     # each share is a whole number, held as a float once read back: `int` is exact.
     return tuple((sport, int(shares[sport])) for sport in sports)
+
+
+def own_doubles(preferences: Preferences, methodology: LoadedMethodology) -> tuple[Weekday, ...]:
+    """The athlete's double threshold days as a plan made with `methodology` reads them
+    (`PlanInputs.doubles`): the preferences' days, in weekday order, when the file has a
+    `double_days` block in its base (a phase carries it, merged), else none, and the plan
+    is made as with none (double-threshold days, stage 3). The one place that decides
+    whether a plan reads the double days."""
+    if methodology.methodology.key_sessions.double_days is None:
+        return ()
+    return tuple(preferences.doubles)
 
 
 def asked_reading(

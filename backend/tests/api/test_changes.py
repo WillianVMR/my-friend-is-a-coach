@@ -233,6 +233,7 @@ def test_a_week_with_several_changes_answers_them_newest_first(
         "level": None,
         "reason": {"case": "fill", "sentence": REASONS["fill"]},
         "brick": None,
+        "double": None,
         "origin": "engine",
         "locked": False,
         "skipped": False,

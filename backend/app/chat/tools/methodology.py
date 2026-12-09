@@ -8,7 +8,12 @@ stay fractions of 0 to 1 and durations whole seconds, as the file holds them.
 
 from pydantic import BaseModel
 
-from app.api.methodologies import ZoneShares, read_methodologies, read_methodology
+from app.api.methodologies import (
+    MethodologyDoubleDays,
+    ZoneShares,
+    read_methodologies,
+    read_methodology,
+)
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import NoArguments, the_athlete
 from app.methodology.loader import LoadedMethodology
@@ -51,10 +56,24 @@ class KeySessionsOfSport(BaseModel):
     most: int
 
 
+class DoubleDays(BaseModel):
+    """That the file plans double threshold days: a day of exactly two key sessions, both
+    threshold (double-threshold days, stage 3)."""
+
+    # The most double threshold days a week.
+    per_week_max: int
+    # Whole hours from the end of the day's first session to the start of its second.
+    hours_between_min: int
+    # The block in the methodology page's words.
+    sentence: str
+
+
 class KeySessions(BaseModel):
     per_week_min: int
     per_week_max: int
     per_sport_most: list[KeySessionsOfSport]
+    # Null for a file that plans no double threshold day.
+    double_days: DoubleDays | None
 
 
 class Template(BaseModel):
@@ -87,6 +106,8 @@ class Phase(BaseModel):
     key_sessions_per_week_min: int
     key_sessions_per_week_max: int
     progression: str
+    # The phase's double threshold days; null for a phase that plans none.
+    double_days: DoubleDays | None
     # How many weeks it lasts; null for a phase with no length of its own.
     weeks: int | None
 
@@ -153,6 +174,7 @@ def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
                 KeySessionsOfSport(sport=one.sport, most=one.max)
                 for one in detail.key_sessions.per_sport_max
             ],
+            double_days=_double_days(detail.key_sessions.double_days),
         ),
         templates=[
             Template(
@@ -180,6 +202,7 @@ def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
                 key_sessions_per_week_min=one.per_week_min,
                 key_sessions_per_week_max=one.per_week_max,
                 progression=one.progression,
+                double_days=_double_days(one.double_days),
                 weeks=one.weeks,
             )
             for one in detail.phases
@@ -191,6 +214,16 @@ def _shares(zone: ZoneShares) -> Shares:
     return Shares(target_share=zone.target, min_share=zone.min, max_share=zone.max)
 
 
+def _double_days(block: MethodologyDoubleDays | None) -> DoubleDays | None:
+    if block is None:
+        return None
+    return DoubleDays(
+        per_week_max=block.per_week_max,
+        hours_between_min=block.hours_between_min,
+        sentence=block.sentence,
+    )
+
+
 GET_METHODOLOGY = Tool(
     name="get_methodology",
     description=(
@@ -198,7 +231,10 @@ GET_METHODOLOGY = Tool(
         " the shares of the week's time in the low, moderate and high zones (fractions of 0"
         " to 1), the key sessions a week, its session templates, the most a long session may"
         " take of the week's time in its own sport, the load progression, its rules, and each"
-        " phase with its own shares, key sessions and length. Call it when the athlete asks"
+        " phase with its own shares, key sessions and length. `double_days`, null when the file"
+        " plans none, is the most double threshold days a week (a day of exactly two threshold"
+        " key sessions) and the least whole hours from the end of the first to the start of"
+        " the second. Call it when the athlete asks"
         " what the methodology prescribes or why. Takes no arguments."
     ),
     arguments=NoArguments,

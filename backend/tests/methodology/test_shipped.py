@@ -210,6 +210,7 @@ SOURCE_IDS = {
     ],
     "norwegian.yaml": [
         "tonnessen-2024",  # Tønnessen E, Sandbakk Ø, ..., 2024
+        "sandbakk-2025",  # Sandbakk Ø, Tønnessen E, ..., 2025, added on 2026-12-09
         "casado-2023",  # Casado A, Foster C, Bakken M, Tjelta LI, 2023
         "haugen-2022",  # Haugen T, Sandbakk Ø, Seiler S, Tønnessen E, 2022
         "talsnes-2024",  # Talsnes RK, Torvik PØ, ..., 2024

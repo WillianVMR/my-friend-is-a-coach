@@ -616,8 +616,9 @@ limits and the single days.
 
 **Built so far** (stage 2, decided and built on 2026-12-02): three preferences,
 and the methodology chosen (below). Step 8 of stage 3 added a fourth, the day of
-the long run, the brick step of stage 3 a fifth, the brick days, and step 15 of
-stage 3, part 1, a sixth, the athlete's own split.
+the long run, the brick step of stage 3 a fifth, the brick days, step 15 of
+stage 3, part 1, a sixth, the athlete's own split, and the double-threshold-days
+step of stage 3 a seventh, the double threshold days.
 
 - The day of the long ride and the rest day, each a weekday or no preference, which
   is how both start. The two cannot be the same day, which is refused with the
@@ -694,6 +695,30 @@ stage 3, part 1, a sixth, the athlete's own split.
   while the athlete has not touched it. A ruling of the checker, made while
   building: a save of the preferences never changes a split the athlete did not
   touch (4.4).
+- **The double threshold days** (the double-threshold-days step of stage 3, built
+  on 2026-12-09; the athlete approved the step's plan as written that day,
+  "Approve as written", R77). A double threshold day is two threshold sessions on
+  one day, each in its own window, which a methodology file that plans them (9.2,
+  9.5) holds on the weekdays the athlete names; with no day named no week holds
+  one (decided by the athlete on 2026-12-09, pick 2). The days are weekdays, each
+  once, start empty and are kept as `planning_setting.double_days`, a JSON array
+  in weekday order with Monday first (migration 0028, 6); a day named twice is that
+  day once, and the same days twice write nothing. They are checked after the
+  bricks' three rules and before the split, in this order, each rule on every day
+  before the next, and the first that fails is refused with its fixed sentence: a
+  double threshold day on the rest day, "A double threshold day cannot be on the
+  rest day"; on the long ride's day, "A double threshold day cannot be on the long
+  ride's day"; on the long run's day, "A double threshold day cannot be on the long
+  run's day"; and on a brick's day, "A double threshold day cannot be on a brick's
+  day". The rules read neither the sports practiced nor the methodology chosen: the
+  days are kept whatever file is chosen, and counted against no file's most.
+  `PUT /preferences` takes `doubles` as optional, a body without it meaning none;
+  `GET` answers `doubles` and `doubles_offered`, whether the methodology chosen, as
+  installed, has a `double_days` block in its base, false with none chosen, one no
+  longer installed or no athlete (16). Settings shows the part only when the server
+  offers them, a box a weekday, and its form always sends the stored days, as
+  stored, while the part is hidden, so a save never clears them (4.4). How a week
+  holds them is 10.2, "Double threshold days as built".
 - **The rest day is a wish** (decided on 2026-12-02): the plan keeps it when the
   week allows, and it is not an invariant (10.3, 11.1). The screen says so.
 - **Where they are kept.** The preferences and the limits on the week (3.3) share
@@ -741,7 +766,12 @@ stage 3, part 1, a sixth, the athlete's own split.
   "The week brief as built"). Since step 15 of stage 3 Generate reads the
   athlete's own split when it is read (`own_split`), every week of the plan and the
   ceilings, and the copy of a plan's inputs holds it only for a plan made with one
-  (10.2, "The athlete's own split and the event as built").
+  (10.2, "The athlete's own split and the event as built"). Since the
+  double-threshold-days step of stage 3 Generate reads the double threshold days
+  only when the methodology's file has a `double_days` block in its base
+  (`own_doubles`), each build week of the plan wishes them and no other week does,
+  the ceilings read none, and the copy of a plan's inputs holds them only for a
+  plan that read one (10.2, "Double threshold days as built").
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -887,6 +917,12 @@ ruling of step 12" is the planner's.
   and the brick's number of legs, as the server numbers them, `brick`, 16) beside
   "Planned ride" and "Key session", in the month and in the week. Each leg is a
   card of its own, as it is a session of its own.
+- **Double threshold days** (the double-threshold-days step of stage 3,
+  2026-12-09; the words are rulings of the step). A planned card that is one of a
+  double threshold day's two sessions says "Double threshold 1 of 2" (its place in
+  time order, from the server's `double` alone, 16), in the month and in the week;
+  in the month the line wraps inside its card, which grows by a line. Each session
+  is a card of its own. The Calendar says no double day left out.
 - **Edits** (step 11 of stage 3, 2026-12-07). Step 11 built the server side of
   editing alone (12.1, "Commands as built"), and the Calendar shows nothing new. A
   planned session's answer now says `origin`, `locked` and `skipped` (16); the
@@ -1058,6 +1094,12 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   brick's kind, from the server's `brick`, as in "Leg 1 of 2 of a brick: bike, then
   run. Each leg starts when the one before it ends." Everything else on the page is
   as for any session of its sport: a leg has its own steps, load and workout text.
+- **A session of a double threshold day** (the double-threshold-days step of
+  stage 3, 2026-12-09; the words are a ruling of the step). Under the line under
+  the title the page says the session's place, from the server's `double` alone
+  (16), as in "Session 1 of 2 of a double threshold day: two threshold sessions on
+  one day, each in its own window." Everything else on the page is as for any
+  session of its sport.
 - **Marks** (step 12 of stage 3, 2026-12-08). Under that line the page says the
   session's marks in words, as its card does: "Changed by hand", "Locked",
   "Skipped" and "Breaks a rule", from `origin`, `locked`, `skipped` and `warned`
@@ -1329,6 +1371,19 @@ history as built", below).
   key session took the day, or the week had no room for it." The mock's plan scene
   `brick` shows a ride then run brick on Saturday and a swim then run brick left
   out, and was looked at in the mock at desktop and phone width.
+- **Double threshold days** (the double-threshold-days step of stage 3,
+  2026-12-09; the words and the layout are rulings of the step). In a generated
+  week a double threshold day's two sessions are held together under one line,
+  "Double threshold day", and each says its place, "Double threshold 1 of 2",
+  beside its start, length and load. The screen finds them by the server's
+  `double` alone, never by their category, start or sport. Each double day the week
+  left out (`doubles_left_out`, 16) is said after the bricks left out, its day in
+  words and then the server's sentence: "Thursday’s double threshold day is not in
+  this week." followed by "This double threshold day was left out: the week had no
+  room for two threshold sessions on that day, so it holds single sessions
+  instead." The mock's plan scene `double` shows the `norwegian` scene's week with
+  a double day on Tuesday, a ride in the morning and a swim in the evening, and
+  Thursday's left out.
 - **Edits** (step 11 of stage 3, 2026-12-07). The commands are built on the server
   alone (12.1, "Commands as built"). The week lists the sessions `GET /plan/weeks`
   gives, a skipped one among them, and its figures are of the sessions that stand
@@ -2226,6 +2281,21 @@ thresholds.
     stand under the form like the others. The mock's preferences scene `earlier`
     with `sports=all` (`/settings?inputs=earlier&sports=all`) holds a split of the
     bike and the run that is shown and said not to be read.
+  - **Your double threshold days** (the double-threshold-days step of stage 3,
+    2026-12-09; the words and where they stand are rulings of the step) are shown
+    and changed only when the server offers them (`doubles_offered`, 16: the
+    methodology chosen, as installed, plans them), after the split; the opening
+    sentence then names "your double threshold days" last. Shown, the section says
+    under "Double threshold days" "A double threshold day holds two threshold
+    sessions, each in its own window of the day, and the plan holds one where the
+    week has room." and the stored days in words, "Your double threshold days:
+    Tuesday, Thursday.", or "No day is a double threshold day." In the form a group
+    "Double threshold days" has that sentence as its hint and a box a weekday. The
+    form always sends the days, the stored ones unchanged while the part is hidden,
+    so choosing another methodology loses none. It checks nothing, and the four
+    refusals (3.4) stand under the form like the others. The mock offers them under
+    the plan scene `double` alone, `/settings?plan=double`, where Tuesday and
+    Thursday are stored.
 - **A form checks nothing itself.** The server says what cannot be, in its fixed
   sentence, which stands under the form, and what was typed stays. The one
   exception: Save stays disabled while the event's day, the date of a day being
@@ -2292,6 +2362,12 @@ methodology (since step 11 of stage 2).
   Since step 19 of stage 3 a key template with a heart rate ceiling has the server's
   sentence of it under its name, as "A heart rate ceiling on every work step: 5
   beats below LTHR." (`hr_ceiling`, 9.2, 16).
+  Since the double-threshold-days step of stage 3 a file that plans double threshold
+  days has the server's sentence of its block beside the key sessions a week, and
+  each phase beside its key sessions: "Double threshold days: two threshold
+  sessions on one day, on the weekdays the athlete names, in build weeks only, each
+  at its template's first level, the second starting at least 6 hours after the
+  first ends; at most 2 double days a week." (`double_days`, 9.2, 16).
 - **A phase's length** (step 9 of stage 2, 2026-12-03). A build or a peak phase
   says how long it lasts, as "Length: 7 weeks." ("1 week" for one). The base and
   the taper say none: the base takes the weeks that remain, and the taper's length
@@ -3337,7 +3413,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, a triathlon's format (`format`: sprint, olympic, half, full, custom) and its three legs in whole metres (`swim_m`, `bike_m`, `run_m`), event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), a B event's lighter days (`light_days`), status (active, set aside) | Section 3.2. The application wrote only cycling events until step 15 of stage 3, which writes events of the four disciplines; it writes no target yet. Migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1) added `format` and the three legs, nullable, with no row changed, every stored event being a cycling one; the table holds the format's five values, each leg above 0, a format exactly when the discipline is triathlon (`ck_goal_triathlon_format`, a row with no discipline having none) and the three legs all set with a format and all null without (`ck_goal_legs`). A triathlon's `distance_m` is its three legs added up, set by the server. Migration 0027 (`0027_goal_light_days`, step 15 of stage 3, part 2) added `light_days`, a small whole number, nullable, with no row changed; the table holds that it is null or, on a B event alone, from 3 to 5 (`ck_goal_light_days`). A B event stored with none reads as the default of 3 (`light_days_of`, 3.2). The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
-| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the athlete's own split (`split`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0021 (`0021_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `split` came with migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1), a JSONB object of sport to whole percent, nullable and null for none, with no row changed; the table holds only that it is null or an object (`ck_planning_setting_split`), and the rule of a split is `app/athlete/split.py`'s alone (3.4). The column writes Python's None as SQL null (`none_as_null`), which the check needs. Saving the preferences writes it too. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
+| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the athlete's own split (`split`, none by default), the double threshold days (`double_days`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0021 (`0021_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `split` came with migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1), a JSONB object of sport to whole percent, nullable and null for none, with no row changed; the table holds only that it is null or an object (`ck_planning_setting_split`), and the rule of a split is `app/athlete/split.py`'s alone (3.4). The column writes Python's None as SQL null (`none_as_null`), which the check needs. Saving the preferences writes it too. `double_days` came with migration 0028 (`0028_planning_setting_double_days`, the double-threshold-days step of stage 3, which follows 0027), a JSONB array of weekdays in weekday order, each once, not null and `[]` by default, with no row changed; the table holds only that it is an array (`ck_planning_setting_double_days`), and which days go with the other preferences is the rule's alone (3.4). Saving the preferences writes it too. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
 | `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built"). Since step 15 of stage 3 (part 1, 2026-12-08) the copy holds `split`, sport to whole percent in the order bike, run, swim, only for a plan made with the athlete's own split, so a plan made with none has a copy byte for byte as before and the version stays 1; two plans that differ by it are not the same plan (10.2, "The athlete's own split and the event as built"). Since step 19 of stage 3 the copy's snapshot holds `run_lthr` only when it holds one, and the copy says `"reads_run_lthr": true` only for a plan that read the run's LTHR, so a plan of a file without a heart rate ceiling has a copy byte for byte as before and the version stays 1 (9.5, "The heart rate ceiling as built"). Since step 15 of stage 3 (part 2, 2026-12-09) the copy holds `events`, a list of `[day, priority, light_days]` in day order, of the events the plan read besides its own A event, only when there is one, so a plan that read none has a copy byte for byte as before and the version stays 1; two plans that differ by an event or its lighter days are not the same plan (10.2, "B and C events as built") |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling, and since the week brief of stage 3 brief), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other. Migration 0024 (`0024_plan_week_set_by_brief`, the week brief of stage 3, 2026-12-08) widens `ck_plan_week_set_by`, keeping its name, to take `brief`, a week whose target its brief set (only the week a plan generates can be, 10.2); no row changed. Its downgrade puts the check of 0014 back, which the database refuses while a week set in a brief is stored: a stored plan is not removed to make room. That `set_by` takes `brief`, by migration 0024, is a ruling approved with the plan |
@@ -5239,6 +5315,49 @@ writes a file.
 - **`schema_version` stays 1**, and neither file shipped before changed by a byte.
   What a plan does with a ceiling is in 9.5, "The heart rate ceiling as built".
 
+**Built in the double-threshold-days step of stage 3** (2026-12-09): double
+threshold days in a file (`DoubleDays` in `app/methodology/schema.py`), for the
+Norwegian file (9.5, R77). The athlete decided with the step's plan on 2026-12-09
+that the rule and its numbers are in the Norwegian file (pick 1) and that a double
+day is known by what its day holds, with no mark on a session (pick 8); the rest of
+this item is how it is built. `backend/app/methodology/files/README.md` says the
+same for a person who writes a file.
+
+- **What it says.** `key_sessions` may hold `double_days: {per_week_max: N,
+  hours_between_min: H}`: the file plans double threshold days, two threshold
+  sessions (key sessions of category `moderate`) on one day. `per_week_max` is the
+  most double days a week, a strict whole number from 1; `hours_between_min` the
+  whole hours, 1 to 12, from the end of the day's first session to the start of its
+  second. A file that plans none leaves the block out; a written `null` is refused,
+  "is empty". What is not a number is fixed in code, not written in a file: the
+  athlete names the weekdays (3.4), a double day is planned in build weeks only,
+  each session at its template's first level, and in a day of one sport the
+  template with the longer work step comes first (10.2, "Double threshold days as
+  built").
+- **Its cross-checks**, each at the field at fault and listed with every other
+  problem of the file: `per_week_max` no more than `per_week.max`, "a double day is
+  one of the week's key days, so there cannot be more of them than key sessions a
+  week"; at least two key templates of category `moderate` in each sport of the
+  file; no `max_sessions_per_day` of 1, "allows one session a day, and a double day
+  needs two"; and `min_hours_between_key_sessions` named, at least 24 hours
+  (`DOUBLE_DAYS_SPACING_MIN`), since a double day is measured as one unit against
+  those hours and only that rule keeps two key sessions off one day where no double
+  day was named. So a week with no day named is built as on the same file without
+  the block (10.2).
+- **Its sentence.** `DoubleDays.describe()` says it in one sentence, "Double
+  threshold days: two threshold sessions on one day, on the weekdays the athlete
+  names, in build weeks only, each at its template's first level, the second
+  starting at least 6 hours after the first ends; at most 2 double days a week."
+  ("1 hour", "1 double day" for one), which the detail of a methodology gives on
+  its key sessions and on each phase (16) and Settings shows (4.4).
+- **Phases.** A merged phase carries the base's block, merged key by key like any
+  mapping, unless it writes its own; it cannot remove it. The merged phase passes
+  the same cross-checks.
+- **`schema_version` stays 1.** Neither the Polarized nor the Pyramidal file
+  changed by a byte; the Norwegian file is version 2 and carries the block (9.5).
+  What the validator does with a double day is 11.1 (`W-DOUBLE`), and what a plan
+  does with one 10.2.
+
 ### 9.3 The Polarized 80/20 file
 
 The first file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is
@@ -5516,16 +5635,20 @@ not have. The file approximates it:
   cannot enforce it, so it is checked afterwards: a session that broke the ceiling is
   marked "over-reached" and holds its progression level.
 - Double-threshold days need two availability windows on the same day. Without them
-  the planner schedules single threshold sessions.
+  the planner schedules single threshold sessions. As built since version 2 of the
+  file (below), only on the weekdays the athlete names, and only in build weeks.
 - The distribution has a large moderate-zone share compared with the polarized file.
 
 The file's `summary` states that this is an approximation without lactate control.
 
 **Norwegian as built** (step 19 of stage 3, 2026-12-08). The file that ships is
 `backend/app/methodology/files/norwegian.yaml`, id `norwegian`, name "Norwegian",
-version 1, for the bike, the run and the swim. Its summary says it is an
-approximation of the Norwegian method without lactate control, with single threshold
-sessions and no double-threshold days. The athlete approved the step's plan on
+for the bike, the run and the swim; version 1 as step 19 shipped it, version 2 since
+the double-threshold-days step of stage 3 (2026-12-09, below). Its summary says it
+is an approximation of the Norwegian method without lactate control; version 1 said
+single threshold sessions and no double-threshold days, and version 2 says "Single
+threshold sessions, and double-threshold days, two short threshold sessions on one
+day, on the weekdays the athlete names." The athlete approved the step's plan on
 2026-12-08 with eleven picks, and accepted every number of the file the same day,
 with 44 hours between key sessions (R9, 17). A test pins its SHA-256 and writes out
 every number (`backend/tests/methodology/test_norwegian.py`). It holds:
@@ -5550,7 +5673,10 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   and two swims (`per_sport_max`). The three a week and the bike's three are
   Tønnessen 2024's two to three hard days and its road cycling; the run's and the
   swim's two are lower than the elite's, for an amateur, from no source. The other
-  two files plan at most two.
+  two files plan at most two. Since version 2 the key sessions carry a
+  `double_days` block, `{per_week_max: 2, hours_between_min: 6}` (9.2; below,
+  "Double threshold days in version 2"); a double day counts once in the three a
+  week and once for each sport it holds (11.1).
 - **Nine key templates**, in this order: for the bike, threshold 8-minute repeats,
   threshold 12-minute repeats, then VO2max intervals; for the run, VO2max run
   intervals, threshold 6-minute run repeats, then threshold 3-minute run repeats;
@@ -5630,8 +5756,8 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   6-minute runs' 92–97% of threshold speed and the ceiling's 5 beats are the
   start's.
 - **What it does not reproduce:** lactate control, and with it the exact intensity
-  of each athlete's threshold (R78); double-threshold days, a step of their own
-  (R77); and the Norwegian triathletes' own sessions, which no paper read in full
+  of each athlete's threshold (R78), which the sources' double-threshold days rest
+  on too (R142); and the Norwegian triathletes' own sessions, which no paper read in full
   describes: the bike's and the swim's numbers come from Norwegian national coaches
   (Tønnessen 2024) and from a study of well-trained cyclists (Rønnestad, Odden et
   al. 2025). Casado 2023's own caution stands: no controlled study has tested the
@@ -5645,11 +5771,14 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
 - **Its sources**, each with the numbers it backs and how far it was read, said in
   the file. Read in full on 2026-12-08: Tønnessen 2024, Casado 2023, Haugen 2022,
   Talsnes 2024, Tjelta 2013, Rønnestad, Odden et al. 2025, and Nikitakis 2019.
-  Written by a coach, not peer-reviewed, and read in full: Bakken's 2026 page on
+  Read in full on 2026-12-09, for version 2: Sandbakk et al. 2025, added after
+  Tønnessen 2024 (below). Written by a coach, not peer-reviewed, and read in full:
+  Bakken's 2026 page on
   double threshold training, which holds the three passages the file cites. Read as
   abstracts only: Stanley 2013, Inglis 2020, Jeffries 2021, Gavin 2012, Toubekis and
   Tokmakidis 2013, Toubekis 2011 and Dekerle 2005. The sources of the blocks copied
-  from Pyramidal are listed again with them, 35 sources in all, whose ids a test
+  from Pyramidal are listed again with them, 35 sources in version 1 and 36 in
+  version 2 (`sandbakk-2025` added, every other id the same), whose ids a test
   pins (`SOURCE_IDS`, 9.2). Two corrections were made before the file was written:
   the cycling paper first named "Odden 2025" is Rønnestad BR, Odden IU et al. 2025,
   Odden being its second and corresponding author; and Bakken's passages are from
@@ -5658,13 +5787,15 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   differences between riders, and the paper concludes the two are not equivalent;
   the steady state sat at about 93% of FTP on average with large variability, and
   the paper advises against a fraction of FTP for it. Read and not used for a
-  number: Bakken's two earlier pages, Sandbakk 2025, and Tjelta 2016 and 2019
-  (abstracts).
+  number in version 1: Bakken's two earlier pages, Sandbakk 2025 (which backs
+  numbers since version 2), and Tjelta 2016 and 2019 (abstracts).
 - **What no source gives**, each said in a comment beside it: the 44 hours, the
   ceiling's 5 beats, the distribution's targets and the bands but those above, the
   run's and the swim's most a week, the lower levels of the threshold templates, the
   run's warm-up and cool-down lengths, the swim's VO2max numbers, the taper's
-  targets, and the two sessions at a level.
+  targets, and the two sessions at a level; since version 2, three things of the
+  double days fixed in code, a double day's sessions at their first level, the
+  order of two sports in a day, and a double day on the bike alone (R143, R144).
 - **What the reference weeks showed** (11.3). Of their twelve weeks, the cyclist on
   Norwegian has 8 with three key sessions, 2 with two and 2 with one, and the
   triathlete 11, 1 and 0. The cyclist's weeks range from 79.8% to 90.2% low, 9.8% to
@@ -5680,7 +5811,64 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   Pyramidal (4.4), and Generate plans from it like any methodology. The workout text
   of each of its templates is written out in
   `backend/tests/publishing/test_text.py`, at its first and its last level, and a
-  ceiling adds nothing to it (14.3). Two reference athletes plan with it (11.3).
+  ceiling adds nothing to it (14.3). Two reference athletes plan with it (11.3),
+  and since version 2 two more, who name double threshold days.
+- **Double threshold days in version 2** (the double-threshold-days step of stage
+  3, 2026-12-09). The athlete approved the step's plan as written on 2026-12-09
+  ("Approve as written"), pick 1 being that `norwegian.yaml` becomes version 2
+  rather than a second file, and accepted the numbers the same day ("Accept as
+  proposed"), with three decisions: the hours inside a day measured from the end of
+  the first session to the start of the second; every session of a double day at
+  its template's first level; and a double day on the bike alone kept, and said to
+  be the file's own (R144). What the file says, and what each number rests on, in a
+  comment beside the block:
+  - **At most 2 double days a week** (`per_week_max`): Casado 2023's four interval
+    sessions as two double days with one harder session a week, Tønnessen 2024's
+    double threshold sessions twice a week and Sandbakk 2025's three heavy days, two
+    of them double (all read in full), and Bakken's two double-threshold days a
+    week (a coach's page).
+  - **At least 6 hours from the end of the first session to the start of the
+    second** (`hours_between_min`): Bakken's six to eight hours between the sessions
+    (a coach's page) and Talsnes 2024's two sessions with 6.5 hours of recovery
+    between (read in full). No most is set: an amateur's morning and evening
+    windows are often further apart than Bakken's eight to ten hours, and the coach
+    notes say it.
+  - **The longer repeats first** in a day of one sport: Casado 2023's week and
+    Sandbakk 2025 for the run (read in full), and Bakken; so the run's 6-minute
+    repeats before its 3-minute ones. The bike's 12-minute before its 8-minute and
+    the swim's 200s before its 100s follow the same rule with no source of their
+    own.
+  - **Build weeks only**, a recovery week and the taper holding single sessions on
+    the days named (pick 7): Casado 2023 takes two threshold sessions out of the
+    week in the competitive period, and Sandbakk 2025 has fewer and shorter intense
+    sessions in a recovery week.
+  - **Fixed in code and resting on no source read** (R9, R143, R144): each session
+    of a double day at its template's first level, which Talsnes 2024's two half
+    sessions and Casado 2023's week point towards, and without which the weeks do
+    not fit the file's bands; the order of two sports in a day, a ride or a run
+    first and the swim second where both windows allow both; and a double day on
+    the bike alone, which neither paper on Norwegian coaches describes (both name
+    running, swimming and triathlon, and Sandbakk 2025 says road cycling is one
+    long session a day).
+  - **What stays.** One to three key sessions a week and the most a sport, the 44
+    hours, one hard day in a row, two sessions a day and the shares are as
+    accepted on 2026-12-08: a double day is one key day and one hard day, and the
+    44 hours are measured from the start of its first session both ways (pick 6,
+    R147). Every other byte of the file stays, but the version, the summary, the
+    top comment and the sources, which gain Sandbakk 2025 and say what Casado
+    2023, Tønnessen 2024, Talsnes 2024 and Bakken now back.
+  - **What it cost** (R58, told to the athlete with pick 1): the file's SHA-256
+    changed, written anew on purpose in `test_norwegian.py`, so every plan made with
+    version 1 loses its target beside its shares, can no longer be edited, and once
+    begun cannot be generated again; a week not begun can be generated again and is
+    then on version 2. A week made with version 1 keeps its sessions and is
+    published as before.
+  - **What the weeks showed** (11.3; the athlete accepted them on 2026-12-09,
+    "Accept, keep rule A"). A week with two double days holds no high session: the
+    builder answers the week whose shares are nearest the file's aims, and two
+    double days already put the threshold share above its aim (10.2, rule A;
+    R145). The made-up cyclist's first three build weeks are too small for two and
+    hold one double day with the high session (R146).
 - **Its coach notes** (a follow-up of step 19): `norwegian.coach.md`, beside the
   file, in the form of 9.2, "Coach notes", accepted by the athlete as drafted on
   2026-12-09, the day the notes' first line names. Their sections: What the method
@@ -5690,11 +5878,27 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   counted on white space as the loader counts them, the record left out, under the
   ceiling of 2,500. They say what the file is not: it has no lactate control, its
   threshold work held under threshold by power, pace and the heart rate ceiling in
-  its place, and it plans no double-threshold days. Three lines were reworded before
+  its place, and, until version 2 below, that it planned no double-threshold days.
+  Three lines were reworded before
   the athlete saw the draft, so that the notes name no screen (9.2, "What the notes
   say"). The notes, not this section, are the coach's account of the method, and
   the file did not change by a byte for them (9.2). An athlete on Norwegian is sent
-  them with every turn (15.4).
+  them with every turn (15.4). Since the double-threshold-days step of stage 3 the
+  notes speak of double threshold days, as the athlete accepted them on 2026-12-09
+  ("Accept as drafted"), word for word: the file plans them on the weekdays the
+  athlete names, a double day counts once among the week's key sessions and once
+  for each sport it holds, its sessions are at the first level and move no level,
+  and the rules between sessions measure a double day as one. A new section, Double
+  threshold days, after The key sessions, says the 2 a week and the 6 hours from
+  the end of the first session to the start of the second, what the sources back
+  (`casado-2023`, `tonnessen-2024`, `sandbakk-2025`, `bakken-2026`, `talsnes-2024`)
+  and what is the file's own, with what the coach should say; What to say when
+  asked gains an answer on whether to do them. The two lines that introduce a list
+  end with `[file]`, by the athlete's yes of the same day ("Yes, add [file]"),
+  since the loader asks every paragraph to end with a citation. The first line
+  stays the record of 2026-12-09, every number is one `get_methodology` returns
+  for the file, and the notes hold 2,371 words by the test's own count, under the
+  ceiling of 2,500.
 
 **The heart rate ceiling as built** (step 19 of stage 3, 2026-12-08). The athlete
 decided with the step's plan that the file holds the ceiling (9.2), that Generate
@@ -7574,6 +7778,151 @@ ask; none writes one again.
   lighter days, 3 by default, and a lighter day held to its template's least (R96);
   the factor a lighter day weighs is the file's, its use here the checker's (R97).
 
+**Double threshold days as built** (the double-threshold-days step of stage 3,
+2026-12-09, R77). The athlete approved the step's plan as written on 2026-12-09
+("Approve as written") with eleven picks, marked "decided by the athlete on
+2026-12-09"; accepted its numbers the same day ("Accept as proposed") with three
+decisions (9.5, "Double threshold days in version 2"); and accepted the two new
+reference athletes' weeks the same day with rule A ("Accept, keep rule A", below).
+A point marked "a ruling approved with the plan" was approved with it, and one
+marked "a ruling of the checker" was made by the step's checker while building.
+What a double day is has one definition, `double_days` in
+`app/planner/doubles.py`, pure, which the validator, the week builder, the plan's
+store and the routes ask: on a week whose phase's file has a `double_days` block
+(9.2), a day holding exactly two key sessions, both threshold sessions, that is
+key sessions of category `moderate` (`is_threshold`), in time order. No session
+carries a mark (decided by the athlete on 2026-12-09, pick 8), so the stored
+session needs no column, the editor's commands no rule, and a double day made by
+hand in the week's editor is judged like one the builder made. The level, the
+hours, the sports, the weekday and how many such days a week holds decide
+nothing: those are faults a double day can have, which `W-DOUBLE` reports (11.1).
+Which days a week tries, what each holds and which were left out are
+`app/planner/doubles.py`'s too (`wished`, `asked_days`, `planned_doubles`,
+`left_out`, `LEFT_OUT`); `weeks_by_count` in `app/planner/week.py` places them and
+builds the week around them.
+
+- **Never by itself** (decided by the athlete on 2026-12-09, pick 2). A double day
+  is planned only on a weekday the athlete named (3.4), never because a day has two
+  windows. With no day named every week is what it was.
+- **Which weeks wish them** (`wished`, decided by the athlete on 2026-12-09, pick
+  7). The athlete's days in a week of kind `build`, none in a recovery week or a
+  taper week. The plan (`make_plan`), the stored copy's readers, "Make again" and
+  the reference weeks all ask it.
+- **Which days are tried** (`asked_days`, R1 of the step's plan, rulings approved
+  with the plan). Of the wished weekdays, those among the week's planned days that
+  are not the rest day, hold no kept session and no brick asked in the week, and
+  are neither an event's day nor a lighter day before a B event (`event_days` and
+  `light_days` of `app/planner/events.py`, the checker's ruling of the merge with
+  step 15 of stage 3, part 2); none at all unless the phase's file has the block,
+  the week's brief names no key sessions (pick 3: the brief does not speak of
+  double days, and a brief that names key sessions plans those and no double day)
+  and a day may hold two sessions (`sessions_per_day_max` of 11.1). Then the first
+  `per_week_max` of them.
+- **What a double day holds** (`planned_doubles`, R2), worked out once for the
+  week, a day with no pair left out at once. For each day tried: the day's windows
+  sorted by start, their pairs earlier first; within a pair of windows, the sport
+  pairs in the order of `SPORT_PAIRS`, bike then swim, run then swim, swim then
+  bike, swim then run, then bike twice, run twice and swim twice, a later double
+  day of the week preferring the pairs that hold no land sport (bike or run) of an
+  earlier one. A ride and a run never share a day (the athlete, 2026-12-07; pick 4;
+  10.4). A pair is taken when both its sports are planned, each window allows its
+  sport, no sport passes its `per_sport_max` counting each earlier double day once
+  for each sport it holds, the phase has the threshold templates it needs, each
+  session ends within its window, and the second starts at least
+  `hours_between_min` hours after the first ends. Only threshold templates: one
+  sport twice takes that sport's first two in the file's order, the one whose first
+  work step is longer first (equal, the file's order); two sports take, for each,
+  the next in the file's order after the template of that sport's latest threshold
+  session of the week before, a sport used on an earlier double day of the week
+  carrying on from there. Each session is made by `key_session` at its template's
+  first level (`first_level`), from its window's start. Nothing is searched beyond
+  this order, and nothing here asks the validator.
+- **The tries** (R3, `weeks_by_count`). All the double days planned, then without
+  the earliest, and so on to none, each try the whole procedure of the week (every
+  count, the bricks' loop inside it); a later try keeps the other days' pairs as
+  worked out. A try with double days is answered only when one of its counts has a
+  week within its target (`BuiltWeek.above_target` false); a try whose weeks are
+  all above the target gives way to the next, as one with no week does (a ruling of
+  the checker: the numbers the athlete accepted say a week too small for two double
+  days gets one). The last try, with no double day, is answered whatever it holds,
+  and is exactly the week without them. So Generate never refuses because of a
+  double day (decided by the athlete on 2026-12-09).
+- **Counted as key days** (pick 5). In a try, a count is of key days, as `W-KEYS`
+  counts them: a count k adds k less the double days single key sessions
+  (`_counts_beside`, `_choose_beside`), each at its level, the first the next
+  template of category `high` in the cycle whose sport is still under its most,
+  then the cycle as `_choose` walks it; each double day counts once for each sport
+  it holds toward `per_sport_max`, and a count below the double days is not tried.
+  With B or C events on the week's days the counts are those of
+  "B and C events as built" (`keys_given_up`), and the double days count within
+  what is left. With kept key sessions each count includes them too (`_less_kept`).
+- **Placed before the search.** The double days' sessions go in with the kept
+  sessions, so the key sessions go around them; their days are closed to every
+  other session, none of their windows being an easy slot; and they count wherever
+  placed key sessions do. Unlike kept sessions they are judged: the baseline is of
+  the kept sessions alone, and `W-DOUBLE` is among the checks that judge a
+  placement (`JUDGED`, with `W-EVENT`). A week with a double day passes every check
+  as any built week does.
+- **One key session a day** (R4). On a phase whose file has the block, the search
+  never puts a key session on a day that holds one, placed or kept (`_Search`).
+  With at least 24 hours between key sessions (9.2's cross-check), `W-SPACING`
+  already kept two key sessions off one day before the block, so a week with no day
+  wished is built on the file with the block as on the same file without it.
+- **Left out** (R5, decided by the athlete on 2026-12-09). A wished day a built
+  week does not hold is said by `left_out`, worked out when read and stored
+  nowhere, with one fixed sentence, `LEFT_OUT`: "This double threshold day was
+  left out: the week had no room for two threshold sessions on that day, so it
+  holds single sessions instead." It is the same sentence whatever left it out: no
+  pair of windows, the tries, an event's day, a brick, a brief naming key sessions.
+  For a stored week it is `stored.doubles_left_out` over the copy's days as the
+  week's stored kind wishes them, and `store.doubles_left_out_of` for the routes,
+  none for an edited week or a file not installed with the plan's hash, since what
+  a double day is depends on the file.
+- **Rule A** (decided by the athlete on 2026-12-09, with the weeks: "Accept, keep
+  rule A"). The builder's rule of choice stays as for every week of every file: of
+  the counts that pass and are within the target, the week whose shares are
+  nearest the file's aims. So a week with two double days holds no high session
+  where the week without it is nearer, which in the reference weeks is every build
+  week with two (R145). Measured on the reference athletes (11.3): the cyclist's
+  week of 22 February with two double days is 9.3 hours at 76/24/0 low, moderate
+  and high, and with the high session too it would be 8.7 hours at 71/26/3, at the
+  edge of the low band; the triathlete's of the same week is 10.5 hours at 83/17/0,
+  and with the high session it could not reach its load (559 of 638). An athlete
+  who wants the high session every week names one day: one double day and the high
+  session sit near the file's aims. Do not add a rule that takes the high session
+  beside two double days without the athlete's decision.
+- **The ceilings** (`app/planner/ceiling.py`) read no double day: `WeekInputs.doubles`
+  stays empty there, as they read no brick and no brief.
+- **What a plan reads** (`PlanInputs.doubles`, weekdays in weekday order, each
+  once, none by default, else a `ValueError`). Generate reads the preferences' days
+  only when the methodology's file has a `double_days` block in its base
+  (`store.own_doubles`, the one place that decides it), and every week the plan
+  builds takes `wished(doubles, kind)`. A coach's draft reads them as Generate does
+  (15.3).
+- **Stored** (`parameters`, `stored.py`). The copy writes `"doubles"` in
+  `"preferences"`, the list of weekdays the plan read, only when there is one, read
+  back by `doubles_planned`, which refuses every other shape; it is compared, so
+  two plans that differ by a double day they read are not the same plan. A plan
+  that read none keeps its copy byte for byte, which two copies pinned by hash
+  hold, and `PARAMETERS_VERSION` stays 1. No column and no migration on the
+  sessions' table.
+- **The levels** (`store.levels_last_planned`). With a file that has the block, the
+  key sessions of every double day (`double_days` itself, over whole rows) are left
+  out of the levels last planned: a double day's sessions stand at their first
+  level and move no level. On a file without it the reading is as before.
+- **"Make again"** (12.1) takes the plan's days as made: the rebuild asks
+  `wished(doubles_planned(copy), kind)` with the plan week's stored kind.
+- **A week with none wished** is built byte for byte as before. Checked before
+  the step's commits and after the checker's ruling on the tries, on 3,000 drawn
+  weeks each of `sports_week_inputs` and `bricks_week_inputs` (each with
+  `ceiling.heaviest`), `brief_week_inputs` and `kept_week_inputs`, against the
+  commit before; after the merge of `main` (step 15 of stage 3, part 2) on the same
+  draws and on `sports_week_inputs`, `bricks_week_inputs` and `kept_week_inputs`
+  with `events=True`, against `main` at `5272b88`; and on 1,000 drawn weeks of
+  `doubles_week_inputs` against the branch before the merge. Properties hold it
+  (11.2), and the eight reference fixtures of the other athletes written anew came
+  out unchanged (11.3).
+
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
 the step's plan on 2026-12-06, unless it says otherwise.
@@ -7675,7 +8024,11 @@ place as it does one for a ride.
   (`JUDGED`): of a key session it finds only that it is on a lighter day before a B
   event, which only grows as sessions are added; and `W-HARDROW` reads every
   event's day as a hard day, so no key session goes beside one when the file allows
-  one hard day in a row (10.2, "B and C events as built").
+  one hard day in a row (10.2, "B and C events as built"). Since the
+  double-threshold-days step of stage 3 `W-DOUBLE` judges a placement too
+  (`JUDGED`), and on a phase whose file has a `double_days` block no key session
+  goes to a day that holds a key session, placed or kept (R4 of the step; 10.2,
+  "Double threshold days as built").
 - **What the search does to save time**, changing no answer: sessions alike in
   everything but day and start are never tried in both orders; and before a pass
   searches, a count settles a request whose windows start too close together: with
@@ -7746,8 +8099,15 @@ stage 3, 9.4; a ruling of step 8).
   athlete on 2026-12-07): only a swim may, so no day holds both a ride and a run.
   A brick is the exception, as the athlete approved with the plan of the brick
   step on 2026-12-07: a day whose rides and runs are all legs of its brick is not
-  reported, and one with a ride or a run that is no leg still is (11.1).
-- **At most two sessions a day** is `S-DAYMAX`, as since stage 2 (3.3).
+  reported, and one with a ride or a run that is no leg still is (11.1). A double
+  threshold day is no exception (decided by the athlete on 2026-12-09, pick 4 of
+  the double-threshold-days step): it holds one sport twice or a swim with a ride
+  or a run, never a ride and a run (`SPORT_PAIRS`, 10.2, "Double threshold days as
+  built"), and one made by hand that holds both is reported by `W-CROSS` as any
+  day. A key run within 24 hours after a key ride stays refused too.
+- **At most two sessions a day** is `S-DAYMAX`, as since stage 2 (3.3). A double
+  threshold day is its two sessions and nothing else, so an athlete whose own
+  limit is one session a day gets no double day.
 - **A day with no key session** is `no_day_without_key`, as since stage 2.
 
 In step 8 the week builder still planned the bike alone, so none of the three new
@@ -7787,6 +8147,7 @@ and chat edits** the same checks produce warnings (D15).
 | `W-DIST` | Week | Share of planned time in each zone is within the methodology's min and max |
 | `W-KEYS` | Week | Number of key sessions within bounds, overall and per sport |
 | `W-SPACING` | Week | Hours between key sessions at least the minimum |
+| `W-DOUBLE` | Week | Double threshold days hold two threshold sessions at their first level, far enough apart, and no more of them than the methodology allows |
 | `W-HARDROW` | Week | Consecutive hard days at most the maximum |
 | `W-RAMP` | Week | Projected weekly fitness gain at most the maximum |
 | `W-HOURS` | Week | Planned time within the weekly hours limit |
@@ -7910,12 +8271,53 @@ cases. A check whose rule the week's phase does not name is skipped.
   per sport counts read no event, which has no sport (R98). `above_max` is reported
   only when the week holds a key session: a week whose events alone are above the
   most has nothing it could give up (ruling of the checker 11, 2026-12-09).
+  Since the double-threshold-days step of stage 3, for a phase whose file has a
+  `double_days` block, a double threshold day (10.2, "Double threshold days as
+  built") counts once in the week's key sessions, for `below_min` and `above_max`
+  alike, and once for each sport it holds in that sport's count: a day of two rides
+  is one ride, a day of a swim and a run is one swim and one run (decided by the
+  athlete on 2026-12-09, pick 5). A phase without the block counts every key
+  session, as before.
 - **`W-SPACING`**, with `min_hours_between_key_sessions`. The key sessions of the
   week before and of the week, in time order; between each pair of neighbours the
   hours from the start of the earlier to the start of the later, on the athlete's
   clock with no time zone, are at least the rule's value. A pair wholly in the week
   before is not reported. Measured is those hours, and the bound the value. Unit:
-  hours. Placed at the later session. Case: `too_close`.
+  hours. Placed at the later session. Case: `too_close`. Since the
+  double-threshold-days step of stage 3, for a phase whose file has a `double_days`
+  block, the second session of every double day, of the week and of the week
+  before, is taken out before the pairs are made: a double day is one unit,
+  measured from the start of its first session both ways, and its second session is
+  in no pair and never the place of a violation (decided by the athlete on
+  2026-12-09, pick 6; R147). A day of more than two key sessions, or of two that are
+  not both threshold, is no double day, and each of its key sessions stays in the
+  pairs. A phase without the block pairs every key session, as before.
+- **`W-DOUBLE`**, on a week (added in the double-threshold-days step of stage 3,
+  decided by the athlete on 2026-12-09, pick 8), only for a phase whose file has a
+  `double_days` block (9.2); otherwise it finds nothing. It judges every day of
+  the week of two key sessions or more, never a day of the week before, in five
+  cases, in this order:
+  - `more_than_two`: a day holds more than two key sessions. Placed at the day's
+    third key session in time order and at each after it; measured is the day's key
+    sessions, the bound two. Unit: sessions.
+  - `not_threshold`: a day holds exactly two key sessions and one is not a
+    threshold session (category `moderate`). Placed at each of the day's key
+    sessions that is not one; no number.
+  - `above_first_level`: a session of a double day has a level above its
+    template's first, a level index above 0. Placed at that session; no number.
+  - `too_soon_after_first`: on a double day the second session starts less than
+    `hours_between_min` hours after the first ends, on the athlete's clock with no
+    time zone. Placed at the second session; measured is those hours, the bound
+    `hours_between_min`. Unit: hours.
+  - `too_many_days`: the week holds more double days than `per_week_max`. Placed at
+    the week; measured is the week's double days, the bound `per_week_max`. Unit:
+    days.
+
+  A double day is what `app/planner/doubles.py` says (`double_days`), so the
+  validator and the builder cannot differ. An edit by hand that breaks a case warns
+  and is allowed (D15). The validator holds nineteen invariants since this step,
+  `W-DOUBLE` after `W-SPACING` and `W-EVENT` after `W-LONG`, which the pinned table
+  of `tests/validation/test_violation.py` holds.
 - **`W-HARDROW`**, with `max_hard_days_in_row`. A day is hard when a session on it,
   key or not, has any time in moderate or high. Runs of hard calendar days are
   counted across the week before and the week. A run longer than the value is reported
@@ -8515,6 +8917,37 @@ The two properties of the commands run on 300 examples each, three times the
 profile's (a ruling of step 14 of stage 3): about a third of the weeks drawn take
 each command, the others being refused.
 
+**Added in the double-threshold-days step of stage 3** (2026-12-09). In
+`backend/tests/strategies.py`: `checked_weeks` takes `doubles=` (off by default),
+which adds, last of all, one or two double days of two threshold sessions drawn by
+`a_double_day`, their faults included, so that without it every value is drawn as
+before; `double_days_laid` lays a `double_days` block of two given numbers on a
+methodology's base and every merged phase, all else the same, and
+`without_double_days` takes it off (the shipped Norwegian file as it was before its
+version 2), so that one week is judged on a file with and without the block;
+`doubles_week_inputs` draws `bricks_week_inputs` or `sports_week_inputs`, then, after
+it, the shipped Norwegian file in three choices of four, a block laid on of 2 or 1
+days and 6, 1 or 12 hours, two sessions a day as the athlete's most in two choices
+of three, and one to three wished weekdays, each often given a morning and an
+evening window. The properties:
+
+- over `checked_weeks(doubles=True)` with a block laid on
+  (`backend/tests/validation/test_week_double_days_properties.py`): with no day of
+  two key sessions the block changes nothing; the block adds only `W-DOUBLE` and
+  takes away only `W-SPACING`'s and `W-KEYS`' cases; without it there is no
+  `W-DOUBLE`; the cases come in the table's order whatever the sessions' order; and
+  `W-DOUBLE` is reported only on the week's days of two key sessions or more;
+- over `doubles_week_inputs`
+  (`backend/tests/planner/test_week_doubles_properties.py`): the builder never
+  raises and a built week passes every check; every day of two key sessions is a
+  wished double day; a built week holding a double day is never above its target;
+  wishing days never turns a built week into a refusal; and with the block and no
+  day wished a week, with bricks or without, is as on the same file without the
+  block, on a file whose hours between key sessions are at least a day;
+- a plan with double days is made or refused, and its copy reads them back, through
+  JSON too, writing `"doubles"` exactly when it read one
+  (`backend/tests/planner/test_plan_properties.py`).
+
 Later: every property listed at the top is now built. Every invariant holding, no
 session outside a window, the same plan from the same inputs and the infeasibility
 report are held for the week by the properties above, and a command undone by the
@@ -8536,7 +8969,10 @@ triathlete with a brick, since step 18 of stage 3 the cyclist and the
 triathlete on the Pyramidal file, and since step 19 the same two on the Norwegian
 file: seven athletes, three on the Polarized file, two on the Pyramidal file and
 two on the Norwegian file (below). Since step 15 of stage 3, part 2, eight: the
-triathlete with events, a fourth on the Polarized file (below). That stays short of the aim above, a few
+triathlete with events, a fourth on the Polarized file (below). Since the
+double-threshold-days step of stage 3, ten: the cyclist and the triathlete on
+Norwegian who name double threshold days, a third and a fourth on the Norwegian
+file (below). That stays short of the aim above, a few
 athletes for each methodology. The code is `backend/tests/planner/reference.py`,
 which builds every plan by the same steps and code. Which file an athlete is
 planned with is `Athlete.file`, the Polarized file by default, read through
@@ -8576,8 +9012,8 @@ planned with is `Athlete.file`, the Polarized file by default, read through
   commands cover both athletes: `--write` writes both fixtures, the cyclist's
   coming out byte for byte as before, and `--show` prints the cyclist character
   for character as before, then the triathlete. Since step 18 of stage 3 they
-  cover all five athletes, since step 19 all seven, and since step 15 of stage 3,
-  part 2, all eight (below).
+  cover all five athletes, since step 19 all seven, since step 15 of stage 3,
+  part 2, all eight, and since the double-threshold-days step all ten (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -8764,6 +9200,56 @@ every week with the A event after them, as a generated plan's weeks take them
   purpose, like the others.
 - **Reviewed by the athlete**: not yet when this was written. Her weeks are among
   the numbers the athlete reviews before the push (R9, R97).
+
+**The reference athletes with double threshold days** (the double-threshold-days
+step of stage 3, 2026-12-09; decided by the athlete with the step's plan, pick 9).
+The cyclist with double days on Norwegian (`NORWEGIAN_DOUBLE_CYCLIST`) is the
+cyclist on Norwegian with a second window on Tuesday and on Thursday, 17:30 to
+19:00, for any sport; the triathlete with double days on Norwegian
+(`NORWEGIAN_DOUBLE_TRIATHLETE`) is the triathlete on Norwegian exactly, whose
+Tuesday and Thursday already hold 06:00 to 07:30 for any sport and 18:30 to 19:30
+for the swim. Both name Tuesday and Thursday as double threshold days
+(`Athlete.doubles`, `DOUBLE_DAYS`, none for the eight others), planned with
+`norwegian.yaml` version 2 and with no levels, twelve weeks to an event on 27
+March 2027. `reference.py` gives each week the days as its kind wishes them,
+`wished(athlete.doubles, kind)`, as `make_plan` asks them. They come in `ATHLETES`
+after the two on Norwegian and before the triathlete with events, who stays last.
+
+- **Their fixtures** pin three weeks each, the build week of 8 February, the
+  recovery week of 15 February and the event week:
+  `backend/tests/planner/reference_norwegian_double_weeks.json`, in the cyclist's
+  form, and `backend/tests/planner/reference_norwegian_double_triathlon_weeks.json`,
+  in the triathlete's. A session writes nothing new for a double day, which is
+  worked out from what its day holds.
+- **What they hold.** Double days in build weeks only, recovery weeks and the taper
+  holding single sessions with the high one. The cyclist's first three build weeks
+  are too small for two double days within their target, so they hold Thursday's
+  and the VO2max session, and say Tuesday's left out; from 1 February he holds
+  both, each day the 12-minute repeats at 06:00 (3 repeats, 77 minutes) and the
+  8-minute repeats at 17:30 (4 repeats, 75 minutes). The triathlete holds both in
+  every build week, Tuesday a ride at 06:00 and a swim at 18:30, Thursday a run at
+  06:00 and a swim at 18:30, the templates carrying on from week to week. No week
+  with two double days holds a high session (rule A, 10.2; R145). No week is
+  refused.
+- **Tests.** `test_reference_norwegian_double_weeks.py` holds each fixture against
+  the plan built anew; who the athletes are; that both are planned with the shipped
+  Norwegian file and its block; that a build week wishes the athletes' days and any
+  other week none; every week against every check; double days only in build weeks
+  and only on Tuesday and Thursday; each double day two threshold sessions at their
+  first level, at least 6 hours apart; at most three key days and two double days a
+  week; a high session beside any single key session of a week with a double day;
+  some build week of each athlete holding a double day; and that a stored session
+  writes nothing new for one.
+- **Made anew and read.** `--write` now writes ten fixtures, the eight others byte
+  for byte as before (written anew after the checker's ruling on the tries and
+  after the merge of step 15 of stage 3, part 2: no fixture changed), and `--show`
+  prints the ten athletes, saying for a week that wishes double days which it holds
+  and which it left out. A change to what the builder answers for them means the
+  athlete reviews their weeks again; the eight other fixtures must come out
+  unchanged unless what the builder makes of their athletes is meant to change.
+- **Reviewed by the athlete.** On 2026-12-09 the athlete looked at the twelve weeks
+  of both, with every count the builder tried in every build week, and accepted
+  them with rule A ("Accept, keep rule A"; R9, R145, R146).
 
 ### 11.4 Conformance in the product
 
@@ -10523,6 +11009,30 @@ strictly (`drafts_of`, 15.5), so a field added would make every draft stored bef
 no draft, and saying a draft's events is left to a later step, with the card,
 which says none (R99).
 
+Since the double-threshold-days step of stage 3 (2026-12-09, approved by the
+athlete with the step's plan, pick 11) the tools say double threshold days, each
+read from the screens' own reads and worked out nowhere: `get_methodology` gives
+`double_days`, null or its two numbers and the block's sentence
+(`per_week_max`, `hours_between_min`, `sentence`), on the key sessions and on each
+phase, from `GET /methodologies/{id}`; `get_week`, `get_planned_session` and
+`propose_brief`'s sessions give each session's place in a double day (`double`,
+`session` and `sessions`, or null), `get_planned_session` now passing the
+application's methodologies to the page's read so that its place is the page's;
+`get_plan` gives the generated week's double days left out (`doubles_left_out`,
+day and sentence), though it gives no bricks left out; and `propose_brief`'s week
+gives its `doubles_left_out`. In a draft both are left out of the stored result
+when there is none (`exclude_if`), so a draft stored before reads exactly as
+written and the strict reading of `drafts_of` is unchanged, which tests hold with
+an older draft written out by hand and with a none written out being no draft; a
+draft reads the athlete's double days as Generate does and is the week Generate
+then stores. `GET /coach` says the new fields in what is sent (`SENT_BY_TOOL`, its
+example and the mock's copy, changed together). No tool gives the preferences, so
+the days named go to no provider but as a week's double days and those left out;
+`get_brief_options` and `propose_brief`'s arguments are unchanged, since the brief
+does not speak of double days (pick 3). The prompt (15.4) was not changed, being at
+its ceiling of 2,900 words; what the coach says of double days is in Norwegian's
+coach notes (9.5).
+
 Since step 21 of stage 3 (2026-12-09) a planned session's answer carries
 `edited_outside` (14.4, 16), and the coach is not told of it (decided by the
 athlete on 2026-12-09, step 21 of stage 3, pick 7): no tool names the field, no
@@ -10796,6 +11306,13 @@ step C1 every turn was sent `coach.md` alone.
   `pyramidal.coach.md` line 68) still holds of the A event. None speaks of B and C
   events, nor of the taper's last factor now weighing a lighter day (9.4); that too
   is the coach's lane's, with the athlete's acceptance of any changed notes.
+- **Not changed in the double-threshold-days step of stage 3** (2026-12-09). The
+  prompt stands at its ceiling of 2,900 words, so the step left it as it is: it
+  does not speak of double threshold days, though the tools now give them (15.3).
+  None of its sentences is made wrong by them: it says nothing of one key session a
+  day nor of the hours between key sessions. What the coach says of double days is
+  Norwegian's coach notes, changed in the step and accepted by the athlete again
+  (9.5, "Its coach notes"), which the coach is sent with every turn on Norwegian.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
@@ -11821,6 +12338,19 @@ sport's share is not on the split's steps", "A sport's share is below the least 
 sport keeps", "The shares of the split do not add up to the whole week". The
 sports it names are not held against the profile's.
 
+Since the double-threshold-days step of stage 3 (2026-12-09) `GET /preferences`
+also answers `doubles`, the double threshold days, weekdays in weekday order, empty
+for none, and `doubles_offered`, whether the methodology chosen, as installed, has
+a `double_days` block in its base, false with none chosen, one no longer installed
+or no athlete, worked out when read; it writes nothing. `PUT /preferences` may hold
+`doubles`, a list of weekdays, absent meaning none, which clears the stored days;
+the screen always sends them (4.4). A day named twice is that day once. They are
+refused after the bricks and before the split, each rule on every day before the
+next (3.4): "A double threshold day cannot be on the rest day", "A double
+threshold day cannot be on the long ride's day", "A double threshold day cannot be
+on the long run's day", "A double threshold day cannot be on a brick's day". They
+are not held against the sports practiced nor the methodology chosen.
+
 **The methodologies** (3.4, 9), built in step 8 of stage 2. They are read from the
 files loaded when the application started (9.1), and the choice is one of the
 athlete's inputs, under the terms above. A share is a fraction from 0 to 1 and a
@@ -11850,6 +12380,10 @@ It needs no athlete and reads no database. An id that is not installed answers 4
 Since step 19 of stage 3 each template has `hr_ceiling`, the sentence of a key
 template's heart rate ceiling (`HrCeiling.describe`, 9.2), null for a template
 without one and for every fill template.
+Since the double-threshold-days step of stage 3 the key sessions and each phase have
+`double_days`, null for a file that plans no double threshold day, else
+`per_week_max`, `hours_between_min` and the block's `sentence`
+(`DoubleDays.describe`, 9.2), the phase's merged.
 
 **`PUT /methodologies/chosen`** takes `{"id": ...}` and answers with the
 methodologies as they then stand, as `GET /methodologies` does. It is refused, in
@@ -12140,6 +12674,27 @@ day says `LEFT_OUT_FOR_AN_EVENT`'s sentence in place of `LEFT_OUT`'s
 (`left_out_sentence`). The week of a coach's draft (`MadeWeek`) answers the same
 `events`, from the plan's inputs (15.3). The answer of `POST /commands/apply`
 carries them too.
+
+Since the double-threshold-days step of stage 3 (2026-12-09; the fields are rulings
+of the step) a session also answers `double`, null for a session that is not one of
+a double threshold day's two, else its place `session`, 1 or 2 in time order, and
+`sessions`, always 2: worked out when read by `double_of` (`app/api/planned.py`)
+over the key sessions of its day that stand and the week's phase of the plan's own
+file, by the planner's one rule (`app/planner/doubles.py`), and only when that file
+is installed with the plan's hash (`installed_phase`), null for every session
+otherwise. So does every list of sessions, `GET /calendar` and the sides of a
+preview included, and `GET /plan/sessions/{id}`; a session of a History entry
+answers null, as its `brick` does. A day an edit leaves with two threshold
+sessions is a double day, and one an edit breaks is not. A week also answers
+`doubles_left_out`: the double threshold days its plan's copy wished of it
+(`doubles_planned`, as the week's stored kind wishes them) that it does not hold,
+in weekday order, each with its `day` and the fixed `sentence` of `LEFT_OUT`
+(10.2, "Double threshold days as built"), worked out when read
+(`store.doubles_left_out_of`) and stored nowhere; empty when none was left out, for
+an edited week and for a file not installed with the plan's hash. The week of a
+coach's draft (`MadeWeek`) answers the same `double` and `doubles_left_out`, from
+the plan's inputs (`made_session`, `stored.doubles_left_out`). The answer of
+`POST /commands/apply` carries them too.
 
 Since step 12 of stage 3 a week also answers `edited`, whether a session of it was
 changed by a command, skipped or deleted, a lock alone being no edit
@@ -13285,7 +13840,8 @@ More methodologies, each with its numbers reviewed by the athlete (R9):
 
 18. Pyramidal (9.6). Built on 2026-12-08 ("Built so far", below, "Pyramidal").
 19. Norwegian, an approximation (9.5). Built on 2026-12-08 ("Built so far", below,
-    "Norwegian").
+    "Norwegian"). Its double threshold days, a step of their own (R77), built on
+    2026-12-09 ("Built so far", below, "Double threshold days").
 20. Long distance: bricks, race pace, durability (9.6).
 
 And:
@@ -15616,6 +16172,151 @@ athlete on 2026-12-08).
     touches; nothing on the frontend changed, so its checks were not run.
   - **What is left for the lane:** double-threshold days, a step of their own
     (R77); open, R75, R76, R78 and R79.
+- Double threshold days (the double-threshold-days step, R77; 3.4, 4.1, 4.2, 4.4,
+  6, 9.2, 9.5, 10.2, 10.3, 10.4, 11.1, 11.2, 11.3, 15.3, 15.4, 16, 18), on
+  2026-12-09. The Norwegian file is version 2 and plans double threshold days, two
+  threshold sessions on one day, each in its own window, on the weekdays the athlete
+  names in Settings, in build weeks only (9.5, "Double threshold days in version
+  2"; 10.2, "Double threshold days as built"). A double day is worked out from what
+  its day holds by one function, `app/planner/doubles.py`, which the validator's new
+  invariant `W-DOUBLE`, the week builder, the plan's store and the routes ask; no
+  session carries a mark. Built in lane C, the worktree of step 18, on the branch
+  `stage-3/double-threshold`, cut from `main` at `39b5fe4`. Planned on Fable,
+  written by subagents on Opus at medium effort, one writer at a time, each piece
+  checked at its hand-back. One migration (0028), no new dependency, no new route,
+  and nothing new sent to Intervals.icu: a double day is two sessions, each
+  published as its own event.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-09 ("Approve as written"), eleven picks:
+    - the rule and its numbers in `norwegian.yaml`, made version 2, rather than a
+      second file, at the cost of R58 for plans made with version 1, which the
+      athlete was told with the pick;
+    - a preference, the weekdays named in Settings, shown only when the chosen
+      methodology plans double days, with four refusals in their place in 3.4,
+      never a double day by itself;
+    - not in the week brief in this step: a brief that names key sessions plans
+      those and no double day;
+    - one sport twice, or a swim with a ride or a run, never a ride and a run, and a
+      key run within 24 hours after a key ride still refused;
+    - a double day counts once in the week's key sessions and once for each sport it
+      holds;
+    - the 44 hours measured from the start of a double day's first session, both
+      ways;
+    - double days in the build weeks of base and build only, at most a number of
+      the file a week;
+    - a double day known by what its day holds, judged by a new invariant, with no
+      mark on a session;
+    - two more reference athletes, the made-up cyclist and triathlete on Norwegian;
+    - one column in `planning_setting` and its migration;
+    - the coach's tools saying double days, and Norwegian's coach notes changed and
+      accepted again, as the last piece.
+  - **The numbers accepted** the same day, line by line ("Accept as proposed"), with
+    three decisions: the hours inside a day measured from the end of the first
+    session to the start of the second, at least 6; every session of a double day
+    at its template's first level, whatever level the template has reached, and
+    moving no level; and a double day on the bike alone kept, said in the file, the
+    notes and a risk to be the file's own (R144). The most double days a week is 2.
+    What each rests on, and how far it was read, is in 9.5 and in the file.
+  - **The weeks accepted** the same day ("Accept, keep rule A"): the twelve weeks of
+    both new reference athletes, with every count the builder tried in every build
+    week, and rule A, the builder's rule of choice kept, so a week with two double
+    days holds no high session where the week without it is nearer the file's aims
+    (10.2; R145).
+  - **The coach notes accepted** the same day ("Accept as drafted"): Norwegian's
+    notes with a section on double days, word for word; and the same day the
+    athlete agreed that the two lines that introduce a list end with `[file]`
+    ("Yes, add [file]"), since the loader asks every paragraph for a citation (9.5,
+    "Its coach notes").
+  - **Rulings of the checker**, made while building; they remain rulings, not the
+    athlete's decisions:
+    - a file with `double_days` names `min_hours_between_key_sessions` of at least
+      24 hours, a cross-check of the file (9.2), and on such a file the search
+      keeps every day to one key session but a double day named (R4), so a week
+      with no day wished is built as on the same file without the block;
+    - a try with double days is answered only with a week within its target, the
+      last try, with none, whatever it holds (10.2, R3): the numbers the athlete
+      accepted say a week too small for two double days gets one, and the first
+      built weeks held both above their target. It changed the cyclist with double
+      days' weeks of 4, 11 and 25 January, which then held Thursday's double day
+      alone, before the athlete saw the weeks;
+    - the ceilings read no double day, as they read no brick and no brief;
+    - at the merge of `main` (below): a double day is never asked on an event's day
+      nor on a lighter day before a B event, and is said as left out; a B or a C
+      event's day still stands for one of the week's key sessions, and the double
+      days count as key days within what is left; migration 0028 revises 0027.
+  - **The pieces**, one commit each: the file's block, its sentence and its
+    cross-checks (`9f0891c`); the one definition and `W-DOUBLE`, with what a double
+    day does to `W-SPACING` and `W-KEYS` (`a106e18`); the preference, migration
+    0028 and the route (`53fe09c`); the week builder (`c0a3f30`); the plan, its
+    stored copy, the levels and "Make again" (`b381ff3`); `norwegian.yaml` version 2
+    with the accepted numbers, pinned by its SHA-256 anew, and `sandbakk-2025`
+    (`19dbbd8`); the two reference athletes and their fixtures (`217f266`); the
+    checker's ruling on the tries (`f23e0bf`); the routes and the screens and the
+    mock's scene `?plan=double` (`188fd81`), and the Calendar's line wrapped inside
+    its card in the month with the scene's methodology chosen (`9056e02`); the
+    coach's tools (`29af9b7`); the merge of `main` (`ca82f96`); Norwegian's coach
+    notes (`9a24312`); and this record, in the spec and `CLAUDE.md`.
+  - **The merge of `main`** on 2026-12-09, at `5272b88` ("Made from" showing the
+    week's thresholds, PR 64; B and C events, PR 65), both sides kept in every
+    conflict: `W-KEYS` counts a double day once and adds the B and C events'
+    keys given up; `JUDGED` holds `W-DOUBLE` and `W-EVENT`, nineteen invariants in
+    the table; `WeekInputs` and `PlanInputs` take events then double days; the
+    plan's copy writes `"events"` and `"doubles"` each only when it has one; the
+    reference athletes are ten, `--write` writing ten with no fixture changed;
+    `SENT_BY_TOOL`, the coach example and the mock's copy hold both steps'
+    sentences. `asked_days` gained the events' days and lighter days (the checker's
+    ruling, above), with tests by hand: a wished day that is a lighter day or a C
+    event's day is not asked and is said as left out, the week holding its other
+    double day. `main` added no week kind, so `wished` still gives the days for a
+    build week alone.
+  - **How it was checked:** each piece's own checks at its hand-back, every run
+    unpiped with its exit status read. With no day wished every week is byte for
+    byte what it was: 3,000 drawn weeks each of `sports_week_inputs` and
+    `bricks_week_inputs` (each with `ceiling.heaviest`), `brief_week_inputs` and
+    `kept_week_inputs` answered identically against the commit before the builder,
+    again after the ruling on the tries, and after the merge against `main` at
+    `5272b88`, with `sports_week_inputs`, `bricks_week_inputs` and
+    `kept_week_inputs` drawn with events too; and 1,000 drawn weeks of
+    `doubles_week_inputs` answered identically by the branch before and after the
+    merge. The eight other reference fixtures came out of `--write` unchanged. The
+    documents piece ran only the tests that read a document.
+  - **The checker's own runs:** on 2026-12-09. Piece by piece, the checker ran
+    each piece's own areas at its hand-back, each run unpiped with its exit status
+    read, and looked at the mock's `?plan=double` scene at desktop and at phone
+    width (Planning, Settings, the Calendar's month and week, a planned session's
+    page), where one fault showed that no test could: the double day's line ran
+    out of its card in the month (`9056e02`). The checker compared the committed
+    coach notes with the text the athlete accepted, paragraph by paragraph, and
+    the merge commit with both its parents: it differs from `main` only in files
+    the branch had changed, and from the branch only in files `main` had changed
+    and the three the ruling on events names. On the code at `9a24312`, after the
+    merge and before the documents, which changed no code: the whole backend
+    suite on a test database of the lane's own, 7,606 passed; `ruff check`,
+    `ruff format --check` and `mypy` clean; the frontend's 1,136 tests, lint,
+    format check and build clean; and the mock looked at again at both widths,
+    with lane D's B event scene beside it. The byte-for-byte comparisons were run
+    by the pieces' builders, not by the checker.
+  - **What it changed:** for an athlete on the Polarized or the Pyramidal file,
+    nothing: their bytes and hashes are unchanged, so nothing published is sent
+    again. For an athlete on Norwegian who names no day, every week is what it was,
+    but the file's hash changed: a plan made with version 1 loses its target beside
+    its shares and its edits (R58). A plan that read no double day keeps its copy
+    byte for byte, and `PARAMETERS_VERSION` stays 1. Settings' Preferences and
+    Methodology, Planning, the Calendar's card, a planned session's page,
+    `GET /preferences`, `PUT /preferences`, `GET /methodologies/{id}`,
+    `GET /plan/weeks`, `GET /calendar`, `GET /plan/sessions/{id}`, the preview of
+    commands, the coach's tools and `GET /coach` gained their fields (16, 15.3).
+  - **Risks:** R142 to R149; R77 closed.
+  - **What is left:**
+    - Double days in the week brief (this week yes, this week no), a follow-up now
+      that C3 is merged (pick 3).
+    - A check that a double day was done as planned, and the heart rate ceiling
+      checked, in stage 4 (R78, R142).
+    - The Calendar says no double day left out, as it says no event.
+    - The mock's scene `?plan=double` shows a week the engine would not make (R149).
+    - The migration's number against lane D's step 16 (R148).
+    - The review report, and the push on the athlete's word.
+    - Open: R142 to R149, and R75, R76, R78 and R79.
 - The drift check (step 21; 4.1, 4.2, 5.5, 6, 7.1, 14.2, 14.4, 15.3, 16, 18), on
   2026-12-09. A check for outside edits reads the events of the publish window
   after every publish and on a button of Planning's, holds each event of ours
@@ -15909,7 +16610,7 @@ of it: it is stage 2.
 | R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, which the check's second question settles (built in step C2, it counts the thinking blocks of its first answer and says whether that answer was accepted when sent back, and is run only on the athlete's yes for that run; not run when step C2 was written); whether the real instructions with coach notes are accepted and cached, which the same question shows; and which model a fallback's answer names, which no check can provoke and a real turn may show |
 | R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`) |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
-| R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Open: a step of their own, with its own plan (decided by the athlete with the plan of step 19 on 2026-12-08) |
+| R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
 | R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). Stage 4 holds a template's level when a key session went over it (13.2) |
 | R79 | What the Norwegian weeks hold that a coach might question (9.5). Found in step 19 of stage 3 | A recovery week keeps as many key sessions as its load allows, up to the file's three, a high one included (the builder's rule for every file, but the other two stop at two); the event week may hold a high session three days before the event; the 44 hours between key sessions rest on no source that states them and let Tuesday's session start 47 hours after Sunday's | Open, for the athlete. The 44 hours were the athlete's decision of 2026-12-08, against Stanley 2013's at least 48 hours after high-intensity work |
 | R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now. The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
@@ -15959,6 +16660,14 @@ of it: it is stage 2.
 | R139 | Where a draft stands follows the week's newest plan, not the history of the week (15.5). Found in step C3 of the coach | A draft stays `generated` while its week's newest plan holds an equal brief, also after the athlete changed the week by hand, and its card then offers no button; an older draft is refused with 409 "A newer draft replaced this one" even when it is the one generated; a coach's draft equal to a brief the athlete generated says `generated` though the week stays the athlete's | Open, accepted for the review report: Planning's Generate is the way to make such a week again, and Planning says who filled its brief |
 | R140 | Small things of the card's words (4.6). Found in step C3 of the coach | "Not set:" names the bricks for a plan of several sports with no brick day, since a draft holds no options; Planning's own sentence "Generate fills the week as the methodology does, unless the brief says otherwise." stays while a split left out is the athlete's own split or the default | Open, harmless: the brief's lines and the week the card shows say what the week holds, and Planning's Split group says whose the shares are (4.2) |
 | R141 | Stored drafts have no version: a draft is a stored call and result that the tool's current models must read strictly (15.5). Found in step C3 of the coach | A deploy that changes `propose_brief`'s arguments or result makes every earlier draft no draft: its card disappears and its route answers 404 "There is no such draft" | Open, by design (a ruling of the orchestrator approved with the plan): a week already generated from a draft keeps its own copy of the brief and the reason, as every plan does; the coach can draft again |
+| R142 | Double threshold days without lactate control, for an amateur. Every source describes them done by athletes who train 13 to 32 hours a week with heart rate and blood lactate measured in every interval session (Casado 2023, Sandbakk 2025); no source read studies them in amateurs, Casado 2023 says no controlled study has tested the model, and Talsnes 2024 measured one day in fourteen trained men, not a training effect. Found in the double-threshold-days step of stage 3 (9.5) | Two threshold sessions a day, twice a week, with no lactate to hold them under threshold, may be harder than the method means, and more threshold sessions "may represent an increased risk of injury/overtraining syndrome" (Casado 2023) | Open. The guards are the targets under threshold, the heart rate ceiling (shown, not checked until stage 4, R78), the first level of every session of a double day and the athlete's own choice of days: no day named, no double day. Norwegian's coach notes say it (9.5) |
+| R143 | Numbers of double days that rest on no source read: each session of a double day at its template's first level (Talsnes 2024's two half sessions and Casado 2023's week give only the direction); the order of two sports in a day, a ride or a run before the swim; the bike's and the swim's longer repeats first, which only the run's sources describe; and the 6 hours' exact number, between a coach's page (six to eight hours) and one study (6.5 hours). Found in the double-threshold-days step of stage 3 (9.5) | A double day may differ from what a coach of the method would plan for that athlete, in its level, its order or its gap | Open, accepted by the athlete with the numbers on 2026-12-09 (R9). The file's comment and the notes say what is the file's own; a session's level can be raised by hand in the week's editor, with a warning (`W-DOUBLE`'s `above_first_level`) |
+| R144 | A double day on the bike alone, which no source read describes: both papers on Norwegian coaches name running, swimming and triathlon for double sessions, and Sandbakk 2025 says road cycling is one long session a day. Found in the double-threshold-days step of stage 3 (9.5) | A cyclist's double day (the 12-minute then the 8-minute repeats) is the file's own idea, not the method's | Open, kept by the athlete's decision of 2026-12-09 with the numbers ("Accept as proposed"): an amateur with a morning and an evening window on the trainer is not a road professional with one long ride a day; the file, the notes and this risk say so. The cyclist with double days of 11.3 holds it |
+| R145 | A week with two double days holds no high session (rule A, the athlete's decision of 2026-12-09 with the weeks): the builder answers the week whose shares are nearest the file's aims, and two double days already put the threshold share above its aim. The sources' week is two double days and one harder session (Casado 2023, Sandbakk 2025). Found in the double-threshold-days step of stage 3 (10.2, 11.3) | In every build week with two double days of the reference athletes the VO2max session is gone; it stays in recovery weeks, the taper and a week with one double day. With it the cyclist's easy share would be at the band's edge (71%), and the triathlete's biggest weeks could not reach their load | Open, accepted ("Accept, keep rule A"). An athlete who wants the high session every week names one day. A rule that takes it beside two double days is a decision of the athlete's, not to be added without it |
+| R146 | Small weeks: the file's bands (low at least 70%) leave room for two double days and a single key session only in weeks above about eight hours for the cyclist measured, by the estimate of the numbers (8:26 at first levels); below it a week holds one double day or none. Found in the double-threshold-days step of stage 3 (10.2, 11.3) | The cyclist with double days holds one in his first three build weeks (6.9 to 8.0 hours) and says Tuesday's left out; a smaller athlete may never hold two | Open, accepted: a week too small says the double day left out in a fixed sentence, and no new number decides it, the bands and the target do (a try with double days answered only within its target, the checker's ruling) |
+| R147 | `W-SPACING` measures a double day from the start of its first session, both ways (pick 6), so a key session may follow a double day's second session by fewer than 44 hours: for the reference triathlete Tuesday's 18:30 swim is 35.5 hours before Thursday's 06:00 session. Found in the double-threshold-days step of stage 3 (11.1) | Less rest after a double day's evening session than the 44 hours say | Open, decided by the athlete with the plan, pick 6: it is the sources' week (Tuesday and Thursday mornings, Sandbakk 2025), with a full easy day between, which `W-HARDROW` already demands |
+| R148 | Migration 0028 (`0028_planning_setting_double_days`) revises 0027, lane D's, on `main` since PR 65; lane D's step 16 (marker goals, on its own branch, not merged) builds a migration 0028 of its own. Found at the merge of `main` into the double-threshold-days step of stage 3 (6) | Two migrations 0028 with one parent: two heads, and the application does not start | Open: the second of the two to merge renumbers itself and revises the first; `tests/db/test_migrations.py` and `alembic heads` catch a miss |
+| R149 | The mock's plan scene `double` shows a week the engine would not make: it is the `norwegian` scene's week with Tuesday made a double day, and keeps that week's key run on Wednesday at 07:00 and key swim on Thursday, so a key session the day after a double day, 24.5 hours after its first session where `W-SPACING` asks 44, and two hard days in a row where the file allows one. Found in the double-threshold-days step of stage 3 (4.2) | Someone looking at the mock may take it for a week the engine plans; the screens judge nothing, so nothing on them is wrong | Open, harmless: the mock is invented and computes nothing (4.2); a later change of the scene could move Wednesday's run |
 | R142 | Whether Intervals.icu gives each of the seven fields back equal to what was sent is not seen (**Verify**, pick 6 of step 21 of stage 3; 14.2, point 6; 14.4). The look of 2026-12-09 found every event of ours in the 14 days with each field in our form, but compared no value. Found in step 21 of stage 3 | If the service rewrote a field, a name trimmed, a text reflowed, a start rounded, every published session would be marked "Edited outside" at the first check, though nothing was edited | Open, **Verify**. Settled by the athlete's first look after the deploy: nothing marked while nothing was edited in Intervals.icu. If something is, the field the screen names says which rewrite to follow |
 | R143 | The check reads only the publish window, today to today + 13 (14.4). Found in step 21 of stage 3 | An event the athlete moved there to a day outside the window reads as missing, not as changed in its start, and the screen cannot say which of the two it was | Open. The sentence of a missing event says "It was deleted there, or moved out of those days." (4.2). An overwrite is harmless either way: the upsert matched on `external_id` moves a moved event back, wherever it stands, and creates a deleted one anew. A wider read was not built |
 | R144 | A session with a change of ours waiting is not looked at, since its next publish sends our version (a ruling approved with the plan of step 21 of stage 3; 14.4) | An edit made in Intervals.icu to such an event is overwritten by that publish and never shown: an edit, "Apply thresholds", "Make again" or a new hash wipes it out silently | Open. The application is the source of truth (D16); the check never runs before a write, so it cannot see it first. Seen only in what the athlete edits there |
