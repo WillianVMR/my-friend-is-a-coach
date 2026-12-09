@@ -23,12 +23,20 @@ export interface EventDraft {
   bike: string
   run: string
   priority: GoalPriority
+  /**
+   * A B event's lighter days, one of the whole numbers the server's bounds
+   * allow; kept while another priority is chosen, and sent for a B event alone.
+   */
+  lightDays: number
   /** Counts the times the form was opened, so that each opening is a new form. */
   opened: number
 }
 
-/** An empty form for a new event: cycling, and priority A, as the server takes it when none is said. */
-export function newEvent(opened: number): EventDraft {
+/**
+ * An empty form for a new event: cycling, and priority A, as the server takes
+ * it when none is said; its lighter days at the server's default.
+ */
+export function newEvent(opened: number, lightDays: number): EventDraft {
   return {
     id: null,
     name: '',
@@ -41,6 +49,7 @@ export function newEvent(opened: number): EventDraft {
     bike: '',
     run: '',
     priority: 'A',
+    lightDays,
     opened,
   }
 }
@@ -50,9 +59,15 @@ const typed = (km: number | null | undefined) =>
 
 /**
  * The form for an event as stored, to change it: a triathlon with its format
- * and, when custom, its legs; any other discipline with its distance.
+ * and, when custom, its legs; any other discipline with its distance. A B
+ * event's lighter days are its own; any other's start at `lightDays`, the
+ * server's default.
  */
-export function storedEvent(goal: Goal, opened: number): EventDraft {
+export function storedEvent(
+  goal: Goal,
+  opened: number,
+  lightDays: number,
+): EventDraft {
   const triathlon = goal.discipline === 'triathlon'
   const custom = triathlon && goal.format === 'custom'
   return {
@@ -68,6 +83,7 @@ export function storedEvent(goal: Goal, opened: number): EventDraft {
     bike: custom ? typed(goal.legs?.bike_km) : '',
     run: custom ? typed(goal.legs?.run_km) : '',
     priority: goal.priority ?? 'A',
+    lightDays: goal.light_days ?? lightDays,
     opened,
   }
 }
@@ -91,8 +107,8 @@ function kilometres(text: string): number | null {
  *
  * A single sport sends its distance and no format or legs; a triathlon sends
  * no distance, since the server adds its legs up, and legs only for a custom
- * format. An empty duration is null. The form has no lighter days yet, so it
- * sends none said, which the server reads for a B event alone.
+ * format. An empty duration is null. A B event sends its lighter days, any
+ * other event none.
  */
 export function sent(draft: EventDraft): EventSent {
   const triathlon = draft.discipline === 'triathlon'
@@ -113,7 +129,7 @@ export function sent(draft: EventDraft): EventSent {
     distance_km: triathlon ? null : kilometres(draft.distance),
     duration: draft.duration.trim() === '' ? null : draft.duration,
     priority: draft.priority,
-    light_days: null,
+    light_days: draft.priority === 'B' ? draft.lightDays : null,
   }
 }
 

@@ -1,6 +1,7 @@
 import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type {
+  GoalBounds,
   GoalDiscipline,
   GoalPriority,
   TriathlonFormatLegs,
@@ -30,6 +31,7 @@ export function EventForm({
   today,
   lastDay,
   formats,
+  lightDays,
   sending,
   failure,
   onType,
@@ -42,6 +44,8 @@ export function EventForm({
   lastDay: string | null
   /** A triathlon's named formats and their legs, as the server lists them. */
   formats: TriathlonFormatLegs[]
+  /** The lighter days a B event may have and its default, as the server says. */
+  lightDays: GoalBounds['light_days']
   sending: boolean
   failure: unknown
   onType: (changes: Partial<EventDraft>) => void
@@ -56,11 +60,18 @@ export function EventForm({
   const durationHintId = useId()
   const priorityHintId = useId()
   const priorityName = useId()
+  const lightDaysName = useId()
+  const lightDaysHintId = useId()
   const disciplineName = useId()
   const formatName = useId()
   const legIds = useId()
   const legHintId = useId()
   const triathlon = draft.discipline === 'triathlon'
+  // The whole numbers from the server's least to its most: a list, not a rule.
+  const lightDayChoices = Array.from(
+    { length: Math.max(0, lightDays.max - lightDays.min + 1) },
+    (_, index) => lightDays.min + index,
+  )
 
   return (
     <form
@@ -230,17 +241,50 @@ export function EventForm({
                 name={priorityName}
                 value={priority}
                 checked={draft.priority === priority}
-                onChange={() => onType({ priority })}
+                // Choosing B starts its lighter days at the server's default.
+                onChange={() =>
+                  onType(
+                    priority === 'B' && draft.priority !== 'B'
+                      ? { priority, lightDays: lightDays.default }
+                      : { priority },
+                  )
+                }
               />
               {priority}
             </label>
           ))}
         </div>
         <p id={priorityHintId} className={styles.hint}>
-          In the plan, an A event gets a full taper, a B event a short one, and
-          a C event is trained through.
+          {
+            "In the plan, an A event gets a full taper. A B event gets a few lighter days before it, and its day is kept free. A C event's day is kept free and the week is otherwise trained as usual."
+          }
         </p>
       </fieldset>
+      {draft.priority === 'B' && (
+        <fieldset
+          className={`${styles.priorities} ${styles.whole}`}
+          aria-describedby={lightDaysHintId}
+        >
+          <legend>Lighter days before</legend>
+          <div className={styles.choices}>
+            {lightDayChoices.map((days) => (
+              <label key={days} className={styles.choice}>
+                <input
+                  type="radio"
+                  name={lightDaysName}
+                  value={days}
+                  checked={draft.lightDays === days}
+                  onChange={() => onType({ lightDays: days })}
+                />
+                {days}
+              </label>
+            ))}
+          </div>
+          <p id={lightDaysHintId} className={styles.hint}>
+            The days just before a B event hold only short easy sessions.
+          </p>
+        </fieldset>
+      )}
       <div className={styles.confirmingButtons}>
         <button
           type="submit"

@@ -62,3 +62,7 @@ export function notPracticedSentence(
   const list = named.length === 0 ? last : `${named.join(', ')} and ${last}`
   return `Your profile does not name ${list}. The plan trains the sports of your profile.`
 }
+
+/** "3 lighter days before": a B event's lighter days, the number the server gives. */
+export const lighterDaysInWords = (days: number) =>
+  days === 1 ? '1 lighter day before' : `${days} lighter days before`

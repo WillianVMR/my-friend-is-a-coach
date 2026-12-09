@@ -13,6 +13,7 @@ export type {
   EventChanged,
   EventSent,
   Goal,
+  GoalBounds,
   GoalDiscipline,
   GoalPriority,
   GoalState,
