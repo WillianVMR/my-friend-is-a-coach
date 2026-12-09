@@ -2,8 +2,8 @@
 notes (step C2 of the coach).
 
 They live next to the code, so the image has them if it copies the code and
-the build context keeps them. The patterns are tested against the path of the notes
-that ship, beside the Polarized file.
+the build context keeps them. The patterns are tested against the path of one of the
+notes files that ship, the one beside the Polarized file.
 """
 
 from fnmatch import fnmatch
