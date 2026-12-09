@@ -28,6 +28,8 @@ export function nothingToOffer(weekStart: string): EditOptions {
     sessions: [],
     templates: [],
     adds: false,
+    regenerates: false,
+    applies_thresholds: false,
   }
 }
 

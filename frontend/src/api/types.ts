@@ -1368,9 +1368,11 @@ export interface PlanWeek {
 /** What a plan was made from, as its copy of the inputs holds it. */
 export interface MadeFrom {
   /**
-   * The bike's FTP and LTHR, null in a plan without the bike; the run's
-   * threshold pace in seconds per kilometre and the swim's CSS in seconds per
-   * 100 m, each null unless the plan holds it.
+   * The week's thresholds: those of the newest "Apply thresholds" of the plan's
+   * week not reverted, else the plan's own. The bike's FTP and LTHR, null in a
+   * plan without the bike; the run's threshold pace in seconds per kilometre
+   * and the swim's CSS in seconds per 100 m, each null unless the week's
+   * thresholds hold it.
    */
   ftp: number | null
   lthr: number | null
@@ -1378,9 +1380,14 @@ export interface MadeFrom {
   css: number | null
   /**
    * The run's LTHR in beats per minute, which only a run's heart rate ceiling
-   * reads; null unless the plan read one.
+   * reads; null unless the week's thresholds hold one.
    */
   run_lthr: number | null
+  /**
+   * The five thresholds above are those of an "Apply thresholds" that stands,
+   * not the plan's own, as the server says it.
+   */
+  thresholds_applied: boolean
   reference_load: number
   fitness: number
   series_last_day: string | null
@@ -1390,9 +1397,11 @@ export interface MadeFrom {
    */
   own_split: BriefPercent[] | null
   /**
-   * On some day of the plan's generated week, a threshold the plan is made with
-   * (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by the
-   * plan's sports), as the thresholds stand now, is not the one it was made with.
+   * On the last day of the plan's generated week, a threshold the plan is made
+   * with (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by
+   * the plan's sports, and the run's LTHR for a plan that read it), as the
+   * thresholds stand now, is not the one of the week's thresholds: those of the
+   * newest "Apply thresholds" not reverted, else the plan's.
    */
   thresholds_changed: boolean
   /**
@@ -1602,8 +1611,8 @@ export interface PlannedWeek {
   warnings: EditViolation[]
 }
 
-/** Who filled a week's brief. */
-export type BriefBy = 'athlete'
+/** Who filled a week's brief: the athlete, or the coach whose draft the athlete generated. */
+export type BriefBy = 'athlete' | 'coach'
 
 /** A sport's share of the week, in whole percents. */
 export interface BriefPercent {
@@ -1884,12 +1893,25 @@ export interface PreviewSide {
   violations: EditViolation[]
 }
 
+/**
+ * The thresholds a preview of "Apply thresholds" sets the week from and to,
+ * each as a plan's snapshot holds them (step 14 of stage 3).
+ */
+export interface ThresholdsApplied {
+  /** The week's thresholds: of the newest apply not reverted, else the plan's. */
+  before: SessionSnapshot
+  /** The thresholds in force today for the plan's sports. */
+  after: SessionSnapshot
+}
+
 /** The preview of a change (POST /commands/preview). */
 export interface CommandsPreview {
   /** Sent back with the same commands, it applies them while the week is as shown. */
   token: string
   before: PreviewSide
   after: PreviewSide
+  /** For a list that is one `apply_threshold`, before and after; null otherwise. */
+  thresholds: ThresholdsApplied | null
 }
 
 /** A change applied (POST /commands/apply). */
@@ -1963,6 +1985,10 @@ export interface EditOptions {
   templates: EditTemplate[]
   /** A session can be added: a day is open and there is a template. */
   adds: boolean
+  /** The week can be made again ("Make again"); false when refused. */
+  regenerates: boolean
+  /** Its sessions can be set on the thresholds in force; false when refused. */
+  applies_thresholds: boolean
 }
 
 /**
@@ -2000,6 +2026,16 @@ export type CommandSent =
     }
   /** A stored change of the week's current plan, by its id (step 13 of stage 3). */
   | { type: 'revert_change'; change: string }
+  /**
+   * "Make again": the week made again around what is kept, sent alone and
+   * naming nothing (step 14 of stage 3).
+   */
+  | { type: 'regenerate_week' }
+  /**
+   * "Apply thresholds": the week's sessions set on the thresholds in force,
+   * which the server reads, sent alone and naming nothing (step 14 of stage 3).
+   */
+  | { type: 'apply_threshold' }
 
 /** A command's `type`, as a change of the History lists its kinds. */
 export type CommandKind = CommandSent['type']
@@ -2045,7 +2081,10 @@ export interface ChangeEntry {
   made_at: string
   /** Who made it; only "athlete" yet. */
   actor: string
-  /** The commands' own `type`s, in the order sent. */
+  /**
+   * The commands' own `type`s, in the order sent: a week made again
+   * (`regenerate_week`) and thresholds applied (`apply_threshold`) included.
+   */
   kinds: CommandKind[]
   /** For a revert, the change it reverts; null for any other change. */
   reverts: RevertedChange | null
@@ -2138,6 +2177,106 @@ export interface TurnEnded {
   sentence: string | null
 }
 
+/** The brief of a draft as the engine read it; a part is null when the draft left it
+ * to the methodology (the tool `propose_brief`). */
+export interface DraftBrief {
+  /** The coach's reason, trimmed. */
+  why: string
+  load: number | null
+  /** In the order bike, run, swim. */
+  split: { sport: PlannedSport; percent: number }[] | null
+  /** In weekday order; the empty list when the draft asked for no brick. */
+  bricks: { day: Weekday; kind: BrickKind }[] | null
+  /** In weekday order, each day's sports in the order bike, run, swim. */
+  days: { day: Weekday; sports: PlannedSport[] }[] | null
+  /**
+   * As asked; the empty list when the draft asked for none. `name` is the
+   * template's in the methodology file; a null level is the one the engine
+   * gives it.
+   */
+  keys: { template: string; name: string; level: number | null }[] | null
+  /** In the order bike, run, swim. */
+  long: { sport: PlannedSport; length_seconds: number }[] | null
+}
+
+/** What one of the plan's sports adds up to in a drafted week. */
+export interface DraftSportSum {
+  sport: PlannedSport
+  planned_seconds: number
+  load: number
+  /** Its time over the week's, a fraction. */
+  share: number
+}
+
+/** A session of a drafted week. It has no id: nothing is stored. */
+export interface DraftSession {
+  day: string
+  /** "HH:MM" on the athlete's own clock. */
+  start: string
+  length_seconds: number
+  title: string
+  sport: PlannedSport
+  environment: PlannedEnvironment
+  key: boolean
+  /** The index of its template's level from 0; null for a template without levels. */
+  level: number | null
+  load: number
+  /** Why it is in its week. */
+  reason: string
+  /** The kind of brick it is a leg of, its place from 1 and how many legs; null for none. */
+  brick_kind: BrickKind | null
+  brick_leg: number | null
+  brick_legs: number | null
+}
+
+/** The week the engine built from a draft. */
+export interface DraftWeek {
+  target_load: number
+  set_by: SetBy
+  /** The sum of its sessions' loads and of their lengths. */
+  load: number
+  planned_seconds: number
+  /** Each of the plan's sports, in the order bike, run, swim. */
+  by_sport: DraftSportSum[]
+  /** What stopped the easy training from being longer, in its sentence. */
+  limited_by: string
+  /** The bricks asked that the week does not hold, by day. */
+  left_out: LeftOut[]
+  /** By day, then start. */
+  sessions: DraftSession[]
+}
+
+/**
+ * Where a draft stands, worked out when read: its week's newest plan holds an
+ * equal brief, whoever filled it (`generated`); a newer draft stands in its
+ * conversation (`replaced`); Generate makes its week now (`offered`); or none
+ * of these (`past`).
+ */
+export type DraftStanding = 'generated' | 'offered' | 'replaced' | 'past'
+
+/** A draft of a week's brief by the coach, as its conversation shows it. */
+export interface ShownDraft {
+  /** The id the route that generates its week takes. */
+  id: string
+  week_start: string
+  week_end: string
+  /** The coach's reason is the brief's `why`. */
+  brief: DraftBrief
+  week: DraftWeek
+  standing: DraftStanding
+  /** Whether its week is planned now and was changed by hand, as GET /plan's next says
+   * them; both false unless the draft is offered. */
+  planned: boolean
+  edited: boolean
+}
+
+/** What POST /coach/conversations/{id}/drafts/{draft_id}/generate takes; it answers a
+ * `Plan`, as Generate does. */
+export interface DraftGenerated {
+  /** Replace the week when it is already planned and has not begun. */
+  replace: boolean
+}
+
 /** A message as the screen shows it. */
 export interface ShownMessage {
   id: string
@@ -2152,6 +2291,9 @@ export interface ShownMessage {
   /** How an athlete message's turn ended, null while it is unfinished ("Try again");
    * null for the coach's. */
   ended: TurnEnded | null
+  /** The coach's drafts of its turn, on the turn's last coach message, in the order they
+   * were made; empty on every other message. */
+  drafts: ShownDraft[]
 }
 
 /** A conversation and its messages (GET /coach/conversations/{id}, and what POST

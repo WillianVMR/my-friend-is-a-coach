@@ -17,6 +17,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -72,6 +73,7 @@ const FIRST_WEEK = 'Week of 7 Dec 2026 to 13 Dec 2026'
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(planExample),
     [WEEKS]: json(ONE_WEEK),
     // The Publish block under the week asks what a publish would do.
@@ -405,7 +407,7 @@ describe('the week', () => {
     ).toBeNull()
   })
 
-  it('says a week made with thresholds that no longer hold keeps its targets, and offers Generate again while it is the next', async () => {
+  it('says a week made with thresholds that no longer hold keeps its targets, with no third sentence and no "Apply thresholds" when the options offer none', async () => {
     await open({
       [PLAN]: json(
         storedPlan({
@@ -420,9 +422,13 @@ describe('the week', () => {
     const region = await weekRegion()
     expect(
       within(region).getByText(
-        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
       ),
     ).toBeInTheDocument()
+    expect(within(region).queryByText(/Generate again/)).toBeNull()
+    expect(
+      within(region).queryByRole('button', { name: 'Apply thresholds' }),
+    ).toBeNull()
   })
 
   it('says the same of a week that has begun, without offering Generate again', async () => {
@@ -922,6 +928,40 @@ describe('what the plan was made from', () => {
       ['Threshold pace', '4:30/km'],
       ["Run's LTHR", '170 bpm'],
     ])
+  })
+
+  it('says nothing of thresholds applied while the server says none were', async () => {
+    await open()
+
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).queryByText(/thresholds are the ones applied/),
+    ).toBeNull()
+  })
+
+  it('says under the list that the thresholds are those applied to the week, when the server says so, and gives them as it answers them', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            ftp: 262,
+            thresholds_applied: true,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(2, 4)).toEqual([
+      ['FTP', '262 W'],
+      ['LTHR', '160 bpm'],
+    ])
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).getByText(
+        'The thresholds are the ones applied to this week since the plan was made.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('gives the day of a series that reaches past the Sunday before the week as it is', async () => {
@@ -2061,7 +2101,7 @@ describe('this week and next week (step 12 of stage 3)', () => {
     const second = await weekRegion(NEXT_WEEK)
     expect(
       within(second).getByText(
-        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
       ),
     ).toBeInTheDocument()
     const first = await weekRegion(FIRST_WEEK)

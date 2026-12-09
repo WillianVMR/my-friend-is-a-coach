@@ -11,10 +11,13 @@ import styles from './planning.module.css'
 
 /**
  * What the newest plan was made from, as its copy of the inputs holds it
- * (spec 6): the day, the methodology, the thresholds, the reference load, the
- * fitness before the plan's week and the last day of the series of the plan's
- * sports when the plan was made. Loads are written as the other screens write a load,
- * fitness as Statistics does.
+ * (spec 6): the day, the methodology, the thresholds as the week holds them
+ * (those of the newest "Apply thresholds" not reverted, else the plan's), the
+ * reference load, the fitness before the plan's week and the last day of the
+ * series of the plan's sports when the plan was made. Loads are written as the
+ * other screens write a load, fitness as Statistics does. When the server says
+ * the thresholds were applied, one sentence under the list says so; the screen
+ * compares nothing.
  */
 export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
@@ -23,8 +26,8 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const figures = [
     { name: 'Made on', value: formatDay(plan.made_on) },
     { name: 'Methodology', value: methodologyInWords(plan.methodology) },
-    // The thresholds of the plan's sports: the bike's FTP and LTHR when the
-    // plan has an FTP, the run's threshold pace and the swim's CSS when it
+    // The week's thresholds of the plan's sports: the bike's FTP and LTHR
+    // when the plan has an FTP, the run's threshold pace and the swim's CSS when it
     // holds them. A row is chosen by whether the server gave a value.
     ...(from.ftp === null
       ? []
@@ -47,7 +50,7 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
       ? []
       : [{ name: 'CSS', value: `${formatPace(from.css)}/100 m` }]),
     // The run's LTHR, which only a run's heart rate ceiling reads, when the
-    // plan's snapshot holds it (the Norwegian step of stage 3).
+    // week's thresholds hold it (the Norwegian step of stage 3).
     ...(from.run_lthr === null
       ? []
       : [{ name: "Run's LTHR", value: formatHeartRate(from.run_lthr) }]),
@@ -80,6 +83,12 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
           ))}
         </dl>
       </div>
+      {from.thresholds_applied && (
+        <p className={styles.madeFromApplied}>
+          The thresholds are the ones applied to this week since the plan was
+          made.
+        </p>
+      )}
     </section>
   )
 }

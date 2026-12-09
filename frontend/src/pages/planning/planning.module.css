@@ -379,6 +379,11 @@
   font-weight: 600;
 }
 
+/* Under the list, with the room the rows keep between them. */
+.madeFromApplied {
+  margin: 0.75rem 0 0;
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;
@@ -438,6 +443,13 @@
 .briefHeading:focus-visible {
   outline: 2px solid var(--lane);
   outline-offset: 2px;
+}
+
+/* The closed brief's buttons in a row, one under the other when the row is too narrow. */
+.briefButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
 }
 
 /* One group under another, each in a box of its own. */
@@ -704,9 +716,23 @@
 
 .weekEdits > .actions,
 .weekEdits > .question,
-.weekEdits > .history {
+.weekEdits > .history,
+.weekEdits > .failure {
   flex-basis: 100%;
   order: 1;
+}
+
+/* The notice of thresholds that no longer hold, with "Apply thresholds" under its sentences. */
+.thresholdsNotice p {
+  margin: 0;
+}
+
+.thresholdsNotice :global(.button) {
+  margin: 0.5rem 0 0;
+}
+
+.thresholdsNotice .failure {
+  margin: 0.5rem 0 0;
 }
 
 /* --- a week's History (step 13 of stage 3) ---------------------------------- */

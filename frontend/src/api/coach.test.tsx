@@ -11,6 +11,7 @@ import {
   type StreamPart,
 } from '../test/backend'
 import {
+  calendarExample,
   coachConversationExample,
   coachConversationsExample,
   coachDoneExample,
@@ -19,6 +20,7 @@ import {
   coachStoppedExample,
   coachTextExample,
   coachToolExample,
+  planExample,
 } from '../test/examples'
 import {
   askAgainAfterTurn,
@@ -27,6 +29,7 @@ import {
   conversationKey,
   conversationsKey,
   deleteConversation,
+  generateFromDraft,
   sendTurn,
   startConversation,
   useCoachStatus,
@@ -36,6 +39,7 @@ import {
 } from './coach'
 import { explain, explainTurnEnding } from './explain'
 import { NetworkError } from './http'
+import { planKey, planWeeksKey } from './plan'
 import { createQueryClient } from './queryClient'
 import type { CoachSaid } from './types'
 import { timing } from './wake'
@@ -492,4 +496,154 @@ it('stops waiting for a sleeping server when the caller aborts', async () => {
   })
 
   expect((await turn(stop.signal)).ending).toEqual({ how: 'aborted' })
+})
+
+// --- a week generated from a draft (step C3 of the coach) ---
+
+const DRAFT_ID = '019a6b2e-7c49-7a08-8b18-0a1b2c3d4e08'
+const FROM_DRAFT = `POST /api/v1/coach/conversations/${ID}/drafts/${DRAFT_ID}/generate`
+
+it('generates the week of a draft with replace alone in the body, and answers the plan', async () => {
+  const calls = stubBackend({ [FROM_DRAFT]: () => Response.json(planExample) })
+  const { client } = withClient()
+
+  expect(await generateFromDraft(client, ID, DRAFT_ID, false)).toEqual(
+    planExample,
+  )
+  expect(await generateFromDraft(client, ID, DRAFT_ID, true)).toEqual(
+    planExample,
+  )
+
+  expect(calls.map(({ method, path, body }) => [method, path, body])).toEqual([
+    [
+      'POST',
+      `/api/v1/coach/conversations/${ID}/drafts/${DRAFT_ID}/generate`,
+      { replace: false },
+    ],
+    [
+      'POST',
+      `/api/v1/coach/conversations/${ID}/drafts/${DRAFT_ID}/generate`,
+      { replace: true },
+    ],
+  ])
+})
+
+it('puts the ids of a draft in its address as one segment each', async () => {
+  const calls = stubBackend({
+    'POST /api/v1/coach/conversations/..%2Fa/drafts/b%2F..%2Fc/generate': () =>
+      Response.json(planExample),
+  })
+  const { client } = withClient()
+
+  await generateFromDraft(client, '../a', 'b/../c', false)
+
+  expect(calls.map((one) => one.path)).toEqual([
+    '/api/v1/coach/conversations/..%2Fa/drafts/b%2F..%2Fc/generate',
+  ])
+})
+
+it('after a week generated from a draft shows the plan it answers, and has what is planned and the conversations asked for again', async () => {
+  stubBackend({ [FROM_DRAFT]: () => Response.json(planExample) })
+  const { client } = withClient()
+  const weeks = planWeeksKey('2026-12-01', '2026-12-31')
+  const month = ['calendar', '2026-12-01', '2026-12-31'] as const
+  client.setQueryData(planKey, { ...planExample, plan: null })
+  client.setQueryData(weeks, { weeks: [] })
+  client.setQueryData(month, calendarExample)
+  client.setQueryData(conversationKey(ID), coachConversationExample)
+  client.setQueryData(conversationKey('another'), coachConversationExample)
+
+  await generateFromDraft(client, ID, DRAFT_ID, false)
+
+  expect(client.getQueryData(planKey)).toEqual(planExample)
+  expect(client.getQueryState(weeks)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(month)?.isInvalidated).toBe(true)
+  // Every conversation read: a draft of each may stand otherwise now.
+  expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(true)
+  expect(client.getQueryState(conversationKey('another'))?.isInvalidated).toBe(
+    true,
+  )
+})
+
+it.each([
+  [404, 'There is no such conversation'],
+  [404, 'There is no such draft'],
+  [409, 'A newer draft replaced this one'],
+  [409, 'That week is already planned. Generating it again replaces it'],
+  [409, 'That week has begun. It is not generated again'],
+  [422, 'The load asked is more than this week may carry'],
+])(
+  'repeats a refusal of a draft (%s: %s) and has the plan and the conversation asked for again',
+  async (status, detail) => {
+    stubBackend({
+      [FROM_DRAFT]: () => Response.json({ detail }, { status }),
+    })
+    const { client } = withClient()
+    client.setQueryData(planKey, planExample)
+    client.setQueryData(conversationKey(ID), coachConversationExample)
+
+    const refused = await generateFromDraft(client, ID, DRAFT_ID, false).catch(
+      (error: unknown) => error,
+    )
+
+    expect(explain(refused)).toBe(`${detail}.`)
+    expect(client.getQueryData(planKey)).toEqual(planExample)
+    expect(client.getQueryState(planKey)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(true)
+  },
+)
+
+it('waits for a sleeping server before generating from a draft, and sends the same body again', async () => {
+  timing.pollMs = 1
+  let up = false
+  const calls = stubBackend({
+    [FROM_DRAFT]: () => {
+      if (!up) throw new TypeError('Failed to fetch')
+      return Response.json(planExample)
+    },
+    'GET /health': () => {
+      up = true
+      return Response.json({ status: 'ok' })
+    },
+  })
+  const { client } = withClient()
+
+  expect(await generateFromDraft(client, ID, DRAFT_ID, true)).toEqual(
+    planExample,
+  )
+  expect(calls.map(({ path, body }) => [path, body])).toEqual([
+    [
+      `/api/v1/coach/conversations/${ID}/drafts/${DRAFT_ID}/generate`,
+      { replace: true },
+    ],
+    ['/health', undefined],
+    [
+      `/api/v1/coach/conversations/${ID}/drafts/${DRAFT_ID}/generate`,
+      { replace: true },
+    ],
+  ])
+})
+
+it('asks nothing again when generating from a draft got no answer at all', async () => {
+  timing.pollMs = 1
+  timing.giveUpMs = 0
+  stubBackend({
+    [FROM_DRAFT]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+    'GET /health': () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  const { client } = withClient()
+  client.setQueryData(planKey, planExample)
+  client.setQueryData(conversationKey(ID), coachConversationExample)
+
+  const failed = await generateFromDraft(client, ID, DRAFT_ID, false).catch(
+    (error: unknown) => error,
+  )
+
+  expect(failed).toBeInstanceOf(NetworkError)
+  expect(client.getQueryState(planKey)?.isInvalidated).toBe(false)
+  expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(false)
 })

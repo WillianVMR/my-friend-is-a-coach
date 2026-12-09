@@ -1,13 +1,12 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
 import { useEditOptions } from '../../api/commands'
+import { explain } from '../../api/explain'
 import { usePlanningWeeks } from '../../api/plan'
 import type {
   EditViolation,
-  LeftOut,
   Plan,
   PlannedWeek,
-  PlannedSport,
   PlanSession,
   SessionBrick,
   StoredPlan,
@@ -22,28 +21,27 @@ import {
   formatHours,
   formatNumber,
   formatShare,
-  formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
-import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { AddSession } from './AddSession'
+import { briefLines } from './briefLines'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
+import { MakeAgain } from './MakeAgain'
 import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
 import { ChangeButton, SessionActions } from './SessionActions'
 import { ViolationList } from './violations'
-import { EditorContext, useWeekEditor } from './weekEditor'
+import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
 import {
   BRICK_NAMES,
   BRIEF_BY,
   KIND_NAMES,
-  LONG_NAMES,
+  leftOutSentence,
   PHASE_NAMES,
   SESSION_SPORTS,
   SET_BY_NAMES,
   SPORT_NAMES,
-  levelName,
   sessionMarks,
   weekEventSentence,
 } from './words'
@@ -139,7 +137,7 @@ function Holder({ children }: { children: ReactNode }) {
 
 /**
  * One generated week, headed by its days. The sentences about the newest
- * plan, the thresholds that no longer hold and to generate again, stand only
+ * plan, the thresholds that no longer hold and "Apply thresholds", stand only
  * in the section of the week that plan generated (`newest`): comparing two
  * days the server gave is not working one out.
  */
@@ -201,10 +199,12 @@ function WeekSection({
         {/*
          * The buttons in a row; what one opens goes under them. The week's
          * History stands after them (step 13 of stage 3), whether or not the
-         * week takes an edit.
+         * week takes an edit. "Make again" stands between "Add a session" and
+         * "Remove this week" (step 14 of stage 3).
          */}
         <div className={styles.weekEdits}>
           <AddSession />
+          <MakeAgain />
           <RemoveWeek />
           <HistoryPart weekStart={week.week_start} />
         </div>
@@ -289,20 +289,23 @@ function Week({
         <p className={styles.says}>{week.limited_by.sentence}</p>
       )}
       {newest && plan.made_from.thresholds_changed && (
-        <p className={styles.warning}>
-          This week was made with thresholds that no longer hold. Its targets
-          stay as they were made.
-          {plan.is_next && ' Generate again to plan it with the ones in force.'}
-        </p>
+        <ThresholdsNotice
+          event={
+            plan.made_from.event_changed ? (
+              <p>
+                <EventChanged isNext={plan.is_next} />
+              </p>
+            ) : null
+          }
+        />
       )}
-      {newest && plan.made_from.event_changed && (
-        <p className={styles.warning}>
-          The event changed since this week was generated. The week stays as it
-          was made.
-          {plan.is_next &&
-            ' Generate again to plan it for the event now in force.'}
-        </p>
-      )}
+      {newest &&
+        !plan.made_from.thresholds_changed &&
+        plan.made_from.event_changed && (
+          <p className={styles.warning}>
+            <EventChanged isNext={plan.is_next} />
+          </p>
+        )}
       {week.left_out.map((one) => (
         <p key={one.day} className={styles.says}>
           {leftOutSentence(one)}
@@ -315,6 +318,69 @@ function Week({
         <Days week={week} />
       )}
     </>
+  )
+}
+
+/**
+ * The event changed since the week was generated, as the server says
+ * (`event_changed`; events, stage 3), with how to plan it for the event now in
+ * force when the week is the one Generate makes.
+ */
+function EventChanged({ isNext }: { isNext: boolean }) {
+  return (
+    <>
+      The event changed since this week was generated. The week stays as it was
+      made.
+      {isNext && ' Generate again to plan it for the event now in force.'}
+    </>
+  )
+}
+
+/**
+ * A week made with thresholds that no longer hold, as the server says
+ * (`thresholds_changed`, R13), and "Apply thresholds" where the week's
+ * options say it takes one (`applies_thresholds`, R15; rulings approved with
+ * the plan, step 14 of stage 3). The screen relates the two to nothing
+ * else. Pressed, the button previews the one command at once in the impact
+ * panel, as "Make again" does; a refusal is the server's sentence, said here.
+ * When the event changed too, its sentence (`event`) stands in the same box
+ * right after the thresholds' and before the button, in the same look (a
+ * ruling of step 14 of stage 3, after the merge of the events step).
+ */
+function ThresholdsNotice({ event }: { event: ReactNode }) {
+  const editor = useEditor()
+  const offered = editor?.options?.applies_thresholds === true
+  const isThis = editor?.opened?.kind === 'thresholds'
+  // One action at a time: while a change is previewed or a request is out,
+  // the button waits, and says why.
+  const waits = editor?.oneAtATime === true
+  return (
+    <div className={`${styles.warning} ${styles.thresholdsNotice}`}>
+      <p>
+        This week was made with thresholds that no longer hold. Its targets stay
+        as they were made.
+      </p>
+      {event}
+      {editor !== null && offered && (
+        <button
+          id={editor.thresholdsButtonId}
+          type="button"
+          className="button"
+          aria-describedby={waits ? editor.waitsId : undefined}
+          disabled={waits}
+          onClick={(event) => editor.applyThresholds(event.currentTarget)}
+        >
+          {isThis && editor.pressed === 'thresholds'
+            ? 'Previewing…'
+            : 'Apply thresholds'}
+        </button>
+      )}
+      {editor !== null && isThis && editor.refused !== null && (
+        <p role="alert" className={styles.failure}>
+          {explain(editor.refused)}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -359,10 +425,6 @@ function Warnings({ warnings }: { warnings: EditViolation[] }) {
   )
 }
 
-/** The days of a brief's sports by day, each with its sports in small letters. */
-const daySports = (sports: PlannedSport[]) =>
-  sports.map((sport) => SPORT_NAMES[sport].toLowerCase()).join(' and ')
-
 /**
  * What the week's brief set, one line for each field it set, in the words of
  * the brief's form, and the reason when one was given (the week brief, stage
@@ -370,61 +432,7 @@ const daySports = (sports: PlannedSport[]) =>
  */
 function BriefSet({ brief }: { brief: WeekBriefSet }) {
   const headingId = useId()
-  const lines: { name: string; value: string }[] = []
-  if (brief.load !== null) {
-    lines.push({ name: 'Load', value: formatNumber(brief.load) })
-  }
-  if (brief.split !== null) {
-    lines.push({
-      name: 'Split',
-      value: brief.split
-        .map((one) => `${SPORT_NAMES[one.sport]} ${one.percent}%`)
-        .join(', '),
-    })
-  }
-  if (brief.bricks !== null) {
-    lines.push({
-      name: 'Bricks',
-      value:
-        brief.bricks.length === 0
-          ? 'no brick'
-          : brief.bricks
-              .map(
-                (one) =>
-                  `${WEEKDAY_NAMES[one.day]}, ${BRICK_NAMES[one.kind].toLowerCase()}`,
-              )
-              .join('; '),
-    })
-  }
-  if (brief.days !== null) {
-    lines.push({
-      name: 'Sports by day',
-      value: brief.days
-        .map((one) => `${WEEKDAY_NAMES[one.day]}, ${daySports(one.sports)}`)
-        .join('; '),
-    })
-  }
-  if (brief.keys !== null) {
-    lines.push({
-      name: 'Key sessions',
-      value:
-        brief.keys.length === 0
-          ? 'none'
-          : brief.keys
-              .map((one) =>
-                one.level === null
-                  ? one.name
-                  : `${one.name}, ${levelName(one.level).toLowerCase()}`,
-              )
-              .join('; '),
-    })
-  }
-  for (const one of brief.long ?? []) {
-    lines.push({
-      name: LONG_NAMES[one.sport],
-      value: formatDuration(one.seconds),
-    })
-  }
+  const lines = briefLines(brief)
   if (brief.why !== null) lines.push({ name: 'Why', value: brief.why })
 
   return (
@@ -442,13 +450,6 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
     </div>
   )
 }
-
-/**
- * A brick asked of the week that the week does not hold: its day and kind in
- * words, then the server's sentence of why.
- */
-const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
-  `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
 
 /** A brick's legs in words: "Brick: bike, then run". */
 const brickName = (brick: SessionBrick) =>

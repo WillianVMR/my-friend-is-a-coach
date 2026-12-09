@@ -65,11 +65,14 @@ docker compose exec backend python -m app.athlete.check    # ours against Interv
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
-15.5). It asks two made-up questions: the first a fixed tool, the second the coach's
-real instructions with the coach notes of the first installed methodology that has
-them, a puzzle to make the model think and a made-up week tool, asked only when the
-first held. It prints counts, timings, stop reasons, model names and yes or no,
-never text, and exits 0 when both held, 1 when either did not, 2 when no provider or
+15.5). It asks three made-up questions, each only when the one before held: the
+first a fixed tool; the second the coach's real instructions with the coach notes of
+the first installed methodology that has them, a puzzle to make the model think and
+a made-up week tool; the third the same instructions and the real tools, asking for
+a draft of a week's brief, `get_brief_options` and `propose_brief` answered with
+made-up results and nothing run. It prints counts, timings, stop reasons, model
+names, the names of a draft's parts and yes or no, never text or an argument's
+value, and exits 0 when all three held, 1 when any did not, 2 when no provider or
 key is set. It is a real, paid call: run it only on the athlete's yes for that run.
 
 ```bash
@@ -521,7 +524,10 @@ both sides on every push.
   and the validator calls it too. `hr_ceiling_beats` (`targets.py`) is the only
   place a heart rate ceiling's beats are worked out: the LTHR of the session's
   sport less `below_lthr`, None without that LTHR. The boundaries are defaults the athlete has not
-  reviewed (R9).
+  reviewed (R9). A stored session is set on other thresholds by `on_thresholds`
+  (`sessions.py`, "Apply thresholds"), which calls those three and
+  `planned_load`, and nothing else: a field added to the snapshot or to a step is
+  added there by hand (spec R126), and `can_set` says whether it can.
 - The validators (`app/validation/`, spec 11.1) return every violation and never
   raise on what the constructors accepted; whether one is hard or a warning is the
   caller's. Every case is a row of `CASES` in `violation.py`, with its unit and a
@@ -588,6 +594,21 @@ both sides on every push.
   (`sports_planned` in `stored.py`, the bike alone when it names none);
   `REASONS` and `LIMITED_BY` stay the bike's. Open water is never planned (spec
   R51): a swim goes to the pool alone.
+  Since step 14 of stage 3 it builds around kept sessions (`WeekInputs.kept`, a
+  tuple of sessions on days of the week, spec 10.2 "A week built around kept
+  sessions, as built"), which is how "Make again" is made: a kept session counts
+  wherever a placed key session does, a window its time overlaps is taken
+  (`free_windows`), a day with a kept leg of a brick is closed, and a violation
+  counts only when its invariant, case and where are not among those the kept
+  sessions break alone (the baseline, `finding`, `_baseline`), for the week's
+  rules too. On a day that holds kept sessions `place_keys` checks the day's most
+  and `NEVER_ON_ONE_DAY` itself (`room_beside_kept`), because the baseline would
+  hide a session added on a day the kept ones already overfill: keep that check.
+  Each count of key sessions includes the kept ones, and a sport whose kept
+  sessions hold its long one gets no second (`long_kept`, `kept_easy`). A week
+  with nothing kept must stay byte for byte what it was: checked on 4,000 drawn
+  weeks against `main` before the step and held by a property in
+  `test_week_kept_properties.py`.
 - Where a week's bricks go is `app/planner/bricks.py`: `asked` (a brick on a
   planned day that is not the rest day, every sport of its kind planned; any
   other is not looked at, so a brick of a sport not practiced is kept and not
@@ -775,7 +796,15 @@ both sides on every push.
 - What a generated week adds up to (`load`, `seconds` and `by_sport` of
   `GET /plan/weeks`) is worked out when read from its stored sessions that stand,
   and is not stored. `thresholds_changed` compares every threshold the plan is made with,
-  by its sports, and the run's LTHR for a plan that read it. So are a week's bricks left out (`left_out`, by the planner's
+  by its sports, and the run's LTHR for a plan that read it, as in force on the
+  week's last day by what is confirmed now, with the week's thresholds
+  (`week_thresholds_read`, spec R13), not the plan's snapshot: after "Apply
+  thresholds" it is false. `MadeFrom`'s five thresholds (`ftp`, `lthr`,
+  `threshold_pace`, `css`, `run_lthr`) answer those week's thresholds from the
+  same reading, and `thresholds_applied` is true exactly when they are an apply's
+  that stands, which `history.applied_thresholds` says from the stored changes
+  and never by comparing values; Planning's Made from says one sentence then
+  (`MadeFromSection.tsx`), comparing nothing. So are a week's bricks left out (`left_out`, by the planner's
   `left_out` over the copy's `bricks_planned` and the stored sessions, each with
   `LEFT_OUT`; none for an edited week, `GeneratedWeek.edited`) and a session's
   `brick` (kind, leg, legs): `brick_of` (`app/api/planned.py`) works it out from the
@@ -802,7 +831,10 @@ both sides on every push.
   nothing itself: every figure is the planner's.
 - `HOLDS_LOCKED` (spec 10.2): Generate again refuses a week whose newest plan
   holds a session that is locked and listed (`_holds_locked`), whatever
-  `replace` says, until `RegenerateWeek` (step 14) keeps locked sessions. A
+  `replace` says. Since step 14 of stage 3 it still does, and its sentence names
+  the way that keeps what is locked: "That week holds a locked session. Make it
+  again around what is locked, or unlock it first." (`RegenerateWeek`, a change
+  of the week, not a Generate). The mock's copy of the sentence follows it. A
   deleted locked session does not refuse; a skipped one does. A Generate whose
   inputs are the stored plan's answers that plan and writes nothing only when its
   week is not edited (`GeneratedWeek.edited`; a lock alone is no edit). An edited
@@ -843,6 +875,25 @@ both sides on every push.
   before `changes_nothing`: `revert_not_alone`, `no_such_change`,
   `already_as_before`, `past_change` (a session it would set is on a day that has
   passed, or would be put on one: the change is not reverted, whole).
+  Since step 14 of stage 3 two more stand alone in their list, checked with the
+  revert's in the order revert, regenerate, apply (`_ALONE`), their six cases after
+  `past_change` and before `changes_nothing` (spec 12.1, "A week made again and
+  thresholds applied, as built"). `RegenerateWeek` keeps every session of a day
+  gone by, every standing locked one from today on, the standing legs of a brick
+  with a locked leg, skipped and deleted ones, and asks `build_week` with
+  `Editing.rebuild` changed in three things only (the kept as its kept, no window
+  before today, the target less the skipped load of days gone by); a window a
+  skipped session from today on overlaps is not handed over, so it is not
+  brought back. A built session equal to a replaced one is that session; others
+  are added as the engine's, not locked; the rest replaced become `deleted`.
+  `ApplyThreshold` sets every standing session from today on, locked ones
+  included, on `Editing.thresholds` by `on_thresholds`. A builder's refusal rides
+  on `Refusal.builder` and is said by `sentence_of` in the builder's own sentence:
+  the routes say every command's refusal through `sentence_of`, never
+  `SENTENCES[...]`. `Editing.rebuild` and `Editing.thresholds` are None by default
+  and filled by `read_week` alone; a command that needs one without it raises.
+  `Editing.snapshot` is the week's thresholds, which every edit makes sessions
+  with.
 - What a week's history says of a change is `app/editing/history.py`, pure:
   `reverts` (the change a list of one revert names), `reverted` (a revert of it
   stands that was not itself reverted, worked out from the newest back),
@@ -852,6 +903,9 @@ both sides on every push.
   way whether a change takes a revert. No column says reverted, and rows of
   `plan_change` are only ever added: do not add `reverted_by`, nor a route that
   reverts (a revert goes through the commands' preview and apply).
+  `week_thresholds` is the week's thresholds (spec R12): the snapshot of the newest
+  change of one `ApplyThreshold` that is not `reverted`, else the plan's. No
+  column says it; it is worked out from the stored changes each time.
 - The preview and its token (`app/editing/preview.py`, spec 12.1) are pure. A
   side adds up the sessions that stand alone, as `GET /plan/weeks` and the
   Calendar do, projects the Sunday's fitness and fatigue with `averaged`, and
@@ -882,10 +936,19 @@ both sides on every push.
   (spec 12.4) reads a week's plans, newest first, in four queries, writes nothing
   and takes no lock; an earlier plan's changes take no revert, and a file not
   installed as it was still has its history read, with no change taking a revert.
+  `read_week` fills `Editing.rebuild` (`_rebuild`: from the plan as stored its
+  file, the plan week's row, sports, the copy's levels, brief with the bricks it
+  was asked (`_rebuild_brief`) and own split, the week's thresholds; as stored
+  now the windows, limits, preferences, fitness and week before, read once with
+  what the week is judged against) and `Editing.thresholds` (the thresholds in
+  force today, by Generate's own `store.snapshot_in_force` with the plan's file).
+  A session a week made again adds is written as the engine's, not locked.
 - What an edit of a week may hold (`options` in `app/editing/options.py`, spec
   12.3, "The editor's reading as built") is pure: the days open with their
   windows, each listed session's commands (`takes`), lengths and levels, the
-  templates and `adds`. Each condition is the commands' own check, asked of
+  templates, `adds`, and since step 14 of stage 3 `regenerates` and
+  `applies_thresholds`, whether `[RegenerateWeek()]` and `[ApplyThreshold()]` are
+  applied now, asked of `apply` itself. Each condition is the commands' own check, asked of
   `_Applying` itself, and `tests/editing/test_options_properties.py` holds that a
   kind listed is applied and one not listed is refused. Never decide in a second
   place what a session takes: change the command's check and the options follow.
@@ -948,6 +1011,12 @@ both sides on every push.
   take `hr_ceiling=` (off by default), the last two through `hr_ceilinged`, a
   file with a heart rate ceiling laid on; `shown_norwegian` is the shipped
   Norwegian file. Without them every value is drawn as before.
+  `kept_week_inputs` draws `brief_week_inputs`, builds it and keeps part of the
+  week, with sessions of `sessions` added and one kept session moved at times;
+  `redo_cases` draws a generated week as the builder makes it (its inputs the
+  editing's `rebuild`), each session's flags, a today and thresholds in force,
+  for the properties of "Make again" and "Apply thresholds", which run on 300
+  examples each.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -1106,7 +1175,10 @@ both sides on every push.
     is counted, compared exactly. In the day comparison an outdoor ride and
     another sport bring that load. With no weighting nothing is compared, and
     neither the command nor a route ever says which weighting is set.
-- The coach (`app/chat/`, spec 15) reads and explains, and changes nothing. Its
+- The coach (`app/chat/`, spec 15) reads, explains and drafts a week's brief, and
+  changes nothing itself: the athlete generates a drafted week. Its instructions
+  name Planning's Make again and Apply thresholds (step 14 of stage 3), and the
+  coach runs neither. Its
   loop, its tools and its number check are ours; a provider is behind the neutral
   contract of `app/chat/contract.py`, and only `app/chat/providers/` imports
   `anthropic` (a test says so).
@@ -1122,8 +1194,10 @@ both sides on every push.
     leaves the machine only when a tool names it: since step 15 of stage 3
     `get_athlete_state` names the event's `discipline`, `format` and `legs`, and
     `get_plan`'s `made_from` its `own_split` and `event_changed`, both listed by
-    `GET /coach`. No tool gives the preferences. The prompt was not changed in that
-    step (it is at its ceiling), so it still says nothing of them.
+    `GET /coach`. No tool gives the preferences. The prompt says what they mean
+    since step C3 of the coach, at its ceiling of 2,900 words (the athlete's
+    ruling of 2026-12-09); a test holds the ceiling, and raising it is the
+    athlete's ruling.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
@@ -1147,6 +1221,30 @@ both sides on every push.
     instructions go to the provider and to the number check.
   - The coach is not told which screen is open (decided by the athlete): the panel
     sends what the athlete wrote and nothing else.
+  - A tool of the coach reads; one, `propose_brief`, drafts; none stores. The
+    draft (`app/planner/store.draft_week`) reads and makes the week as Generate
+    does, takes no lock and writes nothing, and a test holds every row of every
+    table the same after each tool. `propose_brief` runs once an answer
+    (`once_an_answer`): the loop answers a second call "One brief at a time".
+  - A draft is the stored `propose_brief` call and its result, and nothing else is
+    stored: no table, no migration. `drafts_of` (`app/chat/drafts.py`) finds them,
+    strictly by the tool's current models, for the conversation's read and the
+    route alike; a stored draft has no version, so changing those models makes
+    older drafts no drafts. The route that generates a draft's week reads the
+    brief and the reason from the stored arguments, never from the request.
+  - The coach's reason holds no number (`holds_a_number` in `numbers.py`, the
+    number check's own reading): it is stored with the plan and shown on Planning,
+    where no warning stands beside it. The instructions never write a zone as Z and
+    a digit: the number check's support reads that digit as a number.
+- A brief's shape is judged in one place (`brief_of`, `app/api/plan.py`), and what
+  Generate answers for a plan made in one place (`what_generate_answers`,
+  `app/planner/store.py`). `POST /plan/generate` and the coach's route both go
+  through `generate_week`, which holds the transaction and maps the refusals, so
+  the two cannot store or refuse apart. Who filled a brief (`brief_by`, `athlete`
+  or `coach`) and why stay out of the comparison, so an equal brief writes nothing.
+- A week made and not stored (`made_week`) is described by the same functions as a
+  stored week (`planned_week`); `tests/api/test_made_week.py` holds the two equal
+  field by field. A field added to one is added to the other.
 - Coach notes (`app/methodology/notes.py`, `app/chat/notes.py`, spec 9.2) are
   `<id>.coach.md` beside a methodology file, and the rules keep what the coach says
   as reviewed as the file's numbers.
@@ -1176,8 +1274,8 @@ both sides on every push.
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync, a choice about copies, a history import, with or
   without a count, a save of the sports practiced, Generate, which names its
-  week, a publish, which one lock and the stored hashes make send nothing the
-  second time, a preview of commands, which writes nothing, an apply, whose
+  week, and so the week of a coach's draft, a publish, which one lock and the
+  stored hashes make send nothing the second time, a preview of commands, which writes nothing, an apply, whose
   token and commands make the same apply twice store one change, or a turn of the
   coach until its stream begins, which its `client_id` makes safe; nothing else
   may be sent again by itself. A week's History (`GET /changes`) is a read and
@@ -1209,6 +1307,21 @@ both sides on every push.
     comes from `explain.ts`.
   - A reply is plain text read for paragraphs and simple lists (`blocks.ts`); no
     Markdown library, and nothing of a reply is ever put in as HTML.
+  - A draft's card (`DraftCard.tsx`) is drawn from the stored turn only, under the
+    last reply of its turn, never from the stream, so a running turn shows none.
+    It judges nothing: its standing, and whether its week is planned or changed by
+    hand, are the server's at each read. `generateFromDraft` (`src/api/coach.ts`)
+    sends only whether to replace and goes through `whenAwake`. The question
+    before a week is replaced is one component (`ReplaceQuestion.tsx`) and a brief
+    in lines one function (`briefLines.ts`), both shared with Planning.
+  - `askBesideThePlanAgain` (`src/api/plan.ts`) also asks every conversation
+    again (`['coach', 'conversation']`), so a draft's standing follows Planning's
+    Generate and an applied edit.
+  - A screen asks for the coach through `useAskCoach`
+    (`src/layout/coach/askCoach.ts`), which the frame provides: the panel opens
+    with a sentence in the box, unsent, only while the box is empty and no turn
+    runs. Planning's closed brief reads `GET /coach`, so a test of Planning answers
+    it (`src/test/coach.ts`).
 - A screen recognizes a refusal over deletions by `ApiError.deletions` (the code),
   never by the sentence; `explain.ts` still only repeats sentences. Every count and
   day in the question and in the refused sync's warning is the server's.
@@ -1308,7 +1421,15 @@ both sides on every push.
   offers a revert only where the server says one is taken (`takes_revert`) and
   says the sentence of a later change only beside it; it decides nothing by date,
   place or status. What a change did in words is `CHANGE_KINDS`, beside
-  `SESSION_MARKS` in `words.ts`.
+  `SESSION_MARKS` in `words.ts`. "Make again" (`MakeAgain.tsx`, between "Add a
+  session" and "Remove this week") and "Apply thresholds", in the thresholds
+  notice of `WeekSection.tsx`, stand where the options say `regenerates` and
+  `applies_thresholds`, and nowhere else; each is one more thing the editor opens
+  (`regenerate`, `applyThresholds` in `weekEditor.ts`), its one command previewed
+  at once and applied with its token, one action at a time. The impact panel
+  names its heading by the command and shows the preview's `thresholds` in
+  Settings' words (`thresholdWords.ts`), comparing nothing. When the event changed
+  too, its sentence stands inside the thresholds notice.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
@@ -1347,20 +1468,25 @@ both sides on every push.
   `?plan=file-changed` the edited week whose file is no longer installed,
   `?plan=removed` a week after "Remove this week", `?plan=history` a week
   changed four times with an earlier plan, its History showing every state at
-  once, and `?plan=norwegian` the
+  once, `?plan=thresholds` the triathlon scene's week made with thresholds that
+  no longer hold, offering "Apply thresholds" until applied, its Made from then
+  saying the thresholds applied until the apply is undone, and `?plan=norwegian` the
   triathlon scene's week made with a Made-up Norwegian file, with a key ride of
   Threshold 8-minute repeats whose work steps stay at or below 160 bpm and a
   key run of Threshold 6-minute run repeats whose ceiling has no beats (the list is above
   `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Every generated week of the scenes can be edited,
-  and an apply is kept per scene while the mock runs. Publishing goes by
+  and an apply is kept per scene while the mock runs. "Make again" is offered on a
+  week changed since it was generated or last made again: at first under
+  `edited`, `removed`, `history` and `thresholds`, never under `file-changed`. Publishing goes by
   `?publish=off|replaced|other-length` on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
   list is above `PUBLISH_SCENES`); a session that cannot be sent is the one of
   `?plan=marked`. What a publish sent is kept per scene while the mock runs. The
   coach is connected on the mock, with invented names, and `?coach=off` in the
   address makes it not connected; a word of a message chooses how its turn goes
-  (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, the list above
+  (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, and the drafts
+  of a week's brief `draft`, `replace`, `refused` and `older`; the list above
   `COACH_SAYS` in `frontend/mock/backend.ts`), so the panel is looked at without a
   provider. Look at the panel at both widths: it is a column from 80rem and a
   sheet below.

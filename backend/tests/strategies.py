@@ -110,7 +110,7 @@ from app.planner.outline import (
 from app.planner.plan import Before, Event, PlanInputs
 from app.planner.sessions import anchors, can_resolve, fill_session, key_session
 from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
-from app.planner.week import WeekInputs
+from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
 
@@ -2301,6 +2301,53 @@ def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
     return brief
 
 
+# --- a week built around kept sessions (step 14 of stage 3) ----------------------------------
+
+
+@st.composite
+def kept_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week built around kept sessions is built from: `brief_week_inputs`, then,
+    drawn after it, kept sessions (`WeekInputs.kept`).
+
+    The week of those inputs is built first. When it is a week, each of its sessions is
+    kept by a drawn boolean, kept the first choice, so that a week often keeps much of
+    itself, as a week made again around what is locked does. When it is a refusal, or
+    by a drawn boolean, one or two sessions of `sessions` on days of the week are added
+    to the kept, of the week's sports and with a brick's place drawn, so that kept
+    sessions that break rules, lie outside every window or are not of the methodology
+    are drawn too. Then, by a drawn boolean, one kept session is moved to another day
+    of the week and a quarter hour, which may break what it kept of a brick or the
+    spacing. A week drawn so is never discarded: a refusal of the first build only
+    means its kept sessions are drawn by `sessions`.
+    """
+    base = draw(brief_week_inputs())
+    week = base.week.week
+    answer = build_week(base)
+    pool = answer.week.sessions if isinstance(answer, BuiltWeek) else ()
+    kept: list[PlannedSession] = []
+    for one in pool:
+        if not draw(st.booleans()):
+            kept.append(one)
+    if not pool or draw(st.booleans()):
+        kept.extend(
+            draw(
+                st.lists(
+                    sessions(week.days, base.windows, sports=base.sports, bricks=True),
+                    min_size=1,
+                    max_size=2,
+                )
+            )
+        )
+    if len(kept) > 0 and draw(st.booleans()):
+        at = draw(st.integers(0, len(kept) - 1))
+        kept[at] = replace(
+            kept[at],
+            day=draw(st.sampled_from(week.days)),
+            start=time(draw(st.integers(0, 23)), draw(st.sampled_from((0, 15, 30, 45)))),
+        )
+    return replace(base, kept=tuple(kept))
+
+
 # --- a plan's inputs (the week brief, stage 3) ------------------------------------------------
 
 # The name of the made-up stored plan a drawn week before comes from.
@@ -2400,3 +2447,95 @@ def plan_brief(draw: st.DrawFn, limits: BriefLimits) -> WeekBrief:
     made = replace(brief, load=load)
     assert check_brief(made, limits) is None, check_brief(made, limits)
     return made
+
+
+# --- a week made again and thresholds applied (step 14 of stage 3) ----------------------------
+
+
+@dataclass(frozen=True)
+class RedoCase:
+    """The stored sessions of a generated week and what a week made again and thresholds
+    applied work in: an editing that holds the week as the builder takes it (`rebuild`)
+    and thresholds in force (`thresholds`)."""
+
+    sessions: tuple[Held, ...]
+    editing: Editing
+
+
+# The most sessions a week of `redo_cases` holds: a week the builder makes, with two
+# sessions of `sessions` added.
+_REDO_SESSIONS_MAX = 30
+
+
+@st.composite
+def redo_cases(draw: st.DrawFn) -> RedoCase:
+    """A generated week as stored, drawn with the week builder's own strategies so that the
+    week to build again and the sessions agree.
+
+    First the week: `brief_week_inputs`, every sport, bricks and a brief, which is the
+    editing's `rebuild` (nothing kept), its methodology, phase, sports and snapshot the
+    editing's own. When the builder makes no week of it, the same inputs without the
+    brief are taken, as `bricks_week_inputs` drew them, which it builds far more often.
+    The sessions are the week the builder makes; when it makes none, or by a drawn
+    boolean, one or two sessions of `sessions` on days of the week are added, of the
+    week's sports and with a brick's place drawn, so that sessions no file has and legs
+    that make no brick are stored too.
+
+    Then today, most often from the Monday to the Thursday, else from three days before
+    the week to three days after it; each session's origin and lock, any of them, and
+    its status, planned most often; and the thresholds in force: the week's own (the
+    first choice), every threshold, or any, each there or not. Drawn after the week as
+    they are, they were measured as varied as drawn before it, and a week drawn before
+    them is built as often as the builder's own strategies build it.
+    """
+    base = draw(brief_week_inputs())
+    answer = build_week(base)
+    if not isinstance(answer, BuiltWeek):
+        base = replace(base, brief=None)
+        answer = build_week(base)
+    week = base.week.week
+    stored = list(answer.week.sessions) if isinstance(answer, BuiltWeek) else []
+    if not stored or draw(st.booleans()):
+        stored.extend(
+            draw(
+                st.lists(
+                    sessions(week.days, base.windows, sports=base.sports, bricks=True),
+                    min_size=1,
+                    max_size=2,
+                )
+            )
+        )
+    today = draw(st.integers(0, 3) | st.integers(-3, 9))
+    flags = draw(
+        st.lists(
+            st.tuples(st.sampled_from(ORIGINS), st.booleans(), st.sampled_from(STATUSES)),
+            min_size=_REDO_SESSIONS_MAX,
+            max_size=_REDO_SESSIONS_MAX,
+        )
+    )
+    in_force = draw(st.none() | snapshots(every=True) | snapshots())
+    assert len(stored) <= _REDO_SESSIONS_MAX, "a flag for every session"
+    held = tuple(
+        Held(
+            id=UUID(int=number),
+            session=session,
+            title="A made-up title",
+            origin=origin,
+            locked=locked,
+            status=status,
+        )
+        for number, session, (origin, locked, status) in zip(
+            range(1, len(stored) + 1), stored, flags, strict=False
+        )
+    )
+    editing = Editing(
+        week=week,
+        today=week.first_day + timedelta(days=today),
+        methodology=base.methodology,
+        phase=base.week.phase,
+        snapshot=base.snapshot,
+        sports=base.sports,
+        rebuild=base,
+        thresholds=base.snapshot if in_force is None else in_force,
+    )
+    return RedoCase(held, editing)

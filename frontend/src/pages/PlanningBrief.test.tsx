@@ -16,6 +16,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -86,6 +87,7 @@ const BIKE_ALONE = options({
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(READY),
     [BRIEF]: json(planBriefExample),
     [PUBLISH_STATUS]: json(publishStatusExample),
@@ -1031,6 +1033,42 @@ describe('a week already planned', () => {
       ]),
     )
   })
+
+  it('starts the groups from a brief the coach filled, and its reason empty', async () => {
+    const user = userEvent.setup()
+    const brief: WeekBriefSet = {
+      by: 'coach',
+      why: 'A made-up reason of the coach',
+      load: 450,
+      split: null,
+      bricks: null,
+      days: null,
+      keys: null,
+      long: null,
+    }
+    const calls = await open(routes({ ...planWeeksExample.weeks[1]!, brief }))
+    await openBrief(user)
+
+    expect(
+      within(group('Load')).getByRole('spinbutton', { name: 'Load' }),
+    ).toHaveValue(450)
+    // The coach's reason is never sent as the athlete's.
+    expect(
+      within(generateBlock()).getByRole('textbox', { name: 'Why (optional)' }),
+    ).toHaveValue('')
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Replace it' }),
+    )
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        { week_start: '2026-12-14', replace: true, brief: { load: 450 } },
+      ]),
+    )
+  })
 })
 
 describe('a plan of the bike alone', () => {
@@ -1087,9 +1125,13 @@ const withBrief = (changes: Partial<WeekBriefSet>): PlanWeeks => ({
 })
 
 /** The lines of what the week's brief set, under its heading. */
-async function briefLines(weeks: PlanWeeks) {
+async function briefLines(
+  weeks: PlanWeeks,
+  heading = "Set by you in this week's brief",
+) {
   stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(planExample),
     [`GET ${WEEK_PATH}`]: json(weeks),
     [PUBLISH_STATUS]: json(publishStatusExample),
@@ -1097,9 +1139,7 @@ async function briefLines(weeks: PlanWeeks) {
   })
   renderApp('/planning')
   const region = await screen.findByRole('region', { name: WEEK })
-  const list = await within(region).findByRole('list', {
-    name: "Set by you in this week's brief",
-  })
+  const list = await within(region).findByRole('list', { name: heading })
   return within(list)
     .getAllByRole('listitem')
     .map((one) => one.textContent)
@@ -1109,6 +1149,7 @@ describe('a generated week made with a brief', () => {
   it('lists nothing of a brief for a week made with none', async () => {
     stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [PLAN]: json(planExample),
       [`GET ${WEEK_PATH}`]: json({ weeks: [planWeeksExample.weeks[0]!] }),
       [PUBLISH_STATUS]: json(publishStatusExample),
@@ -1219,5 +1260,19 @@ describe('a generated week made with a brief', () => {
     expect(
       await briefLines(withBrief({ load: 400, why: 'A made-up reason' })),
     ).toEqual(['Load: 400.0', 'Why: A made-up reason'])
+  })
+
+  it('says a brief the coach filled under its own heading, with the coach’s reason', async () => {
+    expect(
+      await briefLines(
+        withBrief({ by: 'coach', load: 400, why: 'A made-up reason' }),
+        "Set by the coach in this week's brief",
+      ),
+    ).toEqual(['Load: 400.0', 'Why: A made-up reason'])
+    expect(
+      within(screen.getByRole('region', { name: WEEK })).queryByText(
+        "Set by you in this week's brief",
+      ),
+    ).toBeNull()
   })
 })

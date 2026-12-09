@@ -19,7 +19,7 @@ from app.athlete.week import week_of
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import EventDay, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
-from app.planner.plan import Before, MadePlan, make_plan
+from app.planner.plan import Before, BriefBy, MadePlan, make_plan
 from app.planner.stored import (
     NOT_COMPARED,
     bricks_asked,
@@ -916,13 +916,17 @@ EVERY_FIELD_STORED = {
 
 
 def copy_of(
-    brief: WeekBrief | None, *, why: str | None = WHY, before: Before | None = None
+    brief: WeekBrief | None,
+    *,
+    why: str | None = WHY,
+    before: Before | None = None,
+    by: BriefBy = "athlete",
 ) -> dict[str, Any]:
     """The parameters of the reference build week of the three sports with a brick day on
     Sunday, the week before `before` (the reference week before, of rides, unless told),
-    made with `brief`."""
+    made with `brief`, filled by `by`."""
     week_before = a_week_before(with_a_leg=False) if before is None else before
-    inputs = replace(brick_inputs(week_before), brief=brief, brief_why=why)
+    inputs = replace(brick_inputs(week_before), brief=brief, brief_why=why, brief_by=by)
     answer = make_plan(inputs)
     assert isinstance(answer, MadePlan), answer
     return parameters(answer)
@@ -985,6 +989,15 @@ def test_a_brief_with_no_why_stores_null() -> None:
 
     assert found["brief_why"] is None
     assert brief_filled(found) == ("athlete", None)
+
+
+def test_a_brief_the_coach_filled_is_stored_and_read_back_as_the_coachs() -> None:
+    found = copy_of(EVERY_FIELD, by="coach")
+
+    assert (found["brief_by"], found["brief_why"]) == ("coach", WHY)
+    assert brief_filled(through_json(found)) == ("coach", WHY)
+    # Who filled it is not compared: the athlete's copy of the same brief is the same.
+    assert same_inputs(found, copy_of(EVERY_FIELD))
 
 
 def test_a_brief_with_nothing_set_is_not_stored() -> None:
@@ -1104,7 +1117,7 @@ def test_who_and_why_are_stored_with_a_brief_and_only_with_it(copy: dict[str, An
 @pytest.mark.parametrize(
     ("by", "why", "message"),
     [
-        ("coach", None, "a brief is filled by one of"),
+        ("someone else", None, "a brief is filled by one of"),
         (None, None, "a brief is filled by one of"),
         ("athlete", 3, "why a brief was filled is stored as text or null"),
     ],

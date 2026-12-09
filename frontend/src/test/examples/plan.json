@@ -85,6 +85,7 @@
       "threshold_pace": null,
       "css": null,
       "run_lthr": null,
+      "thresholds_applied": false,
       "reference_load": 350.0,
       "fitness": 41.5,
       "series_last_day": "2026-12-02",

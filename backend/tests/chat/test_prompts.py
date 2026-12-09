@@ -6,10 +6,20 @@ from pathlib import Path
 
 import pytest
 
+from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
+from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
 from app.chat import prompts
-from app.chat.numbers import support_of
+from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
+from app.chat.sentences import ONE_BRIEF
 from app.chat.tools import TOOLS
+from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
+from app.chat.tools.propose_brief import (
+    NO_REASON,
+    PROPOSE_BRIEF,
+    REASON_HOLDS_A_NUMBER,
+    SETS_NOTHING,
+)
 from app.editing.options import SESSION_COMMANDS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
@@ -19,7 +29,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2300
+MOST_WORDS = 2900
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -88,6 +98,41 @@ def test_the_prompt_names_the_week_editors_actions_as_planning_shows_them() -> N
     assert "do not yet edit" not in COACH
 
 
+def test_the_prompt_names_make_again_and_apply_thresholds_and_runs_neither() -> None:
+    # The week's two commands of step 14 of stage 3 (spec 12.1), in Planning's words
+    # (MakeAgain.tsx, WeekSection.tsx): the coach says where the athlete does them.
+    assert "A generated week may also offer Make again" in COACH
+    assert "Apply thresholds, offered while a threshold has changed" in COACH
+    assert "locked ones too, on the thresholds in force." in COACH
+    assert "not which change made it so." in COACH
+    assert "After Apply thresholds, get_plan stops saying a threshold changed" in COACH
+    assert not re.search(r"\byou (?:can|may) (?:\w+ )?(?:make again|apply)", COACH, re.I)
+
+
+def test_the_prompt_says_where_a_weeks_split_comes_from() -> None:
+    # The order of the split (app.planner.plan, shares_of and planned_shares; events,
+    # stage 3): a week's brief, then the athlete's own split naming exactly the plan's
+    # sports, then the default, never the methodology's.
+    assert "the athlete's own split by sport) and the methodology." in COACH
+    assert (
+        "A week's shares come from its brief's split, else the athlete's own split when it"
+        " names exactly the plan's sports, else the application's default; never the"
+        " methodology's."
+    ) in COACH
+    assert "one you set overrides the athlete's own for this week only." in COACH
+    assert "a wish that holds every week" in COACH
+
+
+def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
+    # get_athlete_state's discipline, format and legs, and get_plan's event_changed
+    # (events, stage 3): a format changes no split, and the plan trains the profile's
+    # sports whatever the event.
+    assert "says whether a threshold or the event has changed since" in COACH
+    assert "an event whose day has passed is not a change." in COACH
+    assert "The plan trains the profile's sports whatever the event" in COACH
+    assert "a triathlon's format and legs, in get_athlete_state, change nothing" in COACH
+
+
 def test_the_prompt_ends_with_one_line_break() -> None:
     assert COACH.endswith(".\n")
     assert not COACH.endswith("\n\n")
@@ -112,9 +157,63 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
 
 
 def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None:
-    named = set(re.findall(r"\bget_[a-z_]+", COACH))
+    # Every tool's name, whatever word it starts with, and every name the prompt writes
+    # that starts as a tool's does.
+    not_named = [name for name in TOOLS if not re.search(rf"\b{name}\b", COACH)]
+    starts = "|".join(sorted({name.split("_", 1)[0] for name in TOOLS}))
+    named = set(re.findall(rf"\b(?:{starts})_[a-z_]+", COACH))
 
+    assert not_named == []
     assert named == set(TOOLS)
+
+
+def test_the_prompt_names_the_two_tools_of_a_draft() -> None:
+    for name in (GET_BRIEF_OPTIONS.name, PROPOSE_BRIEF.name):
+        assert re.search(rf"\b{name}\b", COACH), name
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # The loop's answer to a second draft in one answer.
+        ONE_BRIEF,
+        # The tool's refusals before the engine reads a draft.
+        NO_REASON,
+        WHY_TOO_LONG,
+        REASON_HOLDS_A_NUMBER,
+        NOT_A_BRIEF,
+        SETS_NOTHING,
+        # What the card's route answers, and the labels the panel shows.
+        NO_SUCH_DRAFT,
+        NEWER_DRAFT,
+        GET_BRIEF_OPTIONS.label,
+        PROPOSE_BRIEF.label,
+    ],
+)
+def test_the_prompt_quotes_no_fixed_sentence_of_a_draft(sentence: str) -> None:
+    # The coach says them in its own words: a sentence quoted here would drift from the code.
+    assert sentence.lower() not in COACH.lower()
+
+
+def test_the_zones_the_prompt_advises_for_a_reason_hold_no_number() -> None:
+    # The reason of a draft is refused when it holds a number (holds_a_number), and the
+    # prompt tells the coach to name a zone by its word: true only if the words hold none.
+    # The prompt writes no zone as Z and a digit, since its numbers support a reply's (the
+    # test of the prompt's numbers); such a zone holds none either.
+    assert "name a zone by its word: low, moderate or high." in COACH
+    assert not re.search(r"\bZ\d", COACH)
+    words = ("low", "moderate", "high")
+    assert not [one for one in words if holds_a_number(f"A {one} zone week.")]
+    assert not [zone for zone in ("Z1", "Z2", "Z3") if holds_a_number(f"An easy week in {zone}.")]
+    assert holds_a_number("An easy week in zone 2.")
+
+
+def test_the_prompt_says_the_coach_drafts_and_stores_or_generates_nothing() -> None:
+    assert "You read, explain and can draft a week's brief." in COACH
+    assert "You store nothing and generate nothing" in COACH
+    assert not re.search(r"\byou (?:can|may|will) (?:\w+ )?(?:generate|store)", COACH, re.I)
+    assert "fill a brief yourself" not in COACH
+    assert "For now you read and explain" not in COACH
 
 
 def test_the_prompt_has_no_table() -> None:

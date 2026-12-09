@@ -12,6 +12,9 @@ session hands it the rows that hold its day (the brick step of stage 3).
 A session says whose it is as it stands (`origin`), whether it is locked and
 whether it is skipped (step 11 of stage 3). A deleted one is listed nowhere.
 
+A session of a week made and not stored, the coach's draft, is described by
+`made_session` in the same words but for its id (step C3 of the coach).
+
 A session says whether a warning of its week names its day and its start
 (`warned`), matched here, so no screen compares (a ruling approved with the plan
 of step 12 of stage 3). The warnings of a week are the violations stored with its
@@ -37,7 +40,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.commands import Held
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.schema import Environment, Sport
-from app.planner.model import Reason, reason_sentence
+from app.planner.model import PlannedSession, Reason, reason_sentence
 from app.planner.store import row_values
 from app.validation.violation import Where
 
@@ -166,24 +169,32 @@ def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> Sessi
     """
     if row.brick_leg is None:
         return None
-    legs = sorted(
-        (
-            one
+    return _brick(
+        row.brick_leg,
+        [
+            # The table takes only the sports the plan knows.
+            (one.brick_leg, cast(Sport, one.sport))
             for one in rows
             if one.plan_week_id == row.plan_week_id
             and one.local_date == row.local_date
             and one.brick_leg is not None
             and one.listed
-        ),
-        key=lambda one: cast(int, one.brick_leg),
+        ],
     )
-    if [one.brick_leg for one in legs] != list(range(1, len(legs) + 1)):
+
+
+def _brick(leg: int, legs: Sequence[tuple[int, Sport]]) -> SessionBrick | None:
+    """The brick of a leg in place `leg`, from the places and sports of its day's legs, or
+    None when their places are not 1 to their number or their sports make no kind
+    (`kind_of`). A stored session (`brick_of`) and a session made and not stored
+    (`made_session`) both ask it."""
+    ordered = sorted(legs, key=lambda one: one[0])
+    if [place for place, _ in ordered] != list(range(1, len(ordered) + 1)):
         return None
-    # The table takes only the sports the plan knows.
-    kind = kind_of([cast(Sport, one.sport) for one in legs])
+    kind = kind_of([sport for _, sport in ordered])
     if kind is None:
         return None
-    return SessionBrick(kind=kind, leg=row.brick_leg, legs=len(legs))
+    return SessionBrick(kind=kind, leg=leg, legs=len(ordered))
 
 
 def session_fields(
@@ -225,3 +236,69 @@ def plan_session(
     """A stored session as a list describes it; `rows` and `warnings` as `session_fields`
     takes them."""
     return PlanSession.model_validate(session_fields(row, rows, warnings))
+
+
+# --- a session made and not stored (step C3 of the coach) ----------------------------------
+
+
+class MadeSession(BaseModel):
+    """A session of a week made and not stored, as the coach's draft shows it: every field
+    of `PlanSession` but its id, which only a stored session has (step C3 of the coach)."""
+
+    day: date
+    # "HH:MM" on the athlete's own clock.
+    start: str
+    seconds: int
+    title: str
+    sport: Sport
+    environment: Environment
+    key: bool
+    # The index of its template's level from 0; null for a template without levels.
+    level: int | None
+    load: float
+    reason: SessionReason
+    # Null for a session that is no leg of a brick.
+    brick: SessionBrick | None
+    # Always the engine's: nobody has changed a week not stored.
+    origin: Origin
+    # Always false, for the same reason.
+    locked: bool
+    skipped: bool
+    warned: bool
+
+
+def made_session(
+    session: PlannedSession, title: str, sessions: Sequence[PlannedSession]
+) -> MadeSession:
+    """A session of a week made, as `plan_session` would describe it once stored, from the
+    planner's value and its title; `sessions` hold at least the sessions of its day, for
+    its brick. Generate stores such a session made by the engine, not locked and planned
+    (`app.planner.store`), so it is described so (step C3 of the coach)."""
+    return MadeSession(
+        day=session.day,
+        start=clock_text(session.start),
+        seconds=session.seconds,
+        title=title,
+        sport=session.sport,
+        environment=session.environment,
+        key=session.key,
+        level=session.level,
+        load=session.load,
+        reason=SessionReason(
+            case=session.reason, sentence=reason_sentence(session.reason, session.sport)
+        ),
+        brick=None
+        if session.brick is None
+        else _brick(
+            session.brick,
+            [
+                (one.brick, one.sport)
+                for one in sessions
+                if one.day == session.day and one.brick is not None
+            ],
+        ),
+        origin="engine",
+        locked=False,
+        skipped=False,
+        warned=False,
+    )

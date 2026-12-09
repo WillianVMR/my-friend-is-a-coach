@@ -17,13 +17,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step, event_changed, week_events
+from app.api.plan import (
+    _session_step,
+    event_changed,
+    generate_week,
+    read_brief_options,
+    week_events,
+)
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
+from app.athlete.inputs import Refused
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.db.base import Base
@@ -43,8 +51,9 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
+from app.planner.brief import WeekBrief
 from app.planner.model import REASONS, EventDay, PlannedHrCeiling, PlannedStep, Snapshot
-from app.planner.plan import Event, MadePlan, brief_reading, make_plan, title_of
+from app.planner.plan import BriefBy, Event, MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -521,6 +530,9 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "css": None,
             # A plan of the bike alone reads no run's LTHR.
             "run_lthr": None,
+            # A plan just made has no "Apply thresholds" (the follow-up of step 14 of
+            # stage 3).
+            "thresholds_applied": False,
             "reference_load": inputs.reference_load,
             "fitness": inputs.fitness,
             "series_last_day": None
@@ -693,6 +705,21 @@ def test_an_ftp_from_a_day_of_the_plans_week_changes_its_thresholds(
         a_threshold(session, ready, "ftp", 260.0, valid_from)
 
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_a_value_in_force_only_on_earlier_days_of_the_week_leaves_its_thresholds_unchanged(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # The thresholds are compared on the week's last day (R13, a ruling approved with the
+    # plan, step 14 of stage 3): an FTP of 260 from Tuesday the 19th, then 250 again from
+    # Thursday the 21st, leaves Sunday's 250, the plan's.
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # Written by hand: the application stores no value from a day to come.
+        a_threshold(session, ready, "ftp", 260.0, date(2027, 1, 19))
+        a_threshold(session, ready, "ftp", 250.0, date(2027, 1, 21))
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
 
 
 def test_values_from_the_monday_after_the_plans_week_leave_its_thresholds_unchanged(
@@ -2766,6 +2793,107 @@ def test_the_brief_reading_writes_nothing_and_needs_a_login(
     assert response.headers["cache-control"] == "no-store"
     assert anonymous.get(BRIEF).status_code == 422
     assert every_table(engine) == before
+
+
+def options_read(engine: Engine, api: TestClient, athlete_id: uuid.UUID | None) -> dict[str, Any]:
+    """What `read_brief_options` answers now, as JSON, in a session closed without a commit."""
+    with Session(engine) as session:
+        athlete = None if athlete_id is None else session.get_one(Athlete, athlete_id)
+        found = read_brief_options(
+            session,
+            athlete,
+            installed_of(api),
+            api.app.state.clock(),  # type: ignore[attr-defined]
+        )
+    answer: dict[str, Any] = found.model_dump(mode="json")
+    return answer
+
+
+def options_read_refused(engine: Engine, api: TestClient, athlete_id: uuid.UUID | None) -> str:
+    with pytest.raises(Refused) as caught:
+        options_read(engine, api, athlete_id)
+    return caught.value.sentence
+
+
+def test_the_read_behind_the_brief_answers_what_the_route_answers_for_the_next_week(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    before = every_table(engine)
+    next_week = date.fromisoformat(the_plan(api)["next"]["week_start"])
+    assert next_week == MONDAY
+
+    assert options_read(engine, api, brick_triathlete) == options(api, next_week)
+    assert every_table(engine) == before
+
+    # On Monday the 18th with that week generated, Generate makes the next week.
+    generate(api)
+    clock.now = MONDAY_NOW
+    with Session(engine) as session, session.begin():
+        synced(session, brick_triathlete, MONDAY_NOW)
+    assert the_plan(api)["next"]["week_start"] == NEXT_MONDAY.isoformat()
+    assert options_read(engine, api, brick_triathlete) == options(api, NEXT_MONDAY)
+
+
+def test_the_read_behind_the_brief_refuses_as_the_route_does(
+    api: TestClient, engine: Engine
+) -> None:
+    assert options_read_refused(engine, api, None) == NO_ATHLETE
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+
+    # What is missing, each sentence as Generate says it, with its last full stop,
+    # which only the route drops.
+    sentence = options_read_refused(engine, api, athlete_id)
+    assert sentence.removesuffix(".") == options_refused(api)
+    assert sentence.endswith("No methodology is chosen.")
+
+
+# --- the one function both Generate routes call (step C3 of the coach) ----------------------
+
+
+def generated_by(
+    api: TestClient, brief: WeekBrief | None, by: BriefBy, *, replace: bool = False
+) -> dict[str, Any]:
+    """`generate_week` called as a route calls it, for the week of the 18th; its answer as JSON."""
+    state = api.app.state  # type: ignore[attr-defined]
+    answer: dict[str, Any] = generate_week(
+        state.engine,
+        state.methodologies,
+        state.clock(),
+        week_start=MONDAY,
+        replace=replace,
+        brief=brief,
+        why=WHY,
+        by=by,
+    ).model_dump(mode="json")
+    return answer
+
+
+def test_generate_week_stores_who_filled_the_brief_and_answers_what_get_plan_answers(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    answer = generated_by(api, WeekBrief(load=200.0), "coach")
+
+    assert answer == the_plan(api)
+    assert (stored_copy(engine)["brief_by"], stored_copy(engine)["brief_why"]) == ("coach", WHY)
+    assert the_week(api)["brief"]["by"] == "coach"
+
+
+def test_generate_week_refuses_as_the_route_refuses(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with pytest.raises(HTTPException) as no_brief:
+        # A split of two sports for a plan of the bike alone.
+        generated_by(api, WeekBrief(split={"bike": 50, "run": 50}), "coach")
+    assert no_brief.value.status_code == 422
+    assert no_brief.value.detail == brief_refused(api, {"split": {"bike": 50, "run": 50}})
+
+    generated_by(api, WeekBrief(load=200.0), "coach")
+    with pytest.raises(HTTPException) as planned:
+        generated_by(api, WeekBrief(load=150.0), "coach")
+    assert planned.value.status_code == 409
+    assert planned.value.detail == ALREADY_PLANNED.removesuffix(".")
+    assert counts(engine)["plan"] == 1
 
 
 # --- Generate with a brief -------------------------------------------------------------------
