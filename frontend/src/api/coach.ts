@@ -21,9 +21,12 @@ import { whenAwake } from './wake'
  * The coach (spec 15, 16): whether it is connected, the conversations, and a
  * turn, whose answer is a stream of server-sent events.
  *
- * The coach reads and explains; every number it may say is checked on the
- * server. This module shows nothing and judges nothing: whether the day's
- * ceiling is reached, for one, is the server's to say, as an error of a turn.
+ * The coach reads and explains, and it can draft a week's brief, which the
+ * athlete generates from the draft's card (step C3 of the coach); it changes
+ * nothing itself. Every number it may say is checked on the server. This
+ * module shows nothing and judges nothing: whether the day's ceiling is
+ * reached, for one, is the server's to say, as an error of a turn, and where
+ * a draft stands is the server's too, worked out at each read.
  */
 
 export type { CoachStatus, ConversationDetail, Conversations } from './types'

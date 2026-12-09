@@ -178,7 +178,8 @@ export function CoachPanel({
       <>
         <p className={styles.intro}>
           Ask the coach about your training, your plan or the method. It reads
-          and explains; it changes nothing.
+          and explains, and it can draft a week&apos;s brief for you to
+          generate. It changes nothing itself.
         </p>
         {list.isError ? (
           <Problem
