@@ -93,6 +93,25 @@ def test_the_table_holds_seventeen_invariants() -> None:
     assert len(INVARIANTS) == 17
 
 
+def test_a_run_of_hard_days_fails_two_ways_in_days() -> None:
+    # The run of stage 2, then a run that holds an event's day (step 15 of stage 3).
+    assert [
+        (one.name, one.unit, one.sentence) for one in CASES if one.invariant == "W-HARDROW"
+    ] == [
+        (
+            "too_many_in_row",
+            "days",
+            "Too many hard days in a row: this day is one more than the methodology allows.",
+        ),
+        (
+            "too_many_beside_event",
+            "days",
+            "Too many hard days in a row: an event's day counts as a hard day, and this day is "
+            "one more than the methodology allows.",
+        ),
+    ]
+
+
 def test_a_brick_fails_six_ways_with_no_number() -> None:
     assert [(one.name, one.unit) for one in CASES if one.invariant == "S-BRICK"] == [
         ("legs_misnumbered", None),

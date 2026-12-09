@@ -33,7 +33,7 @@ from app.methodology.primitives import (
     MinHoursBetweenKeySessions,
 )
 from app.methodology.schema import Methodology, Sport
-from app.planner.events import keys_given_up
+from app.planner.events import event_days, keys_given_up
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -295,20 +295,41 @@ def _spacing(
 
 
 def _hard_days(
-    week: PlannedWeek, phase: Methodology, before: Sequence[PlannedSession]
+    week: PlannedWeek,
+    phase: Methodology,
+    before: Sequence[PlannedSession],
+    events: Sequence[EventDay],
 ) -> Iterator[Violation]:
     """W-HARDROW: at most `max_hard_days_in_row` hard calendar days in a row.
 
     Spec 11.1: a day is hard when a session on it has any second in moderate or
     high, key or not. Runs of hard days run across the week before and the
-    week. A run longer than the most is reported once, at its first day in the
-    week beyond the most; measured is the run's length, as far as the two
-    weeks show it.
+    week. The day of every event, A, B or C, is a hard day too, before the
+    week, in it or after it (`event_days`; the athlete, 2026-12-08, step 15 of
+    stage 3).
+
+    A run longer than the most is reported once:
+
+    1. at its first day in the week, beyond the most counted from the run's
+       first day, that holds a hard session;
+    2. when there is none, at its last day in the week that holds a hard
+       session;
+    3. when the run holds no hard session in the week, it is not reported:
+       nothing in the week could change it.
+
+    Without events every hard day holds a hard session, and every one is in
+    the week before or the week, so a run that reaches the week reaches it
+    before its days beyond the most end: rule 1 is the rule of stage 2, and
+    rules 2 and 3 never report anything. Measured is the run's length, as far
+    as the two weeks and the events show it. A run that holds an event's day
+    is `too_many_beside_event`, any other `too_many_in_row`.
     """
     rule = phase.constraint(MaxHardDaysInRow)
     if rule is None:
         return
-    hard = {session.day for session in (*before, *week.sessions) if _is_hard(session)}
+    with_session = {session.day for session in (*before, *week.sessions) if _is_hard(session)}
+    of_events = event_days(events)
+    hard = with_session | of_events
     one_day = timedelta(days=1)
     for first in sorted(hard):
         if first - one_day in hard:
@@ -316,17 +337,28 @@ def _hard_days(
         run = [first]
         while run[-1] + one_day in hard:
             run.append(run[-1] + one_day)
-        beyond = [
-            day for day in run[rule.value :] if week.week.first_day <= day <= week.week.last_day
+        if len(run) <= rule.value:
+            continue
+        in_week = [
+            day
+            for day in run
+            if week.week.first_day <= day <= week.week.last_day and day in with_session
         ]
+        beyond = [day for day in in_week if day in run[rule.value :]]
         if beyond:
-            yield violation(
-                "W-HARDROW",
-                "too_many_in_row",
-                Where(week.week.first_day, beyond[0]),
-                measured=len(run),
-                bound=rule.value,
-            )
+            at = beyond[0]
+        elif in_week:
+            at = in_week[-1]
+        else:
+            continue
+        beside_event = any(day in of_events for day in run)
+        yield violation(
+            "W-HARDROW",
+            "too_many_beside_event" if beside_event else "too_many_in_row",
+            Where(week.week.first_day, at),
+            measured=len(run),
+            bound=rule.value,
+        )
 
 
 def _ramp(week: PlannedWeek, phase: Methodology, fitness_before: float) -> Iterator[Violation]:
@@ -795,7 +827,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_distribution(week, phase),
         *_key_sessions(week, phase, context.planned_days, context.events),
         *_spacing(week, phase, before),
-        *_hard_days(week, phase, before),
+        *_hard_days(week, phase, before, context.events),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week, before),

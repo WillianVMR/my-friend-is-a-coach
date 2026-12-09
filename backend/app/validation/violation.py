@@ -200,6 +200,14 @@ CASES: tuple[Case, ...] = (
         "days",
         "Too many hard days in a row: this day is one more than the methodology allows.",
     ),
+    # W-HARDROW, a run that holds an event's day (step 15 of stage 3): as above.
+    Case(
+        "W-HARDROW",
+        "too_many_beside_event",
+        "days",
+        "Too many hard days in a row: an event's day counts as a hard day, and this day is "
+        "one more than the methodology allows.",
+    ),
     # W-RAMP: measured is the projected gain of fitness over the week, bound the most.
     Case(
         "W-RAMP",
