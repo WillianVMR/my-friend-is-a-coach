@@ -1,0 +1,123 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { explain } from '../../api/explain'
+import {
+  answerOutside,
+  askAgainAfterOutside,
+  type DriftAnswer,
+  type SessionOutside,
+} from '../../api/publish'
+import { outsideSentence } from './words'
+import styles from './planning.module.css'
+
+/** Where the focus goes once an answer is shown: see `useReturnFocus`. */
+type ReturnFocus = (...places: (() => HTMLElement | null)[]) => void
+
+/** What the athlete answered so far, in words. */
+const ANSWERED: Record<DriftAnswer, string> = {
+  acknowledged: 'You acknowledged this.',
+  overwrite: 'Our version is sent at the next publish.',
+}
+
+type State =
+  { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; error: unknown }
+
+/**
+ * A session edited outside and the athlete's two answers (spec 14.4 and 5.5,
+ * decided by the athlete on 2026-12-09, step 21 of stage 3): what the check
+ * found in one sentence, what was answered so far, and the buttons "Overwrite
+ * at the next publish" and "Acknowledge". Planning's Publish block shows it
+ * for each session of its list, and the page of a planned session for its
+ * own.
+ *
+ * Everything is the server's: what was found, what differs, the answer, and
+ * whether an overwrite is taken (`takesOverwrite`). The button of the answer
+ * already given is not shown. One request at a time; a refusal is
+ * `explain`'s sentence in an alert. After an answer, answered or failed, what
+ * shows the mark and the list is asked again (`askAgainAfterOutside`). The
+ * pressed button may be gone then, so the focus goes where `returnFocus`,
+ * the caller's `useReturnFocus`, puts it once the answer is shown: the other
+ * button, else the sentence. The places are found by the session's id, since
+ * a session acknowledged moves to another list of the Publish block.
+ */
+export function OutsideAnswers({
+  id,
+  outside,
+  takesOverwrite,
+  returnFocus,
+}: {
+  id: string
+  outside: Pick<SessionOutside, 'kind' | 'fields' | 'answer'>
+  takesOverwrite: boolean
+  returnFocus: ReturnFocus
+}) {
+  const client = useQueryClient()
+  const sentenceId = useId()
+  const [state, setState] = useState<State>({ phase: 'idle' })
+  const sending = state.phase === 'sending'
+
+  async function answer(given: DriftAnswer) {
+    setState({ phase: 'sending' })
+    let next: State = { phase: 'idle' }
+    try {
+      await answerOutside(id, given)
+    } catch (error) {
+      next = { phase: 'failed', error }
+    }
+    // After a refusal too: the answer may have landed, and only the stored
+    // state says what is true.
+    await askAgainAfterOutside(client)
+    const here = () => document.querySelector(`[data-outside="${id}"]`)
+    returnFocus(
+      () => here()?.querySelector<HTMLElement>('button:not(:disabled)') ?? null,
+      () =>
+        here()?.querySelector<HTMLElement>('[data-outside-sentence]') ?? null,
+    )
+    setState(next)
+  }
+
+  return (
+    <div data-outside={id} className={styles.outside}>
+      <p
+        id={sentenceId}
+        data-outside-sentence
+        tabIndex={-1}
+        className={styles.says}
+      >
+        {outsideSentence(outside)}
+      </p>
+      {outside.answer !== null && (
+        <p className={styles.says}>{ANSWERED[outside.answer]}</p>
+      )}
+      <div className={styles.actionButtons}>
+        {takesOverwrite && outside.answer !== 'overwrite' && (
+          <button
+            type="button"
+            className={styles.action}
+            aria-describedby={sentenceId}
+            disabled={sending}
+            onClick={() => void answer('overwrite')}
+          >
+            Overwrite at the next publish
+          </button>
+        )}
+        {outside.answer !== 'acknowledged' && (
+          <button
+            type="button"
+            className={styles.action}
+            aria-describedby={sentenceId}
+            disabled={sending}
+            onClick={() => void answer('acknowledged')}
+          >
+            Acknowledge
+          </button>
+        )}
+      </div>
+      {state.phase === 'failed' && (
+        <p role="alert" className={styles.failure}>
+          {explain(state.error)}
+        </p>
+      )}
+    </div>
+  )
+}

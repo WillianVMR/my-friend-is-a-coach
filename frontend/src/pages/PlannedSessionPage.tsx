@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 import {
+  plannedSessionKey,
   usePlannedSession,
   type PlannedSessionDetail,
   type SessionRepeat,
@@ -31,7 +32,9 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
+import { OutsideAnswers } from './planning/OutsideAnswers'
 import { BRICK_NAMES, SESSION_SPORTS, sessionMarks } from './planning/words'
+import { useReturnFocus } from './settings/returnFocus'
 import titles from './Screen.module.css'
 
 /**
@@ -178,8 +181,11 @@ const sameCeiling = (one: SessionHrCeiling, other: SessionHrCeiling) =>
 function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
-  // Changed by hand, locked, skipped, breaking a rule: words read from the
-  // server's fields (rulings approved with the plan, step 12 of stage 3).
+  // An answer to an edit outside asks the session again; the focus moves once it is shown.
+  const returnFocus = useReturnFocus(plannedSessionKey(session.id), session)
+  // Changed by hand, locked, skipped, breaking a rule, edited outside: words
+  // read from the server's fields (rulings approved with the plan, step 12
+  // of stage 3).
   const marks = sessionMarks(session)
   const what = [
     `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
@@ -281,6 +287,19 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
             {formatDuration(session.remote_seconds)} there,{' '}
             {formatDuration(session.seconds)} here.
           </p>
+        )}
+        {/*
+         * Edited outside (spec 14.4, step 21 of stage 3): what the check
+         * found and the two answers, all the server's; an overwrite only when
+         * the server says it is taken.
+         */}
+        {session.edited_outside !== null && (
+          <OutsideAnswers
+            id={session.id}
+            outside={session.edited_outside}
+            takesOverwrite={session.edited_outside.takes_overwrite}
+            returnFocus={returnFocus}
+          />
         )}
         {session.text === null ? (
           <p className={styles.said}>{NO_TEXT}</p>

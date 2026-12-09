@@ -2,6 +2,8 @@ import type {
   BrickKind,
   BriefBy,
   CommandKind,
+  DriftField,
+  DriftKind,
   LeftOut,
   PhaseName,
   PlannedSport,
@@ -99,19 +101,25 @@ export const levelName = (index: number) => `Level ${index + 1}`
  * The marks of a planned session, in words and not by colour alone (rulings
  * approved with the plan, step 12 of stage 3). Planning's week, the
  * Calendar's planned card and the page of a planned session all say them
- * from this one list.
+ * from this one list. The fifth, "Edited outside", is a session whose event
+ * the check for outside edits found changed or missing in Intervals.icu
+ * (spec 14.4, decided by the athlete on 2026-12-09, step 21 of stage 3).
  */
 export const SESSION_MARKS = {
   manual: 'Changed by hand',
   locked: 'Locked',
   skipped: 'Skipped',
   warned: 'Breaks a rule',
+  outside: 'Edited outside',
 } as const
 
 /**
  * The same marks on the month's small card, short enough to fit its narrowest
  * cell (a ruling of step 12 of stage 3, from looking at it at 60rem): only
  * "Changed by hand" is longer than the cell, and it is "By hand" there.
+ * "Edited outside" is narrower than "Changed by hand" and is kept whole (a
+ * ruling of step 21 of stage 3, to be looked at at 60rem; "Edited out" if it
+ * does not fit).
  */
 export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
   ...SESSION_MARKS,
@@ -120,12 +128,15 @@ export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
 
 /**
  * The marks a session carries, in the order of `SESSION_MARKS`, each read
- * from the server's own field: `origin`, `locked`, `skipped` and `warned`;
- * the short words when `short`. Nothing is decided here that the server did
- * not say.
+ * from the server's own field: `origin`, `locked`, `skipped`, `warned` and
+ * `edited_outside` not being null; the short words when `short`. Nothing is
+ * decided here that the server did not say.
  */
 export function sessionMarks(
-  session: Pick<PlanSession, 'origin' | 'locked' | 'skipped' | 'warned'>,
+  session: Pick<
+    PlanSession,
+    'origin' | 'locked' | 'skipped' | 'warned' | 'edited_outside'
+  >,
   short = false,
 ): string[] {
   const words = short ? SESSION_MARKS_SHORT : SESSION_MARKS
@@ -134,7 +145,48 @@ export function sessionMarks(
   if (session.locked) marks.push(words.locked)
   if (session.skipped) marks.push(words.skipped)
   if (session.warned) marks.push(words.warned)
+  if (session.edited_outside !== null) marks.push(words.outside)
   return marks
+}
+
+/**
+ * What can differ of a session's event edited outside, in words, as they
+ * stand inside a sentence (step 21 of stage 3). The server names them in a
+ * fixed order, and the sentence keeps it.
+ */
+export const DRIFT_FIELDS: Record<DriftField, string> = {
+  start: 'its day or start',
+  sport: 'its sport',
+  title: 'its title',
+  text: 'its workout text',
+  indoor: 'whether it is indoors',
+  category: 'its category',
+}
+
+/** "a", "a and b", "a, b and c": the words in the order given. */
+function joined(words: string[]): string {
+  if (words.length <= 1) return words.join('')
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
+/**
+ * What the check for outside edits found of a session's event, in one
+ * sentence, from the server's `kind` and `fields` alone (step 21 of stage 3).
+ * The screen compares nothing: what differs is the server's.
+ */
+export function outsideSentence({
+  kind,
+  fields,
+}: {
+  kind: DriftKind
+  fields: DriftField[]
+}): string {
+  switch (kind) {
+    case 'differs':
+      return `Its event in Intervals.icu was changed there: ${joined(fields.map((field) => DRIFT_FIELDS[field]))}.`
+    case 'missing':
+      return 'Its event is not on your Intervals.icu calendar in the days a publish sends. It was deleted there, or moved out of those days.'
+  }
 }
 
 /**

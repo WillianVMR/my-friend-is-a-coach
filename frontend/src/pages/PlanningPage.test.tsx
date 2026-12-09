@@ -1218,7 +1218,7 @@ describe('the Publish block', () => {
     expect(
       within(region).getByText('There is nothing to send.'),
     ).toBeInTheDocument()
-    expect(within(region).queryByRole('button')).toBeNull()
+    expect(within(region).queryByRole('button', { name: 'Publish' })).toBeNull()
   })
 
   it('says that publishing is turned off on this service, and offers no button, where writes are off', async () => {
@@ -1229,7 +1229,7 @@ describe('the Publish block', () => {
       within(region).getByText('Publishing is turned off on this service.'),
     ).toBeInTheDocument()
     expect(within(region).queryByText('There is nothing to send.')).toBeNull()
-    expect(within(region).queryByRole('button')).toBeNull()
+    expect(within(region).queryByRole('button', { name: 'Publish' })).toBeNull()
     // What a publish would do is still said.
     expect(counts(region)[0]).toEqual(['To send', '3'])
   })
@@ -1244,7 +1244,7 @@ describe('the Publish block', () => {
       within(region).getByText('Publishing is turned off on this service.'),
     ).toBeInTheDocument()
     expect(within(region).queryByText('There is nothing to send.')).toBeNull()
-    expect(within(region).queryByRole('button')).toBeNull()
+    expect(within(region).queryByRole('button', { name: 'Publish' })).toBeNull()
   })
 
   it('Publish sends one POST, says what it did where a screen reader hears it, asks the status again and keeps the focus in the block', async () => {
@@ -1276,7 +1276,9 @@ describe('the Publish block', () => {
     expect(
       await within(publishBlock()).findByText('There is nothing to send.'),
     ).toBeInTheDocument()
-    expect(within(publishBlock()).queryByRole('button')).toBeNull()
+    expect(
+      within(publishBlock()).queryByRole('button', { name: 'Publish' }),
+    ).toBeNull()
     expect(
       within(publishBlock()).getByRole('heading', {
         level: 2,
@@ -1369,7 +1371,9 @@ describe('the Publish block', () => {
       expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2),
     )
     await waitFor(() =>
-      expect(within(publishBlock()).queryByRole('button')).toBeNull(),
+      expect(
+        within(publishBlock()).queryByRole('button', { name: 'Publish' }),
+      ).toBeNull(),
     )
     // The refusal stays, beside the sentence of the block.
     expect(within(publishBlock()).getByRole('alert')).toBeInTheDocument()

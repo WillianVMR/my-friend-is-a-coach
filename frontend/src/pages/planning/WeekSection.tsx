@@ -587,8 +587,9 @@ function Brick({
  * Its title leads to its page, which belongs to the Calendar (step 12). In a
  * week that is not of the bike alone it says its sport in a word, so that a
  * ride, a run and a swim are told apart without a colour. Its marks, changed
- * by hand, locked, skipped and breaking a rule, are words read from the
- * server's fields (rulings approved with the plan, step 12 of stage 3).
+ * by hand, locked, skipped, breaking a rule and edited outside, are words
+ * read from the server's fields (rulings approved with the plan, step 12 of
+ * stage 3).
  */
 function Session({
   session,
