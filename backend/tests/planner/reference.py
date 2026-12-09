@@ -65,7 +65,7 @@ out a number of its own:
    athlete's sports: its windows are the template's for each planned day, the
    event's day having none; the snapshot and the levels are the same every
    week; the fitness before a week is the one the outline carries to it, from
-   the fitness before the plan, stepped by `fitness_after` over `spread` of
+   the fitness before the plan, stepped by `fitness_after` over `spread_week` of
    each earlier week's target, as `build_outline` steps it; the week before is
    the week built just before it, none for the first; and the week's brief is
    `week_brief(None, ...)` of the athlete's preferences and that week before,
@@ -133,7 +133,7 @@ from app.planner.outline import (
     OutlineWeek,
     build_outline,
     fitness_after,
-    spread,
+    spread_week,
 )
 from app.planner.plan import week_brief
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
@@ -454,7 +454,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
                 answer=answer,
             )
         )
-        fitness = fitness_after(fitness, spread(week.target_load, week.planned_days))
+        fitness = fitness_after(fitness, spread_week(week))
         before = answer.week.sessions
     return tuple(planned)
 

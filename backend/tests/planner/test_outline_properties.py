@@ -22,7 +22,7 @@ from app.planner.outline import (
     build_outline,
     first_week,
     fitness_after,
-    spread,
+    spread_week,
 )
 from app.validation.outline import validate_outline
 from tests.strategies import LOADS, hundredths, outline_inputs
@@ -121,7 +121,7 @@ def test_set_by_names_what_the_target_sits_on(inputs: OutlineInputs) -> None:
     fitness = inputs.fitness
 
     for one in built.weeks:
-        after = fitness_after(fitness, spread(one.target_load, one.planned_days))
+        after = fitness_after(fitness, spread_week(one))
         if one.set_by == "ramp":
             ramp = inputs.methodology.phase(one.phase).constraint(MaxFitnessRampPerWeek)
             assert ramp is not None

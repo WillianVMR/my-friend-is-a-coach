@@ -18,7 +18,7 @@ from app.athlete.week import FIRST_WEEKDAY, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import MaxFitnessRampPerWeek, RecoveryWeekEvery
 from app.methodology.schema import PHASE_NAMES
-from app.planner.outline import Outline, OutlineWeek, PlanPhase, fitness_after, spread
+from app.planner.outline import Outline, OutlineWeek, PlanPhase, fitness_after, spread_week
 from app.validation.violation import Violation, Where, in_order, violation
 from app.validation.week import ON_THE_BOUND
 
@@ -35,13 +35,14 @@ def _ramp(outline: Outline, methodology: LoadedMethodology, fitness: float) -> I
     `max_fitness_ramp_per_week`.
 
     Spec 10.2 and 11.1: the week's target spread evenly over its planned days
-    and zero on the rest (`app.planner.outline.spread`), fitness stepped day by
+    and zero on the rest, or by its days' weights when B and C events weigh them
+    (`app.planner.outline.spread_week`), fitness stepped day by
     day from where the weeks before left it, starting from `fitness` on the day
     before the first week; the gain is measured after the week's Sunday.
     measured is the gain and bound the most, as in the week's own check.
     """
     for week in outline.weeks:
-        after = fitness_after(fitness, spread(week.target_load, week.planned_days))
+        after = fitness_after(fitness, spread_week(week))
         rule = methodology.phase(week.phase).constraint(MaxFitnessRampPerWeek)
         gain = after - fitness
         if rule is not None and gain > rule.value + ON_THE_BOUND:
@@ -89,26 +90,47 @@ def _recovery(outline: Outline, methodology: LoadedMethodology) -> Iterator[Viol
                 break
 
 
+def _compared(week: OutlineWeek) -> float:
+    """The load B-TAPER compares a week by: its target as it is with no weights, and with
+    weights the target it would have without its B and C events, target x planned days
+    over the weights added up.
+
+    The checker's ruling (2026-12-09) inside the athlete's pick of 2026-12-08:
+    a B or C event lowers its week's share, and a week before the taper so
+    lowered must not make the taper's first week look too heavy. The quotient
+    is worked out first, so weights that come to the planned days give the
+    target exactly.
+    """
+    if week.weights is None:
+        return week.target_load
+    return week.target_load * (week.planned_days / sum(week.weights))
+
+
 def _taper(outline: Outline) -> Iterator[Violation]:
     """B-TAPER: each taper week's target below the week before it, by more than the float
     allowance; two zeros in a row pass.
 
     The week before is whatever week comes before it in the outline, the last
     week before the taper included; a taper week first in the outline has none.
-    measured is the taper week's target and bound the week before's, as loads.
+    Each week is compared by `_compared`; a week with weights that add up to 0
+    is left out, and the weeks either side of it are compared with each other.
+    measured is the taper week's load compared and bound the week before's, as
+    loads.
     """
-    for before, week in pairwise(outline.weeks):
+    weighed = [week for week in outline.weeks if week.weights is None or sum(week.weights) != 0]
+    for before, week in pairwise(weighed):
         if week.kind != "taper":
             continue
-        if before.target_load == 0 and week.target_load == 0:
+        earlier, later = _compared(before), _compared(week)
+        if earlier == 0 and later == 0:
             continue
-        if week.target_load >= before.target_load - ON_THE_BOUND:
+        if later >= earlier - ON_THE_BOUND:
             yield violation(
                 "B-TAPER",
                 "not_below_week_before",
                 Where(week.week.first_day),
-                measured=week.target_load,
-                bound=before.target_load,
+                measured=later,
+                bound=earlier,
             )
 
 

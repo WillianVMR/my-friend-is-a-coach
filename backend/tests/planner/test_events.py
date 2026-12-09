@@ -200,3 +200,14 @@ def test_an_event_far_from_the_week_leaves_it_as_before() -> None:
     events = (EventDay(day=date(2027, 3, 20), priority="B", light_days=5),)
 
     assert day_weights(WEEK, 7, events, LIGHTER) is None
+
+
+def test_lighter_days_that_weigh_one_leave_the_week_as_before() -> None:
+    # A file with no taper weighs a lighter day 1: a B event on Monday 8 March
+    # puts its lighter days on Friday to Sunday of the week before, which then
+    # weighs every planned day 1, and is weighed as before; its own week has
+    # its closed day.
+    events = (EventDay(day=date(2027, 3, 8), priority="B", light_days=3),)
+
+    assert day_weights(WEEK, 7, events, 1.0) is None
+    assert day_weights(NEXT_WEEK, 7, events, 1.0) == (0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)

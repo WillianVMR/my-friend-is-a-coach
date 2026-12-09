@@ -63,15 +63,17 @@ def day_weights(
     the Monday are planned (the days before an A event in its week, else all of
     them) and `lighter` what a lighter day weighs. A day at or after `planned`
     weighs 0, a B or a C event's day 0, a lighter day `lighter`, and any other
-    planned day 1. With no closed day and no lighter day among the planned days
-    the answer is None: such a week is weighed by its planned days alone, as
-    before events.
+    planned day 1. When every planned day weighs 1 (no closed day among them,
+    and no lighter day or lighter days that weigh 1) the answer is None: such a
+    week is weighed by its planned days alone, as before events, so the two
+    ways of weighing it can never differ.
     """
     closed = closed_days(events)
     lighter_days = light_days(events)
-    if not any(day in closed or day in lighter_days for day in days[:planned]):
-        return None
-    return tuple(
+    weights = tuple(
         0.0 if index >= planned or day in closed else lighter if day in lighter_days else 1.0
         for index, day in enumerate(days)
     )
+    if all(weight == 1.0 for weight in weights[:planned]):
+        return None
+    return weights
