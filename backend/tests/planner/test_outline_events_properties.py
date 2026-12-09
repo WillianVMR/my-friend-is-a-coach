@@ -148,3 +148,30 @@ def test_with_events_the_builder_never_raises(inputs: OutlineInputs) -> None:
         built.weeks[0].target_load,
         built.weeks[0].set_by,
     )
+
+
+@given(outline_inputs(events="near"))
+def test_a_weighed_week_aims_at_its_share_of_itself_without_events(
+    inputs: OutlineInputs,
+) -> None:
+    # Up to and including the first week with weights: before it the weeks are the
+    # same week with and without events, so they are equal; that week aims at the
+    # plain week's target times `events_ratio`, set by the same candidate, and so
+    # never above it. A product by a ratio of at most 1 is never above the value
+    # rounded, so the comparisons are exact. Later weeks are not compared: they
+    # start from another fitness and may build on another week, so they are not
+    # the same week.
+    weighed = build_outline(inputs).weeks
+    plain = build_outline(replace(inputs, events=())).weeks
+    for with_events, without in zip(weighed, plain, strict=True):
+        if with_events.weights is None:
+            assert with_events == without
+            continue
+        if now.share_of(with_events.planned_days, with_events.weights) == 0:
+            assert with_events.target_load == 0.0
+        else:
+            ratio = now.events_ratio(with_events.planned_days, with_events.weights)
+            assert with_events.target_load == without.target_load * ratio
+            assert with_events.set_by == without.set_by
+        assert with_events.target_load <= without.target_load
+        break

@@ -31,9 +31,10 @@ spec 10.2 says each point, and which the athlete decided.
 - B and C events (decided by the athlete on 2026-12-08, step 15 of stage 3,
   part 2) weigh a week's days (`app.planner.events.day_weights`): a B or C
   event's day weighs nothing, a lighter day the file's last taper factor
-  (`lighter_day_weight`), any other planned day one, and the week aims at its
-  weights' share of a full week (`share_of`). A week with no closed or lighter
-  day among its planned days is weighed by them alone, exactly as before.
+  (`lighter_day_weight`), any other planned day one. Such a week aims at its
+  weights added up over its planned days (`events_ratio`) of what it would aim
+  at without its events, whichever candidate set it. A week with no closed or
+  lighter day among its planned days is weighed by them alone, exactly as before.
 - Cuts (spec 10.2) take the lowest of the progression, the most the phase's
   ramp allows, and the phase's ceiling when it has one. What later weeks build
   on is the value as cut.
@@ -118,6 +119,19 @@ def share_of(days: int, weights: Sequence[float] | None) -> float:
     return sum(weights) / DAYS_IN_A_WEEK
 
 
+def events_ratio(days: int, weights: Sequence[float]) -> float:
+    """What a week with weights aims at, as a share of what it would aim at without its
+    B and C events: its weights added up over its `days` planned days (above 0).
+
+    The athlete's rule is about the week's target (2026-12-08): the outline works
+    the week out as without its events, every candidate and the one that sets it,
+    then takes this share of it (`_weighed`); B-TAPER divides by it to compare the
+    week as without its events. The sum of the weights over the planned days is
+    one division, so weights that come to the planned days give exactly 1.
+    """
+    return sum(weights) / days
+
+
 def spread(target: float, days: int, weights: Sequence[float] | None = None) -> tuple[float, ...]:
     """A week's daily loads: the target evenly over its first `days` days, zero on the rest.
 
@@ -140,20 +154,17 @@ def fitness_after(fitness: float, loads: Sequence[float]) -> float:
     return fitness
 
 
-def most_under_ramp(
-    fitness: float, ramp: float, days: int, weights: Sequence[float] | None = None
-) -> float:
+def most_under_ramp(fitness: float, ramp: float, days: int) -> float:
     """The most load a week can carry with a gain of fitness of at most `ramp`, found exactly.
 
     The gain after the week's Sunday is linear in its load L: drift + slope x L,
     where drift is the gain of a week of no load from `fitness` and slope the
     gain of a load of 1 from a fitness of 0, both stepped by `fitness_after`
-    over the week spread by `spread`, by its weights when it has them. So the
-    most is (ramp - drift) / slope. `days` is at least one, and the weights,
-    when given, add up to more than 0.
+    over the week spread by `spread`. So the most is (ramp - drift) / slope.
+    `days` is at least one.
     """
-    drift = fitness_after(fitness, spread(0.0, days, weights)) - fitness
-    slope = fitness_after(0.0, spread(1.0, days, weights))
+    drift = fitness_after(fitness, spread(0.0, days)) - fitness
+    slope = fitness_after(0.0, spread(1.0, days))
     return (ramp - drift) / slope
 
 
@@ -454,26 +465,36 @@ def _weights(inputs: OutlineInputs, week: Week, days: int) -> tuple[float, ...] 
 
 
 def _candidates(
-    inputs: OutlineInputs,
-    name: PhaseName,
-    full: float,
-    days: int,
-    weights: tuple[float, ...] | None,
-    fitness: float,
+    inputs: OutlineInputs, name: PhaseName, full: float, days: int, fitness: float
 ) -> list[tuple[SetBy, float]]:
-    """A week's candidate targets, in the order progression, ramp, ceiling: the progression's
-    `full` in proportion to the week's share (`share_of`, above 0), the most its phase's
-    ramp allows from `fitness`, and its phase's ceiling in proportion, each when there is
-    one."""
-    share = share_of(days, weights)
+    """A week's candidate targets as without its B and C events, in the order progression,
+    ramp, ceiling: the progression's `full` in proportion to its planned `days` (at least
+    one), the most its phase's ramp allows from `fitness`, and its phase's ceiling in
+    proportion, each when there is one. A week with weights takes `_weighed` of them."""
+    share = share_of(days, None)
     candidates: list[tuple[SetBy, float]] = [("progression", full * share)]
     ramp = inputs.methodology.phase(name).constraint(MaxFitnessRampPerWeek)
     if ramp is not None:
-        candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days, weights)))
+        candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days)))
     ceiling = inputs.ceilings.get(name)
     if ceiling is not None:
         candidates.append(("ceiling", ceiling * share))
     return candidates
+
+
+def _weighed(value: float, days: int, weights: tuple[float, ...] | None) -> float:
+    """A load of a week as without its B and C events, as its weights make it: unchanged
+    with no weights, else times `events_ratio`.
+
+    The ramp still holds (spec 8.6): the gain of fitness by Sunday is a drift plus
+    each day's load times that day's coefficient, every coefficient above 0. Spread
+    by its weights (`spread`), a weighed week carries on each day the plain week's
+    load of that day times its weight, and no weight is above 1, so its gain is at
+    most the plain week's, which its ramp's most holds.
+    """
+    if weights is None:
+        return value
+    return value * events_ratio(days, weights)
 
 
 @dataclass(frozen=True)
@@ -506,12 +527,13 @@ def first_week(inputs: OutlineInputs) -> FirstWeek:
         # A week with no planned days, or whose days weigh nothing, aims at nothing
         # (spec 10.2).
         return FirstWeek(kind, days, 0.0, "progression", 0.0)
-    candidates = _candidates(inputs, layout.names[0], full, days, weights, inputs.fitness)
-    set_by, target = _lowest(candidates)
+    candidates = _candidates(inputs, layout.names[0], full, days, inputs.fitness)
+    set_by, plain = _lowest(candidates)
+    target = _weighed(plain, days, weights)
     most: float | None
     if kind == "build":
         bounds = [value for name, value in candidates if name != "progression"]
-        most = min(bounds) if bounds else None
+        most = _weighed(min(bounds), days, weights) if bounds else None
     else:
         most = target
     return FirstWeek(kind, days, target, set_by, most)
@@ -560,7 +582,10 @@ def build_outline(inputs: OutlineInputs) -> Outline:
             # nothing (spec 10.2).
             set_by, target = "progression", 0.0
         else:
-            set_by, target = _lowest(_candidates(inputs, name, full, days, weights, fitness))
+            # Worked out as without the week's B and C events, then weighed: the
+            # target is that week's times one ratio, set by the same candidate.
+            set_by, plain = _lowest(_candidates(inputs, name, full, days, fitness))
+            target = _weighed(plain, days, weights)
         if share != 0:
             if kind == "build":
                 last_build = target / share

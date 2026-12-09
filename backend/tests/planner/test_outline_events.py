@@ -24,7 +24,7 @@ from app.planner.outline import (
     lighter_day_weight,
 )
 from app.validation.outline import validate_outline
-from tests.planner.outlines import inputs, loaded, monday, most_under, no_ramp, phased, targets
+from tests.planner.outlines import C, inputs, loaded, monday, no_ramp, phased, targets
 
 WITHOUT_EVENTS = [
     105.0,
@@ -157,21 +157,23 @@ def test_a_week_set_by_the_ceiling_takes_it_in_proportion_to_its_share(tmp_path:
     assert first.target_load == pytest.approx(60.0)
 
 
-def test_a_closed_sunday_spreads_a_ramp_week_over_six_days(tmp_path: Path) -> None:
-    # The made-up file's ramp of 4, a reference load of 1000: the progression's
-    # 1050 x 6 / 7 = 900 is above the ramp's most. A C event on Sunday weighs the
-    # week as six planned days, so the most is most_under(4, 40, 6), which is
-    # above the full week's most_under(4, 40, 7): the load is spread over days
-    # further from the Sunday the gain is measured on.
+def test_a_closed_sunday_takes_its_seventh_of_a_week_set_by_the_ramp(tmp_path: Path) -> None:
+    # The made-up file's ramp of 4, a reference load of 1000, fitness 40: the
+    # progression's 1050 is above the ramp's most, which sets the plain week.
+    # A full week's gain is c (L / 7 - f), c = 1 - e^(-1/6), so the most is
+    # L = 7 (4 / c + 40) = 7 x 66.0557... = 462.3887... A C event on Sunday
+    # weighs six days of seven: the week aims at 6 (4 / c + 40) = 396.3332...,
+    # still set by the ramp, as the same week without the event would be.
     plain = inputs(loaded(tmp_path), reference_load=1000.0)
     given = with_events(plain, EventDay(monday(0) + timedelta(days=6), "C"))
 
     first = build_outline(given).weeks[0]
 
+    assert build_outline(plain).weeks[0].target_load == pytest.approx(7 * (4 / C + 40))
     assert first.set_by == "ramp"
-    assert first.target_load == pytest.approx(most_under(4, 40, 6))
-    assert build_outline(plain).weeks[0].target_load == pytest.approx(most_under(4, 40, 7))
-    assert most_under(4, 40, 6) > most_under(4, 40, 7)
+    assert first.target_load == pytest.approx(6 * (4 / C + 40))
+    assert first.target_load == pytest.approx(396.3331791143)
+    assert validate_outline(build_outline(given), given.methodology, given.fitness) == []
 
 
 def test_a_week_whose_planned_days_are_all_closed_aims_at_nothing(tmp_path: Path) -> None:

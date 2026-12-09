@@ -18,7 +18,14 @@ from app.athlete.week import FIRST_WEEKDAY, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import MaxFitnessRampPerWeek, RecoveryWeekEvery
 from app.methodology.schema import PHASE_NAMES
-from app.planner.outline import Outline, OutlineWeek, PlanPhase, fitness_after, spread_week
+from app.planner.outline import (
+    Outline,
+    OutlineWeek,
+    PlanPhase,
+    events_ratio,
+    fitness_after,
+    spread_week,
+)
 from app.validation.violation import Violation, Where, in_order, violation
 from app.validation.week import ON_THE_BOUND
 
@@ -97,13 +104,12 @@ def _compared(week: OutlineWeek) -> float:
 
     The checker's ruling (2026-12-09) inside the athlete's pick of 2026-12-08:
     a B or C event lowers its week's share, and a week before the taper so
-    lowered must not make the taper's first week look too heavy. The quotient
-    is worked out first, so weights that come to the planned days give the
-    target exactly.
+    lowered must not make the taper's first week look too heavy. The ratio is
+    `events_ratio`, the one the outline weighs the week by.
     """
     if week.weights is None:
         return week.target_load
-    return week.target_load * (week.planned_days / sum(week.weights))
+    return week.target_load / events_ratio(week.planned_days, week.weights)
 
 
 def _taper(outline: Outline) -> Iterator[Violation]:
