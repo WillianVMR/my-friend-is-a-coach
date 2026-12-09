@@ -953,7 +953,7 @@ ruling of step 12" is the planner's.
   athlete on 2026-12-09 with the step's plan; the words are a ruling approved with
   the plan. The month keeps it whole, since it is narrower than "Changed by hand"
   (a ruling of step 21 of stage 3): looked at at 60rem it measured 78 px in a line
-  of 81 px, so it fits with little to spare (R153). It is one more entry of
+  of 81 px, so it fits with little to spare (R161). It is one more entry of
   `SESSION_MARKS`, so Planning's week, the impact panel and the page of a planned
   session say it with no code of their own; a preview's sessions, made from rows
   in memory, answer null and carry no such mark. The Calendar offers no answer:
@@ -3420,8 +3420,8 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); who made it as it is (`origin`), whether it is locked (`locked`) and its status (`status`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. Since step 19 of stage 3 a work step with a heart rate ceiling has one more key, `hr_ceiling`, `{"below_lthr", "beats"}`, `beats` null when the plan held no LTHR of its sport, and a snapshot has `run_lthr` (beats per minute) only when it holds one; a row without either is as before, and no migration came with them (9.5). On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0022 (`0022_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. `origin`, `locked` and `status` came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), each not null with a default, so every row stored before reads as Generate stored it: `origin` is `engine` for every session Generate stores and `manual` once a command changed it by hand; `locked` is false until a command locks it; `status` is `planned`, `skipped` (kept and marked, adding nothing to its week) or `deleted` (shown nowhere, its row kept) (decided by the athlete on 2026-12-07, step 11 of stage 3; 12.1, "Commands as built"). The table holds the two origins (`ck_planned_session_origin`) and the three statuses (`ck_planned_session_status`). Two questions are asked of a row, each in one place on the model, in a query or on a row: whether it stands (`PlannedSession.stands`: its status is `planned`) and whether it is listed (`PlannedSession.listed`: its status is not `deleted`). Whatever sums, checks, projects or publishes planned sessions reads those that stand; whatever shows them reads the listed ones and marks a skipped one (a ruling of step 11 of stage 3). Generate sets none of the three, the defaults standing; only `app/editing/store.py` changes them (below). The unit that is edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. Since step 13 of stage 3 a revert (12.4, "Undo as built") is a row like any other, whose `commands` hold the one `revert_change` naming, by its id, the change it reverts; its `before` and `after` are the sessions it set back, as they were and as they became, as for any change. `reverted_by` is not built and will not be (a ruling approved with the plan of step 13 of stage 3, 2026-12-08): rows are only ever added, and whether a change is reverted is worked out when read from the plan's changes (`reverted` in `app/editing/history.py`). No migration came with step 13. Since step 14 of stage 3 a week made again and thresholds applied (12.1) are rows like any other, whose `commands` hold the one `regenerate_week` or `apply_threshold`; a session a week made again adds is in `after` with its new id, and the week's thresholds are read from the newest applied change not reverted, nothing new being stored. No migration came with step 14 |
-| `planned_session_drift` | the published session (`planned_session_id`, its key), what was found (`kind`: differs, missing), what differs (`fields`), the hash of the event as found (`remote_hash`), when it was first found as it is (`found_at`), the athlete's answer (`answer`: acknowledged, overwrite) and when (`answered_at`) | What the check for outside edits found of a published session whose event is not as it was sent (14.4, "The drift check as built"). It came with migration 0028 (`0028_publish_drift`, step 21 of stage 3, 2026-12-09), empty. One row a session at most, and only while its event is found not as sent: a session found as sent has none. The athlete is reached through the session, and deleting the session deletes its row. `fields` is a JSON list of the codes that differ (`start`, `sport`, `title`, `text`, `indoor`, `category`), in that order. Five checks: the two kinds (`ck_planned_session_drift_kind`); `fields` a list, empty exactly when missing (`ck_planned_session_drift_fields`); `remote_hash` null exactly when missing (`ck_planned_session_drift_remote_hash`); the two answers (`ck_planned_session_drift_answer`); and `answered_at` set exactly with an answer (`ck_planned_session_drift_answered_at`). It has no `created_at` (a ruling of step 21 of stage 3). The check alone writes what was found, only where a column differs, and removes the row of a session it finds as sent; `app/publishing/answers.py` alone writes the answer; a publish removes the row of a session it sends or removes. The five published columns of `planned_session` stay the publisher's |
-| `publish_check` | athlete (its key), when the calendar was last read for the check (`checked_at`) | One row an athlete at most, migration 0028, empty to start with. Written by the check each time it reads the calendar, and shown on Planning (4.2). Deleting the athlete deletes it |
+| `planned_session_drift` | the published session (`planned_session_id`, its key), what was found (`kind`: differs, missing), what differs (`fields`), the hash of the event as found (`remote_hash`), when it was first found as it is (`found_at`), the athlete's answer (`answer`: acknowledged, overwrite) and when (`answered_at`) | What the check for outside edits found of a published session whose event is not as it was sent (14.4, "The drift check as built"). It came with migration 0029 (`0029_publish_drift`, step 21 of stage 3, 2026-12-09), empty. One row a session at most, and only while its event is found not as sent: a session found as sent has none. The athlete is reached through the session, and deleting the session deletes its row. `fields` is a JSON list of the codes that differ (`start`, `sport`, `title`, `text`, `indoor`, `category`), in that order. Five checks: the two kinds (`ck_planned_session_drift_kind`); `fields` a list, empty exactly when missing (`ck_planned_session_drift_fields`); `remote_hash` null exactly when missing (`ck_planned_session_drift_remote_hash`); the two answers (`ck_planned_session_drift_answer`); and `answered_at` set exactly with an answer (`ck_planned_session_drift_answered_at`). It has no `created_at` (a ruling of step 21 of stage 3). The check alone writes what was found, only where a column differs, and removes the row of a session it finds as sent; `app/publishing/answers.py` alone writes the answer; a publish removes the row of a session it sends or removes. The five published columns of `planned_session` stay the publisher's |
+| `publish_check` | athlete (its key), when the calendar was last read for the check (`checked_at`) | One row an athlete at most, migration 0029, empty to start with. Written by the check each time it reads the calendar, and shown on Planning (4.2). Deleting the athlete deletes it |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
@@ -10315,7 +10315,7 @@ before the athlete says so:
      ours comes back in our form. **Verify** stays on one thing: that each field
      is equal to what was sent, which the look does not compare and the athlete's
      first look in production settles: nothing marked while nothing was edited
-     (R142).
+     (R150).
 
 **The publisher as built** (step 13 of stage 2, 2026-12-04). Planning's Publish
 (4.2) sends the planned sessions to the athlete's Intervals.icu calendar as events.
@@ -10481,7 +10481,7 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
      lock again for itself: the calendar is read after the writes, never before.
      A check that cannot read, in any way `intervals_client` turns into an HTTP
      error, that finds the lock taken by another run, or that raises anything
-     else (logged by the exception's class alone, never its message, R152),
+     else (logged by the exception's class alone, never its message, R160),
      does not fail the publish that worked: its answer says `looked` false and
      `look_failed` true (16).
 - **What a failure leaves.** A failure of a call ends the run where it is, and what
@@ -10683,7 +10683,7 @@ a publish.
   (a category other than `WORKOUT`, a start with a zone), differs: its seven
   fields as the API gave them are hashed the same way, for the row (`as_sent`
   answering None, a ruling of step 21 of stage 3). A hash that differs with no
-  field named cannot be, and raises (a ruling of step 21 of stage 3; R152):
+  field named cannot be, and raises (a ruling of step 21 of stage 3; R160):
   after a publish `publish_once` takes it as a check that failed, and only
   `POST /publish/check` would answer it with 500.
 - **Which sessions are looked at:** exactly those `what_to_publish` answers as
@@ -10694,12 +10694,12 @@ a publish.
   that sends it (a ruling approved with the plan); so is a session whose overwrite
   the athlete asked. A session on a day gone by, not standing or of an earlier plan
   is not looked at: its row stays as found, for good on a day gone by, and until
-  the publish that removes its event otherwise (R151).
+  the publish that removes its event otherwise (R159).
 - **Found:** the events read whose `external_id` is the session's id. None of them
   in the days read: the session is `missing`, said as not on the calendar in the
   days a publish sends, deleted there or moved out of them (pick 5). Of two or
   more, the one whose id is the stored one is judged, else the first; the others
-  are not ours to judge (a ruling approved with the plan; R146).
+  are not ours to judge (a ruling approved with the plan; R154).
 - **When the calendar is read** (pick 2): after the writes of every publish,
   Planning's Publish and the daily job alike (`publish_once`, 5.5), and when
   Planning's "Check for outside edits" is pressed (`POST /publish/check`, 16);
@@ -10712,7 +10712,7 @@ a publish.
   included, once, holding no database connection but the lock's, with a client it
   never asks to write. A failure of the read ends the check with nothing written.
 - **What is stored**, in one transaction after the read, in two tables of
-  migration 0028 (6): in `planned_session_drift`, one row a session at most, and
+  migration 0029 (6): in `planned_session_drift`, one row a session at most, and
   only for a session found not as sent: its kind, the fields that differ, the hash
   of the event as found (null when missing), when it was first found as it is
   (`found_at`, which moves only when the kind or the hash does), and the athlete's
@@ -10743,7 +10743,7 @@ a publish.
     3 had taken an acknowledgement for such a session, as the checker's own brief
     of that piece had said, and had it put right (17).
   - `give` takes the athlete's row first (`lock_athlete`), like every write of the
-    athlete's inputs, and neither the sync lock nor the publisher's (R150). It
+    athlete's inputs, and neither the sync lock nor the publisher's (R158). It
     refuses, having written nothing, in this order: no such session, an id no
     session of the athlete's has or a deleted one, with the sentence of
     `GET /plan/sessions/{id}`, "There is no such planned session" (404, the route's
@@ -10763,7 +10763,7 @@ a publish.
   found every event of ours in the 14 days with each of the seven fields in our
   form. Whether each is equal to what was sent is seen only in production, at the
   athlete's first look after the deploy: nothing marked while nothing was edited
-  (pick 6; R142).
+  (pick 6; R150).
 
 ### 14.5 Destinations
 
@@ -12982,7 +12982,7 @@ outside edits after the publish (14.2, 14.4), and its answer gains two fields:
 to look at or the read could not be made; and `look_failed`, true exactly when
 that check did not run to its end, a failure `intervals_client` turns into an HTTP
 error, the lock taken by another run or any other exception the check raised
-(logged by its class alone, R152), and false when there was nothing to look at
+(logged by its class alone, R160), and false when there was nothing to look at
 (added after the checker's look, since `looked` false said two things). A
 check that fails does not fail the publish, so the route's statuses, and the
 job's, are as before.
@@ -16326,7 +16326,7 @@ athlete on 2026-12-08).
   plan named Opus for step 21, and orchestrated there, written by subagents on Opus
   one writer at a time, each piece's diff read by the orchestrating session before
   the next. Branch `stage-3/drift-check`, cut from `main` at `4883182`. Migration
-  0028 (`0028_publish_drift`, two new tables, 6), no new dependency; what an event
+  0029 (`0029_publish_drift`, two new tables, 6), no new dependency; what an event
   says is unchanged, so no hash changes and nothing published is sent again.
   - **Decided by the athlete** with the step's plan, approved as written on
     2026-12-09, with seven picks: what counts as an edit is only the seven fields
@@ -16350,7 +16350,7 @@ athlete on 2026-12-08).
     as counting them, 16); the daily job running the publish, then the check, in
     one request, its answer and its public sentence unchanged; `app/publishing/`
     naming two write calls still, the check none; the words "Edited outside",
-    "Overwrite at the next publish" and "Acknowledge"; risks from R142 on.
+    "Overwrite at the next publish" and "Acknowledge"; risks from R150 on.
   - **Rulings of step 21 of stage 3**, made while building; they remain rulings,
     not the athlete's decisions. Piece 1: the look writes its own tables of the
     event types and of the parts of the workout text, since importing
@@ -16371,8 +16371,8 @@ athlete on 2026-12-08).
     has the field, always null; `WhatNow` carries the stored sessions so the status
     reads them once; the check's test of an overwrite held over a further edit
     became one that a session with an overwrite asked is not looked at, so
-    `answer_kept`'s overwrite branch is no longer reached from the check (R149).
-    Piece 4: the mark is kept whole in the month (R153); `askAgainAfterPublish`
+    `answer_kept`'s overwrite branch is no longer reached from the check (R157).
+    Piece 4: the mark is kept whole in the month (R161); `askAgainAfterPublish`
     calls `askAgainAfterOutside`; after a check the focus goes to the block's
     heading; an item of the list is the day, the start and the title linking to
     the session's page. The fixes: `takes_answer`; `look_failed`; `useAnswerFocus`
@@ -16403,7 +16403,7 @@ athlete on 2026-12-08).
     browser though the tests passed: `useAnswerFocus` (4.2) moves it to the
     button left for that session, else its sentence, in the Publish block and on
     the page of a planned session; two new tests failed on the code before.
-  - **One more fix, found by the documents' writer** (R152) and put right on
+  - **One more fix, found by the documents' writer** (R160) and put right on
     the checker's word, in the commit after the documents: `publish_once`
     caught only a lock taken and the errors of `intervals_client` from the
     check after a publish, so anything else the check raised, such as
@@ -16418,7 +16418,7 @@ athlete on 2026-12-08).
     9 events read, 9 of ours, every one with each of the seven fields in our form,
     none sharing an `external_id`. So the comparison stands as designed; whether
     each field is equal to what was sent stays **Verify** until the athlete's
-    first look in production (R142).
+    first look in production (R150).
   - **What the subagents ran**, each by its own report, no run piped unless said.
     Piece 1: 347
     publishing tests passed; ruff, the format check and mypy clean. One test failed
@@ -16482,19 +16482,28 @@ athlete on 2026-12-08).
     `0028_publish_drift`, revising 0027, in a commit of its own after the merge;
     `stage-3/double-threshold` and `stage-3/marker-goals`, not yet on `main`, hold
     or build a `0028` of their own, and whichever merges later renumbers itself
-    (R148).
+    (R156).
+  - **`main` merged in a second time** at `9dbc834` (lane C's double threshold
+    days, pull request 67), after pull request 66 was opened and conflicted with
+    it: lane C's `0028_planning_setting_double_days` merged first, so this step's
+    migration became `0029_publish_drift`, revising 0028, and lane C's risks
+    R142 to R149 merged first, so this step's twelve risks were renumbered R150
+    to R161, each eight higher, in a commit of its own after the merge. Every
+    conflict kept both sides, lane C's first; lane D's `stage-3/marker-goals`
+    still builds a migration number of its own, and whichever merges later
+    renumbers itself (R156).
   - **What it changed** for an athlete who edits nothing in Intervals.icu: a
     publish makes one more read of the calendar after its writes, and Planning's
     Publish block says when the calendar was last looked at and holds "Check for
     outside edits". Nothing else of a publish, an event, a hash or the plan.
   - **What is left:** for the athlete after the deploy, the walk: first look,
     with nothing edited in Intervals.icu, nothing is marked (this settles the
-    Verify of pick 6, R142); then change one event there, check, and see it marked
+    Verify of pick 6, R150); then change one event there, check, and see it marked
     with what differs; acknowledge it; overwrite another and publish; delete one
     and see it marked missing. Still the athlete's, unchanged by this step: the
     review of the brick athlete's reference weeks (11.3) and the walks of 14.5 for
-    the run, swim and brick rows. The step takes the risk numbers R142 to R153.
-    Open: R142 to R153; R47 brought up to date.
+    the run, swim and brick rows. The step takes the risk numbers R150 to R161.
+    Open: R150 to R161; R47 brought up to date.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -16668,18 +16677,18 @@ of it: it is stage 2.
 | R147 | `W-SPACING` measures a double day from the start of its first session, both ways (pick 6), so a key session may follow a double day's second session by fewer than 44 hours: for the reference triathlete Tuesday's 18:30 swim is 35.5 hours before Thursday's 06:00 session. Found in the double-threshold-days step of stage 3 (11.1) | Less rest after a double day's evening session than the 44 hours say | Open, decided by the athlete with the plan, pick 6: it is the sources' week (Tuesday and Thursday mornings, Sandbakk 2025), with a full easy day between, which `W-HARDROW` already demands |
 | R148 | Migration 0028 (`0028_planning_setting_double_days`) revises 0027, lane D's, on `main` since PR 65; lane D's step 16 (marker goals, on its own branch, not merged) builds a migration 0028 of its own. Found at the merge of `main` into the double-threshold-days step of stage 3 (6) | Two migrations 0028 with one parent: two heads, and the application does not start | Open: the second of the two to merge renumbers itself and revises the first; `tests/db/test_migrations.py` and `alembic heads` catch a miss |
 | R149 | The mock's plan scene `double` shows a week the engine would not make: it is the `norwegian` scene's week with Tuesday made a double day, and keeps that week's key run on Wednesday at 07:00 and key swim on Thursday, so a key session the day after a double day, 24.5 hours after its first session where `W-SPACING` asks 44, and two hard days in a row where the file allows one. Found in the double-threshold-days step of stage 3 (4.2) | Someone looking at the mock may take it for a week the engine plans; the screens judge nothing, so nothing on them is wrong | Open, harmless: the mock is invented and computes nothing (4.2); a later change of the scene could move Wednesday's run |
-| R142 | Whether Intervals.icu gives each of the seven fields back equal to what was sent is not seen (**Verify**, pick 6 of step 21 of stage 3; 14.2, point 6; 14.4). The look of 2026-12-09 found every event of ours in the 14 days with each field in our form, but compared no value. Found in step 21 of stage 3 | If the service rewrote a field, a name trimmed, a text reflowed, a start rounded, every published session would be marked "Edited outside" at the first check, though nothing was edited | Open, **Verify**. Settled by the athlete's first look after the deploy: nothing marked while nothing was edited in Intervals.icu. If something is, the field the screen names says which rewrite to follow |
-| R143 | The check reads only the publish window, today to today + 13 (14.4). Found in step 21 of stage 3 | An event the athlete moved there to a day outside the window reads as missing, not as changed in its start, and the screen cannot say which of the two it was | Open. The sentence of a missing event says "It was deleted there, or moved out of those days." (4.2). An overwrite is harmless either way: the upsert matched on `external_id` moves a moved event back, wherever it stands, and creates a deleted one anew. A wider read was not built |
-| R144 | A session with a change of ours waiting is not looked at, since its next publish sends our version (a ruling approved with the plan of step 21 of stage 3; 14.4) | An edit made in Intervals.icu to such an event is overwritten by that publish and never shown: an edit, "Apply thresholds", "Make again" or a new hash wipes it out silently | Open. The application is the source of truth (D16); the check never runs before a write, so it cannot see it first. Seen only in what the athlete edits there |
-| R145 | An acknowledgement holds while the event is found as it was (pick 4 of step 21 of stage 3), but nothing holds it against a change of ours | An acknowledged edit is overwritten as soon as our own session changes (an edit, "Apply thresholds", "Make again", a change to what an event says that gives every session a new hash), since the publish sends our version, and the row goes with it | Open. Acknowledge stops the warning; it does not keep the remote version. Said here so the athlete knows; no screen says it |
-| R146 | Two events of the window with one `external_id` (a ruling approved with the plan of step 21 of stage 3; 14.4). Found in step 21 of stage 3 | Only the one whose id is the stored one, else the first, is judged; a second copy, made in Intervals.icu, is neither marked nor removed | Open. The look of 2026-12-09 found none. A publish's own upsert does not copy an event (14.2) |
-| R147 | One more read of Intervals.icu per publish, and per press of "Check for outside edits" (14.4, 5.5). Found in step 21 of stage 3 | Each read counts against Intervals.icu's rate limit; a limited read leaves a publish answered with `look_failed` and the check refused with 503 | Open. One read of 14 days per run; the run of 2026-12-04 saw 2,500 calls per 15 minutes and 8,000 a day (14.2), far above what the application asks. A read never runs with nothing to look at |
-| R148 | This step's migration was built as 0027, while lane D's branch of B and C events named its own `0027` and lane C's plan names `0028` (6). Found in step 21 of stage 3 | Two migrations with one revision break `alembic upgrade head` and fail `tests/db/test_migrations.py` | Open. The pull request merged later renumbers its migration, as the stage's rule for two lanes says (17). Lane D's merged first as 0027 (`0027_goal_light_days`, pull request 65), and this step's became 0028 (`0028_publish_drift`) when `main` was merged in at `5272b88`. Two more branches not yet on `main` hold or build a 0028 of their own (`stage-3/double-threshold`, `stage-3/marker-goals`): whichever merges later renumbers itself, and `tests/db/test_migrations.py` catches a miss |
-| R149 | `answer_kept`'s overwrite branch (an overwrite stays until the session is sent) is no longer reached from the check: a session with an overwrite asked is listed to update and so not looked at (14.4). Found in step 21 of stage 3, in piece 3 | Code that no run reaches; a later change to which sessions are looked at would bring it back without a test from the check | Open. Kept, tested by hand in `test_drift.py`, since it says what the rule is |
-| R150 | The check and the answers are not locked against each other: the check holds the publisher's lock, an answer the athlete's row (14.4). Found in step 21 of stage 3 | An answer stored while a check runs, after it read the rows and before it wrote, may be lost: the check writes the answer it worked out from the row it read where that differs, or removes the row of a session found as sent | Open. The window is the length of one read. The answer the screen shows after asking again is the stored one, and the athlete can answer again |
-| R151 | A session a publish no longer sends, on a day gone by, skipped, deleted or of an earlier plan, keeps the row it had, and takes no answer (a ruling approved with the plan of step 21 of stage 3; 14.4) | A mark stays frozen on a past session on the Calendar and on its page, with neither button, for good, since a published session on a day gone by is never removed. A skipped, deleted or replaced session keeps its mark until the next publish removes its event and drops its row | Open. Nothing reads them but the mark; the status does not list them |
-| R152 | `compare` raises when the hash of an event differs from the one stored and no field of the six can be named (a ruling of step 21 of stage 3; 14.4) | Should the service hand back an event whose fields are all equal to ours but whose payload hashes otherwise, the check would fail with an error the routes do not map: `POST /publish/check` would answer 500, and so would `POST /publish/run` and the job after a publish that worked, since `publish_once` caught only a lock taken and the errors of `intervals_client` | Open, narrowed. Since the fix after the documents of step 21 of stage 3, a publish and the job no longer fail: `publish_once` takes any exception of the check after a publish as a check that failed (`looked` false, `look_failed` true), logged by its class alone. `POST /publish/check` would still answer 500, since there the check's failure is the request's own. The cause cannot be by the comparison's own reasoning: no such event is known, since the payload is written back from the same seven fields; it would be seen in R142's first look |
-| R153 | "Edited outside" is kept whole in the month's cell (a ruling of step 21 of stage 3; 4.1). Looked at at 60rem it measured 78 px in a line of 81 px | Another font, a larger text size or a longer word would make it wrap or overflow the cell | Open. "Edited out" is the short word to use if it does not fit, as `words.ts` says |
+| R150 | Whether Intervals.icu gives each of the seven fields back equal to what was sent is not seen (**Verify**, pick 6 of step 21 of stage 3; 14.2, point 6; 14.4). The look of 2026-12-09 found every event of ours in the 14 days with each field in our form, but compared no value. Found in step 21 of stage 3 | If the service rewrote a field, a name trimmed, a text reflowed, a start rounded, every published session would be marked "Edited outside" at the first check, though nothing was edited | Open, **Verify**. Settled by the athlete's first look after the deploy: nothing marked while nothing was edited in Intervals.icu. If something is, the field the screen names says which rewrite to follow |
+| R151 | The check reads only the publish window, today to today + 13 (14.4). Found in step 21 of stage 3 | An event the athlete moved there to a day outside the window reads as missing, not as changed in its start, and the screen cannot say which of the two it was | Open. The sentence of a missing event says "It was deleted there, or moved out of those days." (4.2). An overwrite is harmless either way: the upsert matched on `external_id` moves a moved event back, wherever it stands, and creates a deleted one anew. A wider read was not built |
+| R152 | A session with a change of ours waiting is not looked at, since its next publish sends our version (a ruling approved with the plan of step 21 of stage 3; 14.4) | An edit made in Intervals.icu to such an event is overwritten by that publish and never shown: an edit, "Apply thresholds", "Make again" or a new hash wipes it out silently | Open. The application is the source of truth (D16); the check never runs before a write, so it cannot see it first. Seen only in what the athlete edits there |
+| R153 | An acknowledgement holds while the event is found as it was (pick 4 of step 21 of stage 3), but nothing holds it against a change of ours | An acknowledged edit is overwritten as soon as our own session changes (an edit, "Apply thresholds", "Make again", a change to what an event says that gives every session a new hash), since the publish sends our version, and the row goes with it | Open. Acknowledge stops the warning; it does not keep the remote version. Said here so the athlete knows; no screen says it |
+| R154 | Two events of the window with one `external_id` (a ruling approved with the plan of step 21 of stage 3; 14.4). Found in step 21 of stage 3 | Only the one whose id is the stored one, else the first, is judged; a second copy, made in Intervals.icu, is neither marked nor removed | Open. The look of 2026-12-09 found none. A publish's own upsert does not copy an event (14.2) |
+| R155 | One more read of Intervals.icu per publish, and per press of "Check for outside edits" (14.4, 5.5). Found in step 21 of stage 3 | Each read counts against Intervals.icu's rate limit; a limited read leaves a publish answered with `look_failed` and the check refused with 503 | Open. One read of 14 days per run; the run of 2026-12-04 saw 2,500 calls per 15 minutes and 8,000 a day (14.2), far above what the application asks. A read never runs with nothing to look at |
+| R156 | This step's migration was built as 0027, while lane D's branch of B and C events named its own `0027` and lane C's plan names `0028` (6). Found in step 21 of stage 3 | Two migrations with one revision break `alembic upgrade head` and fail `tests/db/test_migrations.py` | Open. The pull request merged later renumbers its migration, as the stage's rule for two lanes says (17). Lane D's merged first as 0027 (`0027_goal_light_days`, pull request 65), and this step's became 0028 (`0028_publish_drift`) when `main` was merged in at `5272b88`. Lane C's merged next as 0028 (`0028_planning_setting_double_days`, pull request 67), and this step's became 0029 (`0029_publish_drift`) when `main` was merged in a second time at `9dbc834`. Lane D's `stage-3/marker-goals`, not yet on `main`, still builds a number of its own: whichever merges later renumbers itself, and `tests/db/test_migrations.py` catches a miss |
+| R157 | `answer_kept`'s overwrite branch (an overwrite stays until the session is sent) is no longer reached from the check: a session with an overwrite asked is listed to update and so not looked at (14.4). Found in step 21 of stage 3, in piece 3 | Code that no run reaches; a later change to which sessions are looked at would bring it back without a test from the check | Open. Kept, tested by hand in `test_drift.py`, since it says what the rule is |
+| R158 | The check and the answers are not locked against each other: the check holds the publisher's lock, an answer the athlete's row (14.4). Found in step 21 of stage 3 | An answer stored while a check runs, after it read the rows and before it wrote, may be lost: the check writes the answer it worked out from the row it read where that differs, or removes the row of a session found as sent | Open. The window is the length of one read. The answer the screen shows after asking again is the stored one, and the athlete can answer again |
+| R159 | A session a publish no longer sends, on a day gone by, skipped, deleted or of an earlier plan, keeps the row it had, and takes no answer (a ruling approved with the plan of step 21 of stage 3; 14.4) | A mark stays frozen on a past session on the Calendar and on its page, with neither button, for good, since a published session on a day gone by is never removed. A skipped, deleted or replaced session keeps its mark until the next publish removes its event and drops its row | Open. Nothing reads them but the mark; the status does not list them |
+| R160 | `compare` raises when the hash of an event differs from the one stored and no field of the six can be named (a ruling of step 21 of stage 3; 14.4) | Should the service hand back an event whose fields are all equal to ours but whose payload hashes otherwise, the check would fail with an error the routes do not map: `POST /publish/check` would answer 500, and so would `POST /publish/run` and the job after a publish that worked, since `publish_once` caught only a lock taken and the errors of `intervals_client` | Open, narrowed. Since the fix after the documents of step 21 of stage 3, a publish and the job no longer fail: `publish_once` takes any exception of the check after a publish as a check that failed (`looked` false, `look_failed` true), logged by its class alone. `POST /publish/check` would still answer 500, since there the check's failure is the request's own. The cause cannot be by the comparison's own reasoning: no such event is known, since the payload is written back from the same seven fields; it would be seen in R150's first look |
+| R161 | "Edited outside" is kept whole in the month's cell (a ruling of step 21 of stage 3; 4.1). Looked at at 60rem it measured 78 px in a line of 81 px | Another font, a larger text size or a longer word would make it wrap or overflow the cell | Open. "Edited out" is the short word to use if it does not fit, as `words.ts` says |
 
 ---
 

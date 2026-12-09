@@ -479,7 +479,7 @@ def test_a_publish_that_worked_is_not_failed_by_a_check_that_breaks(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Anything else the check raises, like drift.compare's ValueError (R152).
+    # Anything else the check raises, like drift.compare's ValueError (R160).
     monkeypatch.setattr("app.api.publish.check", a_broken_check)
     caplog.set_level(logging.WARNING, logger="app.publishing")
 

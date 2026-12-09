@@ -277,7 +277,7 @@ def publish_once(request: Request) -> PublishRun:
         return PublishRun(**asdict(done), looked=False, look_failed=True)
     except Exception as error:
         # Anything else, such as drift.compare's ValueError for a hash that differs
-        # with no field named, which cannot be but is written (R152): logged by
+        # with no field named, which cannot be but is written (R160): logged by
         # class only, since its message or arguments may hold an event's fields.
         logger.warning("The check after a publish failed: %s", type(error).__name__)
         return PublishRun(**asdict(done), looked=False, look_failed=True)
