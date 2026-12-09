@@ -301,6 +301,15 @@ def test_what_a_planned_session_sends_names_its_heart_rate_ceiling_and_the_runs_
     assert "the run's LTHR" in sent
 
 
+def test_get_coach_lists_that_the_athletes_state_sends_the_marker_goal(world: World) -> None:
+    # `get_athlete_state` gives the marker goal in force (`marker_goal`): the athlete
+    # decided it is given to the coach (step 16 of stage 3, pick 8).
+    sent = SENT_BY_TOOL["get_athlete_state"]
+    assert "your marker goal" in sent
+    assert "no plan reads it yet" in sent
+    assert sent in world.client.get(COACH).json()["sent_to_provider"]
+
+
 def test_what_is_never_sent_names_what_the_tools_never_return() -> None:
     # What `tests.chat.tools.world.assert_nothing_never_returned` holds of every tool.
     never = " ".join(NEVER_SENT)

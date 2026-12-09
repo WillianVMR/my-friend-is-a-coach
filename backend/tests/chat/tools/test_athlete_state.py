@@ -13,7 +13,7 @@ from app.chat.tools.athlete_state import GET_ATHLETE_STATE
 from app.db.models import Goal
 from app.methodology.loader import Installed
 from tests.api.test_plan import an_athlete
-from tests.chat.tools.world import Rows, call, read, refusal
+from tests.chat.tools.world import Rows, call, every_row, read, refusal
 
 pytestmark = pytest.mark.db
 
@@ -102,6 +102,8 @@ def test_it_says_where_the_athlete_stands_today(
             # An A event has no lighter days.
             "light_days": None,
         },
+        # With an event in force there is no marker goal.
+        "marker_goal": None,
     }
 
 
@@ -246,32 +248,140 @@ def test_a_c_event_has_no_lighter_days(engine: Engine, installed: Installed, row
     assert (event["priority"], event["light_days"]) == ("C", None)
 
 
-def test_a_marker_goal_in_force_is_given_as_no_event(
-    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+def a_marker_goal(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    marker: str,
+    target: float | None,
+    *,
+    day: date = date(2027, 2, 28),
+    status: str = "active",
 ) -> None:
-    # The coach's tools say nothing of a marker goal yet (step 16 of stage 3, part 1).
+    """The world's event set aside, and a marker goal stored beside it."""
     with Session(engine) as session, session.begin():
         session.execute(
-            update(Goal).where(Goal.athlete_id == rows.athlete_id).values(status="set_aside")
+            update(Goal).where(Goal.athlete_id == athlete_id).values(status="set_aside")
         )
         session.add(
             Goal(
-                athlete_id=rows.athlete_id,
+                athlete_id=athlete_id,
                 type="marker",
                 name="",
-                sports=["bike"],
-                marker="ftp",
-                event_date=date(2027, 2, 28),
+                sports=[{"ftp": "bike", "threshold_pace": "run", "css": "swim"}[marker]],
+                marker=marker,
+                event_date=day,
                 focus_weeks=8,
-                target_value=265.0,
-                status="active",
+                target_value=target,
+                status=status,
             )
         )
+
+
+# Today is Wednesday 2027-01-13. The marker goal's day, Sunday 2027-02-28, is in
+# the week of Monday 2027-02-22 to Sunday 2027-02-28, its test week; a block of 8
+# weeks begins 7 weeks before that Monday, on Monday 2027-01-04. The world's
+# profile names the bike alone, and its own thresholds in force are an FTP of
+# 250 W, a run's threshold pace of 245 s/km and a CSS of 100.5 s/100 m.
+NO_TARGET = {"target_watts": None, "target_s_per_km": None, "target_s_per_100m": None}
+
+
+@pytest.mark.parametrize(
+    ("marker", "target", "sport", "targets", "reached", "not_practiced"),
+    [
+        # 265 W is above 250 W: not reached.
+        ("ftp", 265.0, "bike", {**NO_TARGET, "target_watts": 265.0}, False, False),
+        # 250 W is at 250 W: reached.
+        ("ftp", 250.0, "bike", {**NO_TARGET, "target_watts": 250.0}, True, False),
+        # A pace of 240 s/km is faster than 245 s/km: not reached; the run is not
+        # in the profile.
+        ("threshold_pace", 240.0, "run", {**NO_TARGET, "target_s_per_km": 240.0}, False, True),
+        # 101.5 s/100 m is slower than 100.5 s/100 m: reached, on a half second.
+        ("css", 101.5, "swim", {**NO_TARGET, "target_s_per_100m": 101.5}, True, True),
+        # No target: nothing to reach.
+        ("ftp", None, "bike", NO_TARGET, None, False),
+    ],
+)
+def test_a_marker_goal_in_force_is_given_as_no_event_and_as_itself(
+    engine: Engine,
+    installed: Installed,
+    rows: Rows,
+    api: TestClient,
+    marker: str,
+    target: float | None,
+    sport: str,
+    targets: dict[str, float | None],
+    reached: bool | None,
+    not_practiced: bool,
+) -> None:
+    a_marker_goal(engine, rows.athlete_id, marker, target)
 
     state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
 
     assert state["event"] is None
-    assert read(api, "/api/v1/goals")["in_force"]["type"] == "marker"
+    assert state["marker_goal"] == {
+        "marker": marker,
+        "sport": sport,
+        "test_week_first_day": "2027-02-22",
+        "test_week_last_day": "2027-02-28",
+        "focus_weeks": 8,
+        "block_first_day": "2027-01-04",
+        **targets,
+        "reached": reached,
+        "not_practiced": not_practiced,
+        # No plan reads a marker goal yet (step 16 of stage 3, part 1).
+        "read_by_the_plan": False,
+    }
+    screen = read(api, "/api/v1/goals")["in_force"]
+    assert screen["type"] == "marker"
+    assert (screen["marker"], screen["reached"], screen["not_practiced"]) == (
+        marker,
+        reached,
+        [sport] if not_practiced else [],
+    )
+
+
+def test_a_marker_goal_with_a_target_and_no_threshold_of_the_athletes_has_no_verdict(
+    engine: Engine, installed: Installed
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+    a_marker_goal(engine, athlete_id, "ftp", 265.0)
+
+    given = call(engine, installed, athlete_id, GET_ATHLETE_STATE, {})["marker_goal"]
+
+    assert given is not None
+    assert (given["target_watts"], given["reached"]) == (265.0, None)
+
+
+@pytest.mark.parametrize(
+    ("day", "status"),
+    [
+        # Set aside, its day still ahead.
+        (date(2027, 2, 28), "set_aside"),
+        # Past: its day, Sunday 2027-01-10, is before today.
+        (date(2027, 1, 10), "active"),
+    ],
+)
+def test_a_marker_goal_set_aside_or_past_is_not_given(
+    engine: Engine, installed: Installed, rows: Rows, day: date, status: str
+) -> None:
+    a_marker_goal(engine, rows.athlete_id, "ftp", 265.0, day=day, status=status)
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    # The world's event is set aside too: the base is in force.
+    assert (state["event"], state["marker_goal"]) == (None, None)
+
+
+def test_with_a_marker_goal_in_force_the_tool_stores_nothing(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    a_marker_goal(engine, rows.athlete_id, "css", 101.5)
+    before = every_row(engine)
+
+    call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    assert every_row(engine) == before
 
 
 def test_with_no_event_and_no_series_there_is_none_of_either(
@@ -286,6 +396,7 @@ def test_with_no_event_and_no_series_there_is_none_of_either(
     assert state["standing"] == []
     assert state["methodology"] is None
     assert state["event"] is None
+    assert state["marker_goal"] is None
 
 
 def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:
