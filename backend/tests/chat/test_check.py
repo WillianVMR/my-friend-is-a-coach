@@ -14,6 +14,7 @@ import json
 import logging
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import httpx2
@@ -24,11 +25,15 @@ import sqlalchemy
 import app.db.session
 from app.chat import check
 from app.chat.check import (
+    DRAFT_RESULT,
     FIXED_RESULT,
     FIXED_TOOL,
     INSTRUCTIONS,
+    MADE_UP_DRAFT,
+    MADE_UP_OPTIONS,
     MADE_UP_WEEK,
     MAX_OUTPUT_TOKENS,
+    OPTIONS_RESULT,
     QUESTION,
     SECOND_QUESTION,
     WEEK_TOOL,
@@ -58,10 +63,13 @@ from app.chat.contract import (
     ToolSpec,
     Usage,
 )
+from app.chat.numbers import holds_a_number
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
 from app.chat.providers import configured_provider
 from app.chat.providers.anthropic import AnthropicProvider
 from app.chat.tools import TOOLS
+from app.chat.tools.brief_options import BriefOptionsResult
+from app.chat.tools.propose_brief import ProposeResult
 from app.methodology.loader import Installed, LoadedMethodology, load_installed
 from app.settings import Settings
 from tests.chat.providers.sse import (
@@ -914,6 +922,56 @@ def test_the_puzzle_s_answer_names_cedar_and_no_other_rider(text: str, holds: bo
 )
 def test_the_fact_is_35_as_a_number_of_its_own(text: str, holds: bool) -> None:
     assert holds_the_fact(text) is holds
+
+
+# --- the third question's made-up answers ------------------------------------------------------
+
+
+def test_the_made_up_options_validate_against_the_tool_s_own_result_model() -> None:
+    options = BriefOptionsResult.model_validate_json(OPTIONS_RESULT)
+
+    assert options == MADE_UP_OPTIONS
+    assert options.week_start == date(2027, 3, 1)
+    assert options.week_start.weekday() == 0
+    assert options.week_end == date(2027, 3, 7)
+    # One sport, three planned days, one key template with levels, one long session.
+    assert options.sports == ["bike"]
+    assert [one.day for one in options.days] == ["tue", "thu", "sat"]
+    assert [one.date for one in options.days] == [
+        date(2027, 3, 2),
+        date(2027, 3, 4),
+        date(2027, 3, 6),
+    ]
+    assert [(one.id, one.levels) for one in options.keys.templates] == [("made_up_threshold", 4)]
+    assert options.load.methodology <= (options.load.most or 0)
+    assert [one.sport for one in options.long] == ["bike"]
+    assert options.refused is None
+
+
+def test_the_made_up_draft_validates_against_the_tool_s_own_result_model_and_built_a_week() -> None:
+    draft = ProposeResult.model_validate_json(DRAFT_RESULT)
+
+    assert draft == MADE_UP_DRAFT
+    assert draft.refused is None
+    assert draft.week is not None
+    assert (draft.week_start, draft.week_end) == (
+        MADE_UP_OPTIONS.week_start,
+        MADE_UP_OPTIONS.week_end,
+    )
+    # The brief sets the load and the key session, inside what the options allow.
+    assert draft.brief.load == draft.week.target_load == 320.0
+    assert (MADE_UP_OPTIONS.load.most or 0) >= 320.0
+    assert [(one.template, one.level) for one in draft.brief.keys or []] == [
+        ("made_up_threshold", 2)
+    ]
+    # Its sessions add up to the week: 100 + 60 + 160 = 320 and 4,500 + 3,600 + 9,000 = 17,100.
+    assert draft.week.load == 320.0
+    assert draft.week.planned_seconds == 17100
+    assert [one.load for one in draft.week.sessions] == [100.0, 60.0, 160.0]
+    assert [one.length_seconds for one in draft.week.sessions] == [4500, 3600, 9000]
+    assert [one.day for one in draft.week.sessions] == [one.date for one in MADE_UP_OPTIONS.days]
+    # The reason given back is the check's own and holds no number.
+    assert not holds_a_number(draft.brief.why)
 
 
 # --- what goes wrong ---------------------------------------------------------------------------

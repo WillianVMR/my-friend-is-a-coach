@@ -55,6 +55,7 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from time import monotonic
 from typing import TextIO
 
@@ -82,8 +83,30 @@ from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import FAILED, FailedKind
 from app.chat.tools import TOOLS
+from app.chat.tools.brief_options import (
+    BriefOptionsResult,
+    OptionsDay,
+    OptionsKey,
+    OptionsKeys,
+    OptionsLoad,
+    OptionsLong,
+    OptionsPercent,
+    OptionsShare,
+    OptionsSplit,
+    OptionsSportMost,
+    OptionsTemplate,
+)
 from app.chat.tools.common import NoArguments
+from app.chat.tools.propose_brief import (
+    DraftBrief,
+    DraftKey,
+    DraftSession,
+    DraftSportSum,
+    DraftWeek,
+    ProposeResult,
+)
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_installed
+from app.planner.week import LIMITED_BY
 from app.settings import Settings, get_settings
 
 # --- the first question --------------------------------------------------------------------------
@@ -158,6 +181,145 @@ THINKING_NOT_SHOWN = (
     "This run did not show that an answer with thinking is accepted when sent back."
 )
 SECOND_HELD = "The second question held as the adapter expects."
+
+# --- the third question --------------------------------------------------------------------------
+
+# The week of the made-up answers, Monday to Sunday: invented, as is everything in them.
+_MONDAY = date(2027, 3, 1)
+
+
+def _on(days: int) -> date:
+    return _MONDAY + timedelta(days=days)
+
+
+# What `get_brief_options` is answered with: a week of one sport on three planned days,
+# built from the tool's own result model.
+MADE_UP_OPTIONS = BriefOptionsResult(
+    week_start=_MONDAY,
+    week_end=_on(6),
+    phase="build",
+    kind="build",
+    planned_days=3,
+    sports=["bike"],
+    refused=None,
+    load=OptionsLoad(methodology=300.0, set_by="progression", most=345.0),
+    split=OptionsSplit(
+        step_percent=5,
+        least_percent=10,
+        methodology=[OptionsShare(sport="bike", share=1.0)],
+        suggested=[OptionsPercent(sport="bike", percent=100)],
+    ),
+    bricks=[],
+    days=[
+        OptionsDay(day="tue", date=_on(1), sports=["bike"]),
+        OptionsDay(day="thu", date=_on(3), sports=["bike"]),
+        OptionsDay(day="sat", date=_on(5), sports=["bike"]),
+    ],
+    keys=OptionsKeys(
+        least=1,
+        most=1,
+        per_sport=[OptionsSportMost(sport="bike", most=1)],
+        templates=[
+            OptionsTemplate(
+                id="made_up_threshold",
+                name="Made-up threshold intervals",
+                sport="bike",
+                levels=4,
+                level=1,
+            )
+        ],
+        methodology=[OptionsKey(template="made_up_threshold", level=1)],
+    ),
+    long=[
+        OptionsLong(
+            sport="bike",
+            least_seconds=5400,
+            most_seconds=10800,
+            lengths_seconds=[5400, 7200, 9000, 10800],
+            methodology_seconds=9000,
+        )
+    ],
+)
+OPTIONS_RESULT = MADE_UP_OPTIONS.model_dump_json()
+
+# What a valid `propose_brief` call is answered with, whatever it asked: a week built from a
+# brief that sets the load and the key session, built from the tool's own result model. Its
+# sessions add up to its load and its length.
+MADE_UP_DRAFT = ProposeResult(
+    week_start=_MONDAY,
+    week_end=_on(6),
+    brief=DraftBrief(
+        why="Invented for a check of a connection: a little more load and a harder key session.",
+        load=320.0,
+        split=None,
+        bricks=None,
+        days=None,
+        keys=[DraftKey(template="made_up_threshold", name="Made-up threshold intervals", level=2)],
+        long=None,
+    ),
+    refused=None,
+    in_the_way=None,
+    replaces=False,
+    edited=False,
+    same_as_planned=False,
+    week=DraftWeek(
+        target_load=320.0,
+        set_by="brief",
+        load=320.0,
+        planned_seconds=17100,
+        by_sport=[DraftSportSum(sport="bike", planned_seconds=17100, load=320.0, share=1.0)],
+        limited_by=LIMITED_BY["target"],
+        left_out=[],
+        sessions=[
+            DraftSession(
+                day=_on(1),
+                start="18:00",
+                length_seconds=4500,
+                title="Made-up threshold intervals",
+                sport="bike",
+                environment="trainer",
+                key=True,
+                level=2,
+                load=100.0,
+                reason="The key session of the made-up week.",
+                brick_kind=None,
+                brick_leg=None,
+                brick_legs=None,
+            ),
+            DraftSession(
+                day=_on(3),
+                start="18:00",
+                length_seconds=3600,
+                title="Made-up easy ride",
+                sport="bike",
+                environment="trainer",
+                key=False,
+                level=None,
+                load=60.0,
+                reason="Easy riding between the harder days of the made-up week.",
+                brick_kind=None,
+                brick_leg=None,
+                brick_legs=None,
+            ),
+            DraftSession(
+                day=_on(5),
+                start="09:00",
+                length_seconds=9000,
+                title="Made-up long ride",
+                sport="bike",
+                environment="outdoor",
+                key=False,
+                level=None,
+                load=160.0,
+                reason="The long ride of the made-up week.",
+                brick_kind=None,
+                brick_leg=None,
+                brick_legs=None,
+            ),
+        ],
+    ),
+)
+DRAFT_RESULT = MADE_UP_DRAFT.model_dump_json()
 
 # A model's name is printed only when it is made of these.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
