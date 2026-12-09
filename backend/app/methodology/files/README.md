@@ -57,9 +57,9 @@ the athlete has chosen that methodology. They are not part of the file's hash, s
 changing them changes no stored plan. Notes with no methodology file of their name are
 refused, and so is any other file here.
 
-Two notes files ship: `polarized_80_20.coach.md`, accepted by the athlete on
-2026-12-08, and `norwegian.coach.md`, accepted on 2026-12-09. `pyramidal.yaml` has
-none.
+Three notes files ship, one beside each file: `polarized_80_20.coach.md`, accepted by
+the athlete on 2026-12-08, `norwegian.coach.md`, accepted on 2026-12-09, and
+`pyramidal.coach.md`, accepted on 2026-12-09.
 
 The application checks the notes when it starts, with the file:
 
