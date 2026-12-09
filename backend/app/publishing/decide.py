@@ -44,7 +44,9 @@ class StoredSession:
 
     `newest` is whether it is in the newest plan of its week; `stands` whether
     it stands (the row's `stands`: neither skipped nor deleted); `remote_event_id`
-    and `published_hash` are both None when it is not published.
+    and `published_hash` are both None when it is not published; `overwrite`
+    whether the athlete asked that its event be sent again although its hash is
+    the one stored.
     """
 
     id: uuid.UUID
@@ -54,6 +56,10 @@ class StoredSession:
     stands: bool
     remote_event_id: int | None
     published_hash: str | None
+    # The athlete asked that our version be sent again over an event edited
+    # outside (the answer `overwrite` of its row of `planned_session_drift`,
+    # spec 14.4, step 21 of stage 3).
+    overwrite: bool = False
 
     @property
     def published(self) -> bool:
@@ -76,9 +82,10 @@ class Publish:
 
     # In the window, not published, with an event.
     create: tuple[ToSend, ...]
-    # In the window, published, and its event's hash differs from the one stored.
+    # In the window, published, and its event's hash differs from the one stored, or
+    # the athlete asked that it be overwritten.
     update: tuple[ToSend, ...]
-    # In the window, published, with the same hash.
+    # In the window, published, with the same hash and no overwrite asked.
     unchanged: tuple[StoredSession, ...]
     # In the window, with no event: it has no workout text.
     cannot: tuple[StoredSession, ...]
@@ -91,14 +98,32 @@ def _order(one: StoredSession) -> tuple[date, int, uuid.UUID]:
     return one.session.day, one.session.start_seconds, one.id
 
 
+def in_the_window(today: date, day: date) -> bool:
+    """Whether `day` is a day a publish on the athlete's `today` sends: today to today + 13."""
+    return today <= day <= today + timedelta(days=WINDOW_DAYS - 1)
+
+
+def sent_by_a_publish(today: date, *, newest: bool, stands: bool, day: date) -> bool:
+    """Whether a publish on the athlete's `today` would send a session: of the newest plan
+    of its week, standing, and on a day of the window.
+
+    The condition `what_to_publish` looks at a session with, and the one an
+    overwrite of a session edited outside is taken with (`app.publishing.answers`)
+    and offered with (`edited_outside` of the plan's routes), so the three cannot
+    disagree (a ruling of step 21 of stage 3).
+    """
+    return newest and stands and in_the_window(today, day)
+
+
 def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
     """What a publish on the athlete's `today` would do with the stored `sessions`.
 
     A session of an earlier plan of its week, or one that does not stand, is
     removed when it is published, whatever its day, and is in no list when it
-    is not. Every other session is looked at only on a day of the window.
+    is not. Every other session is looked at only on a day of the window. A
+    published session whose hash is the one stored is sent again when the
+    athlete asked for an overwrite (step 21 of stage 3).
     """
-    last_day = today + timedelta(days=WINDOW_DAYS - 1)
     create: list[ToSend] = []
     update: list[ToSend] = []
     unchanged: list[StoredSession] = []
@@ -109,7 +134,7 @@ def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
             if one.published:
                 remove.append(one)
             continue
-        if not today <= one.session.day <= last_day:
+        if not sent_by_a_publish(today, newest=one.newest, stands=one.stands, day=one.session.day):
             continue
         event = event_for(one.id, one.title, one.session)
         if event is None:
@@ -118,7 +143,7 @@ def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
         digest = sent_hash(event)
         if not one.published:
             create.append(ToSend(stored=one, event=event, hash=digest))
-        elif digest != one.published_hash:
+        elif digest != one.published_hash or one.overwrite:
             update.append(ToSend(stored=one, event=event, hash=digest))
         else:
             unchanged.append(one)

@@ -1,16 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { explain } from '../../api/explain'
 import {
+  askAgainAfterOutside,
   askAgainAfterPublish,
+  checkOutside,
+  publishStatusKey,
   runPublish,
   usePublishStatus,
+  type OutsideSession,
+  type PublishChecked,
   type PublishRun,
   type PublishStatus,
 } from '../../api/publish'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDateTime, formatDay } from '../../format'
+import { countOf, formatDateTime, formatDay, formatWeekday } from '../../format'
+import { useAnswerFocus } from './answerFocus'
+import { OutsideAnswers } from './OutsideAnswers'
 import styles from './planning.module.css'
 
 type State =
@@ -18,6 +26,17 @@ type State =
   | { phase: 'sending' }
   | { phase: 'done'; run: PublishRun }
   | { phase: 'failed'; error: unknown }
+  | { phase: 'checking' }
+  | { phase: 'checked'; checked: PublishChecked }
+  | { phase: 'check-failed'; error: unknown }
+
+/**
+ * What a publish says after what it did when its check for outside edits
+ * did not run to its end (step 21 of stage 3): the server's `look_failed`,
+ * never `looked`, which is false too when there was nothing to look at.
+ */
+const NOT_LOOKED_AFTER =
+  'Intervals.icu could not be looked at for outside edits after it.'
 
 /**
  * Publish (spec 14.2, decided by the athlete on 2026-12-04, step 13 of stage
@@ -30,6 +49,14 @@ type State =
  * `explain`'s sentence in an alert, and stays until the next attempt. Once a
  * publish has answered, or failed, the focus goes to the block's heading: the
  * button may be gone by then.
+ *
+ * The check for outside edits (spec 14.4, decided by the athlete on
+ * 2026-12-09, step 21 of stage 3): when Intervals.icu was last looked at, the
+ * button "Check for outside edits" once a session is sent, whether writes are
+ * on or not (the check only reads), and the sessions the server lists as
+ * edited outside, each with its two answers, those acknowledged under a
+ * quieter line below those still warning. One of Publish and the check runs
+ * at a time. What the check found is said from the server's counts.
  */
 export function PublishBlock() {
   const headingId = useId()
@@ -37,6 +64,19 @@ export function PublishBlock() {
   const client = useQueryClient()
   const asked = usePublishStatus()
   const [state, setState] = useState<State>({ phase: 'idle' })
+
+  async function check() {
+    setState({ phase: 'checking' })
+    try {
+      const checked = await checkOutside()
+      setState({ phase: 'checked', checked })
+    } catch (error) {
+      setState({ phase: 'check-failed', error })
+    }
+    // After a failure too: a check cut after it read may have stored marks.
+    void askAgainAfterOutside(client)
+    heading.current?.focus()
+  }
 
   async function publish() {
     setState({ phase: 'sending' })
@@ -68,17 +108,30 @@ export function PublishBlock() {
           onRetry={() => void asked.refetch()}
         />
       ) : (
-        <Status
-          status={asked.data}
-          sending={state.phase === 'sending'}
-          onPublish={() => void publish()}
-        />
+        <>
+          <Status
+            status={asked.data}
+            sending={state.phase === 'sending'}
+            busy={state.phase === 'sending' || state.phase === 'checking'}
+            onPublish={() => void publish()}
+          />
+          <Outside
+            status={asked.data}
+            checking={state.phase === 'checking'}
+            busy={state.phase === 'sending' || state.phase === 'checking'}
+            onCheck={() => void check()}
+          />
+        </>
       )}
       {/* There before anything is said in it, so that a screen reader hears it. */}
       <p role="status" className={styles.done}>
         {state.phase === 'done' && ranInWords(state.run)}
+        {state.phase === 'checked' && checkedInWords(state.checked)}
       </p>
-      {state.phase === 'failed' && (
+      {state.phase === 'done' && state.run.look_failed && (
+        <p className={styles.says}>{NOT_LOOKED_AFTER}</p>
+      )}
+      {(state.phase === 'failed' || state.phase === 'check-failed') && (
         <p role="alert" className={styles.failure}>
           {explain(state.error)}
         </p>
@@ -90,10 +143,12 @@ export function PublishBlock() {
 function Status({
   status,
   sending,
+  busy,
   onPublish,
 }: {
   status: PublishStatus
   sending: boolean
+  busy: boolean
   onPublish: () => void
 }) {
   // A ruling of step 13: a count of 0 is left out for what changed and for
@@ -165,7 +220,7 @@ function Status({
         <button
           type="button"
           className={`button ${styles.generate}`}
-          disabled={sending}
+          disabled={busy}
           onClick={onPublish}
         >
           {sending ? 'Publishing…' : 'Publish'}
@@ -182,4 +237,105 @@ function ranInWords(run: PublishRun): string {
     `${run.updated} changed and sent again, ` +
     `${countOf(run.removed, 'event', 'events')} removed.`
   )
+}
+
+/**
+ * The check for outside edits and what it found: when Intervals.icu was last
+ * looked at, the button, and the sessions the server lists, in its order
+ * within each group. Shown once a session is already sent, by the server's
+ * counts; with nothing sent there is nothing to look at.
+ */
+function Outside({
+  status,
+  checking,
+  busy,
+  onCheck,
+}: {
+  status: PublishStatus
+  checking: boolean
+  busy: boolean
+  onCheck: () => void
+}) {
+  const headingId = useId()
+  // The answers ask the status again; the focus moves once it is shown.
+  const returnFocus = useAnswerFocus(publishStatusKey, status)
+  const sent = status.unchanged > 0 || status.to_update > 0
+  // Split by the server's answer alone, each in the server's order.
+  const warning = status.outside.filter((one) => one.answer !== 'acknowledged')
+  const acknowledged = status.outside.filter(
+    (one) => one.answer === 'acknowledged',
+  )
+  const item = (one: OutsideSession) => (
+    <li
+      key={one.id}
+      className={styles.outsideItem}
+      data-answer={one.answer ?? undefined}
+      aria-labelledby={`${headingId}-${one.id}`}
+    >
+      <p id={`${headingId}-${one.id}`} className={styles.outsideWhen}>
+        {formatWeekday(one.day)} {formatDay(one.day)}, {one.start} ·{' '}
+        <Link to={`/calendar/planned/${one.id}`}>{one.title}</Link>
+      </p>
+      {/* Every session the server lists here is one a publish sends now. */}
+      <OutsideAnswers
+        id={one.id}
+        outside={one}
+        takesAnswer
+        returnFocus={returnFocus}
+      />
+    </li>
+  )
+
+  return (
+    <>
+      {sent && (
+        <>
+          <p className={styles.says}>
+            {status.checked_at === null
+              ? 'Intervals.icu has not been looked at for outside edits yet.'
+              : `Intervals.icu was last looked at on ${formatDateTime(status.checked_at)}.`}
+          </p>
+          <button
+            type="button"
+            className={`button ${styles.generate}`}
+            disabled={busy}
+            onClick={onCheck}
+          >
+            {checking
+              ? 'Checking for outside edits…'
+              : 'Check for outside edits'}
+          </button>
+        </>
+      )}
+      {status.outside.length > 0 && (
+        <>
+          <h3 id={headingId} className={styles.subheading}>
+            Edited outside
+          </h3>
+          {warning.length > 0 && (
+            <ul aria-labelledby={headingId} className={styles.outsideList}>
+              {warning.map(item)}
+            </ul>
+          )}
+          {acknowledged.length > 0 && (
+            <>
+              <p className={styles.outsideQuiet}>Acknowledged</p>
+              <ul aria-label="Acknowledged" className={styles.outsideList}>
+                {acknowledged.map(item)}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+/** What a check for outside edits found, from its own counts. */
+function checkedInWords(checked: PublishChecked): string {
+  if (!checked.looked) return 'There was nothing to look at.'
+  const looked = `Looked at ${countOf(checked.sessions, 'session', 'sessions')}`
+  return checked.edited_outside === 0
+    ? `${looked}: none was edited outside.`
+    : `${looked}: ${checked.edited_outside} edited outside.`
 }

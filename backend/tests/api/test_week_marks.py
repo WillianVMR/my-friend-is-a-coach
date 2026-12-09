@@ -180,6 +180,7 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "locked": False,
         "skipped": False,
         "warned": False,
+        "edited_outside": None,
     }
     planned = calendar_week(api)["planned"]
     assert (planned["edited"], planned["warnings"]) == (False, [])

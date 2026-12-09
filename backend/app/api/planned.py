@@ -31,6 +31,16 @@ commands' routes answer a violation (`EditViolation`), which lives here because
 held session as a row in memory (`held_row`) and a change's violations
 (`change_violations`), which the commands' routes and the history's routes
 (`app.api.changes`) both answer.
+
+A session says whether the check for outside edits marked it (`edited_outside`,
+spec 14.4, step 21 of stage 3): what was found and the athlete's answer, as
+stored, read for a period in one query with the generated weeks
+(`app.planner.store.GeneratedWeek.outside`), and whether an overwrite is taken
+now, by the condition a publish sends a session with
+(`app.publishing.decide.sent_by_a_publish`). A session described from a row in
+memory (a preview's side, an entry of the History) and the coach's reads, which
+give no day, say null: the coach is not told of outside edits (decided by the
+athlete on 2026-12-09, step 21 of stage 3, pick 7).
 """
 
 import uuid
@@ -51,7 +61,9 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Environment, Methodology, PhaseName, Sport
 from app.planner.doubles import double_days
 from app.planner.model import PlannedSession, Reason, reason_sentence
-from app.planner.store import row_values, session_values
+from app.planner.store import StoredDrift, row_values, session_values
+from app.publishing.decide import sent_by_a_publish
+from app.publishing.drift import Answer, Kind
 from app.validation.violation import Where
 
 
@@ -83,6 +95,45 @@ class SessionDouble(BaseModel):
     sessions: int
 
 
+# What can differ of an event edited outside: the codes of `app.publishing.drift.FIELDS`,
+# in its order.
+DriftField = Literal["start", "sport", "title", "text", "indoor", "category"]
+
+
+class SessionOutside(BaseModel):
+    """What the check for outside edits found of a session's event, and the athlete's answer."""
+
+    # `differs`: the event is not as it was sent; `missing`: no event of ours on the
+    # calendar in the days read.
+    kind: Kind
+    # What differs from our event, in a fixed order; empty when missing.
+    fields: list[DriftField]
+    # Null until the athlete answers.
+    answer: Answer | None
+    # Whether an answer is taken now: a publish would send the session. A session a
+    # publish no longer sends keeps its mark as found and takes no answer.
+    takes_answer: bool
+
+
+def edited_outside(
+    row: PlannedSessionRow, found: StoredDrift | None, *, newest: bool, today: date | None
+) -> SessionOutside | None:
+    """What the check found of the stored session `row` (`found`, None when nothing), as the
+    routes answer it on the athlete's `today`; None without a row or without a day.
+
+    `newest` is whether the session is of the newest plan of its week.
+    """
+    if found is None or today is None:
+        return None
+    return SessionOutside(
+        # The table takes only the two kinds, the codes and the two answers.
+        kind=cast(Kind, found.kind),
+        fields=[cast(DriftField, one) for one in found.fields],
+        answer=cast(Answer | None, found.answer),
+        takes_answer=sent_by_a_publish(today, newest=newest, stands=row.stands, day=row.local_date),
+    )
+
+
 class PlanSession(BaseModel):
     """One planned session of a generated week, as a list shows it; its steps are on its page."""
 
@@ -109,6 +160,8 @@ class PlanSession(BaseModel):
     skipped: bool
     # True when a warning of its week names its day and its start.
     warned: bool
+    # Null unless the check for outside edits found its event changed or missing.
+    edited_outside: SessionOutside | None
 
 
 class EditViolation(BaseModel):
@@ -278,12 +331,14 @@ def session_fields(
     rows: Sequence[PlannedSessionRow],
     warnings: Sequence[Where],
     phase: Methodology | None,
+    outside: SessionOutside | None = None,
 ) -> dict[str, object]:
     """The stored columns of a session as `PlanSession`'s fields, for it and what extends it;
     `rows` hold at least the sessions of its day in its plan week (`brick_of`,
-    `double_of`), `warnings` are the places of its week's warnings (`warned`) and
+    `double_of`), `warnings` are the places of its week's warnings (`warned`),
     `phase` is the week's phase of the plan's file as installed (`installed_phase`),
-    None where no double day is said."""
+    None where no double day is said, and `outside` what the check for outside edits
+    found of it (`edited_outside`), None by default."""
     # The table takes only the sports, environments and reasons the plan knows.
     reason = cast(Reason, row.reason)
     sport = cast(Sport, row.sport)
@@ -309,6 +364,7 @@ def session_fields(
         # Skipped: listed and not standing.
         "skipped": row.listed and not row.stands,
         "warned": warned(row, warnings),
+        "edited_outside": outside,
     }
 
 
@@ -317,10 +373,11 @@ def plan_session(
     rows: Sequence[PlannedSessionRow],
     warnings: Sequence[Where],
     phase: Methodology | None,
+    outside: SessionOutside | None = None,
 ) -> PlanSession:
-    """A stored session as a list describes it; `rows`, `warnings` and `phase` as
-    `session_fields` takes them."""
-    return PlanSession.model_validate(session_fields(row, rows, warnings, phase))
+    """A stored session as a list describes it; `rows`, `warnings`, `phase` and `outside`
+    as `session_fields` takes them."""
+    return PlanSession.model_validate(session_fields(row, rows, warnings, phase, outside))
 
 
 # --- a session made and not stored (step C3 of the coach) ----------------------------------
@@ -352,6 +409,8 @@ class MadeSession(BaseModel):
     locked: bool
     skipped: bool
     warned: bool
+    # Always null: a session not stored was never published.
+    edited_outside: SessionOutside | None
 
 
 def made_session(
@@ -391,6 +450,7 @@ def made_session(
         locked=False,
         skipped=False,
         warned=False,
+        edited_outside=None,
     )
 
 

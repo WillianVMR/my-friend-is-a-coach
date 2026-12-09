@@ -49,12 +49,14 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
+uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m tests.planner.reference --show   # the ten athletes' reference weeks, for a person to read
 uv run python -m tests.planner.reference --write  # writes the ten fixtures anew (spec 11.3)
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
-run or with `--clean`: see its rule under "How the code is organized".
+run or with `--clean`: see its rule under "How the code is organized". The look
+never writes; it is run by a person, like the probe's preview (same place).
 
 The history backfill of a development database runs through Compose, which pins the
 local database, and prints counts only:
@@ -1283,7 +1285,10 @@ both sides on every push.
   `POST /sync/run` share `sync_once`, so change what a sync does there. The
   publish job and `POST /publish/run` share `publish_once`, so change what a
   publish does there; the job answers 204 when a publish was already running, as
-  the sync job does.
+  the sync job does. Since step 21 of stage 3 `publish_once` runs the check for
+  outside edits after the publish, so the job checks too, with no job of its own
+  (`drift` is not built) and its statuses unchanged: a check that fails leaves the
+  publish answered (`looked` false, `look_failed` true).
 - The scheduled sync is `.github/workflows/sync.yml` and the scheduled publish
   `.github/workflows/publish.yml`; both run `.github/scripts/call-job.sh`, with the
   job's name. Their log is public: the script prints one sentence
@@ -1346,6 +1351,16 @@ both sides on every push.
   Intervals.icu with a write, and nothing but a person runs the probe with
   `--send`, after the athlete saw the preview and said yes for that run; a new run
   needs a new yes.
+- The look (`app/publishing/look.py`, spec 14.2 point 6, step 21 of stage 3) is a
+  command run by hand that only reads: the athlete and the events of the 14 days
+  from the athlete's today, with a client that cannot write. It reads its key as
+  the probe does (`probe.key_from`) and reaches the service only through
+  `probe.connect_to_intervals`, so the same test refusals hold it; it loads no
+  database code, so it keeps its own copies of the event types and the parts of
+  the workout text, and `tests/publishing/test_look.py` holds each equal to the
+  original (change both). It prints counts, field names and yes or no, never
+  anything of the athlete's. Its tests run it against the stand-in calendar only.
+  It was run once, by the athlete, on 2026-12-09 (spec 14.2).
 - "Only the publisher writes, and only with the switch on" is held by tests: the
   switch is set in `render.yaml` alone (`tests/test_settings.py`); the client the
   application hands out writes only with the switch on; and besides
@@ -1354,7 +1369,10 @@ both sides on every push.
   two, `upsert_events` and `delete_events_by_id`
   (`tests/publishing/test_probe_isolation.py`). Only `app/api/publish.py` imports
   the run, and only it and `app/api/jobs.py`, the publish job, name `publish_once`;
-  step 14 changed that test on purpose.
+  step 14 changed that test on purpose. Only `app/api/publish.py` imports the
+  check and the answers (`app/publishing/check.py`, `answers.py`), and the look is
+  held to everything the probe is held to there but writing; step 21 of stage 3
+  widened the tests for that and for nothing else: the check names no write.
 - The publisher (`app/publishing/`, spec 14.2, "The publisher as built"):
   `events.py` (what an event says, `event_for`, and `sent_hash`) and `decide.py`
   (`what_to_publish`: create, update, unchanged, cannot, remove) are pure, with no
@@ -1370,7 +1388,18 @@ both sides on every push.
   one upsert matched on `external_id`, and stores each event's id, hash, time,
   length and load from the answer. It never reads the calendar before a write, and
   builds no client when there is nothing to do. The status and the run both count
-  what `what_to_publish` answers, so they cannot disagree.
+  what `what_to_publish` answers, so they cannot disagree. Since step 21 of stage
+  3 a published session in the window with the stored hash is listed to update
+  when the athlete asked for an overwrite (`StoredSession.overwrite`, read by
+  `runs.stored_sessions` from `planned_session_drift`); with none asked the
+  answer is exactly what it was, which a property holds. The transaction that
+  stores an event's answer on a session drops its drift row, and so does the one
+  that clears the columns of removed sessions. The lock (`one_at_a_time`) and the
+  read of the stored sessions live in `app/publishing/runs.py`, shared with the
+  check so the check does not import the run. Whether a publish would send a
+  session (newest plan of its week, standing, a day of the window) is
+  `decide.sent_by_a_publish` alone: `what_to_publish`, the answers and a
+  session's `takes_answer` all ask it.
 - `sent_hash` covers the whole payload of an event. Change what an event says
   (`event_for`, the workout text, or the payload's form) and every published
   session in the window has another hash: the next publish sends them all again.
@@ -1386,7 +1415,44 @@ both sides on every push.
   read) and another publish running (`ALREADY_RUNNING`), and every failure of
   Intervals.icu goes through `intervals_client`. `publish_once` is shared with the
   publish job (`app/api/jobs.py`), as the sync job shares `sync_once`: change what a
-  publish does there.
+  publish does there. Since step 21 of stage 3 the status also answers
+  `checked_at`, `outside` (the sessions with a drift row a publish looks at now),
+  `edited_outside` and `warning`, still from our database alone, reading the
+  stored sessions once (`WhatNow.sessions`); `POST /publish/run` answers `looked`
+  and `look_failed`; `POST /publish/check` runs the check through
+  `intervals_client`, not refused with writes off, `ALREADY_RUNNING` while a
+  publish or a check holds the lock; `POST /publish/outside/{session_id}` takes
+  `acknowledged` or `overwrite` and answers the session's `edited_outside`,
+  refusing in order 404 (`NO_SUCH_SESSION` of `app/api/plan.py`, not copied), 409
+  `NOT_EDITED_OUTSIDE` and 409 `NOT_SENT_FROM_HERE`.
+- The check for outside edits (spec 14.4, "The drift check as built"; step 21 of
+  stage 3). `app/publishing/drift.py` is pure: an event is written back as our
+  payload from the seven fields we send (`as_sent`) and hashed with `sent_hash`;
+  equal to the stored hash it is as sent, else `differs` with the fields of
+  `FIELDS` that are not our event's, in that order; no event in the days read is
+  `missing`; of two with one `external_id`, the stored id's, else the first. Only
+  the seven fields count: do not compare anything else of an event. The sessions
+  looked at are exactly `unchanged` of `what_to_publish` (`looked_at`): a change of
+  ours waiting, an overwrite asked, a day gone by, a skipped or deleted session
+  and an earlier plan's are not looked at, and their rows stay as they are.
+  `answer_kept` keeps an acknowledgement while the kind and the remote hash stay
+  as they were, an overwrite until the session is sent. `app/publishing/check.py`
+  is the run and the only writer of what was found: under the publisher's lock, no
+  client when nothing is to look at, one read of today to today + 13, then one
+  transaction that removes the row of a session found as sent and adds or changes
+  the others only where a column differs, and stores `publish_check.checked_at`.
+  It names no write and writes none of the five published columns.
+  `app/publishing/answers.py` (`give`) is the only writer of `answer` and
+  `answered_at`, under `lock_athlete`, only where the answer differs; a session a
+  publish no longer sends takes neither answer. Two tables, migration 0029:
+  `planned_session_drift` (one row a session, only while not as sent) and
+  `publish_check`. A session says what was found as `edited_outside` (kind,
+  fields, answer, `takes_answer`), read for a period in one query with the
+  generated weeks (`store.drifts_of` into `GeneratedWeek.outside`, as the
+  warnings are) and null for a session described from a row in memory, for
+  `MadeSession` and for the coach's two reads, which pass no day. Remote changes
+  are never imported. The check is tested against the stand-in calendar, whose
+  two helpers change or delete an event as the athlete would there.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts.
 - The frontend calls the API on its own origin. In development Vite proxies `/api`
@@ -1472,7 +1538,10 @@ both sides on every push.
     left out of a stored draft's result when there is none (`exclude_if`), so a
     draft stored before reads exactly as written, which tests hold with an older
     draft written out by hand and a none written out being no draft. No
-    tool gives the preferences. The prompt says what they mean
+    tool gives the preferences. No tool names a session's
+    `edited_outside` either (step 21 of stage 3, pick 7): `read_planned_session`
+    without `now` and `read_generated_week` (`planned_week` without `today`)
+    answer it null, and naming it in a tool is a decision of the athlete's. The prompt says what they mean
     since step C3 of the coach, at its ceiling of 2,900 words (the athlete's
     ruling of 2026-12-09); a test holds the ceiling, and raising it is the
     athlete's ruling.
@@ -1553,7 +1622,10 @@ both sides on every push.
   send twice, like a sync, a choice about copies, a history import, with or
   without a count, a save of the sports practiced, Generate, which names its
   week, and so the week of a coach's draft, a publish, which one lock and the
-  stored hashes make send nothing the second time, a preview of commands, which writes nothing, an apply, whose
+  stored hashes make send nothing the second time, a check for outside edits
+  (`checkOutside`), which writes only what it found and only where it differs, an
+  answer to a session edited outside (`answerOutside`), which the same answer twice
+  writes once and which sends nothing, a preview of commands, which writes nothing, an apply, whose
   token and commands make the same apply twice store one change, or a turn of the
   coach until its stream begins, which its `client_id` makes safe; nothing else
   may be sent again by itself. A week's History (`GET /changes`) is a read and
@@ -1617,7 +1689,25 @@ both sides on every push.
   and every planned session, because a failed publish may have removed or sent
   part of its work; a Generate asks for the status again (`showGenerated`), and
   so does an edit (`askAgainAfterEdit`), whose skipped and deleted sessions'
-  events are to remove.
+  events are to remove. Since step 21 of stage 3 it also says when Intervals.icu
+  was last looked at, offers "Check for outside edits" once a session is sent
+  (the server's `unchanged` or `to_update`), writes on or off, one of Publish and
+  the check at a time, says what a check found from its counts, says that
+  Intervals.icu could not be looked at after a publish only on the server's
+  `look_failed` (never on `looked`), and lists the server's `outside`, those
+  acknowledged under a quieter line. Each session's answers are
+  `OutsideAnswers.tsx`, shared with the page of a planned session: the sentence of
+  what was found (`outsideSentence` and `DRIFT_FIELDS` in `words.ts`), what was
+  answered, and "Overwrite at the next publish" and "Acknowledge", the given one
+  left out, neither when the server's `takes_answer` is false; one request at a
+  time. After a check or an answer, answered or failed, `askAgainAfterOutside`
+  asks again the status, the generated weeks, every planned session and the
+  Calendar, and `askAgainAfterPublish` calls it too, since a publish checks after
+  its writes. After a check the focus goes to the block's heading; after an answer
+  to the button left for that session, else its sentence, through
+  `useAnswerFocus` (`answerFocus.ts`), which wraps `useReturnFocus` and renders its
+  owner once when the places are stored: without that render the focus was lost
+  in a browser though the tests passed, so look at it in the mock after a change.
 - What the rides show (`src/pages/settings/WhatRidesShow.tsx`) chooses its
   sentences by the server's verdict and by what is there, never by the numbers.
   "Use this" only fills the FTP's form with the source `estimated`; typing over the
@@ -1715,7 +1805,9 @@ both sides on every push.
   The marks' words are one list, `SESSION_MARKS` in `src/pages/planning/words.ts`
   (and `SESSION_MARKS_SHORT` for the month), read by Planning, the Calendar's card
   and a planned session's page from the server's `origin`, `locked`, `skipped` and
-  `warned`. A violation's sentence keeps its own full stop, and the screens add
+  `warned`, and since step 21 of stage 3 a fifth, "Edited outside", from
+  `edited_outside` not being null, kept whole in the month (it fits at 60rem with
+  little to spare; "Edited out" if it ever does not). A violation's sentence keeps its own full stop, and the screens add
   none. Under each generated week, the History (`HistoryPart.tsx`, spec 4.2, "The
   history as built") is read once first opened by `useWeekHistory` under the
   plan's key (`['plan', 'changes', weekStart]`), so `askAgainAfterEdit` and
@@ -1798,10 +1890,15 @@ both sides on every push.
   and an apply is kept per scene while the mock runs. "Make again" is offered on a
   week changed since it was generated or last made again: at first under
   `edited`, `removed`, `history` and `thresholds`, never under `file-changed`. Publishing goes by
-  `?publish=off|replaced|other-length` on Planning, which combines with the plan scenes, and on the page of a planned
+  `?publish=off|replaced|other-length|outside` on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
   list is above `PUBLISH_SCENES`); a session that cannot be sent is the one of
-  `?plan=marked`. What a publish sent is kept per scene while the mock runs. The
+  `?plan=marked`. What a publish sent is kept per scene while the mock runs.
+  `outside` (best as `/planning?plan=triathlon&publish=outside`, and so on the
+  Calendar and a session's page) has three sessions sent and found edited outside,
+  one changed in its start and text, one missing, one changed in its title and
+  acknowledged; an answer is kept per scene, and an overwrite is sent at the next
+  Publish, which drops its mark. The
   coach is connected on the mock, with invented names, and `?coach=off` in the
   address makes it not connected; a word of a message chooses how its turn goes
   (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, and the drafts

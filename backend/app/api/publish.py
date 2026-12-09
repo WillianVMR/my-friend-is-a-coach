@@ -4,27 +4,48 @@
   It never asks Intervals.icu and writes nothing.
 - `POST /publish/run`: the publish itself (`app.publishing.publish`). Safe to
   send twice: one publish runs at a time, and the hashes stored mean a second
-  one sends nothing.
+  one sends nothing. Then the check for outside edits, which only reads.
+- `POST /publish/check`: the check for outside edits (`app.publishing.check`,
+  spec 14.4), which reads the calendar and writes nothing to it.
+- `POST /publish/outside/{session_id}`: the athlete's answer to a session edited
+  outside (`app.publishing.answers`): acknowledge, or overwrite at the next
+  publish.
+
+Only this module imports the publish run, the check and the answers (step 21
+of stage 3 added the last two, decided by the athlete on 2026-12-09).
 
 The routes were decided by the athlete on 2026-12-04 (step 13 of stage 2); a
 point marked "a ruling" is step 13's, not the athlete's.
 """
 
+import logging
+import uuid
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.api.intervals import intervals_client
+from app.api.plan import NO_SUCH_SESSION
+from app.api.planned import DriftField, SessionOutside
 from app.api.sync import AlreadyRunning
+from app.athlete.availability import clock_text
 from app.athlete.inputs import the_athlete
 from app.auth.session import require_session
 from app.db.session import get_session
+from app.methodology.schema import Sport
+from app.publishing import answers
+from app.publishing.check import check, checked_at, marked
+from app.publishing.drift import Answer, Kind
 from app.publishing.publish import PublishAlreadyRunning, last_published_at, publish, what_now
 from app.settings import Settings
+
+# A check that breaks after a publish is logged by its class's name alone, never
+# its message: what it holds may be the athlete's event.
+logger = logging.getLogger("app.publishing")
 
 router = APIRouter(
     prefix="/api/v1/publish", tags=["publish"], dependencies=[Depends(require_session)]
@@ -34,7 +55,8 @@ router = APIRouter(
 # (ALLOW_INTERVALS_WRITES). Like the sync's refusals, with no full stop.
 WRITES_OFF = "Publishing is turned off on this service"
 
-# The fixed sentence of a publish while another one runs.
+# The fixed sentence of a publish while another one runs, or a check: the two take
+# one lock, and a check answers it too while either runs (step 21 of stage 3).
 ALREADY_RUNNING = "A publish is already running"
 
 # The fixed sentence of a status with sessions that cannot be sent: their steps
@@ -68,6 +90,33 @@ class PublishRun(BaseModel):
     # In the window with no workout text, their steps against both FTP and LTHR:
     # nothing is sent for them.
     cannot: int
+    # Whether the calendar was read after the publish, for the check for outside
+    # edits; false when nothing was to look at or the read could not be made,
+    # which does not fail the publish.
+    looked: bool
+    # Whether that check did not run to its end: the read could not be made, in
+    # any way `intervals_client` turns into an HTTP error, another run held the
+    # lock, or the check raised anything else. False when the check found nothing
+    # to look at.
+    look_failed: bool
+
+
+class OutsideSession(BaseModel):
+    """A session edited outside that a publish looks at now: what was found and the
+    athlete's answer."""
+
+    id: uuid.UUID
+    day: date
+    # "HH:MM" on the athlete's own clock.
+    start: str
+    title: str
+    sport: Sport
+    # `differs` or `missing`.
+    kind: Kind
+    # What differs from our event, in a fixed order; empty when missing.
+    fields: list[DriftField]
+    # Null until the athlete answers.
+    answer: Answer | None
 
 
 class PublishStatus(BaseModel):
@@ -93,6 +142,33 @@ class PublishStatus(BaseModel):
     cannot_sentence: str | None
     # The latest time a session of the athlete's was sent, or null.
     last_published_at: datetime | None
+    # When the calendar was last read for the check for outside edits, or null.
+    checked_at: datetime | None
+    # The sessions edited outside a publish looks at now, by day, start and id.
+    outside: list[OutsideSession]
+    # How many they are, and how many of them the athlete has not answered.
+    edited_outside: int
+    warning: int
+
+
+class PublishChecked(BaseModel):
+    """What a check for outside edits did, in sessions."""
+
+    # Whether the calendar was read: false when no session was to look at.
+    looked: bool
+    # The sessions looked at.
+    sessions: int
+    # Of those, the ones found edited outside, and the ones of them not answered.
+    edited_outside: int
+    warning: int
+
+
+class OutsideAnswered(BaseModel):
+    """The athlete's answer to a session edited outside."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer: Answer
 
 
 @router.get("/status")
@@ -118,9 +194,27 @@ def get_status(
             pending=False,
             cannot_sentence=None,
             last_published_at=None,
+            checked_at=None,
+            outside=[],
+            edited_outside=0,
+            warning=0,
         )
     now = what_now(session, athlete, request.app.state.clock())
     work = now.publish
+    outside = [
+        OutsideSession(
+            id=one.stored.id,
+            day=one.stored.session.day,
+            start=clock_text(one.stored.session.start),
+            title=one.stored.title,
+            sport=one.stored.session.sport,
+            # The table takes only the two kinds, the codes and the two answers.
+            kind=cast(Kind, one.kind),
+            fields=[cast(DriftField, code) for code in one.fields],
+            answer=cast(Answer | None, one.answer),
+        )
+        for one in marked(session, now.today, now.sessions)
+    ]
     return PublishStatus(
         writes_allowed=writes_allowed,
         today=now.today,
@@ -134,6 +228,10 @@ def get_status(
         pending=bool(work.create or work.update or work.remove),
         cannot_sentence=CANNOT_SEND if work.cannot else None,
         last_published_at=last_published_at(session, athlete.id),
+        checked_at=checked_at(session, athlete.id),
+        outside=outside,
+        edited_outside=len(outside),
+        warning=sum(one.answer is None for one in outside),
     )
 
 
@@ -155,16 +253,104 @@ def publish_once(request: Request) -> PublishRun:
     (`app.api.jobs`, step 14), so that the two cannot drift apart. Where writes
     are off it refuses before anything else: no client is built and nothing is
     read.
+
+    After the publish, the check for outside edits, each under the publisher's
+    lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
+    the writes, never before. A check that cannot read, whatever way
+    `intervals_client` turns into an HTTP error or the lock taken by another
+    run, or any other exception it raises (logged by its class's name alone),
+    does not fail the publish that worked: the answer says `looked` false and
+    `look_failed` true. A check with nothing to look at says `looked` false and
+    `look_failed` false. What the publish itself raises still fails the request.
     """
     settings: Settings = request.app.state.settings
     if not settings.allow_intervals_writes:
         raise HTTPException(status.HTTP_409_CONFLICT, WRITES_OFF)
+    now = request.app.state.clock()
     try:
-        done = publish(
+        done = publish(request.app.state.engine, lambda: intervals_client(request), now=now)
+    except PublishAlreadyRunning:
+        raise AlreadyRunning(ALREADY_RUNNING) from None
+    try:
+        looked = check(request.app.state.engine, lambda: intervals_client(request), now=now).looked
+    except PublishAlreadyRunning, HTTPException:
+        return PublishRun(**asdict(done), looked=False, look_failed=True)
+    except Exception as error:
+        # Anything else, such as drift.compare's ValueError for a hash that differs
+        # with no field named, which cannot be but is written (R160): logged by
+        # class only, since its message or arguments may hold an event's fields.
+        logger.warning("The check after a publish failed: %s", type(error).__name__)
+        return PublishRun(**asdict(done), looked=False, look_failed=True)
+    return PublishRun(**asdict(done), looked=looked, look_failed=False)
+
+
+_CANNOT_CHECK: dict[int | str, dict[str, Any]] = {
+    409: {
+        "description": "No API key is set, or a publish or a check is already running; the "
+        "sentence says which"
+    },
+    502: {"description": "Intervals.icu refused the key or could not be reached"},
+    503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
+}
+
+
+@router.post("/check", responses=_CANNOT_CHECK)
+def run_check(request: Request) -> PublishChecked:
+    """Check for outside edits: read the events of the next 14 days and mark the sessions
+    whose event is not as it was sent, or is missing.
+
+    Reads the calendar and writes nothing to it, so it is not refused where
+    publishing is off. Reads nothing when no published session is to look at.
+    Safe to send twice.
+    """
+    try:
+        done = check(
             request.app.state.engine,
             lambda: intervals_client(request),
             now=request.app.state.clock(),
         )
     except PublishAlreadyRunning:
         raise AlreadyRunning(ALREADY_RUNNING) from None
-    return PublishRun(**asdict(done))
+    return PublishChecked(**asdict(done))
+
+
+_ANSWER_REFUSALS: dict[int | str, dict[str, Any]] = {
+    404: {"description": NO_SUCH_SESSION},
+    409: {
+        "description": "The session is not marked as edited outside, or a publish no longer "
+        "sends it, so it takes no answer; the sentence says which"
+    },
+}
+
+
+@router.post("/outside/{session_id}", responses=_ANSWER_REFUSALS)
+def answer_outside(
+    session_id: uuid.UUID, said: OutsideAnswered, request: Request
+) -> SessionOutside:
+    """Answer a session edited outside: `acknowledged` keeps the mark and stops the warning,
+    `overwrite` sends our version again at the next publish.
+
+    Refused in this order: 404 for no such session (or a deleted one), 409 for
+    a session not marked as edited outside, 409 for either answer to a session a
+    publish no longer sends (not standing, of an earlier plan, or on a day
+    outside the window). The same answer twice writes nothing. Sends nothing
+    to Intervals.icu.
+    """
+    now = request.app.state.clock()
+    with Session(request.app.state.engine) as session, session.begin():
+        athlete = the_athlete(session)
+        if athlete is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        try:
+            given = answers.give(session, athlete, session_id, said.answer, now=now)
+        except answers.NoSuchSession:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
+        except (answers.NotEditedOutside, answers.NotSentFromHere) as refused:
+            raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence) from None
+    return SessionOutside(
+        # The table takes only the two kinds, the codes and the two answers.
+        kind=cast(Kind, given.kind),
+        fields=[cast(DriftField, code) for code in given.fields],
+        answer=cast(Answer | None, given.answer),
+        takes_answer=given.takes_answer,
+    )

@@ -30,8 +30,10 @@ import type {
   PowerCurveCheck,
   Preferences,
   Profile,
+  PublishChecked,
   PublishRun,
   PublishStatus,
+  SessionOutside,
   StreamsBatch,
   SyncRun,
   SyncStatus,
@@ -71,6 +73,8 @@ import planSession from './examples/plan-session.json'
 import planWeeks from './examples/plan-weeks.json'
 import plan from './examples/plan.json'
 import preferences from './examples/preferences.json'
+import publishCheck from './examples/publish-check.json'
+import publishOutside from './examples/publish-outside.json'
 import publishRun from './examples/publish-run.json'
 import publishStatus from './examples/publish-status.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
@@ -138,6 +142,8 @@ const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
 const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
+const checkedPublishCheck: AsJson<PublishChecked> = publishCheck
+const checkedPublishOutside: AsJson<SessionOutside> = publishOutside
 const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
 const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
 const checkedCommandsOptions: AsJson<EditOptions> = commandsOptions
@@ -184,6 +190,8 @@ export const planSessionExample = checkedPlanSession as PlannedSessionDetail
 export const planBriefExample = checkedPlanBrief as WeekBriefOptions
 export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
+export const publishCheckExample = checkedPublishCheck as PublishChecked
+export const publishOutsideExample = checkedPublishOutside as SessionOutside
 export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
 export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied
 export const commandsOptionsExample = checkedCommandsOptions as EditOptions

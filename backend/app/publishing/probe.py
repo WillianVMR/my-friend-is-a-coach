@@ -131,6 +131,26 @@ def read_key(env_file: Path | None) -> SecretStr | None:
     return _ProbeKey(_env_file=env_file).intervals_api_key
 
 
+def key_from(env_file: Path | None, say: Callable[[str], None]) -> SecretStr | None:
+    """The API key, or None after saying in a sentence of our own why there is none.
+
+    The probe and the look at the calendar (`app.publishing.look`) both read their
+    key here, so the two say the same and read nothing else.
+    """
+    if env_file is not None and not env_file.is_file():
+        say(NO_ENV_FILE)
+        return None
+    try:
+        key = read_key(env_file)
+    except OSError, ValueError:
+        # Said in a sentence of our own: the error could hold a line of the file.
+        say(UNREADABLE_ENV_FILE)
+        return None
+    if key is None:
+        say(NO_KEY)
+    return key
+
+
 def connect_to_intervals(api_key: str, allow_writes: bool) -> IntervalsClient:
     """The real client, built here and nowhere else in the probe.
 
@@ -1289,18 +1309,8 @@ def main(
         args = _parse(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
-    env_file: Path | None = args.env_file
-    if env_file is not None and not env_file.is_file():
-        say(NO_ENV_FILE)
-        return 1
-    try:
-        key = read_key(env_file)
-    except OSError, ValueError:
-        # Said in a sentence of our own: the error could hold a line of the file.
-        say(UNREADABLE_ENV_FILE)
-        return 1
+    key = key_from(args.env_file, say)
     if key is None:
-        say(NO_KEY)
         return 1
     attempt: int = args.attempt or 1
     make = connect if connect is not None else connect_to_intervals

@@ -43,6 +43,7 @@ from app.db.models import (
     Goal,
     Plan,
     PlanChange,
+    PlannedSessionDrift,
     PlanPhase,
     PlanWeek,
     SyncState,
@@ -217,6 +218,18 @@ def sessions_to_publish(
 
 
 @dataclass(frozen=True)
+class StoredDrift:
+    """What the check for outside edits found of a published session and the athlete's
+    answer, as stored in `planned_session_drift` (spec 14.4, step 21 of stage 3): `kind`
+    `differs` or `missing`, `fields` the codes of `app.publishing.drift.FIELDS` that
+    differ, `answer` `acknowledged`, `overwrite` or None."""
+
+    kind: str
+    fields: tuple[str, ...]
+    answer: str | None
+
+
+@dataclass(frozen=True)
 class GeneratedWeek:
     """A week as the newest plan that generated it stored it, with its edits.
 
@@ -227,7 +240,9 @@ class GeneratedWeek:
     (step 11 of stage 3); `warnings` the violations stored with the plan's newest
     change, in their stored order, none when the plan has no change (a ruling
     approved with the plan of step 12 of stage 3: the warnings are the stored
-    ones, not judged again at each read).
+    ones, not judged again at each read); `outside` what the check for outside
+    edits found of its sessions, by session id, read for a period in one query
+    like the warnings (`drifts_of`, step 21 of stage 3).
     """
 
     plan: Plan
@@ -236,6 +251,7 @@ class GeneratedWeek:
     rows: tuple[PlannedSessionRow, ...]
     edited: bool
     warnings: tuple[StoredViolation, ...]
+    outside: Mapping[uuid.UUID, StoredDrift]
 
     @property
     def standing(self) -> tuple[PlannedSessionRow, ...]:
@@ -260,9 +276,15 @@ def generated_weeks(
     newest: dict[date, Plan] = {}
     for plan in plans:
         newest.setdefault(plan.week_start, plan)
-    # One query for the warnings of every week of the period.
-    warnings = warnings_of(session, [plan.id for plan in newest.values()])
-    return [_generated_week(session, plan, warnings.get(plan.id, ())) for plan in newest.values()]
+    # One query for the warnings of every week of the period, and one for what the
+    # check for outside edits found of their sessions.
+    plan_ids = [plan.id for plan in newest.values()]
+    warnings = warnings_of(session, plan_ids)
+    outside = drifts_of(session, plan_ids)
+    return [
+        _generated_week(session, plan, warnings.get(plan.id, ()), outside.get(plan.id, {}))
+        for plan in newest.values()
+    ]
 
 
 def warnings_of(
@@ -291,13 +313,46 @@ def warnings_of(
     }
 
 
+def drifts_of(
+    session: Session, plan_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[uuid.UUID, StoredDrift]]:
+    """What the check for outside edits found of the sessions of the plans, by plan id, then
+    by session id; a plan with no such session is not named. One query, whatever the
+    number of plans (step 21 of stage 3).
+
+    The rows are read with the plans' sessions, deleted ones included: whether a
+    session is listed is its reader's to ask, as it is for the sessions.
+    """
+    if not plan_ids:
+        return {}
+    found: dict[uuid.UUID, dict[uuid.UUID, StoredDrift]] = {}
+    for drift, plan_id in session.execute(
+        select(PlannedSessionDrift, PlanWeek.plan_id)
+        .join(PlannedSessionRow, PlannedSessionRow.id == PlannedSessionDrift.planned_session_id)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .where(PlanWeek.plan_id.in_(plan_ids))
+    ):
+        found.setdefault(plan_id, {})[drift.planned_session_id] = StoredDrift(
+            kind=drift.kind, fields=tuple(drift.fields), answer=drift.answer
+        )
+    return found
+
+
 def generated_week(session: Session, plan: Plan) -> GeneratedWeek:
     """The week `plan` generated, as stored now."""
-    return _generated_week(session, plan, warnings_of(session, [plan.id]).get(plan.id, ()))
+    return _generated_week(
+        session,
+        plan,
+        warnings_of(session, [plan.id]).get(plan.id, ()),
+        drifts_of(session, [plan.id]).get(plan.id, {}),
+    )
 
 
 def _generated_week(
-    session: Session, plan: Plan, warnings: tuple[StoredViolation, ...]
+    session: Session,
+    plan: Plan,
+    warnings: tuple[StoredViolation, ...],
+    outside: Mapping[uuid.UUID, StoredDrift],
 ) -> GeneratedWeek:
     week = session.scalars(
         select(PlanWeek).where(PlanWeek.plan_id == plan.id, PlanWeek.week_start == plan.week_start)
@@ -322,6 +377,7 @@ def _generated_week(
         rows=tuple(row for row in every if row.listed),
         edited=any(row.origin == "manual" or not row.stands for row in every),
         warnings=warnings,
+        outside=outside,
     )
 
 

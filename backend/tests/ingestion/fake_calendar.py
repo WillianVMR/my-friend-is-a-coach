@@ -238,6 +238,22 @@ class FakeCalendar:
         self._own[event["id"]] = event["updated"]
         return deepcopy(event)
 
+    def edit_as_the_athlete(self, event_id: int, **fields: Any) -> dict[str, Any]:
+        """Change fields of an event held, as the athlete would in Intervals.icu; returns a copy.
+
+        A field set to None is made null; the event's `updated` stamp moves.
+        Not a request: it is not in `requests`. For the check for outside edits
+        (step 21 of stage 3).
+        """
+        event = self._events[event_id]
+        event.update(fields)
+        event["updated"] = self._tick()
+        return deepcopy(event)
+
+    def delete_as_the_athlete(self, event_id: int) -> None:
+        """Delete an event held, as the athlete would in Intervals.icu. Not a request."""
+        del self._events[event_id]
+
     def own_events(self) -> dict[int, str]:
         """The athlete's own events still on the calendar: id and `updated` stamp.
 
