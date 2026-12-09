@@ -1,0 +1,1333 @@
+[
+  {
+    "which": "events",
+    "monday": "2027-02-01",
+    "phase": "build",
+    "kind": "build",
+    "planned_days": 7,
+    "target_load": 486.95539885714294,
+    "set_by": "progression",
+    "weights": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0
+    ],
+    "ceiling": 731.7183505421666,
+    "fitness_before": 62.95095662562994,
+    "load": 486.76125243688654,
+    "limited_by": "target",
+    "above_target": false,
+    "minutes": 480,
+    "zone_minutes": {
+      "low": 460,
+      "moderate": 0,
+      "high": 20
+    },
+    "zone_shares": {
+      "low": 0.9583333333333334,
+      "moderate": 0.0,
+      "high": 0.041666666666666664
+    },
+    "sessions": [
+      {
+        "date": "2027-02-02",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "bike",
+        "template_id": "bike_short_intervals",
+        "level": 2,
+        "environment": "trainer",
+        "minutes": 65,
+        "reason": "key",
+        "load": 79.22369879237611,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 1200,
+            "anchor": "ftp",
+            "fraction": [
+              0.56,
+              0.75
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              140,
+              188
+            ]
+          },
+          {
+            "kind": "repeat",
+            "count": 4,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 300,
+                "anchor": "ftp",
+                "fraction": [
+                  1.06,
+                  1.15
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  265,
+                  288
+                ]
+              },
+              {
+                "kind": "recovery",
+                "seconds": 150,
+                "anchor": "ftp",
+                "fraction": [
+                  0.45,
+                  0.55
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  113,
+                  138
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 900,
+            "anchor": "ftp",
+            "fraction": [
+              0.45,
+              0.65
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              163
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-02",
+        "weekday": "Tuesday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 35,
+        "reason": "fill",
+        "load": 42.70777195674366,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 2100,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-03",
+        "weekday": "Wednesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 90,
+        "reason": "long",
+        "load": 103.335,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 5400,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-04",
+        "weekday": "Thursday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 60,
+        "reason": "fill",
+        "load": 73.2133233544177,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3600,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-05",
+        "weekday": "Friday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 55,
+        "reason": "fill",
+        "load": 63.14916666666669,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3300,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-06",
+        "weekday": "Saturday",
+        "start": "07:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 175,
+        "reason": "fill",
+        "load": 125.1322916666824,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 10500,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "which": "build",
+    "monday": "2027-02-08",
+    "phase": "build",
+    "kind": "build",
+    "planned_days": 7,
+    "target_load": 602.2015099200001,
+    "set_by": "progression",
+    "ceiling": 731.7183505421666,
+    "fitness_before": 63.83671996082061,
+    "load": 599.7252044383737,
+    "limited_by": "target",
+    "above_target": false,
+    "minutes": 620.7,
+    "zone_minutes": {
+      "low": 594.4,
+      "moderate": 0,
+      "high": 26.3
+    },
+    "zone_shares": {
+      "low": 0.9576284839697116,
+      "moderate": 0.0,
+      "high": 0.04237151603028838
+    },
+    "sessions": [
+      {
+        "date": "2027-02-09",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_short_intervals",
+        "level": 0,
+        "environment": "outdoor",
+        "minutes": 53,
+        "reason": "key",
+        "load": 67.84913522012582,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 900,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          },
+          {
+            "kind": "repeat",
+            "count": 4,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 240,
+                "anchor": "threshold_pace",
+                "fraction": [
+                  1.04,
+                  1.1
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  245,
+                  260
+                ]
+              },
+              {
+                "kind": "recovery",
+                "seconds": 180,
+                "anchor": "threshold_pace",
+                "fraction": [
+                  0.65,
+                  0.78
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  346,
+                  415
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 600,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-09",
+        "weekday": "Tuesday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 60,
+        "reason": "fill",
+        "load": 73.2133233544177,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3600,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-10",
+        "weekday": "Wednesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 90,
+        "reason": "long",
+        "load": 103.335,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 5400,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-11",
+        "weekday": "Thursday",
+        "start": "06:00",
+        "sport": "swim",
+        "template_id": "swim_short_intervals",
+        "level": 0,
+        "environment": "pool",
+        "minutes": 27.7,
+        "reason": "key",
+        "load": 39.289557240417565,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 464,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              14.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              119
+            ],
+            "metres": 400
+          },
+          {
+            "kind": "repeat",
+            "count": 6,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 103,
+                "anchor": "css",
+                "offset": [
+                  -4.0,
+                  -1.0
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  101,
+                  104
+                ],
+                "metres": 100
+              },
+              {
+                "kind": "recovery",
+                "seconds": 58,
+                "anchor": "css",
+                "offset": [
+                  8.0,
+                  14.0
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  113,
+                  119
+                ],
+                "metres": 50
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 232,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              14.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              119
+            ],
+            "metres": 200
+          }
+        ]
+      },
+      {
+        "date": "2027-02-11",
+        "weekday": "Thursday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 35,
+        "reason": "fill",
+        "load": 42.70777195674366,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 2100,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-12",
+        "weekday": "Friday",
+        "start": "06:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 60,
+        "reason": "fill",
+        "load": 42.902499999999364,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3600,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-13",
+        "weekday": "Saturday",
+        "start": "07:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 250,
+        "reason": "long",
+        "load": 178.76041666666956,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 15000,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-14",
+        "weekday": "Sunday",
+        "start": "07:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 45,
+        "reason": "fill",
+        "load": 51.6675,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 2700,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "which": "recovery",
+    "monday": "2027-02-15",
+    "phase": "build",
+    "kind": "recovery",
+    "planned_days": 7,
+    "target_load": 391.4309814480001,
+    "set_by": "progression",
+    "ceiling": 731.7183505421666,
+    "fitness_before": 67.24360783396398,
+    "load": 389.81187859838394,
+    "limited_by": "target",
+    "above_target": false,
+    "minutes": 370,
+    "zone_minutes": {
+      "low": 338,
+      "moderate": 0,
+      "high": 32
+    },
+    "zone_shares": {
+      "low": 0.9135135135135135,
+      "moderate": 0.0,
+      "high": 0.08648648648648649
+    },
+    "sessions": [
+      {
+        "date": "2027-02-16",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "bike",
+        "template_id": "bike_long_intervals",
+        "level": 1,
+        "environment": "trainer",
+        "minutes": 75,
+        "reason": "key",
+        "load": 93.34230773869282,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 1200,
+            "anchor": "ftp",
+            "fraction": [
+              0.56,
+              0.75
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              140,
+              188
+            ]
+          },
+          {
+            "kind": "repeat",
+            "count": 4,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 480,
+                "anchor": "ftp",
+                "fraction": [
+                  1.01,
+                  1.06
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  253,
+                  265
+                ]
+              },
+              {
+                "kind": "recovery",
+                "seconds": 120,
+                "anchor": "ftp",
+                "fraction": [
+                  0.45,
+                  0.55
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  113,
+                  138
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 900,
+            "anchor": "ftp",
+            "fraction": [
+              0.45,
+              0.65
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              163
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-16",
+        "weekday": "Tuesday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 36.60666167720885,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-17",
+        "weekday": "Wednesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 80,
+        "reason": "long",
+        "load": 91.85333333333334,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 4800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-18",
+        "weekday": "Thursday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 45,
+        "reason": "fill",
+        "load": 54.90999251581328,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 2700,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-20",
+        "weekday": "Saturday",
+        "start": "07:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 110,
+        "reason": "fill",
+        "load": 78.65458333333567,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 6600,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-02-21",
+        "weekday": "Sunday",
+        "start": "07:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 34.445,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "which": "events",
+    "monday": "2027-03-01",
+    "phase": "build",
+    "kind": "build",
+    "planned_days": 7,
+    "target_load": 420.4794617107982,
+    "set_by": "progression",
+    "weights": [
+      1.0,
+      1.0,
+      0.45,
+      0.45,
+      0.45,
+      0.0,
+      1.0
+    ],
+    "ceiling": 731.7183505421666,
+    "fitness_before": 69.44822066484674,
+    "load": 417.51097549068504,
+    "limited_by": "target",
+    "above_target": false,
+    "minutes": 420,
+    "zone_minutes": {
+      "low": 400,
+      "moderate": 0,
+      "high": 20
+    },
+    "zone_shares": {
+      "low": 0.9523809523809523,
+      "moderate": 0.0,
+      "high": 0.047619047619047616
+    },
+    "sessions": [
+      {
+        "date": "2027-03-02",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "bike",
+        "template_id": "bike_short_intervals",
+        "level": 2,
+        "environment": "trainer",
+        "minutes": 65,
+        "reason": "key",
+        "load": 79.22369879237611,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 1200,
+            "anchor": "ftp",
+            "fraction": [
+              0.56,
+              0.75
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              140,
+              188
+            ]
+          },
+          {
+            "kind": "repeat",
+            "count": 4,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 300,
+                "anchor": "ftp",
+                "fraction": [
+                  1.06,
+                  1.15
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  265,
+                  288
+                ]
+              },
+              {
+                "kind": "recovery",
+                "seconds": 150,
+                "anchor": "ftp",
+                "fraction": [
+                  0.45,
+                  0.55
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  113,
+                  138
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 900,
+            "anchor": "ftp",
+            "fraction": [
+              0.45,
+              0.65
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              163
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-02",
+        "weekday": "Tuesday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 60,
+        "reason": "fill",
+        "load": 73.2133233544177,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3600,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-03",
+        "weekday": "Wednesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 30,
+        "reason": "long",
+        "load": 34.445,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-04",
+        "weekday": "Thursday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 34.445,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-04",
+        "weekday": "Thursday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 36.60666167720885,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-05",
+        "weekday": "Friday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 34.445,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-07",
+        "weekday": "Sunday",
+        "start": "07:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 175,
+        "reason": "fill",
+        "load": 125.1322916666824,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 10500,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "which": "event",
+    "monday": "2027-03-22",
+    "phase": "taper",
+    "kind": "taper",
+    "planned_days": 6,
+    "target_load": 271.2962820082787,
+    "set_by": "progression",
+    "ceiling": 731.7183505421666,
+    "fitness_before": 71.7441644453189,
+    "load": 268.4629327718591,
+    "limited_by": "target",
+    "above_target": false,
+    "minutes": 270,
+    "zone_minutes": {
+      "low": 246,
+      "moderate": 0,
+      "high": 24
+    },
+    "zone_shares": {
+      "low": 0.9111111111111111,
+      "moderate": 0.0,
+      "high": 0.08888888888888889
+    },
+    "sessions": [
+      {
+        "date": "2027-03-23",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_long_intervals",
+        "level": 0,
+        "environment": "outdoor",
+        "minutes": 55,
+        "reason": "key",
+        "load": 73.95030303030305,
+        "steps": [
+          {
+            "kind": "warmup",
+            "seconds": 900,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          },
+          {
+            "kind": "repeat",
+            "count": 3,
+            "steps": [
+              {
+                "kind": "work",
+                "seconds": 480,
+                "anchor": "threshold_pace",
+                "fraction": [
+                  1.0,
+                  1.03
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  262,
+                  270
+                ]
+              },
+              {
+                "kind": "recovery",
+                "seconds": 120,
+                "anchor": "threshold_pace",
+                "fraction": [
+                  0.65,
+                  0.78
+                ],
+                "power_equivalent": null,
+                "resolved": [
+                  346,
+                  415
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "cooldown",
+            "seconds": 600,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-24",
+        "weekday": "Wednesday",
+        "start": "06:00",
+        "sport": "run",
+        "template_id": "run_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 30,
+        "reason": "fill",
+        "load": 34.445,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 1800,
+            "anchor": "threshold_pace",
+            "fraction": [
+              0.78,
+              0.88
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              307,
+              346
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-25",
+        "weekday": "Thursday",
+        "start": "18:30",
+        "sport": "swim",
+        "template_id": "swim_endurance_pool",
+        "level": null,
+        "environment": "pool",
+        "minutes": 55,
+        "reason": "fill",
+        "load": 67.11221307488289,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3300,
+            "anchor": "css",
+            "offset": [
+              8.0,
+              15.0
+            ],
+            "power_equivalent": null,
+            "resolved": [
+              113,
+              120
+            ]
+          }
+        ]
+      },
+      {
+        "date": "2027-03-27",
+        "weekday": "Saturday",
+        "start": "07:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 130,
+        "reason": "fill",
+        "load": 92.95541666667313,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 7800,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
