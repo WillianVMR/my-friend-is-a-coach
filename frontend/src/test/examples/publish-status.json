@@ -10,5 +10,20 @@
   "cannot": 1,
   "pending": true,
   "cannot_sentence": "Some sessions have targets of two kinds and cannot be sent.",
-  "last_published_at": "2026-11-24T21:15:00Z"
+  "last_published_at": "2026-11-24T21:15:00Z",
+  "checked_at": "2026-11-24T21:15:00Z",
+  "outside": [
+    {
+      "id": "01938a2e-7c00-7000-8000-000000000002",
+      "day": "2026-11-27",
+      "start": "18:00",
+      "title": "Endurance",
+      "sport": "bike",
+      "kind": "differs",
+      "fields": ["start", "text"],
+      "answer": "acknowledged"
+    }
+  ],
+  "edited_outside": 1,
+  "warning": 0
 }

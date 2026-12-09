@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from app.main import create_app
-from app.publishing import probe
+from app.publishing import look, probe
 from tests.conftest import make_settings
 from tests.ingestion.fake_calendar import Fault
 from tests.publishing.conftest import FREE_DAY, KEY, Harness
@@ -49,8 +49,14 @@ def database_modules_loaded_by_importing(module: str) -> str:
 # --- no database -----------------------------------------------------------------------------
 
 
-def test_importing_the_probe_loads_no_database_code() -> None:
-    assert database_modules_loaded_by_importing("app.publishing.probe") == ""
+# Widened by step 21 of stage 3: the look at the calendar (`app/publishing/look.py`) is
+# held to everything the probe is held to here, but writing.
+COMMANDS_RUN_BY_HAND = ("probe", "look")
+
+
+@pytest.mark.parametrize("command", COMMANDS_RUN_BY_HAND)
+def test_importing_the_probe_loads_no_database_code(command: str) -> None:
+    assert database_modules_loaded_by_importing(f"app.publishing.{command}") == ""
 
 
 def test_the_check_above_sees_database_code_where_there_is_some() -> None:
@@ -60,8 +66,9 @@ def test_the_check_above_sees_database_code_where_there_is_some() -> None:
     assert "app.db" in loaded
 
 
-def test_the_probe_builds_none_of_the_applications_settings() -> None:
-    source = (APP_DIR / "publishing" / "probe.py").read_text()
+@pytest.mark.parametrize("command", COMMANDS_RUN_BY_HAND)
+def test_the_probe_builds_none_of_the_applications_settings(command: str) -> None:
+    source = (APP_DIR / "publishing" / f"{command}.py").read_text()
 
     assert "get_settings" not in source
     assert "Settings(" not in source
@@ -105,6 +112,19 @@ def test_only_post_publish_run_and_the_publish_job_start_a_publish() -> None:
     )
     assert files_naming(imports) == {"api/publish.py"}
     assert files_naming(re.compile(r"\bpublish_once\b")) == {"api/publish.py", "api/jobs.py"}
+
+
+def test_only_the_publish_routes_import_the_check_and_the_answers() -> None:
+    # Step 21 of stage 3: the check for outside edits and the athlete's answers are
+    # started by the publish routes alone (`POST /publish/check`, `POST /publish/run`
+    # and the job through `publish_once`, `POST /publish/outside/{id}`).
+    for module in ("check", "answers"):
+        imports = re.compile(
+            rf"^(from app\.publishing\.{module} import|import app\.publishing\.{module}"
+            rf"|from app\.publishing import .*\b{module}\b)",
+            re.M,
+        )
+        assert files_naming(imports) == {"api/publish.py"}, module
 
 
 def test_the_application_hands_out_a_client_that_writes_only_with_the_switch_on() -> None:
@@ -159,3 +179,6 @@ def test_no_test_of_the_probe_can_build_a_real_client(monkeypatch: pytest.Monkey
         probe.connect_to_intervals(KEY, False)
     with pytest.raises(pytest.fail.Exception):
         probe.main([], out=io.StringIO())
+    # The look goes the probe's way to the real service, so the same refusal holds it.
+    with pytest.raises(pytest.fail.Exception):
+        look.main([], out=io.StringIO())

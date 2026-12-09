@@ -19,6 +19,7 @@
   "locked": false,
   "skipped": false,
   "warned": false,
+  "edited_outside": null,
   "week_start": "2026-11-23",
   "snapshot": {
     "ftp": 250.0,

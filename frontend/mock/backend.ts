@@ -85,8 +85,14 @@ import type {
   BrickKind,
   Bricks,
   Profile,
+  PublishChecked,
   PublishRun,
   PublishStatus,
+  DriftAnswer,
+  DriftField,
+  DriftKind,
+  OutsideSession,
+  SessionOutside,
   RideCheck,
   SeriesName,
   SessionSnapshot,
@@ -4572,6 +4578,7 @@ function session(
     locked: false,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -4733,6 +4740,7 @@ function sportSession(
     locked: false,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -6797,6 +6805,7 @@ function madeOf(
     locked: true,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -8582,6 +8591,18 @@ function plannedSession(
  *   other-length   every session of the window that can be sent is
  *                  published, nothing is pending, and Intervals.icu answered
  *                  5 minutes less than ours for each Long intervals
+ *   outside        every session of the window that can be sent is
+ *                  published, and the check for outside edits, this morning,
+ *                  found three of them edited in Intervals.icu: the first
+ *                  changed in its start and its workout text, the second
+ *                  missing, the third changed in its title and already
+ *                  acknowledged (step 21 of stage 3). Best seen as
+ *                  `/planning?plan=triathlon&publish=outside`, on the
+ *                  Calendar (`/calendar?plan=triathlon&publish=outside`)
+ *                  and on their pages, whose address takes both scenes
+ *                  (`/calendar/planned/<id>?plan=triathlon&publish=outside`).
+ *                  An answer is kept; an overwrite is sent at the next
+ *                  Publish, which drops its mark
  *
  * A session that cannot be sent is the `marked` plan scene's own Over-unders
  * (`/planning?plan=marked`), under any publishing scene. Generate again,
@@ -8590,7 +8611,13 @@ function plannedSession(
  * published while this server runs. The window is today to today + 13, as on
  * the server; the times are invented.
  */
-const PUBLISH_SCENES = ['on', 'off', 'replaced', 'other-length'] as const
+const PUBLISH_SCENES = [
+  'on',
+  'off',
+  'replaced',
+  'other-length',
+  'outside',
+] as const
 type PublishScene = (typeof PUBLISH_SCENES)[number]
 
 function publishSceneOf(referer: string | undefined): PublishScene {
@@ -8622,12 +8649,22 @@ interface Sent {
   changed: boolean
 }
 
+/** What the check for outside edits found of one session's event, and the athlete's answer. */
+interface Drift {
+  kind: DriftKind
+  fields: DriftField[]
+  answer: DriftAnswer | null
+}
+
 /** What one pair of scenes keeps of what was published. */
 interface PublishState {
   sent: Map<string, Sent>
   /** Events of weeks generated again, to be removed at the next Publish. */
   toRemove: number
   lastAt: string | null
+  /** The sessions edited outside, by id, and when the calendar was last looked at. */
+  outside: Map<string, Drift>
+  checkedAt: string | null
 }
 
 /** The sessions of the generated weeks from today to today + 13, each with its Monday. */
@@ -8659,7 +8696,13 @@ function freshPublish(
   scene: PlanScene,
   publishScene: PublishScene,
 ): PublishState {
-  const state: PublishState = { sent: new Map(), toRemove: 0, lastAt: null }
+  const state: PublishState = {
+    sent: new Map(),
+    toRemove: 0,
+    lastAt: null,
+    outside: new Map(),
+    checkedAt: null,
+  }
   if (publishScene === 'on' || publishScene === 'off') return state
   // Published yesterday evening, an invented time.
   const at = `${dayBefore(1)}T21:15:00Z`
@@ -8677,6 +8720,21 @@ function freshPublish(
     state.lastAt = at
   }
   if (publishScene === 'replaced') state.toRemove = 2
+  if (publishScene === 'outside') {
+    // Looked at this morning, an invented time; three of the sessions sent
+    // were found edited there.
+    state.checkedAt = `${dayBefore(0)}T10:30:00Z`
+    const found: Drift[] = [
+      { kind: 'differs', fields: ['start', 'text'], answer: null },
+      { kind: 'missing', fields: [], answer: null },
+      { kind: 'differs', fields: ['title'], answer: 'acknowledged' },
+    ]
+    for (const id of state.sent.keys()) {
+      const one = found.shift()
+      if (one === undefined) break
+      state.outside.set(id, one)
+    }
+  }
   return state
 }
 
@@ -8714,6 +8772,7 @@ function publishedSessionsGone(scene: PlanScene, sessions: PlanSession[]) {
     const state = publishStateOf(scene, publishScene)
     for (const one of sessions) {
       if (state.sent.delete(one.id)) state.toRemove += 1
+      state.outside.delete(one.id)
     }
   }
 }
@@ -8731,7 +8790,9 @@ function publishWork(scene: PlanScene, publishScene: PublishScene) {
     const sent = state.sent.get(one.id)
     if (twoKindsOf(scene, monday, one)) work.cannot.push(one)
     else if (sent === undefined) work.create.push(one)
-    else if (sent.changed) work.update.push(one)
+    // An overwrite the athlete asked is sent again although nothing changed.
+    else if (sent.changed || state.outside.get(one.id)?.answer === 'overwrite')
+      work.update.push(one)
     else work.unchanged.push(one)
   }
   return { state, work }
@@ -8758,10 +8819,30 @@ function publishStatus(
       pending: false,
       cannot_sentence: null,
       last_published_at: null,
+      checked_at: null,
+      outside: [],
+      edited_outside: 0,
+      warning: 0,
     }
   }
   const { state, work } = publishWork(scene, publishScene)
   const today = dayBefore(0)
+  // The sessions edited outside a publish looks at now, by day and start.
+  const outside: OutsideSession[] = inTheWindow(scene).flatMap(({ one }) => {
+    const drift = state.outside.get(one.id)
+    return drift === undefined || !state.sent.has(one.id)
+      ? []
+      : [
+          {
+            id: one.id,
+            day: one.day,
+            start: one.start,
+            title: one.title,
+            sport: one.sport,
+            ...drift,
+          },
+        ]
+  })
   return {
     writes_allowed: writesAllowed,
     today,
@@ -8775,6 +8856,10 @@ function publishStatus(
     pending: work.create.length + work.update.length + state.toRemove > 0,
     cannot_sentence: work.cannot.length > 0 ? CANNOT_SEND : null,
     last_published_at: state.lastAt,
+    checked_at: state.checkedAt,
+    outside,
+    edited_outside: outside.length,
+    warning: outside.filter((one) => one.answer === null).length,
   }
 }
 
@@ -8795,6 +8880,8 @@ function publishRun(
         removed: 0,
         unchanged: 0,
         cannot: 0,
+        looked: false,
+        look_failed: false,
       } satisfies PublishRun,
     }
   }
@@ -8808,9 +8895,16 @@ function publishRun(
       remoteSeconds: remoteSecondsOf(publishScene, one),
       changed: false,
     })
+    // Sent as ours again: an event changed there is put back, a missing one
+    // made anew, so it is no longer edited outside.
+    state.outside.delete(one.id)
   }
   // The time a session was last sent: a removal alone sends none.
   if (work.create.length + work.update.length > 0) state.lastAt = at
+  // Then the check for outside edits, which finds what is still marked.
+  if (work.create.length + work.update.length + work.unchanged.length > 0) {
+    state.checkedAt = at
+  }
   return {
     status: 200,
     body: {
@@ -8819,8 +8913,133 @@ function publishRun(
       removed,
       unchanged: work.unchanged.length,
       cannot: work.cannot.length,
+      // The server reads the calendar after a publish when a session is published.
+      looked:
+        work.create.length + work.update.length + work.unchanged.length > 0,
+      // The invented Intervals.icu never fails a read.
+      look_failed: false,
     } satisfies PublishRun,
   }
+}
+
+/**
+ * A check for outside edits (step 21 of stage 3), roughly as the server does
+ * it: it looks at the sessions sent and not changed since, and finds again
+ * what is marked; nothing is edited in the invented Intervals.icu meanwhile.
+ * Not refused where writes are off: it only reads.
+ */
+function publishCheck(
+  scene: PlanScene,
+  publishScene: PublishScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  const none = {
+    looked: false,
+    sessions: 0,
+    edited_outside: 0,
+    warning: 0,
+  } satisfies PublishChecked
+  if (!planHasAthlete(scene, inputs, history))
+    return { status: 200, body: none }
+  const { state, work } = publishWork(scene, publishScene)
+  if (work.unchanged.length === 0) return { status: 200, body: none }
+  state.checkedAt = new Date().toISOString()
+  const found = work.unchanged.flatMap((one) => {
+    const drift = state.outside.get(one.id)
+    return drift === undefined ? [] : [drift]
+  })
+  return {
+    status: 200,
+    body: {
+      looked: true,
+      sessions: work.unchanged.length,
+      edited_outside: found.length,
+      warning: found.filter((one) => one.answer === null).length,
+    } satisfies PublishChecked,
+  }
+}
+
+const A_PUBLISH_OUTSIDE = /^POST \/api\/v1\/publish\/outside\/([^/]+)$/
+
+/** The server's sentences, copied from `app/publishing/answers.py`. */
+const NOT_EDITED_OUTSIDE = {
+  status: 409,
+  body: { detail: 'That session is not marked as edited outside' },
+}
+const NOT_SENT_FROM_HERE = {
+  status: 409,
+  body: {
+    detail: 'A publish no longer sends that session, so it takes no answer',
+  },
+}
+
+/** Whether a publish sends the session now, which an answer needs: in the window and standing. */
+const sentByAPublish = (scene: PlanScene, id: string) =>
+  inTheWindow(scene).some(({ one }) => one.id === id)
+
+/** What is stored of a session edited outside, as the server answers it. */
+const outsideOf = (
+  scene: PlanScene,
+  id: string,
+  drift: Drift,
+): SessionOutside => ({
+  ...drift,
+  takes_answer: sentByAPublish(scene, id),
+})
+
+/**
+ * The athlete's answer to a session edited outside, kept per pair of scenes
+ * while this server runs, refused as the server refuses it and in its order.
+ */
+function answerOutside(
+  id: string,
+  sent: unknown,
+  scene: PlanScene,
+  publishScene: PublishScene,
+): { status: number; body: unknown } {
+  const answer = (sent as { answer?: unknown } | undefined)?.answer
+  if (answer !== 'acknowledged' && answer !== 'overwrite') {
+    return { status: 422, body: { detail: [] } }
+  }
+  const known = [...plannedOnCalendar(scene).values()].some((week) =>
+    week.sessions.some((one) => one.id === id),
+  )
+  if (!known) return NO_SUCH_PLANNED_SESSION
+  const drift = publishStateOf(scene, publishScene).outside.get(id)
+  if (drift === undefined) return NOT_EDITED_OUTSIDE
+  if (!sentByAPublish(scene, id)) return NOT_SENT_FROM_HERE
+  drift.answer = answer
+  return { status: 200, body: outsideOf(scene, id, drift) }
+}
+
+/**
+ * An answer with every planned session in it carrying what the check found of
+ * it, under the publishing scene of the page that asked: a session with a mark
+ * gets its `edited_outside`, every other keeps the null it has.
+ */
+function withOutside<T>(
+  body: T,
+  scene: PlanScene,
+  publishScene: PublishScene,
+): T {
+  const outside = publishStateOf(scene, publishScene).outside
+  if (outside.size === 0) return body
+  return JSON.parse(JSON.stringify(body), (_key, value: unknown) => {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'edited_outside' in value &&
+      'id' in value &&
+      typeof value.id === 'string'
+    ) {
+      const drift = outside.get(value.id)
+      if (drift !== undefined) {
+        return { ...value, edited_outside: outsideOf(scene, value.id, drift) }
+      }
+    }
+    return value
+  }) as T
 }
 
 // --- the coach -----------------------------------------------------------------------------------
@@ -9992,6 +10211,7 @@ const SLOW = new Set([
   'GET /api/v1/athlete/thresholds/intervals',
   'POST /api/v1/plan/generate',
   'POST /api/v1/publish/run',
+  'POST /api/v1/publish/check',
 ])
 const SLOW_MS = 900
 
@@ -10025,8 +10245,21 @@ function answer(
   }
   const aSession = A_PLANNED_SESSION.exec(route)
   if (aSession) {
-    return plannedSession(
-      decodeURIComponent(aSession[1] ?? ''),
+    return withOutside(
+      plannedSession(
+        decodeURIComponent(aSession[1] ?? ''),
+        planScene,
+        publishScene,
+      ),
+      planScene,
+      publishScene,
+    )
+  }
+  const answered = A_PUBLISH_OUTSIDE.exec(route)
+  if (answered) {
+    return answerOutside(
+      decodeURIComponent(answered[1] ?? ''),
+      sent,
       planScene,
       publishScene,
     )
@@ -10081,13 +10314,17 @@ function answer(
       return A_DAY.test(from) && A_DAY.test(to) && from <= to
         ? {
             status: 200,
-            body: calendar(
-              from,
-              to,
+            body: withOutside(
+              calendar(
+                from,
+                to,
+                planScene,
+                sportScene,
+                weightingSet(inputs, sportScene, history),
+                scene,
+              ),
               planScene,
-              sportScene,
-              weightingSet(inputs, sportScene, history),
-              scene,
+              publishScene,
             ),
           }
         : { status: 422, body: { detail: 'The period is not one' } }
@@ -10169,12 +10406,16 @@ function answer(
         history,
       )
     case 'GET /api/v1/plan/weeks':
-      return planWeeks(
-        url.searchParams.get('from') ?? '',
-        url.searchParams.get('to') ?? '',
+      return withOutside(
+        planWeeks(
+          url.searchParams.get('from') ?? '',
+          url.searchParams.get('to') ?? '',
+          planScene,
+          inputs,
+          history,
+        ),
         planScene,
-        inputs,
-        history,
+        publishScene,
       )
     case 'GET /api/v1/publish/status':
       return {
@@ -10183,6 +10424,8 @@ function answer(
       }
     case 'POST /api/v1/publish/run':
       return publishRun(planScene, publishScene, inputs, history)
+    case 'POST /api/v1/publish/check':
+      return publishCheck(planScene, publishScene, inputs, history)
     case 'GET /api/v1/commands/options':
       return editOptions(
         url.searchParams.get('week_start') ?? '',

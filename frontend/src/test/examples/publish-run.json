@@ -3,5 +3,7 @@
   "updated": 1,
   "removed": 2,
   "unchanged": 4,
-  "cannot": 1
+  "cannot": 1,
+  "looked": true,
+  "look_failed": false
 }

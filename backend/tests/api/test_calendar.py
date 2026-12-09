@@ -689,6 +689,7 @@ def card(
         "skipped": False,
         # No change is stored with these weeks, so no warning names a session.
         "warned": False,
+        "edited_outside": None,
     }
 
 

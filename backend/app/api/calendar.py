@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 from app.api.planned import (
     EditViolation,
     PlanSession,
+    edited_outside,
     installed_phase,
     plan_session,
     stored_violations,
@@ -335,12 +336,14 @@ def read_calendar(
         for one in store.generated_weeks(session, athlete.id, first_day, weeks[-1].first_day)
     }
 
+    today = now.astimezone(ZoneInfo(athlete.timezone)).date()
     return Calendar(
         timezone=athlete.timezone,
-        today=now.astimezone(ZoneInfo(athlete.timezone)).date(),
+        today=today,
         series_last_day=series_last_day,
         weeks=[
-            _week(week, stored, series, generated.get(week.first_day), installed) for week in weeks
+            _week(week, stored, series, generated.get(week.first_day), installed, today)
+            for week in weeks
         ],
     )
 
@@ -411,6 +414,7 @@ def _week(
     series: dict[date, Standing],
     generated: store.GeneratedWeek | None,
     installed: Mapping[str, LoadedMethodology],
+    today: date,
 ) -> CalendarWeek:
     days = {day: [one for one in stored if one.day == day] for day in week.days}
     # The listed sessions, by day, then start, as the store reads them.
@@ -452,7 +456,20 @@ def _week(
             CalendarDay(
                 day=day,
                 planned=[
-                    plan_session(row, rows, places, phase) for row in rows if row.local_date == day
+                    plan_session(
+                        row,
+                        rows,
+                        places,
+                        phase,
+                        # A generated week is of the newest plan of its week.
+                        None
+                        if generated is None
+                        else edited_outside(
+                            row, generated.outside.get(row.id), newest=True, today=today
+                        ),
+                    )
+                    for row in rows
+                    if row.local_date == day
                 ],
                 activities=_in_order([one.card for one in activities]),
             )

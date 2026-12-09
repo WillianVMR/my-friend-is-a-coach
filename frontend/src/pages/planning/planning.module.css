@@ -917,3 +917,50 @@
 .editWide {
   flex: 2 1 16rem;
 }
+
+/* --- edited outside (step 21 of stage 3) --------------------------------- */
+
+/* A session edited outside and its two answers: in the Publish block's list and on its page. */
+.outside {
+  margin: 0.25rem 0 0;
+}
+
+.outsideList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outsideItem {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--paper);
+}
+
+/* Acknowledged: still listed, no longer warning. */
+.outsideItem[data-answer='acknowledged'] {
+  border-left-color: var(--line-strong);
+  background: none;
+}
+
+.outsideWhen {
+  margin: 0;
+  font-weight: 600;
+}
+
+.outsideQuiet {
+  margin: 0.75rem 0 0.375rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.outside [data-outside-sentence]:focus {
+  outline: none;
+}
+
+.outside [data-outside-sentence]:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}

@@ -45,6 +45,7 @@
                 "locked": true,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               },
               "after": {
@@ -68,6 +69,7 @@
                 "locked": false,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               }
             }
@@ -108,6 +110,7 @@
                 "locked": false,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               },
               "after": {
@@ -131,6 +134,7 @@
                 "locked": false,
                 "skipped": true,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               }
             }
@@ -171,6 +175,7 @@
                 "locked": false,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               },
               "after": {
@@ -194,6 +199,7 @@
                 "locked": true,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               }
             }
@@ -244,6 +250,7 @@
                 "locked": true,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               }
             }
@@ -291,6 +298,7 @@
                 "locked": false,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               },
               "after": {
@@ -314,6 +322,7 @@
                 "locked": true,
                 "skipped": false,
                 "warned": false,
+                "edited_outside": null,
                 "deleted": false
               }
             }

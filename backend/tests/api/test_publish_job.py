@@ -130,7 +130,11 @@ def test_a_second_job_call_sends_nothing(
     response = call(job)
 
     assert_no_body(response, 204)
-    assert len(calendar.requests) == requests
+    # Nothing sent: the one read of the check for outside edits after the publish
+    # (step 21 of stage 3).
+    assert [(one.method, one.url.path) for one in calendar.requests[requests:]] == [
+        ("GET", "/api/v1/athlete/0/events")
+    ]
     assert [published(engine, one) for one in (weeks.a, weeks.b, weeks.c, weeks.d)] == stored
 
 

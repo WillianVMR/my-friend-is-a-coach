@@ -1127,6 +1127,7 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 "skipped": False,
                 # No change was stored: no warning names it.
                 "warned": False,
+                "edited_outside": None,
             }
             for id, one in zip(ids, sessions, strict=True)
         ],
@@ -1325,6 +1326,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "locked": False,
         "skipped": False,
         "warned": False,
+        "edited_outside": None,
         "week_start": "2027-01-18",
         "snapshot": {
             "ftp": 250.0,

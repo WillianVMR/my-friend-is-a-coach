@@ -22,11 +22,15 @@ In order, one publish at a time:
 3. The events of replaced weeks, and of sessions skipped or deleted, are
    deleted by id, in one call, and their sessions' five published columns go
    back to null, whatever count the server answered: an event already gone is
-   gone. That is committed.
-4. What is new or changed is sent in one upsert. Each event of the answer
-   whose `external_id` is one that was sent stores, on its session, the
-   event's id, the hash sent, when, and the length and load answered. That
-   is committed.
+   gone. What the check for outside edits found of them is dropped with them.
+   That is committed.
+4. What is new or changed is sent in one upsert, with what the athlete asked
+   to overwrite over an event edited outside. Each event of the answer whose
+   `external_id` is one that was sent stores, on its session, the event's id,
+   the hash sent, when, and the length and load answered, and drops what the
+   check for outside edits found of it: the upsert matched on `external_id`
+   puts a changed event back, and creates anew one deleted there, whose new
+   id is the one stored (spec 14.4, step 21 of stage 3). That is committed.
 
 A failure of a call ends the run where it is; what an earlier call of the
 same run stored stays stored. A write whose outcome is unknown stores
@@ -34,32 +38,32 @@ nothing, and the next run sends it again, which the upsert makes harmless.
 """
 
 import uuid
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Engine, func, select, text, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
-from app.db.models import Athlete, Plan, PlanWeek
+from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient, IntervalsUnexpectedResponse
 from app.ingestion.schemas import Event
-from app.planner import store
 from app.publishing.decide import WINDOW_DAYS, Publish, StoredSession, ToSend, what_to_publish
 
-_LOCK_NAME = "intervals-publish"
+# The lock and the read of the stored sessions are shared with the check for
+# outside edits (`app.publishing.check`), which takes the same lock (step 21 of
+# stage 3). PublishAlreadyRunning is still answered here, where the routes
+# import it.
+from app.publishing.runs import PublishAlreadyRunning as PublishAlreadyRunning
+from app.publishing.runs import one_at_a_time, stored_sessions
 
 # The most a 4-byte integer column holds: a length or a load answered above it,
 # or below 0, cannot be stored, and is stored as none (a ruling of step 13).
 _MOST_STORED = 2**31 - 1
-
-
-class PublishAlreadyRunning(Exception):
-    """Another publish holds the lock."""
 
 
 @dataclass(frozen=True)
@@ -75,29 +79,16 @@ class Published:
 
 @dataclass(frozen=True)
 class WhatNow:
-    """What a publish would do on the athlete's `today`: the window is `today` to `last_day`."""
+    """What a publish would do on the athlete's `today`: the window is `today` to `last_day`.
+
+    `sessions` are the stored sessions it was worked out from, which the status
+    reads for the sessions edited outside (step 21 of stage 3).
+    """
 
     today: date
     last_day: date
     publish: Publish
-
-
-def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSession]:
-    """The stored sessions a publish looks at, as `what_to_publish` takes them."""
-    found = store.sessions_to_publish(session, athlete_id)
-    values = store.session_values(row for row, _ in found)
-    return [
-        StoredSession(
-            id=row.id,
-            title=row.title,
-            session=value,
-            newest=newest,
-            stands=row.stands,
-            remote_event_id=row.remote_event_id,
-            published_hash=row.published_hash,
-        )
-        for (row, newest), value in zip(found, values, strict=True)
-    ]
+    sessions: tuple[StoredSession, ...]
 
 
 def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
@@ -106,8 +97,13 @@ def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
     Today is the athlete's own, as the plan's routes take it (`today_of`).
     """
     today = today_of(athlete, now)
-    publish = what_to_publish(today, stored_sessions(session, athlete.id))
-    return WhatNow(today=today, last_day=today + timedelta(days=WINDOW_DAYS - 1), publish=publish)
+    sessions = tuple(stored_sessions(session, athlete.id))
+    return WhatNow(
+        today=today,
+        last_day=today + timedelta(days=WINDOW_DAYS - 1),
+        publish=what_to_publish(today, sessions),
+        sessions=sessions,
+    )
 
 
 def last_published_at(session: Session, athlete_id: uuid.UUID) -> datetime | None:
@@ -137,7 +133,7 @@ def publish(
     once the others are stored (a ruling of step 13). Raised inside the block
     `connect` gives, both reach the caller as that block turns them.
     """
-    with _one_at_a_time(engine):
+    with one_at_a_time(engine):
         with Session(engine) as session:
             athlete = the_athlete(session)
             if athlete is None:
@@ -159,35 +155,21 @@ def publish(
     )
 
 
-@contextmanager
-def _one_at_a_time(engine: Engine) -> Iterator[None]:
-    """Hold the publisher's lock for the block, or raise PublishAlreadyRunning.
-
-    A transaction of its own holds it, as the sync's and the streams' locks
-    are held, so PostgreSQL releases it if the process dies. That transaction
-    writes nothing: the reads and the writes of the run each have a short
-    session of their own, so during a call to Intervals.icu the run holds the
-    lock's connection and no other.
-    """
-    with Session(engine) as lock, lock.begin():
-        locked = lock.execute(
-            text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-        ).scalar_one()
-        if not locked:
-            raise PublishAlreadyRunning
-        yield
-
-
 def _remove(engine: Engine, client: IntervalsClient, removed: Sequence[StoredSession]) -> None:
-    """Delete the events by their ids, then clear their sessions' five published columns."""
+    """Delete the events by their ids, then clear their sessions' five published columns
+    and drop what the check for outside edits found of them."""
     event_ids = [one.remote_event_id for one in removed if one.remote_event_id is not None]
     # How many the server says it deleted is not read: an event the athlete
     # deleted in Intervals.icu meanwhile is gone all the same.
     client.delete_events_by_id(event_ids)
+    ids = [one.id for one in removed]
     with Session(engine) as session, session.begin():
         session.execute(
+            delete(PlannedSessionDrift).where(PlannedSessionDrift.planned_session_id.in_(ids))
+        )
+        session.execute(
             update(PlannedSessionRow)
-            .where(PlannedSessionRow.id.in_([one.id for one in removed]))
+            .where(PlannedSessionRow.id.in_(ids))
             .values(
                 remote_event_id=None,
                 published_hash=None,
@@ -227,6 +209,12 @@ def _send(
                     published_at=now,
                     remote_seconds=_storable(found.moving_time),
                     remote_load=_storable(found.training_load),
+                )
+            )
+            # Sent as we write it: what the check found of it no longer holds.
+            session.execute(
+                delete(PlannedSessionDrift).where(
+                    PlannedSessionDrift.planned_session_id == one.stored.id
                 )
             )
     if missing:

@@ -33,6 +33,7 @@ from app.api.planned import (
     EditViolation,
     MadeSession,
     PlanSession,
+    edited_outside,
     installed_phase,
     made_session,
     plan_session,
@@ -931,9 +932,10 @@ def get_plan_weeks(
     if athlete is None:
         return PlanWeeks(weeks=[])
     weeks = weeks_touching(start, end)
+    today = today_of(athlete, request.app.state.clock())
     return PlanWeeks(
         weeks=[
-            planned_week(one, request.app.state.methodologies)
+            planned_week(one, request.app.state.methodologies, today=today)
             for one in store.generated_weeks(
                 session, athlete.id, weeks[0].first_day, weeks[-1].first_day
             )
@@ -955,7 +957,9 @@ def get_planned_session(
     of it is what the publisher stored (`app.publishing.publish`).
     """
     try:
-        return read_planned_session(session, session_id, request.app.state.methodologies)
+        return read_planned_session(
+            session, session_id, request.app.state.methodologies, now=request.app.state.clock()
+        )
     except NoSuchSession:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
 
@@ -970,6 +974,8 @@ def read_planned_session(
     session: Session,
     session_id: uuid.UUID,
     installed: Mapping[str, LoadedMethodology] | None = None,
+    *,
+    now: datetime | None = None,
 ) -> PlannedSessionDetail:
     """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
     it too. Raises NoSuchSession when it is not found.
@@ -977,7 +983,11 @@ def read_planned_session(
     `installed`, the application's methodologies, says whether the plan's file is
     installed as it was, for the session's place in a double threshold day
     (`double_of`); without it `double` is null. The route and the coach's tool both pass
-    it, so the two say the same place (double-threshold days, stage 3)."""
+    it, so the two say the same place (double-threshold days, stage 3).
+
+    `now` is the route's clock, from which whether an overwrite is taken is worked
+    out; without it, as the coach's tools read, `edited_outside` is null (step 21 of
+    stage 3)."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
@@ -1042,6 +1052,13 @@ def read_planned_session(
     (value,) = store.session_values([row])
     # Its week's warnings, which say whether it is named by one.
     warnings = store.warnings_of(session, [plan.id]).get(plan.id, ())
+    # What the check for outside edits found of it; the plan is the newest of its week.
+    outside = edited_outside(
+        row,
+        store.drifts_of(session, [plan.id]).get(plan.id, {}).get(row.id),
+        newest=True,
+        today=None if now is None else today_of(athlete, now),
+    )
     try:
         text: str | None = workout_text(value)
     except ValueError:
@@ -1058,6 +1075,7 @@ def read_planned_session(
                 tuple({one.id: one for one in (*day_legs, *day_keys)}.values()),
                 [one.where for one in warnings],
                 phase,
+                outside,
             ),
             "week_start": plan.week_start,
             "snapshot": SessionSnapshot(
@@ -1512,11 +1530,16 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
 
 
 def planned_week(
-    generated: store.GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+    generated: store.GeneratedWeek,
+    installed: Mapping[str, LoadedMethodology],
+    *,
+    today: date | None = None,
 ) -> PlannedWeek:
     """A generated week as `GET /plan/weeks` answers it; the answer of an applied change
     (`app.api.commands`) is built by it too, so the two cannot differ. `installed` names
-    the key sessions of the week's brief (`_brief_set`)."""
+    the key sessions of the week's brief (`_brief_set`). `today`, the athlete's, says
+    whether an overwrite of a session edited outside is taken; without it, as the
+    coach's tools read, every session's `edited_outside` is null (step 21 of stage 3)."""
     week = generated.week
     # The listed sessions are shown, a skipped one marked; only those that
     # stand add up (step 11 of stage 3).
@@ -1545,7 +1568,17 @@ def planned_week(
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
-        sessions=[plan_session(row, rows, places, phase) for row in rows],
+        # A generated week is of the newest plan of its week.
+        sessions=[
+            plan_session(
+                row,
+                rows,
+                places,
+                phase,
+                edited_outside(row, generated.outside.get(row.id), newest=True, today=today),
+            )
+            for row in rows
+        ],
         # A week that was edited says none: once a session was changed by hand,
         # skipped or deleted, the week is the athlete's (step 11 of stage 3).
         left_out=[]
