@@ -6,10 +6,20 @@ from pathlib import Path
 
 import pytest
 
+from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
+from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
 from app.chat import prompts
-from app.chat.numbers import support_of
+from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
+from app.chat.sentences import ONE_BRIEF
 from app.chat.tools import TOOLS
+from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
+from app.chat.tools.propose_brief import (
+    NO_REASON,
+    PROPOSE_BRIEF,
+    REASON_HOLDS_A_NUMBER,
+    SETS_NOTHING,
+)
 from app.editing.options import SESSION_COMMANDS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
@@ -19,7 +29,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2300
+MOST_WORDS = 2700
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -111,7 +121,6 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
     assert support.times == set()
 
 
-@pytest.mark.xfail(reason="piece 4 of step C3 names the two new tools", strict=True)
 def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None:
     # Every tool's name, whatever word it starts with, and every name the prompt writes
     # that starts as a tool's does.
@@ -121,6 +130,53 @@ def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None
 
     assert not_named == []
     assert named == set(TOOLS)
+
+
+def test_the_prompt_names_the_two_tools_of_a_draft() -> None:
+    for name in (GET_BRIEF_OPTIONS.name, PROPOSE_BRIEF.name):
+        assert re.search(rf"\b{name}\b", COACH), name
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # The loop's answer to a second draft in one answer.
+        ONE_BRIEF,
+        # The tool's refusals before the engine reads a draft.
+        NO_REASON,
+        WHY_TOO_LONG,
+        REASON_HOLDS_A_NUMBER,
+        NOT_A_BRIEF,
+        SETS_NOTHING,
+        # What the card's route answers, and the labels the panel shows.
+        NO_SUCH_DRAFT,
+        NEWER_DRAFT,
+        GET_BRIEF_OPTIONS.label,
+        PROPOSE_BRIEF.label,
+    ],
+)
+def test_the_prompt_quotes_no_fixed_sentence_of_a_draft(sentence: str) -> None:
+    # The coach says them in its own words: a sentence quoted here would drift from the code.
+    assert sentence.lower() not in COACH.lower()
+
+
+def test_the_zones_the_prompt_advises_for_a_reason_hold_no_number() -> None:
+    # The reason of a draft is refused when it holds a number (holds_a_number), and the
+    # prompt tells the coach to write a zone as Z and its digit, counted from low: true only
+    # if Z1, Z2 and Z3 hold none. The prompt writes no such zone itself, since its numbers
+    # support a reply's (the test of the prompt's numbers).
+    assert "a zone written as Z and its digit, counted from low, is not read as one" in COACH
+    assert not re.search(r"\bZ\d", COACH)
+    assert not [zone for zone in ("Z1", "Z2", "Z3") if holds_a_number(f"An easy week in {zone}.")]
+    assert holds_a_number("An easy week in zone 2.")
+
+
+def test_the_prompt_says_the_coach_drafts_and_stores_or_generates_nothing() -> None:
+    assert "You read, explain and can draft a week's brief." in COACH
+    assert "You store nothing and generate nothing" in COACH
+    assert not re.search(r"\byou (?:can|may|will) (?:\w+ )?(?:generate|store)", COACH, re.I)
+    assert "fill a brief yourself" not in COACH
+    assert "For now you read and explain" not in COACH
 
 
 def test_the_prompt_has_no_table() -> None:
