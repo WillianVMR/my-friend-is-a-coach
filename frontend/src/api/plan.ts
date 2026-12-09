@@ -203,10 +203,16 @@ export function askPlannedAgain(client: QueryClient): void {
 
 /**
  * What a change to what is planned changes outside the plan's own key, which
- * `askPlanAgain` does not reach: the Calendar and what a publish would do.
+ * `askPlanAgain` does not reach: the Calendar, what a publish would do, and
+ * every conversation of the coach read (`conversationKey` in `coach.ts`,
+ * under `['coach', 'conversation']`), where a draft of a week's brief stands
+ * otherwise once its week is generated or changed (step C3 of the coach).
+ * Planning's Generate, a week generated from a draft and an applied edit all
+ * come here.
  */
 export function askBesideThePlanAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['calendar'] })
+  void client.invalidateQueries({ queryKey: ['coach', 'conversation'] })
   askPublishStatusAgain(client)
 }
 

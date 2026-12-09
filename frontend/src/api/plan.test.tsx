@@ -11,6 +11,7 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
+import { askAgainAfterEdit } from './commands'
 import { explain } from './explain'
 import {
   askPlanAgain,
@@ -308,4 +309,25 @@ it('after a generate, and whenever the plan is asked again, has what a brief may
   client.setQueryData(key, planBriefExample)
   askPlanAgain(client)
   expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+})
+
+it('after a generate, and after an edit of a week, has every conversation of the coach asked for again', () => {
+  const { client } = withClient()
+  const one = ['coach', 'conversation', 'one'] as const
+  const other = ['coach', 'conversation', 'other'] as const
+  const status = ['coach'] as const
+  client.setQueryData(one, {})
+  client.setQueryData(other, {})
+  client.setQueryData(status, {})
+
+  // A draft of the coach stands otherwise once its week is generated or
+  // changed (step C3 of the coach).
+  showGenerated(client, planExample)
+  expect(client.getQueryState(one)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(other)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(status)?.isInvalidated).toBe(false)
+
+  client.setQueryData(one, {})
+  askAgainAfterEdit(client)
+  expect(client.getQueryState(one)?.isInvalidated).toBe(true)
 })

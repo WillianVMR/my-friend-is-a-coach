@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { EventStreamParser } from './eventStream'
-import { getJson, NetworkError, postJson, request } from './http'
+import { ApiError, getJson, NetworkError, postJson, request } from './http'
+import { askPlanAgain, showGenerated } from './plan'
 import type {
   CoachDoneEvent,
   CoachErrorEvent,
@@ -11,6 +12,8 @@ import type {
   CoachToolEvent,
   ConversationDetail,
   Conversations,
+  DraftGenerated,
+  Plan,
 } from './types'
 import { whenAwake } from './wake'
 
@@ -121,6 +124,48 @@ export function askAgainAfterTurn(
   void client.invalidateQueries({ queryKey: coachKey, exact: true })
   void client.invalidateQueries({ queryKey: conversationsKey })
   return client.invalidateQueries({ queryKey: conversationKey(id) })
+}
+
+/**
+ * Generate the week of the coach's draft `draftId` in a conversation (step C3
+ * of the coach). The body says only whether to replace a week already
+ * planned: the server reads the brief and the reason from the stored draft,
+ * and Generate judges them anew, with its own refusals. It answers the plan
+ * as it then stands, as Planning's Generate does.
+ *
+ * The same request again answers the plan it stored and writes nothing, so it
+ * is safe to send again, and a sleeping server is waited for (spec 5.4).
+ *
+ * Answered, the plan is shown as Planning's Generate shows it
+ * (`showGenerated`), which has every conversation read asked for again too,
+ * so the draft's standing is the server's. Refused, whatever the status, the
+ * plan and the conversation are asked for again, since the refusal may say
+ * the week or the draft has moved on. The error is thrown for `explain`.
+ */
+export async function generateFromDraft(
+  client: QueryClient,
+  conversationId: string,
+  draftId: string,
+  replace: boolean,
+): Promise<Plan> {
+  const said: DraftGenerated = { replace }
+  const path = `${conversationPath(conversationId)}/drafts/${encodeURIComponent(draftId)}/generate`
+  try {
+    const now = await whenAwake(() => postJson<Plan>(path, said))
+    showGenerated(client, now)
+    return now
+  } catch (error) {
+    // Not after no answer at all: asking again could only turn the screens
+    // into their error state, as Planning's Generate holds.
+    if (error instanceof ApiError) {
+      askPlanAgain(client)
+      void client.invalidateQueries({
+        queryKey: conversationKey(conversationId),
+        exact: true,
+      })
+    }
+    throw error
+  }
 }
 
 /** The `client_id` of a new turn. Tests replace `make`. */
