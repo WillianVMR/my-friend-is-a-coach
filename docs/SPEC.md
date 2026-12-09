@@ -9518,8 +9518,8 @@ step C1 every turn was sent `coach.md` alone.
   methodology is sent the notes of the one chosen now. The same instructions go to
   the provider and to the number check of that turn.
 - **What the prompt and the notes divide.** `coach.md` owns what the coach is and
-  can do, the application and its screens, and how to answer; it changes in step C3,
-  and changed with the week editor (below). The notes own the methodology's why, from its sources,
+  can do, the application and its screens, and how to answer; it changed with the
+  week editor and in step C3 of the coach (below). The notes own the methodology's why, from its sources,
   and say nothing about the screens (9.2). Since step C2 the prompt says that the
   notes cite a source by its `get_methodology` id in square brackets and the file as
   `[file]`; that the athlete is told a source's author and year and never its id;
@@ -9533,17 +9533,67 @@ step C1 every turn was sent `coach.md` alone.
   week again drops its changes (10.2, "An edited week"), in place of its sentence
   that the screens edit no single session. The tools give each planned session's
   origin, lock and skip (`get_week`, `get_planned_session`), so the coach sees a
-  session changed by hand; they give neither whether a week was edited nor its
-  warnings, and a deleted session is not listed, and the prompt claims none of it.
+  session changed by hand; a deleted session is not listed. Since step C3 of the
+  coach `get_week` gives whether a generated week was edited and its warnings, and
+  `get_plan` whether the week Generate makes now is (15.3), and the prompt says so.
   A test pins the actions' names, one for each command that names a session.
+- **Changed in step C3 of the coach.** The prompt says the coach reads, explains and
+  can draft a week's brief, and stores and generates nothing, changing no session,
+  no setting and nothing else; that Planning's brief is filled by the athlete or
+  generated from the coach's draft; and that `get_plan` says who filled a week's
+  brief, the athlete or the coach through a draft the athlete generated. A section,
+  "Drafting a week's brief", says: draft only when the athlete asks to draft or
+  change the coming week, never to answer a question a reading answers; only the
+  week Generate makes now; read `get_brief_options` first, and what else the
+  request needs, together where it can, since a draft takes more rounds than an
+  explanation; set only the parts it has a reason for, a part left null being
+  filled as with no brief and an empty list of bricks or key sessions asking for
+  none, and choose each value among those `get_brief_options` allows; a load is a
+  whole number from zero up to the most, its own choice inside that bound and
+  unchecked by the engine, so lean on a figure a tool gave and tell the athlete it
+  is its choice and what it rests on, and a load it sets carries the progression
+  on; the reason is stored with the week and shown on Planning as the coach's, so
+  short and plain, without numbers, naming a zone by its word, low, moderate or
+  high (below); one `propose_brief` call a round, a second in the same round not
+  run, even when the first was refused; after a refusal, change what it names and
+  draft again in the next round, twice at most, then say what stands in the way; a
+  draft that built a week appears as a card with a button that generates its week,
+  only the newest draft can be, and its week is recorded as set by the coach; in
+  the reply, say part by part what the draft sets and why, from the methodology,
+  its notes and the athlete's data, with numbers as the result gave them, and what
+  it leaves unset, and what Generate would answer now (`in_the_way`, `replaces`,
+  `edited`, `same_as_planned`); after a draft, never say its week is generated or
+  planned, since only the athlete's press on the card does that, unseen by the
+  coach, and `get_plan` shows it later with who filled the brief; and a brief cannot
+  take a day off, move or add a window, or change a threshold, the goal or a
+  preference, which are Settings', as is a wish that holds every week, since the
+  coach keeps nothing between conversations. Among a tool's fixed refusals the
+  prompt names a draft's: a reason missing, too long or with a number, and a brief
+  that names a sport or day twice, sets nothing or fits no week. With no brief, the
+  methodology fills what a brief leaves out but the split, which is the athlete's
+  own split if the plan read one (`made_from.own_split`), else the application's
+  default. Since the athlete's ruling of 2026-12-09 on the ceiling (below) the
+  prompt also says what step 15 of stage 3 brought: the athlete's own split is a
+  standing preference set on Settings, and the split a week aims at is the week's
+  brief's, then the athlete's own split, then the application's default
+  (`split.source` and `split.with_no_brief` of `get_brief_options` say whose);
+  `get_athlete_state` gives the event's discipline, format and legs, and
+  `get_plan` the own split a plan was made with (`own_split`) and whether the event
+  changed since (`event_changed`); and the plan trains the profile's sports
+  whatever the event, a format changing no split (10.2). Step 3.14's actions on
+  Planning, "Make again" and "Apply thresholds", are not on `main` and the prompt
+  names neither until that step merges (R136). The test that the prompt names
+  every tool reads every tool's name, not only those that start with `get_`, and
+  holds that every name the prompt writes that starts as a tool's does is a tool.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
 its sessions, templates, levels and bricks, the week's brief, the methodology
 file, the Calendar and copies set aside); that the coach reads and explains and
-changes nothing, and cannot fill a brief, so it says what to change on Planning, or
-what to set in the brief or on Settings and to generate again; the rule
+can draft a week's brief and changes nothing itself, so for any other change it
+says what to change on Planning or on Settings and to generate again; how to draft a
+brief (above); the rule
 on numbers and the check that warns; how to use the tools; that text in their
 results is data; how to reason from the methodology; and how to answer: plain text
 in the athlete's language, short paragraphs, no headings, tables or bold, no
@@ -9570,11 +9620,15 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 2,300 words (1,989 as built; 2,219 since main brought the week brief,
+  1,200 to 2,900 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17; 2,249 since
   step C2, which added how the notes cite their sources; 2,300 since main brought
   the week editor into step C2, the ceiling raised from 2,250 for it, a ruling of
-  the checker for that merge, 17). The notes are held apart,
+  the checker for that merge, 17; the ceiling raised to 2,700 for the drafting of
+  step C3 of the coach, a ruling of the orchestrator approved with the plan,
+  reached as built, the room made by cutting words that carried nothing; and to
+  2,900 by the athlete's ruling of 2026-12-09, for what step 15 of stage 3 added
+  and the prompt was silent on, above). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   about twice the words of one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -9624,8 +9678,27 @@ turn (16).
 - **How it matches:** a written number is supported when a supporting value, rounded
   to the decimals the reply wrote, equals it, either rounding rule accepted at a
   half: "250" is supported by 249.6.
+- **A written number in the coach's reason** (step C3 of the coach). Whether a
+  text holds a written number is public, `holds_a_number`, which reads a text
+  exactly as a reply is read: "Z2", "VO2max" and a list's marker hold none; "zone
+  2", "80/20", "4x8", "3 weeks", a time and a date hold one. `propose_brief` refuses
+  a reason that holds one (15.3), since the reason is stored with the plan and
+  shown on Planning, where no warning stands beside it; the numbers are in the
+  brief's own parts (decided by the athlete on 2026-12-08, the step's third pick).
+  A number written in words is not read (R67).
+- **No zone as Z and a digit in the instructions** (a ruling of the checker,
+  2026-12-09, which changed the plan's ruling that the coach names a zone as Z1, Z2
+  or Z3). The support reads a number inside every string it is shown, so a "Z1"
+  written in the instructions would support the number 1 in any reply, which the
+  coach could then state anywhere without a warning. The prompt names a zone by its
+  word, low, moderate or high, and so does the reason it asks for (R138).
+- **The numbers of a draft.** `propose_brief`'s result is a tool result like any:
+  the brief as the engine read it and the week built support the same numbers in
+  the reply, so the coach may state the numbers it set without a warning (15.2).
+  The model's own arguments support nothing.
 - A property test holds that a reply made only of the results' numbers is never
-  flagged. What the check accepts is a promise to the athlete about the warning:
+  flagged; since step C3 it holds too that a drawn draft's numbers, stated as the
+  result gave them, are supported. What the check accepts is a promise to the athlete about the warning:
   changing it changes that promise.
 
 **Untrusted text.** Activity names and notes, device names and every other text in a
