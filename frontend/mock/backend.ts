@@ -2295,6 +2295,10 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 `sports=all` it names nothing (`/settings?inputs=triathlon`
  *                 and `/settings?inputs=triathlon&sports=all`). Its week, its
  *                 single days and its preferences are the set scene's
+ *   b-event       a B event in force with 4 lighter days, so the form and the
+ *                 lists show its lighter days, and an A event that has passed
+ *                 under it. Its week, its single days and its preferences
+ *                 are the set scene's
  *
  * Each scene keeps its events while this server runs, so setting, changing,
  * setting aside and taking back can be played through, for every discipline
@@ -2308,7 +2312,14 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  * sports practiced go by the same scenes; what each scene holds of them is
  * said where they are made.
  */
-const INPUTS = ['set', 'first', 'earlier', 'none', 'triathlon'] as const
+const INPUTS = [
+  'set',
+  'first',
+  'earlier',
+  'none',
+  'triathlon',
+  'b-event',
+] as const
 type Inputs = (typeof INPUTS)[number]
 
 function inputsOf(referer: string | undefined): Inputs {
@@ -2336,6 +2347,8 @@ interface StoredEvent {
   /** Minutes. */
   duration: number | null
   priority: GoalPriority
+  /** A B event's lighter days, as sent or the server's default; null for any other. */
+  light_days: number | null
   status: 'active' | 'set_aside'
   /** In the order the events were made. */
   made: number
@@ -2353,6 +2366,9 @@ function invented(
   discipline: GoalDiscipline = 'cycling',
   format: TriathlonFormat | null = null,
   legs: TriathlonLegs | null = null,
+  lightDays: number | null = priority === 'B'
+    ? GOAL_BOUNDS.light_days.default
+    : null,
 ): StoredEvent {
   eventsMade += 1
   return {
@@ -2365,6 +2381,7 @@ function invented(
     distance_km: distanceKm,
     duration,
     priority,
+    light_days: lightDays,
     status,
     made: eventsMade,
   }
@@ -2419,6 +2436,22 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         ),
       ]
     }
+    case 'b-event':
+      return [
+        invented('Made-up Spring Gran Fondo', -40, 130, null, 'A', 'active'),
+        invented(
+          'Made-up Club Time Trial',
+          45,
+          40,
+          null,
+          'B',
+          'active',
+          'cycling',
+          null,
+          null,
+          4,
+        ),
+      ]
     default:
       return []
   }
@@ -2518,8 +2551,8 @@ function goalOf(
     distance_km: one.distance_km,
     duration: one.duration === null ? null : durationText(one.duration),
     priority: one.priority,
-    // The mock keeps no lighter days yet: a B event has the server's default.
-    light_days: one.priority === 'B' ? GOAL_BOUNDS.light_days.default : null,
+    // As kept: what was sent for a B event, or the server's default.
+    light_days: one.light_days,
     can_take_back:
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
@@ -2682,6 +2715,17 @@ function checkedEvent(
       return refuse('The duration has to be between 0:10 and 48:00')
     }
   }
+  // The lighter days, the last rule: read for a B event alone, none sent
+  // being the server's default.
+  const priority = said.priority ?? 'A'
+  let lightDays: number | null = null
+  if (priority === 'B') {
+    const { min, max, default: none } = GOAL_BOUNDS.light_days
+    lightDays = said.light_days ?? none
+    if (!Number.isInteger(lightDays) || lightDays < min || lightDays > max) {
+      return refuse('A B event has 3, 4 or 5 lighter days before it')
+    }
+  }
   return {
     event: {
       name,
@@ -2691,7 +2735,8 @@ function checkedEvent(
       date: said.date,
       distance_km: distance,
       duration,
-      priority: said.priority ?? 'A',
+      priority,
+      light_days: lightDays,
     },
   }
 }
@@ -2707,7 +2752,8 @@ const sameEvent = (
   one.date === event.date &&
   one.distance_km === event.distance_km &&
   one.duration === event.duration &&
-  one.priority === event.priority
+  one.priority === event.priority &&
+  one.light_days === event.light_days
 
 function setGoal(
   body: unknown,
@@ -4219,6 +4265,16 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    key run Threshold 6-minute run repeats, whose ceiling
  *                    has no beats: the run's LTHR was not confirmed, so the
  *                    plan read none (`/calendar/planned/<id>?plan=norwegian`)
+ *   b-event          a plan of the triathlon scene's sports with no A event,
+ *                    eight weeks of base, that read a B event on its week's
+ *                    Saturday with three lighter days: no session on the
+ *                    Saturday, short easy sessions Wednesday to Friday, one
+ *                    key session early in the week, the week's events, and
+ *                    a brick asked on the Thursday left out with the
+ *                    sentence of an event
+ *   c-event          the same with a C event on the week's Wednesday in place
+ *                    of the B event: no session that day, two key sessions,
+ *                    and a brick asked on the Wednesday left out
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -4282,6 +4338,8 @@ const PLAN_SCENES = [
   'removed',
   'history',
   'norwegian',
+  'b-event',
+  'c-event',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -4295,7 +4353,9 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'file-changed' ||
   scene === 'removed' ||
   scene === 'history' ||
-  scene === 'norwegian'
+  scene === 'norwegian' ||
+  scene === 'b-event' ||
+  scene === 'c-event'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -5003,6 +5063,256 @@ function historyWeek(monday: string, madeOn: string): PlannedWeek {
   }
 }
 
+/** The server's sentence of a brick left out for an event, copied from `app/planner`. */
+const BRICK_LEFT_OUT_FOR_AN_EVENT =
+  "This brick was left out: its day is an event's day or one of the lighter days before a B event."
+
+/**
+ * The `b-event` scene's week from `monday`, invented: a B event on its
+ * Saturday with three lighter days, Wednesday to Friday, each holding one easy
+ * session at its template's least; one key session, Tuesday's, which with the
+ * event makes the week's two; nothing on the Saturday, and nothing on the
+ * Sunday, which has no window. Thursday's brick of a ride then a run is left
+ * out: the day is a lighter day.
+ *
+ *   swim  Endurance swim in the pool 50 min, load 40
+ *   bike  Long intervals 75 min + Endurance ride outdoors 45 min, load 82.5 + 30
+ *   run   Endurance run outdoors 30 min + Endurance run on the treadmill
+ *         30 min, load 22 + 22
+ *
+ * Its target: the plain week's 500 x (4 days + 3 lighter days x 0.45) / 7.
+ */
+function bEventWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 300
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      2,
+      '07:00',
+      1800,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'fill',
+      22,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      3,
+      '18:30',
+      1800,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      22,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      4,
+      '17:00',
+      2700,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'fill',
+      30,
+    ),
+  ]
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, [
+      {
+        day: daysAfter(monday, 3),
+        kind: 'bike_run',
+        sentence: BRICK_LEFT_OUT_FOR_AN_EVENT,
+      },
+    ]),
+    target_load: 382.1,
+    events: [
+      {
+        day: daysAfter(monday, 5),
+        priority: 'B',
+        in_week: true,
+        light_days: [2, 3, 4].map((offset) => daysAfter(monday, offset)),
+      },
+    ],
+  }
+}
+
+/**
+ * The `c-event` scene's week from `monday`, invented: a C event on its
+ * Wednesday, which stands for one of the week's key sessions, so two are
+ * planned, Monday's swim and Friday's ride; nothing on the Wednesday, whose
+ * brick of a ride then a run is left out, and nothing on the Sunday, which
+ * has no window.
+ *
+ *   swim  Short swim intervals 1,590 s + Endurance swim in the pool 50 min,
+ *         load 35.5 + 40
+ *   bike  Long intervals 75 min + Endurance ride outdoors 180 min, load 82.5 + 150
+ *   run   Endurance run on the treadmill 45 min, load 38
+ *
+ * Its target: the plain week's 500 x 6 days / 7.
+ */
+function cEventWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 400
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      1590,
+      'Short swim intervals',
+      'swim',
+      'pool',
+      'key',
+      35.5,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      3,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      4,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      5,
+      '07:00',
+      10800,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'long',
+      150,
+    ),
+  ]
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, [
+      {
+        day: daysAfter(monday, 2),
+        kind: 'bike_run',
+        sentence: BRICK_LEFT_OUT_FOR_AN_EVENT,
+      },
+    ]),
+    target_load: 428.6,
+    events: [
+      {
+        day: daysAfter(monday, 2),
+        priority: 'C',
+        in_week: true,
+        light_days: [],
+      },
+    ],
+  }
+}
+
+/**
+ * The plan of the `b-event` or the `c-event` scene: the triathlete's, with no
+ * A event to count back from, so eight weeks of base, and the one event it
+ * read besides, on its week's Saturday (B, three lighter days) or Wednesday
+ * (C). One event is in force at a time, so a B or a C event stands alone.
+ */
+function eventBasePlan(
+  scene: 'b-event' | 'c-event',
+  monday: string,
+  madeOn: string,
+): StoredPlan {
+  const plan = triathlonPlan(monday, madeOn)
+  const week = scene === 'b-event' ? bEventWeek : cEventWeek
+  return {
+    ...plan,
+    event: null,
+    events:
+      scene === 'b-event'
+        ? [{ day: daysAfter(monday, 5), priority: 'B', light_days: 3 }]
+        : [{ day: daysAfter(monday, 2), priority: 'C', light_days: 0 }],
+    phases: [
+      {
+        name: 'base',
+        first_day: monday,
+        last_day: daysAfter(monday, 55),
+        no_week: null,
+      },
+    ],
+    weeks: outlineWeeks(monday, [
+      ['base', 'build', week(monday, madeOn).target_load, 'progression'],
+      ['base', 'build', 515, 'ramp'],
+      ['base', 'build', 530, 'ramp'],
+      ['base', 'recovery', 390, 'progression'],
+      ['base', 'build', 540, 'ramp'],
+      ['base', 'build', 555, 'ramp'],
+      ['base', 'build', 570, 'ramp'],
+      ['base', 'recovery', 420, 'progression'],
+    ]),
+  }
+}
+
+/** The week of the `b-event` or the `c-event` scene. */
+const eventWeek = (
+  scene: 'b-event' | 'c-event',
+  monday: string,
+  madeOn: string,
+) =>
+  scene === 'b-event' ? bEventWeek(monday, madeOn) : cEventWeek(monday, madeOn)
+
 /** The triathlete's plan: the plan towards an event, made with every threshold. */
 function triathlonPlan(monday: string, madeOn: string): StoredPlan {
   const plan = planTowardsEvent(monday, madeOn, false)
@@ -5224,6 +5534,12 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, norwegianWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'b-event':
+    case 'c-event': {
+      const plan = eventBasePlan(scene, nextMonday, dayBefore(1))
+      weeks.set(nextMonday, eventWeek(scene, nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'removed': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       weeks.set(nextMonday, removedWeek(nextMonday, plan.made_on))
@@ -5351,16 +5667,20 @@ function generate(
       ? planOfBase(monday, dayBefore(0))
       : scene === 'norwegian'
         ? norwegianPlan(monday, dayBefore(0))
-        : ofSeveralSports(scene)
-          ? triathlonPlan(monday, dayBefore(0))
-          : planTowardsEvent(monday, dayBefore(0), false)
+        : scene === 'b-event' || scene === 'c-event'
+          ? eventBasePlan(scene, monday, dayBefore(0))
+          : ofSeveralSports(scene)
+            ? triathlonPlan(monday, dayBefore(0))
+            : planTowardsEvent(monday, dayBefore(0), false)
   const made = withBricks(scene)
     ? brickWeek(monday, dayBefore(0))
     : scene === 'norwegian'
       ? norwegianWeek(monday, dayBefore(0))
-      : ofSeveralSports(scene)
-        ? triathlonWeek(monday, dayBefore(0))
-        : plannedWeek(monday, dayBefore(0), false)
+      : scene === 'b-event' || scene === 'c-event'
+        ? eventWeek(scene, monday, dayBefore(0))
+        : ofSeveralSports(scene)
+          ? triathlonWeek(monday, dayBefore(0))
+          : plannedWeek(monday, dayBefore(0), false)
   // The brief sent is kept with the plan, and the week says what it set.
   const briefed = brief === null ? made : withBrief(made, brief, scene)
   // The triathlon scene's plan is made with the athlete's own split.
