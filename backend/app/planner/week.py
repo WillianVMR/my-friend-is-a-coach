@@ -671,6 +671,10 @@ class _Easy:
     of stage 3) hold slots that last exactly their least (`slots_by_sport`), and
     a long session a brief asks of a sport whose first slot is on one is laid out
     by no amount: there is then no state, as for a long session that fits no slot.
+    A sport whose first slot is on a lighter day, which happens only when every
+    slot of it is on one, has no long session that week: its easy sessions are
+    all `fill` (`sessions`, ruling 18 of step 15 of stage 3), with the same slots
+    and lengths as otherwise.
     """
 
     inputs: WeekInputs
@@ -869,6 +873,7 @@ class _Easy:
         after the main leg starting when it ends in this state."""
         easy: list[PlannedSession] = []
         laid: dict[Sport, tuple[int, ...]] = {}
+        lighter = light_days(self.inputs.events)
         for sport, seconds in zip(self.sports, state, strict=True):
             if seconds == 0:
                 continue
@@ -877,12 +882,16 @@ class _Easy:
                 # Cannot happen: a state holds only amounts the slots lay out.
                 raise ValueError("a state holds only amounts the slots lay out")
             laid[sport] = lengths
+            slots = self.slots[sport]
             easy.extend(
                 fill_sessions(
-                    self.slots[sport],
+                    slots,
                     lengths,
                     self.inputs.snapshot,
-                    can_be_long=sport in LONG_SPORTS,
+                    # A session on a lighter day is never the week's long one (ruling
+                    # 18 of step 15 of stage 3): with the sport's first slot on one,
+                    # every easy session of the sport is `fill`.
+                    can_be_long=sport in LONG_SPORTS and slots[0].day not in lighter,
                 )
             )
         of_bricks: list[PlannedSession] = []

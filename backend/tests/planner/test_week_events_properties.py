@@ -89,6 +89,8 @@ def test_no_session_on_a_closed_day_and_lighter_days_hold_only_easy_sessions_at_
             assert not session.key
             assert session.brick is None
             assert session.seconds == easy_least(fills[session.template_id])
+            # Never the week's long ride or long run (ruling 18).
+            assert session.reason != "long"
 
 
 @given(NEAR)

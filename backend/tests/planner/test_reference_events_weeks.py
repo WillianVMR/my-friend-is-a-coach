@@ -17,8 +17,9 @@ What the athlete decided on 2026-12-08, read from the file and worked out by
 hand:
 
 - a B or a C event's day is closed: no session on 7 February nor on 6 March;
-- a B event's lighter days hold no key session and no leg of a brick, and
-  every session on them lasts its easy template's least;
+- a B event's lighter days hold no key session and no leg of a brick, no
+  session on them is the week's long ride or long run, and every session on
+  them lasts its easy template's least;
 - a B or a C event stands for one of its week's key sessions;
 - every event's day is a hard day, so the days beside each hold no hard session;
 - a week's target weighs its days: a planned day 1, a lighter day the file's last
@@ -180,6 +181,8 @@ def test_the_lighter_days_hold_no_key_session_no_leg_and_every_session_at_its_le
     assert on_them
     for session in on_them:
         assert session["reason"] != "key", session
+        # Never the week's long ride or long run (ruling 18).
+        assert session["reason"] != "long", session
         assert "brick" not in session, session
         assert session["minutes"] == LEAST_MINUTES[session["template_id"]], session
 

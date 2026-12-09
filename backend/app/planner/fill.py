@@ -439,7 +439,9 @@ def slots_by_sport(
     exactly its least: its most is its least (`easy_least`, which W-EVENT holds it
     to). A lighter day is never the long ride's nor the long run's day: in steps 1
     and 2 it counts as a day with no candidate, and a candidate on one is taken
-    only when the sport has no other (`_long_one`). Whether a lighter day holds a
+    only when the sport has no other (`_long_one`); it is then not called the long
+    session, and none of the sport's easy sessions that week is (the week builder's
+    `_Easy.sessions` passes `fill_sessions` no `can_be_long`). Whether a lighter day holds a
     session at all is the caller's walk to decide, as for any day.
 
     For the bike alone, the default, that is the long ride's slot, then the
@@ -693,8 +695,9 @@ def fill_sessions(
     The slots are of one sport. With `can_be_long`, as for the bike and the run
     (`LONG_SPORTS`), the first is the week's long ride or run when there are at
     least two; a week's only easy session of the sport is not called its long
-    one. Without it, as for the swim, none is long. More lengths than slots is
-    a ValueError.
+    one. Without it, as for the swim, or for a bike or a run whose first slot is
+    on a lighter day before a B event (the caller's to say), none is long. More
+    lengths than slots is a ValueError.
     """
     if len(lengths) > len(slots):
         raise ValueError("there is one slot for each length, and there are more lengths")

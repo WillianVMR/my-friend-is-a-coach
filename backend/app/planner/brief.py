@@ -440,7 +440,9 @@ def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None
       (`app.planner.bricks.legs`), and a day whose legs make no kind has no leg
       taken for a slot;
     - with two or more of them, the first slot's is the one whose reason is
-      `long`;
+      `long`, and with none so called the week holds no long session of the
+      sport: its first slot is on a lighter day before a B event, which is never
+      called the long one (step 15 of stage 3), so the answer is None;
     - with exactly one, it is that one: `allocate` lays out the first n slots,
       so a sport's one easy session is its first slot's;
     - with none, None. A sport that is not one of `LONG_SPORTS` answers None.

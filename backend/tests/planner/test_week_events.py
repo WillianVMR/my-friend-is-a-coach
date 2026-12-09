@@ -285,6 +285,11 @@ def test_when_a_sports_only_slots_are_on_lighter_days_its_first_is_one_at_its_le
         one.day in (WEDNESDAY, THURSDAY) and one.seconds == OUTDOOR_LEAST
         for one in week.week.sessions
     )
+    # Two rides or more, so the first would be called the long ride on any other day;
+    # on a lighter day none is (ruling 18): every one is `fill`.
+    rides = [one for one in week.week.sessions if one.sport == "bike"]
+    assert len(rides) >= 2
+    assert all(one.reason == "fill" for one in rides)
     # A long ride a brief asks never lands there: the count has no week.
     asked = replace(given, brief=WeekBrief(long={"bike": OUTDOOR_LEAST}))
     assert build_week(asked) == Refusal(

@@ -1004,7 +1004,7 @@
         "level": null,
         "environment": "outdoor",
         "minutes": 30,
-        "reason": "long",
+        "reason": "fill",
         "load": 34.445,
         "steps": [
           {
