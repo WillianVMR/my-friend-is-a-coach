@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, get_args
 from uuid import UUID
 
@@ -66,9 +67,13 @@ from app.methodology.schema import (
     Category,
     Environment,
     FillTemplate,
+    HrCeiling,
     KeyTemplate,
+    Methodology,
     PhaseName,
+    Repeat,
     Sport,
+    cross_checks,
 )
 from app.planner.brief import (
     LEAST_PERCENT,
@@ -84,6 +89,7 @@ from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
     Item,
+    PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
@@ -93,8 +99,8 @@ from app.planner.model import (
 )
 from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
 from app.planner.plan import Before, Event, PlanInputs
-from app.planner.sessions import can_resolve, fill_session, key_session
-from app.planner.targets import resolve, seconds_by_distance
+from app.planner.sessions import anchors, can_resolve, fill_session, key_session
+from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
@@ -471,7 +477,12 @@ def _offsets(low: int, high: int) -> st.SearchStrategy[tuple[float, float]]:
     )
 
 
-def snapshots(*, every: bool = False) -> st.SearchStrategy[Snapshot]:
+# The grid of an LTHR, the bike's or the run's: whole beats per minute within the
+# bounds of `app.athlete.thresholds`.
+LTHRS: st.SearchStrategy[float] = st.integers(80, 220).map(float)
+
+
+def snapshots(*, every: bool = False, run_lthr: bool = False) -> st.SearchStrategy[Snapshot]:
     """Thresholds as a confirmed one may be, each there or not unless `every`.
 
     The FTP and the LTHR are whole numbers within the bounds of
@@ -479,20 +490,29 @@ def snapshots(*, every: bool = False) -> st.SearchStrategy[Snapshot]:
     from 150 (2:30/km) to 600 (10:00/km), and the CSS, whole seconds per 100 m
     from 50 (0:50) to 200 (3:20), are this file's own grids: what a confirmed
     threshold pace or CSS can be is step 3.2's to bound.
+
+    `run_lthr` also draws the run's LTHR (the Norwegian step of stage 3), on the
+    grid of the bike's, there or not unless `every`, after everything else: a
+    draw without it is drawn as it was, and the run's LTHR is in no snapshot.
     """
     ftp = st.integers(50, 600).map(float)
-    lthr = st.integers(80, 220).map(float)
+    lthr = LTHRS
     threshold_pace = st.integers(150, 600).map(float)
     css = st.integers(50, 200).map(float)
     if every:
-        return st.builds(Snapshot, ftp=ftp, lthr=lthr, threshold_pace=threshold_pace, css=css)
-    return st.builds(
-        Snapshot,
-        ftp=st.none() | ftp,
-        lthr=st.none() | lthr,
-        threshold_pace=st.none() | threshold_pace,
-        css=st.none() | css,
-    )
+        drawn = st.builds(Snapshot, ftp=ftp, lthr=lthr, threshold_pace=threshold_pace, css=css)
+    else:
+        drawn = st.builds(
+            Snapshot,
+            ftp=st.none() | ftp,
+            lthr=st.none() | lthr,
+            threshold_pace=st.none() | threshold_pace,
+            css=st.none() | css,
+        )
+    if not run_lthr:
+        return drawn
+    runs = LTHRS if every else st.none() | LTHRS
+    return drawn.flatmap(lambda one: runs.map(lambda value: replace(one, run_lthr=value)))
 
 
 def _threshold(anchor: Anchor, snapshot: Snapshot) -> float | None:
@@ -538,9 +558,60 @@ def _one_off(draw: st.DrawFn, exact: bool, value: int) -> int:
     return value + draw(st.sampled_from((0, -1, 1)))
 
 
+# A heart rate ceiling's beats below LTHR, as a file writes them: 1 to 20. With an
+# LTHR of `LTHRS`, from 80 - 20 = 60 to 220 - 1 = 219 bpm, inside the sane bounds of
+# S-TARGET (30 to 250).
+BELOW_LTHR: st.SearchStrategy[int] = st.integers(1, 20)
+
+
+def _may_have_hr_ceiling(one: PlannedStep) -> bool:
+    # A work step against FTP or threshold pace: what the model lets have a ceiling.
+    return one.kind == "work" and one.anchor in ("ftp", "threshold_pace")
+
+
+def _with_hr_ceiling(
+    draw: st.DrawFn, one: PlannedStep, sport: Sport, snapshot: Snapshot, exact: bool
+) -> PlannedStep:
+    """The step with a heart rate ceiling or none, when it may have one: its beats below
+    LTHR from `BELOW_LTHR` and its beats what `hr_ceiling_beats` gives against the
+    session's snapshot, or, unless `exact`, one off some of the time."""
+    if not _may_have_hr_ceiling(one):
+        return one
+    below = draw(st.none() | BELOW_LTHR)
+    if below is None:
+        return one
+    beats = hr_ceiling_beats(sport, below, snapshot)
+    if beats is not None:
+        beats = _one_off(draw, exact, beats)
+    return replace(one, hr_ceiling=PlannedHrCeiling(below_lthr=below, beats=beats))
+
+
+def _with_hr_ceilings(draw: st.DrawFn, session: PlannedSession, exact: bool) -> PlannedSession:
+    """The session with a heart rate ceiling or none drawn for each step that may have one
+    (`_with_hr_ceiling`), in the order of its steps, a repeat's steps once."""
+
+    def ceiled(one: PlannedStep) -> PlannedStep:
+        return _with_hr_ceiling(draw, one, session.sport, session.snapshot, exact)
+
+    return replace(
+        session,
+        steps=tuple(
+            PlannedRepeat(item.count, tuple(ceiled(one) for one in item.steps))
+            if isinstance(item, PlannedRepeat)
+            else ceiled(item)
+            for item in session.steps
+        ),
+    )
+
+
 @st.composite
 def steps(
-    draw: st.DrawFn, snapshot: Snapshot, *, sport: Sport = "bike", exact: bool = False
+    draw: st.DrawFn,
+    snapshot: Snapshot,
+    *,
+    sport: Sport = "bike",
+    exact: bool = False,
+    hr_ceiling: bool = False,
 ) -> PlannedStep:
     """A step against one of the sport's anchors whose `resolved` is what `resolve`
     gives, or, unless `exact`, one off.
@@ -554,6 +625,10 @@ def steps(
     the seconds `seconds_by_distance` gives against the snapshot it was
     resolved against, or, unless `exact`, one off some of the time, never
     below 1. A step by time lasts 1 to 1,800 seconds.
+
+    `hr_ceiling` draws, last, a heart rate ceiling or none for a work step that
+    may have one (`_with_hr_ceiling`), against `snapshot`: off by default, so a
+    draw without it is drawn as before the Norwegian step of stage 3.
     """
     anchor: Anchor = draw(st.sampled_from(SPORT_ANCHORS[sport]))
     bounds = draw(_target(anchor, exact))
@@ -580,7 +655,7 @@ def steps(
         seconds = max(1, _one_off(draw, exact, taken))
     else:
         seconds = draw(st.integers(1, 1_800))
-    return PlannedStep(
+    drawn = PlannedStep(
         kind=draw(st.sampled_from(STEP_KINDS)),
         seconds=seconds,
         anchor=anchor,
@@ -589,15 +664,25 @@ def steps(
         resolved=(low, high),
         metres=metres,
     )
+    if not hr_ceiling:
+        return drawn
+    return _with_hr_ceiling(draw, drawn, sport, snapshot, exact)
 
 
 @st.composite
 def items(
-    draw: st.DrawFn, snapshot: Snapshot, *, sport: Sport = "bike", exact: bool = False
+    draw: st.DrawFn,
+    snapshot: Snapshot,
+    *,
+    sport: Sport = "bike",
+    exact: bool = False,
+    hr_ceiling: bool = False,
 ) -> Item:
+    """A step or a repeat of one to three steps (`steps`); `hr_ceiling` as `steps` says."""
+    one = steps(snapshot, sport=sport, exact=exact, hr_ceiling=hr_ceiling)
     if draw(st.booleans()):
-        return draw(steps(snapshot, sport=sport, exact=exact))
-    inner = draw(st.lists(steps(snapshot, sport=sport, exact=exact), min_size=1, max_size=3))
+        return draw(one)
+    inner = draw(st.lists(one, min_size=1, max_size=3))
     return PlannedRepeat(count=draw(st.integers(1, 5)), steps=tuple(inner))
 
 
@@ -616,6 +701,7 @@ def sessions(
     key: bool | None = None,
     sports: Sequence[Sport] = SPORTS,
     bricks: bool = False,
+    hr_ceiling: bool = False,
 ) -> PlannedSession:
     """A session of one of `sports` on one of `days`, starting on a quarter hour, or at
     the start of one of its day's `windows`, so that some sessions lie inside a window.
@@ -623,7 +709,12 @@ def sessions(
     anchors. `key` makes it a key session or not; None draws it.
 
     `bricks` also draws its place among the legs of a brick, none or 1 to 3, after
-    everything else, so a draw without it is drawn as it was before bricks."""
+    everything else, so a draw without it is drawn as it was before bricks.
+
+    `hr_ceiling` draws, after that, the run's LTHR into the snapshot (there or not,
+    as the other thresholds) and then a heart rate ceiling or none for each work
+    step that may have one, against the snapshot (`_with_hr_ceilings`): off by
+    default, so a draw without it is drawn as before the Norwegian step."""
     sport: Sport = draw(st.sampled_from(tuple(sports)))
     snapshot = draw(snapshots(every=every))
     day = draw(st.sampled_from(days))
@@ -654,9 +745,13 @@ def sessions(
         load=draw(LOADS),
         snapshot=snapshot,
     )
-    if not bricks:
+    if bricks:
+        drawn = replace(drawn, brick=draw(st.none() | st.integers(1, 3)))
+    if not hr_ceiling:
         return drawn
-    return replace(drawn, brick=draw(st.none() | st.integers(1, 3)))
+    run_lthr = draw(LTHRS if every else st.none() | LTHRS)
+    drawn = replace(drawn, snapshot=replace(snapshot, run_lthr=run_lthr))
+    return _with_hr_ceilings(draw, drawn, exact)
 
 
 @st.composite
@@ -721,6 +816,7 @@ def checked_weeks(
     every: bool = False,
     sports: Sequence[Sport] = SPORTS,
     bricks: bool = False,
+    hr_ceiling: bool = False,
 ) -> CheckedWeek:
     """A planned week of up to ten sessions of `sports` and a context for it, which
     plans all seven days or fewer.
@@ -728,7 +824,9 @@ def checked_weeks(
     `exact` draws every step resolved as `resolve` gives it; `every`, every
     snapshot with every threshold. `bricks` draws each session's place in a brick
     anyhow and, last, may add the legs of a brick of every sport (`a_brick`); without
-    it every value is drawn as before bricks.
+    it every value is drawn as before bricks. `hr_ceiling` draws heart rate ceilings
+    in the week's sessions as `sessions` does, last in each; the week before and a
+    brick's legs have none. Without it every value is drawn as before.
     """
     methodology = draw(methodologies())
     week: Week = week_of(draw(mondays()))
@@ -737,7 +835,15 @@ def checked_weeks(
     windows = {day: draw(day_windows()) for day in days}
     drawn = draw(
         st.lists(
-            sessions(days, windows, exact=exact, every=every, sports=sports, bricks=bricks),
+            sessions(
+                days,
+                windows,
+                exact=exact,
+                every=every,
+                sports=sports,
+                bricks=bricks,
+                hr_ceiling=hr_ceiling,
+            ),
             min_size=0,
             max_size=10,
         )
@@ -748,7 +854,14 @@ def checked_weeks(
         drawn += [
             draw(
                 sessions(
-                    [day], windows, exact=exact, every=every, key=True, sports=sports, bricks=bricks
+                    [day],
+                    windows,
+                    exact=exact,
+                    every=every,
+                    key=True,
+                    sports=sports,
+                    bricks=bricks,
+                    hr_ceiling=hr_ceiling,
                 )
             )
             for day in days
@@ -827,6 +940,13 @@ def shown_pyramidal() -> Shown:
     return _shown(load_file(INSTALLED_DIR / "pyramidal.yaml"), "pyramidal")
 
 
+@functools.cache
+def shown_norwegian() -> Shown:
+    """The shipped Norwegian file (spec 9.5), loaded once. No strategy draws it: a test
+    puts it in place of the drawn methodology, so every example is drawn as before."""
+    return _shown(load_file(INSTALLED_DIR / "norwegian.yaml"), "norwegian")
+
+
 def week_methodologies() -> st.SearchStrategy[Shown]:
     """A made-up methodology for three of the four values 0 to 3, the shipped Polarized
     file for the fourth: the made-up files vary what the builder reads, and the shipped
@@ -835,6 +955,58 @@ def week_methodologies() -> st.SearchStrategy[Shown]:
     return st.integers(0, 3).flatmap(
         lambda one: st.just(shown_polarized()) if one == 3 else made_up().map(shown_made_up)
     )
+
+
+def _has_work(steps: Sequence[Any]) -> bool:
+    return any(
+        _has_work(one.steps) if isinstance(one, Repeat) else one.type == "work" for one in steps
+    )
+
+
+def _ceilinged_block(block: Methodology, below: int) -> Methodology:
+    """The block with a heart rate ceiling `below` LTHR on each key template a file may give
+    one: of the bike or the run, with no target by heart rate and a work step."""
+    templates = tuple(
+        one.model_copy(update={"hr_ceiling": HrCeiling(below_lthr=below)})
+        if one.sport != "swim" and "lthr" not in anchors(one) and _has_work(one.steps)
+        else one
+        for one in block.key_sessions.templates
+    )
+    key_sessions = block.key_sessions.model_copy(update={"templates": templates})
+    return block.model_copy(update={"key_sessions": key_sessions})
+
+
+# Ceilinged methodologies by the id of the one they were made from and the beats, which
+# is kept beside them so that its id stays its own.
+_CEILINGED: dict[tuple[int, int], tuple[LoadedMethodology, Shown]] = {}
+
+
+def hr_ceilinged(loaded: LoadedMethodology, below: int) -> Shown:
+    """The methodology with a heart rate ceiling `below` LTHR on each key template of the
+    bike and the run that may have one, in the base and in every merged phase (the
+    Norwegian step of stage 3). Its templates are otherwise the same, so levels drawn
+    for the methodology hold for it too; it passes the file's cross-checks, and its
+    merged phases find no more problems than the methodology's. Made once for each
+    methodology and number."""
+    key = (id(loaded), below)
+    if key not in _CEILINGED:
+        methodology = _ceilinged_block(loaded.methodology, below)
+        assert cross_checks(methodology) == []
+        made = Shown(
+            methodology=methodology,
+            sha256=loaded.sha256,
+            file_name=loaded.file_name,
+            phases=MappingProxyType(
+                {name: _ceilinged_block(one, below) for name, one in loaded.phases.items()}
+            ),
+            shown=f"{loaded!r} with a heart rate ceiling {below} below LTHR",
+        )
+        # A merged phase is not a whole file (the taper's progression is a taper):
+        # the ceilings add no problem to what its checks find.
+        for name in PHASE_NAMES:
+            assert cross_checks(made.phase(name)) == cross_checks(loaded.phase(name))
+        _CEILINGED[key] = (loaded, made)
+    return _CEILINGED[key][1]
 
 
 def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:
@@ -1086,7 +1258,7 @@ _SPORTS_OF_A_WINDOW: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.
 
 
 @st.composite
-def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
+def sports_week_inputs(draw: st.DrawFn, *, hr_ceiling: bool = False) -> WeekInputs:
     """What a week of any set of sports is built from: `week_inputs`, then, drawn after
     it so that what it draws is drawn as it was,
 
@@ -1102,6 +1274,12 @@ def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
       refuses;
     - by a drawn boolean, a long ride on the Sunday before, of a fill template of
       the bike the snapshot resolves, so that the Monday after it is drawn.
+
+    `hr_ceiling` draws, last, a number of beats below LTHR (`BELOW_LTHR`) and the
+    run's LTHR, and puts in place of the methodology the same file with that heart
+    rate ceiling on each key template of the bike and the run that may have one
+    (`hr_ceilinged`), and the run's LTHR in the snapshot: off by default, so a draw
+    without it is drawn as before the Norwegian step of stage 3.
     """
     base = draw(week_inputs())
     if draw(st.booleans()):
@@ -1144,13 +1322,21 @@ def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
                 long=True,
             ),
         )
-    return replace(
+    drawn = replace(
         base,
         sports=sports,
         windows=windows,
         snapshot=snapshot,
         preferences=replace(wishes, long_run_day=long_run_day),
         before=before,
+    )
+    if not hr_ceiling:
+        return drawn
+    below = draw(BELOW_LTHR)
+    return replace(
+        drawn,
+        methodology=hr_ceilinged(drawn.methodology, below),
+        snapshot=replace(snapshot, run_lthr=draw(LTHRS)),
     )
 
 
@@ -1390,7 +1576,7 @@ class EditCase:
 
 
 @st.composite
-def edit_cases(draw: st.DrawFn) -> EditCase:
+def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
     """A week of sessions as stored and a list of one to four commands to apply to it
     (the empty list's refusal is a test of its own). Drawn first, before the week:
 
@@ -1411,6 +1597,12 @@ def edit_cases(draw: st.DrawFn) -> EditCase:
 
     Then the week: `checked_weeks` with bricks and every sport, so that legs, key
     sessions and every environment are there, and template ids that no file has.
+
+    `hr_ceiling` draws, after the week, a number of beats below LTHR and the run's
+    LTHR, and edits with the same file with that heart rate ceiling on each key
+    template of the bike and the run that may have one (`hr_ceilinged`) and the
+    run's LTHR in the snapshot, the sessions made anew from the file included: off
+    by default, so a draw without it is drawn as before the Norwegian step.
     """
     drawn = draw(st.lists(_DRAWN, min_size=1, max_size=4))
     today = draw(st.integers(0, 3) | st.integers(-3, 9))
@@ -1428,7 +1620,10 @@ def edit_cases(draw: st.DrawFn) -> EditCase:
     checked = draw(checked_weeks(bricks=True))
     week = checked.week
     assert len(week.sessions) <= _SESSIONS_MAX, "a flag and a remake for every session"
-    methodology = shown_polarized() if polarized else checked.context.methodology
+    methodology: LoadedMethodology = shown_polarized() if polarized else checked.context.methodology
+    if hr_ceiling:
+        methodology = hr_ceilinged(methodology, draw(BELOW_LTHR))
+        snapshot = replace(snapshot, run_lthr=draw(LTHRS))
     phase = methodology.phase(week.phase)
     file_templates: tuple[KeyTemplate | FillTemplate, ...] = (
         *phase.key_sessions.templates,

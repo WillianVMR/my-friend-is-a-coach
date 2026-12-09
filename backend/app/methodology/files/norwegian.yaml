@@ -1,0 +1,615 @@
+# Every number in this file is proposed from the sources below, or says beside
+# it that no published source gives it. The athlete reviewed them and accepted
+# them on 2026-12-08 (R9).
+# The file is an approximation of the Norwegian method without lactate control
+# (spec 9.5): its threshold work is held just below threshold by power, pace and
+# a heart rate ceiling, in single sessions, with no double-threshold days.
+# The zone shares count time by intensity (spec 8.1): warm-ups, recoveries and
+# cool-downs are low time, and only work between the thresholds is moderate:
+# for a ride above 75% of FTP up to 100%, for a run above 88% of threshold speed
+# up to 100%, for a swim from CSS + 6 s to CSS.
+# The numbers this file shares with Pyramidal, which took them from Polarized
+# 80/20, were accepted with those files and are written here again: the fill
+# templates, the long sessions, the load progression, the build's length, the
+# taper's progression, the short week, the constraints but the hours between
+# key sessions, the warm-ups and cool-downs of the key sessions and the targets
+# of their recoveries, and the three high templates (bike_vo2_intervals,
+# run_vo2_intervals and swim_vo2_intervals), Pyramidal's with the same ids.
+# The order of the key templates is part of the file's behaviour: the week
+# builder takes each sport's templates in turn in this order, and in this order
+# a triathlete's week of three key sessions holds one of each sport, two
+# threshold and one high, in the plans measured on 2026-12-08 (R75).
+# Two numbers rest on no source that states them: the 44 hours between key
+# sessions and the heart rate ceiling's 5 beats below LTHR.
+schema_version: 1
+id: norwegian
+name: Norwegian
+version: 1
+summary: >
+  Most training time at low intensity, with frequent threshold work held just
+  below threshold by power, pace and a heart rate ceiling, and a small share at
+  high intensity. Single threshold sessions, no double-threshold days. An
+  approximation of the Norwegian method without lactate control. For the bike,
+  the run and the swim.
+sports: [bike, run, swim]
+
+sources:
+  # Read in full on 2026-12-08.
+  - title: "Training Session Models in Endurance Sports: A Norwegian Perspective on Best Practice Recommendations"
+    author: Tønnessen E, Sandbakk Ø, Sandbakk SB, Seiler S, Haugen T
+    year: 2024
+    url: https://doi.org/10.1007/s40279-024-02067-4
+    supports: key_sessions.per_week (two to three hard days); per_sport_max.bike; bike_threshold_8min and bike_threshold_12min (repeat lengths, rests, the top levels); run_threshold_6min and run_threshold_3min (repeats, rests, levels); swim_threshold_100s (its top level, about 45 minutes of work) and swim_threshold_200s (200 m repeats, 30 s rest); the top of the threshold zone at 87% of maximum heart rate, behind hr_ceiling
+  - title: 'Does Lactate-Guided Threshold Interval Training within a High-Volume Low-Intensity Approach Represent the "Next Step" in the Evolution of Distance Running Training?'
+    author: Casado A, Foster C, Bakken M, Tjelta LI
+    year: 2023
+    url: https://doi.org/10.3390/ijerph20053782
+    supports: 'intensity_distribution.zones (low''s lower bound, moderate''s upper bound); key_sessions.per_week (threshold days and one harder session); run_threshold_6min (5 x 6 min, 1 min); run_threshold_3min (10 x 1000 m, 1 min, and short repeats run faster than long ones); max_hard_days_in_row; the direction of phases.taper.intensity_distribution; no number of its own claims the model is proven ("no controlled studies have tested the efficacy of this training model")'
+  - title: "The Training Characteristics of World-Class Distance Runners: An Integration of Scientific Literature and Results-Proven Practice"
+    author: Haugen T, Sandbakk Ø, Seiler S, Tønnessen E
+    year: 2022
+    url: https://doi.org/10.1186/s40798-022-00438-7
+    supports: run_threshold_6min's work (around half-marathon pace); the threshold zone's heart rates behind hr_ceiling
+  - title: Comparison of acute physiological responses between one long and two short sessions of moderate-intensity training in endurance athletes
+    author: Talsnes RK, Torvik PØ, Skovereng K, Sandbakk Ø
+    year: 2024
+    url: https://doi.org/10.3389/fphys.2024.1428536
+    supports: the work ranges of the bike and run threshold templates (90% of the speed at 4 mmol/L held 2.6 to 3.0 mmol/L); heart rate rising within a session at constant speed, behind hr_ceiling
+  - title: A Longitudinal Case Study of the Training of the 2012 European 1500m Track Champion
+    author: Tjelta LI
+    year: 2013
+    url: https://doi.org/10.24985/ijass.2013.25.1.11
+    supports: intensity_distribution.zones.moderate (26.1% at threshold for one elite runner); threshold at around 90% of maximum heart rate, behind hr_ceiling
+  - title: Block Training With Moderate- or High-Intensity Intervals Both Improve Endurance Performance in Well-Trained Cyclists
+    author: Rønnestad BR, Odden IU, Solum KS, Rustaden AM, Hamarsland H, Hammarström D, Nygaard H, Mølmen KS
+    year: 2025
+    url: https://doi.org/10.1002/ejsc.70067
+    supports: the bike threshold templates' work range (sessions at 2.8 to 3.1 mmol/L and 85.5% of maximum heart rate; about 96% of the power at 4 mmol/L is the reader's arithmetic from its tables); bike_threshold_12min (6 x 12 min)
+  - title: Physiological Responses of Continuous and Intermittent Swimming at Critical Speed and Maximum Lactate Steady State in Children and Adolescent Swimmers
+    author: Nikitakis IS, Paradisis GP, Bogdanis GC, Toubekis AG
+    year: 2019
+    url: https://doi.org/10.3390/sports7010025
+    supports: swim_threshold_200s (10 x 200 m with 30 to 45 s rest held lactate and heart rate as at the steady state)
+  # Written by a coach, not peer-reviewed; the page read in full on 2026-12-08.
+  # Published on 2026-03-04 by the page's own data.
+  - title: Double Threshold Training in Depth - Why it Works & How to Use it
+    author: Bakken M
+    year: 2026
+    url: https://www.mariusbakken.com/double-threshold-training.html
+    supports: 'max_hard_days_in_row ("at least one full easy day between sessions is not optional"); run_threshold_3min''s work held at or under threshold pace ("the more inaccurate method you use for control, the larger the margins you must have"); heart rate as the practical substitute for lactate, behind hr_ceiling ("Heart rate is the most practical substitute, but it should not be used alone")'
+  # Read as abstracts only (paywalled), on 2026-12-08.
+  - title: "Cardiac parasympathetic reactivation following exercise: implications for training prescription"
+    author: Stanley J, Peake JM, Buchheit M
+    year: 2013
+    url: https://doi.org/10.1007/s40279-013-0083-4
+    supports: min_hours_between_key_sessions (24 to 48 h after threshold-intensity exercise, at least 48 h after high-intensity exercise; 44 itself is in no source)
+  - title: 'Maximal Lactate Steady State Versus the 20-Minute Functional Threshold Power Test in Well-Trained Individuals: "Watts" the Big Deal?'
+    author: Inglis EC, Iannetta D, Passfield L, Murias JM
+    year: 2020
+    url: https://doi.org/10.1123/ijspp.2019-0214
+    supports: the bike threshold templates' work range (the steady state at about 93% of FTP on average, with large variability; the paper advises against using a fraction of FTP for it)
+  - title: Functional Threshold Power Is Not Equivalent to Lactate Parameters in Trained Cyclists
+    author: Jeffries O, Simmons R, Patterson SD, Waldron M
+    year: 2021
+    url: https://doi.org/10.1519/JSC.0000000000003203
+    supports: the bike threshold templates' work range (FTP was on average close to the power at 4 mmol/L, with wide differences between riders; the paper concludes the two are not equivalent)
+  - title: Comparison of a field-based test to estimate functional threshold power and power output at lactate threshold
+    author: Gavin TP, Van Meter JB, Brophy PM, Dubis GS, Potts KN, Hickner RC
+    year: 2012
+    url: https://doi.org/10.1519/JSC.0b013e318220b4eb
+    supports: the bike threshold templates' work range (FTP is about the power at 4 mmol/L)
+  - title: Metabolic responses at various intensities relative to critical swimming velocity
+    author: Toubekis AG, Tokmakidis SP
+    year: 2013
+    url: https://doi.org/10.1519/JSC.0b013e31828dde1e
+    supports: the swim threshold templates' work (critical velocity 3 to 6% faster than the steady state; CSS + 3 s to CSS + 6 s at a CSS of 1:30 to 1:45 is the reader's arithmetic)
+  - title: Physiological responses during interval training at relative to critical velocity intensity in young swimmers
+    author: Toubekis AG, Vasilaki A, Douda H, Gourgoulis V, Tokmakidis S
+    year: 2011
+    url: https://doi.org/10.1016/j.jsams.2011.03.002
+    supports: swim_threshold_100s (20 x 100 m; rest to swim about 1:8, behind the 15 s rest); swim_threshold_200s (10 x 200 m)
+  - title: Critical swimming speed does not represent the speed at maximal lactate steady state
+    author: Dekerle J, Pelayo P, Clipet B, Depretz S, Lefevre T, Sidney M
+    year: 2005
+    url: https://doi.org/10.1055/s-2004-821227
+    supports: the swim threshold templates' work slower than CSS (CSS is above the steady state)
+  # Carried over from Pyramidal for the blocks this file copies from it.
+  - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
+    author: Stöggl T, Sperlich B
+    year: 2014
+    url: https://doi.org/10.3389/fphys.2014.00033
+    supports: the key sessions' warm-up, recovery and cool-down; bike_vo2_intervals (its first level); phases.build.weeks
+  - title: Joe Friel's Quick Guide to Setting Zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: the run ranges this file copies (zone 2, 0.78 to 0.88 of threshold speed, for the warm-ups, the cool-downs and the fills; zone 1, below 0.78, for the recoveries; zone 5b, 1.04 to 1.11, for run_vo2_intervals' work)
+  - title: Power training levels
+    author: Coggan A
+    url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
+    supports: the FTP range of every warm-up, recovery, cool-down and fill session, and of bike_vo2_intervals' work; the outdoor ride's LTHR range and power_equivalent
+  - title: How to use critical swim speed training
+    author: Mosley P
+    year: 2015
+    url: https://www.trainingpeaks.com/blog/how-to-use-critical-swim-speed-training/
+    supports: the swim key sessions' warm-up and cool-down lengths lie in the ranges it gives; the 15-second rest of swim_threshold_100s, as in Pyramidal's swim_css_100s
+  - title: "From heart-rate data to training quantification: a comparison of 3 methods of training-intensity analysis"
+    author: Sylta Ø, Tønnessen E, Seiler S
+    year: 2014
+    url: https://doi.org/10.1123/ijspp.2013-0298
+    supports: the counting of intensity_distribution.zones by time
+  - title: "Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration"
+    author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
+    year: 2013
+    url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
+    supports: phases.build.weeks
+  - title: Aerobic high-intensity intervals improve VO2max more than moderate training
+    author: Helgerud J et al.
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e3180304570
+    supports: bike_vo2_intervals (its recovery and first level); run_vo2_intervals (its 4 minutes of work and 3 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
+  - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
+    author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
+    year: 2020
+    url: https://doi.org/10.1111/sms.13627
+    supports: bike_vo2_intervals (its third level)
+  - title: Superior physiological adaptations after a microcycle of short intervals versus long intervals in cyclists
+    author: Rønnestad BR, Øfsteng SJ, Zambolin F, Raastad T, Hammarström D
+    year: 2021
+    url: https://doi.org/10.1123/ijspp.2020-0647
+    supports: bike_vo2_intervals (its fifth level)
+  # Read as abstracts, on 2026-12-03, for the length of the build.
+  - title: Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists
+    author: Rønnestad, Hansen, Ellefsen
+    year: 2014
+    url: https://doi.org/10.1111/j.1600-0838.2012.01485.x
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Effects of 12 weeks of block periodization on performance and performance indices in well-trained cyclists
+    author: Rønnestad et al.
+    year: 2014
+    url: https://doi.org/10.1111/sms.12016
+    supports: phases.build.weeks (12 weeks, the upper end)
+  - title: Improved athletic performance in highly trained cyclists after interval training
+    author: Lindsay et al.
+    year: 1996
+    url: https://doi.org/10.1097/00005768-199611000-00013
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Time course of the adaptive responses of aerobic power and heart rate to training
+    author: Hickson, Hagberg, Ehsani, Holloszy
+    year: 1981
+    url: https://doi.org/10.1249/00005768-198101000-00012
+    supports: phases.build.weeks (in untrained subjects, a constant stimulus stops raising VO2max after 3 weeks, so the load must keep rising)
+  - title: Recovery week design
+    author: Friel J
+    year: 2012
+    url: https://joefrieltraining.com/recovery-week-design/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Recovery weeks
+    author: TrainerRoad
+    url: https://www.trainerroad.com/blog/recovery-weeks/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Why ramp rate is an important training metric
+    author: Friel J
+    url: https://www.trainingpeaks.com/learn/articles/why-ramp-rate-is-an-important-training-metric/
+    supports: max_fitness_ramp_per_week
+  - title: "Effects of tapering on performance: a meta-analysis"
+    author: Bosquet L, Montpetit J, Arvisais D, Mujika I
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e31806010e0
+    supports: phases.taper (the direction of its shares, its weeks, volume_factors and keep_intensity)
+  - title: Scientific bases for precompetition tapering strategies
+    author: Mujika I, Padilla S
+    year: 2003
+    url: https://doi.org/10.1249/01.MSS.0000074448.73931.11
+    supports: phases.taper (the direction of its shares, its volume_factors and keep_intensity)
+  - title: "Effects of tapering on performance in endurance athletes: a systematic review and meta-analysis"
+    author: Wang Z, Wang YT, Gao W, Zhong Y
+    year: 2023
+    url: https://doi.org/10.1371/journal.pone.0282838
+    supports: phases.taper keep_intensity
+  # Of Wakayoshi 1992 only its listing (title, authors, journal, year) was read,
+  # on 2026-12-06, not the abstract.
+  - title: Determination and validity of critical velocity as an index of swimming performance in the competitive swimmer
+    author: Wakayoshi K, Ikuta K, Yoshida T, Udo M, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.1007/BF00717953
+    supports: the anchor css of every swim target
+
+intensity_distribution:
+  basis: time_in_zone
+  scope: week
+  # The targets are what the week builder's weeks reach, measured on
+  # 2026-12-08 (no published source). Low's 0.70 is Casado 2023's "approximately
+  # 70-80%" (read in full); its 0.97 and high's 0.10 are as Pyramidal (no
+  # published source). Moderate's 0.30 is Casado 2023's "remaining 20-30%" and
+  # Tjelta 2013's 26.1% at threshold (both read in full). The minimums of
+  # moderate and high are 0 because a week of few days may hold a single key
+  # session, or none (no published source).
+  zones:
+    low:      {target: 0.83, min: 0.70, max: 0.97}
+    moderate: {target: 0.13, min: 0.00, max: 0.30}
+    high:     {target: 0.04, min: 0.00, max: 0.10}
+  short_week:
+    under: 4h  # as Polarized; no published source (R9)
+    tolerance: 15m  # as Polarized; no published source (R9)
+
+key_sessions:
+  per_week: {min: 1, max: 3}  # Tønnessen 2024 and Casado 2023 (read in full)
+  # bike: Tønnessen 2024's road cycling (read in full); run and swim, lower than
+  # the elite's for an amateur: no published source (R9).
+  per_sport_max: {bike: 3, run: 2, swim: 2}
+  templates:
+    # The work range of both threshold rides, 88-94% of FTP, is spec 9.5's
+    # default, backed by Talsnes 2024 and Rønnestad 2025 (read in full; the 96%
+    # of the power at 4 mmol/L is the reader's arithmetic) and by Jeffries 2021,
+    # Gavin 2012 and Inglis 2020 (abstract only). The heart rate ceiling of the
+    # four threshold rides and runs, 5 beats below LTHR, is the reader's
+    # arithmetic from Tønnessen 2024 and Haugen 2022 (the threshold zone tops at
+    # 87% of maximum heart rate) and Tjelta 2013 (threshold at about 90%), all
+    # read in full; no source gives a number of beats (R9). The warm-ups and
+    # cool-downs of every key template are Pyramidal's, and so are the targets of
+    # the recoveries.
+    - id: bike_threshold_8min
+      name: Threshold 8-minute repeats
+      description: >
+        Repeats of eight minutes just under FTP with two easy minutes between,
+        after a long warm-up. Hold the effort controlled and under threshold,
+        and heart rate at or below the ceiling; if easing off does not bring it
+        back under, end the session there. One more repeat at each level.
+      sport: bike
+      environment: trainer
+      category: moderate
+      hr_ceiling: {below_lthr: 5}
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 8m, target: {anchor: ftp, range: [0.88, 0.94]}}  # Tønnessen 2024 (read in full)
+            - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}  # Tønnessen 2024 (read in full)
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      # 6 and 7 repeats are Tønnessen 2024 (read in full); 4 and 5: no published
+      # source (R9).
+      levels:
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+        - {reps: 7}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: bike_threshold_12min
+      name: Threshold 12-minute repeats
+      description: >
+        Repeats of twelve minutes just under FTP with two easy minutes between,
+        after a long warm-up. Hold the effort controlled and under threshold,
+        and heart rate at or below the ceiling; if easing off does not bring it
+        back under, end the session there. One more repeat at each level.
+      sport: bike
+      environment: trainer
+      category: moderate
+      hr_ceiling: {below_lthr: 5}
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 12m, target: {anchor: ftp, range: [0.88, 0.94]}}  # Tønnessen 2024, Rønnestad 2025 (read in full)
+            - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}  # Tønnessen 2024 (read in full)
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      # 4 and 5 repeats are Tønnessen 2024 (read in full); 3: no published
+      # source (R9).
+      levels:
+        - {reps: 3}
+        - {reps: 4}
+        - {reps: 5}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: bike_vo2_intervals
+      name: VO2max intervals
+      description: >
+        Repeats of four to five minutes above FTP with easy spinning between,
+        after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 4, work: 4m, rest: 3m}
+        - {reps: 5, work: 4m, rest: 3m}
+        - {reps: 4, work: 5m, rest: 2m30s}
+        - {reps: 5, work: 5m, rest: 2m30s}
+        - {reps: 6, work: 5m, rest: 2m30s}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: run_vo2_intervals
+      name: VO2max run intervals
+      description: >
+        Repeats of four minutes faster than threshold pace with easy running
+        between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+            - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      levels:  # 5 and 6 reps: no published source (R9)
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The work, 92-97% of threshold speed, is spec 9.5's default: Haugen 2022's
+    # "around half-marathon pace or slightly faster" and Talsnes 2024 (read in
+    # full); how half-marathon pace stands to threshold pace is the reader's
+    # reading (no published source).
+    - id: run_threshold_6min
+      name: Threshold 6-minute run repeats
+      description: >
+        Repeats of six minutes a little slower than threshold pace with one easy
+        minute between, after a long warm-up. Hold the effort controlled and
+        under threshold, and heart rate at or below the ceiling; if easing off
+        does not bring it back under, end the session there. One more repeat at
+        each level.
+      sport: run
+      environment: outdoor
+      category: moderate
+      hr_ceiling: {below_lthr: 5}
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 6m, target: {anchor: threshold_pace, range: [0.92, 0.97]}}  # 6m: Casado 2023 (read in full)
+            - {type: recovery, duration: 1m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}  # Casado 2023, Tønnessen 2024 (read in full)
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      # 5 and 6 repeats lie in Tønnessen 2024's 5 to 12 (read in full); 4: no
+      # published source (R9).
+      levels:
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The work, 95-100% of threshold speed, is faster than the 6-minute repeats',
+    # as every source runs short repeats faster than long ones (Casado 2023, read
+    # in full), and held at or under threshold pace without a lactate meter
+    # (Bakken, a coach's page).
+    - id: run_threshold_3min
+      name: Threshold 3-minute run repeats
+      description: >
+        Repeats of three minutes at or a little slower than threshold pace with
+        one easy minute between, after a long warm-up. Hold the effort
+        controlled and under threshold, and heart rate at or below the ceiling;
+        if easing off does not bring it back under, end the session there. Two
+        more repeats at each level.
+      sport: run
+      environment: outdoor
+      category: moderate
+      hr_ceiling: {below_lthr: 5}
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 3m, target: {anchor: threshold_pace, range: [0.95, 1.00]}}  # 3m: Tønnessen 2024 (read in full)
+            - {type: recovery, duration: 1m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}  # Tønnessen 2024, Casado 2023 (read in full)
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      # 10 and 12 repeats are Tønnessen 2024 and Casado 2023 (read in full); 8: no
+      # published source (R9).
+      levels:
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The work of both threshold swims, CSS + 3 s to CSS + 6 s per 100 m, is
+    # Toubekis & Tokmakidis 2013's critical velocity 3-6% faster than the steady
+    # state and Dekerle 2005 (abstract only); the seconds are the reader's
+    # arithmetic at a CSS of 1:30 to 1:45. The rest at the wall is written as
+    # easy swimming, because no step is without a target (spec 9.3), as in
+    # Pyramidal.
+    - id: swim_threshold_100s
+      name: Threshold 100 m swim repeats
+      description: >
+        Repeats of one hundred metres a little slower than CSS pace with a short
+        easy rest between, after a long warm-up. Hold the effort controlled and
+        under threshold, never faster than the pace given. More repeats at each
+        level.
+      sport: swim
+      environment: pool
+      category: moderate
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [3, 6]}}
+            - {type: recovery, duration: 15s, target: {anchor: css, range: [8, 14]}}  # 15s: Toubekis 2011 (abstract only), as Pyramidal's hundreds
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      # 20 repeats are Toubekis 2011 (abstract only); 25, about 45 minutes of
+      # work, is Tønnessen 2024 (read in full); 12 and 15: no published source
+      # (R9).
+      levels:
+        - {reps: 12}
+        - {reps: 15}
+        - {reps: 20}
+        - {reps: 25}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The swim's offsets from CSS and its distances: no published source (R9).
+    - id: swim_vo2_intervals
+      name: VO2max swim intervals
+      description: >
+        Repeats of one hundred metres faster than CSS pace with easy swimming
+        between, after a long warm-up. Two more repeats at each level.
+      sport: swim
+      environment: pool
+      category: high
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+            - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      levels:  # no published source (R9)
+        - {reps: 6}
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: swim_threshold_200s
+      name: Threshold 200 m swim repeats
+      description: >
+        Repeats of two hundred metres a little slower than CSS pace with a short
+        easy rest between, after a long warm-up. Hold the effort controlled and
+        under threshold, never faster than the pace given. Two more repeats at
+        each level.
+      sport: swim
+      environment: pool
+      category: moderate
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 200, target: {anchor: css, range: [3, 6]}}  # 200 m: Tønnessen 2024, Nikitakis 2019 (read in full)
+            - {type: recovery, duration: 30s, target: {anchor: css, range: [8, 14]}}  # 30s: Tønnessen 2024, Nikitakis 2019 (read in full)
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      # 10 repeats are Nikitakis 2019 (read in full) and Toubekis 2011 (abstract
+      # only); 6, 8 and 12: no published source (R9).
+      levels:
+        - {reps: 6}
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+fill_sessions:
+  templates:
+    - id: bike_endurance_trainer
+      name: Endurance ride indoors
+      description: A steady easy ride on the trainer, by power.
+      sport: bike
+      environment: trainer
+      category: low
+      duration: {min: 45m, max: 2h}  # no published source (R9)
+      target: {anchor: ftp, range: [0.56, 0.75]}
+    - id: bike_endurance_outdoor
+      name: Endurance ride outdoors
+      description: A steady easy ride outside, by heart rate.
+      sport: bike
+      environment: outdoor
+      category: low
+      duration: {min: 1h, max: 5h}  # no published source (R9)
+      target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
+    - id: run_endurance_outdoor
+      name: Endurance run outdoors
+      description: A steady easy run outside, by pace.
+      sport: run
+      environment: outdoor
+      category: low
+      duration: {min: 30m, max: 2h30m}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: run_endurance_treadmill
+      name: Endurance run on the treadmill
+      description: A steady easy run on the treadmill, by pace.
+      sport: run
+      environment: treadmill
+      category: low
+      duration: {min: 30m, max: 1h}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: swim_endurance_pool
+      name: Endurance swim in the pool
+      description: A steady easy swim in the pool, by pace.
+      sport: swim
+      environment: pool
+      category: low
+      duration: {min: 30m, max: 1h15m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+    - id: swim_endurance_open_water
+      name: Endurance swim in open water
+      description: A steady easy swim in open water, by pace.
+      sport: swim
+      environment: open_water
+      category: low
+      duration: {min: 20m, max: 1h30m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+  long_session:
+    bike: {max_share_of_week: 0.40}  # no published source (R9)
+    run: {max_share_of_week: 0.30}  # no published source (R9)
+
+progression:
+  weekly_load:
+    strategy: step_cycle
+    params:
+      build_weeks: 3
+      recovery_weeks: 1
+      increase: 0.06  # no published source (R9)
+      recovery_factor: 0.65  # no published source (R9)
+
+phases:
+  # No base of its own: Casado 2023 builds the threshold work in the
+  # preparatory period (read in full), so the base keeps the file's shares.
+  # Two 3-week loading blocks with a recovery week between, as Pyramidal; no
+  # source gives a best length (R9).
+  build: {weeks: 7}
+  taper:
+    # Fewer threshold sessions and a harder one before a race, so the high share
+    # rises: the direction is Casado 2023 (read in full) and Bosquet 2007. The
+    # values are Pyramidal's taper's: no published source (R9). It keeps the
+    # file's key sessions.
+    intensity_distribution:
+      zones:
+        low: {target: 0.83}
+        moderate: {target: 0.11}
+        high: {target: 0.06}
+    progression:
+      weekly_load:
+        strategy: taper
+        params: {weeks: 2, volume_factors: [0.65, 0.45], keep_intensity: true}
+
+constraints:
+  # Casado 2023's hard day-easy day pattern (read in full) and Bakken's full easy
+  # day between sessions (a coach's page).
+  - {rule: max_hard_days_in_row, value: 1}
+  # No published source (R9): Stanley 2013 gives 24 to 48 h after threshold work
+  # and at least 48 h after high-intensity work (abstract only); 44 is the
+  # athlete's decision of 2026-12-08.
+  - {rule: min_hours_between_key_sessions, value: 44}
+  - {rule: max_fitness_ramp_per_week, value: 5}
+  - {rule: max_sessions_per_day, value: 2}  # no published source (R9)
+  - {rule: key_bike_power_sessions_on_trainer}
+  - {rule: recovery_week_every, value: 4}

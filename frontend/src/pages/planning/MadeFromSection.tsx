@@ -46,6 +46,11 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
     ...(from.css === null
       ? []
       : [{ name: 'CSS', value: `${formatPace(from.css)}/100 m` }]),
+    // The run's LTHR, which only a run's heart rate ceiling reads, when the
+    // plan's snapshot holds it (the Norwegian step of stage 3).
+    ...(from.run_lthr === null
+      ? []
+      : [{ name: "Run's LTHR", value: formatHeartRate(from.run_lthr) }]),
     { name: 'Reference load', value: formatNumber(from.reference_load) },
     // The fitness on the Sunday before the plan's week, as the server worked
     // it out; the series' last day is another day, said on its own row.

@@ -86,6 +86,7 @@ from app.planner.stored import (
     brief_filled,
     brief_planned,
     parameters,
+    reads_run_lthr,
     sports_planned,
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
@@ -171,6 +172,10 @@ class MadeFrom(BaseModel):
     lthr: float | None
     threshold_pace: float | None
     css: float | None
+    # The run's LTHR in beats per minute, which only a run's heart rate ceiling
+    # reads: null unless the plan's snapshot holds it, so null for a plan that
+    # read none or for which none was confirmed (the Norwegian step of stage 3).
+    run_lthr: float | None
     reference_load: float
     fitness: float
     series_last_day: date | None
@@ -539,6 +544,17 @@ class WeekBriefOptions(BaseModel):
     long: list[BriefLong]
 
 
+class SessionHrCeiling(BaseModel):
+    """A heart rate a work step stays at or below, as the session stored it (spec 9.5; the
+    Norwegian step of stage 3)."""
+
+    # How many beats below the LTHR of the session's sport, as its template says.
+    below_lthr: int
+    # The ceiling in beats per minute, worked out by the planner from the LTHR of
+    # the session's sport in its snapshot; null when the snapshot held none.
+    beats: int | None
+
+
 class SessionStep(BaseModel):
     """A stretch of a planned session at one target."""
 
@@ -558,6 +574,8 @@ class SessionStep(BaseModel):
     percent: tuple[int, int] | None
     # The distance of a swim step measured by distance, in metres; else null.
     metres: int | None
+    # The heart rate it stays at or below; null for a step without one.
+    hr_ceiling: SessionHrCeiling | None
 
 
 class SessionRepeat(BaseModel):
@@ -575,6 +593,8 @@ class SessionSnapshot(BaseModel):
     # Seconds per kilometre and seconds per 100 m.
     threshold_pace: float | None
     css: float | None
+    # The run's LTHR, which only a run's heart rate ceiling reads.
+    run_lthr: float | None
 
 
 class PlannedSessionDetail(PlanSession):
@@ -906,6 +926,7 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
                 lthr=value.snapshot.lthr,
                 threshold_pace=value.snapshot.threshold_pace,
                 css=value.snapshot.css,
+                run_lthr=value.snapshot.run_lthr,
             ),
             "steps": [_session_item(item) for item in value.steps],
             "text": text,
@@ -1047,6 +1068,9 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
     counts. Nothing changes the week by itself. The thresholds compared are
     those the plan is made with, by its sports (`_MADE_WITH`, decided by the
     athlete on 2026-12-07, step 10 of stage 3): another sport's are not read.
+    The run's LTHR is compared with the snapshot's `run_lthr` (none when the
+    key is absent) only for a plan that read it (`reads_run_lthr`, the
+    Norwegian step of stage 3).
     """
     snapshot = copy["snapshot"]
     days = week_of(plan.week_start).days
@@ -1059,12 +1083,20 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
                 # A threshold pace or a CSS is in the snapshot only when held.
                 if (None if one is None else one.value) != snapshot.get(kind):
                     changed = True
+    if reads_run_lthr(copy):
+        held = stored_thresholds.confirmed(session, plan.athlete_id, "run")
+        for day in days:
+            one = stored_thresholds.in_force(held.get("lthr", []), day)
+            if (None if one is None else one.value) != snapshot.get("run_lthr"):
+                changed = True
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
         lthr=snapshot["lthr"],
         threshold_pace=snapshot.get("threshold_pace"),
         css=snapshot.get("css"),
+        # Written in a snapshot only when it holds it (`snapshot_to_json`).
+        run_lthr=snapshot.get("run_lthr"),
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
@@ -1073,8 +1105,10 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
 
 
 # The thresholds a plan is made with, by its sports: what `store` reads into a
-# plan's snapshot for each sport planned (`store._snapshot`). The run's heart
-# rates are not among them: no plan reads them.
+# plan's snapshot for each sport planned (`store._snapshot`). The run's LTHR is
+# not among them: a plan reads it only when a run key template of its file has a
+# heart rate ceiling, which its copy says (`reads_run_lthr`), and `_made_from`
+# compares it then. No plan reads a maximum heart rate.
 _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
     "bike": ("ftp", "lthr"),
     "run": ("threshold_pace",),
@@ -1464,6 +1498,9 @@ def _session_step(step: PlannedStep) -> SessionStep:
         # `percents` refuses a step against CSS, which has no percentage.
         percent=None if step.anchor == "css" else percents(step),
         metres=step.metres,
+        hr_ceiling=None
+        if step.hr_ceiling is None
+        else SessionHrCeiling(below_lthr=step.hr_ceiling.below_lthr, beats=step.hr_ceiling.beats),
     )
 
 

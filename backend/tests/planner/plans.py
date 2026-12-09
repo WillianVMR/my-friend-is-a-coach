@@ -10,6 +10,7 @@ from datetime import date, time
 from app.planner.model import (
     Anchor,
     Item,
+    PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
@@ -34,6 +35,7 @@ def step(
     range: tuple[float, float] = (0.55, 0.65),
     power_equivalent: tuple[float, float] | None = None,
     resolved: tuple[int, int] = (138, 163),
+    hr_ceiling: PlannedHrCeiling | None = None,
 ) -> PlannedStep:
     """A step at an FTP target unless told otherwise; an lthr one needs its power equivalent."""
     return PlannedStep(
@@ -43,6 +45,7 @@ def step(
         range=range,
         power_equivalent=power_equivalent,
         resolved=resolved,
+        hr_ceiling=hr_ceiling,
     )
 
 

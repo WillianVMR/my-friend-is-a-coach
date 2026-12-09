@@ -185,7 +185,9 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
             ],
         },
         "templates": [
-            {key: value for key, value in one.items() if key != "id"} for one in page["templates"]
+            # The heart rate ceiling's sentence is the page's and not the tool's.
+            {key: value for key, value in one.items() if key not in ("id", "hr_ceiling")}
+            for one in page["templates"]
         ],
         "long_session": [
             {

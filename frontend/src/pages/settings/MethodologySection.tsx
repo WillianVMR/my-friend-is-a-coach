@@ -502,6 +502,12 @@ function Templates({
             <span className={styles.methodologyItemLine}>
               {one.description}
             </span>
+            {/* The sentence is the server's (the Norwegian step of stage 3). */}
+            {one.hr_ceiling !== null && (
+              <span className={styles.methodologyItemLine}>
+                {one.hr_ceiling}
+              </span>
+            )}
           </li>
         ))}
       </ul>

@@ -8,6 +8,8 @@ some naming sessions and templates that exist and some that do not.
 from hypothesis import given
 
 from app.editing.commands import SENTENCES, AddSession, Refusal, apply
+from app.planner.model import PlannedHrCeiling, flat_steps
+from app.planner.targets import hr_ceiling_beats
 from tests.strategies import EditCase, edit_cases
 
 
@@ -39,3 +41,28 @@ def test_apply_is_the_same_on_the_same_inputs(case: EditCase) -> None:
     assert apply(case.sessions, case.commands, case.editing) == apply(
         case.sessions, case.commands, case.editing
     )
+
+
+@given(edit_cases(hr_ceiling=True))
+def test_a_key_session_of_a_template_with_a_heart_rate_ceiling_carries_it_through(
+    case: EditCase,
+) -> None:
+    # The Norwegian step of stage 3: a session a command makes anew (a replace, a
+    # resize, a change of level, an add) is made by the planner's `key_session`, so a
+    # key session of a template with a ceiling has it on every work step, against the
+    # editing's snapshot, and a session moved, swapped or locked keeps its steps.
+    answer = apply(case.sessions, case.commands, case.editing)
+    if isinstance(answer, Refusal):
+        return
+    phase = case.editing.methodology.phase(case.editing.phase)
+    ceilings = {one.id: one.hr_ceiling for one in phase.key_sessions.templates if one.hr_ceiling}
+    assert ceilings, "every drawn file has a key template of the bike or the run"
+    for held in answer:
+        session = held.session
+        ceiling = ceilings.get(session.template_id) if session.key else None
+        if ceiling is None:
+            continue
+        beats = hr_ceiling_beats(session.sport, ceiling.below_lthr, session.snapshot)
+        expected = PlannedHrCeiling(below_lthr=ceiling.below_lthr, beats=beats)
+        for one in flat_steps(session.steps):
+            assert one.hr_ceiling == (expected if one.kind == "work" else None)
