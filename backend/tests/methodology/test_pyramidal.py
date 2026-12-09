@@ -114,6 +114,12 @@ def test_it_loads_with_its_three_sports_and_its_six_key_templates_in_order(
     assert methodology.key_sessions.per_sport_max == {"bike": 2, "run": 1, "swim": 1}
 
 
+def test_its_coach_notes_ship_beside_it(pyramidal: LoadedMethodology) -> None:
+    # Accepted by the athlete on 2026-12-09; the record and its words are held in
+    # test_shipped_notes.py.
+    assert pyramidal.notes is not None
+
+
 def test_its_zone_shares(pyramidal: LoadedMethodology) -> None:
     distribution = pyramidal.methodology.intensity_distribution
     zones = distribution.zones
