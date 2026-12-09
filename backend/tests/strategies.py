@@ -88,6 +88,8 @@ from app.planner.fill import LONG_SPORTS, STEP
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
+    EventDay,
+    EventPriority,
     Item,
     PlannedHrCeiling,
     PlannedRepeat,
@@ -817,6 +819,7 @@ def checked_weeks(
     sports: Sequence[Sport] = SPORTS,
     bricks: bool = False,
     hr_ceiling: bool = False,
+    events: bool = False,
 ) -> CheckedWeek:
     """A planned week of up to ten sessions of `sports` and a context for it, which
     plans all seven days or fewer.
@@ -827,6 +830,9 @@ def checked_weeks(
     it every value is drawn as before bricks. `hr_ceiling` draws heart rate ceilings
     in the week's sessions as `sessions` does, last in each; the week before and a
     brick's legs have none. Without it every value is drawn as before.
+    `events` draws, last of all, the events near the week into the context
+    (`events_near`); off by default, so a draw without it is drawn as before
+    events (step 15 of stage 3).
     """
     methodology = draw(methodologies())
     week: Week = week_of(draw(mondays()))
@@ -885,7 +891,48 @@ def checked_weeks(
     if bricks and draw(st.booleans()):
         brick = draw(a_brick(days, windows, exact=exact, every=every))
         planned = replace(planned, sessions=(*planned.sessions, *brick))
+    if events:
+        context = replace(context, events=draw(events_near(week)))
     return CheckedWeek(planned, context)
+
+
+# How far from a week the events near it are, in days either side: a B event's
+# lighter days, at most five, and the day of the hard session after an event
+# reach no further into the week than this.
+EVENTS_NEAR_DAYS = 8
+# The most events drawn about a week.
+_EVENTS_MAX = 3
+
+
+@st.composite
+def an_event(draw: st.DrawFn, days: Sequence[date]) -> EventDay:
+    """An event on one of `days`: A, B or C, a B event with 3 to 5 lighter days, the
+    bounds of the goal (step 15 of stage 3)."""
+    day = draw(st.sampled_from(days))
+    priority: EventPriority = draw(st.sampled_from(get_args(EventPriority)))
+    light = draw(st.integers(3, 5)) if priority == "B" else 0
+    return EventDay(day=day, priority=priority, light_days=light)
+
+
+def events_near(week: Week) -> st.SearchStrategy[tuple[EventDay, ...]]:
+    """Up to three events within `EVENTS_NEAR_DAYS` days of the week, either side, or
+    in it."""
+    reach = timedelta(days=EVENTS_NEAR_DAYS)
+    first = week.first_day - reach
+    days = [
+        first + timedelta(days=offset) for offset in range((week.last_day + reach - first).days + 1)
+    ]
+    return st.lists(an_event(days), max_size=_EVENTS_MAX).map(tuple)
+
+
+def events_far(week: Week) -> st.SearchStrategy[tuple[EventDay, ...]]:
+    """One to three events more than `EVENTS_NEAR_DAYS` days before the week's Monday
+    or after its Sunday, up to five weeks away: none of them, nor their lighter days,
+    can touch a check of the week, whose week before reaches back seven days."""
+    gap = EVENTS_NEAR_DAYS + 1
+    before = [week.first_day - timedelta(days=gap + offset) for offset in range(28)]
+    after = [week.last_day + timedelta(days=gap + offset) for offset in range(28)]
+    return st.lists(an_event([*before, *after]), min_size=1, max_size=_EVENTS_MAX).map(tuple)
 
 
 def later_sessions(week: Week) -> st.SearchStrategy[PlannedSession]:
