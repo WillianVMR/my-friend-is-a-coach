@@ -86,6 +86,7 @@ import type {
   RideCheck,
   SeriesName,
   SessionStep,
+  ShownDraft,
   ShownMessage,
   Sport,
   StreamsBatch,
@@ -5007,6 +5008,17 @@ function planAnswer(
   }
 }
 
+/** The week Generate makes today in a scene, from its Monday, before a brief. */
+function madeWeekOf(scene: PlanScene, monday: string): PlannedWeek {
+  return withBricks(scene)
+    ? brickWeek(monday, dayBefore(0))
+    : scene === 'norwegian'
+      ? norwegianWeek(monday, dayBefore(0))
+      : ofSeveralSports(scene)
+        ? triathlonWeek(monday, dayBefore(0))
+        : plannedWeek(monday, dayBefore(0), false)
+}
+
 /** Generate, roughly as the server does: what it refuses, and the plan it stores. */
 function generate(
   sent: unknown,
@@ -5048,13 +5060,7 @@ function generate(
         : ofSeveralSports(scene)
           ? triathlonPlan(monday, dayBefore(0))
           : planTowardsEvent(monday, dayBefore(0), false)
-  const made = withBricks(scene)
-    ? brickWeek(monday, dayBefore(0))
-    : scene === 'norwegian'
-      ? norwegianWeek(monday, dayBefore(0))
-      : ofSeveralSports(scene)
-        ? triathlonWeek(monday, dayBefore(0))
-        : plannedWeek(monday, dayBefore(0), false)
+  const made = madeWeekOf(scene, monday)
   // The brief sent is kept with the plan, and the week says what it set.
   const week = brief === null ? made : withBrief(made, brief, scene)
   state.plan = withTargetOf(plan, week)
@@ -7456,11 +7462,32 @@ function publishRun(
  *   - "numbers": a reply with numbers nothing the application gave supports.
  *   - "long": a reply of many paragraphs and a list, in slow pieces, long
  *     enough to scroll and to stop.
+ *   - "draft": the coach reads what the week's brief may set, drafts a
+ *     brief of the week Generate makes now and leaves its card, offered on a
+ *     week shown as not planned. Its "Generate this week" generates that week
+ *     in the page's plan scene (replacing it if the scene had it planned),
+ *     with the brief filled by the coach: Planning then says "Set by the
+ *     coach in this week's brief", and the card says the week is planned
+ *     with this brief.
+ *   - "replace": a draft offered on a week shown as planned and changed by
+ *     hand, so the card asks the question with all three sentences first.
+ *   - "refused": a draft whose Generate is refused with the sentence of a
+ *     load above what the week may carry (a 422, as the server answers it).
+ *   - "older": two drafts in one turn over two answers; the first is shown
+ *     as replaced by the second.
  *   - anything else: a short reply after a pause, with one reading line.
  * - Stop, during any turn: the stop is stored about two seconds later, with
  *   the text sent so far, as the server stores it when it sees the closed
  *   connection.
  * - The day's ceiling is reached for real too: after 40 turns.
+ * - A draft's card stands as the server would work it out at each read, in
+ *   the page's plan scene (`?plan=`): generated while that week holds an
+ *   equal brief, replaced by a newer draft of its conversation, offered while
+ *   Generate makes its week, else past. Its brief and week are the scene's
+ *   own week made with the draft's brief, of the bike alone or of three
+ *   sports as the scene is. Its route answers in the server's order: a body
+ *   it does not take, no such conversation, no such draft, a newer draft,
+ *   then Generate's own refusals.
  *
  * Three conversations are there from the start: one with a reply whose
  * numbers are not supported, one whose turn stopped at the bound on tool
@@ -7481,6 +7508,8 @@ const COACH_SAYS = {
   rateLimited: "The model provider's rate limit was reached",
   ceiling: "The coach's limit of turns for today is reached",
   refused: 'The model declined to answer this',
+  noSuchDraft: 'There is no such draft',
+  newerDraft: 'A newer draft replaced this one',
 } as const
 
 /** What talking to the coach sends: the server's list (`sent_to_provider`), word for word. */
@@ -7512,6 +7541,8 @@ const READING = {
   plan: 'Reading your plan',
   load: 'Reading your training load',
   methodology: 'Reading the methodology',
+  briefOptions: "Reading what the week's brief may set",
+  draft: "Drafting the week's brief",
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -7685,14 +7716,17 @@ const coachState = {
 const foundConversation = (id: string) =>
   coachState.conversations.find((one) => one.id === id && !one.deleted)
 
-const detailOf = (one: MockConversation): ConversationDetail => ({
+const detailOf = (
+  one: MockConversation,
+  planScene: PlanScene,
+): ConversationDetail => ({
   id: one.id,
   title: one.title,
   started_at: one.started_at,
   provider: COACH_PROVIDER,
   model: COACH_MODEL,
   tokens: { ...one.tokens },
-  messages: one.messages.map((message) => ({ ...message })),
+  messages: withStanding(one, planScene),
 })
 
 function coachStatus(scene: 'on' | 'off'): CoachStatus {
@@ -7727,6 +7761,273 @@ function conversationsListed(): Conversations {
   }
 }
 
+// --- the coach's drafts of a week's brief (step C3 of the coach) ---
+
+/** The drafts a turn can leave, by the word that chose it. */
+type DraftKind =
+  'draft' | 'replace' | 'refused' | 'older-first' | 'older-second'
+
+/** What the stand-in keeps of a draft beside what the screen is shown. */
+interface DraftKept {
+  /** The brief as Generate takes it, with the coach's reason. */
+  sent: BriefSent
+  /** How its week is shown while the draft is offered. */
+  pretend: { planned: boolean; edited: boolean }
+  /** Its Generate is refused with the sentence of a load above the most. */
+  refuses: boolean
+}
+
+const draftsKept = new Map<string, DraftKept>()
+
+/** The Monday of the week Generate makes now, as `planAnswer` names it. */
+const nextMondayNow = () => daysAfter(mondayOf(dayBefore(0)), 7)
+
+/** The invented brief of each draft, for a plan of the bike alone or of three sports. */
+function briefOfDraft(kind: DraftKind, several: boolean): BriefSent {
+  const longIntervals = { template: 'bike_long_intervals', level: 1 }
+  switch (kind) {
+    case 'draft':
+      return several
+        ? {
+            split: { bike: 55, run: 30, swim: 15 },
+            keys: [longIntervals, { template: 'run_long_intervals' }],
+            why: 'Made-up: more time on the bike before a hilly trip, the long intervals kept at the moderate level.',
+          }
+        : {
+            keys: [longIntervals],
+            why: 'Made-up: a lighter week before a trip, with the long intervals kept.',
+          }
+    case 'replace':
+      return several
+        ? {
+            long: { bike: 10_800 },
+            bricks: [],
+            why: 'Made-up: a longer ride on Saturday in place of the brick, for the group ride.',
+          }
+        : {
+            load: 400,
+            long: { bike: 10_800 },
+            why: 'Made-up: a longer ride on Saturday for the group ride, the load raised to carry it.',
+          }
+    case 'refused':
+      return {
+        load: several ? 999 : 420,
+        why: 'Made-up: a heavier week while the legs feel fresh.',
+      }
+    case 'older-first':
+      return {
+        load: several ? 460 : 400,
+        why: 'Made-up: a heavier week to make up for the one missed.',
+      }
+    case 'older-second':
+      return {
+        load: several ? 420 : 360,
+        keys: [longIntervals],
+        why: 'Made-up: a week as planned with the long intervals, since a missed week is not made up.',
+      }
+  }
+}
+
+/**
+ * A draft of the week Generate makes now in a scene: the scene's own week
+ * made with the draft's brief, as Generate would make it, its numbers the
+ * week's own sums, and the brief as the week's copy holds it.
+ */
+function draftOf(kind: DraftKind, scene: PlanScene): ShownDraft {
+  const monday = nextMondayNow()
+  const sent = briefOfDraft(kind, ofSeveralSports(scene))
+  const week = withBrief(madeWeekOf(scene, monday), sent, scene)
+  const set = week.brief!
+  const id = coachId()
+  draftsKept.set(id, {
+    sent,
+    pretend:
+      kind === 'replace'
+        ? { planned: true, edited: true }
+        : { planned: false, edited: false },
+    refuses: kind === 'refused',
+  })
+  return {
+    id,
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    brief: {
+      why: sent.why ?? '',
+      load: set.load,
+      split: set.split,
+      bricks: set.bricks,
+      days: set.days,
+      keys: set.keys,
+      long:
+        set.long === null
+          ? null
+          : set.long.map((one) => ({
+              sport: one.sport,
+              length_seconds: one.seconds,
+            })),
+    },
+    week: {
+      target_load: week.target_load,
+      set_by: week.set_by,
+      load: week.load,
+      planned_seconds: week.seconds,
+      by_sport: week.by_sport.map((one) => ({
+        sport: one.sport,
+        planned_seconds: one.seconds,
+        load: one.load,
+        share: one.share,
+      })),
+      limited_by: week.limited_by.sentence,
+      left_out: week.left_out,
+      sessions: week.sessions.map((one) => ({
+        day: one.day,
+        start: one.start,
+        length_seconds: one.seconds,
+        title: one.title,
+        sport: one.sport,
+        environment: one.environment,
+        key: one.key,
+        level: one.level,
+        load: one.load,
+        reason: one.reason.sentence,
+        brick_kind: one.brick?.kind ?? null,
+        brick_leg: one.brick?.leg ?? null,
+        brick_legs: one.brick?.legs ?? null,
+      })),
+    },
+    standing: 'offered',
+    planned: false,
+    edited: false,
+  }
+}
+
+/** Whether a generated week's brief is the draft's, whoever filled it: who and why are not compared. */
+function sameBrief(set: WeekBriefSet, draft: ShownDraft['brief']): boolean {
+  const parts = (
+    one: Pick<WeekBriefSet, 'load' | 'split' | 'bricks' | 'days'>,
+    keys: { template: string; level: number | null }[] | null,
+    long: { sport: PlannedSport; seconds: number }[] | null,
+  ) =>
+    JSON.stringify([
+      one.load,
+      one.split,
+      one.bricks,
+      one.days,
+      keys?.map((key) => [key.template, key.level]) ?? null,
+      long,
+    ])
+  return (
+    parts(set, set.keys, set.long) ===
+    parts(
+      draft,
+      draft.keys,
+      draft.long?.map((one) => ({
+        sport: one.sport,
+        seconds: one.length_seconds,
+      })) ?? null,
+    )
+  )
+}
+
+/** The messages with each draft's standing, worked out now, as the server does at each read. */
+function withStanding(
+  one: MockConversation,
+  planScene: PlanScene,
+): ShownMessage[] {
+  const newest = one.messages.flatMap((message) => message.drafts).at(-1)?.id
+  const state = planStateOf(planScene)
+  const monday = nextMondayNow()
+  const at = (
+    draft: ShownDraft,
+    standing: ShownDraft['standing'],
+    planned = false,
+    edited = false,
+  ): ShownDraft => ({ ...draft, standing, planned, edited })
+  return one.messages.map((message) => ({
+    ...message,
+    drafts: message.drafts.map((draft) => {
+      const brief = state.weeks.get(draft.week_start)?.brief ?? null
+      if (brief !== null && sameBrief(brief, draft.brief)) {
+        return at(draft, 'generated')
+      }
+      if (draft.id !== newest) return at(draft, 'replaced')
+      if (draft.week_start !== monday) return at(draft, 'past')
+      const pretend = draftsKept.get(draft.id)?.pretend
+      return at(
+        draft,
+        'offered',
+        pretend?.planned ?? false,
+        pretend?.edited ?? false,
+      )
+    }),
+  }))
+}
+
+/** `POST /coach/conversations/{id}/drafts/{draft_id}/generate`, roughly as the server answers it. */
+const A_DRAFT_GENERATE =
+  /^POST \/api\/v1\/coach\/conversations\/([^/]+)\/drafts\/([^/]+)\/generate$/
+
+function generateFromDraft(
+  conversationId: string,
+  draftId: string,
+  sent: unknown,
+  scene: PlanScene,
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  // The body is read first, as the framework does: replace alone.
+  const body = sent as Record<string, unknown> | null | undefined
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    typeof body.replace !== 'boolean' ||
+    Object.keys(body).some((key) => key !== 'replace')
+  ) {
+    return {
+      status: 422,
+      body: {
+        detail: [{ type: 'value_error', msg: 'Not a body this route takes' }],
+      },
+    }
+  }
+  const one = foundConversation(conversationId)
+  if (one === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchConversation } }
+  }
+  const drafts = one.messages.flatMap((message) => message.drafts)
+  const place = drafts.findIndex((draft) => draft.id === draftId)
+  const kept = draftsKept.get(draftId)
+  if (place < 0 || kept === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchDraft } }
+  }
+  if (place !== drafts.length - 1) {
+    return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
+  }
+  if (kept.refuses) return LOAD_ABOVE_MOST
+  const monday = drafts[place]!.week_start
+  // A week shown as not planned is replaced if the scene has it planned.
+  const answered = generate(
+    {
+      week_start: monday,
+      replace: body.replace || !kept.pretend.planned,
+      brief: kept.sent,
+    },
+    scene,
+    methodology,
+    inputs,
+    history,
+  )
+  if (answered.status === 200) {
+    // Filled by the coach: the week says so.
+    const weeks = planStateOf(scene).weeks
+    const week = weeks.get(monday)
+    if (week?.brief)
+      weeks.set(monday, { ...week, brief: { ...week.brief, by: 'coach' } })
+  }
+  return answered
+}
+
 // --- a turn's scripts ---
 
 /** A step of a turn: a pause, a reply written in pieces, a tool read, or the end. */
@@ -7738,7 +8039,7 @@ type Beat =
 
 /** How a turn ends, and what is stored of it. */
 type TurnClose =
-  | { how: 'done'; unsupported: string[] }
+  | { how: 'done'; unsupported: string[]; drafts?: DraftKind[] }
   | { how: 'max_tokens' }
   | { how: 'rate_limited' }
   | { how: 'cut' }
@@ -7809,10 +8110,76 @@ const CUT: Beat[] = [
   { end: { how: 'cut' } },
 ]
 
+/** What a drafting turn reads first, as the coach's instructions ask. */
+const DRAFT_READS: Beat[] = [
+  { pause: 1_200 },
+  { write: "Let me see what this week's brief may set.", every: 90 },
+  { read: READING.briefOptions },
+  { pause: 900 },
+  { read: READING.draft },
+  { pause: 1_200 },
+]
+
+const DRAFT: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write:
+      'Here is a draft that keeps the long intervals and leaves the rest to the methodology. The engine built the week from it and checked it. Generate it from the card when you are ready.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], drafts: ['draft'] } },
+]
+
+const REPLACE: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write:
+      'Here is a draft with a longer ride on Saturday. That week is already planned and you changed it by hand, so generating it from the card replaces it and drops your changes.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], drafts: ['replace'] } },
+]
+
+const REFUSED: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write:
+      'Here is a heavier draft, as you asked. The load is my choice inside what the week may carry.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], drafts: ['refused'] } },
+]
+
+const OLDER: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write: 'Here is a first draft, heavier to make up for the week you missed.',
+    every: 110,
+  },
+  { read: READING.draft },
+  { pause: 1_200 },
+  {
+    write:
+      'On second thought, a missed week is not made up. This second draft keeps the week as planned with the long intervals, and replaces the first.',
+    every: 110,
+  },
+  {
+    end: {
+      how: 'done',
+      unsupported: [],
+      drafts: ['older-first', 'older-second'],
+    },
+  },
+]
+
 /** The words that choose a script, in the order they are looked for. */
 const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['refuse', 'refuse'],
   ['ceiling', 'ceiling'],
+  ['replace', REPLACE],
+  ['refused', REFUSED],
+  ['older', OLDER],
+  ['draft', DRAFT],
   ['cut', CUT],
   ['busy', BUSY],
   ['limit', LIMIT],
@@ -7888,6 +8255,7 @@ async function playTurn(
   athlete: ShownMessage,
   beats: Beat[],
   response: ServerResponse,
+  planScene: PlanScene,
 ): Promise<void> {
   coachState.running.add(one.id)
   response.writeHead(200, STREAM_HEADERS)
@@ -7934,7 +8302,7 @@ async function playTurn(
       write(eventOf({ event: 'tool', data: { label: beat.read } }))
       keep()
     } else {
-      endTurn(one, athlete, beat.end, said, writing, response)
+      endTurn(one, athlete, beat.end, said, writing, response, planScene)
       return
     }
   }
@@ -7954,11 +8322,14 @@ function endTurn(
   said: ShownMessage[],
   writing: string,
   response: ServerResponse,
+  planScene: PlanScene,
 ): void {
   const last = coachSaid(writing)
   switch (close.how) {
     case 'done': {
       last.unsupported_numbers = close.unsupported
+      // The drafts of the turn, on its last coach message, as the server stores them.
+      last.drafts = (close.drafts ?? []).map((kind) => draftOf(kind, planScene))
       one.messages.push(...said, last)
       athlete.ended = FINISHED
       addTokens(one.tokens, TURN_TOKENS)
@@ -8065,6 +8436,7 @@ function coachTurn(
   sent: unknown,
   scene: 'on' | 'off',
   response: ServerResponse,
+  planScene: PlanScene,
 ): void {
   const one = foundConversation(id)
   if (one === undefined) {
@@ -8094,7 +8466,7 @@ function coachTurn(
       replayTurn(one, stored, response)
     } else {
       // Unfinished: continued, and this time it finishes.
-      void playTurn(one, stored, SHORT, response)
+      void playTurn(one, stored, SHORT, response, planScene)
     }
     return
   }
@@ -8133,7 +8505,7 @@ function coachTurn(
   const athlete = athleteSaid(said.text, null, said.client_id)
   one.messages.push(athlete)
   coachState.turnsToday += 1
-  void playTurn(one, athlete, script, response)
+  void playTurn(one, athlete, script, response, planScene)
 }
 
 const A_CONVERSATION = /^(GET|DELETE) \/api\/v1\/coach\/conversations\/([^/]+)$/
@@ -8150,9 +8522,17 @@ function coach(
   const route = `${method} ${url.pathname}`
   if (!route.includes(' /api/v1/coach')) return false
   const scene = coachSceneOf(referer)
+  // The plan scene of the page, for the coach's drafts.
+  const planScene = planSceneOf(referer)
   const turn = A_TURN.exec(route)
   if (turn) {
-    coachTurn(decodeURIComponent(turn[1] ?? ''), sent, scene, response)
+    coachTurn(
+      decodeURIComponent(turn[1] ?? ''),
+      sent,
+      scene,
+      response,
+      planScene,
+    )
     return true
   }
   const conversation = A_CONVERSATION.exec(route)
@@ -8161,7 +8541,7 @@ function coach(
     if (one === undefined) {
       sendJson(response, 404, { detail: COACH_SAYS.noSuchConversation })
     } else if (conversation[1] === 'GET') {
-      sendJson(response, 200, detailOf(one))
+      sendJson(response, 200, detailOf(one, planScene))
     } else if (coachState.running.has(one.id)) {
       sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
     } else {
@@ -8191,7 +8571,7 @@ function coach(
         deleted: false,
       }
       coachState.conversations.push(one)
-      sendJson(response, 200, detailOf(one))
+      sendJson(response, 200, detailOf(one, planScene))
       return true
     }
     default:
@@ -8244,6 +8624,18 @@ function answer(
       decodeURIComponent(aSession[1] ?? ''),
       planScene,
       publishScene,
+    )
+  }
+  const fromDraft = A_DRAFT_GENERATE.exec(route)
+  if (fromDraft) {
+    return generateFromDraft(
+      decodeURIComponent(fromDraft[1] ?? ''),
+      decodeURIComponent(fromDraft[2] ?? ''),
+      sent,
+      planScene,
+      methodology,
+      inputs,
+      history,
     )
   }
   const chosen = A_CHOICE.exec(route)
@@ -8453,7 +8845,8 @@ export function mockBackend(): Plugin {
             response.setHeader('Content-Type', 'application/json')
             response.end(JSON.stringify(found.body))
           }
-          if (SLOW.has(`${method} ${url.pathname}`)) {
+          const route = `${method} ${url.pathname}`
+          if (SLOW.has(route) || A_DRAFT_GENERATE.test(route)) {
             setTimeout(send, SLOW_MS)
           } else {
             send()
