@@ -15766,7 +15766,16 @@ athlete on 2026-12-08).
     mock's scene `?publish=outside` on Planning, the Calendar and a session's page
     at desktop and phone width before the fixes, and after `1c84b76` saw the focus
     move to the button left, on Planning's Publish block and on the session's
-    page. Nothing was pushed before the athlete's yes.
+    page. After `main` was merged in (`28a2499`) and the migration renumbered
+    (`83f5235`), the checker ran the whole backend suite once more, on that
+    merged code: 7,465 passed, exit status 0, unpiped. `ruff check`,
+    `ruff format --check` (463 files) and `mypy` (458 source files) were clean,
+    and the frontend's five checks passed, 38 files and 1,158 tests. The
+    subagent that merged ran, by its own report, 2,184 backend tests (the
+    database, publishing and API tests) and the frontend's five checks, all
+    passing, none failing first and none piped; three files conflicted
+    (`CLAUDE.md`, `docs/SPEC.md`, `backend/app/planner/store.py`) and each kept
+    both sides. Nothing was pushed before the athlete's yes.
   - **`main` merged in** at `5272b88` (lane D's B and C events, pull request 65),
     whose `0027_goal_light_days` merged first: this step's migration became
     `0028_publish_drift`, revising 0027, in a commit of its own after the merge;
