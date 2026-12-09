@@ -430,7 +430,7 @@ both sides on every push.
   a marker goal of a sport not practiced is allowed, and Generate is not refused
   for it.
 - A marker goal (`app/athlete/goals.py`, spec 3.2, "Marker goals as built"; step
-  16 of stage 3, part 1) is a row of `goal` with `type` `marker` (migration 0028:
+  16 of stage 3, part 1) is a row of `goal` with `type` `marker` (migration 0029:
   `marker`, `target_value`, `focus_weeks`, and five checks the table holds; its
   downgrade is refused while one is stored). It names one threshold to raise,
   `MARKERS` (`ftp` the bike, `threshold_pace` the run, `css` the swim, the same
