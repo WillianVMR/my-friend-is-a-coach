@@ -1354,9 +1354,11 @@ export interface PlanWeek {
 /** What a plan was made from, as its copy of the inputs holds it. */
 export interface MadeFrom {
   /**
-   * The bike's FTP and LTHR, null in a plan without the bike; the run's
-   * threshold pace in seconds per kilometre and the swim's CSS in seconds per
-   * 100 m, each null unless the plan holds it.
+   * The week's thresholds: those of the newest "Apply thresholds" of the plan's
+   * week not reverted, else the plan's own. The bike's FTP and LTHR, null in a
+   * plan without the bike; the run's threshold pace in seconds per kilometre
+   * and the swim's CSS in seconds per 100 m, each null unless the week's
+   * thresholds hold it.
    */
   ftp: number | null
   lthr: number | null
@@ -1364,9 +1366,14 @@ export interface MadeFrom {
   css: number | null
   /**
    * The run's LTHR in beats per minute, which only a run's heart rate ceiling
-   * reads; null unless the plan read one.
+   * reads; null unless the week's thresholds hold one.
    */
   run_lthr: number | null
+  /**
+   * The five thresholds above are those of an "Apply thresholds" that stands,
+   * not the plan's own, as the server says it.
+   */
+  thresholds_applied: boolean
   reference_load: number
   fitness: number
   series_last_day: string | null

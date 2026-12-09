@@ -798,8 +798,13 @@ both sides on every push.
   and is not stored. `thresholds_changed` compares every threshold the plan is made with,
   by its sports, and the run's LTHR for a plan that read it, as in force on the
   week's last day by what is confirmed now, with the week's thresholds
-  (`week_thresholds_of`, spec R13), not the plan's snapshot: after "Apply
-  thresholds" it is false. So are a week's bricks left out (`left_out`, by the planner's
+  (`week_thresholds_read`, spec R13), not the plan's snapshot: after "Apply
+  thresholds" it is false. `MadeFrom`'s five thresholds (`ftp`, `lthr`,
+  `threshold_pace`, `css`, `run_lthr`) answer those week's thresholds from the
+  same reading, and `thresholds_applied` is true exactly when they are an apply's
+  that stands, which `history.applied_thresholds` says from the stored changes
+  and never by comparing values; Planning's Made from says one sentence then
+  (`MadeFromSection.tsx`), comparing nothing. So are a week's bricks left out (`left_out`, by the planner's
   `left_out` over the copy's `bricks_planned` and the stored sessions, each with
   `LEFT_OUT`; none for an edited week, `GeneratedWeek.edited`) and a session's
   `brick` (kind, leg, legs): `brick_of` (`app/api/planned.py`) works it out from the
@@ -1464,7 +1469,8 @@ both sides on every push.
   `?plan=removed` a week after "Remove this week", `?plan=history` a week
   changed four times with an earlier plan, its History showing every state at
   once, `?plan=thresholds` the triathlon scene's week made with thresholds that
-  no longer hold, offering "Apply thresholds" until applied, and `?plan=norwegian` the
+  no longer hold, offering "Apply thresholds" until applied, its Made from then
+  saying the thresholds applied until the apply is undone, and `?plan=norwegian` the
   triathlon scene's week made with a Made-up Norwegian file, with a key ride of
   Threshold 8-minute repeats whose work steps stay at or below 160 bpm and a
   key run of Threshold 6-minute run repeats whose ceiling has no beats (the list is above

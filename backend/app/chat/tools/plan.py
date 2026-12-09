@@ -57,7 +57,12 @@ class BriefShare(BaseModel):
 
 
 class MadeFrom(BaseModel):
-    """What the plan was made from, as its copy of the inputs holds it."""
+    """What the plan was made from.
+
+    The four thresholds are the week's: those of the newest "Apply thresholds"
+    of the plan's week that is not reverted, else the plan's own. The rest is as
+    the plan's copy of the inputs holds it.
+    """
 
     ftp_watts: float | None
     lthr_bpm: float | None

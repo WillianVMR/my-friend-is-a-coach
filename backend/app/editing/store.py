@@ -204,29 +204,57 @@ def _held_of(rows: Sequence[PlannedSessionRow]) -> tuple[Held, ...]:
     )
 
 
+def _stored_history(
+    changes: Sequence[PlanChange],
+) -> list[tuple[uuid.UUID, tuple[Command, ...], Change]]:
+    """The plan's changes, given oldest first, as `history` reads them: each with its id,
+    its commands and its `Change`."""
+    return [
+        (
+            one.id,
+            tuple(command_from_json(command) for command in one.commands),
+            change_from_json(one.before, one.after),
+        )
+        for one in changes
+    ]
+
+
 def _week_thresholds(plan: Plan, changes: Sequence[PlanChange]) -> Snapshot:
     """The week's thresholds of the plan, its changes given oldest first: the thresholds of
     the newest applied change that is not reverted, else those of the plan's copy (R12, a
     ruling approved with the plan, step 14 of stage 3; `history.week_thresholds`).
     Worked out from the stored changes: nothing is stored for it."""
     return history.week_thresholds(
-        snapshot_from_json(plan.parameters["snapshot"]),
-        [
-            (
-                one.id,
-                tuple(command_from_json(command) for command in one.commands),
-                change_from_json(one.before, one.after),
-            )
-            for one in changes
-        ],
+        snapshot_from_json(plan.parameters["snapshot"]), _stored_history(changes)
+    )
+
+
+@dataclass(frozen=True)
+class WeekThresholds:
+    """The week's thresholds of a stored plan's generated week (`snapshot`), and whether
+    they are those of an "Apply thresholds" that stands (`applied`) rather than the
+    plan's own (a ruling of the follow-up of step 14 of stage 3)."""
+
+    snapshot: Snapshot
+    applied: bool
+
+
+def week_thresholds_read(session: Session, plan: Plan) -> WeekThresholds:
+    """The week's thresholds of a stored plan's generated week and whether an apply that
+    stands gave them, read from its copy of the inputs and its changes: one query. Both
+    are the history's (`history.week_thresholds`, `history.applied_thresholds`), so
+    neither compares a value. "Made from" answers them, and the plan's routes compare
+    the snapshot with the thresholds in force (`thresholds_changed`, R13)."""
+    changes = _stored_history(_changes_of(session, [plan.id]).get(plan.id, []))
+    return WeekThresholds(
+        snapshot=history.week_thresholds(snapshot_from_json(plan.parameters["snapshot"]), changes),
+        applied=history.applied_thresholds(changes) is not None,
     )
 
 
 def week_thresholds_of(session: Session, plan: Plan) -> Snapshot:
-    """The week's thresholds of a stored plan's generated week (`_week_thresholds`), read
-    from its copy of the inputs and its changes: one query. The plan's routes compare
-    them with the thresholds in force (`thresholds_changed`, R13)."""
-    return _week_thresholds(plan, _changes_of(session, [plan.id]).get(plan.id, []))
+    """The week's thresholds of a stored plan's generated week (`week_thresholds_read`)."""
+    return week_thresholds_read(session, plan).snapshot
 
 
 def _editing(

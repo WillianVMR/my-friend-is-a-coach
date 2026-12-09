@@ -707,6 +707,40 @@ describe('what the plan was made from', () => {
     ])
   })
 
+  it('says nothing of thresholds applied while the server says none were', async () => {
+    await open()
+
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).queryByText(/thresholds are the ones applied/),
+    ).toBeNull()
+  })
+
+  it('says under the list that the thresholds are those applied to the week, when the server says so, and gives them as it answers them', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            ftp: 262,
+            thresholds_applied: true,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(2, 4)).toEqual([
+      ['FTP', '262 W'],
+      ['LTHR', '160 bpm'],
+    ])
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).getByText(
+        'The thresholds are the ones applied to this week since the plan was made.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('gives the day of a series that reaches past the Sunday before the week as it is', async () => {
     await open({
       [PLAN]: json(

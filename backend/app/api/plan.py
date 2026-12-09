@@ -51,7 +51,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
-from app.editing.store import week_thresholds_of
+from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import bricks, store
@@ -174,19 +174,27 @@ class BriefPercent(BaseModel):
 
 
 class MadeFrom(BaseModel):
-    """What the plan was made from, as its copy of the inputs holds it."""
+    """What the plan was made from, as its copy of the inputs holds it, with the
+    thresholds as the week holds them (the week's thresholds, decided by the athlete
+    on 2026-12-09, follow-up of step 14 of stage 3)."""
 
-    # The bike's FTP and LTHR, null in a plan without the bike; the run's
-    # threshold pace in seconds per kilometre and the swim's CSS in seconds per
-    # 100 m, each null unless the plan's snapshot holds it.
+    # The week's thresholds: those of the newest "Apply thresholds" of the plan's
+    # week that is not reverted, else the plan's own snapshot (R12). The bike's FTP
+    # and LTHR, null in a plan without the bike; the run's threshold pace in seconds
+    # per kilometre and the swim's CSS in seconds per 100 m, each null unless the
+    # week's thresholds hold it.
     ftp: float | None
     lthr: float | None
     threshold_pace: float | None
     css: float | None
     # The run's LTHR in beats per minute, which only a run's heart rate ceiling
-    # reads: null unless the plan's snapshot holds it, so null for a plan that
+    # reads: null unless the week's thresholds hold it, so null for a plan that
     # read none or for which none was confirmed (the Norwegian step of stage 3).
     run_lthr: float | None
+    # The five thresholds above are those of an "Apply thresholds" that stands,
+    # not the plan's own: said from the week's stored changes, never by comparing
+    # values (a ruling of the follow-up of step 14 of stage 3).
+    thresholds_applied: bool
     reference_load: float
     fitness: float
     series_last_day: date | None
@@ -1083,8 +1091,15 @@ def _stored_plan(
 
 
 def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: date) -> MadeFrom:
-    """What the plan was made from, whether the week's thresholds are no longer those in
-    force, and whether its event has changed since.
+    """What the plan was made from, with the week's thresholds, whether they are those of
+    an apply, whether they are no longer those in force, and whether its event has
+    changed since.
+
+    Decided by the athlete on 2026-12-09 (follow-up of step 14 of stage 3): the five
+    thresholds answered are the week's thresholds (`week_thresholds_read`: those of
+    the newest "Apply thresholds" not reverted, else the plan's snapshot), and
+    `thresholds_applied` says they are an apply's, from the same reading, never by
+    comparing values. The rest of the block is the plan's copy as it was made.
 
     Decided (spec 12.1): a value confirmed later leaves the week's targets as
     they were, and Planning says so. The thresholds changed when, for some
@@ -1110,8 +1125,8 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     An event whose day has passed is not a change (`event_changed`, a ruling inside
     the athlete's pick).
     """
-    snapshot = copy["snapshot"]
-    week = week_thresholds_of(session, plan)
+    read = week_thresholds_read(session, plan)
+    week = read.snapshot
     last_day = week_of(plan.week_start).last_day
     changed = False
     for sport in sports_planned(copy):
@@ -1129,12 +1144,12 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
     series_last_day = copy["series_last_day"]
     return MadeFrom(
-        ftp=snapshot["ftp"],
-        lthr=snapshot["lthr"],
-        threshold_pace=snapshot.get("threshold_pace"),
-        css=snapshot.get("css"),
-        # Written in a snapshot only when it holds it (`snapshot_to_json`).
-        run_lthr=snapshot.get("run_lthr"),
+        ftp=week.ftp,
+        lthr=week.lthr,
+        threshold_pace=week.threshold_pace,
+        css=week.css,
+        run_lthr=week.run_lthr,
+        thresholds_applied=read.applied,
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),

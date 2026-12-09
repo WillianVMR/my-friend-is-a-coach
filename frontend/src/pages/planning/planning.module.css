@@ -379,6 +379,11 @@
   font-weight: 600;
 }
 
+/* Under the list, with the room the rows keep between them. */
+.madeFromApplied {
+  margin: 0.75rem 0 0;
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;

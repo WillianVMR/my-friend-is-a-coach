@@ -1177,7 +1177,14 @@ history as built", below).
   alone; and "Bike series up to", the last day of the bike's series when the plan
   was made, or "No series" (10.2). The two are on rows of their own because the
   fitness is carried past the series' last day when the series ends before that
-  Sunday.
+  Sunday. Since the follow-up of step 14 of stage 3 the thresholds it lists are
+  the week's thresholds, those of the newest "Apply thresholds" of the plan's week
+  that is not reverted, else the ones the plan was made with (decided by the
+  athlete on 2026-12-09, follow-up of step 14 of stage 3; 12.1); when they are an
+  apply's, the server says so (`thresholds_applied`, 16) and one sentence stands
+  under the list: "The thresholds are the ones applied to this week since the plan
+  was made." (its words a ruling of the follow-up of step 14 of stage 3). The rest
+  of the block is the plan's copy as it was made.
 - **Runs and swims** (step 10 of stage 3, 2026-12-07). A generated week of more
   than one sport shows, as a group "The week by sport", each of the plan's sports
   with its time, its planned load and its share of the week's time, the server's
@@ -1598,8 +1605,9 @@ history as built", below).
     sentence stands inside the thresholds notice, after its first sentence and
     before "Apply thresholds", in the same look; alone, the event's notice is as
     the events step made it (a ruling of step 14 of stage 3, after the merge of the
-    events step). "Made from" still lists the thresholds the plan was made with
-    (R130).
+    events step). After an apply that stands, "Made from" lists the thresholds
+    applied, with its sentence that they are; after its Undo, the plan's again
+    (decided by the athlete on 2026-12-09, follow-up of step 14 of stage 3; R130).
   - **The impact panel** is headed "Make this week again" for a week made again,
     "Apply the thresholds in force" for thresholds applied, and "What this changes"
     for every other change (a ruling of step 14 of stage 3). The preview of an apply
@@ -1634,7 +1642,9 @@ history as built", below).
     thresholds that no longer hold, and offers "Apply thresholds" until it is
     applied; applied, every standing session from today on is marked changed, the
     swims' loads rise and their pages show the targets and text on the invented
-    thresholds in force. A revert sets either back. Every number is invented.
+    thresholds in force, and since the follow-up of step 14 of stage 3 its "Made
+    from" lists those thresholds with the sentence that they were applied. A
+    revert sets either back. Every number is invented.
   - **Looked at** on the mock only, never against a database, by the checker at
     desktop and at phone width: `/planning?plan=thresholds` and
     `/planning?plan=edited`. The look found three faults of the mock's invented
@@ -5543,15 +5553,16 @@ to the coach's provider (15.3). The rest of this item is how it is built.
   migration came with it. Two plans that differ by the run's LTHR are not the same
   plan.
 - **What was made from.** For a plan that read the run's LTHR, `thresholds_changed`
-  compares it too, with the snapshot's `run_lthr`, none when it is absent
-  (`_made_from` in `app/api/plan.py`). No plan reads a maximum heart rate.
+  compares it too: the run's LTHR in force on the week's last day, by what is
+  confirmed now, with the week's thresholds' `run_lthr`, none when it is absent
+  (R13, 12.1; `_made_from` in `app/api/plan.py`). No plan reads a maximum heart rate.
 - **What does not read it:** the planned load, the zones, the workout text (14.3),
   and the event and its hash (14.2), which a test holds. A week of a file with
   ceilings is the week of the same file without them but for its ceilings, which a
   property holds.
 - **Shown** (4.1, 4.2, 4.4, 16): the page of a planned session says each work step's
-  ceiling under it; Planning's Made from names the run's LTHR the plan was made
-  from; Settings says a key template's ceiling in its sentence. The coach's
+  ceiling under it; Planning's Made from names the run's LTHR of the week's
+  thresholds, the plan's or that of an "Apply thresholds" that stands (12.1); Settings says a key template's ceiling in its sentence. The coach's
   `get_planned_session` gives it too (15.3).
 - **Not checked.** Whether a session stayed under its ceiling needs the planned
   session matched with the activity that carried it out (13.1), in stage 4 (13.2,
@@ -8680,8 +8691,8 @@ applied is the engine's (D1, D2).
   (a ruling of step 14 of stage 3). The athlete's own split the plan was made with
   is read from its copy (`split_planned`, as the builder's `shares`), not the
   preferences as stored now, as the brief's split binds the rebuild (a ruling of
-  step 14 of stage 3, after pick 2, put to the athlete on 2026-12-09 and not yet
-  answered, R130). As stored now: each day's windows (the weekly template, the
+  step 14 of stage 3, after pick 2; kept as built, decided by the athlete on
+  2026-12-09, follow-up of step 14 of stage 3, R130). As stored now: each day's windows (the weekly template, the
   single days and a day an event closes), the limits, the preferences, the fitness
   before the week and the week before's standing sessions, read once through the
   readers an edit is judged with (`_checked`, above). The key sessions are the
@@ -8764,9 +8775,25 @@ applied is the engine's (D1, D2).
   or the reverse, counts. This replaces "on any day of the week, Monday to Sunday"
   (above), since after an apply an earlier day of the week would keep saying the
   thresholds changed (R128).
-- **What was left.** "Made from" on Planning still lists the thresholds the plan
-  was made with, after an apply too (R130). The coach's prompt is not touched (R17,
-  a ruling approved with the plan) and does not name the two commands.
+- **What "Made from" shows** (decided by the athlete on 2026-12-09, follow-up of
+  step 14 of stage 3; R130). `made_from` of `GET /plan` answers the week's
+  thresholds (R12) in its five thresholds, and `thresholds_applied`, true exactly
+  when they are those of an "Apply thresholds" that stands. Both come from one
+  reading of the stored changes (`week_thresholds_read` in
+  `app/editing/store.py`, which `thresholds_changed` reads too), and whether an
+  apply stands is the history's (`applied_thresholds` in `app/editing/history.py`,
+  which `week_thresholds` reads), never a comparison of values: an apply reverted
+  gives false, and so does a week only made again. The rest of `made_from` is the
+  plan's copy as it was made. Planning says one sentence under the list when it is
+  true (4.2); its words are a ruling of the follow-up of step 14 of stage 3, not
+  the athlete's.
+- **What was left.** Step 14 left the coach's prompt untouched (R17, a ruling
+  approved with the plan), and it did not name the two commands then. Step C3 of
+  the coach brought them into the prompt (15.4, "Changed in step C3 of the
+  coach"): it names Make again and Apply thresholds, says what each does and that
+  each is previewed before it is applied. The
+  follow-up of step 14 of stage 3 changed one sentence of it, on what `get_plan`
+  lists after Apply thresholds (15.4, 17).
 
 **The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
 4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
@@ -9888,6 +9915,12 @@ an outdoor ride are. `get_plan` and `get_methodology`, which copy their fields o
 by one, send neither: `get_plan`'s thresholds are as they were, and
 `get_methodology`'s templates carry no ceiling's sentence.
 
+**Since the follow-up of step 14 of stage 3** (2026-12-09) `get_plan`'s thresholds
+in what the plan was made from are the week's thresholds, since the tool copies
+them from `GET /plan`'s read (12.1, 16): those of the newest "Apply thresholds"
+not reverted, else the plan's. The tool did not change, and does not send
+`thresholds_applied`.
+
 **Size.** Every result is written compact, as JSON. A test on made-up rows holds a
 load history of 180 days under 30,000 characters and every other result under
 20,000; measured in step C1, the 180 days written at full precision on made-up long
@@ -10000,8 +10033,11 @@ step C1 every turn was sent `coach.md` alone.
   sessions from today on, locked ones too, on the thresholds in force; each is
   previewed before it is applied, and the tools show such a week as it stands, not
   which change made it so. After Apply thresholds `get_plan` stops saying a
-  threshold changed but still lists those the plan was made with, and
-  `get_planned_session`'s `made_with` names the thresholds in force. The coach runs
+  threshold changed and lists those applied, until the apply is undone, and
+  `get_planned_session`'s `made_with` names the thresholds in force; that sentence
+  was changed by the follow-up of step 14 of stage 3, with lane A's agreement,
+  where it said that `get_plan` still listed the thresholds the plan was made
+  with. The coach runs
   neither action: it stores and generates nothing. The test that the prompt names
   every tool reads every tool's name, not only those that start with `get_`, and
   holds that every name the prompt writes that starts as a tool's does is a tool.
@@ -11112,8 +11148,15 @@ writes nothing.
   on the last day of the plan's generated week, a threshold the plan is made with,
   by what is confirmed now, is not the one of the week's thresholds (those of the
   newest "Apply thresholds" not reverted, else the plan's snapshot; R13, 12.1), the
-  run's LTHR included for a plan that read it; `made_from`'s thresholds stay those
-  the plan was made with (R130).
+  run's LTHR included for a plan that read it. Since the follow-up of step 14 of
+  stage 3 `made_from`'s five thresholds (`ftp`, `lthr`, `threshold_pace`, `css`,
+  `run_lthr`) are the week's thresholds, those of the newest "Apply thresholds" of
+  the plan's week that is not reverted, else the plan's snapshot, each null as
+  before when they do not hold it; and `made_from` holds `thresholds_applied`,
+  true exactly when they are an apply's that stands, false when they are the
+  plan's, worked out from the stored changes and never by comparing values
+  (decided by the athlete on 2026-12-09, follow-up of step 14 of stage 3; 12.1,
+  R130). `POST /plan/generate` answers it as `GET /plan` does.
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -14219,8 +14262,8 @@ athlete on 2026-12-08).
     that holds none, a row whose values are the same shown as given; and, after
     the merge of `main`, the athlete's own split of the plan's copy binding a week
     made again (`split_planned`), as the brief's split does, put to the athlete on
-    2026-12-09 and not yet answered (R130), and the event's sentence standing
-    inside the thresholds notice when both changed, after its first sentence and
+    2026-12-09 and kept by the athlete's answer that day (R130), and the event's
+    sentence standing inside the thresholds notice when both changed, after its first sentence and
     before "Apply thresholds", the event's notice alone as the events step made
     it.
   - **The pieces**, one commit each or with its fix: the week builder around kept
@@ -14297,11 +14340,79 @@ athlete on 2026-12-08).
     "Apply thresholds" on Planning on a real week, and to answer the two questions
     put on 2026-12-09: whether "Made from" should say the week's thresholds after an
     apply, and whether a week made again takes the own split of the plan's copy
-    (R130). Still the athlete's, unchanged by this step: the review of the brick
+    (R130; both answered that day, in the follow-up below). Still the athlete's, unchanged by this step: the review of the brick
     athlete's reference weeks (11.3) and the walks of 14.5 for the run, swim and
     brick rows. The step takes the risk numbers R121 to R130, R106 to R120 being
     another lane's. Open: R121 to R130; R57, R60, R63, R81 and R82 brought up to
     date. A short commit after this one records the whole backend suite's result.
+  - **Follow-up: "Made from" shows the week's thresholds** (2026-12-09), built on
+    the branch `stage-3/made-from-thresholds` from `main` at `f718089`, by a
+    subagent on Opus. The athlete answered both questions of R130 on 2026-12-09:
+    after "Apply thresholds", "Made from" shows the week's thresholds; and a week
+    made again takes the athlete's own split from the plan as it was made, as
+    built (decided by the athlete on 2026-12-09, follow-up of step 14 of stage 3).
+    Built: `applied_thresholds` (`app/editing/history.py`), the thresholds of the
+    newest apply not reverted or none, which `week_thresholds` now reads, so the
+    rule is written once; `week_thresholds_read` (`app/editing/store.py`), the
+    week's thresholds and whether an apply gave them, read once by `_made_from`
+    for "Made from" and `thresholds_changed`; `made_from`'s five thresholds
+    answering the week's thresholds and `thresholds_applied` (16); its type and
+    example; Planning's sentence under the list (4.2); the mock's scene
+    `?plan=thresholds`, whose "Made from" answers the thresholds in force and true
+    after an apply and the plan's and false after its Undo, every other scene
+    false. Rulings of the follow-up of step 14 of stage 3: `thresholds_applied`
+    rests on `applied_thresholds` answering a snapshot or none, not on a second
+    rule; `week_thresholds_of` stays, reading `week_thresholds_read`; the sentence
+    has a class of its own in `planning.module.css` (`madeFromApplied`, a top
+    margin), since none of the module's gave it room under the list. Nothing else
+    of `made_from` changed, nor the coach's tools or prompt, nor the publisher.
+    After `main` brought step C3 of the coach (PR 63), lane A agreed and the
+    athlete said yes on 2026-12-09 to two edits of its files, made on this branch:
+    `backend/app/chat/prompts/coach.md` now says that after Apply thresholds
+    `get_plan` lists the thresholds applied until the apply is undone (15.4), and
+    the docstring of `MadeFrom` in `backend/app/chat/tools/plan.py` says its four
+    thresholds are the week's; no field, no test and nothing a tool sends
+    changed, and the prompt, still 2,900 words, goes with every turn in its new
+    bytes (R72). `main` at `39b5fe4` (step C3 of the coach, PR 63) was merged into
+    the branch as `e6e5c93`: one file conflicted, `docs/SPEC.md`, in two places,
+    this record beside step C3's in 17 and R130's row before R131 to R141 in 18,
+    both sides kept; no second commit was needed; the two edits of lane A's files
+    are `ffeae05`. Run by the subagent on the merge and again after `ffeae05`, each
+    unpiped with its exit status read, on `coach_lane_b_test` alone: the routes',
+    the editing's and the coach's tests, 2,227 passed each time, exit 0; ruff, the
+    format check (439 files) and mypy (434 source files) clean each time; on the
+    merge, the frontend's lint, format check, type check and build clean and its
+    tests, 1,096 passed in 37 files, not run again after `ffeae05`, which changed
+    no file of the frontend. By the checker on `ffeae05`: `tests/api`,
+    `tests/editing` and `tests/chat` on the lane's own test database, 2,227 passed
+    in 7 min 43 s, exit 0; `ruff check`, `ruff format --check` (439 files) and
+    `mypy` (434 source files) clean; the frontend's lint, format check, type check
+    and build clean and its tests, 1,096 passed in 37 files. The whole backend
+    suite was not run again on the merged tree; it ran once on the follow-up's
+    code at `7110917`, 6,805 passed. Looked at by the checker on the merged tree
+    in the mock's scene `?plan=thresholds` at desktop and at phone width: before
+    an apply the plan's thresholds and no sentence; after it the thresholds in
+    force with the sentence under the list.
+    Checked with the code: hand tests of `applied_thresholds`, route tests of
+    "Made from" before an apply, after it, after its revert, for a plan that read
+    the run's LTHR and after a week made again, and frontend tests of the sentence
+    shown and not shown, and `expected_plan` of the plan's route tests given
+    `thresholds_applied` false. Run by the subagent, each unpiped with its exit
+    status read, on `coach_lane_b_test` alone: the routes', the editing's and the
+    coach's tests, 2,057 passed, exit 0; ruff, the format check (429 files) and
+    mypy (424 source files) clean; the frontend's lint, format check, type check
+    and build clean and its tests, 1,043 passed in 34 files. Once on the final
+    code at `7110917`, by the checker: the whole backend suite on the lane's own
+    test database, 6,805 passed in 13 min 52 s, exit 0; `ruff check`, `ruff format
+    --check` (429 files) and `mypy` (424 source files) clean; and the frontend's
+    five checks, lint, format check, type check and build clean and the tests,
+    1,043 passed in 34 files. Looked at by the checker in the mock at 1280 by 900
+    and at 375 by 812, scene `?plan=thresholds`: before an apply "Made from" lists
+    the plan's thresholds with no sentence; after "Apply thresholds" the applied
+    ones with the sentence, the notice gone; after its Undo from the History the
+    plan's again, no sentence, "Apply thresholds" offered again; the triathlon
+    scene has no sentence; at phone width the sentence wraps inside the card and
+    clears the bottom bar. R130 closed.
 - The coach drafts a week's brief (step C3 of the coach; 2, 4.2, 4.4, 4.6, 5.3, 5.6,
   10.2, 15, 16, 18, Appendix A), on 2026-12-08 and 2026-12-09. Two tools,
   `get_brief_options` and `propose_brief`, by which the coach reads what a brief of
@@ -14642,7 +14753,7 @@ of it: it is stage 2.
 | R127 | Thresholds applied touch every standing session from today on, since each holds the whole snapshot (12.1). Found in step 14 of stage 3 | A ride is listed in the change and marked changed in the preview when only the run's threshold pace moved | Open, harmless: the publisher sends again only a session whose event differs (its hash, 14.2) |
 | R128 | `thresholds_changed` reads the week's last day and an apply reads today (R13, R10 of step 14 of stage 3). Found in step 14 of stage 3 | The two differ only for a value whose first day is still to come, which a confirmation refuses, so only a row written by hand shows it: the notice stands with no "Apply thresholds" taken | Open, harmless while the route is the only writer of thresholds (3.1) |
 | R129 | A week made again from what Generate read, nothing changed since, changes nothing, and a replaced session is deleted and its successor added (12.1). Found in step 14 of stage 3 | "Make again" is not offered on such a week (`changes_nothing`); and a replaced session that was published is removed and its successor created at the next publish, a new event, not an update of the old one (14.2) | Open, by design: a session the rebuild makes exactly as one that stands keeps its id and its event |
-| R130 | Two things put to the athlete on 2026-12-09 and not yet answered (step 14 of stage 3). First: after "Apply thresholds", "Made from" on Planning still lists the thresholds the plan was made with, since it says what the plan was made from; only the History says they were applied, and the notice is gone. Second: a week made again takes the athlete's own split from the plan's copy (`split_planned`), not the preferences as stored now, as the brief's split binds it (a ruling of step 14 of stage 3, after pick 2). Found in step 14 of stage 3 | First: the thresholds a week's sessions are on are not said on Planning after an apply, only by the History and by the sessions' targets. Second: a split changed on Settings after the plan was made does not reach a week made again; Generate again reads it | Open: whether "Made from" should say the week's thresholds too, and whether a week made again should take the split as stored now, are the athlete's to answer |
+| R130 | Two things put to the athlete on 2026-12-09 (step 14 of stage 3). First: after "Apply thresholds", "Made from" on Planning listed the thresholds the plan was made with, so only the History said they were applied. Second: a week made again takes the athlete's own split from the plan's copy (`split_planned`), not the preferences as stored now, as the brief's split binds it (a ruling of step 14 of stage 3, after pick 2). Found in step 14 of stage 3 | First: the thresholds a week's sessions are on were not said on Planning after an apply. Second: a split changed on Settings after the plan was made does not reach a week made again; Generate again reads it | Closed on 2026-12-09, both decided by the athlete that day (follow-up of step 14 of stage 3). First: "Made from" shows the week's thresholds, with `thresholds_applied` and its sentence when they are an apply's (4.2, 12.1, 16). Second: a week made again takes the split from the plan as it was made, as built |
 | R131 | A draft is judged when it is drafted and again when its week is generated, and between the two a sync, a setting, a threshold, the week before, the methodology's file or the day may change what Generate makes (15.5, 16). Found in step C3 of the coach | The week generated can differ from the week the card showed, or be refused: a threshold changed, a window narrowed, a load now above the most, a week begun | Open, by design (a ruling of the orchestrator approved with the plan): the route reads the brief from the stored draft and Generate judges it anew with its own sentences, storing nothing when it refuses; the card says the server's sentence and asks the plan and the conversation again (4.6). The card's week is the draft's, and Planning shows the week as stored |
 | R132 | The coach chooses a week's load inside the range the engine allows, from 0 up to the most, with no rule behind the choice but the prompt; the engine checks only the bound (15.2, 15.4). Found in step C3 of the coach | A load chosen high or low within the bound is built and offered like any, and a load the coach set carries the progression on to the weeks after and stops the reference load's look-back (decided by the athlete on 2026-12-08), so one choice shapes the weeks that follow | Open. The prompt tells the coach to lean on a figure a tool gave, the methodology's load or a week the athlete did, and to say the load is its choice and what it rests on; the card shows the load set and the week it makes; the athlete generates the week or not. Settled if the athlete asks for a rule, a floor or a narrower bound for a coach's load |
 | R133 | A plan stored with `brief_by` `coach` is refused by code older than step C3 of the coach, whose reader of the copy takes only `athlete` (10.2). Found in step C3 of the coach | A rollback of the deployed service past this step breaks the read of every week generated from a coach's draft | Open: roll forward rather than back once a week has been generated from a draft, or generate that week again by the athlete's Planning first, which writes `athlete` only when the brief differs (10.2, "The coach's draft") |
