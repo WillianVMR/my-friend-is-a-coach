@@ -22,7 +22,15 @@ from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
 from app.methodology.loader import Installed, LoadedMethodology
-from app.methodology.schema import Category, Environment, Methodology, PhaseName, Sport, Zone
+from app.methodology.schema import (
+    Category,
+    DoubleDays,
+    Environment,
+    Methodology,
+    PhaseName,
+    Sport,
+    Zone,
+)
 
 router = APIRouter(
     prefix="/api/v1", tags=["methodologies"], dependencies=[Depends(require_session)]
@@ -87,10 +95,22 @@ class SportMax(BaseModel):
     max: int
 
 
+class MethodologyDoubleDays(BaseModel):
+    """That a file plans double threshold days, its two bounds and the block's own sentence
+    (`DoubleDays.describe`; double-threshold days, stage 3)."""
+
+    per_week_max: int
+    # Whole hours from the end of the day's first session to the start of its second.
+    hours_between_min: int
+    sentence: str
+
+
 class MethodologyKeySessions(BaseModel):
     per_week_min: int
     per_week_max: int
     per_sport_max: list[SportMax]
+    # Null for a file that plans no double threshold day.
+    double_days: MethodologyDoubleDays | None
 
 
 class MethodologyTemplate(BaseModel):
@@ -129,6 +149,9 @@ class MethodologyPhase(BaseModel):
     per_week_max: int
     # The sentence of the phase's load progression.
     progression: str
+    # The phase's double threshold days, merged; null for a phase whose file plans
+    # none (double-threshold days, stage 3).
+    double_days: MethodologyDoubleDays | None
     # How many weeks a build or a peak lasts; null for a phase with no length
     # of its own: the base takes what remains, the taper lasts its progression.
     weeks: int | None
@@ -264,6 +287,7 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
                 SportMax(sport=sport, max=most)
                 for sport, most in key_sessions.per_sport_max.items()
             ],
+            double_days=_double_days(key_sessions.double_days),
         ),
         templates=[
             *(
@@ -326,5 +350,18 @@ def _phase(name: PhaseName, phase: Methodology, weeks: int | None) -> Methodolog
         per_week_min=per_week.min,
         per_week_max=per_week.max,
         progression=phase.progression.weekly_load.describe(),
+        double_days=_double_days(phase.key_sessions.double_days),
         weeks=weeks,
+    )
+
+
+def _double_days(block: DoubleDays | None) -> MethodologyDoubleDays | None:
+    """A file's double threshold days as the route answers them, through the block's own
+    sentence; None for none."""
+    if block is None:
+        return None
+    return MethodologyDoubleDays(
+        per_week_max=block.per_week_max,
+        hours_between_min=block.hours_between_min,
+        sentence=block.describe(),
     )

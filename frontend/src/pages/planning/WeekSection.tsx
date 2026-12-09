@@ -9,6 +9,7 @@ import type {
   PlannedWeek,
   PlanSession,
   SessionBrick,
+  SessionDouble,
   StoredPlan,
   WeekBriefSet,
 } from '../../api/types'
@@ -36,6 +37,9 @@ import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
 import {
   BRICK_NAMES,
   BRIEF_BY,
+  DOUBLE_DAY_NAME,
+  doublePlace,
+  doublesLeftOutSentence,
   KIND_NAMES,
   leftOutSentence,
   PHASE_NAMES,
@@ -311,6 +315,11 @@ function Week({
           {leftOutSentence(one)}
         </p>
       ))}
+      {week.doubles_left_out.map((one) => (
+        <p key={one.day} className={styles.says}>
+          {doublesLeftOutSentence(one)}
+        </p>
+      ))}
       {week.warnings.length > 0 && <Warnings warnings={week.warnings} />}
       {week.sessions.length === 0 ? (
         <NoSession generatesIt={generatesIt} />
@@ -461,16 +470,34 @@ interface BrickLegs {
   legs: PlanSession[]
 }
 
+/** The two sessions of a double threshold day, in the order the server gives them. */
+interface DoubleSessions {
+  double: SessionDouble
+  pair: PlanSession[]
+}
+
 /**
  * A day's sessions as the server gives them, the legs of a brick held
  * together: a run of sessions that each say they are a leg is one brick. The
  * screen finds a leg by its `brick` alone, never by its start or its sport.
+ * The two sessions of a double threshold day are held together too, where the
+ * first stands, found by their `double` alone: a session the server places
+ * after the first joins the day's double (double-threshold days, stage 3).
  */
-function grouped(sessions: PlanSession[]): (PlanSession | BrickLegs)[] {
-  const items: (PlanSession | BrickLegs)[] = []
+function grouped(
+  sessions: PlanSession[],
+): (PlanSession | BrickLegs | DoubleSessions)[] {
+  const items: (PlanSession | BrickLegs | DoubleSessions)[] = []
+  let double: DoubleSessions | null = null
   for (const one of sessions) {
     const last = items[items.length - 1]
-    if (one.brick === null) items.push(one)
+    if (one.double !== null) {
+      if (double !== null && one.double.session > 1) double.pair.push(one)
+      else {
+        double = { double: one.double, pair: [one] }
+        items.push(double)
+      }
+    } else if (one.brick === null) items.push(one)
     else if (last !== undefined && 'legs' in last && one.brick.leg > 1) {
       last.legs.push(one)
     } else items.push({ brick: one.brick, legs: [one] })
@@ -545,6 +572,12 @@ function Days({ week }: { week: PlannedWeek }) {
                       brick={item}
                       sayTheSport={sayTheSport}
                     />
+                  ) : 'pair' in item ? (
+                    <DoubleDay
+                      key={item.pair.map((one) => one.id).join(' ')}
+                      sessions={item.pair}
+                      sayTheSport={sayTheSport}
+                    />
                   ) : (
                     <Session
                       key={item.id}
@@ -581,6 +614,33 @@ function Brick({
       </p>
       <ul aria-labelledby={nameId} className={styles.sessions}>
         {legs.map((one) => (
+          <Session key={one.id} session={one} sayTheSport={sayTheSport} />
+        ))}
+      </ul>
+    </li>
+  )
+}
+
+/**
+ * The two sessions of a double threshold day as one thing, as a brick's legs
+ * are: a line naming the day, and the two under it in the order the server
+ * gives them.
+ */
+function DoubleDay({
+  sessions,
+  sayTheSport,
+}: {
+  sessions: PlanSession[]
+  sayTheSport: boolean
+}) {
+  const nameId = useId()
+  return (
+    <li className={styles.brick}>
+      <p id={nameId} className={styles.brickName}>
+        {DOUBLE_DAY_NAME}
+      </p>
+      <ul aria-labelledby={nameId} className={styles.sessions}>
+        {sessions.map((one) => (
           <Session key={one.id} session={one} sayTheSport={sayTheSport} />
         ))}
       </ul>
@@ -629,6 +689,9 @@ function Session({
           <span className={styles.leg}>
             Brick, leg {session.brick.leg} of {session.brick.legs}
           </span>
+        )}
+        {session.double !== null && (
+          <span className={styles.leg}>{doublePlace(session.double)}</span>
         )}
         <span>{session.start}</span>
         <span>{formatDuration(session.seconds)}</span>

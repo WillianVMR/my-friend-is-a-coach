@@ -35,6 +35,7 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
     assert (stored.long_ride_day, stored.rest_day, stored.easy_rides) == (None, None, "trainer")
     assert stored.long_run_day is None
     assert stored.bricks == {}
+    assert stored.double_days == []
 
 
 @pytest.mark.parametrize(
@@ -55,6 +56,8 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
         {"long_ride_day": None, "rest_day": None, "long_run_day": "wed"},
         # The table holds an object; the rules judge its days and kinds.
         {"bricks": {"sat": "bike_run", "tue": "swim_bike"}},
+        # The table holds an array; the rules judge its days.
+        {"double_days": ["tue", "thu"]},
     ],
 )
 def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any]) -> None:
@@ -85,6 +88,8 @@ def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any
         ),
         ({"bricks": ["sat", "bike_run"]}, "ck_planning_setting_bricks"),
         ({"bricks": "sat"}, "ck_planning_setting_bricks"),
+        ({"double_days": {"tue": True}}, "ck_planning_setting_double_days"),
+        ({"double_days": "tue"}, "ck_planning_setting_double_days"),
     ],
 )
 def test_what_is_not_a_planning_setting_is_refused(

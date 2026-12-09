@@ -1,5 +1,5 @@
-"""The reference weeks (spec 11.3): the plans of eight made-up athletes, four on the Polarized
-file, two on the Pyramidal file and two on the Norwegian file.
+"""The reference weeks (spec 11.3): the plans of ten made-up athletes, four on the Polarized
+file, two on the Pyramidal file and four on the Norwegian file.
 
 Everything about the athletes is invented; nothing is taken from a real athlete.
 
@@ -55,6 +55,13 @@ triathlete alone: a run's LTHR of 170 bpm in her snapshot, which the file's hear
 rate ceiling on its threshold runs is worked out from (the bike's stays 160). Which
 file an athlete is planned with is `Athlete.file`, read through `methodology_of`.
 
+Two more on Norwegian name double threshold days (`Athlete.doubles`; double-threshold
+days, stage 3). The cyclist with double days (`NORWEGIAN_DOUBLE_CYCLIST`) is the
+cyclist on Norwegian with a second window on Tuesday and on Thursday, 17:30 to 19:00,
+for any sport, and double days on Tuesday and Thursday. The triathlete with double
+days (`NORWEGIAN_DOUBLE_TRIATHLETE`) is the triathlete on Norwegian exactly, with
+double days on Tuesday and Thursday.
+
 The triathlete with events (`EVENTS_TRIATHLETE`, step 15 of stage 3, part 2) is
 the triathlete exactly as she is, on the Polarized file, with two made-up events
 before her A event (`Athlete.events`, none for the seven others): a C event on
@@ -78,11 +85,13 @@ out a number of its own:
    the week built just before it, none for the first; and the week's brief is
    `week_brief(None, ...)` of the athlete's preferences and that week before,
    as a generated plan's is (the week brief, stage 3): the bricks every second
-   week, none in the first; and every week takes the athlete's B and C events,
-   then the A event as an event of priority A (`EVENTS`), as a generated plan's
-   weeks do (`events_of`). The outline takes the athlete's B and C events
-   (`OutlineInputs.events`), and a B or a C event's day has no windows, as the
-   store closes it (`closed_days`).
+   week, none in the first; the double days the week wishes are
+   `wished(athlete.doubles, kind)` of its kind, as `make_plan` asks them: the
+   athlete's in a build week, none in a recovery or a taper week; and every week
+   takes the athlete's B and C events, then the A event as an event of priority A
+   (`EVENTS`), as a generated plan's weeks do (`events_of`). The outline takes the
+   athlete's B and C events (`OutlineInputs.events`), and a B or a C event's day
+   has no windows, as the store closes it (`closed_days`).
 
 Three of each plan's weeks are its reference weeks: the last build week of the
 build phase that a recovery week follows, that recovery week, and the event's
@@ -96,7 +105,8 @@ with its `offset` in place of `fraction`, and a step by distance with its
 `metres`; a work step with a heart rate ceiling adds `hr_ceiling`, with its
 `below_lthr` and `beats` as the stored form has them, and a step without one
 writes nothing of it; a session that is a leg of a brick adds `brick`, its place
-among the legs, and a session that is no leg writes nothing of it; a week the outline
+among the legs, and a session that is no leg writes nothing of it; nothing marks a
+session of a double day, which is worked out from what its day holds; a week the outline
 weighed by its events writes its `weights`, and any other week nothing of them. The cyclist's weeks
 are in `reference_weeks.json`, the triathlete's in
 `reference_triathlon_weeks.json`, the triathlete with a brick's in
@@ -104,16 +114,18 @@ are in `reference_weeks.json`, the triathlete's in
 `reference_pyramidal_weeks.json` and the triathlete on Pyramidal's in
 `reference_pyramidal_triathlon_weeks.json`, the cyclist on Norwegian's in
 `reference_norwegian_weeks.json` and the triathlete on Norwegian's in
-`reference_norwegian_triathlon_weeks.json`, the triathlete with events' in
-`reference_events_weeks.json`. `--show` says a leg as a leg, each week the
-bricks asked of it that it left out (`app.planner.bricks.left_out`) when there are
-any, a session's heart rate ceiling once, after its steps, when it has one, and for
-a week weighed by its events each B or C event, its lighter days and the week's
-share of its usual target (`events_ratio`). Run
-from
-`backend/`:
+`reference_norwegian_triathlon_weeks.json`, the cyclist with double days' in
+`reference_norwegian_double_weeks.json`, the triathlete with double days' in
+`reference_norwegian_double_triathlon_weeks.json` and the triathlete with events' in
+`reference_events_weeks.json`. `--show` says a leg as a leg, each week the bricks asked
+of it that it left out (`app.planner.bricks.left_out`) when there are any, each week
+that wishes double days the ones it holds and the ones it left out
+(`app.planner.doubles.double_days`, `left_out`), a session's heart rate ceiling once,
+after its steps, when it has one, and for a week weighed by its events each B or C
+event, its lighter days and the week's share of its usual target (`events_ratio`). Run
+from `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes the eight files anew
+    uv run python -m tests.planner.reference --write   # writes the ten files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -134,6 +146,8 @@ from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import PhaseName, Sport
 from app.planner.bricks import left_out
 from app.planner.ceiling import ceilings
+from app.planner.doubles import double_days, wished
+from app.planner.doubles import left_out as doubles_left_out
 from app.planner.events import closed_days, light_days
 from app.planner.fill import SHARES
 from app.planner.model import (
@@ -172,6 +186,10 @@ PYRAMIDAL_FIXTURE = Path(__file__).with_name("reference_pyramidal_weeks.json")
 PYRAMIDAL_TRIATHLON_FIXTURE = Path(__file__).with_name("reference_pyramidal_triathlon_weeks.json")
 NORWEGIAN_FIXTURE = Path(__file__).with_name("reference_norwegian_weeks.json")
 NORWEGIAN_TRIATHLON_FIXTURE = Path(__file__).with_name("reference_norwegian_triathlon_weeks.json")
+NORWEGIAN_DOUBLE_FIXTURE = Path(__file__).with_name("reference_norwegian_double_weeks.json")
+NORWEGIAN_DOUBLE_TRIATHLON_FIXTURE = Path(__file__).with_name(
+    "reference_norwegian_double_triathlon_weeks.json"
+)
 EVENTS_FIXTURE = Path(__file__).with_name("reference_events_weeks.json")
 
 MINUTE = 60
@@ -268,6 +286,9 @@ class Athlete:
     fixture: Path
     # The name of the methodology file in `INSTALLED_DIR` the athlete is planned with.
     file: str = POLARIZED_FILE
+    # The weekdays the athlete names for double threshold days, in weekday order; none
+    # by default. A week wishes them by its kind (`wished`).
+    doubles: tuple[Weekday, ...] = ()
     # Her B and C events, by day, besides the A event on `EVENT_DAY` every athlete has;
     # none but for the triathlete with events.
     events: tuple[EventDay, ...] = ()
@@ -346,6 +367,28 @@ NORWEGIAN_TRIATHLETE = replace(
     fixture=NORWEGIAN_TRIATHLON_FIXTURE,
     file=NORWEGIAN_FILE,
 )
+# The cyclist on Norwegian with a second window on Tuesday and on Thursday, 17:30 to
+# 19:00 for any sport, and double days on those two days.
+DOUBLE_DAYS: tuple[Weekday, ...] = ("tue", "thu")
+EVENING = _window(time(17, 30), time(19, 0))
+NORWEGIAN_DOUBLE_CYCLIST = replace(
+    NORWEGIAN_CYCLIST,
+    name="cyclist with double days on Norwegian",
+    template={
+        **TEMPLATE,
+        "tue": (*TEMPLATE["tue"], EVENING),
+        "thu": (*TEMPLATE["thu"], EVENING),
+    },
+    fixture=NORWEGIAN_DOUBLE_FIXTURE,
+    doubles=DOUBLE_DAYS,
+)
+# The triathlete on Norwegian exactly, with double days on Tuesday and Thursday.
+NORWEGIAN_DOUBLE_TRIATHLETE = replace(
+    NORWEGIAN_TRIATHLETE,
+    name="triathlete with double days on Norwegian",
+    fixture=NORWEGIAN_DOUBLE_TRIATHLON_FIXTURE,
+    doubles=DOUBLE_DAYS,
+)
 # The triathlete exactly, with a C event and a B event before her A event (step 15 of
 # stage 3, part 2). In production an event cannot yet stand beside an A event in force
 # (step 17); the planner takes a list of events, which is what she is given.
@@ -363,6 +406,8 @@ ATHLETES: tuple[Athlete, ...] = (
     PYRAMIDAL_TRIATHLETE,
     NORWEGIAN_CYCLIST,
     NORWEGIAN_TRIATHLETE,
+    NORWEGIAN_DOUBLE_CYCLIST,
+    NORWEGIAN_DOUBLE_TRIATHLETE,
     EVENTS_TRIATHLETE,
 )
 
@@ -498,6 +543,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
             before=() if before is None else before,
             sports=athlete.sports,
             brief=week_brief(None, athlete.preferences, before),
+            doubles=wished(athlete.doubles, week.kind),
             # Her B and C events, then the A event, as a generated plan's weeks take them
             # (`events_of`): the A event alone for an athlete with none.
             events=(*athlete.events, *EVENTS),
@@ -726,6 +772,8 @@ def _week_lines(planned: Planned) -> list[str]:
             "  Bricks left out: "
             + "; ".join(f"{_day(day)} ({_kind_words(kind)})" for day, kind in missing)
         )
+    if inputs.doubles:
+        lines.append(f"  Double days: {_doubles_words(planned)}")
     names = _names(inputs.methodology)
     for one in sessions:
         level = "" if one.level is None else f", level {one.level}"
@@ -764,6 +812,24 @@ def _hr_ceiling_lines(one: PlannedSession) -> list[str]:
             f"heart rate at or below {at} on the work steps ({ceiling.below_lthr} below LTHR)"
         )
     return lines
+
+
+def _doubles_words(planned: Planned) -> str:
+    """The double days a week wished, each held or left out: `Tue 9 Feb held; Thu 11 Feb
+    left out`. Said only for a week that wishes some, so the lines of an athlete who
+    names none are as they were."""
+    inputs = planned.inputs
+    sessions = _built(planned).week.sessions
+    phase = inputs.methodology.phase(planned.outline_week.phase)
+    # Every wished day is held (`double_days`) or left out (`left_out`), never both.
+    held = {WEEKDAYS[day.weekday()] for day in double_days(sessions, phase)}
+    missing = doubles_left_out(inputs.doubles, sessions, phase)
+    days = dict(zip(WEEKDAYS, planned.outline_week.week.days, strict=True))
+    return "; ".join(
+        f"{_day(days[one])} {'left out' if one in missing else 'held'}"
+        for one in inputs.doubles
+        if one in held or one in missing
+    )
 
 
 def _events_lines(planned: Planned) -> list[str]:
@@ -893,7 +959,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the eight fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the ten fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -925,6 +991,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete on Norwegian:")
         print()
         print(shown(NORWEGIAN_TRIATHLETE), end="")
+        print()
+        print("The cyclist with double days on Norwegian:")
+        print()
+        print(shown(NORWEGIAN_DOUBLE_CYCLIST), end="")
+        print()
+        print("The triathlete with double days on Norwegian:")
+        print()
+        print(shown(NORWEGIAN_DOUBLE_TRIATHLETE), end="")
         print()
         print("The triathlete with events:")
         print()

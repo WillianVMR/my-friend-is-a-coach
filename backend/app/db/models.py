@@ -317,8 +317,9 @@ class PlanningSetting(Base):
     At most one row per athlete, made by the first save that says something
     other than the defaults; a save of the defaults makes none. The limits
     (sessions a day, weekly time), the preferences (long ride, rest day,
-    easy rides, long run, bricks) and the methodology chosen are saved apart, and each save
-    writes its own columns and leaves the others alone. Before the row exists
+    easy rides, long run, bricks, split, double threshold days) and the
+    methodology chosen are saved apart, and each save writes its own columns
+    and leaves the others alone. Before the row exists
     the defaults hold, and no methodology is chosen.
     """
 
@@ -345,6 +346,7 @@ class PlanningSetting(Base):
         ),
         CheckConstraint("jsonb_typeof(bricks) = 'object'", name="bricks"),
         CheckConstraint("split is null or jsonb_typeof(split) = 'object'", name="split"),
+        CheckConstraint("jsonb_typeof(double_days) = 'array'", name="double_days"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -376,6 +378,11 @@ class PlanningSetting(Base):
     # Python's None writes as SQL null, never as JSON's null, which the check
     # refuses.
     split: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))
+    # The athlete's double threshold days (spec 3.4): an array of weekdays in
+    # weekday order, each once, empty when none. The rules
+    # (`app.athlete.preferences.check`) judge which days go with the others;
+    # nothing plans by them yet.
+    double_days: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

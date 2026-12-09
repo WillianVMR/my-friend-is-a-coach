@@ -98,22 +98,23 @@ SENT_BY_TOOL: dict[str, str] = {
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
         "loads, the activities done with their names, lengths, distances and loads, the "
-        "week's sums, and whether a generated week was changed by hand and the rules it "
-        "breaks."
+        "week's sums, whether a generated week was changed by hand and the rules it "
+        "breaks, and each planned session's place in a double threshold day."
     ),
     "get_planned_session": (
         "When it reads a planned session: its title, day, steps and targets, the heart rate "
-        "ceiling of a step that has one, its template and level, why it was planned, and the "
-        "thresholds it was made with, the run's LTHR among them when the plan read it."
+        "ceiling of a step that has one, its template and level, its place in a double "
+        "threshold day, why it was planned, and the thresholds it was made with, the run's "
+        "LTHR among them when the plan read it."
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
         "event's name and day, the other events it read and those of its generated week "
         "with their days, priorities and lighter days, what the plan was made from, your "
-        "own split if it was made "
-        "with one, whether your event changed since, the brief its generated week was made "
-        "with, who filled it and the reason given, and whether the week Generate makes now "
-        "is planned and changed by hand."
+        "own split if it was made with one, whether your event changed since, the brief its "
+        "generated week was made with, who filled it and the reason given, the double "
+        "threshold days you wished of that week that it does not hold, and whether the week "
+        "Generate makes now is planned and changed by hand."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
@@ -125,7 +126,7 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_methodology": (
         "When it reads the methodology: the chosen methodology's file, with its phases, "
-        "distribution, templates, rules and sources."
+        "distribution, templates, double threshold days, rules and sources."
     ),
     "get_brief_options": (
         "When it reads what a week's brief may set: the week Generate makes now with its "
@@ -137,9 +138,10 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "propose_brief": (
         "When it drafts a week's brief: the parts it chose with its reason, and the week the "
-        "engine builds from them, with each session's day, time, title, length and load, and "
-        "whether generating it would replace a week planned or changed by hand. Nothing is "
-        "stored until you generate the week."
+        "engine builds from them, with each session's day, time, title, length and load, "
+        "each session's place in a double threshold day and the double threshold days you "
+        "wished that it does not hold, and whether generating it would replace a week "
+        "planned or changed by hand. Nothing is stored until you generate the week."
     ),
 }
 

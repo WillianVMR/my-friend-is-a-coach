@@ -310,6 +310,21 @@ def test_get_coach_lists_that_the_athletes_state_sends_the_marker_goal(world: Wo
     assert sent in world.client.get(COACH).json()["sent_to_provider"]
 
 
+def test_what_is_sent_names_the_double_threshold_days_of_the_tools_that_give_them() -> None:
+    # A session's place in a double threshold day (`double`) from `get_week`,
+    # `get_planned_session` and `propose_brief`, the double days a week left out
+    # (`doubles_left_out`) from `get_plan` and `propose_brief`, and the file's block
+    # (`double_days`) from `get_methodology` (double-threshold days, stage 3).
+    for name in ("get_week", "get_planned_session", "propose_brief"):
+        assert "place in a double threshold day" in SENT_BY_TOOL[name], name
+    for name in ("get_plan", "propose_brief"):
+        assert "double threshold days you wished" in SENT_BY_TOOL[name], name
+    assert "double threshold days" in SENT_BY_TOOL["get_methodology"]
+    # No tool gives the double days the athlete named in the preferences.
+    for name in ("get_athlete_state", "get_activity", "get_load_history", "get_brief_options"):
+        assert "double" not in SENT_BY_TOOL[name], name
+
+
 def test_what_is_never_sent_names_what_the_tools_never_return() -> None:
     # What `tests.chat.tools.world.assert_nothing_never_returned` holds of every tool.
     never = " ".join(NEVER_SENT)

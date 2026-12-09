@@ -54,6 +54,9 @@ const allThreeSports = json({
 /** The example's split as the form sends it back: 45, 35 and 20, an object. */
 const STORED_SPLIT = { bike: 45, run: 35, swim: 20 }
 
+/** The example's double threshold days, which the form sends back as stored. */
+const STORED_DOUBLES = ['tue', 'fri']
+
 /** The example with some of its fields changed. */
 const preferences = (changes: Partial<Preferences>): Preferences => ({
   ...preferencesExample,
@@ -437,6 +440,7 @@ describe('changing the preferences', () => {
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -459,6 +463,7 @@ describe('changing the preferences', () => {
       long_run_day: null,
       bricks: { sat: 'bike_run' },
       split: STORED_SPLIT,
+      doubles: STORED_DOUBLES,
     })
   })
 
@@ -508,6 +513,27 @@ describe('changing the preferences', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: null,
+      doubles: STORED_DOUBLES,
+    })
+  })
+
+  it('sends the stored double threshold days back unchanged when another preference is saved', async () => {
+    const { calls, user, form } = await startChanging({
+      [PREFERENCES]: json(preferences({ doubles: ['wed', 'sun'] })),
+      [SAVE]: json(
+        preferences({ easy_rides: 'outdoor', doubles: ['wed', 'sun'] }),
+      ),
+    })
+
+    // Not offered by the server: not shown.
+    expect(form.queryByText(/double/i)).toBeNull()
+    await user.click(form.getByRole('radio', { name: 'Outdoors' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      easy_rides: 'outdoor',
+      doubles: ['wed', 'sun'],
     })
   })
 
@@ -560,6 +586,7 @@ describe('changing the preferences', () => {
           long_run_day: 'wed',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -598,6 +625,7 @@ describe('changing the preferences', () => {
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -618,6 +646,7 @@ describe('changing the preferences', () => {
     long_run_day: 'thu',
     bricks: { sat: 'bike_run' },
     split: STORED_SPLIT,
+    doubles: STORED_DOUBLES,
   }
 
   it.each([
@@ -1212,6 +1241,7 @@ describe('your own split', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: { bike: 50, swim: 50 },
+      doubles: STORED_DOUBLES,
     })
   })
 
@@ -1303,6 +1333,7 @@ describe('your own split', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: { bike: 40, run: 35, swim: 25 },
+      doubles: STORED_DOUBLES,
     })
     expect(
       figures(within(section).getByRole('group', { name: 'Your own split' })),
@@ -1359,5 +1390,148 @@ describe('your own split', () => {
     })
     expect(run).toHaveValue(50)
     expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+})
+
+describe('the double threshold days', () => {
+  const offered = json(preferences({ doubles_offered: true }))
+  const HINT =
+    'A double threshold day holds two threshold sessions, each in its own window of the day, and the plan holds one where the week has room.'
+
+  async function startChanging(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open(routes)
+    await user.click(
+      within(opened.section).getByRole('button', {
+        name: 'Change the preferences',
+      }),
+    )
+    const form = within(
+      within(opened.section).getByRole('form', {
+        name: 'Change the preferences',
+      }),
+    )
+    return { ...opened, user, form }
+  }
+
+  it('are not shown when the server does not offer them', async () => {
+    const { section } = await open()
+
+    expect(within(section).queryByText(/double/i)).toBeNull()
+  })
+
+  it('are shown when the server offers them: what one is, the days stored and the opening sentence names them', async () => {
+    const { section } = await open({ [PREFERENCES]: offered })
+
+    expect(
+      within(section).getByRole('heading', { name: 'Double threshold days' }),
+    ).toBeInTheDocument()
+    expect(within(section).getByText(HINT)).toBeInTheDocument()
+    expect(
+      within(section).getByText('Your double threshold days: Tuesday, Friday.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, the day of the long run, the days of the bricks, your own split, and your double threshold days.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('say when no day is one', async () => {
+    const { section } = await open({
+      [PREFERENCES]: json(preferences({ doubles_offered: true, doubles: [] })),
+    })
+
+    expect(
+      within(section).getByText('No day is a double threshold day.'),
+    ).toBeInTheDocument()
+  })
+
+  it('offer a box for every weekday, Monday first, the stored ones ticked, with the hint', async () => {
+    const { form } = await startChanging({ [PREFERENCES]: offered })
+
+    const group = form.getByRole('group', { name: 'Double threshold days' })
+    expect(group).toHaveAccessibleDescription(HINT)
+    const boxes = within(group).getAllByRole('checkbox')
+    expect(boxes.map((box) => box.parentElement?.textContent)).toEqual([
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ])
+    expect(
+      boxes.filter((box) => (box as HTMLInputElement).checked).length,
+    ).toBe(2)
+    expect(
+      within(group).getByRole('checkbox', { name: 'Tuesday' }),
+    ).toBeChecked()
+    expect(
+      within(group).getByRole('checkbox', { name: 'Friday' }),
+    ).toBeChecked()
+  })
+
+  it('send the days ticked, Monday first, and show the answer', async () => {
+    const { section, calls, user, form } = await startChanging({
+      [PREFERENCES]: offered,
+      [SAVE]: json(
+        preferences({ doubles_offered: true, doubles: ['mon', 'thu'] }),
+      ),
+    })
+
+    const group = form.getByRole('group', { name: 'Double threshold days' })
+    await user.click(within(group).getByRole('checkbox', { name: 'Thursday' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Friday' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Tuesday' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Monday' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByRole('status')).toHaveTextContent(
+      /^Saved\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({ doubles: ['mon', 'thu'] })
+    expect(
+      within(section).getByText(
+        'Your double threshold days: Monday, Thursday.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('are sent as ticked, and the server’s refusal is shown in its sentence', async () => {
+    const sentence = 'A double threshold day cannot be on the rest day'
+    const { section, calls, user, form } = await startChanging({
+      [PREFERENCES]: offered,
+      [SAVE]: refused(422, sentence),
+    })
+
+    const group = form.getByRole('group', { name: 'Double threshold days' })
+    await user.click(within(group).getByRole('checkbox', { name: 'Monday' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^A double threshold day cannot be on the rest day\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({
+      rest_day: 'mon',
+      doubles: ['mon', 'tue', 'fri'],
+    })
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('are sent back as stored when the part is hidden', async () => {
+    const { calls, user, form } = await startChanging({
+      [PREFERENCES]: json(preferences({ doubles: ['wed'] })),
+      [SAVE]: json(preferences({ doubles: ['wed'] })),
+    })
+
+    expect(
+      form.queryByRole('group', { name: 'Double threshold days' }),
+    ).toBeNull()
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({ doubles: ['wed'] })
   })
 })

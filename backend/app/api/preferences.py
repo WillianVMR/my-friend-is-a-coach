@@ -1,5 +1,6 @@
 """The athlete's preferences for planning: the long ride, the rest day, easy rides, the long
-run, the brick days and the athlete's own split by sport (spec 3, 16).
+run, the brick days, the athlete's own split by sport and the double threshold days (spec
+3, 16).
 
 The rules are `app.athlete.preferences`'s and `app.athlete.split`'s; here they
 become answers. The preferences share their stored row with the limits on the
@@ -7,6 +8,7 @@ week, and saving them leaves the limits as they were.
 """
 
 import math
+from collections.abc import Mapping
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -17,11 +19,13 @@ from app.athlete import preferences as rules
 from app.athlete.availability import Sport, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.methodology import standing, stored_choice
 from app.athlete.profile import sports_of
 from app.athlete.split import LEAST_PERCENT, STEP_PERCENT, names_exactly
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
+from app.methodology.loader import LoadedMethodology
 from app.planner.brief import on_the_steps
 from app.planner.fill import planned_shares
 
@@ -68,6 +72,14 @@ class Preferences(BaseModel):
     # (`on_the_steps`), in the order bike, run, swim; empty before the first
     # sync. An event's format changes none of it.
     split_start: list[SplitShare]
+    # The double threshold days, weekdays in weekday order; empty when none.
+    # Nothing plans by them yet, and they are kept whatever methodology is
+    # chosen.
+    doubles: list[Weekday]
+    # Whether the methodology chosen in Settings, as installed, plans double
+    # threshold days (a `double_days` block in its base). False with none
+    # chosen, with one no longer installed, and before the first sync.
+    doubles_offered: bool
 
 
 class PreferencesSent(BaseModel):
@@ -83,23 +95,29 @@ class PreferencesSent(BaseModel):
     # not finite reaches the rule and is refused with its fixed sentence, not
     # with the framework's list.
     split: dict[Sport, float] | None = None
+    # Absent is none, so a body that does not name it still works. A day sent
+    # twice is that day once.
+    doubles: list[Weekday] = []
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {"description": "There is no athlete yet"},
     422: {
-        "description": "The long ride, the rest day, the long run and the bricks are not on "
-        "days that can go together, or the split breaks its rule"
+        "description": "The long ride, the rest day, the long run, the bricks and the double "
+        "threshold days are not on days that can go together, or the split breaks its rule"
     },
 }
 
 
 @router.get("/preferences")
-def get_preferences(session: Session = Depends(get_session)) -> Preferences:  # noqa: B008
+def get_preferences(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> Preferences:
     """The athlete's preferences, or the defaults before any were saved, with whether the
-    stored split is read, the split's rules and what its form starts from. Writes
-    nothing."""
-    return _preferences(session, the_athlete(session))
+    stored split is read, the split's rules, what its form starts from and whether the
+    methodology chosen plans double threshold days. Writes nothing."""
+    return _preferences(session, the_athlete(session), request.app.state.methodologies)
 
 
 @router.put("/preferences", responses=_REFUSALS)
@@ -107,8 +125,9 @@ def save_preferences(said: PreferencesSent, request: Request) -> Preferences:
     """Store the preferences. Answers with them as they then stand.
 
     Only what differs is written, so the same preferences twice write nothing. A
-    split is refused after the days and the bricks, with the rule's sentence; the
-    sports it names are not held against the profile's.
+    split is refused after the days, the bricks and the double threshold days, with
+    the rule's sentence; the sports it names are not held against the profile's,
+    and the double threshold days are not held against the methodology chosen.
     """
     with Session(request.app.state.engine) as session:
         with session.begin():
@@ -126,13 +145,14 @@ def save_preferences(said: PreferencesSent, request: Request) -> Preferences:
                         long_run_day=said.long_run_day,
                         bricks=rules.in_weekday_order(said.bricks.items()),
                         split=_split_of(said.split),
+                        doubles=rules.doubles_in_order(said.doubles),
                     ),
                 )
             except Refused as refused:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
-        return _preferences(session, athlete)
+        return _preferences(session, athlete, request.app.state.methodologies)
 
 
 def _split_of(sent: dict[Sport, float] | None) -> tuple[tuple[Sport, float], ...] | None:
@@ -147,7 +167,9 @@ def _split_of(sent: dict[Sport, float] | None) -> tuple[tuple[Sport, float], ...
     )
 
 
-def _preferences(session: Session, athlete: Athlete | None) -> Preferences:
+def _preferences(
+    session: Session, athlete: Athlete | None, installed: Mapping[str, LoadedMethodology]
+) -> Preferences:
     stored = (
         rules.stored_preferences(session, athlete.id) if athlete is not None else rules.DEFAULTS
     )
@@ -172,4 +194,17 @@ def _preferences(session: Session, athlete: Athlete | None) -> Preferences:
             SplitShare(sport=sport, percent=percent)
             for sport, percent in on_the_steps(planned_shares(sports)).items()
         ],
+        doubles=list(stored.doubles),
+        doubles_offered=_doubles_offered(session, athlete, installed),
     )
+
+
+def _doubles_offered(
+    session: Session, athlete: Athlete | None, installed: Mapping[str, LoadedMethodology]
+) -> bool:
+    """Whether the methodology chosen, as installed, plans double threshold days: the choice
+    read as the methodologies' routes read it, so one no longer installed is none."""
+    if athlete is None:
+        return False
+    chosen = standing(stored_choice(session, athlete.id), installed).chosen
+    return chosen is not None and installed[chosen].methodology.key_sessions.double_days is not None

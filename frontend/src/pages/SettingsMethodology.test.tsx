@@ -614,6 +614,7 @@ describe('what the chosen methodology holds', () => {
             per_week_min: 2,
             per_week_max: 2,
             per_sport_max: [{ sport: 'bike', max: 2 }],
+            double_days: null,
           },
           phases: [],
         }),
@@ -621,6 +622,46 @@ describe('what the chosen methodology holds', () => {
     })
 
     expect(inside.getByText('Key sessions: 2 a week.')).toBeInTheDocument()
+  })
+
+  it('says a file’s double threshold days in the server’s sentence, on the week and on each phase, and nothing of them for a file without', async () => {
+    const block = {
+      per_week_max: 2,
+      hours_between_min: 6,
+      sentence:
+        "Double threshold days: two threshold sessions on one day, on the weekdays the athlete names, in build weeks only, each at its template's first level, the second starting at least 6 hours after the first ends; at most 2 double days a week.",
+    }
+    const { inside } = await openDisclosure({
+      [DETAIL]: json(
+        detail({
+          key_sessions: {
+            ...methodologyExample.key_sessions,
+            double_days: block,
+          },
+          phases: methodologyExample.phases.map((one) => ({
+            ...one,
+            double_days: block,
+          })),
+        }),
+      ),
+    })
+
+    const week = inside.getByRole('group', { name: 'The week' })
+    expect(within(week).getByText(block.sentence)).toBeInTheDocument()
+    const phases = inside.getByRole('group', { name: 'Phases' })
+    for (const name of ['Base', 'Build', 'Taper']) {
+      expect(
+        within(within(phases).getByRole('group', { name })).getByText(
+          block.sentence,
+        ),
+      ).toBeInTheDocument()
+    }
+  })
+
+  it('says nothing of double threshold days for a file without them', async () => {
+    const { inside } = await openDisclosure()
+
+    expect(inside.queryByText(/double threshold/i)).toBeNull()
   })
 
   it('lists the templates by name with their sport and description, key sessions apart from easy ones', async () => {
