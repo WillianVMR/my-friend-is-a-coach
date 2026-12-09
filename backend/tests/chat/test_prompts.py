@@ -162,11 +162,13 @@ def test_the_prompt_quotes_no_fixed_sentence_of_a_draft(sentence: str) -> None:
 
 def test_the_zones_the_prompt_advises_for_a_reason_hold_no_number() -> None:
     # The reason of a draft is refused when it holds a number (holds_a_number), and the
-    # prompt tells the coach to write a zone as Z and its digit, counted from low: true only
-    # if Z1, Z2 and Z3 hold none. The prompt writes no such zone itself, since its numbers
-    # support a reply's (the test of the prompt's numbers).
-    assert "a zone written as Z and its digit, counted from low, is not read as one" in COACH
+    # prompt tells the coach to name a zone by its word: true only if the words hold none.
+    # The prompt writes no zone as Z and a digit, since its numbers support a reply's (the
+    # test of the prompt's numbers); such a zone holds none either.
+    assert "name a zone by its word: low, moderate or high." in COACH
     assert not re.search(r"\bZ\d", COACH)
+    words = ("low", "moderate", "high")
+    assert not [one for one in words if holds_a_number(f"A {one} zone week.")]
     assert not [zone for zone in ("Z1", "Z2", "Z3") if holds_a_number(f"An easy week in {zone}.")]
     assert holds_a_number("An easy week in zone 2.")
 
