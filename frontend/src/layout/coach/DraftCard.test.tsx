@@ -777,6 +777,62 @@ describe('generating from the card', () => {
     },
   )
 
+  it('says the sentence of a newer draft once when the conversation read again says the draft is replaced', async () => {
+    const user = userEvent.setup()
+    let stored = withDrafts(EXAMPLE_DRAFT)
+    const calls = backend({
+      [ONE]: () => Response.json(stored),
+      [FROM_DRAFT]: () =>
+        Response.json(
+          { detail: 'A newer draft replaced this one' },
+          { status: 409 },
+        ),
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+    const card = await findCard()
+
+    stored = withDrafts(draftOf({ standing: 'replaced' }))
+    await user.click(within(card).getByRole('button', GENERATE))
+
+    expect(
+      await within(card).findByText('A newer draft replaced this one.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(asked(calls, ONE)).toHaveLength(2))
+    expect(
+      within(card).getAllByText('A newer draft replaced this one.'),
+    ).toHaveLength(1)
+    expect(within(card).queryByRole('alert')).toBeNull()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+
+  it('keeps another refusal beside the sentence of where the draft now stands', async () => {
+    const user = userEvent.setup()
+    let stored = withDrafts(EXAMPLE_DRAFT)
+    const calls = backend({
+      [ONE]: () => Response.json(stored),
+      [FROM_DRAFT]: () =>
+        Response.json(
+          { detail: 'Generate does not make that week now' },
+          { status: 409 },
+        ),
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+    const card = await findCard()
+
+    stored = withDrafts(draftOf({ standing: 'past' }))
+    await user.click(within(card).getByRole('button', GENERATE))
+
+    expect(
+      await within(card).findByText('Generate no longer makes this week.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(asked(calls, ONE)).toHaveLength(2))
+    expect(within(card).getByRole('alert')).toHaveTextContent(
+      'Generate does not make that week now.',
+    )
+  })
+
   it('waits for a sleeping server and sends the same request again', async () => {
     timing.pollMs = 1
     const user = userEvent.setup()

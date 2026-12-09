@@ -74,6 +74,13 @@ export function DraftCard({
     draft.week.by_sport.map((one) => one.sport),
   )
 
+  // The refusal of the last press, in words; left out when it is the very
+  // sentence the card now says of where the draft stands, so it is said once.
+  const standingSays =
+    draft.standing === 'offered' ? null : DRAFT_SAYS[draft.standing]
+  const said = state.phase === 'failed' ? explain(state.error) : null
+  const refusal = said === standingSays ? null : said
+
   async function generate(replace: boolean) {
     setState({ phase: 'sending' })
     try {
@@ -157,9 +164,9 @@ export function DraftCard({
       {(draft.standing === 'replaced' || draft.standing === 'past') && (
         <p>{DRAFT_SAYS[draft.standing]}</p>
       )}
-      {state.phase === 'failed' && (
+      {refusal !== null && (
         <p role="alert" className={styles.problem}>
-          {explain(state.error)}
+          {refusal}
         </p>
       )}
     </article>
