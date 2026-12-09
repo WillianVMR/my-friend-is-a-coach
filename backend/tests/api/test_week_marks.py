@@ -151,6 +151,8 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "seconds": 27_480,
         "above_target": found["above_target"],
         "brief": None,
+        # Made with no split of the athlete's (events, stage 3).
+        "own_split": None,
         "edited": False,
         "warnings": [],
     }

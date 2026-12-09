@@ -78,6 +78,7 @@ from app.planner.store import (
     loads_by_sport,
     newest_plan,
     newest_plan_of_week,
+    own_split,
     planned_loads,
     planned_mondays,
     series_last_day,
@@ -2950,6 +2951,52 @@ def test_a_level_a_brief_set_is_the_level_of_that_template_in_later_weeks_with_n
         copies = [session.get_one(Plan, one).parameters for one in plans]
     assert [one["levels"] for one in copies] == [{SHORT: 2}, {SHORT: 2}]
     assert all("brief" not in one for one in copies)
+
+
+# --- the athlete's own split (events, stage 3) ----------------------------------------
+
+
+def preferences_with(split: tuple[tuple[Sport, float], ...] | None) -> Preferences:
+    return dataclasses.replace(reference.TRIATHLON_PREFERENCES, split=split)
+
+
+def test_with_no_split_stored_a_plan_reads_none() -> None:
+    assert own_split(preferences_with(None), ("bike", "run", "swim")) is None
+
+
+def test_a_split_of_the_plans_sports_is_read_as_whole_numbers_in_their_order() -> None:
+    # Stored and read back as floats; whole, as the rule held them when saved.
+    split = own_split(
+        preferences_with((("bike", 30.0), ("run", 50.0), ("swim", 20.0))), ("bike", "run", "swim")
+    )
+
+    assert split == (("bike", 30), ("run", 50), ("swim", 20))
+    assert all(type(percent) is int for _, percent in split or ())
+
+
+def test_a_split_read_whatever_the_order_it_was_held_in() -> None:
+    split = own_split(preferences_with((("run", 40.0), ("bike", 60.0))), ("bike", "run"))
+
+    assert split == (("bike", 60), ("run", 40))
+
+
+@pytest.mark.parametrize(
+    ("split", "sports"),
+    [
+        # Of fewer sports than the plan's.
+        ((("bike", 60.0), ("run", 40.0)), ("bike", "run", "swim")),
+        # Of more sports than the plan's.
+        ((("bike", 50.0), ("run", 30.0), ("swim", 20.0)), ("bike", "run")),
+        # Of other sports.
+        ((("run", 60.0), ("swim", 40.0)), ("bike", "swim")),
+        # Of one sport a plan of the bike alone does not plan.
+        ((("run", 100.0),), ("bike",)),
+    ],
+)
+def test_a_split_that_does_not_name_exactly_the_plans_sports_is_not_read(
+    split: tuple[tuple[Sport, float], ...], sports: tuple[Sport, ...]
+) -> None:
+    assert own_split(preferences_with(split), sports) is None
 
 
 # --- the heart rate ceiling (the Norwegian step of stage 3) ----------------------------------

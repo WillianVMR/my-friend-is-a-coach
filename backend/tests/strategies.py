@@ -2060,6 +2060,29 @@ def brief_week_inputs(draw: st.DrawFn) -> WeekInputs:
     return replace(base, brief=_passing_brief(draw, bounds))
 
 
+def _split_on_the_steps(draw: st.DrawFn, sports: Sequence[Sport]) -> dict[Sport, int]:
+    """A split of `sports` the rule of `app.athlete.split` passes, in whole percent: each
+    sport a multiple of `STEP_PERCENT`, at least `LEAST_PERCENT`, in the order given, the
+    last taking what is left of the whole."""
+    least = LEAST_PERCENT // STEP_PERCENT
+    left = 100 // STEP_PERCENT
+    split: dict[Sport, int] = {}
+    for at, sport in enumerate(sports):
+        after = len(sports) - at - 1
+        units = left if after == 0 else draw(st.integers(least, left - least * after))
+        split[sport] = units * STEP_PERCENT
+        left -= units
+    return split
+
+
+@st.composite
+def athlete_splits(draw: st.DrawFn, sports: Sequence[Sport]) -> tuple[tuple[Sport, int], ...]:
+    """The athlete's own split of `sports` (events, stage 3), as `PlanInputs.split` takes
+    it: pairs of a sport and its whole percent, in the order of `sports`, drawn by
+    `_split_on_the_steps`."""
+    return tuple(_split_on_the_steps(draw, sports).items())
+
+
 def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
     """A brief that `check` of `app.planner.brief` passes against `bounds`, its load left
     None.
@@ -2087,14 +2110,7 @@ def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
     preferences = bounds.preferences
     split: dict[Sport, int] | None = None
     if draw(st.booleans()):
-        least = LEAST_PERCENT // STEP_PERCENT
-        left = 100 // STEP_PERCENT
-        split = {}
-        for at, sport in enumerate(sports):
-            after = len(sports) - at - 1
-            units = left if after == 0 else draw(st.integers(least, left - least * after))
-            split[sport] = units * STEP_PERCENT
-            left -= units
+        split = _split_on_the_steps(draw, sports)
     bricks: tuple[tuple[Weekday, BrickKind], ...] | None = None
     if draw(st.booleans()):
         kept: list[tuple[Weekday, BrickKind]] = []

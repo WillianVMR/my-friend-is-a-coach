@@ -21,7 +21,8 @@
     "suggested": [
       { "sport": "bike", "percent": 65 },
       { "sport": "run", "percent": 35 }
-    ]
+    ],
+    "source": "default"
   },
   "bricks": [
     {

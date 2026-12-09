@@ -8,6 +8,7 @@ year. The expected numbers are what `what_generate_reads` and `make_plan`
 give for the same inputs, read before the route is asked.
 """
 
+import json
 import math
 import uuid
 from collections.abc import Iterator
@@ -21,7 +22,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step
+from app.api.plan import _session_step, event_changed
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
@@ -43,7 +44,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
 from app.planner.model import REASONS, PlannedHrCeiling, PlannedStep, Snapshot
-from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
+from app.planner.plan import Event, MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -523,7 +524,9 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "series_last_day": None
             if inputs.series_last_day is None
             else inputs.series_last_day.isoformat(),
+            "own_split": None,
             "thresholds_changed": False,
+            "event_changed": False,
         },
     }
 
@@ -1098,8 +1101,9 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
             for id, one in zip(ids, sessions, strict=True)
         ],
         "left_out": [],
-        # Made with no brief.
+        # Made with no brief and no split of the athlete's.
         "brief": None,
+        "own_split": None,
         # Never changed by a command (step 12 of stage 3).
         "edited": False,
         "warnings": [],
@@ -2459,6 +2463,8 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                 {"sport": "run", "percent": 30},
                 {"sport": "swim", "percent": 20},
             ],
+            # No split of her own: the default's.
+            "source": "default",
         },
         "bricks": [
             {
@@ -3018,6 +3024,393 @@ def test_everything_the_reading_suggests_is_taken_by_generate_at_once(
     assert set(stored_copy(engine)["brief"]) == {"load", "split", "keys", "long", "bricks"}
     assert week["brief"]["load"] == week["target_load"] == answer["load"]["methodology"]
     assert week["set_by"] == "brief"
+
+
+# --- the athlete's own split and the event (events, stage 3) -------------------------------
+#
+# The triathlete of `triathlete`, her own split stored in her planning settings as the
+# Preferences section saves it: sport to whole percent.
+
+TOWARD_THE_RUN = {"bike": 30, "run": 50, "swim": 20}
+TOWARD_THE_RUN_ANSWERED = [
+    {"sport": "bike", "percent": 30},
+    {"sport": "run", "percent": 50},
+    {"sport": "swim", "percent": 20},
+]
+
+
+def own_split_stored(engine: Engine, athlete_id: uuid.UUID, split: dict[str, Any] | None) -> None:
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        setting.split = split
+
+
+def split_read_now(engine: Engine, athlete_id: uuid.UUID) -> Any:
+    """The athlete's own split in what Generate reads now (`PlanInputs.split`)."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        inputs = what_generate_reads(session, athlete, reference_installed(), NOW).inputs
+    assert inputs is not None
+    return inputs.split
+
+
+def lines_of(rows: list[PlannedSessionRow]) -> list[tuple[Any, ...]]:
+    return [
+        (one.local_date, one.start_time, one.sport, one.template_id, one.reason, one.seconds)
+        for one in rows
+    ]
+
+
+def easy_seconds(rows: list[PlannedSessionRow], sport: str) -> int:
+    return sum(one.seconds for one in rows if one.sport == sport and not one.is_key)
+
+
+def test_a_split_of_the_plans_sports_is_read_stored_with_the_plan_and_answered(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+
+    split = split_read_now(engine, triathlete)
+    answer = generate(api)
+
+    # Whole numbers in the order bike, run, swim, as `PlanInputs.split` holds them.
+    assert split == (("bike", 30), ("run", 50), ("swim", 20))
+    assert all(type(percent) is int for _, percent in split)
+    assert stored_copy(engine)["split"] == TOWARD_THE_RUN
+    assert answer["plan"]["made_from"]["own_split"] == TOWARD_THE_RUN_ANSWERED
+    assert the_plan(api) == answer
+    assert the_week(api)["own_split"] == TOWARD_THE_RUN_ANSWERED
+
+
+def test_a_split_stored_as_whole_floats_is_read_as_whole_numbers(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    # A stored split passed the rule when it was saved, so its shares are whole; read
+    # back from JSON as floats, each is the same whole number.
+    own_split_stored(engine, triathlete, {"bike": 30.0, "run": 50.0, "swim": 20.0})
+
+    split = split_read_now(engine, triathlete)
+    generate(api)
+
+    assert split == (("bike", 30), ("run", 50), ("swim", 20))
+    assert all(type(percent) is int for _, percent in split)
+    assert stored_copy(engine)["split"] == TOWARD_THE_RUN
+    assert all(type(percent) is int for percent in stored_copy(engine)["split"].values())
+
+
+def test_the_default_shares_as_her_split_build_the_week_none_builds_and_ask_to_replace(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    # 50 %, 30 % and 20 % are exactly the shares of `fill.SHARES` for her three
+    # sports, 1/2, 3/10 and 1/5, and the planner reads one set of shares, so the
+    # ceilings and the week are those of a plan with no split; but the copy holds
+    # the split, so the plan is not the same one and Generate asks to replace it.
+    generate(api)
+    without = lines_of(stored_rows(engine, triathlete))
+    first_copy = stored_copy(engine)
+    own_split_stored(engine, triathlete, {"bike": 50, "run": 30, "swim": 20})
+    # An hour later, the same day, so that the second plan is the newer one.
+    clock.now = NOW + timedelta(hours=1)
+
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert lines_of(stored_rows(engine, triathlete)) == without
+    copy = stored_copy(engine)
+    assert copy["split"] == {"bike": 50, "run": 30, "swim": 20}
+    assert {key: value for key, value in copy.items() if key != "split"} == first_copy
+    assert answer["plan"]["made_from"]["own_split"] == [
+        {"sport": "bike", "percent": 50},
+        {"sport": "run", "percent": 30},
+        {"sport": "swim", "percent": 20},
+    ]
+
+
+def test_a_split_toward_the_run_gives_more_easy_running_and_less_easy_riding(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    # As `test_a_split_turned_toward_the_run_gives_more_easy_running_and_less_easy_riding`
+    # (`tests.planner.test_week_brief`) works out by hand: the easy training goes each
+    # time to the sport furthest behind its share, so a share moved from the bike to
+    # the run moves easy time from riding to running.
+    generate(api)
+    without = stored_rows(engine, triathlete)
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    clock.now = NOW + timedelta(hours=1)
+
+    generate(api, replace=True)
+    toward_the_run = stored_rows(engine, triathlete)
+
+    assert easy_seconds(toward_the_run, "run") > easy_seconds(without, "run")
+    assert easy_seconds(toward_the_run, "bike") < easy_seconds(without, "bike")
+
+
+def test_a_split_of_other_sports_is_not_read_and_the_plan_is_the_one_made_without(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    first = generate(api)
+    stored = every_table(engine)
+    # The bike and the run, saved while she rode and ran: not her three sports.
+    own_split_stored(engine, triathlete, {"bike": 60, "run": 40})
+
+    split = split_read_now(engine, triathlete)
+    again = generate(api)
+
+    assert split is None
+    # The same inputs: the same plan answered and nothing written, its copy holding no
+    # split, under its preferences either.
+    assert again == first
+    assert every_table(engine) == stored | {
+        "planning_setting": every_table(engine)["planning_setting"]
+    }
+    copy = stored_copy(engine)
+    assert "split" not in copy
+    assert "split" not in copy["preferences"]
+    assert '"split"' not in json.dumps(copy)
+    assert again["plan"]["made_from"]["own_split"] is None
+    assert the_week(api)["own_split"] is None
+
+
+def test_the_same_generate_with_a_split_twice_writes_nothing(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    first = generate(api)
+    stored = every_table(engine)
+    clock.now = NOW + timedelta(hours=1)
+
+    again = generate(api)
+
+    assert again == first
+    assert every_table(engine) == stored
+    assert counts(engine)["plan"] == 1
+
+
+def test_a_changed_split_asks_to_replace_the_week(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    generate(api)
+    own_split_stored(engine, triathlete, {"bike": 40, "run": 40, "swim": 20})
+    clock.now = NOW + timedelta(hours=1)
+
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert stored_copy(engine)["split"] == {"bike": 40, "run": 40, "swim": 20}
+    assert answer["plan"]["made_from"]["own_split"] == [
+        {"sport": "bike", "percent": 40},
+        {"sport": "run", "percent": 40},
+        {"sport": "swim", "percent": 20},
+    ]
+
+
+def test_a_plan_made_with_no_split_says_none(api: TestClient, ready: uuid.UUID) -> None:
+    answer = generate(api)
+
+    assert answer["plan"]["made_from"]["own_split"] is None
+    assert the_week(api)["own_split"] is None
+
+
+def test_the_brief_reading_aims_at_her_split_and_says_it_is_hers(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+
+    split = options(api)["split"]
+
+    # 30 / 100, 50 / 100 and 20 / 100, already on the steps.
+    assert split == {
+        "step": 5,
+        "least": 10,
+        "methodology": [
+            {"sport": "bike", "share": 0.3},
+            {"sport": "run", "share": 0.5},
+            {"sport": "swim", "share": 0.2},
+        ],
+        "suggested": TOWARD_THE_RUN_ANSWERED,
+        "source": "athlete",
+    }
+
+
+def test_the_brief_reading_of_a_split_of_other_sports_is_the_default(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, {"bike": 60, "run": 40})
+
+    split = options(api)["split"]
+
+    assert split["source"] == "default"
+    assert split["methodology"] == [
+        {"sport": "bike", "share": 0.5},
+        {"sport": "run", "share": 0.3},
+        {"sport": "swim", "share": 0.2},
+    ]
+
+
+def the_event_row(engine: Engine, athlete_id: uuid.UUID, **columns: Any) -> None:
+    """Set columns of the athlete's one event by hand."""
+    with Session(engine) as session, session.begin():
+        goal = session.scalars(select(Goal).where(Goal.athlete_id == athlete_id)).one()
+        for name, value in columns.items():
+            setattr(goal, name, value)
+
+
+def test_an_unchanged_event_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    answer = generate(api)
+
+    assert answer["plan"]["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_an_event_whose_day_moved_has_changed_and_generate_asks_to_replace(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    stored = every_table(engine)
+    the_event_row(engine, with_an_event, event_date=EVENT_DAY + timedelta(days=7))
+    goals_after = every_table(engine)["goal"]
+
+    plan = the_plan(api)["plan"]
+
+    assert plan["made_from"]["event_changed"] is True
+    # Nothing stored changes by itself: the plan still says the event it was made for.
+    assert plan["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
+    assert every_table(engine) == stored | {"goal": goals_after}
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+
+
+def test_an_event_renamed_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    the_event_row(engine, with_an_event, name="Another made-up race")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_event_set_aside_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    the_event_row(engine, with_an_event, status="set_aside")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_event_set_where_the_plan_had_none_has_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    answer = generate(api)
+    assert answer["plan"]["event"] is None
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), EVENT_DAY)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_a_b_event_in_force_then_and_now_has_not_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # A B event is never the plan's event: none in the copy, none read now.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), EVENT_DAY)
+    the_event_row(engine, ready, priority="B")
+
+    answer = generate(api)
+
+    assert answer["plan"]["event"] is None
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+# The day after the A event of 28 March, and that day itself, at noon in São Paulo.
+DAY_AFTER_THE_EVENT = datetime(2027, 3, 29, 15, 0, tzinfo=UTC)
+ON_THE_EVENTS_DAY = datetime(2027, 3, 28, 15, 0, tzinfo=UTC)
+
+
+def test_an_event_that_has_passed_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    # No event is in force once its day has passed, but the plan's event only took
+    # place: an event whose day has passed is not a change.
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_an_event_that_has_passed_has_not_changed_whatever_is_set_after_it(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, with_an_event), date(2027, 5, 30))
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_unchanged_event_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_event_set_aside_has_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+    the_event_row(engine, with_an_event, status="set_aside")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+MADE_FOR = {"name": EVENT_NAME, "day": "2027-03-28"}
+THE_EVENT = Event(name=EVENT_NAME, day=EVENT_DAY)
+
+
+@pytest.mark.parametrize(
+    ("made_for", "now", "today", "changed"),
+    [
+        # The day after the plan's event: not a change, whatever is read now.
+        (MADE_FOR, None, date(2027, 3, 29), False),
+        (
+            MADE_FOR,
+            Event(name="Another made-up race", day=date(2027, 5, 30)),
+            date(2027, 3, 29),
+            False,
+        ),
+        # On its day: compared.
+        (MADE_FOR, THE_EVENT, EVENT_DAY, False),
+        (MADE_FOR, None, EVENT_DAY, True),
+        # Before it: a name or a day that differs.
+        (MADE_FOR, THE_EVENT, TODAY, False),
+        (MADE_FOR, Event(name="Another made-up race", day=EVENT_DAY), TODAY, True),
+        (MADE_FOR, Event(name=EVENT_NAME, day=date(2027, 4, 4)), TODAY, True),
+        (MADE_FOR, None, TODAY, True),
+        # A base: none then and none now, or an event now.
+        (None, None, TODAY, False),
+        (None, THE_EVENT, TODAY, True),
+        (None, THE_EVENT, date(2027, 3, 29), True),
+    ],
+)
+def test_whether_the_event_changed(
+    made_for: dict[str, str] | None, now: Event | None, today: date, changed: bool
+) -> None:
+    assert event_changed(made_for, now, today) is changed
 
 
 # --- the run's LTHR of a heart rate ceiling (the Norwegian step of stage 3) ------------------

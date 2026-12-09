@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { planKey, usePlanningWeeks, useWeekBrief } from '../../api/plan'
 import type {
   BrickKind,
@@ -16,6 +17,7 @@ import {
   formatShare,
 } from '../../format'
 import { useReturnFocus } from '../settings/returnFocus'
+import type { SectionId } from '../settings/sections'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import {
   type BriefDraft,
@@ -313,6 +315,13 @@ function SplitGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   const ids = useId()
   const hintId = useId()
   const { sports, split } = draft.options
+  const shares = split.methodology
+    .map((one) => `${SPORT_NAMES[one.sport]} ${formatShare(one.share)}`)
+    .join(', ')
+  // Where the athlete's own split is set: the Preferences section of Settings.
+  const settings = (
+    <Link to={`/settings#${'preferences' satisfies SectionId}`}>Settings</Link>
+  )
   return (
     <Group
       legend="Split"
@@ -320,14 +329,22 @@ function SplitGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
       on={draft.split.on}
       onTurn={(on) => change({ split: { ...draft.split, on } })}
       off={
-        <p className={styles.briefOff}>
-          {split.methodology
-            .map((one) => `${SPORT_NAMES[one.sport]} ${formatShare(one.share)}`)
-            .join(', ')}
-          .
-        </p>
+        // With no brief the week aims at the athlete's own split when the
+        // plan reads one, else at the default's: the server says whose.
+        split.source === 'athlete' ? (
+          <p className={styles.briefOff}>
+            Your own split, set on {settings}: {shares}.
+          </p>
+        ) : (
+          <p className={styles.briefOff}>{shares}.</p>
+        )
       }
     >
+      {split.source === 'athlete' && (
+        <p className={styles.briefHint}>
+          The shares start from your own split, set on {settings}.
+        </p>
+      )}
       <p id={hintId} className={styles.briefHint}>
         Each share in steps of {split.step}%, at least {split.least}%, all
         adding up to 100%.

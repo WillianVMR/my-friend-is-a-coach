@@ -5,11 +5,15 @@ ceiling is the load of the heaviest week the week builder itself makes for the
 athlete in that phase (decided by the athlete on 2026-12-03), so it writes no
 rule of the builder again: every week comes from `weeks_by_count`. The week
 is planned for the sports the plan is made for, the bike alone unless told
-otherwise (`sports`, as `WeekInputs.sports`; step 9 of stage 3).
+otherwise (`sports`, as `WeekInputs.sports`; step 9 of stage 3), with the
+athlete's own split when there is one (`shares`, as `WeekInputs.shares`; events,
+stage 3), never a week brief's: a brief is of one week, and the ceilings are of
+every week of a phase.
 """
 
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
+from fractions import Fraction
 
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import Preferences
@@ -39,13 +43,15 @@ def ceiling_inputs(
     snapshot: Snapshot,
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
+    shares: Mapping[Sport, Fraction] | None = None,
 ) -> WeekInputs:
     """The week the ceiling of `phase` is built on: the whole week from `monday`.
 
     Seven planned days, each with the windows the template gives its weekday
     (none for a weekday it does not name), no week before, a fitness of 0, and
-    `sports` the sports it is planned for. A `monday` that is not a Monday is a
-    ValueError, and so is a `sports` that `WeekInputs` refuses.
+    `sports` the sports it is planned for, `shares` the athlete's own split (None
+    for `SHARES`). A `monday` that is not a Monday is a ValueError, and so are a
+    `sports` and `shares` that `WeekInputs` refuses.
     """
     week = week_of(monday)
     if week.first_day != monday:
@@ -75,6 +81,7 @@ def ceiling_inputs(
         # Read only by W-RAMP, which the ceiling does not judge.
         fitness_before=0.0,
         sports=sports,
+        shares=shares,
     )
 
 
@@ -111,6 +118,7 @@ def ceilings_on(
     snapshot: Snapshot,
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
+    shares: Mapping[Sport, Fraction] | None = None,
 ) -> dict[PhaseName, float]:
     """`ceilings` with its week starting on `monday`."""
     return {
@@ -125,6 +133,7 @@ def ceilings_on(
                 snapshot=snapshot,
                 levels=levels,
                 sports=sports,
+                shares=shares,
             )
         )
         for phase in PHASE_NAMES
@@ -141,6 +150,7 @@ def why_empty(
     snapshot: Snapshot,
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
+    shares: Mapping[Sport, Fraction] | None = None,
 ) -> Refusal | None:
     """Why the ceiling of `phase` is 0.0 (R39): the refusal of its own week, or None.
 
@@ -172,6 +182,7 @@ def why_empty(
             snapshot=snapshot,
             levels=levels,
             sports=sports,
+            shares=shares,
         )
     )
     return answer if isinstance(answer, Refusal) else None
@@ -186,13 +197,15 @@ def ceilings(
     snapshot: Snapshot,
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
+    shares: Mapping[Sport, Fraction] | None = None,
 ) -> dict[PhaseName, float]:
     """One ceiling for each phase of `PHASE_NAMES`, in that order (spec 10.2).
 
     A phase's ceiling is the load of the heaviest week the week builder makes
     for the athlete in it: a whole week of the athlete's weekly template, from
     `CEILING_MONDAY`, planned for `sports` (the bike alone unless told
-    otherwise), built with no target, W-RAMP not judged, no week before and a
+    otherwise) with the athlete's own split `shares` (None, the default, for
+    `SHARES`), built with no target, W-RAMP not judged, no week before and a
     fitness of 0, over every start and every count of key sessions
     (`heaviest`). A phase for which nothing builds has a ceiling of 0.0. It
     never raises on inputs the builder's constructors accept, and equal inputs
@@ -218,4 +231,5 @@ def ceilings(
         snapshot=snapshot,
         levels=levels,
         sports=sports,
+        shares=shares,
     )

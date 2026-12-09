@@ -86,6 +86,7 @@
       ],
       "left_out": [],
       "brief": null,
+      "own_split": null,
       "edited": false,
       "warnings": []
     },
@@ -215,6 +216,10 @@
         "keys": null,
         "long": null
       },
+      "own_split": [
+        { "sport": "bike", "percent": 70 },
+        { "sport": "run", "percent": 30 }
+      ],
       "edited": false,
       "warnings": []
     }

@@ -7,6 +7,7 @@ a plan's inputs; the briefs from `tests.strategies.briefs`, any brief, and
 Every number in them is made up. The cases worked out by hand are in `test_plan.py`.
 """
 
+import json
 from dataclasses import replace
 from fractions import Fraction
 
@@ -26,9 +27,9 @@ from app.planner.plan import (
     first_position,
     make_plan,
 )
-from app.planner.stored import bricks_asked, brief_planned, parameters
+from app.planner.stored import bricks_asked, brief_planned, parameters, split_planned
 from app.planner.week import SENTENCES, Refusal, WeekInputs, build_week
-from tests.strategies import brief_limits, briefs, plan_brief, plan_inputs
+from tests.strategies import athlete_splits, brief_limits, briefs, plan_brief, plan_inputs
 
 
 def key_templates(methodology: LoadedMethodology) -> list[str]:
@@ -176,3 +177,23 @@ def test_the_split_on_the_steps_always_passes_the_check(data: st.DataObject) -> 
     split = on_the_steps(shares)
 
     assert check(WeekBrief(split=split), limits) is None
+
+
+@given(st.data())
+def test_a_plan_with_the_athletes_split_is_made_or_refused_and_its_copy_reads_it_back(
+    data: st.DataObject,
+) -> None:
+    """A plan made with the athlete's own split of its sports (events, stage 3), drawn on
+    the grid, never raises, and the copy of its inputs reads that split back, through
+    JSON too, as `PlanInputs.split` holds it."""
+    inputs: PlanInputs = data.draw(plan_inputs())
+    split = data.draw(athlete_splits(inputs.sports))
+
+    answer = make_plan(replace(inputs, split=split))
+
+    assert isinstance(answer, MadePlan | Refusal)
+    if not isinstance(answer, MadePlan):
+        return
+    copy = parameters(answer)
+    assert split_planned(copy) == split
+    assert split_planned(json.loads(json.dumps(copy))) == split

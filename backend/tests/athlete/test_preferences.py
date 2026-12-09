@@ -1,8 +1,10 @@
 """The rules of the athlete's preferences for planning (spec 3). Pure functions; days made up."""
 
+import math
+
 import pytest
 
-from app.athlete.availability import Weekday
+from app.athlete.availability import Sport, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import PLANNING_DEFAULTS, Refused
 from app.athlete.preferences import (
@@ -14,10 +16,15 @@ from app.athlete.preferences import (
     LONG_RUN_ON_LONG_RIDE_DAY,
     LONG_RUN_ON_REST_DAY,
     SAME_DAY,
+    SPLIT_BELOW_THE_LEAST,
+    SPLIT_NOT_THE_WHOLE,
+    SPLIT_OFF_THE_STEPS,
     Preferences,
     check,
+    in_sport_order,
     in_weekday_order,
 )
+from app.athlete.split import SENTENCES as SPLIT_SENTENCES
 
 
 def test_the_sentences_are_the_agreed_ones() -> None:
@@ -245,6 +252,124 @@ def test_the_brick_refusals_come_after_the_others_in_their_order(
             rest_day=rest_day,
             long_run_day=long_run_day,
             bricks=bricks,
+        )
+
+    assert refused.value.sentence == sentence
+
+
+def test_the_split_sentences_are_the_rules_own() -> None:
+    assert SPLIT_OFF_THE_STEPS == "A sport's share is not on the split's steps"
+    assert SPLIT_BELOW_THE_LEAST == "A sport's share is below the least a sport keeps"
+    assert SPLIT_NOT_THE_WHOLE == "The shares of the split do not add up to the whole week"
+    assert SPLIT_OFF_THE_STEPS is SPLIT_SENTENCES["not_on_the_steps"]
+    assert SPLIT_BELOW_THE_LEAST is SPLIT_SENTENCES["below_the_least"]
+    assert SPLIT_NOT_THE_WHOLE is SPLIT_SENTENCES["not_the_whole"]
+
+
+def test_there_is_no_split_by_default() -> None:
+    assert DEFAULTS.split is None
+    assert PLANNING_DEFAULTS["split"] is None
+    assert Preferences(long_ride_day=None, rest_day=None, easy_rides="trainer").split is None
+
+
+def test_a_split_is_put_in_sport_order() -> None:
+    assert in_sport_order([("swim", 20), ("bike", 50), ("run", 30)]) == (
+        ("bike", 50),
+        ("run", 30),
+        ("swim", 20),
+    )
+    assert in_sport_order([("swim", 40), ("run", 60)]) == (("run", 60), ("swim", 40))
+    assert in_sport_order([]) == ()
+
+
+@pytest.mark.parametrize(
+    "split",
+    [
+        None,
+        [("bike", 100)],
+        [("bike", 50), ("run", 30), ("swim", 20)],
+        [("run", 10), ("swim", 90)],
+        # Any sport, whatever is practiced: the sports are not read.
+        [("swim", 100)],
+        [("bike", 45.0), ("run", 55.0)],
+    ],
+)
+def test_a_split_on_the_steps_that_adds_up_passes(
+    split: list[tuple[Sport, float]] | None,
+) -> None:
+    check(long_ride_day="sat", rest_day="mon", long_run_day="thu", split=split)
+
+
+@pytest.mark.parametrize(
+    ("split", "sentence"),
+    [
+        ([("bike", 52), ("run", 48)], SPLIT_OFF_THE_STEPS),
+        ([("bike", 33.3), ("run", 33.3), ("swim", 33.4)], SPLIT_OFF_THE_STEPS),
+        ([("bike", math.nan), ("run", 50)], SPLIT_OFF_THE_STEPS),
+        ([("bike", math.inf), ("run", 50)], SPLIT_OFF_THE_STEPS),
+        ([("bike", 95), ("run", 5)], SPLIT_BELOW_THE_LEAST),
+        ([("bike", 90), ("run", 10), ("swim", 0)], SPLIT_BELOW_THE_LEAST),
+        ([("bike", 50), ("run", 45)], SPLIT_NOT_THE_WHOLE),
+        ([("bike", 60), ("run", 30), ("swim", 20)], SPLIT_NOT_THE_WHOLE),
+        # An empty split is not no split: it adds up to nothing.
+        ([], SPLIT_NOT_THE_WHOLE),
+    ],
+)
+def test_a_split_that_breaks_the_rule_is_refused(
+    split: list[tuple[Sport, float]], sentence: str
+) -> None:
+    with pytest.raises(Refused) as refused:
+        check(long_ride_day="sat", rest_day="mon", split=split)
+
+    assert refused.value.sentence == sentence
+
+
+@pytest.mark.parametrize(
+    ("split", "sentence"),
+    [
+        # Off the steps and below the least (3 is both): the steps first.
+        ([("bike", 3), ("run", 97)], SPLIT_OFF_THE_STEPS),
+        # Off the steps and not adding up: the steps first.
+        ([("bike", 52), ("run", 52)], SPLIT_OFF_THE_STEPS),
+        # Below the least and not adding up (5 and 50 are 55): the least first.
+        ([("bike", 5), ("run", 50)], SPLIT_BELOW_THE_LEAST),
+    ],
+)
+def test_the_split_refusals_come_in_their_order(
+    split: list[tuple[Sport, float]], sentence: str
+) -> None:
+    with pytest.raises(Refused) as refused:
+        check(long_ride_day=None, rest_day=None, split=split)
+
+    assert refused.value.sentence == sentence
+
+
+@pytest.mark.parametrize(
+    ("long_ride_day", "rest_day", "long_run_day", "bricks", "sentence"),
+    [
+        # Every rule of the days before the split's.
+        ("sat", "sat", None, [], SAME_DAY),
+        ("sat", "mon", "sun", [], LONG_RUN_AFTER_LONG_RIDE),
+        # And every brick's: the last of them, on the long run's day, included.
+        ("sat", "mon", "thu", [("mon", "bike_run")], BRICK_ON_REST_DAY),
+        ("sat", "mon", "thu", [("thu", "bike_run")], BRICK_ON_LONG_RUN_DAY),
+    ],
+)
+def test_the_split_refusals_come_after_the_bricks(
+    long_ride_day: Weekday,
+    rest_day: Weekday,
+    long_run_day: Weekday | None,
+    bricks: list[tuple[Weekday, BrickKind]],
+    sentence: str,
+) -> None:
+    # A split that breaks every rule of its own.
+    with pytest.raises(Refused) as refused:
+        check(
+            long_ride_day=long_ride_day,
+            rest_day=rest_day,
+            long_run_day=long_run_day,
+            bricks=bricks,
+            split=[("bike", 3), ("run", 5)],
         )
 
     assert refused.value.sentence == sentence

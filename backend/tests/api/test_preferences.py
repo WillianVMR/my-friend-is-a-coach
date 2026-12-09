@@ -34,6 +34,15 @@ DEFAULTS: dict[str, Any] = {
     "long_run_day": None,
     "bricks": {},
 }
+# What an answer says of the split for an athlete of the bike alone, the profile's
+# default, with none stored: the rule's 5 and 10, and the bike's 100 to start from.
+SPLIT_RULES: dict[str, Any] = {"step": 5, "least": 10}
+NO_SPLIT: dict[str, Any] = {
+    "split": None,
+    "split_read": False,
+    "split_rules": SPLIT_RULES,
+    "split_start": [{"sport": "bike", "percent": 100}],
+}
 
 
 @pytest.fixture
@@ -107,17 +116,23 @@ def test_before_there_is_an_athlete_the_defaults_say_so(api: TestClient) -> None
     response = api.get(PREFERENCES)
 
     assert response.status_code == 200
-    assert response.json() == {"athlete": False, **DEFAULTS}
+    assert response.json() == {
+        "athlete": False,
+        **DEFAULTS,
+        **NO_SPLIT,
+        # Before the first sync there are no sports to start from.
+        "split_start": [],
+    }
 
 
 def test_before_anything_is_saved_the_defaults_hold(api: TestClient, athlete: Athlete) -> None:
-    assert api.get(PREFERENCES).json() == {"athlete": True, **DEFAULTS}
+    assert api.get(PREFERENCES).json() == {"athlete": True, **DEFAULTS, **NO_SPLIT}
 
 
 def test_preferences_go_round(api: TestClient, athlete: Athlete, engine: Engine) -> None:
     after = put(api, SATURDAY_LONG)
 
-    assert after == {"athlete": True, **SATURDAY_LONG}
+    assert after == {"athlete": True, **SATURDAY_LONG, **NO_SPLIT}
     assert api.get(PREFERENCES).json() == after
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
@@ -147,6 +162,7 @@ def test_a_preference_can_be_taken_away(api: TestClient, athlete: Athlete) -> No
         "easy_rides": "trainer",
         "long_run_day": None,
         "bricks": {},
+        **NO_SPLIT,
     }
 
 
@@ -158,7 +174,12 @@ def test_a_body_without_the_long_run_day_says_none(
     put(api, SATURDAY_LONG)
     without = {key: value for key, value in SATURDAY_LONG.items() if key != "long_run_day"}
 
-    assert put(api, without) == {"athlete": True, **without, "long_run_day": None}
+    assert put(api, without) == {
+        "athlete": True,
+        **without,
+        "long_run_day": None,
+        **NO_SPLIT,
+    }
     with Session(engine) as session:
         assert session.scalars(select(PlanningSetting)).one().long_run_day is None
 
@@ -170,6 +191,7 @@ def test_only_a_long_run_day_makes_the_row(
         "athlete": True,
         **DEFAULTS,
         "long_run_day": "sun",
+        **NO_SPLIT,
     }
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
@@ -182,7 +204,7 @@ def test_only_a_long_run_day_makes_the_row(
 
 
 def test_the_defaults_sent_make_no_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    assert put(api, DEFAULTS) == {"athlete": True, **DEFAULTS}
+    assert put(api, DEFAULTS) == {"athlete": True, **DEFAULTS, **NO_SPLIT}
     assert rows(engine) == []
 
 
@@ -307,6 +329,7 @@ def test_only_a_brick_makes_the_row(api: TestClient, athlete: Athlete, engine: E
         "athlete": True,
         **DEFAULTS,
         "bricks": {"fri": "swim_bike_run"},
+        **NO_SPLIT,
     }
     with Session(engine) as session:
         assert session.scalars(select(PlanningSetting)).one().bricks == {"fri": "swim_bike_run"}
@@ -382,6 +405,9 @@ def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine
         SATURDAY_LONG | {"bricks": {"saturday": "bike_run"}},
         SATURDAY_LONG | {"bricks": {"sat": "run_bike"}},
         SATURDAY_LONG | {"bricks": ["sat", "bike_run"]},
+        SATURDAY_LONG | {"split": {"ride": 100}},
+        SATURDAY_LONG | {"split": [50, 50]},
+        SATURDAY_LONG | {"split": {"bike": "most"}},
         {"long_ride_day": "sat", "rest_day": "mon"},
     ],
 )
@@ -393,3 +419,187 @@ def test_what_the_framework_refuses_is_its_own_list(
     assert response.status_code == 422
     assert isinstance(response.json()["detail"], list)
     assert rows(engine) == []
+
+
+# --- the athlete's own split ----------------------------------------------------------------
+
+
+def practising(engine: Engine, athlete: Athlete, sports: list[str]) -> None:
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).sports = sports
+
+
+THREE = {"bike": 50, "run": 30, "swim": 20}
+THREE_ANSWERED = [
+    {"sport": "bike", "percent": 50},
+    {"sport": "run", "percent": 30},
+    {"sport": "swim", "percent": 20},
+]
+
+
+def test_a_split_goes_round_in_sport_order(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    practising(engine, athlete, ["bike", "run", "swim"])
+
+    # Sent with the swim first; answered with the bike first.
+    after = put(api, SATURDAY_LONG | {"split": {"swim": 20, "bike": 50, "run": 30}})
+
+    assert after["split"] == THREE_ANSWERED
+    assert after["split_read"] is True
+    assert api.get(PREFERENCES).json() == after
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().split == THREE
+
+
+def test_a_split_of_other_sports_than_the_profiles_is_kept_and_not_read(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    practising(engine, athlete, ["bike", "run", "swim"])
+
+    after = put(api, SATURDAY_LONG | {"split": {"bike": 60, "run": 40}})
+
+    assert after["split"] == [
+        {"sport": "bike", "percent": 60},
+        {"sport": "run", "percent": 40},
+    ]
+    assert after["split_read"] is False
+    # The profile changes, and the same split is read: worked out when read.
+    practising(engine, athlete, ["bike", "run"])
+    assert api.get(PREFERENCES).json()["split_read"] is True
+    practising(engine, athlete, ["bike"])
+    assert api.get(PREFERENCES).json()["split_read"] is False
+
+
+def test_saving_a_split_never_looks_at_the_sports_practiced(
+    api: TestClient, athlete: Athlete
+) -> None:
+    # The profile is the bike alone; a split of the swim alone is stored all the same.
+    after = put(api, DEFAULTS | {"split": {"swim": 100}})
+
+    assert (after["split"], after["split_read"]) == ([{"sport": "swim", "percent": 100}], False)
+
+
+def test_only_a_split_makes_the_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
+    assert put(api, DEFAULTS | {"split": {"bike": 100}}) == {
+        "athlete": True,
+        **DEFAULTS,
+        **NO_SPLIT,
+        "split": [{"sport": "bike", "percent": 100}],
+        "split_read": True,
+    }
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().split == {"bike": 100}
+
+
+def test_the_defaults_with_a_null_split_make_no_row(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    assert put(api, DEFAULTS | {"split": None}) == {"athlete": True, **DEFAULTS, **NO_SPLIT}
+    assert rows(engine) == []
+
+
+def test_the_same_split_in_another_order_writes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    first = put(api, SATURDAY_LONG | {"split": THREE})
+    before = every_table(engine)
+
+    assert put(api, SATURDAY_LONG | {"split": {"run": 30, "swim": 20, "bike": 50}}) == first
+    # A whole share sent as a float is that whole share.
+    assert put(api, SATURDAY_LONG | {"split": {"bike": 50.0, "run": 30.0, "swim": 20.0}}) == first
+    assert every_table(engine) == before
+
+
+@pytest.mark.parametrize("without", [None, "absent"])
+def test_a_body_without_a_split_takes_it_away(
+    api: TestClient, athlete: Athlete, engine: Engine, without: str | None
+) -> None:
+    put(api, SATURDAY_LONG | {"split": THREE})
+    sent = SATURDAY_LONG if without == "absent" else SATURDAY_LONG | {"split": None}
+
+    after = put(api, sent)
+
+    assert (after["split"], after["split_read"]) == (None, False)
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().split is None
+
+
+@pytest.mark.parametrize(
+    ("split", "sentence"),
+    [
+        ({"bike": 52, "run": 48}, "A sport's share is not on the split's steps"),
+        # Not whole: the rule's sentence, not the framework's list.
+        (
+            {"bike": 33.3, "run": 33.3, "swim": 33.4},
+            "A sport's share is not on the split's steps",
+        ),
+        ({"bike": 95, "run": 5}, "A sport's share is below the least a sport keeps"),
+        ({"bike": 50, "run": 45}, "The shares of the split do not add up to the whole week"),
+        # An empty split is not none: it adds up to nothing.
+        ({}, "The shares of the split do not add up to the whole week"),
+    ],
+)
+def test_a_split_that_breaks_the_rule_is_refused(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    split: dict[str, float],
+    sentence: str,
+) -> None:
+    put(api, SATURDAY_LONG | {"split": THREE})
+    before = every_table(engine)
+
+    response = api.put(PREFERENCES, json=SATURDAY_LONG | {"split": split})
+
+    assert (response.status_code, response.json()["detail"]) == (422, sentence)
+    assert every_table(engine) == before
+
+
+@pytest.mark.parametrize(
+    ("days", "sentence"),
+    [
+        ({"rest_day": "sat"}, "The long ride and the rest day cannot be the same day"),
+        ({"bricks": {"mon": "bike_run"}}, "A brick cannot be on the rest day"),
+        (
+            {"bricks": {"wed": "bike_run"}},
+            "A brick on the long run's day must be a swim and then a run",
+        ),
+    ],
+)
+def test_the_split_is_refused_after_the_days_and_the_bricks(
+    api: TestClient, athlete: Athlete, days: dict[str, Any], sentence: str
+) -> None:
+    response = api.put(PREFERENCES, json=SATURDAY_LONG | days | {"split": {"bike": 3, "run": 5}})
+
+    assert (response.status_code, response.json()["detail"]) == (422, sentence)
+
+
+@pytest.mark.parametrize(
+    ("sports", "start"),
+    [
+        (["bike"], [("bike", 100)]),
+        # The planner's 50, 30 and 20, rescaled over the sports and put on the
+        # steps: 5/8 and 3/8 of the week are 62.5 and 37.5 percent, the tie of
+        # the last step going to the bike; 5/7 and 2/7 are 71.4 and 28.6.
+        (["bike", "run"], [("bike", 65), ("run", 35)]),
+        (["bike", "swim"], [("bike", 70), ("swim", 30)]),
+        (["run", "swim"], [("run", 60), ("swim", 40)]),
+        (["bike", "run", "swim"], [("bike", 50), ("run", 30), ("swim", 20)]),
+    ],
+)
+def test_the_split_starts_from_the_planners_shares_of_the_profiles_sports(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    sports: list[str],
+    start: list[tuple[str, int]],
+) -> None:
+    practising(engine, athlete, sports)
+
+    answer = api.get(PREFERENCES).json()
+
+    assert answer["split_start"] == [{"sport": sport, "percent": p} for sport, p in start]
+    assert answer["split_rules"] == SPLIT_RULES
+    # What the form starts from is not a split stored.
+    assert (answer["split"], answer["split_read"]) == (None, False)

@@ -304,7 +304,9 @@ describe('the availability', () => {
     ).toBeEnabled()
     const goal = screen.getByRole('region', { name: 'Goal' })
     expect(
-      await within(goal).findByRole('heading', { name: 'Made-up Gran Fondo' }),
+      await within(goal).findByRole('heading', {
+        name: 'Made-up Lake Triathlon',
+      }),
     ).toBeInTheDocument()
   })
 

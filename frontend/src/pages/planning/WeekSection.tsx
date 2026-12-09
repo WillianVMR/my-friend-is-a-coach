@@ -259,6 +259,15 @@ function Week({
         <p className={styles.says}>This week was changed by hand.</p>
       )}
       {week.brief !== null && <BriefSet brief={week.brief} />}
+      {week.own_split !== null && (
+        <p className={styles.says}>
+          Planned with your own split:{' '}
+          {week.own_split
+            .map((one) => `${SPORT_NAMES[one.sport]} ${one.percent}%`)
+            .join(', ')}
+          .
+        </p>
+      )}
       {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
        * leaves out what limited the easy riding. The server judges the next
@@ -278,6 +287,14 @@ function Week({
           This week was made with thresholds that no longer hold. Its targets
           stay as they were made.
           {plan.is_next && ' Generate again to plan it with the ones in force.'}
+        </p>
+      )}
+      {newest && plan.made_from.event_changed && (
+        <p className={styles.warning}>
+          The event changed since this week was generated. The week stays as it
+          was made.
+          {plan.is_next &&
+            ' Generate again to plan it for the event now in force.'}
         </p>
       )}
       {week.left_out.map((one) => (
