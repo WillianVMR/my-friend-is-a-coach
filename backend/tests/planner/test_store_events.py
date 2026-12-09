@@ -6,26 +6,48 @@ ready to generate, as `tests.planner.test_store` makes her.
 """
 
 import uuid
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from app.athlete.inputs import Refused
 from app.athlete.week import week_of
-from app.db.models import Athlete, Goal
-from app.planner.model import EventDay
+from app.db.models import Athlete, Goal, Plan
+from app.planner.model import EventDay, PlannedWeek
 from app.planner.plan import Event
-from app.planner.store import event_and_closed, events_near
+from app.planner.store import (
+    ALREADY_PLANNED,
+    event_and_closed,
+    events_near,
+    generated_weeks,
+    session_values,
+)
+from app.planner.stored import parameters
+from app.planner.zones import time_in_zones
+from app.validation.week import WeekContext, easy_least, validate_week
+from tests.planner import reference
 from tests.planner.test_store import (
     EVENT_DAY,
     MONDAY,
+    NEXT_MONDAY,
     TODAY,
+    a_day,
     a_ready_athlete,
+    generated,
     inputs_of,
+    made_from,
+    synced,
 )
 
 pytestmark = pytest.mark.db
+
+WEDNESDAY = date(2027, 1, 20)
+SATURDAY = date(2027, 1, 23)
+SUNDAY = date(2027, 1, 24)
 
 
 def an_event(
@@ -191,3 +213,191 @@ def test_a_plan_for_an_a_event_reads_up_to_the_sunday_after_its_week_its_own_amo
         EventDay(day=EVENT_DAY, priority="A"),
         EventDay(day=date(2027, 4, 1), priority="B", light_days=3),
     )
+
+
+# --- Generate -------------------------------------------------------------------------------
+
+
+def stored_week(engine: Engine, athlete_id: uuid.UUID, monday: date = MONDAY) -> Any:
+    """The newest plan of the week from `monday`, its copy and its sessions as values."""
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, monday, monday)
+        return week.plan.id, dict(week.plan.parameters), session_values(week.rows)
+
+
+def a_trained_athlete(session: Session) -> Athlete:
+    """The ready cyclist with no event and a made-up bike series to today, Wednesday 13
+    January, heavy enough that her week of the 18th holds two key sessions, the most of
+    a base week of the Polarized file."""
+    athlete = a_ready_athlete(session)
+    for day, load in (
+        (date(2026, 12, 22), 150.0),
+        (date(2026, 12, 26), 300.0),
+        (date(2026, 12, 29), 165.0),
+        (date(2027, 1, 2), 360.0),
+        (date(2027, 1, 5), 150.0),
+        (date(2027, 1, 9), 345.0),
+        (date(2027, 1, 12), 135.0),
+    ):
+        a_day(session, athlete, day, load)
+    a_day(session, athlete, TODAY, 90.0, fitness=67.5)
+    return athlete
+
+
+def fill_least(template_id: str) -> int:
+    """The least the week builder gives a slot of a fill template of the Polarized file's
+    base phase (`easy_least`)."""
+    (template,) = [
+        one
+        for one in reference.polarized().phase("base").fill_sessions.templates
+        if one.id == template_id
+    ]
+    return easy_least(template)
+
+
+def plans_stored(engine: Engine) -> int:
+    with Session(engine) as session:
+        return session.scalar(select(func.count()).select_from(Plan)) or 0
+
+
+def test_a_c_event_in_the_week_closes_its_day_and_stands_for_a_key_session(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        plain = a_trained_athlete(session).id
+        athlete = a_trained_athlete(session)
+        an_event(session, athlete, WEDNESDAY, "C")
+        athlete_id = athlete.id
+    generated(engine, plain)
+
+    plan_id = generated(engine, athlete_id)
+
+    _, _, without = stored_week(engine, plain)
+    _, copy, sessions = stored_week(engine, athlete_id)
+    assert [one.day for one in without if one.key] == [date(2027, 1, 19), date(2027, 1, 21)]
+    assert not [one for one in sessions if one.day == WEDNESDAY]
+    assert sum(one.key for one in sessions) == 1
+    assert copy["events"] == [["2027-01-20", "C", 0]]
+    assert copy["windows"]["2027-01-20"] == []
+    # The same request again stores nothing more and answers the same plan.
+    stored = plans_stored(engine)
+    assert generated(engine, athlete_id) == plan_id
+    assert plans_stored(engine) == stored
+
+
+def test_the_lighter_days_before_a_b_event_the_week_after_are_in_the_generated_week(
+    engine: Engine,
+) -> None:
+    # A B event on Tuesday 26 January with the default three lighter days: Saturday 23,
+    # Sunday 24 and Monday 25 January.
+    with Session(engine) as session, session.begin():
+        athlete = a_trained_athlete(session)
+        an_event(session, athlete, date(2027, 1, 26), "B")
+        athlete_id = athlete.id
+
+    generated(engine, athlete_id)
+
+    _, copy, sessions = stored_week(engine, athlete_id)
+    weekend = [one for one in sessions if one.day in (SATURDAY, SUNDAY)]
+    assert weekend
+    assert not [one for one in weekend if one.key]
+    assert all(one.seconds == fill_least(one.template_id) for one in weekend)
+    # The long ride is never on a lighter day.
+    assert all(one.reason != "long" for one in weekend)
+    # Its day is outside the week, and the copy holds it.
+    assert copy["events"] == [["2027-01-26", "B", 3]]
+
+
+def test_a_passed_c_event_on_the_sunday_before_is_a_hard_day_for_the_next_week(
+    engine: Engine,
+) -> None:
+    # On Monday 25 January Generate makes that week; the C event of Sunday 24 has passed.
+    monday_after = datetime(2027, 1, 25, 15, 0, tzinfo=UTC)
+    sunday = date(2027, 1, 24)
+    with Session(engine) as session, session.begin():
+        athlete = a_trained_athlete(session)
+        an_event(session, athlete, sunday, "C")
+        synced(session, athlete, monday_after)
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, monday_after)
+    plan_id = generated(engine, athlete_id, monday_after, week_start=NEXT_MONDAY)
+
+    assert inputs.events == (EventDay(day=sunday, priority="C"),)
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, NEXT_MONDAY, NEXT_MONDAY)
+        assert week.plan.id == plan_id
+        sessions = session_values(week.rows)
+        assert week.plan.parameters["events"] == [["2027-01-24", "C", 0]]
+    # The file allows one hard day in a row: the Monday after the event holds no hard
+    # session (the reference template has no window on Monday, her rest day, too).
+    on_monday = [time_in_zones(one.steps) for one in sessions if one.day == NEXT_MONDAY]
+    assert not [one for one in on_monday if one.moderate or one.high]
+    context = WeekContext(
+        methodology=reference.polarized(),
+        windows=inputs.windows,
+        limits=inputs.limits,
+        fitness_before=inputs.fitness,
+        events=inputs.events,
+    )
+    hard = [
+        one
+        for one in validate_week(PlannedWeek(week_of(NEXT_MONDAY), "base", sessions), context)
+        if one.invariant == "W-HARDROW"
+    ]
+    assert hard == []
+
+
+def test_an_event_set_aside_is_not_read_by_generate(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_trained_athlete(session)
+        an_event(session, athlete, WEDNESDAY, "C", status="set_aside")
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id)
+    generated(engine, athlete_id)
+
+    assert inputs.events == ()
+    _, copy, sessions = stored_week(engine, athlete_id)
+    assert "events" not in copy
+    assert [one for one in sessions if one.day == WEDNESDAY]
+
+
+def test_a_b_events_lighter_days_changed_make_generate_store_a_new_plan(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_trained_athlete(session)
+        goal_id = an_event(session, athlete, date(2027, 1, 26), "B")
+        athlete_id = athlete.id
+    first = generated(engine, athlete_id)
+    with Session(engine) as session, session.begin():
+        session.get_one(Goal, goal_id).light_days = 5
+
+    # The week is planned and not begun: Generate again refuses without replace.
+    with pytest.raises(Refused) as caught:
+        generated(engine, athlete_id)
+    assert caught.value.sentence == ALREADY_PLANNED
+    second = generated(engine, athlete_id, replace=True)
+
+    assert second != first
+    _, copy, _ = stored_week(engine, athlete_id)
+    assert copy["events"] == [["2027-01-26", "B", 5]]
+
+
+def test_a_plan_with_no_event_near_writes_no_events_and_its_copy_as_before(
+    engine: Engine,
+) -> None:
+    # Far events: the day before the Monday before the week, and a day after the Sunday
+    # after its eight weeks (Sunday 21 March).
+    with Session(engine) as session, session.begin():
+        athlete = a_trained_athlete(session)
+        an_event(session, athlete, date(2027, 1, 10), "C")
+        an_event(session, athlete, date(2027, 3, 22), "B")
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id)
+    generated(engine, athlete_id)
+
+    _, copy, _ = stored_week(engine, athlete_id)
+    assert inputs.events == ()
+    assert "events" not in copy
+    assert copy == parameters(made_from(replace(inputs, events=())))

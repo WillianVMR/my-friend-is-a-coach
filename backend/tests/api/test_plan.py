@@ -3473,6 +3473,30 @@ def test_on_the_events_day_an_event_set_aside_has_changed(
     assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
 
 
+def test_a_b_event_added_beside_the_generated_week_marks_its_event_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    # A C event three weeks after the week: outside the days compared.
+    a_b_or_c_event(engine, ready, date(2027, 2, 10), "C")
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+    # A B event on the Tuesday after the week, which Generate would read now.
+    a_b_or_c_event(engine, ready, date(2027, 1, 26), "B", light_days=4)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_a_b_event_the_week_was_generated_with_has_not_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    a_b_or_c_event(engine, ready, date(2027, 1, 26), "B", light_days=4)
+    answer = generate(api)
+
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
 MADE_FOR = {"name": EVENT_NAME, "day": "2027-03-28"}
 THE_EVENT = Event(name=EVENT_NAME, day=EVENT_DAY)
 
