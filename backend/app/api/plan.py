@@ -18,7 +18,7 @@ the brief it was made with; none of them works out a number of its own.
 
 import math
 import uuid
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, cast
 
@@ -41,7 +41,7 @@ from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.thresholds import today_of
-from app.athlete.week import week_of, weeks_touching
+from app.athlete.week import Week, week_of, weeks_touching
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Plan as PlanRow
@@ -58,6 +58,7 @@ from app.planner.brief import (
     KeyChoice,
     WeekBrief,
     keys_least,
+    keys_most,
     kinds_allowed,
     long_bounds,
     long_lengths,
@@ -65,7 +66,7 @@ from app.planner.brief import (
     on_the_steps,
 )
 from app.planner.fill import SPORTS
-from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
+from app.planner.model import Anchor, EventDay, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
@@ -77,11 +78,14 @@ from app.planner.plan import (
     empty_phase_text,
     refusal_text,
 )
+from app.planner.reads import week_span
 from app.planner.ready import MISSING, MissingCase
 from app.planner.stored import (
     bricks_asked,
     brief_filled,
     brief_planned,
+    events_built,
+    events_planned,
     reads_run_lthr,
     split_planned,
     sports_planned,
@@ -998,7 +1002,10 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     is not the event Generate would read for the plan's week today
     (`store.event_and_closed`); one where the copy has none, or the reverse, counts.
     An event whose day has passed is not a change (`event_changed`, a ruling inside
-    the athlete's pick).
+    the athlete's pick). It changed too when the events near the plan's week, from
+    the Monday before it to the Sunday after it (`week_span`), are not those the
+    copy holds (`events_planned`) read now (`store.events_near`; step 15 of stage 3,
+    part 2, a ruling of the checker).
     """
     snapshot = copy["snapshot"]
     days = week_of(plan.week_start).days
@@ -1017,7 +1024,9 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
             one = stored_thresholds.in_force(held.get("lthr", []), day)
             if (None if one is None else one.value) != snapshot.get("run_lthr"):
                 changed = True
-    event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
+    week = week_of(plan.week_start)
+    event, _ = store.event_and_closed(session, plan.athlete_id, today, week)
+    near = store.events_near(session, plan.athlete_id, *week_span(week))
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
@@ -1031,25 +1040,54 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
         own_split=_own_split(copy),
         thresholds_changed=changed,
-        event_changed=event_changed(copy["event"], event, today),
+        event_changed=event_changed(
+            copy["event"], event, today, week=week, planned=events_planned(copy), read=near
+        ),
     )
 
 
-def event_changed(made_for: Mapping[str, Any] | None, now: Event | None, today: date) -> bool:
+def event_changed(
+    made_for: Mapping[str, Any] | None,
+    now: Event | None,
+    today: date,
+    *,
+    week: Week,
+    planned: Collection[EventDay] = (),
+    read: Collection[EventDay] = (),
+) -> bool:
     """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
     None for a base), is not `now`, the event Generate reads for the plan's week today
-    (events, stage 3).
+    (events, stage 3); or whether the events near the plan's `week` are not the same now
+    as in its copy (step 15 of stage 3, part 2).
 
-    A plan made for an event whose day is before `today` has not changed, whatever is
-    in force now: no event is in force once its day has passed, and the plan's event
-    only took place (a ruling inside the athlete's pick of 2026-12-08). Otherwise a
-    name or a day that differs counts, and so does an event where the plan had none,
-    or the reverse.
+    First the plan's own event. A plan made for an event whose day is before `today`
+    has not changed by it, whatever is in force now: no event is in force once its day
+    has passed, and the plan's event only took place (a ruling inside the athlete's
+    pick of 2026-12-08). Otherwise a name or a day that differs counts, and so does an
+    event where the plan had none, or the reverse.
+
+    Then the events near the week (a ruling of the checker of 2026-12-09): `planned`,
+    the events the copy holds (`events_planned`), and `read`, the events read now, each
+    kept to the days from the Monday before `week` to the Sunday after it
+    (`week_span`), with an A event on the day of the copy's own event left out of both,
+    since the first comparison is its. They changed when they differ by day, priority
+    or lighter days, whichever their order.
     """
-    if made_for is not None and date.fromisoformat(made_for["day"]) < today:
-        return False
-    read = None if now is None else {"name": now.name, "day": now.day.isoformat()}
-    return read != made_for
+    first, last = week_span(week)
+    own = None if made_for is None else date.fromisoformat(made_for["day"])
+
+    def compared(events: Collection[EventDay]) -> list[tuple[date, str, int]]:
+        return sorted(
+            (one.day, one.priority, one.light_days)
+            for one in events
+            if first <= one.day <= last and not (one.priority == "A" and one.day == own)
+        )
+
+    if own is None or own >= today:
+        found = None if now is None else {"name": now.name, "day": now.day.isoformat()}
+        if found != made_for:
+            return True
+    return compared(planned) != compared(read)
 
 
 def _own_split(copy: Mapping[str, Any]) -> list[BriefPercent] | None:
@@ -1191,7 +1229,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
         ],
         keys=BriefKeys(
             least=keys_least(limits),
-            most=bounds.per_week.max,
+            most=keys_most(limits),
             per_sport=[
                 BriefSportMost(sport=sport, most=bounds.per_sport_max.get(sport, 0))
                 for sport in sports
@@ -1335,7 +1373,10 @@ def _brief_set(
 
 def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
     """The bricks the plan's copy asks of the week that its stored sessions do not hold, by
-    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence.
+    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence:
+    `LEFT_OUT_FOR_AN_EVENT` on an event's day or a lighter day of the events the week
+    was built with (`events_built`), `LEFT_OUT` otherwise (`left_out_sentence`, step 15
+    of stage 3).
 
     A week that was edited says none: once a session was changed by hand, skipped
     or deleted, the week is the athlete's (step 11 of stage 3).
@@ -1344,15 +1385,24 @@ def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
     asked = bricks_asked(copy)
     if not asked or generated.edited:
         return []
+    week = week_of(generated.week.week_start)
     found = bricks.left_out(
         asked,
-        week_of(generated.week.week_start),
+        week,
         generated.week.planned_days,
         copy["preferences"]["rest_day"],
         sports_planned(copy),
         store.session_values(generated.rows),
     )
-    return [LeftOut(day=day, kind=kind, sentence=bricks.LEFT_OUT) for day, kind in found]
+    events = events_built(copy)
+    return [
+        LeftOut(
+            day=day,
+            kind=kind,
+            sentence=bricks.left_out_sentence(day, events),
+        )
+        for day, kind in found
+    ]
 
 
 def _sport_share(
