@@ -33,7 +33,9 @@ from app.editing.commands import (
     RevertChange,
     SkipSession,
     apply,
+    sentence_of,
 )
+from app.editing.options import options
 from app.editing.store import (
     CommandsRefused,
     WeekToEdit,
@@ -61,6 +63,7 @@ from tests.editing.test_store import (
     applied,
     athlete_of,
     changes,
+    every_table,
     installed,
     preview_and_apply,
     previewed,
@@ -670,3 +673,63 @@ def test_a_locked_key_session_on_a_lighter_day_is_kept_by_the_week_made_again(
     for one in added:
         if one.local_date in LIGHTER:
             assert one.seconds == LEAST[one.template_id]
+
+
+def test_a_week_whose_brief_asks_the_most_key_sessions_is_not_made_again_beside_a_c_event(
+    engine: Engine,
+) -> None:
+    # The week was made with a brief that asks two key sessions, the most of a week of
+    # the build phase of the shipped Polarized file (key_sessions.per_week, max 2). A C
+    # event on Saturday 23 January is stored after the plan was made: it stands for one
+    # of the week's key sessions, so the week may hold one at the most, and the brief's
+    # two cannot pass. The brief binds the week made again and is not judged again
+    # (step 14), and the builder gives up no key session the athlete's own brief asked:
+    # the rebuild is refused with the builder's own sentence, nothing is written, and
+    # the week is not offered to be made again (ruling 20 of the checker, 2026-12-09).
+    athlete_id = an_athlete(engine)
+    ids = store_planned(
+        engine,
+        athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT,
+        parameters={
+            **PARAMETERS,
+            "brief": {
+                "keys": [
+                    {"template": "bike_short_intervals", "level": None},
+                    {"template": "bike_long_intervals", "level": None},
+                ]
+            },
+            "brief_by": "athlete",
+            "brief_why": None,
+        },
+    )
+    week = StoredWeek(athlete_id, *ids)
+    a_series_day(engine, athlete_id, SUNDAY_BEFORE, 60.0)
+    # Without the event, the week is offered to be made again.
+    found = read(engine, week)
+    assert options(found.held, found.editing, found.checked.context.windows).regenerates
+    an_event(engine, week, SATURDAY, "C")
+    before = every_table(engine)
+
+    with pytest.raises(CommandsRefused) as refused:
+        previewed(engine, week, [RegenerateWeek()])
+
+    refusal = refused.value.refusal
+    assert refusal.builder is not None
+    assert refusal.builder.case == "no_week_passes"
+    # What stood in the way is the count of key sessions, W-KEYS, which the routes
+    # name after the builder's sentence, its last full stop dropped (`sentence_of`).
+    assert refusal.builder.broken == ("W-KEYS",)
+    assert sentence_of(refusal) == (
+        "No week that the windows can hold passes the methodology's rules. In the way:"
+        " Number of key sessions within bounds, overall and per sport"
+    )
+    with pytest.raises(CommandsRefused):
+        applied(engine, week, [RegenerateWeek()], "a made-up token")
+    assert every_table(engine) == before
+    found = read(engine, week)
+    assert found.editing.rebuild is not None
+    assert not options(found.held, found.editing, found.checked.context.windows).regenerates
