@@ -8787,8 +8787,13 @@ applied is the engine's (D1, D2).
   plan's copy as it was made. Planning says one sentence under the list when it is
   true (4.2); its words are a ruling of the follow-up of step 14 of stage 3, not
   the athlete's.
-- **What was left.** The coach's prompt is not touched (R17, a ruling approved
-  with the plan) and does not name the two commands.
+- **What was left.** Step 14 left the coach's prompt untouched (R17, a ruling
+  approved with the plan), and it did not name the two commands then. Step C3 of
+  the coach brought them into the prompt (15.4, "Changed in step C3 of the
+  coach"): it names Make again and Apply thresholds, says what each does and that
+  each is previewed before it is applied. The
+  follow-up of step 14 of stage 3 changed one sentence of it, on what `get_plan`
+  lists after Apply thresholds (15.4, 17).
 
 **The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
 4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
@@ -14368,7 +14373,26 @@ athlete on 2026-12-08).
     the docstring of `MadeFrom` in `backend/app/chat/tools/plan.py` says its four
     thresholds are the week's; no field, no test and nothing a tool sends
     changed, and the prompt, still 2,900 words, goes with every turn in its new
-    bytes (R72).
+    bytes (R72). `main` at `39b5fe4` (step C3 of the coach, PR 63) was merged into
+    the branch as `e6e5c93`: one file conflicted, `docs/SPEC.md`, in two places,
+    this record beside step C3's in 17 and R130's row before R131 to R141 in 18,
+    both sides kept; no second commit was needed; the two edits of lane A's files
+    are `ffeae05`. Run by the subagent on the merge and again after `ffeae05`, each
+    unpiped with its exit status read, on `coach_lane_b_test` alone: the routes',
+    the editing's and the coach's tests, 2,227 passed each time, exit 0; ruff, the
+    format check (439 files) and mypy (434 source files) clean each time; on the
+    merge, the frontend's lint, format check, type check and build clean and its
+    tests, 1,096 passed in 37 files, not run again after `ffeae05`, which changed
+    no file of the frontend. By the checker on `ffeae05`: `tests/api`,
+    `tests/editing` and `tests/chat` on the lane's own test database, 2,227 passed
+    in 7 min 43 s, exit 0; `ruff check`, `ruff format --check` (439 files) and
+    `mypy` (434 source files) clean; the frontend's lint, format check, type check
+    and build clean and its tests, 1,096 passed in 37 files. The whole backend
+    suite was not run again on the merged tree; it ran once on the follow-up's
+    code at `7110917`, 6,805 passed. Looked at by the checker on the merged tree
+    in the mock's scene `?plan=thresholds` at desktop and at phone width: before
+    an apply the plan's thresholds and no sentence; after it the thresholds in
+    force with the sentence under the list.
     Checked with the code: hand tests of `applied_thresholds`, route tests of
     "Made from" before an apply, after it, after its revert, for a plan that read
     the run's LTHR and after a week made again, and frontend tests of the sentence
