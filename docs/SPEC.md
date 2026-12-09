@@ -13763,7 +13763,18 @@ athlete on 2026-12-08).
     frontend's five checks, 1,041 tests, by the subagent that merged; the seven
     reference fixtures written anew unchanged; ruff and mypy run again by the
     checker. After the second merge: the methodology's tests, 570 passed. After
-    the documents' one docstring: ruff and the format check clean. Nothing reached
+    the documents' one docstring: ruff and the format check clean. Once on the
+    final code at `27006fc`, by the checker: the whole backend suite on the lane's
+    own test database, 6,800 passed in 19 min 36 s, exit 0; `ruff check`, `ruff
+    format --check` (428 files) and `mypy` (424 source files) clean; and the
+    frontend's five checks, lint, format check, type check and build clean and the
+    tests, 1,041 passed in 34 files. The comparison repeated after the merges, run
+    by the checker: the same 4,000 drawn weeks (1,000 each of `week_inputs`,
+    `sports_week_inputs`, `bricks_week_inputs` and `brief_week_inputs`) built on
+    `main` at `60c7964` and on the merged branch gave equal inputs and equal
+    answers of `build_week` and `ceiling.heaviest`, so a week with nothing kept is
+    still byte for byte what `main` builds after the Norwegian and the events steps
+    were merged in. Nothing reached
     Intervals.icu, and no database but the local test one was touched. Admitted,
     none of them a check: piece 1's subagent piped one early probe with `-n auto`,
     which failed before testing anything (no xdist installed); piece 2's piped
