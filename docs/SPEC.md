@@ -18511,10 +18511,24 @@ athlete on 2026-12-08).
       `ATHLETES` the two on Long distance stand after the two with double days and
       the triathlete with events and the triathlete with a marker goal after them,
       in that order.
+    - The checker's checks of the merge: the checker read how the merge settled
+      the week builder and the key-session search, and let the judgment above
+      stand: with the shipped files it changes no week, since `long_distance.yaml`
+      marks a template long in its peak alone and a plan with a marker goal is all
+      base. The whole backend suite ran once more, on the merged code (`f4335eb`),
+      with the lane's own test database: 8,704 passed, exit status 0, unpiped.
+      `ruff check`, `ruff format --check` (516 files) and `mypy` (509 source
+      files) were clean, and the frontend's five checks passed, 39 files and 1,240
+      tests. In the mock the scenes of both steps (`long-distance`, `focus`,
+      `test-week`, `not-meant`) were opened at desktop width and showed no error;
+      they were not looked at again at phone width. The run of `--write` is the
+      builder's; the suite holds each fixture against the plan built anew.
   - **Risks:** R184 to R200, R200 closed on 2026-12-10; R9, R54 and R75 brought up
     to date.
   - **What is left:**
-    - The review report, and the push on the athlete's word.
+    - The branch was pushed on the athlete's word on 2026-12-10 as it stood before
+      the merge (`3fb83ea`) and is pull request 70; the merge is pushed on the
+      athlete's word again.
     - Open: R184 to R199, and R54, R75.
 
 ### Stage 4 — Adaptation and conversation
