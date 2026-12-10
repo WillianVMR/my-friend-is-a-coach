@@ -17745,8 +17745,18 @@ athlete on 2026-12-08).
     new scenes at desktop and at phone width on 2026-12-10; the warning's spacing on
     Planning and the mock's brief were corrected after that look (`2d79c41`). The
     documents piece ran only the methodology tests for the comments' commit and
-    the tests that read a document. The whole backend suite has not been run on the branch at the time
-    of this record.
+    the tests that read a document.
+  - **The checker's checks:** at each piece's hand-back the checker read the diff
+    and ran that piece's own tests; the wider runs and the byte-for-byte
+    comparisons above are the builders', not repeated. The checker read the
+    drafted coach notes against the reading log and changed two sentences before
+    they went to the athlete, and held the file in the repository equal to the
+    accepted draft by its SHA-256. The whole backend suite ran once, on the final
+    code (`1e58a40`), with a test database of the lane's own: 8,336 passed, exit
+    status 0, unpiped. `ruff check`, `ruff format --check` (499 files) and `mypy`
+    (492 source files) were clean, and the frontend's five checks passed, 39
+    files and 1,220 tests. No real model was called, nothing was read from or
+    written to Intervals.icu, and no database but the local test one was touched.
   - **What it changed:** for an athlete on the Polarized, the Pyramidal or the
     Norwegian file, nothing: their bytes and hashes are unchanged, a plan of no
     distance keeps its copy byte for byte, and nothing published is sent again.
@@ -17759,8 +17769,7 @@ athlete on 2026-12-08).
   - **Risks:** R184 to R200, R200 closed on 2026-12-10; R9, R54 and R75 brought up
     to date.
   - **What is left:**
-    - The whole backend suite, the review report, and the push on the athlete's
-      word.
+    - The review report, and the push on the athlete's word.
     - The risk numbers against lane D's unmerged branch, which holds R170 to R183
       and migration 0031; this step has no migration.
     - Open: R184 to R199, and R54, R75.
