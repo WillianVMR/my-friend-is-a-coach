@@ -17431,12 +17431,34 @@ athlete on 2026-12-08).
     the ceiling.
   - **How it was checked:** by the writer, `tests/chat` and
     `tests/api/test_examples.py` on the local test database, 821 passed, unpiped;
-    the backend's `ruff check`, `ruff format --check` and `mypy` clean. Checked by
-    the checker: to be recorded at review.
+    the backend's `ruff check`, `ruff format --check` and `mypy` clean. The
+    checker's own runs on 2026-12-10, on `e83baca`, the head of the code:
+    `tests/chat` and `tests/api/test_examples.py`, 821 passed; `tests/methodology`
+    and `tests/api/test_coach.py`, which also read the prompt, 720 passed; all on
+    the local test database, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean. Not run, by the athlete's rule of checks
+    only where needed: the whole backend suite and the frontend's checks, since no
+    tool, route, model, screen or mock changed. The checker read the diff claim by
+    claim against the code: the plan's own event is an A event alone
+    (`app/planner/store.py`); `event_changed` and the week's span
+    (`app/api/plan.py`, `app/planner/reads.py`); a closed day weighing nothing
+    (`app/planner/events.py`, `day_weights`); the focus's share and first place,
+    and a brief that names the key sessions (`app/planner/focus.py`,
+    `app/planner/week.py`); no key session in a test week's brief
+    (`app/planner/brief.py`); a double day only in a week whose kind is build, and
+    none when the brief names key sessions (`app/planner/doubles.py`);
+    `read_by_the_plan` (`app/chat/tools/athlete_state.py`). One sentence was sent
+    back and corrected: "a build week" read as the build phase, now "a week whose
+    kind is build, in any phase" (`e83baca`).
   - **Risks:** R179 closed; R99 narrowed to the Calendar, the coach notes and a
     draft's events; R135 and R88 brought to the new ceiling.
-  - **What is left:** the three coach notes on B and C events (R99), each changed
-    file accepted by the athlete again.
+  - **What is left:**
+    - The three coach notes on B and C events (R99), each changed file accepted
+      by the athlete again.
+    - The prompt says "While one is in force no event is" of a marker goal, and
+      speaks of the event in force as an A, B or C event, both true of `main` at
+      `4ea56a8`; step 17 of stage 3 changes them, so the prompt gets a second pass
+      when step 17 and step 20 (Long distance) are merged.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
   `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
