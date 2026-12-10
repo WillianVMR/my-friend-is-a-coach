@@ -13,11 +13,17 @@ week builder ask it; none of them writes one again. Decided by the athlete on
   (`light_days`); a day that is itself an event's day is never one;
 - in a week's target load a lighter day counts as the methodology file's last
   taper factor of a day, and a B or a C event's day as nothing (`day_weights`).
+
+Decided by the athlete on 2026-12-10 (step 17 of stage 3, pick 3): the week after
+the week of an A event is a recovery week (`after_an_a_event`), unless it is a
+taper week of the next A event's plan; one week whatever the event's size, a
+default no source backs (R9).
 """
 
 from collections.abc import Collection, Iterable, Sequence
 from datetime import date, timedelta
 
+from app.athlete.week import DAYS_IN_A_WEEK, Week
 from app.planner.model import EventDay
 
 # The priorities whose day is closed and gives up a key session.
@@ -47,6 +53,19 @@ def light_days(events: Collection[EventDay]) -> frozenset[date]:
         for back in range(1, one.light_days + 1)
     }
     return frozenset(before - event_days(events))
+
+
+def after_an_a_event(events: Iterable[EventDay], week: Week) -> bool:
+    """Whether `week` comes after an A event: an event of priority A among `events` whose
+    day is in the seven days before `week`'s Monday.
+
+    The outline makes such a week a recovery week unless it is a taper week, and a
+    plan with no event and no goal places it last in the cycle
+    (`app.planner.plan.first_position`); both ask this, and nothing else decides it.
+    """
+    monday = week.first_day
+    before = monday - timedelta(days=DAYS_IN_A_WEEK)
+    return any(one.priority == "A" and before <= one.day < monday for one in events)
 
 
 def keys_given_up(events: Iterable[EventDay], days: Collection[date]) -> int:

@@ -35,6 +35,7 @@ from app.planner import focus
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.doubles import wished
+from app.planner.events import after_an_a_event
 from app.planner.fill import planned_shares
 from app.planner.model import EventDay, MarkerGoalRead, PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
@@ -339,10 +340,17 @@ def first_position(inputs: PlanInputs) -> int:
     the cycle's length (`cycle_weeks`), so the recovery weeks still come;
     otherwise 0, the first build week. With a marker goal (step 16 of stage 3,
     part 2), 0 as with an event: the outline counts the places back from its test
-    week.
+    week. Without either, a week after an A event (`after_an_a_event` over the
+    plan's events, step 17 of stage 3, pick 3) takes the cycle's last place, a
+    recovery week, whatever place the week before's copy keeps (the checker's
+    ruling of 2026-12-10), so the week after it is the first build week of a
+    cycle that goes on whole; with either, the outline makes that week a
+    recovery week.
     """
     if inputs.event is not None or inputs.goal is not None:
         return 0
+    if after_an_a_event(inputs.events, inputs.week):
+        return cycle_weeks(inputs.methodology) - 1
     before = inputs.before
     if before is None or before.position is None:
         return 0

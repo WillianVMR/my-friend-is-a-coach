@@ -141,6 +141,82 @@ def test_the_place_after_the_week_befores_wraps_round_the_cycle_of_four(
     )
 
 
+# An A event on Sunday 7 February 2027, in the week before BUILD_MONDAY (step 17 of stage
+# 3, the athlete's pick 3 of 2026-12-10), and one a week earlier.
+A_BEFORE = EventDay(day=date(2027, 2, 7), priority="A")
+A_TWO_WEEKS_BEFORE = EventDay(day=date(2027, 1, 31), priority="A")
+
+
+def test_after_an_a_event_with_no_week_before_the_first_position_is_the_cycles_last() -> None:
+    # The Polarized cycle has four places; the last, 3, is its recovery week.
+    assert first_position(replace(without_event(None), events=(A_BEFORE,))) == 3
+
+
+@pytest.mark.parametrize("before", [None, 0, 1, 2, 3])
+def test_after_an_a_event_the_week_befores_place_is_not_read(before: int | None) -> None:
+    inputs = replace(
+        without_event(Before(plan=EARLIER_PLAN, position=before, sessions=())),
+        events=(A_BEFORE,),
+    )
+    assert first_position(inputs) == 3
+
+
+def test_an_a_event_two_weeks_before_leaves_the_place_after_the_week_befores() -> None:
+    inputs = replace(
+        without_event(Before(plan=EARLIER_PLAN, position=1, sessions=())),
+        events=(A_TWO_WEEKS_BEFORE,),
+    )
+    assert first_position(inputs) == 2
+
+
+@pytest.mark.parametrize("priority", ["B", "C"])
+def test_a_b_or_a_c_event_in_the_week_before_leaves_the_place_as_it_was(priority: str) -> None:
+    light = 3 if priority == "B" else 0
+    event = EventDay(day=date(2027, 2, 7), priority=priority, light_days=light)  # type: ignore[arg-type]
+    inputs = replace(
+        without_event(Before(plan=EARLIER_PLAN, position=1, sessions=())), events=(event,)
+    )
+    assert first_position(inputs) == 2
+
+
+def test_with_an_event_ahead_an_a_event_before_leaves_the_first_position_zero() -> None:
+    assert first_position(replace(reference_inputs(BUILD_MONDAY), events=(A_BEFORE,))) == 0
+
+
+def test_after_an_a_event_a_plan_with_no_event_starts_on_a_recovery_week() -> None:
+    inputs = replace(
+        without_event(Before(plan=EARLIER_PLAN, position=1, sessions=())),
+        events=(A_BEFORE,),
+    )
+
+    plan = made(inputs)
+
+    assert plan.first_position == 3
+    assert [one.kind for one in plan.outline.weeks[:5]] == [
+        "recovery",
+        "build",
+        "build",
+        "build",
+        "recovery",
+    ]
+    assert plan.built.week.phase == "base"
+
+
+def test_after_an_a_event_a_plan_with_an_event_ahead_starts_on_a_recovery_week() -> None:
+    # 8 February is a build week of the reference plan; after an A event it is a
+    # recovery week, and the week after, 15 February, keeps its counted place, a
+    # recovery week too.
+    plain = made(reference_inputs(BUILD_MONDAY))
+    plan = made(replace(reference_inputs(BUILD_MONDAY), events=(A_BEFORE,)))
+
+    assert plain.outline.weeks[0].kind == "build"
+    assert plan.first_position == 0
+    assert plan.outline.weeks[0].kind == "recovery"
+    assert [one.kind for one in plan.outline.weeks[1:]] == [
+        one.kind for one in plain.outline.weeks[1:]
+    ]
+
+
 # --- make_plan -----------------------------------------------------------------------------
 
 
