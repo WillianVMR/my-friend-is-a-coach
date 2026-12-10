@@ -6901,18 +6901,18 @@ const SEVERAL_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
  * Made-up long distance for a half distance triathlon: its general ones, then
  * its half's family, each saying whether it is its sport's long session.
  */
-const LONG_DISTANCE_BRIEF_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
-  ...LONG_DISTANCE_GENERAL,
-  ...LONG_DISTANCE_HALF,
-].map((one) => ({
-  id: one.id,
-  name: one.name,
-  // Every template of the Made-up long distance is of a planned sport.
-  sport: one.sport as PlannedSport,
-  long: one.long,
-  levels: 3,
-  level: 0,
-}))
+// A plan towards a half is offered the half's own group alone in a peak week,
+// as the server offers it: the general templates are not among them.
+const LONG_DISTANCE_BRIEF_TEMPLATES: WeekBriefOptions['keys']['templates'] =
+  LONG_DISTANCE_HALF.map((one) => ({
+    id: one.id,
+    name: one.name,
+    // Every template of the Made-up long distance is of a planned sport.
+    sport: one.sport as PlannedSport,
+    long: one.long,
+    levels: 3,
+    level: 0,
+  }))
 
 /**
  * What a brief of the scene's week from `monday` may hold, invented in the

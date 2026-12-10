@@ -104,9 +104,10 @@ export function GenerateBlock({
         Generate
       </h2>
       <p className={styles.says}>Generate makes {week}.</p>
-      {/* The server's warning; Generate is not held by it. */}
+      {/* The server's warning; Generate is not held by it. Set apart with room
+          above and below, before what the block says next. */}
       {plan.not_meant_for_goal !== null && (
-        <p className={styles.warning}>
+        <p className={styles.warnings}>
           {plan.not_meant_for_goal}{' '}
           <Link to={`/settings#${'goal' satisfies SectionId}`}>
             Change the goal in Settings
