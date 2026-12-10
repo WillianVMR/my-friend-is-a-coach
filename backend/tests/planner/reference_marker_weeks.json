@@ -505,21 +505,52 @@
     "test": "bike_ftp_test_20",
     "ceiling": 731.7183505421666,
     "fitness_before": 72.1271101225635,
-    "load": 410.5247204635038,
+    "load": 414.09992879683244,
     "limited_by": "target",
     "above_target": false,
-    "minutes": 391,
+    "minutes": 396,
     "zone_minutes": {
-      "low": 366,
+      "low": 371,
       "moderate": 0,
       "high": 25
     },
     "zone_shares": {
-      "low": 0.9360613810741688,
+      "low": 0.9368686868686869,
       "moderate": 0.0,
-      "high": 0.0639386189258312
+      "high": 0.06313131313131314
     },
     "sessions": [
+      {
+        "date": "2027-02-23",
+        "weekday": "Tuesday",
+        "start": "06:00",
+        "sport": "bike",
+        "template_id": "bike_endurance_outdoor",
+        "level": null,
+        "environment": "outdoor",
+        "minutes": 60,
+        "reason": "long",
+        "load": 42.902499999999364,
+        "steps": [
+          {
+            "kind": "work",
+            "seconds": 3600,
+            "anchor": "lthr",
+            "fraction": [
+              0.69,
+              0.83
+            ],
+            "power_equivalent": [
+              0.56,
+              0.75
+            ],
+            "resolved": [
+              110,
+              133
+            ]
+          }
+        ]
+      },
       {
         "date": "2027-02-23",
         "weekday": "Tuesday",
@@ -556,13 +587,13 @@
         "template_id": "run_endurance_outdoor",
         "level": null,
         "environment": "outdoor",
-        "minutes": 85,
-        "reason": "long",
-        "load": 97.59416666666667,
+        "minutes": 30,
+        "reason": "fill",
+        "load": 34.445,
         "steps": [
           {
             "kind": "work",
-            "seconds": 5100,
+            "seconds": 1800,
             "anchor": "threshold_pace",
             "fraction": [
               0.78,
@@ -584,13 +615,13 @@
         "template_id": "run_endurance_outdoor",
         "level": null,
         "environment": "outdoor",
-        "minutes": 30,
-        "reason": "fill",
-        "load": 34.445,
+        "minutes": 85,
+        "reason": "long",
+        "load": 97.59416666666667,
         "steps": [
           {
             "kind": "work",
-            "seconds": 1800,
+            "seconds": 5100,
             "anchor": "threshold_pace",
             "fraction": [
               0.78,
@@ -633,20 +664,20 @@
         ]
       },
       {
-        "date": "2027-02-27",
-        "weekday": "Saturday",
-        "start": "07:00",
+        "date": "2027-02-26",
+        "weekday": "Friday",
+        "start": "06:00",
         "sport": "bike",
         "template_id": "bike_endurance_outdoor",
         "level": null,
         "environment": "outdoor",
-        "minutes": 115,
+        "minutes": 60,
         "reason": "fill",
-        "load": 82.22979166667005,
+        "load": 42.902499999999364,
         "steps": [
           {
             "kind": "work",
-            "seconds": 6900,
+            "seconds": 3600,
             "anchor": "lthr",
             "fraction": [
               0.69,

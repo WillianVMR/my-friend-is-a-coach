@@ -1,6 +1,7 @@
 """The week builder reads a focus and a test (step 16 of stage 3, part 2): `WeekInputs.focus`
 and `WeekInputs.test`, the choice of a count's templates with a focus (the athlete's picks
-1 and 4, rulings 6, 7 and 14), and the test week (picks 2 and 4, rulings 4 and 14).
+1 and 4, rulings 6, 7 and 14), the test week (picks 2 and 4, rulings 4 and 14), and the
+eve of the test, a light day (the athlete's decision of 2026-12-10).
 
 The week is `tests.validation.weeks`' (Monday 23 to Sunday 29 November 2026), its
 thresholds `PACES` (an FTP of 250 W, an LTHR of 160 bpm, 270 s/km, 100 s/100 m). The
@@ -19,7 +20,7 @@ on from the week before by its own `_first_after`.
 """
 
 from dataclasses import replace
-from datetime import date, time
+from datetime import date, time, timedelta
 from types import MappingProxyType
 
 import pytest
@@ -31,6 +32,8 @@ from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import Methodology, Sport
 from app.methodology.threshold_tests import ThresholdTest, load_threshold_tests
 from app.planner import focus, sessions
+from app.planner import week as week_module
+from app.planner.bricks import left_out
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import PlannedSession
 from app.planner.outline import OutlineWeek
@@ -44,7 +47,7 @@ from app.planner.week import (
     key_cycle,
     weeks_by_count,
 )
-from app.validation.week import validate_week
+from app.validation.week import easy_least, validate_week
 from tests.planner import reference
 from tests.planner.week_inputs import built, context_of, inputs, polarized, window
 from tests.validation.weeks import BEFORE, DAYS, PACES, SATURDAY, SUNDAY, WEDNESDAY
@@ -322,14 +325,20 @@ def test_a_test_the_snapshot_cannot_make_is_left_out() -> None:
     assert build_week(given) == build_week(replace(given, test=None))
 
 
-def test_a_kept_session_that_is_the_test_is_the_weeks_test() -> None:
+def test_a_kept_session_that_is_the_test_is_the_weeks_test(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # No second test is added; the week is worked as without a test, with the light eve
+    # of the kept test (Tuesday), which `test_a_kept_test_has_its_light_eve` looks at.
+    # With the eve's rule off, it is exactly the week without a test.
     kept = sessions.test_session(FTP_TEST, day=WEDNESDAY, start=time(6, 0), snapshot=PACES)
     given = a_test_week(kept=(kept,))
     answer = build_week(given)
 
-    assert answer == build_week(replace(given, test=None))
     assert isinstance(answer, BuiltWeek)
     assert held_tests(answer) == [kept]
+    monkeypatch.setattr(week_module, "_eve", lambda *_args: None)
+    assert build_week(given) == build_week(replace(given, test=None))
 
 
 def test_the_test_week_holds_no_double_day() -> None:
@@ -426,7 +435,193 @@ def test_a_test_week_of_the_reference_triathlete_holds_its_test(
     assert validate_week(answer.week, reference.context_of(given)) == []
 
 
-def test_the_saturday_long_ride_stays_in_the_cyclists_test_week() -> None:
+# --- the eve of the test, a light day --------------------------------------------------------
+
+# The least of an easy session of each sport on Polarized's base, `easy_least` of its
+# templates' `duration.min` rounded up to 5 minutes: the bike's outdoor ride 60 min, its
+# trainer ride 45 min, the run's 30 min, the pool swim's 30 min.
+LEAST = {"bike": 60 * MINUTE, "run": 30 * MINUTE, "swim": 30 * MINUTE}
+
+
+def test_the_least_of_each_easy_template_is_as_worked_out_by_hand() -> None:
+    least = {one.id: easy_least(one) for one in polarized().phase("base").fill_sessions.templates}
+    assert least["bike_endurance_outdoor"] == LEAST["bike"]
+    assert least["bike_endurance_trainer"] == 45 * MINUTE
+    assert least["run_endurance_outdoor"] == LEAST["run"]
+    assert least["swim_endurance_pool"] == LEAST["swim"]
+
+
+def light_on(week: BuiltWeek, day: date) -> None:
+    """No session on `day` lasts more than its sport's least or is called long."""
+    on_day = [one for one in week.week.sessions if one.day == day]
+    assert all(one.seconds <= LEAST[one.sport] for one in on_day), on_day
+    assert all(one.reason != "long" for one in on_day), on_day
+
+
+def eve_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The eve's rule off: no week has an eve, which is the builder as before it."""
+    monkeypatch.setattr(week_module, "_eve", lambda *_args: None)
+
+
+def test_the_cyclists_saturday_before_the_test_is_a_light_day() -> None:
+    # The test goes to Sunday (`test_the_test_is_the_weeks_one_key_session_...`), so
+    # Saturday, the long ride's day, is its eve. A lighter day is never the long ride's
+    # day: Saturday counts as a day with no slot, and the long ride takes the largest
+    # slot of the others. Every window lasts three hours; among equals a day without a
+    # key session comes first (Sunday holds the test and has no slot left), then the
+    # earliest: Tuesday, Monday being the rest day.
+    given = a_test_week()
+    week = built(build_week(given), given)
+
+    assert [one.day for one in held_tests(week)] == [SUNDAY]
+    light_on(week, SATURDAY)
+    assert [one.day for one in week.week.sessions if one.reason == "long"] == [DAYS[1]]
+    assert validate_week(week.week, context_of(given)) == []
+
+
+def test_the_cyclists_long_ride_stays_on_saturday_with_the_eves_rule_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The week as it was before the eve: the long ride on its day, Saturday.
+    eve_off(monkeypatch)
     given = a_test_week()
     week = built(build_week(given), given)
     assert any(one.reason == "long" and one.day == SATURDAY for one in week.week.sessions)
+
+
+def a_triathlon_test_week(athlete: reference.Athlete, test: ThresholdTest = FTP_TEST) -> WeekInputs:
+    """The reference triathlete's first week as a recovery test week of target 300."""
+    week = OutlineWeek(
+        week=week_of(reference.FIRST_MONDAY),
+        phase="base",
+        kind="recovery",
+        planned_days=7,
+        target_load=300.0,
+        set_by="progression",
+    )
+    return WeekInputs(
+        methodology=reference.methodology_of(athlete),
+        week=week,
+        windows=reference.windows_of(week, athlete),
+        limits=athlete.limits,
+        preferences=athlete.preferences,
+        snapshot=athlete.snapshot,
+        levels=athlete.levels,
+        fitness_before=athlete.fitness,
+        sports=athlete.sports,
+        focus=test.sport,
+        test=test,
+    )
+
+
+def triathlon_built(given: WeekInputs) -> BuiltWeek:
+    """The reference triathlete's week built, checked to pass every check."""
+    answer = build_week(given)
+    assert isinstance(answer, BuiltWeek), answer
+    assert validate_week(answer.week, reference.context_of(given)) == []
+    return answer
+
+
+def test_the_triathletes_saturday_before_the_test_is_a_light_day() -> None:
+    # Her windows: Tuesday and Thursday 06:00 to 07:30 and a swim's 18:30 to 19:30,
+    # Wednesday 06:00 to 07:30, Friday 06:00 to 07:00, Saturday 07:00 to 12:00, Sunday
+    # 07:00 to 10:00; the rest day Monday, the long ride Saturday. The test goes to
+    # Sunday, her last day, whose window holds its 81 minutes; Saturday is its eve.
+    # The long ride's slot is then the largest of the other days, the 90 minutes of
+    # Tuesday, Wednesday and Thursday, the earliest first: Tuesday. Her one ride is
+    # that slot, and a week's only easy ride is not called long (`fill_sessions`), so
+    # no ride is called long.
+    given = a_triathlon_test_week(reference.TRIATHLETE)
+    week = triathlon_built(given)
+    saturday = reference.FIRST_MONDAY + timedelta(days=5)
+    sunday = reference.FIRST_MONDAY + timedelta(days=6)
+
+    assert [one.day for one in held_tests(week)] == [sunday]
+    light_on(week, saturday)
+    rides = [one for one in week.week.sessions if one.sport == "bike" and not one.key]
+    assert [(one.day, one.reason) for one in rides] == [
+        (reference.FIRST_MONDAY + timedelta(days=1), "fill")
+    ]
+
+
+def test_a_brick_asked_on_the_eve_is_not_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The triathlete with a brick of bike then run on Saturday: the brick's day is a
+    # wish to the key sessions, so the test still goes to Sunday, and Saturday is its
+    # eve: the brick is not held, and is said left out as any brick asked and not held.
+    given = a_triathlon_test_week(reference.BRICK_TRIATHLETE)
+    week = triathlon_built(given)
+    saturday = reference.FIRST_MONDAY + timedelta(days=5)
+
+    assert [one.day for one in held_tests(week)] == [saturday + timedelta(days=1)]
+    assert all(one.brick is None for one in week.week.sessions)
+    light_on(week, saturday)
+    assert left_out(
+        given.preferences.bricks,
+        given.week.week,
+        given.week.planned_days,
+        given.preferences.rest_day,
+        given.sports,
+        week.week.sessions,
+    ) == ((saturday, "bike_run"),)
+    # With the eve's rule off, the brick is held on Saturday, as before.
+    eve_off(monkeypatch)
+    before = triathlon_built(given)
+    assert {one.day for one in before.week.sessions if one.brick is not None} == {saturday}
+
+
+def test_a_test_on_the_weeks_first_day_has_no_eve_in_the_week(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only Monday's window, 06:00 to 09:00, holds the test's 81 minutes: every other
+    # window lasts an hour. The rest day gives way to a key session that fits nowhere
+    # else, so the test goes to Monday, the week's first day, whose eve is the Sunday
+    # before, not a day of the week: the week is the week as before the eve.
+    windows = {day: [window(time(6, 0), time(7, 0))] for day in DAYS}
+    windows[DAYS[0]] = [window(time(6, 0), time(9, 0))]
+    given = a_test_week(windows)
+    answer = build_week(given)
+    week = built(answer, given)
+
+    assert [one.day for one in held_tests(week)] == [DAYS[0]]
+    eve_off(monkeypatch)
+    assert build_week(given) == answer
+
+
+def test_a_test_whose_light_eve_leaves_no_week_is_held_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Windows on Saturday and Sunday alone, 06:00 to 09:00, and a brief that asks a long
+    # ride of two hours. The test goes to Sunday; with its eve light, the bike's one easy
+    # slot, Saturday's, lasts its least and cannot lay the long ride out, so no count has
+    # a week. The test's try is then made exactly as before: the test still on Sunday,
+    # the ride of two hours on Saturday.
+    windows = {
+        SATURDAY: [window(time(6, 0), time(9, 0))],
+        SUNDAY: [window(time(6, 0), time(9, 0))],
+    }
+    given = replace(a_test_week(windows), brief=WeekBrief(long={"bike": 120 * MINUTE}))
+    answer = build_week(given)
+    week = built(answer, given)
+
+    assert [one.day for one in held_tests(week)] == [SUNDAY]
+    assert [(one.day, one.seconds) for one in week.week.sessions if not one.key] == [
+        (SATURDAY, 120 * MINUTE)
+    ]
+    eve_off(monkeypatch)
+    assert build_week(given) == answer
+
+
+def test_a_kept_test_has_its_light_eve() -> None:
+    # The test kept on Wednesday: Tuesday is its eve. Worked as without a test, the
+    # week held a ride on Tuesday longer than the least (its first easy slot after the
+    # long ride's, on a day with no session yet); with the light eve Tuesday holds no
+    # session over the least and none called long, and the kept test stays as it is.
+    kept = sessions.test_session(FTP_TEST, day=WEDNESDAY, start=time(6, 0), snapshot=PACES)
+    given = a_test_week(kept=(kept,))
+    week = built(build_week(given), given)
+    tuesday = DAYS[1]
+
+    assert held_tests(week) == [kept]
+    light_on(week, tuesday)
+    without = built(build_week(replace(given, test=None)), given)
+    assert any(one.day == tuesday and one.seconds > LEAST["bike"] for one in without.week.sessions)

@@ -23,7 +23,17 @@ Worked out by hand from the rules the athlete approved on 2026-12-10:
 - in a focus week the key sessions' places alternate starting with the bike;
 - the test week holds the test as its one key session, placed as late in the
   week as the rules allow: Sunday, her last day, in its window 07:00 to 10:00,
-  which holds the test's 81 minutes (20 + 3 x (1 + 1) + 5 + 5 + 10 + 20 + 15).
+  which holds the test's 81 minutes (20 + 3 x (1 + 1) + 5 + 5 + 10 + 20 + 15);
+- the day before the test, Saturday 27 February, is a light day (the athlete's
+  decision of 2026-12-10, on reviewing these weeks): no easy session on it lasts
+  more than its least, and it is not the long ride's day. Her windows are Tuesday,
+  Wednesday and Thursday 06:00 to 07:30, Friday 06:00 to 07:00, Saturday 07:00 to
+  12:00 and Sunday 07:00 to 10:00 (with a swim's window on Tuesday and Thursday
+  evenings); the test takes Sunday's. The long ride's slot is the largest of the
+  other days, the 90 minutes of Tuesday, Wednesday and Thursday, the earliest
+  first: Tuesday. Her long run's day, Wednesday, is then the day after a long ride,
+  where no long run goes (W-CROSS), so the long run takes the largest slot left of
+  the other days: Thursday's 90 minutes.
 """
 
 import json
@@ -240,6 +250,26 @@ def test_the_test_week_holds_the_test_alone_on_sunday_on_the_trainer() -> None:
     )
     assert one.seconds == 81 * MINUTE
     assert (one.day, one.start) == (TEST_DAY, time(7, 0))
+
+
+def test_the_saturday_before_the_test_is_a_light_day() -> None:
+    test_week = week_of_monday(TEST_WEEK)
+    saturday = date(2027, 2, 27)
+    on_saturday = [one for one in sessions_of(test_week) if one.day == saturday]
+    # The least of her easy sessions on Polarized's base: a ride outdoors 60 minutes, a
+    # run 30 minutes, a swim in the pool 30 minutes.
+    least = {"bike": 60 * MINUTE, "run": 30 * MINUTE, "swim": 30 * MINUTE}
+    assert all(one.seconds <= least[one.sport] for one in on_saturday)
+    assert all(one.reason != "long" for one in on_saturday)
+
+
+def test_the_test_weeks_long_ride_is_on_tuesday_and_its_long_run_on_thursday() -> None:
+    longs = [
+        (one.sport, one.day)
+        for one in sessions_of(week_of_monday(TEST_WEEK))
+        if one.reason == "long"
+    ]
+    assert longs == [("bike", date(2027, 2, 23)), ("run", date(2027, 2, 25))]
 
 
 # --- the stored file -----------------------------------------------------------------------

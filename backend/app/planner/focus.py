@@ -21,6 +21,9 @@ again. Approved by the athlete on 2026-12-10:
   (`app.planner.week.weeks_by_count`);
 - a test that a week cannot hold is left out and said (`TEST_LEFT_OUT`, pick 4),
   and whether a week holds it is `test_held`;
+- the day before the test is a light day for the builder's own sessions, when
+  the week can be built so (the athlete's decision of 2026-12-10; the week
+  builder's `_eve` and `_lighter`);
 - once a test is done nothing confirms itself: the test's page says what to do,
   one fixed sentence by marker (`AFTER_TEST`, pick 7 of the approved plan).
 """
