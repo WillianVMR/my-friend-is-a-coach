@@ -2349,6 +2349,11 @@ function inputsOf(referer: string | undefined): Inputs {
   } catch {
     // Not an address: the default scene.
   }
+  // The plan scenes of a marker goal read one: Settings has it in force.
+  if (asked === null) {
+    const scene = planSceneOf(referer)
+    if (scene === 'focus' || scene === 'test-week') return 'marker'
+  }
   return INPUTS.find((inputs) => inputs === asked) ?? 'set'
 }
 
@@ -4714,6 +4719,20 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *   c-event          the same with a C event on the week's Wednesday in place
  *                    of the B event: no session that day, two key sessions,
  *                    and a brick asked on the Wednesday left out
+ *   focus            a plan of the triathlon scene's sports with no event that
+ *                    read a marker goal for the FTP, its focus block the 8
+ *                    weeks from the scene's next week, its test week the
+ *                    eighth: the outline names the goal, its one base phase
+ *                    says its focus on the bike, and the week generated is a
+ *                    focus week of two key sessions, a ride and a run
+ *   test-week        the same goal read in its test week, the scene's next
+ *                    week, the last of a block that began seven weeks before:
+ *                    a recovery week whose one key session is the FTP test, 20
+ *                    minutes, on the trainer on Sunday, whose page says what
+ *                    to do after the test (step 16 of stage 3, part 2). Under
+ *                    either, Settings' goal is the `marker` inputs scene's
+ *                    when the address names no `inputs`; its FTP goal is the
+ *                    `focus` scene's own, and not the test week's
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -4795,6 +4814,8 @@ const PLAN_SCENES = [
   'double',
   'b-event',
   'c-event',
+  'focus',
+  'test-week',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -4812,7 +4833,13 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'norwegian' ||
   scene === 'double' ||
   scene === 'b-event' ||
-  scene === 'c-event'
+  scene === 'c-event' ||
+  scene === 'focus' ||
+  scene === 'test-week'
+
+/** The scenes of a plan that read a marker goal. */
+const withMarkerGoal = (scene: PlanScene): scene is 'focus' | 'test-week' =>
+  scene === 'focus' || scene === 'test-week'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -5256,6 +5283,149 @@ function doubleWeek(monday: string, madeOn: string): PlannedWeek {
     [{ day: 'thu', sentence: DOUBLE_LEFT_OUT }],
   )
 }
+
+/**
+ * The `focus` scene's week from `monday`, invented: the triathlon scene's week
+ * in the focus block of a marker goal for the FTP, whose places of key
+ * sessions alternate from the bike, so it holds two, the key ride on Tuesday
+ * and the key run on Wednesday; Thursday's swim is easy, 50 min, load 40.
+ * The sums are its sessions', as on the server.
+ */
+function focusWeek(monday: string, madeOn: string): PlannedWeek {
+  const week = triathlonWeek(monday, madeOn)
+  const sessions = week.sessions.map((one): PlanSession =>
+    one.title === 'Short swim intervals'
+      ? {
+          ...one,
+          title: 'Endurance swim in the pool',
+          seconds: 3000,
+          key: false,
+          level: null,
+          load: 40,
+          reason: { case: 'fill', sentence: REASONS_BY_SPORT.swim.fill },
+        }
+      : one,
+  )
+  return { ...severalSportsWeek(monday, madeOn, sessions, []), focus: 'bike' }
+}
+
+/**
+ * The `test-week` scene's week from `monday`, invented: the test week of a
+ * marker goal for the FTP, a recovery week whose one key session is the FTP
+ * test, 20 minutes, on the trainer on Sunday at 07:00, 81 min (4,860 s), load
+ * 68.5, as late in the week as it stands; the rest easy: a swim on Monday and
+ * Thursday (50 min, load 40 each), a ride on the trainer on Tuesday (1 h, load
+ * 45), a run on the treadmill on Wednesday (45 min, load 38), the long ride
+ * outdoors on Friday (2 h 30 min, load 125) and a run outdoors on Saturday
+ * (45 min, load 38). 28,860 s and a load of 394.5 in all.
+ */
+function testWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '18:00',
+      3600,
+      'Endurance ride on the trainer',
+      'bike',
+      'trainer',
+      'fill',
+      45,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      2,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      3,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      4,
+      '07:00',
+      9000,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'long',
+      125,
+    ),
+    sportSession(
+      monday,
+      serial + 6,
+      5,
+      '08:00',
+      2700,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'fill',
+      38,
+    ),
+    // A test has no levels.
+    {
+      ...sportSession(
+        monday,
+        serial + 7,
+        6,
+        '07:00',
+        4860,
+        FTP_TEST_TITLE,
+        'bike',
+        'trainer',
+        'key',
+        68.5,
+      ),
+      level: null,
+    },
+  ]
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    kind: 'recovery',
+    target_load: 400,
+    focus: 'bike',
+    test: { marker: 'ftp', planned: true, sentence: null },
+  }
+}
+
+/** The week of the `focus` or the `test-week` scene. */
+const markerGoalWeek = (
+  scene: 'focus' | 'test-week',
+  monday: string,
+  madeOn: string,
+) => (scene === 'focus' ? focusWeek(monday, madeOn) : testWeek(monday, madeOn))
 
 /**
  * A week of the bike, the run and the swim from its sessions, with the sums,
@@ -5887,6 +6057,62 @@ function norwegianPlan(monday: string, madeOn: string): StoredPlan {
   }
 }
 
+/**
+ * The plan of the `focus` or the `test-week` scene: the triathlete's, with no
+ * event, that read a marker goal for the FTP with a block of 8 weeks. Under
+ * `focus` the block starts on the plan's week and its test week is the eighth
+ * from it: the outline is those eight weeks, one base phase with its focus on
+ * the bike, the build and recovery weeks counted back so that the test week
+ * is a recovery week. Under `test-week` the plan's week is the test week, the
+ * last of a block that began seven weeks before: the outline is that one
+ * week, a recovery week, and its one phase a base with the focus.
+ */
+function markerGoalPlan(
+  scene: 'focus' | 'test-week',
+  monday: string,
+  madeOn: string,
+): StoredPlan {
+  const plan = triathlonPlan(monday, madeOn)
+  const testMonday = scene === 'focus' ? daysAfter(monday, 49) : monday
+  const week = markerGoalWeek(scene, monday, madeOn)
+  return {
+    ...plan,
+    event: null,
+    events: [],
+    marker: {
+      marker: 'ftp',
+      sport: 'bike',
+      block_first_day: daysAfter(testMonday, -49),
+      test_week_first_day: testMonday,
+      test_week_last_day: daysAfter(testMonday, 6),
+    },
+    phases: [
+      {
+        name: 'base',
+        first_day: monday,
+        last_day: daysAfter(testMonday, 6),
+        no_week: null,
+        focus: 'bike',
+      },
+    ],
+    weeks: outlineWeeks(
+      monday,
+      scene === 'focus'
+        ? [
+            ['base', 'build', week.target_load, 'progression'],
+            ['base', 'build', 515, 'ramp'],
+            ['base', 'build', 530, 'ramp'],
+            ['base', 'recovery', 390, 'progression'],
+            ['base', 'build', 540, 'ramp'],
+            ['base', 'build', 555, 'ramp'],
+            ['base', 'build', 570, 'ramp'],
+            ['base', 'recovery', 420, 'progression'],
+          ]
+        : [['base', 'recovery', week.target_load, 'progression']],
+    ),
+  }
+}
+
 /** The outline's weeks from the Monday, the first generated. */
 function outlineWeeks(
   monday: string,
@@ -6082,6 +6308,12 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, eventWeek(scene, nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'focus':
+    case 'test-week': {
+      const plan = markerGoalPlan(scene, nextMonday, dayBefore(1))
+      weeks.set(nextMonday, markerGoalWeek(scene, nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'removed': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       weeks.set(nextMonday, removedWeek(nextMonday, plan.made_on))
@@ -6202,9 +6434,11 @@ function madeWeekOf(scene: PlanScene, monday: string): PlannedWeek {
         ? doubleWeek(monday, dayBefore(0))
         : scene === 'b-event' || scene === 'c-event'
           ? eventWeek(scene, monday, dayBefore(0))
-          : ofSeveralSports(scene)
-            ? triathlonWeek(monday, dayBefore(0))
-            : plannedWeek(monday, dayBefore(0), false)
+          : withMarkerGoal(scene)
+            ? markerGoalWeek(scene, monday, dayBefore(0))
+            : ofSeveralSports(scene)
+              ? triathlonWeek(monday, dayBefore(0))
+              : plannedWeek(monday, dayBefore(0), false)
 }
 
 /** Generate, roughly as the server does: what it refuses, and the plan it stores. */
@@ -6247,9 +6481,11 @@ function generate(
         ? norwegianPlan(monday, dayBefore(0))
         : scene === 'b-event' || scene === 'c-event'
           ? eventBasePlan(scene, monday, dayBefore(0))
-          : ofSeveralSports(scene)
-            ? triathlonPlan(monday, dayBefore(0))
-            : planTowardsEvent(monday, dayBefore(0), false)
+          : withMarkerGoal(scene)
+            ? markerGoalPlan(scene, monday, dayBefore(0))
+            : ofSeveralSports(scene)
+              ? triathlonPlan(monday, dayBefore(0))
+              : planTowardsEvent(monday, dayBefore(0), false)
   const made = madeWeekOf(scene, monday)
   // The brief sent is kept with the plan, and the week says what it set.
   const briefed = brief === null ? made : withBrief(made, brief, scene)
@@ -6406,7 +6642,10 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     ...base,
     sports: ['bike', 'run', 'swim'],
     refused: null,
-    load: { methodology: 500, set_by: 'progression', most: 540 },
+    load:
+      scene === 'test-week'
+        ? { methodology: 400, set_by: 'progression', most: 400 }
+        : { methodology: 500, set_by: 'progression', most: 540 },
     // The triathlon scene's week aims at the athlete's own split.
     split:
       scene === 'triathlon'
@@ -6468,19 +6707,29 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
       allowed: allowed[day],
     })),
     keys: {
-      least: 2,
-      most: 3,
+      // A marker goal's test week takes no key session from a brief: its one
+      // key session is the test, which is no template (step 16 of stage 3).
+      least: scene === 'test-week' ? 0 : 2,
+      most: scene === 'test-week' ? 0 : 3,
       per_sport: [
         { sport: 'bike', most: 2 },
         { sport: 'run', most: 1 },
         { sport: 'swim', most: 1 },
       ],
       templates: SEVERAL_TEMPLATES,
-      methodology: [
-        { template: 'bike_long_intervals', level: 0 },
-        { template: 'run_short_intervals', level: 0 },
-        { template: 'swim_short_intervals', level: 0 },
-      ],
+      methodology:
+        scene === 'test-week'
+          ? [{ template: 'bike_ftp_test_20', level: null }]
+          : scene === 'focus'
+            ? [
+                { template: 'bike_long_intervals', level: 0 },
+                { template: 'run_short_intervals', level: 0 },
+              ]
+            : [
+                { template: 'bike_long_intervals', level: 0 },
+                { template: 'run_short_intervals', level: 0 },
+                { template: 'swim_short_intervals', level: 0 },
+              ],
     },
     long: [
       {
@@ -6488,14 +6737,15 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
         least: 3600,
         most: 10800,
         lengths: lengthsOf(3600, 10800, 900),
-        methodology: 10800,
+        methodology: scene === 'test-week' ? 9000 : 10800,
       },
       {
         sport: 'run',
         least: 1800,
         most: 5400,
         lengths: lengthsOf(1800, 5400, 300),
-        methodology: 4500,
+        // The test week has no long run.
+        methodology: scene === 'test-week' ? null : 4500,
       },
     ],
   }
@@ -6961,6 +7211,7 @@ function generatedWeek(
   madeOn: string,
 ): PlannedWeek {
   if (withBricks(scene)) return brickWeek(monday, madeOn)
+  if (withMarkerGoal(scene)) return markerGoalWeek(scene, monday, madeOn)
   if (ofSeveralSports(scene)) return triathlonWeek(monday, madeOn)
   return plannedWeek(monday, madeOn, scene === 'marked')
 }
@@ -7702,6 +7953,18 @@ function applyCommands(
     seconds: found.preview.after.seconds,
     by_sport: found.preview.after.by_sport,
     sessions,
+    // As on the server: the test is planned while a session of it stands,
+    // and an edited week says no test left out.
+    test:
+      week.test === null
+        ? null
+        : {
+            ...week.test,
+            planned: sessions.some(
+              (one) => one.title === FTP_TEST_TITLE && !one.skipped,
+            ),
+            sentence: null,
+          },
     edited: true,
     warnings,
   }
@@ -8718,6 +8981,44 @@ const EASY_SWIM_TEXT: Record<number, string> = {
   3000: '- 50m 1:48/100m-1:55/100m Pace',
 }
 
+/**
+ * The FTP test, 20 minutes, as the tests' file gives it
+ * (`backend/app/methodology/tests/threshold_tests.yaml`, `bike_ftp_test_20`),
+ * on the triathlete's invented FTP of 250 W, a half going up: the warm-up and
+ * easy riding at 56–75% (140–188 W); three times 1 min at 56–75% and 1 min
+ * at 45–55% (113–138 W); 5 min easy; 5 min all out at 106–120% (250 × 1.06
+ * = 265 W, 250 × 1.20 = 300 W); 10 min easy; the 20 min time trial at
+ * 105–110% (250 × 1.05 = 262.5, a half up, 263 W; 250 × 1.10 = 275 W); and
+ * a 15 min cool-down at 45–65% (113–163 W). 20 + 3 × 2 + 5 + 5 + 10 + 20 +
+ * 15 = 81 min. Its text is the one the backend's text test writes out.
+ */
+const FTP_TEST_TITLE = 'FTP test, 20 minutes'
+const FTP_TEST: PlannedSessionDetail['steps'] = [
+  by('warmup', 20, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  {
+    count: 3,
+    steps: [
+      by('work', 1, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+      by('recovery', 1, 'ftp', RECOVERY.target, RECOVERY.percent),
+    ],
+  },
+  by('recovery', 5, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  by('work', 5, 'ftp', [265, 300], [106, 120]),
+  by('recovery', 10, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  by('work', 20, 'ftp', [263, 275], [105, 110]),
+  by('cooldown', 15, 'ftp', COOL_DOWN.target, COOL_DOWN.percent),
+]
+const FTP_TEST_TEXT =
+  'Warm-up\n- 20m 56-75%\n\n3x\n- 1m 56-75%\n- 1m 45-55%\n\n- 5m 56-75%\n\n- 5m 106-120%\n\n- 10m 56-75%\n\n- 20m 105-110%\n\nCool-down\n- 15m 45-65%'
+
+/** What to do once a test is done, by marker: the server's sentences, copied from `app/planner/focus.py` (`AFTER_TEST`). */
+const AFTER_TEST: Record<GoalMarker, string> = {
+  ftp: 'After the test, sync and look at What the rides show in Settings: a threshold is only ever confirmed by you.',
+  threshold_pace:
+    'After the test, confirm the pace you held in its time trial as your threshold pace in Settings.',
+  css: 'After the test, type your two times in Settings to work out your CSS, then confirm it.',
+}
+
 /** The steps and text of a session, by its title and length. */
 function stepsOf(
   one: PlanSession,
@@ -8734,6 +9035,8 @@ function stepsOf(
     return text
   }
   switch (one.title) {
+    case FTP_TEST_TITLE:
+      return { steps: FTP_TEST, text: FTP_TEST_TEXT }
     case 'Threshold 8-minute repeats':
       return { steps: THRESHOLD_8MIN, text: THRESHOLD_8MIN_TEXT }
     case 'Threshold 6-minute run repeats':
@@ -8912,7 +9215,11 @@ function plannedSession(
           // against the session's own.
           length_agrees:
             sent === undefined ? null : sent.remoteSeconds === one.seconds,
-          test: null,
+          // The server knows a test by its template; this stand-in by its title.
+          test:
+            one.title === FTP_TEST_TITLE
+              ? { marker: 'ftp', after: AFTER_TEST.ftp }
+              : null,
         } satisfies PlannedSessionDetail,
       }
     }
