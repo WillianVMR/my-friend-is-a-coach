@@ -163,4 +163,4 @@ def test_the_shipped_tests_share_no_id_with_a_shipped_template() -> None:
         "run_threshold_test_30",
         "swim_css_test",
     }
-    assert len(app.state.methodologies) == 3
+    assert len(app.state.methodologies) == 4
