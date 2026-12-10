@@ -32,6 +32,16 @@ hers from 11 January on is the triathlete's same week's divided by 1.06: one bui
 fewer, the first week's having been a recovery week. Her fitness before each week from
 11 January on is below the triathlete's, after a lighter first week, and the ramp sets
 none of her targets.
+
+Her first week holds no key session (the athlete's answer of 2026-12-10, "No key
+session that week"): easy sessions only, stopped where the Polarized base's shares
+of time stop a week of low time alone, just under 4 hours (low at most 0.98, high at
+least 0.02, a short week under 4 h missing either by up to 15 minutes), so at 235
+minutes and a load of 223.6, short of its 292.5 (the athlete, 2026-12-10, "Accept
+the lighter week"). With no key session the week before, her second week's key
+sessions start the rotation again from its first template, the bike's short
+intervals (`_first_after`; the athlete, 2026-12-10, "Accept the restart"), so every
+week after the first takes other key sessions than the triathlete's same week.
 """
 
 import json
@@ -226,23 +236,56 @@ def test_every_week_takes_both_a_events_and_passes_the_checks() -> None:
         assert validate_week(built_of(one).week, context_of(one.inputs)) == []
 
 
-def test_her_first_week_holds_what_a_recovery_week_of_the_base_holds() -> None:
-    first = plan(SEASON_TRIATHLETE)[0]
-    sessions = built_of(first).week.sessions
-    keys = [one for one in sessions if one.key]
-    # One key session, the cycle's first template at the triathlete's level, as her first
-    # week; and as the triathlete's recovery week of the base (18 January), no session
-    # called long.
-    assert [(one.template_id, one.level) for one in keys] == [("bike_short_intervals", 2)]
-    assert all(one.reason != "long" for one in sessions)
-    triathletes_recovery = plan(TRIATHLETE)[2]
-    assert triathletes_recovery.outline_week.kind == "recovery"
-    other = built_of(triathletes_recovery).week.sessions
-    assert sum(one.key for one in other) == 1
-    assert all(one.reason != "long" for one in other)
-    # Her load stays within her target of 292.5.
-    assert built_of(first).load <= TARGETS[0]
-    assert not built_of(first).above_target
+def test_her_first_week_holds_no_key_session_and_stops_at_the_distribution() -> None:
+    # Before piece 4b of step 17: one key session, ("bike_short_intervals", 2), a load
+    # within 292.5 and stopped by the target. Now none, stopped by W-DIST's shares.
+    first = built_of(plan(SEASON_TRIATHLETE)[0])
+    sessions = first.week.sessions
+    assert [one for one in sessions if one.key] == []
+    assert all(one.reason == "fill" for one in sessions)
+    assert first.limited_by == "distribution"
+    assert not first.above_target
+    # Worked out by hand from the Polarized file's fill templates and her thresholds:
+    # - the swim, 50 min at CSS 105 + 8 to 15 s/100m, the middle 116.5:
+    #   50/60 x (105/116.5)^3 x 100 = 61.0111;
+    # - the run, 70 min at 0.78 to 0.88 of threshold speed, the middle 0.83:
+    #   70/60 x 0.83^2 x 100 = 80.3717;
+    # - the ride, 115 min at the power equivalent 0.56 to 0.75, the middle 0.655:
+    #   115/60 x 0.655^2 x 100 = 82.2298.
+    assert [
+        (one.day, one.start.isoformat("minutes"), one.sport, one.template_id, one.seconds)
+        for one in sessions
+    ] == [
+        (date(2027, 1, 5), "18:30", "swim", "swim_endurance_pool", 3_000),
+        (date(2027, 1, 6), "06:00", "run", "run_endurance_outdoor", 4_200),
+        (date(2027, 1, 9), "07:00", "bike", "bike_endurance_outdoor", 6_900),
+    ]
+    assert [one.load for one in sessions] == pytest.approx([61.0111028, 80.3716667, 82.2297917])
+    assert first.load == pytest.approx(223.6125611)
+    # 235 minutes, all of them low: under 4 h, the high zone's least of 0.02 x 14,100 s
+    # = 282 s is missed by less than the 900 s a short week allows, and low at 100%
+    # is within 0.98 x 14,100 + 900 = 14,718 s. At 240 minutes the week is no longer
+    # short and misses both.
+    assert sum(one.seconds for one in sessions) == 14_100
+    assert first.load < TARGETS[0]
+    assert validate_week(first.week, context_of(plan(SEASON_TRIATHLETE)[0].inputs)) == []
+
+
+def test_only_her_first_week_and_her_recovery_week_of_15_february_stop_at_the_distribution() -> (
+    None
+):
+    # Before piece 4b of step 17 every week of hers stopped at its target. Now her first
+    # week stops at the shares of time; and the recovery week of 15 February, whose one
+    # key session is now the swim's short intervals (27.7 minutes, it was the run's long
+    # intervals), stops where its high time is the least share, 3.0% of 342.7 minutes.
+    by_monday = {
+        one.outline_week.week.first_day: built_of(one).limited_by for one in plan(SEASON_TRIATHLETE)
+    }
+    assert [day for day, why in by_monday.items() if why == "distribution"] == [
+        date(2027, 1, 4),
+        date(2027, 2, 15),
+    ]
+    assert {why for day, why in by_monday.items() if why != "distribution"} == {"target"}
 
 
 def test_nothing_on_the_monday_beside_the_events_day_and_no_hard_row_broken() -> None:
@@ -256,14 +299,36 @@ def test_nothing_on_the_monday_beside_the_events_day_and_no_hard_row_broken() ->
     assert violations == []
 
 
-def test_her_second_week_is_a_build_week_of_the_base_with_the_triathletes_keys() -> None:
+def test_her_second_week_starts_the_rotation_again_from_its_first_template() -> None:
+    # Before piece 4b of step 17: the triathlete's keys, the run's and the swim's short
+    # intervals, after her first week's bike short intervals. Now her first week holds
+    # none, so her second starts from the cycle's first template, the bike's short
+    # intervals, at the triathlete's level 2 (the athlete, 2026-12-10, "Accept the
+    # restart").
     second = plan(SEASON_TRIATHLETE)[1]
     assert (second.outline_week.phase, second.outline_week.kind) == ("base", "build")
-    keys = [one.template_id for one in built_of(second).week.sessions if one.key]
+    keys = [(one.template_id, one.level) for one in built_of(second).week.sessions if one.key]
+    assert keys == [("bike_short_intervals", 2)]
     triathletes = [
         one.template_id for one in built_of(plan(TRIATHLETE)[1]).week.sessions if one.key
     ]
-    assert keys == triathletes == ["run_short_intervals", "swim_short_intervals"]
+    assert triathletes == ["run_short_intervals", "swim_short_intervals"]
+
+
+def test_her_reference_weeks_key_sessions() -> None:
+    # Before piece 4b of step 17, in the order of her file: bike_short_intervals;
+    # run_short_intervals and swim_short_intervals; bike_long_intervals and
+    # swim_short_intervals; run_long_intervals; run_short_intervals and
+    # swim_short_intervals. Now the rotation starts again on 11 January.
+    assert [
+        [one.template_id for one in built_of(week).week.sessions if one.key] for week in weeks()
+    ] == [
+        [],
+        ["bike_short_intervals"],
+        ["bike_short_intervals", "run_short_intervals"],
+        ["swim_short_intervals"],
+        ["run_long_intervals"],
+    ]
 
 
 # --- her file and her lines ----------------------------------------------------------------

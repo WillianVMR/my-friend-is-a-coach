@@ -34,7 +34,7 @@ from app.methodology.primitives import (
 )
 from app.methodology.schema import FillTemplate, Methodology, Sport
 from app.planner.doubles import double_days, is_threshold
-from app.planner.events import event_days, keys_given_up, light_days
+from app.planner.events import after_an_a_event, event_days, keys_given_up, light_days
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -296,6 +296,11 @@ def _key_sessions(
     event: an event is of no one sport here. `above_max` is reported only when
     the week holds a key session: a week whose events alone are above the most
     has nothing it could give up (a ruling of the checker, 2026-12-09).
+
+    A week that comes after an A event (`after_an_a_event`, whatever its kind) needs
+    no key session and is not held to the least: it holds easy sessions only, and a
+    key session there is W-EVENT's `key_after_a_event` (the athlete's answer of
+    2026-12-10, step 17 of stage 3). The most and the per sport counts hold as before.
     """
     keys = [session for session in week.sessions if session.key]
     doubles = double_days(week.sessions, phase)
@@ -309,7 +314,11 @@ def _key_sessions(
     count = len(counted) + keys_given_up(events, week.week.days)
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if planned_days == DAYS_IN_A_WEEK and count < bounds.per_week.min:
+    if (
+        planned_days == DAYS_IN_A_WEEK
+        and not after_an_a_event(events, week.week)
+        and count < bounds.per_week.min
+    ):
         yield violation("W-KEYS", "below_min", where, measured=count, bound=bounds.per_week.min)
     if keys and count > bounds.per_week.max:
         yield violation("W-KEYS", "above_max", where, measured=count, bound=bounds.per_week.max)
@@ -712,6 +721,27 @@ def _lighter_days(
             )
 
 
+def _after_an_a_event(week: PlannedWeek, events: Collection[EventDay]) -> Iterator[Violation]:
+    """W-EVENT: the week after an A event holds no key session (the athlete's answer of
+    2026-12-10, step 17 of stage 3).
+
+    In a week that comes after an A event (`after_an_a_event`, whatever its kind, a
+    taper week included), every key session is `key_after_a_event`, at the session,
+    with no number; a marker goal's test is a key session here too. Any other week
+    finds nothing.
+
+    W-DIST is not loosened for such a week: a week of easy sessions only stops
+    where the shares of time in the zones stop it, under 4 h on the Polarized
+    file, short of its recovery load (the athlete, 2026-12-10: "Accept the
+    lighter week").
+    """
+    if not after_an_a_event(events, week.week):
+        return
+    for session in sorted(week.sessions, key=_session_key):
+        if session.key:
+            yield violation("W-EVENT", "key_after_a_event", _at(week, session))
+
+
 # --- sessions, days and steps -----------------------------------------------------------
 
 
@@ -1040,6 +1070,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_cross_sport(week, before, phase),
         *_long_session(week, phase),
         *_lighter_days(week, phase, context.events),
+        *_after_an_a_event(week, context.events),
         *_windows(week, context.windows),
         *_bricks(week, context.windows),
         *_day_max(week, phase, context.limits),

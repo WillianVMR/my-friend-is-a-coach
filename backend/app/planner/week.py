@@ -90,7 +90,13 @@ from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
 from app.planner.distance import hold_distance, planned_phase
 from app.planner.doubles import DoubleDay, asked_days, planned_doubles
-from app.planner.events import closed_days, event_days, keys_given_up, light_days
+from app.planner.events import (
+    after_an_a_event,
+    closed_days,
+    event_days,
+    keys_given_up,
+    light_days,
+)
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -638,7 +644,11 @@ def key_cycle(phase: Methodology, sports: Sequence[Sport]) -> tuple[KeyTemplate,
 
 
 def _counts(
-    phase: Methodology, planned_days: int, sports: Sequence[Sport], given_up: int = 0
+    phase: Methodology,
+    planned_days: int,
+    sports: Sequence[Sport],
+    given_up: int = 0,
+    after_a_event: bool = False,
 ) -> list[int]:
     """The counts of key sessions tried, from the most down to the least.
 
@@ -649,8 +659,19 @@ def _counts(
     by `given_up`, the key sessions the B and C events on the week's days stand
     for (`keys_given_up`; step 15 of stage 3), never below 0. When the most is
     under the least, only the most. For the bike alone, the most is the lower
-    of `per_week.max` and the bike's `per_sport_max`.
+    of `per_week.max` and the bike's `per_sport_max`. In a week that comes after
+    an A event (`after_a_event`, `app.planner.events.after_an_a_event`; the
+    athlete's answer of 2026-12-10, step 17 of stage 3: "No key session that
+    week") the most and the least are 0: only the count of none. Such a week
+    holds easy sessions only and stops where W-DIST stops it, under 4 h on the
+    Polarized file, short of its recovery load; it says so by its `limited_by`,
+    and no check is loosened for it (the athlete, 2026-12-10: "Accept the
+    lighter week"). The next week's key sessions start the rotation again from
+    its first template, as after any week with no key session (`_first_after`;
+    the athlete, 2026-12-10: "Accept the restart").
     """
+    if after_a_event:
+        return [0]
     bounds = phase.key_sessions
     reachable = sum(bounds.per_sport_max.get(one, 0) for one in _cycle_sports(phase, sports))
     most = max(min(bounds.per_week.max, reachable) - given_up, 0)
@@ -1591,7 +1612,9 @@ def weeks_by_count(
        windows are read; every bound comes from the merged view of its phase.
     1. Thresholds (`_thresholds`).
     2. The counts (`_counts`), one key session fewer, most and least, for each
-       B and C event on the week's days (step 15 of stage 3).
+       B and C event on the week's days (step 15 of stage 3); in a week that
+       comes after an A event (`after_an_a_event`) only the count of none (step
+       17 of stage 3), so no try holds a key session, a double day or a test.
     3. For a count k: k templates of the cycle, walked from `first` on,
        wrapping round, a template skipped when its sport already has its
        `per_sport_max` (`_choose`), or, in a week with a focus, those of
@@ -1707,6 +1730,7 @@ def weeks_by_count(
     and when the test cannot be made or a kept session is it, the week is worked
     exactly as without a test: the test's sentence is
     `app.planner.focus.TEST_LEFT_OUT`, and nothing here refuses because of a test.
+    In a week that comes after an A event the test is not tried (step 17 of stage 3).
 
     The eve of the test (`_eve`, the athlete's decision of 2026-12-10): the test's
     try is made first with the light eve (`_count_week`'s `light_eve`: the test
@@ -1776,6 +1800,7 @@ def weeks_by_count(
                 inputs.week.planned_days,
                 inputs.sports,
                 keys_given_up(inputs.events, inputs.week.week.days),
+                after_an_a_event(inputs.events, inputs.week.week),
             )
         }
     kept_keys = [one for one in kept if one.key]
@@ -1813,6 +1838,9 @@ def weeks_by_count(
     test = inputs.test
     if (
         test is not None
+        # The week after an A event holds no key session (the athlete's answer of
+        # 2026-12-10, step 17 of stage 3): the test is not tried, and is left out.
+        and not after_an_a_event(inputs.events, inputs.week.week)
         and can_make_test(test, inputs.snapshot)
         and not any(one.template_id == test.id for one in kept)
     ):
@@ -1989,7 +2017,8 @@ def _counts_beside(
     beside = Counter(sport for one in doubles for sport in one.sports)
     found: dict[int, Chosen] = {}
     given_up = keys_given_up(inputs.events, inputs.week.week.days)
-    for count in _counts(phase, inputs.week.planned_days, inputs.sports, given_up):
+    after = after_an_a_event(inputs.events, inputs.week.week)
+    for count in _counts(phase, inputs.week.planned_days, inputs.sports, given_up, after):
         if count < len(doubles):
             continue
         chosen = [

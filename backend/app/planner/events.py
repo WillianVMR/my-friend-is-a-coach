@@ -17,7 +17,10 @@ week builder ask it; none of them writes one again. Decided by the athlete on
 Decided by the athlete on 2026-12-10 (step 17 of stage 3, pick 3): the week after
 the week of an A event is a recovery week (`after_an_a_event`), unless it is a
 taper week of the next A event's plan; one week whatever the event's size, a
-default no source backs (R9).
+default no source backs (R9). And, the same day, on seeing such a week: "No key
+session that week". A week after an A event, whatever its kind, holds easy sessions
+only: the validator reports a key session there (W-EVENT) and holds it to no least
+(W-KEYS), the week builder plans none, and a brief of the week names none.
 """
 
 from collections.abc import Collection, Iterable, Sequence
@@ -61,7 +64,10 @@ def after_an_a_event(events: Iterable[EventDay], week: Week) -> bool:
 
     The outline makes such a week a recovery week unless it is a taper week, and a
     plan with no event and no goal places it last in the cycle
-    (`app.planner.plan.first_position`); both ask this, and nothing else decides it.
+    (`app.planner.plan.first_position`). Whatever its kind it holds no key session:
+    W-KEYS and W-EVENT (`app.validation.week`), the week builder's counts
+    (`app.planner.week`) and the brief's limits (`app.planner.brief.limits_of`) ask
+    this. All of them ask it, and nothing else decides it.
     """
     monday = week.first_day
     before = monday - timedelta(days=DAYS_IN_A_WEEK)
