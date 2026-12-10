@@ -1021,6 +1021,10 @@ SWIM_IS_NEVER_LONG = "a swim is never called long: only a bike or a run key temp
 NO_TEMPLATE_WITHOUT_A_DISTANCE = (
     "a plan with no distance takes the key templates with no distance, and this list has none"
 )
+LONG_BESIDE_DOUBLE_DAYS = (
+    "a double day takes threshold templates by its own rule, so in a file with double "
+    "days (key_sessions.double_days) a key template of category moderate is not marked long"
+)
 LONG_TWICE: dict[Sport, str] = {
     sport: (
         f"a plan takes at most one {sport} key template marked long, "
@@ -1040,9 +1044,17 @@ def _check_distance_meant_for(
         yield Problem(dotted((*at, "distance")), DISTANCE_NOT_MEANT_FOR)
 
 
-def _check_long(template: KeyTemplate, at: Path) -> Iterator[Problem]:
+def _check_long(
+    template: KeyTemplate, at: Path, double_days: DoubleDays | None
+) -> Iterator[Problem]:
     if template.long and template.sport == "swim":
         yield Problem(dotted((*at, "long")), SWIM_IS_NEVER_LONG)
+    # A double day takes its two threshold templates by its own rule (R2 of the
+    # double-threshold days), so one marked long could stand on two double days
+    # of one week: with the block, no template of category moderate is long
+    # (a ruling of the checker, long distance, stage 3).
+    if template.long and double_days is not None and template.category == "moderate":
+        yield Problem(dotted((*at, "long")), LONG_BESIDE_DOUBLE_DAYS)
 
 
 def _check_groups(methodology: Methodology) -> Iterator[Problem]:
@@ -1240,7 +1252,8 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
     - The load progression is a `step_cycle`, but in the taper phase: a
       `taper` belongs to the taper phase only.
     - A key template has a `distance` only for a format the file's
-      `meant_for` names, and is marked `long` only on a ride or a run.
+      `meant_for` names, and is marked `long` only on a ride or a run, and
+      not on a template of category `moderate` where `double_days` is named.
     - Each group of key templates a plan can take (`key_templates_for`: no
       distance, and each format `meant_for` names) holds at least one
       template, and at most one a sport marked long. A file with no distance
@@ -1302,7 +1315,7 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
         if isinstance(template, KeyTemplate):
             problems.extend(_check_hr_ceiling(template, at, targets))
             problems.extend(_check_distance_meant_for(template, at, methodology.meant_for))
-            problems.extend(_check_long(template, at))
+            problems.extend(_check_long(template, at, key_sessions.double_days))
 
     problems.extend(_check_groups(methodology))
     problems.extend(_check_recovery(methodology))

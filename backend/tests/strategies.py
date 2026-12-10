@@ -59,10 +59,12 @@ from app.editing.options import (
     options,
 )
 from app.editing.preview import Checked
+from app.methodology.errors import Problem
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
     ANCHORS,
     ENVIRONMENTS,
+    LONG_BESIDE_DOUBLE_DAYS,
     PHASE_NAMES,
     Category,
     DoubleDays,
@@ -1297,12 +1299,17 @@ def long_laid(
     round, all else the same, its hash included. So a week is built on a file with and
     without the mark, and its ids, templates and levels hold for both. Where the
     methodology's cross-checks find nothing, in its base or a merged phase, the file's
-    find nothing either. Made once for each methodology, place and sports."""
+    find nothing either, but the one problem of a template of category moderate marked
+    long beside double days (`LONG_BESIDE_DOUBLE_DAYS`, piece 4): the loader refuses
+    such a file, and the mark is still laid on one with double days (the shipped
+    Norwegian file drawn by `doubles_week_inputs`) so that the builder is shown to keep
+    its own rules on it too, which is why the properties of the long key session set
+    the double days aside. Made once for each methodology, place and sports."""
     key = (id(loaded), at, sports)
     if key not in _LONG:
         methodology = _long_block(loaded.methodology, at, sports)
         if not cross_checks(loaded.methodology):
-            assert cross_checks(methodology) == []
+            assert _but_long_beside_double_days(cross_checks(methodology)) == []
         made = Shown(
             methodology=methodology,
             sha256=loaded.sha256,
@@ -1314,9 +1321,15 @@ def long_laid(
         )
         for name in PHASE_NAMES:
             if not cross_checks(loaded.phase(name)):
-                assert cross_checks(made.phase(name)) == []
+                assert _but_long_beside_double_days(cross_checks(made.phase(name))) == []
         _LONG[key] = (loaded, made)
     return _LONG[key][1]
+
+
+def _but_long_beside_double_days(problems: list[Problem]) -> list[Problem]:
+    """The problems but those of a template of category moderate marked long beside
+    double days, which `long_laid` may lay on purpose."""
+    return [one for one in problems if one.reason != LONG_BESIDE_DOUBLE_DAYS]
 
 
 def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:

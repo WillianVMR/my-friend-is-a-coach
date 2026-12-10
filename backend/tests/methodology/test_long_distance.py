@@ -36,6 +36,10 @@ SWIM_NEVER_LONG = "a swim is never called long: only a bike or a run key templat
 NONE_WITHOUT_A_DISTANCE = (
     "a plan with no distance takes the key templates with no distance, and this list has none"
 )
+LONG_BESIDE_DOUBLE_DAYS = (
+    "a double day takes threshold templates by its own rule, so in a file with double "
+    "days (key_sessions.double_days) a key template of category moderate is not marked long"
+)
 LONG_IS_TRUE = "long is written true, or left out"
 ONLY_A_TRIATHLON = "only a triathlon has formats"
 FORMAT_TWICE = "a format is named twice"
@@ -556,6 +560,56 @@ def test_double_days_are_checked_on_the_whole_list_without_a_distance(tmp_path: 
 
     assert refusal(tmp_path, data) == [
         f"{FILE_NAME}: key_sessions.double_days: {fewer_than_two('bike')}"
+    ]
+
+
+# --- no long threshold template beside double days ----------------------------------------------
+#
+# A double day takes threshold templates by its own rule, so one marked long could stand on
+# two double days of one week (a ruling of the checker, piece 4). In `with_double_days`,
+# template 0 is the bike's intervals (high), 1 the bike's tempo and 2 the second tempo
+# (both moderate).
+
+
+def test_a_long_threshold_ride_beside_double_days_is_refused(tmp_path: Path) -> None:
+    data = with_double_days(document())
+    key(data, 1)["long"] = True
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: key_sessions.templates[1].long: {LONG_BESIDE_DOUBLE_DAYS}"
+    ]
+
+
+def test_a_long_high_ride_beside_double_days_loads(tmp_path: Path) -> None:
+    data = with_double_days(document())
+    key(data, 0)["long"] = True
+
+    templates = load_file(write(tmp_path, data)).methodology.key_sessions.templates
+
+    assert [one.long for one in templates] == [True, None, None]
+
+
+def test_a_long_threshold_ride_with_no_double_days_loads(tmp_path: Path) -> None:
+    data = document()
+    key(data, 1)["long"] = True
+
+    templates = load_file(write(tmp_path, data)).methodology.key_sessions.templates
+
+    assert [one.long for one in templates] == [None, True]
+
+
+def test_a_long_threshold_ride_of_a_phase_beside_the_files_double_days_is_refused(
+    tmp_path: Path,
+) -> None:
+    # A merged phase carries the file's block, so its own templates are held to it.
+    data = with_double_days(document())
+    peak = copy.deepcopy(keys(data))
+    peak[2]["long"] = True
+    data["phases"]["peak"] = {"weeks": 1, "key_sessions": {"templates": peak}}
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.peak(merged).key_sessions.templates[2].long: "
+        f"{LONG_BESIDE_DOUBLE_DAYS}"
     ]
 
 
