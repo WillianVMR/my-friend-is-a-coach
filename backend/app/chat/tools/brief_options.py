@@ -156,7 +156,9 @@ class BriefOptionsResult(BaseModel):
 def get_brief_options(context: ToolContext, arguments: NoArguments) -> BriefOptionsResult:
     athlete = the_athlete(context)
     try:
-        options = read_brief_options(context.session, athlete, context.methodologies, context.now)
+        options = read_brief_options(
+            context.session, athlete, context.methodologies, context.threshold_tests, context.now
+        )
     except Refused as refused:
         # Generate's sentence as its route writes it, without the last full stop.
         raise ToolRefusal(refused.sentence.removesuffix(".")) from None

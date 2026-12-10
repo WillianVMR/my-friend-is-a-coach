@@ -123,6 +123,8 @@
     "brief": null,
     "own_split": null,
     "events": [],
+    "focus": null,
+    "test": null,
     "edited": true,
     "warnings": [
       {

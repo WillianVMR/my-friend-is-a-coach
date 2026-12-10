@@ -29,9 +29,10 @@ from app.planner.model import (
     StepKind,
     flat_steps,
 )
-from app.planner.sessions import fill_session, key_session
+from app.planner.sessions import fill_session, key_session, test_session
 from app.publishing.text import percents, workout_text
 from tests.methodology.documents import three_sports, write
+from tests.strategies import shipped_threshold_tests
 
 FTP = 250.0
 LTHR = 160.0
@@ -973,3 +974,83 @@ def test_a_fraction_of_threshold_speed_is_a_percentage() -> None:
     run_step = dataclasses.replace(pace_step(3_600, (307, 338)), range=(0.80, 0.88))
     assert percents(run_step) == (80, 88)
     assert percents(dataclasses.replace(run_step, range=(0.80, 0.875))) == (80, 88)
+
+
+# --- the shipped threshold tests (step 16 of stage 3, part 2) -------------------------------
+#
+# The same made-up snapshot, every number from `app/methodology/tests/threshold_tests.yaml`:
+#   bike_ftp_test_20: the warm-up and easy riding (0.56, 0.75) are 56-75%, the recoveries
+#     of the three fast efforts (0.45, 0.55) 45-55%, the 5-minute effort (1.06, 1.20)
+#     106-120%, the time trial (1.05, 1.10) 105-110% and the cool-down (0.45, 0.65) 45-65%;
+#     the steps standing alone between the repeat and the cool-down each a block of its own;
+#   run_threshold_test_30: the warm-up and cool-down (0.78, 0.88) are 5:07/km-5:46/km as
+#     the Polarized runs', the two work steps (1.00, 1.03) 4:22/km-4:30/km as its long
+#     intervals';
+#   swim_css_test: at 100 s/100 m, (8, 14) is 1:48/100m-1:54/100m, (-4, -1) 1:36/100m-
+#     1:39/100m, the 400 m trial (-6, -2) 94 = 1:34 and 98 = 1:38, the 200 m trial (-8, -3)
+#     92 = 1:32 and 97 = 1:37; the recovery between them is by time, 8m; a repeat of one
+#     step is written as any repeat.
+TEST_TEXTS: dict[str, str] = {
+    "bike_ftp_test_20": lines(
+        "Warm-up",
+        "- 20m 56-75%",
+        "",
+        "3x",
+        "- 1m 56-75%",
+        "- 1m 45-55%",
+        "",
+        "- 5m 56-75%",
+        "",
+        "- 5m 106-120%",
+        "",
+        "- 10m 56-75%",
+        "",
+        "- 20m 105-110%",
+        "",
+        "Cool-down",
+        "- 15m 45-65%",
+    ),
+    "run_threshold_test_30": lines(
+        "Warm-up",
+        "- 10m 5:07/km-5:46/km Pace",
+        "",
+        "- 10m 4:22/km-4:30/km Pace",
+        "",
+        "- 20m 4:22/km-4:30/km Pace",
+        "",
+        "Cool-down",
+        "- 10m 5:07/km-5:46/km Pace",
+    ),
+    "swim_css_test": lines(
+        "Warm-up",
+        "- 300mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "4x",
+        "- 25mtr 1:36/100m-1:39/100m Pace",
+        "- 25mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "4x",
+        "- 100mtr 1:36/100m-1:39/100m Pace",
+        "",
+        "- 400mtr 1:34/100m-1:38/100m Pace",
+        "",
+        "- 8m 1:48/100m-1:54/100m Pace",
+        "",
+        "- 200mtr 1:32/100m-1:37/100m Pace",
+        "",
+        "Cool-down",
+        "- 100mtr 1:48/100m-1:54/100m Pace",
+    ),
+}
+
+
+def test_every_shipped_threshold_test_has_its_text_here() -> None:
+    # A test added to the file later fails here until its text is written above.
+    assert {one.id for one in shipped_threshold_tests().file.tests} == set(TEST_TEXTS)
+
+
+@pytest.mark.parametrize("test_id", list(TEST_TEXTS))
+def test_a_shipped_threshold_test(test_id: str) -> None:
+    (test,) = [one for one in shipped_threshold_tests().file.tests if one.id == test_id]
+    session = test_session(test, day=DAY, start=START, snapshot=RUN_AND_SWIM)
+    assert workout_text(session) == TEST_TEXTS[test_id]

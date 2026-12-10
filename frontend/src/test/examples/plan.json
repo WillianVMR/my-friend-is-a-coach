@@ -24,18 +24,21 @@
       "day": "2027-01-03"
     },
     "events": [{ "day": "2026-12-18", "priority": "C", "light_days": 0 }],
+    "marker": null,
     "phases": [
       {
         "name": "base",
         "first_day": "2026-12-07",
         "last_day": "2026-12-20",
-        "no_week": null
+        "no_week": null,
+        "focus": null
       },
       {
         "name": "taper",
         "first_day": "2026-12-21",
         "last_day": "2027-01-03",
-        "no_week": "No session of this phase fits the windows of the weekly template."
+        "no_week": "No session of this phase fits the windows of the weekly template.",
+        "focus": null
       }
     ],
     "weeks": [
@@ -93,6 +96,7 @@
       "own_split": null,
       "thresholds_changed": false,
       "event_changed": false,
+      "goal_changed": false,
       "distance": null
     }
   }

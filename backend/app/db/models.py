@@ -457,6 +457,9 @@ class PlanPhase(Base):
         CheckConstraint(
             "no_week_case is not null or no_week_broken is null", name="no_week_broken"
         ),
+        # A marker goal's focus is a sport, and only on a base phase (step 16 of stage 3).
+        CheckConstraint("focus is null or focus in ('bike', 'run', 'swim')", name="focus"),
+        CheckConstraint("focus is null or name = 'base'", name="focus_base"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -472,6 +475,10 @@ class PlanPhase(Base):
     # Both null for a phase that has weeks.
     no_week_case: Mapped[str | None] = mapped_column(Text)
     no_week_broken: Mapped[list[str] | None] = mapped_column(JSONB)
+    # The sport of a marker goal's focus block on this phase (`PlanPhase.focus` of the
+    # outline; step 16 of stage 3, part 2), "bike", "run" or "swim", only on a base
+    # phase; null for none.
+    focus: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

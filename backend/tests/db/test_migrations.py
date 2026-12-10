@@ -1679,3 +1679,142 @@ def test_downgrade_from_0030_is_refused_while_a_marker_goal_is_stored(
         assert connection.execute(
             text("select marker, target_value, focus_weeks from goal where type = 'marker'")
         ).all() == [("ftp", 265.0, 8)]
+
+
+# --- migration 0031: a phase's focus ----------------------------------------------------------
+
+PLAN_PHASE_CHECKS_0031 = {"ck_plan_phase_focus", "ck_plan_phase_focus_base"}
+
+
+def _store_a_plan_with_a_base_phase_at_0030(engine: Engine) -> uuid.UUID:
+    """A plan with one base phase, as revision 0030 holds them: made up. Its id."""
+    with engine.begin() as connection:
+        athlete_id, plan_id = uuid.uuid7(), uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        # 1 February 2027 is a Monday.
+        connection.execute(
+            text(
+                "insert into plan (id, athlete_id, made_at, week_start, methodology_id, "
+                "methodology_hash, parameters) values (:id, :athlete, now(), '2027-02-01', "
+                "'made_up', :hash, '{}')"
+            ),
+            {"id": plan_id, "athlete": athlete_id, "hash": "0123456789abcdef" * 4},
+        )
+        connection.execute(
+            text(
+                "insert into plan_phase (id, plan_id, name, first_day, last_day) values "
+                "(:id, :plan, 'base', '2027-02-01', '2027-03-28')"
+            ),
+            {"id": uuid.uuid7(), "plan": plan_id},
+        )
+    return plan_id
+
+
+def _plan_phase_rows_0030(engine: Engine) -> list[tuple[object, ...]]:
+    """Every column of `plan_phase` as revision 0030 has them."""
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, plan_id, name, first_day, last_day, no_week_case, "
+                    "no_week_broken, created_at from plan_phase order by id"
+                )
+            )
+        ]
+
+
+def _add_phase(engine: Engine, plan_id: uuid.UUID, name: str, focus: str | None) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into plan_phase (id, plan_id, name, first_day, last_day, focus) values "
+                "(:id, :plan, :name, '2027-03-29', '2027-04-25', :focus)"
+            ),
+            {"id": uuid.uuid7(), "plan": plan_id, "name": name, "focus": focus},
+        )
+
+
+def test_migration_0031_adds_the_focus_empty_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    _store_a_plan_with_a_base_phase_at_0030(engine)
+    before = _plan_phase_rows_0030(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0031")
+
+    inspector = inspect(engine)
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("plan_phase")
+    }
+    assert columns["focus"] == ("TEXT", True)
+    checks = {check["name"] for check in inspector.get_check_constraints("plan_phase")}
+    assert checks >= PLAN_PHASE_CHECKS_0031
+    assert _plan_phase_rows_0030(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select focus from plan_phase")).all() == [(None,)]
+
+
+@pytest.mark.parametrize("focus", ["bike", "run", "swim"])
+def test_since_0031_a_base_phase_holds_a_sports_focus(
+    migrated_database: str, engine: Engine, focus: str
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    command.upgrade(alembic_config(migrated_database), "0031")
+
+    _add_phase(engine, plan_id, "base", focus)
+
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select focus from plan_phase where focus is not null")
+        ).all() == [(focus,)]
+
+
+@pytest.mark.parametrize(
+    ("name", "focus", "check"),
+    [
+        ("build", "bike", "ck_plan_phase_focus_base"),
+        ("taper", "run", "ck_plan_phase_focus_base"),
+        ("base", "ski", "ck_plan_phase_focus"),
+        ("base", "Bike", "ck_plan_phase_focus"),
+    ],
+)
+def test_since_0031_a_focus_off_a_base_or_that_is_no_sport_is_refused(
+    migrated_database: str, engine: Engine, name: str, focus: str, check: str
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    command.upgrade(alembic_config(migrated_database), "0031")
+
+    with pytest.raises(IntegrityError, match=check):
+        _add_phase(engine, plan_id, name, focus)
+
+
+def test_downgrade_from_0031_removes_the_focus_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    command.upgrade(alembic_config(migrated_database), "0031")
+    _add_phase(engine, plan_id, "base", "bike")
+    before = _plan_phase_rows_0030(engine)
+
+    # A stored focus is lost with the column, and nothing is refused.
+    command.downgrade(alembic_config(migrated_database), "0030")
+
+    inspector = inspect(engine)
+    assert "focus" not in {column["name"] for column in inspector.get_columns("plan_phase")}
+    assert {check["name"] for check in inspector.get_check_constraints("plan_phase")} == (
+        checks_before
+    )
+    assert _plan_phase_rows_0030(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0031")
+
+    assert "focus" in {column["name"] for column in inspect(engine).get_columns("plan_phase")}

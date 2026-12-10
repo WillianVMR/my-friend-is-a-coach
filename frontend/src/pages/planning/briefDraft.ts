@@ -133,7 +133,13 @@ export function startingDraft(
         ]),
       ),
     },
-    keys: { on: keys !== undefined, rows, next: rows.length },
+    // A week that takes no key session from a brief (the server's most of 0)
+    // starts its group off, so a planned brief's keys are never sent unseen.
+    keys: {
+      on: keys !== undefined && options.keys.most > 0,
+      rows,
+      next: rows.length,
+    },
     long: Object.fromEntries(
       options.long.map((one) => {
         const asked = planned?.long?.find((each) => each.sport === one.sport)

@@ -372,6 +372,7 @@ def place_keys(
     brick_days: Collection[Weekday] = (),
     kept: Sequence[PlannedSession] = (),
     baseline: Collection[Finding] = frozenset(),
+    latest_first: bool = False,
     long_ids: Collection[str] = frozenset(),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
@@ -386,9 +387,9 @@ def place_keys(
 
     The order is fixed, so that the same inputs give the same answer: the
     sessions hardest first, by planned load, in the order given among equals;
-    each to the earliest place that stands, days from Monday and a day's
-    windows by start; when a session finds no place, the one before it tries
-    its next. The first complete placement is the answer.
+    each to the earliest place that stands, days from Monday (from Sunday with
+    `latest_first`) and a day's windows by start; when a session finds no
+    place, the one before it tries its next. The first complete placement is the answer.
 
     The rest day, the long ride's day and the long run's day are wishes (spec
     3.4), kept by passes (`_passes`) by the sports the week is planned for
@@ -412,6 +413,12 @@ def place_keys(
     On a phase whose file has a `double_days` block, no key session goes to a day
     that holds a key session, placed or kept (R4 of double-threshold days).
 
+    `latest_first` (step 16 of stage 3, part 2; the athlete's pick 2), False by
+    default, tries each pass's days from the last to the first, a day's windows
+    still by start: the week builder asks it for a test week, whose test goes as
+    late in the week as the rules allow. Nothing else of the search changes, and
+    with False it is exactly as before.
+
     `long_ids` are the ids of the key templates marked `long` (long distance, stage
     3), none by default. A key session of one wishes its sport's long day
     (`_long_days`): when one does, a pass runs before the others in which it may go
@@ -433,7 +440,8 @@ def place_keys(
         first = [day for day in week.days if day in wished or day in passes[0]]
         tries.insert(0, (first, pinned))
     for days, pins in tries:
-        places = [one for one in _places(days, free) if one.day not in closed]
+        ordered_days = list(reversed(days)) if latest_first else days
+        places = [one for one in _places(ordered_days, free) if one.day not in closed]
         if _too_close_to_space(ordered, places, hours):
             continue
         search = _Search(

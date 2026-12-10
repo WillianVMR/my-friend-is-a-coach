@@ -1012,3 +1012,54 @@ describe('the heart rate ceiling of a planned session (the Norwegian step of sta
     ).toEqual({ 'Threshold pace': '4:30/km' })
   })
 })
+
+describe('a marker goal’s threshold test', () => {
+  /** The server's sentence, made up here as the server would give it. */
+  const AFTER =
+    'After the test, sync and look at What the rides show in Settings: a threshold is only ever confirmed by you.'
+
+  it('says under the reason what to do once it is done, in the server’s sentence, and leads to the thresholds in Settings', async () => {
+    backend({
+      [SESSION]: session({
+        title: 'FTP test, 20 minutes',
+        test: { marker: 'ftp', after: AFTER },
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('FTP test, 20 minutes')
+    const after = screen.getByText(paragraph(`${AFTER} Thresholds in Settings`))
+    expect(
+      within(after).getByRole('link', { name: 'Thresholds in Settings' }),
+    ).toHaveAttribute('href', '/settings#thresholds')
+    // Under the reason, in the same group of numbers.
+    expect(
+      screen.getByText(planSessionExample.reason.sentence).nextElementSibling,
+    ).toBe(after)
+  })
+
+  it('says it on a phone too', async () => {
+    onAPhone()
+    backend({ [SESSION]: session({ test: { marker: 'ftp', after: AFTER } }) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(
+      screen.getByRole('link', { name: 'Thresholds in Settings' }),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a test for a session that is none', async () => {
+    backend({ [SESSION]: session({}) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.queryByText(/After the test/)).toBeNull()
+    expect(
+      screen.queryByRole('link', { name: 'Thresholds in Settings' }),
+    ).toBeNull()
+  })
+})

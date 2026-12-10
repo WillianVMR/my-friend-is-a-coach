@@ -3,8 +3,9 @@
 Read from Planning's own reads: `app.api.plan.read_plan` for the week Generate
 would make now, what stands in its way, and the newest plan, with its phases,
 its weeks and what it was made from; `app.api.plan.read_generated_week` for the
-brief its generated week was made with and the events of that week, as Planning
-shows them under the week.
+brief its generated week was made with, the events of that week and, since step 16
+of stage 3, part 2, its marker goal's focus and test, as Planning shows them under
+the week.
 """
 
 from datetime import date
@@ -43,6 +44,9 @@ class Phase(BaseModel):
     last_day: date
     # Why no week can be built in it; null when weeks can be.
     no_week: str | None
+    # The sport of the marker goal's focus block on it (only ever a base); null for
+    # none (step 16 of stage 3, part 2).
+    focus: Literal["bike", "run", "swim"] | None
 
 
 class OutlineWeek(BaseModel):
@@ -67,6 +71,18 @@ class PlanEventRead(BaseModel):
     priority: Literal["A", "B", "C"]
     # How many days just before a B event's day are lighter days; 0 for any other.
     light_days: int
+
+
+class GeneratedWeekTest(BaseModel):
+    """The generated week is the test week of the marker goal the plan read (step 16 of
+    stage 3, part 2)."""
+
+    # The threshold the test is of.
+    marker: Literal["ftp", "threshold_pace", "css"]
+    # A session of the week that stands is the test.
+    planned: bool
+    # Why the test was left out, a fixed sentence; null when it was not.
+    sentence: str | None
 
 
 class GeneratedWeekEvent(BaseModel):
@@ -196,6 +212,11 @@ class PlanOutline(BaseModel):
     # does not hold, by weekday; empty when it holds every one, for a week changed by
     # hand, and when the plan's file is not installed as it was.
     doubles_left_out: list[DoubleDayLeftOut]
+    # The sport of the marker goal's focus block when its generated week is in it;
+    # else null (step 16 of stage 3, part 2).
+    week_focus: Literal["bike", "run", "swim"] | None
+    # Its generated week is the marker goal's test week; else null.
+    week_test: GeneratedWeekTest | None
 
 
 class PlanResult(BaseModel):
@@ -209,7 +230,9 @@ class PlanResult(BaseModel):
 
 def get_plan(context: ToolContext, arguments: NoArguments) -> PlanResult:
     athlete = the_athlete(context)
-    plan = read_plan(context.session, athlete, context.methodologies, context.now)
+    plan = read_plan(
+        context.session, athlete, context.methodologies, context.threshold_tests, context.now
+    )
     return PlanResult(
         today=plan.today,
         next_week=None
@@ -246,7 +269,11 @@ def _outline(plan: StoredPlan, generated: PlannedWeek | None) -> PlanOutline:
         ],
         phases=[
             Phase(
-                name=one.name, first_day=one.first_day, last_day=one.last_day, no_week=one.no_week
+                name=one.name,
+                first_day=one.first_day,
+                last_day=one.last_day,
+                no_week=one.no_week,
+                focus=one.focus,
             )
             for one in plan.phases
         ],
@@ -285,6 +312,14 @@ def _outline(plan: StoredPlan, generated: PlannedWeek | None) -> PlanOutline:
             DoubleDayLeftOut(day=one.day, sentence=one.sentence)
             for one in generated.doubles_left_out
         ],
+        week_focus=None if generated is None else generated.focus,
+        week_test=None
+        if generated is None or generated.test is None
+        else GeneratedWeekTest(
+            marker=generated.test.marker,
+            planned=generated.test.planned,
+            sentence=generated.test.sentence,
+        ),
     )
 
 
@@ -332,7 +367,10 @@ GET_PLAN = Tool(
         " set (load, split, bricks, sports by day, key sessions and their levels, long"
         " sessions) and the reason given, the events of its generated week with the days of"
         " that week that are lighter days before a B event, and the double threshold days"
-        " wished of that week that it does not hold (`doubles_left_out`). Also the week"
+        " wished of that week that it does not hold (`doubles_left_out`). A phase names the"
+        " sport of a marker goal's focus block on it, and the generated week names that sport"
+        " when it is in the block (`week_focus`) and whether it is the goal's test week, with"
+        " whether the test is planned or why it was left out (`week_test`). Also the week"
         " Generate would make now, whether it is"
         " planned and changed by hand, and what still stands in its way. Call it when the"
         " athlete asks about the plan, its phases, a week's target load or why a week is"

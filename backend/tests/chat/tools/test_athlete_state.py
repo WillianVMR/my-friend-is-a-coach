@@ -328,8 +328,8 @@ def test_a_marker_goal_in_force_is_given_as_no_event_and_as_itself(
         **targets,
         "reached": reached,
         "not_practiced": not_practiced,
-        # No plan reads a marker goal yet (step 16 of stage 3, part 1).
-        "read_by_the_plan": False,
+        # A plan reads it when its sport is practiced (step 16 of stage 3, part 2).
+        "read_by_the_plan": not not_practiced,
     }
     screen = read(api, "/api/v1/goals")["in_force"]
     assert screen["type"] == "marker"

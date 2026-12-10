@@ -93,7 +93,7 @@ SENT_BY_TOOL: dict[str, str] = {
         "discipline, priority, a B event's lighter days, a triathlon's format and legs, "
         "distance and duration, or your marker goal with its threshold and sport, its test "
         "week, focus block and target, whether you reached it, whether you practice its "
-        "sport and that no plan reads it yet."
+        "sport and whether the plan reads it."
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
@@ -113,8 +113,10 @@ SENT_BY_TOOL: dict[str, str] = {
         "with their days, priorities and lighter days, what the plan was made from, your "
         "own split if it was made with one, whether your event changed since, the brief its "
         "generated week was made with, who filled it and the reason given, the double "
-        "threshold days you wished of that week that it does not hold, and whether the week "
-        "Generate makes now is planned and changed by hand."
+        "threshold days you wished of that week that it does not hold, the sport of a marker "
+        "goal's focus on a phase and on that week, whether it is the goal's test week with "
+        "the test planned or left out, and whether the week Generate makes now is planned "
+        "and changed by hand."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
@@ -714,6 +716,7 @@ def generate_from_draft(
     return generate_week(
         state.engine,
         state.methodologies,
+        state.threshold_tests,
         state.clock(),
         week_start=draft.result.week_start,
         replace=said.replace,
@@ -834,6 +837,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
             registry=TOOLS,
             instructions=stable,
             methodologies=state.methodologies,
+            threshold_tests=state.threshold_tests,
             athlete_id=athlete_id,
             conversation_id=conversation_id,
             client_id=str(said.client_id),

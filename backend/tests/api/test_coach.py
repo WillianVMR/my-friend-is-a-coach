@@ -303,10 +303,23 @@ def test_what_a_planned_session_sends_names_its_heart_rate_ceiling_and_the_runs_
 
 def test_get_coach_lists_that_the_athletes_state_sends_the_marker_goal(world: World) -> None:
     # `get_athlete_state` gives the marker goal in force (`marker_goal`): the athlete
-    # decided it is given to the coach (step 16 of stage 3, pick 8).
+    # decided it is given to the coach (step 16 of stage 3, pick 8), and since part 2
+    # whether the plan reads it.
     sent = SENT_BY_TOOL["get_athlete_state"]
     assert "your marker goal" in sent
-    assert "no plan reads it yet" in sent
+    assert "whether the plan reads it" in sent
+    assert "no plan reads it yet" not in sent
+    assert sent in world.client.get(COACH).json()["sent_to_provider"]
+
+
+def test_get_coach_lists_that_the_plan_sends_a_phases_focus_and_a_weeks_test(
+    world: World,
+) -> None:
+    # Since step 16 of stage 3, part 2, `get_plan` names a phase's focus and its
+    # generated week's focus and test.
+    sent = SENT_BY_TOOL["get_plan"]
+    assert "focus on a phase and on that week" in sent
+    assert "test week with the test planned or left out" in sent
     assert sent in world.client.get(COACH).json()["sent_to_provider"]
 
 

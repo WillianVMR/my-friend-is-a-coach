@@ -30,6 +30,8 @@ from hypothesis import strategies as st
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.goals import FOCUS_WEEKS_MAX, FOCUS_WEEKS_MIN
+from app.athlete.markers import MARKERS
 from app.athlete.preferences import EasyRides, Preferences, check, in_weekday_order
 from app.athlete.week import Week, week_of
 from app.editing.commands import (
@@ -80,6 +82,7 @@ from app.methodology.schema import (
     Sport,
     cross_checks,
 )
+from app.methodology.threshold_tests import LoadedThresholdTests, load_threshold_tests
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
@@ -97,6 +100,7 @@ from app.planner.model import (
     EventDay,
     EventPriority,
     Item,
+    MarkerGoalRead,
     PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
@@ -436,8 +440,25 @@ def mondays() -> st.SearchStrategy[date]:
     return st.integers(-260, 260).map(lambda weeks: A_MONDAY + timedelta(weeks=weeks))
 
 
+# How far ahead of the first week a drawn marker goal's test week may be, in weeks.
+_GOAL_WEEKS_AHEAD_MAX = 20
+
+
 @st.composite
-def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
+def a_marker_goal(draw: st.DrawFn, first_week: Week) -> MarkerGoalRead:
+    """A marker goal as the planner reads it, its test week from `first_week` to
+    `_GOAL_WEEKS_AHEAD_MAX` weeks on, its day any day of that week, its block 6, 7 or 8
+    weeks (`FOCUS_WEEKS_MIN` to `FOCUS_WEEKS_MAX`), the goal's own bounds."""
+    marker = draw(st.sampled_from(tuple(MARKERS)))
+    ahead = draw(st.integers(0, _GOAL_WEEKS_AHEAD_MAX))
+    day = first_week.first_day + timedelta(weeks=ahead, days=draw(st.integers(0, 6)))
+    return MarkerGoalRead(
+        marker, MARKERS[marker], day, draw(st.integers(FOCUS_WEEKS_MIN, FOCUS_WEEKS_MAX))
+    )
+
+
+@st.composite
+def outline_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> OutlineInputs:
     """Inputs an outline is built from, every one in its range.
 
     `events` (step 15 of stage 3, part 2), off by default, drawn last so every
@@ -445,6 +466,13 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
     priority from the week before the first to the week after the last,
     `"far"` one to three whose days and lighter days all fall before the first
     Monday or after the last Sunday.
+
+    `goal` (step 16 of stage 3, part 2), off by default, drawn after everything
+    else so every value drawn without it is drawn as before: a marker goal
+    (`a_marker_goal`) whose test week is from the first week to
+    `_GOAL_WEEKS_AHEAD_MAX` weeks on. With one the inputs have no A event and
+    `first_position` 0, as the outline's constructor asks; the events drawn, if
+    any, stay as drawn.
     """
     made = draw(made_up())
     methodology = load_made_up(made)
@@ -462,8 +490,19 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
         ceilings={name: draw(LOADS) for name in PHASE_NAMES if draw(st.booleans())},
         first_position=0 if event is not None else draw(st.integers(0, length - 1)),
     )
-    if events is None:
-        return drawn
+    if events is not None:
+        drawn = _with_events(draw, drawn, events, first, event)
+    if goal:
+        drawn = replace(
+            drawn, event_day=None, first_position=0, goal=draw(a_marker_goal(drawn.first_week))
+        )
+    return drawn
+
+
+def _with_events(
+    draw: st.DrawFn, drawn: OutlineInputs, events: str, first: date, event: date | None
+) -> OutlineInputs:
+    # The events of `outline_inputs`, drawn as they always were.
     last = (
         week_of(event).last_day
         if event is not None
@@ -1824,6 +1863,40 @@ def doubles_week_inputs(draw: st.DrawFn) -> WeekInputs:
     )
 
 
+@functools.cache
+def shipped_threshold_tests() -> LoadedThresholdTests:
+    """The shipped threshold tests (`app/methodology/tests/threshold_tests.yaml`), loaded
+    once."""
+    return load_threshold_tests()
+
+
+@st.composite
+def focus_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week of a marker goal's block is built from (step 16 of stage 3, part 2):
+    `sports_week_inputs` or `bricks_week_inputs`, by a drawn boolean, then, drawn after it
+    so that what it draws is drawn as it was,
+
+    - a focus among the week's sports, or none (the last of the choices, so that most
+      examples have a focus);
+    - with a focus, whether the week holds the shipped test of the focus sport
+      (`shipped_threshold_tests`, the first of two choices): then the week's kind is
+      `recovery`, as the outline gives a test week.
+
+    The snapshot of both strategies holds every threshold, so every test can be made.
+    """
+    base = draw(sports_week_inputs() if draw(st.booleans()) else bricks_week_inputs())
+    focus: Sport | None = draw(st.sampled_from((*base.sports, None)))
+    if focus is None or not draw(st.sampled_from((True, False))):
+        return replace(base, focus=focus)
+    by_sport = {one.sport: one for one in shipped_threshold_tests().file.tests}
+    return replace(
+        base,
+        week=replace(base.week, kind="recovery"),
+        focus=focus,
+        test=by_sport[focus],
+    )
+
+
 # The sets of two or three sports whose loads `loads_by_sport` draws.
 _SEVERAL_SPORTS: tuple[tuple[Sport, ...], ...] = (
     ("bike", "run"),
@@ -2665,7 +2738,7 @@ A_MADE_UP_PLAN = "a made-up plan"
 
 
 @st.composite
-def plan_inputs(draw: st.DrawFn, events: str | None = None) -> PlanInputs:
+def plan_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> PlanInputs:
     """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
     `bricks_week_inputs`, then, drawn after it,
 
@@ -2687,7 +2760,28 @@ def plan_inputs(draw: st.DrawFn, events: str | None = None) -> PlanInputs:
     before the week's Monday or after the last Sunday of the plan's outline (the
     event's, else the last of `WEEKS_WITHOUT_EVENT` weeks), so that none of them,
     nor their lighter days, touches a week of the outline.
+
+    `goal` (step 16 of stage 3, part 2), off by default and drawn after everything
+    else so that every value drawn without it is drawn as before: a marker goal of one
+    of the week's sports (`a_marker_goal`, its marker drawn again among those sports'
+    until one fits), its shipped test (`shipped_threshold_tests`) and that file's hash,
+    and no A event, since a plan reads one goal.
     """
+    drawn = _plan_inputs(draw, events)
+    if not goal:
+        return drawn
+    found = draw(a_marker_goal(drawn.week).filter(lambda one: one.sport in drawn.sports))
+    tests = shipped_threshold_tests()
+    return replace(
+        drawn,
+        event=None,
+        goal=found,
+        test=tests.by_marker[found.marker],
+        tests_sha256=tests.sha256,
+    )
+
+
+def _plan_inputs(draw: st.DrawFn, events: str | None) -> PlanInputs:
     base = draw(bricks_week_inputs())
     week = base.week.week
     event_day = draw(

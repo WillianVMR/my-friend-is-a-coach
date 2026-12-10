@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 from app.athlete.availability import Weekday, Window
 from app.athlete.week import Week, week_of
 from app.methodology.schema import Sport
+from app.planner.model import MarkerGoalRead
 from app.planner.outline import fitness_after
 from app.planner.reads import (
     asked_week,
@@ -65,6 +66,22 @@ def test_a_plan_for_an_a_event_reads_events_up_to_the_sunday_after_the_events_we
     )
     # On the first week's Sunday: one week, so to the Sunday after it.
     assert events_span(week_of(MONDAY), day(6)) == (date(2026, 12, 28), date(2027, 1, 17))
+
+
+def test_a_plan_for_a_marker_goal_reads_events_up_to_the_sunday_after_its_test_week() -> None:
+    # A goal whose day, Wednesday 3 February, names the week of 1 to 7 February, the fifth
+    # from 4 January: up to Sunday 14 February, whatever its block.
+    for weeks in (6, 8):
+        goal = MarkerGoalRead("ftp", "bike", date(2027, 2, 3), weeks)
+        assert events_span(week_of(MONDAY), None, goal) == (
+            date(2026, 12, 28),
+            date(2027, 2, 14),
+        )
+    # A goal whose test week is the plan's week: one week, so to the Sunday after it.
+    assert events_span(week_of(MONDAY), None, MarkerGoalRead("css", "swim", day(6), 6)) == (
+        date(2026, 12, 28),
+        date(2027, 1, 17),
+    )
 
 
 def test_the_days_events_are_read_over_are_counted_from_a_whole_week() -> None:

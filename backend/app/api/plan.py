@@ -18,9 +18,9 @@ the brief it was made with; none of them works out a number of its own.
 
 import math
 import uuid
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Protocol, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
@@ -44,6 +44,7 @@ from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.markers import Marker
 from app.athlete.thresholds import today_of
 from app.athlete.week import Week, week_of, weeks_touching
 from app.auth.session import require_session
@@ -56,7 +57,8 @@ from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import NamedFormat, PhaseName, Sport
-from app.planner import bricks, doubles, store
+from app.methodology.threshold_tests import LoadedThresholdTests
+from app.planner import bricks, doubles, focus, store
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
@@ -77,6 +79,7 @@ from app.planner.model import (
     EventDay,
     EventPriority,
     Item,
+    MarkerGoalRead,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
@@ -106,10 +109,12 @@ from app.planner.stored import (
     doubles_left_out,
     events_built,
     events_planned,
+    marker_planned,
     parameters,
     reads_run_lthr,
     split_planned,
     sports_planned,
+    test_left_out,
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
@@ -179,6 +184,23 @@ class PlanPhase(BaseModel):
     last_day: date
     # The fixed sentence of a phase in which no week can be built; else null.
     no_week: str | None
+    # The sport of the marker goal's focus block on this phase, only ever a base;
+    # null for a phase with no focus (step 16 of stage 3, part 2).
+    focus: Sport | None
+
+
+class PlanMarkerGoal(BaseModel):
+    """The marker goal a plan read, as its copy holds it, with the days its rules give
+    (`app.planner.focus`; step 16 of stage 3, part 2). Nothing of a target: the plan does
+    not read one."""
+
+    marker: Marker
+    sport: Sport
+    # The Monday the focus block starts.
+    block_first_day: date
+    # The test week, both included.
+    test_week_first_day: date
+    test_week_last_day: date
 
 
 class PlanWeek(BaseModel):
@@ -241,6 +263,10 @@ class MadeFrom(BaseModel):
     # event Generate would read now for the plan's week; an event whose day has
     # passed is not a change (events, stage 3).
     event_changed: bool
+    # The marker goal the plan read (its marker, day and block's weeks, or none) is
+    # not the one Generate would read now for the plan's week; a goal whose test week
+    # has passed is not a change (step 16 of stage 3, part 2).
+    goal_changed: bool
     # The triathlon format the plan was made for, whose key templates it took, as its
     # copy holds it (`distance_planned`); null for a plan of no distance (long
     # distance, stage 3).
@@ -262,6 +288,8 @@ class StoredPlan(BaseModel):
     # Every event the plan read besides its own A event, in day order; empty when it
     # read none (step 15 of stage 3, part 2).
     events: list[PlanEventDay]
+    # The marker goal the plan read; null when it read none (step 16 of stage 3, part 2).
+    marker: PlanMarkerGoal | None
     # In order of their first day.
     phases: list[PlanPhase]
     # Oldest first; the first is the week generated.
@@ -417,6 +445,17 @@ class WeekBriefSet(BaseModel):
     long: list[BriefSetLong] | None
 
 
+class WeekTest(BaseModel):
+    """The test week of the marker goal a week's plan read (step 16 of stage 3, part 2)."""
+
+    marker: Marker
+    # A session of the week that stands is the test's.
+    planned: bool
+    # `focus.TEST_LEFT_OUT` when the builder left the test out; null otherwise, and
+    # for an edited week or a plan's file not installed as it was.
+    sentence: str | None
+
+
 class WeekEvent(BaseModel):
     """An event in a generated week, or one that gives the week a lighter day (step 15 of
     stage 3, part 2)."""
@@ -473,6 +512,11 @@ class PlannedWeek(BaseModel):
     # order; empty when there is none. Worked out when read from the plan's copy
     # (step 15 of stage 3, part 2).
     events: list[WeekEvent]
+    # The sport of the focus block of the marker goal its plan read, when the week is
+    # in that block; else null (step 16 of stage 3, part 2).
+    focus: Sport | None
+    # The week is the test week of the marker goal its plan read; else null.
+    test: WeekTest | None
     # A session of it was changed by a command, skipped or deleted; a lock alone
     # is no edit (step 11 of stage 3).
     edited: bool
@@ -518,6 +562,11 @@ class MadeWeek(BaseModel):
     # The events it is made with that are in the week or give it a lighter day, in day
     # order; empty when there is none (step 15 of stage 3, part 2).
     events: list[WeekEvent]
+    # The sport of the focus block of the marker goal it is made with, when the week is
+    # in that block; else null (step 16 of stage 3, part 2).
+    focus: Sport | None
+    # The week is the test week of the marker goal it is made with; else null.
+    test: WeekTest | None
 
 
 class PlanWeeks(BaseModel):
@@ -708,6 +757,14 @@ class SessionSnapshot(BaseModel):
     run_lthr: float | None
 
 
+class SessionTest(BaseModel):
+    """A planned session that is a marker goal's threshold test (step 16 of stage 3, part 2)."""
+
+    marker: Marker
+    # What to do once the test is done (`focus.AFTER_TEST`): nothing confirms itself.
+    after: str
+
+
 class PlannedSessionDetail(PlanSession):
     """One planned session, as its own page shows it."""
 
@@ -730,6 +787,9 @@ class PlannedSessionDetail(PlanSession):
     # is not published or Intervals.icu gave no length. The verdict is the
     # server's (decided by the athlete on 2026-12-04, step 13 of stage 2).
     length_agrees: bool | None
+    # The threshold test it is, when its template is a test's id among the installed
+    # threshold tests; else null (step 16 of stage 3, part 2).
+    test: SessionTest | None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -775,7 +835,11 @@ def get_plan(
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
     return _plan(
-        session, the_athlete(session), request.app.state.methodologies, request.app.state.clock()
+        session,
+        the_athlete(session),
+        request.app.state.methodologies,
+        request.app.state.threshold_tests,
+        request.app.state.clock(),
     )
 
 
@@ -803,6 +867,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
     return generate_week(
         request.app.state.engine,
         request.app.state.methodologies,
+        request.app.state.threshold_tests,
         request.app.state.clock(),
         week_start=said.week_start,
         replace=said.replace,
@@ -815,6 +880,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
 def generate_week(
     engine: Engine,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     *,
     week_start: date,
@@ -843,6 +909,7 @@ def generate_week(
                     session,
                     athlete,
                     installed,
+                    tests,
                     now,
                     week_start=week_start,
                     replace=replace,
@@ -861,7 +928,7 @@ def generate_week(
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
-        return _plan(session, athlete, installed, now)
+        return _plan(session, athlete, installed, tests, now)
 
 
 @router.get("/plan/brief", responses=_BRIEF_REFUSALS)
@@ -885,7 +952,14 @@ def get_plan_brief(
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
     try:
-        return _options_of(session, athlete, request.app.state.methodologies, today, week_start)
+        return _options_of(
+            session,
+            athlete,
+            request.app.state.methodologies,
+            request.app.state.threshold_tests,
+            today,
+            week_start,
+        )
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
 
@@ -894,6 +968,7 @@ def read_brief_options(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> WeekBriefOptions:
     """What `GET /plan/brief` answers for the week Generate makes now (`next_week`, the
@@ -907,19 +982,20 @@ def read_brief_options(
         raise Refused(NO_ATHLETE)
     today = today_of(athlete, now)
     week = next_week(today, store.planned_mondays(session, athlete.id))
-    return _options_of(session, athlete, installed, today, week.first_day)
+    return _options_of(session, athlete, installed, tests, today, week.first_day)
 
 
 def _options_of(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     today: date,
     week_start: date,
 ) -> WeekBriefOptions:
     """What a brief of the week from `week_start` may hold, or `Refused` as
     `store.asked_reading` refuses."""
-    _, inputs = store.asked_reading(session, athlete, installed, today, week_start)
+    _, inputs = store.asked_reading(session, athlete, installed, tests, today, week_start)
     return _brief_options(inputs, brief_reading(inputs))
 
 
@@ -972,7 +1048,11 @@ def get_planned_session(
     """
     try:
         return read_planned_session(
-            session, session_id, request.app.state.methodologies, now=request.app.state.clock()
+            session,
+            session_id,
+            request.app.state.methodologies,
+            now=request.app.state.clock(),
+            tests=request.app.state.threshold_tests,
         )
     except NoSuchSession:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
@@ -990,6 +1070,7 @@ def read_planned_session(
     installed: Mapping[str, LoadedMethodology] | None = None,
     *,
     now: datetime | None = None,
+    tests: LoadedThresholdTests | None = None,
 ) -> PlannedSessionDetail:
     """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
     it too. Raises NoSuchSession when it is not found.
@@ -1001,7 +1082,11 @@ def read_planned_session(
 
     `now` is the route's clock, from which whether an overwrite is taken is worked
     out; without it, as the coach's tools read, `edited_outside` is null (step 21 of
-    stage 3)."""
+    stage 3).
+
+    `tests`, the installed threshold tests, says whether the session is a test (`test`);
+    without them, as the coach's tools read, `test` is null (step 16 of stage 3, part
+    2)."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
@@ -1107,8 +1192,20 @@ def read_planned_session(
             "length_agrees": None
             if not published or row.remote_seconds is None
             else row.remote_seconds == row.seconds,
+            "test": _session_test(row.template_id, tests),
         }
     )
+
+
+def _session_test(template_id: str, tests: LoadedThresholdTests | None) -> SessionTest | None:
+    """The threshold test a session's template is, with what to do once it is done
+    (`focus.AFTER_TEST`), or None when it is none of `tests` (step 16 of stage 3, part 2)."""
+    if tests is None:
+        return None
+    for one in tests.file.tests:
+        if one.id == template_id:
+            return SessionTest(marker=one.marker, after=focus.AFTER_TEST[one.marker])
+    return None
 
 
 # --- GET /plan ----------------------------------------------------------------------------
@@ -1118,10 +1215,11 @@ def read_plan(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> Plan:
     """What `GET /plan` answers (`_plan`), for the coach's tools."""
-    return _plan(session, athlete, installed, now)
+    return _plan(session, athlete, installed, tests, now)
 
 
 def read_generated_week(
@@ -1140,13 +1238,14 @@ def _plan(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> Plan:
     if athlete is None:
         return Plan(
             athlete=False, today=None, next=None, missing=[], not_meant_for_goal=None, plan=None
         )
-    reading = store.what_generate_reads(session, athlete, installed, now)
+    reading = store.what_generate_reads(session, athlete, installed, tests, now)
     newest = store.newest_plan(session, athlete.id)
     holding = (
         store.newest_plan_of_week(session, athlete.id, reading.week.first_day)
@@ -1167,7 +1266,12 @@ def _plan(
         plan=None
         if newest is None
         else _stored_plan(
-            session, newest, installed, next_monday=reading.week.first_day, today=reading.today
+            session,
+            newest,
+            installed,
+            tests,
+            next_monday=reading.week.first_day,
+            today=reading.today,
         ),
     )
 
@@ -1176,6 +1280,7 @@ def _stored_plan(
     session: Session,
     plan: PlanRow,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     *,
     next_monday: date,
     today: date,
@@ -1209,6 +1314,7 @@ def _stored_plan(
             # `events_planned` reads them in day order, refusing any other.
             for one in events_planned(copy)
         ],
+        marker=_plan_marker(copy),
         phases=[
             PlanPhase(
                 # The table takes only the phases the planner names.
@@ -1218,6 +1324,8 @@ def _stored_plan(
                 no_week=None
                 if one.no_week_case is None
                 else empty_phase_text(one.no_week_case, one.no_week_broken or []),
+                # The table takes only the planner's sports (`ck_plan_phase_focus`).
+                focus=cast(Sport | None, one.focus),
             )
             for one in phases
         ],
@@ -1235,7 +1343,25 @@ def _stored_plan(
             )
             for one in weeks
         ],
-        made_from=_made_from(session, plan, copy, today, loaded),
+        made_from=_made_from(session, plan, copy, today, tests, loaded),
+    )
+
+
+def _plan_marker(copy: Mapping[str, Any]) -> PlanMarkerGoal | None:
+    """The marker goal a plan read, from its copy (`marker_planned`), with its block's first
+    day and its test week by `app.planner.focus`'s rules; None when it read none (step 16
+    of stage 3, part 2)."""
+    planned = marker_planned(copy)
+    if planned is None:
+        return None
+    goal = planned.goal
+    test_week = focus.test_week(goal)
+    return PlanMarkerGoal(
+        marker=goal.marker,
+        sport=goal.sport,
+        block_first_day=focus.block_first_day(goal),
+        test_week_first_day=test_week.first_day,
+        test_week_last_day=test_week.last_day,
     )
 
 
@@ -1244,6 +1370,7 @@ def _made_from(
     plan: PlanRow,
     copy: Mapping[str, Any],
     today: date,
+    tests: LoadedThresholdTests,
     loaded: LoadedMethodology | None,
 ) -> MadeFrom:
     """What the plan was made from, with the week's thresholds, whether they are those of
@@ -1287,6 +1414,10 @@ def _made_from(
     installed file of the plan's id (long distance, stage 3); with that file not
     installed under the same hash nothing can be read now, and the distance is taken
     as made (a ruling of piece 2).
+
+    The marker goal changed when the goal the copy holds (`marker_planned`), or none,
+    is not the one Generate would read now for the plan's week and sports
+    (`store.goal_read`, with `tests`), by `goal_changed` (step 16 of stage 3, part 2).
     """
     read = week_thresholds_read(session, plan)
     week = read.snapshot
@@ -1313,6 +1444,10 @@ def _made_from(
         if loaded is not None and loaded.sha256 == plan.methodology_hash
         else made_with
     )
+    planned = marker_planned(copy)
+    read_now = store.goal_read(
+        session, plan.athlete_id, today, plan_week, sports_planned(copy), tests
+    )
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=week.ftp,
@@ -1336,8 +1471,37 @@ def _made_from(
             planned_distance=made_with,
             distance=distance,
         ),
+        goal_changed=goal_changed(
+            None if planned is None else planned.goal,
+            None if read_now is None else read_now[0],
+            today,
+        ),
         distance=made_with,
     )
+
+
+def goal_changed(made_with: MarkerGoalRead | None, now: MarkerGoalRead | None, today: date) -> bool:
+    """Whether the marker goal a plan was made with, as its copy holds it, or None for a
+    plan that read none, is not `now`, the goal `store.goal_read` reads for the plan's
+    week today (step 16 of stage 3, part 2), as `event_changed` says of an event.
+
+    Two goals are the same when their marker, day and block's weeks are; one where the
+    other is None counts. A goal whose test week has passed (its Sunday before `today`)
+    is no change, on either side: a plan made with one has only had its test, whatever
+    is read now, and a goal read now whose test week has passed asks nothing of the
+    weeks still to come (a ruling inside the brief, as for an event whose day has
+    passed).
+    """
+
+    def passed(goal: MarkerGoalRead | None) -> bool:
+        return goal is not None and focus.test_week(goal).last_day < today
+
+    def key(goal: MarkerGoalRead | None) -> tuple[str, date, int] | None:
+        return None if goal is None else (goal.marker, goal.day, goal.focus_weeks)
+
+    if passed(made_with) or passed(now):
+        return False
+    return key(made_with) != key(now)
 
 
 def event_changed(
@@ -1648,6 +1812,13 @@ def planned_week(
         ),
         own_split=_own_split(generated.plan.parameters),
         events=week_events(events_built(generated.plan.parameters), week_of(week.week_start)),
+        focus=_week_focus(copy, week_of(week.week_start)),
+        test=_week_test(
+            copy,
+            week_of(week.week_start),
+            standing,
+            store.test_left_out_of(generated, installed),
+        ),
         edited=generated.edited,
         warnings=stored_violations(generated.warnings),
     )
@@ -1675,7 +1846,9 @@ def week_events(events: Collection[EventDay], week: Week) -> list[WeekEvent]:
     return found
 
 
-def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> MadeWeek:
+def made_week(
+    made: MadePlan, installed: Mapping[str, LoadedMethodology], tests: LoadedThresholdTests
+) -> MadeWeek:
     """The first week of a plan made and not stored, as `planned_week` would answer it once
     Generate stored the plan, but for what only a stored week has (`MadeWeek`). The
     coach's draft shows it (step C3 of the coach).
@@ -1713,7 +1886,8 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         limited_by=_limited_by(made.built.limited_by, sports),
         above_target=made.built.above_target,
         sessions=[
-            made_session(one, title_of(methodology, one), sessions, phase) for one in sessions
+            made_session(one, title_of(methodology, one, tests), sessions, phase)
+            for one in sessions
         ],
         left_out=_left_out(
             copy, first.week.first_day, first.planned_days, sessions, events_of(made.inputs)
@@ -1724,6 +1898,44 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         ),
         own_split=_own_split(copy),
         events=week_events(events_of(made.inputs), first.week),
+        focus=_week_focus(copy, first.week),
+        # Every session of a week made stands, and it is neither edited nor of
+        # another file, so the copy alone says the test left out.
+        test=_week_test(
+            copy, first.week, sessions, test_left_out(copy, first.week.first_day, sessions)
+        ),
+    )
+
+
+class _Named(Protocol):
+    """Anything that names its template, as a stored or a planned session does."""
+
+    @property
+    def template_id(self) -> str: ...
+
+
+def _week_focus(copy: Mapping[str, Any], week: Week) -> Sport | None:
+    """The week's focus by the marker goal its plan's copy holds (`focus.focus_of`), or
+    None when the copy holds none (step 16 of stage 3, part 2)."""
+    planned = marker_planned(copy)
+    return None if planned is None else focus.focus_of(planned.goal, week)
+
+
+def _week_test(
+    copy: Mapping[str, Any], week: Week, standing: Iterable[_Named], left_out: bool
+) -> WeekTest | None:
+    """The week's test, when it is the test week of the marker goal its plan's copy holds
+    (`focus.holds_test`), else None (step 16 of stage 3, part 2). `standing` are the
+    week's sessions that stand, `left_out` whether the planner says the test was left out
+    (`store.test_left_out_of` for a stored week, `stored.test_left_out` for one made),
+    which alone gives the sentence, as a brick or a double day left out is said."""
+    planned = marker_planned(copy)
+    if planned is None or not focus.holds_test(planned.goal, week):
+        return None
+    return WeekTest(
+        marker=planned.goal.marker,
+        planned=any(one.template_id == planned.test for one in standing),
+        sentence=focus.TEST_LEFT_OUT if left_out else None,
     )
 
 

@@ -34,7 +34,13 @@ from tests.planner.test_store import (
     generated,
     reading,
 )
-from tests.strategies import Shown, distances_laid, family_id, shown_polarized
+from tests.strategies import (
+    Shown,
+    distances_laid,
+    family_id,
+    shipped_threshold_tests,
+    shown_polarized,
+)
 
 pytestmark = pytest.mark.db
 
@@ -173,7 +179,7 @@ def test_the_same_generate_again_answers_the_plan_stored(engine: Engine) -> None
 def event_changed_now(engine: Engine, athlete_id: uuid.UUID, installed: Installed) -> bool:
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        plan = read_plan(session, athlete, installed, NOW).plan
+        plan = read_plan(session, athlete, installed, shipped_threshold_tests(), NOW).plan
         assert plan is not None
         return plan.made_from.event_changed
 
@@ -201,10 +207,18 @@ def test_make_again_takes_the_distance_of_the_plan_as_made(engine: Engine) -> No
 
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        read = read_week(session, athlete, WITH_FAMILIES, NOW, MONDAY)
+        read = read_week(session, athlete, WITH_FAMILIES, shipped_threshold_tests(), NOW, MONDAY)
         assert read.editing.distance == "half"
         assert read.editing.rebuild is not None
         assert read.editing.rebuild.distance == "half"
         with pytest.raises(CommandsRefused) as refused:
-            preview_change(session, athlete, WITH_FAMILIES, NOW, MONDAY, [RegenerateWeek()])
+            preview_change(
+                session,
+                athlete,
+                WITH_FAMILIES,
+                shipped_threshold_tests(),
+                NOW,
+                MONDAY,
+                [RegenerateWeek()],
+            )
     assert refused.value.refusal.case == "changes_nothing"

@@ -95,6 +95,8 @@
       "brief": null,
       "own_split": null,
       "events": [],
+      "focus": null,
+      "test": null,
       "edited": false,
       "warnings": []
     },
@@ -243,6 +245,8 @@
           "light_days": []
         }
       ],
+      "focus": null,
+      "test": null,
       "edited": false,
       "warnings": []
     }

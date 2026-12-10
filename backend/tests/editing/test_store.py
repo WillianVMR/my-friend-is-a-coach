@@ -65,6 +65,7 @@ from tests.editing.stored_week import (
     polarized,
     sessions,
 )
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -98,6 +99,7 @@ def previewed(
             session,
             athlete_of(session, week),
             installed() if methodologies is None else methodologies,
+            shipped_threshold_tests(),
             now,
             monday,
             commands,
@@ -119,6 +121,7 @@ def applied(
             session,
             athlete_of(session, week),
             installed() if methodologies is None else methodologies,
+            shipped_threshold_tests(),
             now,
             monday,
             commands,
@@ -203,7 +206,9 @@ def test_the_week_is_read_with_every_row_its_plan_and_what_it_is_checked_against
     engine: Engine, week: StoredWeek
 ) -> None:
     with Session(engine) as session:
-        found = read_week(session, athlete_of(session, week), installed(), NOW, MONDAY)
+        found = read_week(
+            session, athlete_of(session, week), installed(), shipped_threshold_tests(), NOW, MONDAY
+        )
 
         assert [one.id for one in found.rows] == week.ids
         assert [one.id for one in found.held] == week.ids
@@ -398,7 +403,9 @@ def test_the_change_keeps_its_commands_sessions_violations_token_actor_and_time(
 
 def read_held(engine: Engine, week: StoredWeek) -> tuple[Any, ...]:
     with Session(engine) as session:
-        return read_week(session, athlete_of(session, week), installed(), NOW, MONDAY).held
+        return read_week(
+            session, athlete_of(session, week), installed(), shipped_threshold_tests(), NOW, MONDAY
+        ).held
 
 
 def test_the_same_apply_twice_stores_one_change_and_answers_it(
@@ -703,7 +710,9 @@ def test_read_week_holds_every_stored_change_of_the_plan_by_id(
     _, second = preview_and_apply(engine, week, [LockSession(session=week.easy_outdoors)])
 
     with Session(engine) as session:
-        found = read_week(session, athlete_of(session, week), installed(), NOW, MONDAY)
+        found = read_week(
+            session, athlete_of(session, week), installed(), shipped_threshold_tests(), NOW, MONDAY
+        )
     stored = {one.id: one for one in changes(engine)}
 
     assert set(found.editing.changes) == {first, second}
@@ -924,7 +933,9 @@ def test_a_history_read_makes_four_queries_and_writes_nothing(
         athlete = athlete_of(session, week)
         event.listen(engine, "before_cursor_execute", counted)
         try:
-            found = read_history(session, athlete, installed(), NOW, MONDAY)
+            found = read_history(
+                session, athlete, installed(), shipped_threshold_tests(), NOW, MONDAY
+            )
         finally:
             event.remove(engine, "before_cursor_execute", counted)
 
@@ -942,7 +953,14 @@ def test_a_history_is_read_when_the_file_is_no_longer_installed(
     preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
 
     with Session(engine) as session:
-        found = read_history(session, athlete_of(session, week), Installed([]), NOW, MONDAY)
+        found = read_history(
+            session,
+            athlete_of(session, week),
+            Installed([]),
+            shipped_threshold_tests(),
+            NOW,
+            MONDAY,
+        )
 
     assert found.file_changed is True
     ((change,),) = [one.changes for one in found.plans]
@@ -954,7 +972,9 @@ def test_the_history_of_a_week_not_generated_is_refused(
     engine: Engine, week: StoredWeek, monday: date
 ) -> None:
     with Session(engine) as session, pytest.raises(Refused) as refused:
-        read_history(session, athlete_of(session, week), installed(), NOW, monday)
+        read_history(
+            session, athlete_of(session, week), installed(), shipped_threshold_tests(), NOW, monday
+        )
     assert refused.value.sentence == NOT_GENERATED
 
 
@@ -996,7 +1016,14 @@ def test_the_week_is_checked_against_the_events_near_it_read_now(
     wednesday = datetime(2027, 1, 20, 15, 0, tzinfo=UTC)
 
     with Session(engine) as session:
-        found = read_week(session, athlete_of(session, week), installed(), wednesday, MONDAY)
+        found = read_week(
+            session,
+            athlete_of(session, week),
+            installed(),
+            shipped_threshold_tests(),
+            wednesday,
+            MONDAY,
+        )
 
     context = found.checked.context
     assert context.events == (

@@ -52,6 +52,7 @@ from tests.planner.test_store import (
     lock_one,
     synced,
 )
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -80,7 +81,9 @@ def drafted(
     """The week drafted now, in a session that is closed without a commit."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        return draft_week(session, athlete, INSTALLED, now, brief=brief, why=why, by=by)
+        return draft_week(
+            session, athlete, INSTALLED, shipped_threshold_tests(), now, brief=brief, why=why, by=by
+        )
 
 
 def what_generate_did(
@@ -97,6 +100,7 @@ def what_generate_did(
                 session,
                 athlete,
                 INSTALLED,
+                shipped_threshold_tests(),
                 now,
                 week_start=week_start,
                 replace=replace,
@@ -229,7 +233,9 @@ def test_a_week_begun_is_judged_as_generate_refuses_it(engine: Engine) -> None:
 
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        reading, inputs = asked_reading(session, athlete, INSTALLED, MONDAY, MONDAY)
+        reading, inputs = asked_reading(
+            session, athlete, INSTALLED, shipped_threshold_tests(), MONDAY, MONDAY
+        )
         made = make_plan(inputs)
         assert isinstance(made, MadePlan)
         answer = what_generate_answers(session, athlete_id, reading, made)

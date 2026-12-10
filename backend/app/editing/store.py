@@ -61,17 +61,20 @@ from app.editing.stored import (
 )
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
-from app.planner import store
+from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
+from app.planner import focus, store
 from app.planner.brief import WeekBrief, shares
 from app.planner.doubles import wished
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_span, week_windows
 from app.planner.stored import (
+    MarkerPlanned,
     bricks_asked,
     brief_planned,
     distance_planned,
     doubles_planned,
+    marker_planned,
     snapshot_from_json,
     split_planned,
     sports_planned,
@@ -269,10 +272,12 @@ def _editing(
     *,
     rebuild: WeekInputs | None = None,
     thresholds: Snapshot | None = None,
+    tests: LoadedThresholdTests | None = None,
 ) -> Editing:
     """What the commands are applied in, for the plan's generated week, its changes given
-    oldest first: their snapshot is the week's thresholds (`_week_thresholds`), and their
-    distance the plan's as made (`distance_planned`; long distance, stage 3)."""
+    oldest first: their snapshot is the week's thresholds (`_week_thresholds`), a test a
+    command makes is titled from `tests` (step 16 of stage 3, part 2), and their distance
+    is the plan's as made (`distance_planned`; long distance, stage 3)."""
     return Editing(
         week=week_of(week_row.week_start),
         today=today,
@@ -284,15 +289,26 @@ def _editing(
         changes=_stored_changes(changes),
         rebuild=rebuild,
         thresholds=thresholds,
+        tests=tests,
         distance=distance_planned(plan.parameters),
     )
 
 
-def _methodology(plan: Plan, installed: Mapping[str, LoadedMethodology]) -> LoadedMethodology:
+def _methodology(
+    plan: Plan, installed: Mapping[str, LoadedMethodology], tests: LoadedThresholdTests
+) -> LoadedMethodology:
     """The installed methodology the plan was made with; `FILE_CHANGED` when none is
-    installed under its id or the installed one has another hash."""
+    installed under its id or the installed one has another hash.
+
+    The threshold tests' file is held the same way (step 16 of stage 3, part 2; ruling 8
+    approved by the athlete on 2026-12-10): `FILE_CHANGED` too for a plan that read a
+    marker goal (`marker_planned`) whose copy's tests' hash is not the installed tests'.
+    A plan that read none never looks at the tests' hash."""
     loaded = installed.get(plan.methodology_id)
     if loaded is None or loaded.sha256 != plan.methodology_hash:
+        raise Refused(FILE_CHANGED)
+    planned = marker_planned(plan.parameters)
+    if planned is not None and planned.tests_sha256 != tests.sha256:
         raise Refused(FILE_CHANGED)
     return loaded
 
@@ -390,6 +406,8 @@ def _rebuild(
     methodology: LoadedMethodology,
     checked: Checked,
     snapshot: Snapshot,
+    tests: LoadedThresholdTests,
+    rows: Sequence[PlannedSessionRow],
 ) -> WeekInputs:
     """The week as the week builder takes it to make it again (`Editing.rebuild`, R4, a
     ruling approved with the plan, step 14 of stage 3), with nothing kept: the commands
@@ -416,6 +434,12 @@ def _rebuild(
     read by the rebuild. The outline's week keeps its stored target, already weighed by
     the events the plan read, which binds the rebuild as the brief does.
 
+    The marker goal the plan read binds it too (step 16 of stage 3, part 2; ruling 8
+    approved by the athlete on 2026-12-10): the week's focus (`focus.focus_of`) from the
+    copy's `"marker"` (`marker_planned`) in every case, and the test as `_test_rebuilt`
+    says from the week's stored sessions (`rows`). The tests' file is the one the plan
+    read: `read_week` refuses a changed one first (`_methodology`).
+
     The copy `parameters` writes always holds `"levels"`; a copy without it, as a plan
     stored by hand in a test may be, reads as no level raised (`bricks_planned` reads a
     copy without `"preferences"` the same way). A value the constructor of `WeekInputs`
@@ -427,6 +451,8 @@ def _rebuild(
     split = split_planned(copy)
     # The table takes only the names the planner gives.
     kind = cast(WeekKind, week_row.kind)
+    week = week_of(week_row.week_start)
+    planned = marker_planned(copy)
     return WeekInputs(
         methodology=methodology,
         week=OutlineWeek(
@@ -450,35 +476,72 @@ def _rebuild(
         shares=None if split is None else shares(dict(split)),
         events=context.events,
         doubles=wished(doubles_planned(copy), kind),
+        focus=None if planned is None else focus.focus_of(planned.goal, week),
+        test=None if planned is None else _test_rebuilt(planned, week, tests, rows),
         distance=distance_planned(copy),
     )
+
+
+def _test_rebuilt(
+    planned: MarkerPlanned,
+    week: Week,
+    tests: LoadedThresholdTests,
+    rows: Sequence[PlannedSessionRow],
+) -> ThresholdTest | None:
+    """The test a week made again is built with (the checker's ruling 15, step 16 of
+    stage 3, part 2), the one place that decides it: None outside the goal's test week
+    (`focus.holds_test`); else the installed test of the copy's id, unless a session of
+    the week, on any day, is that test and skipped.
+
+    - A skipped test: None. The athlete said the test is not done this week, so it is
+      not planned again in another window; its window from today on stays away from
+      the builder by the rule for every skipped session (`RegenerateWeek`).
+    - A deleted test: nothing special. A deleted session is not kept and its window is
+      handed over, so the builder plans the test again where its rules put it.
+    - A test that stands, locked or on a day gone by, is kept, and the builder adds no
+      second (its own rule); one replaced by hand leaves no test standing and none
+      skipped, so the builder plans it again.
+
+    The copy's tests' hash is the installed tests' (`_methodology`), so its test is
+    there; one that is not is a fault of the stored plan, and raises.
+    """
+    if not focus.holds_test(planned.goal, week):
+        return None
+    if any(row.template_id == planned.test and row.status == "skipped" for row in rows):
+        return None
+    for one in tests.file.tests:
+        if one.id == planned.test:
+            return one
+    raise LookupError("a plan's marker goal names a test the installed tests do not hold")
 
 
 def read_week(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     week_start: date,
 ) -> WeekToEdit:
     """The week from `week_start` as an edit reads it (`WeekToEdit`).
 
-    Raises `Refused` with `NOT_GENERATED` when no plan generated that week, and
-    with `FILE_CHANGED` when the plan's methodology file is not installed as it
-    was. `editing` holds the week, today on the athlete's calendar, the plan's
-    methodology, the week's phase, the week's thresholds (those of the newest
-    applied change not reverted, else the snapshot of the plan's copy of the
-    inputs, the thresholds the week was made with; R12, step 14 of stage 3) and
-    the plan's sports, and `changes` every stored change of the plan by id, which
-    a revert reads (step 13 of stage 3). Since step 14 of stage 3 it holds too
-    the week to make again (`_rebuild`) and the thresholds in force today for the
-    plan's sports, read by Generate's own reader (`store.snapshot_in_force`, R10)
-    with the plan's own methodology file, so that a plan whose file reads the run's
-    LTHR reads it as Generate does (the Norwegian step of stage 3), and so that the
-    options, a preview and an apply all read them.
+    Raises `Refused` with `NOT_GENERATED` when no plan generated that week, and with
+    `FILE_CHANGED` when the plan's methodology file is not installed as it was, or when
+    the plan read a marker goal and the threshold tests' file is not installed as it was
+    (`tests`; step 16 of stage 3, part 2). `editing` holds the week, today on the
+    athlete's calendar, the plan's methodology, the week's phase, the week's thresholds
+    (those of the newest applied change not reverted, else the snapshot of the plan's
+    copy of the inputs, the thresholds the week was made with; R12, step 14 of stage 3)
+    and the plan's sports, and `changes` every stored change of the plan by id, which a
+    revert reads (step 13 of stage 3). Since step 14 of stage 3 it holds too the week to
+    make again (`_rebuild`) and the thresholds in force today for the plan's sports,
+    read by Generate's own reader (`store.snapshot_in_force`, R10) with the plan's own
+    methodology file, so that a plan whose file reads the run's LTHR reads it as
+    Generate does (the Norwegian step of stage 3), and so that the options, a preview
+    and an apply all read them.
     """
     plan = _plan_of(session, athlete, week_start)
-    methodology = _methodology(plan, installed)
+    methodology = _methodology(plan, installed, tests)
     week_row = store.generated_week(session, plan).week
     rows = _rows_of(session, week_row)
     today = today_of(athlete, now)
@@ -492,10 +555,13 @@ def read_week(
         methodology,
         today,
         changes,
-        rebuild=_rebuild(session, athlete, plan, week_row, methodology, checked, snapshot),
+        rebuild=_rebuild(
+            session, athlete, plan, week_row, methodology, checked, snapshot, tests, rows
+        ),
         thresholds=store.snapshot_in_force(
             session, athlete.id, sports, today, methodology, distance_planned(plan.parameters)
         ),
+        tests=tests,
     )
     return WeekToEdit(
         plan=plan,
@@ -526,6 +592,7 @@ def preview_change(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     week_start: date,
     commands: Sequence[Command],
@@ -535,13 +602,14 @@ def preview_change(
     Takes no lock and writes nothing. Raises `Refused` as `read_week` does, and
     `CommandsRefused` when the commands cannot be applied.
     """
-    return _previewed(read_week(session, athlete, installed, now, week_start), commands)
+    return _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
 
 
 def apply_change(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     week_start: date,
     commands: Sequence[Command],
@@ -570,7 +638,7 @@ def apply_change(
     newest = _newest_change(session, plan)
     if newest is not None and newest.token == sent_token and newest.commands == stored:
         return newest
-    found = _previewed(read_week(session, athlete, installed, now, week_start), commands)
+    found = _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
     read = found.read
@@ -676,6 +744,7 @@ def read_history(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     week_start: date,
 ) -> HistoryRead:
@@ -683,7 +752,8 @@ def read_history(
     no lock.
 
     Raises `Refused` with `NOT_GENERATED` as `read_week` does. A week whose methodology
-    file is no longer installed as it was still has its history read, since reading
+    file, or for a plan that read a marker goal whose threshold tests' file (step 16
+    of stage 3, part 2), is no longer installed as it was still has its history read, since reading
     stored sessions back needs no file; then no change takes a revert. Four queries,
     whatever the number of plans and changes: the plans, their generated weeks, their
     changes and the current week's sessions.
@@ -712,14 +782,19 @@ def read_history(
     current_changes = changes.get(current.id, [])
     stored = _stored_changes(current_changes)
     try:
-        methodology: LoadedMethodology | None = _methodology(current, installed)
+        methodology: LoadedMethodology | None = _methodology(current, installed, tests)
     except Refused:
         methodology = None
     editing = (
         None
         if methodology is None
         else _editing(
-            current, weeks[current.id], methodology, today_of(athlete, now), current_changes
+            current,
+            weeks[current.id],
+            methodology,
+            today_of(athlete, now),
+            current_changes,
+            tests=tests,
         )
     )
     return HistoryRead(

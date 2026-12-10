@@ -6,9 +6,12 @@ import type {
   DoubleLeftOut,
   DriftField,
   DriftKind,
+  GoalMarker,
   LeftOut,
   NamedTriathlonFormat,
   PhaseName,
+  PlanMarkerGoal,
+  PlanPhase,
   PlannedSport,
   PlanSession,
   SessionCommand,
@@ -23,6 +26,8 @@ import {
   formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
+import { SPORT_IN_A_SENTENCE } from '../settings/goalWords'
+import { SPOKEN } from '../settings/thresholdWords'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 
 /**
@@ -334,3 +339,48 @@ export function planEventInWords(event: PlanEventDay): string {
   if (event.priority !== 'B') return head
   return `${head} (${event.light_days} ${event.light_days === 1 ? 'lighter day' : 'lighter days'})`
 }
+
+/**
+ * The marker goal a plan read, as the outline says it in place of an event
+ * (step 16 of stage 3, part 2): "Goal: raise your FTP. Focus block from 4 Jan
+ * 2027 to 28 Feb 2027, test in the week of 22 Feb 2027." The threshold in the
+ * words Settings says a marker goal with; the three days are the server's.
+ */
+export function planMarkerSentence({
+  marker,
+  block_first_day,
+  test_week_first_day,
+  test_week_last_day,
+}: PlanMarkerGoal): string {
+  return `Goal: raise your ${SPOKEN[marker]}. Focus block from ${formatDay(block_first_day)} to ${formatDay(test_week_last_day)}, test in the week of ${formatDay(test_week_first_day)}.`
+}
+
+/**
+ * A phase by its name, and its focus when the server gives one: "Base",
+ * "Base, focus on the bike".
+ */
+export const phaseInWords = ({
+  name,
+  focus,
+}: Pick<PlanPhase, 'name' | 'focus'>) =>
+  focus === null
+    ? PHASE_NAMES[name]
+    : `${PHASE_NAMES[name]}, focus on ${SPORT_IN_A_SENTENCE[focus]}`
+
+/** A generated week in its plan's focus block, from the server's `focus`: "Focus: the bike." */
+export const weekFocusSentence = (sport: PlannedSport) =>
+  `Focus: ${SPORT_IN_A_SENTENCE[sport]}.`
+
+/** A marker goal's threshold test by its marker, as a sentence names it. */
+export const TEST_NAMES: Record<GoalMarker, string> = {
+  ftp: 'FTP test',
+  threshold_pace: 'threshold pace test',
+  css: 'CSS test',
+}
+
+/**
+ * A generated week that holds its plan's test, from the server's `test` and
+ * its `planned`: "Test week: FTP test."
+ */
+export const testWeekLine = (marker: GoalMarker) =>
+  `Test week: ${TEST_NAMES[marker]}.`

@@ -90,6 +90,7 @@ from app.chat.shown import shown
 from app.chat.tool import Registry, Tool, ToolContext, ToolRefusal
 from app.db.models import Athlete
 from app.methodology.loader import LoadedMethodology
+from app.methodology.threshold_tests import LoadedThresholdTests
 
 logger = logging.getLogger("app.chat")
 
@@ -207,6 +208,7 @@ def run_turn(
     registry: Registry,
     instructions: str,
     methodologies: Mapping[str, LoadedMethodology],
+    threshold_tests: LoadedThresholdTests,
     athlete_id: uuid.UUID,
     conversation_id: uuid.UUID,
     client_id: str,
@@ -233,6 +235,7 @@ def run_turn(
         registry=registry,
         instructions=instructions,
         methodologies=methodologies,
+        threshold_tests=threshold_tests,
         athlete_id=athlete_id,
         conversation_id=conversation_id,
         client_id=client_id,
@@ -255,6 +258,7 @@ class _Turn:
         registry: Registry,
         instructions: str,
         methodologies: Mapping[str, LoadedMethodology],
+        threshold_tests: LoadedThresholdTests,
         athlete_id: uuid.UUID,
         conversation_id: uuid.UUID,
         client_id: str,
@@ -269,6 +273,7 @@ class _Turn:
         self.registry = registry
         self.instructions = instructions
         self.methodologies = methodologies
+        self.threshold_tests = threshold_tests
         self.athlete_id = athlete_id
         self.conversation_id = conversation_id
         self.client_id = client_id
@@ -537,6 +542,7 @@ class _Turn:
                     athlete_id=self.athlete_id,
                     now=self.clock(),
                     methodologies=self.methodologies,
+                    threshold_tests=self.threshold_tests,
                 )
                 content = tool.run(context, arguments).model_dump_json()
         except ToolRefusal as refusal:

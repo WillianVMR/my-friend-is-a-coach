@@ -1053,6 +1053,51 @@ def test_the_key_sessions_given_up_are_a_whole_number_from_zero(phase: Methodolo
             limits(phase, keys_given_up=given_up)
 
 
+def test_a_test_week_takes_no_key_session_from_a_brief(phase: Methodology) -> None:
+    # The phase asks one to two a week; in a week that holds a test (step 16 of stage 3,
+    # part 2) the test is the week's key session, so a brief may name none: none to none,
+    # in a week of seven planned days and with an event too.
+    assert (keys_least(limits(phase, test=True)), keys_most(limits(phase, test=True))) == (0, 0)
+    assert (
+        keys_least(limits(phase, test=True, keys_given_up=1)),
+        keys_most(limits(phase, test=True, keys_given_up=1)),
+    ) == (0, 0)
+    # Without it, as before.
+    assert (keys_least(limits(phase, test=False)), keys_most(limits(phase, test=False))) == (
+        1,
+        2,
+    )
+
+
+def test_a_brief_naming_a_key_session_in_a_test_week_is_too_many(phase: Methodology) -> None:
+    one = WeekBrief(keys=(KeyChoice(INTERVALS),))
+    assert check(one, limits(phase, test=True)) == "too_many_key_sessions"
+    # The empty tuple names no key session, which the test week takes.
+    assert check(WeekBrief(keys=()), limits(phase, test=True)) is None
+    # Without the test, one is within the phase's one to two.
+    assert check(one, limits(phase)) is None
+
+
+def test_the_limits_say_whether_the_week_holds_a_test(phase: Methodology) -> None:
+    given: dict[str, Any] = {
+        "phase": phase,
+        "sports": ALL,
+        "week": WEEK,
+        "planned_days": 7,
+        "windows": {},
+        "preferences": WISHES,
+        "load_most": None,
+    }
+    assert limits_of(**given).test is False
+    assert limits_of(**given, test=True) == replace(limits_of(**given), test=True)
+
+
+def test_whether_the_week_holds_a_test_is_true_or_false(phase: Methodology) -> None:
+    for test in (1, 0, None, "yes"):
+        with pytest.raises(ValueError, match="holds a test"):
+            limits(phase, test=test)
+
+
 def test_a_sport_with_no_easy_template_has_no_bounds(phase: Methodology) -> None:
     no_easy_run = phase.model_copy(
         update={

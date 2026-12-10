@@ -38,7 +38,6 @@ import {
   FORMAT_NAMES,
   LEG_NAMES,
   lighterDaysInWords,
-  MARKER_NOT_PLANNED,
   markerName,
   notPracticedSentence,
   nowSentence,
@@ -549,9 +548,10 @@ function EventDetails({ event }: { event: Goal }) {
 
 /**
  * The marker goal in force: its sport, its test week, its block, its target
- * beside the threshold now and the server's verdict, the sports the profile
- * does not name, and that no plan reads it yet. Every day, number and verdict
- * is the server's.
+ * beside the threshold now and the server's verdict, and the sports the
+ * profile does not name, which is what says the plan does not read it (step
+ * 16 of stage 3, part 2: a marker goal of a sport planned is planned). Every
+ * day, number and verdict is the server's.
  */
 function MarkerDetails({ goal }: { goal: Goal }) {
   const sport = goal.sports[0]
@@ -592,7 +592,6 @@ function MarkerDetails({ goal }: { goal: Goal }) {
         {notPracticed !== null && (
           <p className={styles.notPracticed}>{notPracticed}</p>
         )}
-        <p>{MARKER_NOT_PLANNED}</p>
       </div>
     </>
   )

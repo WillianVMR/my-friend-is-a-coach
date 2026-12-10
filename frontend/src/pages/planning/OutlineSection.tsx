@@ -6,13 +6,16 @@ import {
   KIND_NAMES,
   PHASE_NAMES,
   SET_BY_NAMES,
+  phaseInWords,
   planEventInWords,
+  planMarkerSentence,
 } from './words'
 
 /**
- * The outline of the newest plan (spec 4.2 and 10.2): its goal, its phases
- * and a table of its weeks, as the server stored them. There is no chart of
- * it yet (decided by the athlete on 2026-12-04).
+ * The outline of the newest plan (spec 4.2 and 10.2): its goal, an event or
+ * a marker goal, its phases, each with its focus when it has one, and a table
+ * of its weeks, as the server stored them. There is no chart of it yet
+ * (decided by the athlete on 2026-12-04).
  */
 export function OutlineSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
@@ -26,10 +29,14 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
       <p className={styles.says}>
         {plan.event !== null
           ? `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`
-          : // Never "No event" beside a B or a C event the plan read.
-            plan.events.length === 0
-            ? 'No event: the plan is eight weeks of base.'
-            : 'No A event: the plan is eight weeks of base.'}
+          : // A marker goal the plan read stands in place of an event (step 16
+            // of stage 3, part 2): the server never gives both.
+            plan.marker !== null
+            ? planMarkerSentence(plan.marker)
+            : // Never "No event" beside a B or a C event the plan read.
+              plan.events.length === 0
+              ? 'No event: the plan is eight weeks of base.'
+              : 'No A event: the plan is eight weeks of base.'}
       </p>
       {plan.events.length > 0 && (
         <p className={styles.says}>
@@ -43,7 +50,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
       <ul aria-labelledby={phasesId} className={styles.phases}>
         {plan.phases.map((phase) => (
           <li key={phase.first_day}>
-            <span className={styles.phaseName}>{PHASE_NAMES[phase.name]}:</span>{' '}
+            <span className={styles.phaseName}>{phaseInWords(phase)}:</span>{' '}
             {formatDays(phase.first_day, phase.last_day)}
             {phase.no_week !== null && (
               <p className={styles.warning}>
