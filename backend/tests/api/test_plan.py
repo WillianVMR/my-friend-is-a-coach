@@ -433,6 +433,7 @@ def test_before_there_is_an_athlete_there_is_nothing_to_plan(api: TestClient) ->
         "next": None,
         "missing": [],
         "plan": None,
+        "not_meant_for_goal": None,
     }
     assert weeks_of(api, "2027-01-18", "2027-01-18") == []
 
@@ -460,6 +461,7 @@ def test_what_is_missing_comes_with_its_sentences_in_order(api: TestClient, engi
             {"case": "no_methodology", "sentence": "No methodology is chosen."},
         ],
         "plan": None,
+        "not_meant_for_goal": None,
     }
 
 
@@ -477,6 +479,7 @@ def test_a_ready_athlete_with_no_plan_has_the_next_week_and_nothing_missing(
         },
         "missing": [],
         "plan": None,
+        "not_meant_for_goal": None,
     }
 
 
@@ -541,6 +544,8 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "own_split": None,
             "thresholds_changed": False,
             "event_changed": False,
+            # Polarized marks no key template for a distance (long distance, stage 3).
+            "distance": None,
         },
     }
 
@@ -566,6 +571,7 @@ def test_generate_makes_the_plan_and_answers_it_as_get_plan_does(
         },
         "missing": [],
         "plan": expected_plan(made, made_on="2027-01-13"),
+        "not_meant_for_goal": None,
     }
     assert the_plan(api) == answer
     assert answer["plan"]["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
@@ -2621,6 +2627,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "bike_short_intervals",
                     "name": "Short intervals",
                     "sport": "bike",
+                    "long": False,
                     "levels": 5,
                     "level": 0,
                 },
@@ -2628,6 +2635,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "bike_long_intervals",
                     "name": "Long intervals",
                     "sport": "bike",
+                    "long": False,
                     "levels": 3,
                     "level": 0,
                 },
@@ -2635,6 +2643,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "run_short_intervals",
                     "name": "Short run intervals",
                     "sport": "run",
+                    "long": False,
                     "levels": 3,
                     "level": 0,
                 },
@@ -2642,6 +2651,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "run_long_intervals",
                     "name": "Long run intervals",
                     "sport": "run",
+                    "long": False,
                     "levels": 3,
                     "level": 0,
                 },
@@ -2649,6 +2659,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "swim_short_intervals",
                     "name": "Short swim intervals",
                     "sport": "swim",
+                    "long": False,
                     "levels": 4,
                     "level": 0,
                 },
@@ -2656,6 +2667,7 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                     "id": "swim_long_intervals",
                     "name": "Long swim intervals",
                     "sport": "swim",
+                    "long": False,
                     "levels": 3,
                     "level": 0,
                 },

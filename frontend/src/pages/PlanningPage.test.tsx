@@ -50,6 +50,7 @@ const NO_ATHLETE: Plan = {
   today: null,
   next: null,
   missing: [],
+  not_meant_for_goal: null,
   plan: null,
 }
 

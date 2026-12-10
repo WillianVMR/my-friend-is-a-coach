@@ -625,6 +625,7 @@ describe('what Generate sends with the brief', () => {
                 id: 'bike_tempo',
                 name: 'Tempo',
                 sport: 'bike',
+                long: false,
                 levels: null,
                 level: null,
               },

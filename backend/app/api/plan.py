@@ -241,6 +241,10 @@ class MadeFrom(BaseModel):
     # event Generate would read now for the plan's week; an event whose day has
     # passed is not a change (events, stage 3).
     event_changed: bool
+    # The triathlon format the plan was made for, whose key templates it took, as its
+    # copy holds it (`distance_planned`); null for a plan of no distance (long
+    # distance, stage 3).
+    distance: NamedFormat | None
 
 
 class StoredPlan(BaseModel):
@@ -273,6 +277,11 @@ class Plan(BaseModel):
     next: NextWeek | None
     # In the order the planner checks them.
     missing: list[Missing]
+    # `store.NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal
+    # of the week Generate makes now (`store.not_meant_for_goal`, which Settings'
+    # Methodology asks too); null when there is nothing to say. It refuses nothing
+    # (long distance, stage 3).
+    not_meant_for_goal: str | None
     # Null while no plan has been generated.
     plan: StoredPlan | None
 
@@ -579,6 +588,9 @@ class BriefKeyTemplate(BaseModel):
     id: str
     name: str
     sport: Sport
+    # It is its sport's long session in a week that takes it (`KeyTemplate.long`; long
+    # distance, stage 3).
+    long: bool
     # How many levels it has; null for a template without levels.
     levels: int | None
     # The index of the level it would be planned at now; null without levels.
@@ -1131,7 +1143,9 @@ def _plan(
     now: datetime,
 ) -> Plan:
     if athlete is None:
-        return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
+        return Plan(
+            athlete=False, today=None, next=None, missing=[], not_meant_for_goal=None, plan=None
+        )
     reading = store.what_generate_reads(session, athlete, installed, now)
     newest = store.newest_plan(session, athlete.id)
     holding = (
@@ -1149,6 +1163,7 @@ def _plan(
             edited=holding is not None and store.generated_week(session, holding).edited,
         ),
         missing=[Missing(case=case, sentence=MISSING[case]) for case in reading.missing],
+        not_meant_for_goal=store.not_meant_for_goal(session, athlete, installed, now),
         plan=None
         if newest is None
         else _stored_plan(
@@ -1321,6 +1336,7 @@ def _made_from(
             planned_distance=made_with,
             distance=distance,
         ),
+        distance=made_with,
     )
 
 
@@ -1530,6 +1546,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                     id=one.id,
                     name=one.name,
                     sport=one.sport,
+                    long=one.long is True,
                     levels=None if one.levels is None else len(one.levels),
                     level=level_of(one, inputs.levels),
                 )

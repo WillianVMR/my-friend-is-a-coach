@@ -681,6 +681,54 @@ def own_distance(event: Goal | None, methodology: LoadedMethodology) -> NamedFor
     return distance
 
 
+# The warning when the methodology chosen is not meant for the plan's goal (spec 9.6,
+# long distance, stage 3): said, nothing refused. Fixed, with no number and nothing
+# of the athlete's.
+NOT_MEANT_FOR_GOAL = (
+    "Your goal is not what this methodology is meant for, so a plan takes none of its"
+    " race-specific sessions."
+)
+
+
+def meant_for_goal(event: Goal | None, methodology: LoadedMethodology) -> bool:
+    """Whether `methodology` is meant for the plan's goal, `event`, the plan's own A event
+    as `own_distance` reads it (long distance, stage 3): always, for a file that says
+    nothing of what it is meant for (`Methodology.meant_for`); else only when the event
+    is of the file's discipline and, where the file names formats, of one of them. No
+    event (a marker goal in force among them), another discipline, a custom triathlon
+    and another format are not what it is meant for. The one place that decides it.
+    Pure."""
+    meant_for = methodology.methodology.meant_for
+    if meant_for is None:
+        return True
+    if event is None or event.discipline != meant_for.discipline:
+        return False
+    return meant_for.formats is None or event.format in meant_for.formats
+
+
+def not_meant_for_goal(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> str | None:
+    """`NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal of the
+    week Generate makes now (`meant_for_goal` of the plan's own A event, `_own_event`, for
+    `next_week`), else None; None too with no installed methodology chosen. Settings'
+    Methodology (`GET /methodologies`) and `GET /plan` both ask it. Writes nothing."""
+    chosen = standing(stored_choice(session, athlete.id), installed).chosen
+    if chosen is None:
+        return None
+    methodology = installed[chosen]
+    if methodology.methodology.meant_for is None:
+        return None
+    today = today_of(athlete, now)
+    week = next_week(today, planned_mondays(session, athlete.id))
+    if meant_for_goal(_own_event(session, athlete.id, today, week), methodology):
+        return None
+    return NOT_MEANT_FOR_GOAL
+
+
 def fitness_before(
     session: Session,
     athlete_id: uuid.UUID,

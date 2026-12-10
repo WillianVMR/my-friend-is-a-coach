@@ -46,6 +46,7 @@ def summary(methodology_id: str, name: str) -> dict[str, Any]:
         "version": 1,
         "summary": "An invented methodology, for tests only.",
         "sports": ["bike"],
+        "meant_for": None,
     }
 
 
@@ -151,6 +152,7 @@ def test_before_there_is_an_athlete_the_installed_ones_are_listed(api: TestClien
         "chosen": None,
         "gone": None,
         "installed": INSTALLED,
+        "not_meant_for_goal": None,
     }
 
 
@@ -160,6 +162,7 @@ def test_before_a_choice_none_is_chosen(api: TestClient, athlete: Athlete) -> No
         "chosen": None,
         "gone": None,
         "installed": INSTALLED,
+        "not_meant_for_goal": None,
     }
 
 
@@ -187,6 +190,7 @@ def test_a_choice_no_longer_installed_counts_as_none_and_the_answer_says_so(
         "chosen": None,
         "gone": "made_up",
         "installed": [summary("a_twin", "Twin method")],
+        "not_meant_for_goal": None,
     }
     # Kept as it was: installed again, it is the one chosen.
     assert every_table(engine) == before
@@ -198,7 +202,13 @@ def test_a_choice_no_longer_installed_counts_as_none_and_the_answer_says_so(
 def test_a_choice_goes_round(api: TestClient, athlete: Athlete, engine: Engine) -> None:
     after = choose(api, "b_twin")
 
-    assert after == {"athlete": True, "chosen": "b_twin", "gone": None, "installed": INSTALLED}
+    assert after == {
+        "athlete": True,
+        "chosen": "b_twin",
+        "gone": None,
+        "installed": INSTALLED,
+        "not_meant_for_goal": None,
+    }
     assert api.get(LIST).json() == after
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
@@ -245,6 +255,7 @@ def test_a_gone_choice_is_replaced_by_choosing_again(
         "chosen": "a_twin",
         "gone": None,
         "installed": [summary("a_twin", "Twin method")],
+        "not_meant_for_goal": None,
     }
 
 
@@ -353,6 +364,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
         "version": 1,
         "summary": "An invented methodology, for tests only.",
         "sports": ["bike"],
+        "meant_for": None,
         "sha256": hashlib.sha256((made_up / FILE_NAME).read_bytes()).hexdigest(),
         "sources": [
             {
@@ -394,6 +406,8 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "environment": "trainer",
                 "category": "high",
                 "hr_ceiling": None,
+                "distance": None,
+                "long": False,
             },
             {
                 "id": "bike_made_up_tempo",
@@ -404,6 +418,8 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "environment": "trainer",
                 "category": "moderate",
                 "hr_ceiling": None,
+                "distance": None,
+                "long": False,
             },
             {
                 "id": "bike_made_up_easy_trainer",
@@ -414,6 +430,8 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "environment": "trainer",
                 "category": "low",
                 "hr_ceiling": None,
+                "distance": None,
+                "long": False,
             },
             {
                 "id": "bike_made_up_easy_outdoor",
@@ -424,6 +442,8 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "environment": "outdoor",
                 "category": "low",
                 "hr_ceiling": None,
+                "distance": None,
+                "long": False,
             },
         ],
         "long_session": [{"sport": "bike", "max_share_of_week": 0.4}],
@@ -474,6 +494,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "double_days": None,
                 # The base takes the weeks that remain: none of its own.
                 "weeks": None,
+                "key_templates": None,
             }
         ],
     }
@@ -551,6 +572,7 @@ def test_the_shipped_methodology_has_a_detail_of_the_same_shape(
         "version",
         "summary",
         "sports",
+        "meant_for",
         "sha256",
         "sources",
         "distribution",

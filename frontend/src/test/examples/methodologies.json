@@ -8,14 +8,17 @@
       "name": "Made-up polarized",
       "version": 2,
       "summary": "An invented methodology: mostly easy training and a little hard training.",
-      "sports": ["bike", "run", "swim"]
+      "sports": ["bike", "run", "swim"],
+      "meant_for": null
     },
     {
       "id": "made_up_threshold",
       "name": "Made-up threshold",
       "version": 1,
       "summary": "Another invented methodology, with more riding near threshold.",
-      "sports": ["bike"]
+      "sports": ["bike"],
+      "meant_for": null
     }
-  ]
+  ],
+  "not_meant_for_goal": null
 }
