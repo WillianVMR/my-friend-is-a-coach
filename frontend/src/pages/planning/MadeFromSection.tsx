@@ -8,6 +8,7 @@ import {
   formatWatts,
 } from '../../format'
 import styles from './planning.module.css'
+import { MADE_FOR_DISTANCE } from './words'
 
 /**
  * What the newest plan was made from, as its copy of the inputs holds it
@@ -83,6 +84,12 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
           ))}
         </dl>
       </div>
+      {/* The format whose key sessions the plan took, as the server says it. */}
+      {from.distance !== null && (
+        <p className={styles.madeFromApplied}>
+          {MADE_FOR_DISTANCE[from.distance]}
+        </p>
+      )}
       {from.thresholds_applied && (
         <p className={styles.madeFromApplied}>
           The thresholds are the ones applied to this week since the plan was

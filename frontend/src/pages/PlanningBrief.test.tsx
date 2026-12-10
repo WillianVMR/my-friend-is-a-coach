@@ -613,6 +613,87 @@ describe('what Generate sends with the brief', () => {
     )
   })
 
+  it('says "(long session)" after a template the server marks as its sport’s long session, and sends its id alone', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [BRIEF]: json(
+        options({
+          keys: {
+            ...planBriefExample.keys,
+            least: 1,
+            most: 2,
+            templates: [
+              {
+                id: 'bike_half_race_pace',
+                name: 'Made-up race-pace ride',
+                sport: 'bike',
+                long: false,
+                levels: null,
+                level: null,
+              },
+              {
+                id: 'bike_half_durability',
+                name: 'Made-up durability ride',
+                sport: 'bike',
+                long: true,
+                levels: 3,
+                level: 0,
+              },
+            ],
+            methodology: [
+              { template: 'bike_half_race_pace', level: null },
+              { template: 'bike_half_durability', level: 0 },
+            ],
+          },
+        }),
+      ),
+      [GENERATE]: json(planExample),
+    })
+    await openBrief(user)
+
+    expect(
+      within(group('Key sessions'))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Made-up race-pace ride',
+      'Made-up durability ride (long session), level 1',
+    ])
+    await turn(user, 'Key sessions', 'Set the key sessions')
+    const first = within(group('Key sessions')).getByRole('combobox', {
+      name: 'Key session 1',
+    })
+    expect(
+      within(first)
+        .getAllByRole('option')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Made-up race-pace ride',
+      'Made-up durability ride (long session)',
+    ])
+    expect(
+      within(group('Key sessions')).getByRole('combobox', {
+        name: 'Key session 2',
+      }),
+    ).toHaveDisplayValue('Made-up durability ride (long session)')
+    await generate(user)
+
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        {
+          week_start: '2027-01-18',
+          replace: false,
+          brief: {
+            keys: [
+              { template: 'bike_half_race_pace' },
+              { template: 'bike_half_durability', level: 0 },
+            ],
+          },
+        },
+      ]),
+    )
+  })
+
   it('sends a key session of a template without levels with no level, and no level box for it', async () => {
     const user = userEvent.setup()
     const calls = await open({
