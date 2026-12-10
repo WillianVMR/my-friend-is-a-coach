@@ -168,16 +168,20 @@ def test_the_sentences_after_a_test_are_one_by_marker() -> None:
     assert focus.AFTER_TEST == {
         "ftp": AFTER_FTP,
         "threshold_pace": (
-            "After the test, confirm the pace you held over the 30 minutes as your threshold"
-            " pace in Settings."
+            "After the test, confirm the pace you held in its time trial as your threshold pace"
+            " in Settings."
         ),
         "css": (
-            "After the test, type your 400 m and 200 m times in Settings to work out your CSS,"
-            " then confirm it."
+            "After the test, type your two times in Settings to work out your CSS, then confirm it."
         ),
     }
     assert {one.marker for one in shipped_threshold_tests().file.tests} == set(focus.AFTER_TEST)
     assert shipped_threshold_tests().by_marker["ftp"].id == TEST_ID
+
+
+def test_no_sentence_after_a_test_or_of_a_test_left_out_holds_a_digit() -> None:
+    for sentence in (*focus.AFTER_TEST.values(), focus.TEST_LEFT_OUT):
+        assert not any(character.isdigit() for character in sentence), sentence
 
 
 # --- whether the marker goal changed -------------------------------------------------------

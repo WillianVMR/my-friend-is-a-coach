@@ -120,20 +120,19 @@ TEST_LEFT_OUT = (
 
 # What to do once a test is done, by marker, said on the test's page (the athlete's
 # pick 7 of the approved plan of step 16: a threshold is only ever confirmed by the
-# athlete). Fixed sentences with nothing of the athlete's; the only numbers in them are
-# the test's own protocol (`tests/threshold_tests.yaml`), never a value worked out.
+# athlete). Fixed sentences that hold no number and nothing of the athlete's: a number
+# there would repeat the tests' file (`tests/threshold_tests.yaml`) and could drift from it.
 AFTER_TEST: dict[Marker, str] = {
     "ftp": (
         "After the test, sync and look at What the rides show in Settings: a threshold is"
         " only ever confirmed by you."
     ),
     "threshold_pace": (
-        "After the test, confirm the pace you held over the 30 minutes as your threshold"
-        " pace in Settings."
+        "After the test, confirm the pace you held in its time trial as your threshold pace"
+        " in Settings."
     ),
     "css": (
-        "After the test, type your 400 m and 200 m times in Settings to work out your CSS,"
-        " then confirm it."
+        "After the test, type your two times in Settings to work out your CSS, then confirm it."
     ),
 }
 
