@@ -20,7 +20,9 @@ again. Approved by the athlete on 2026-12-10:
   builder walks each side's templates by its own rules
   (`app.planner.week.weeks_by_count`);
 - a test that a week cannot hold is left out and said (`TEST_LEFT_OUT`, pick 4),
-  and whether a week holds it is `test_held`.
+  and whether a week holds it is `test_held`;
+- once a test is done nothing confirms itself: the test's page says what to do,
+  one fixed sentence by marker (`AFTER_TEST`, pick 7 of the approved plan).
 """
 
 import math
@@ -29,6 +31,7 @@ from datetime import date
 from typing import Protocol
 
 from app.athlete import week as weeks
+from app.athlete.markers import Marker
 from app.athlete.week import Week, week_of
 from app.methodology.schema import Sport
 from app.methodology.threshold_tests import ThresholdTest
@@ -113,6 +116,26 @@ TEST_LEFT_OUT = (
     "The test was left out: no window of the week has room for it, or it could not be"
     " planned within the week's rules."
 )
+
+
+# What to do once a test is done, by marker, said on the test's page (the athlete's
+# pick 7 of the approved plan of step 16: a threshold is only ever confirmed by the
+# athlete). Fixed sentences with nothing of the athlete's; the only numbers in them are
+# the test's own protocol (`tests/threshold_tests.yaml`), never a value worked out.
+AFTER_TEST: dict[Marker, str] = {
+    "ftp": (
+        "After the test, sync and look at What the rides show in Settings: a threshold is"
+        " only ever confirmed by you."
+    ),
+    "threshold_pace": (
+        "After the test, confirm the pace you held over the 30 minutes as your threshold"
+        " pace in Settings."
+    ),
+    "css": (
+        "After the test, type your 400 m and 200 m times in Settings to work out your CSS,"
+        " then confirm it."
+    ),
+}
 
 
 class _Named(Protocol):

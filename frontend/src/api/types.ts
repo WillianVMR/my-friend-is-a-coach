@@ -1439,6 +1439,22 @@ export interface PlanPhase {
   last_day: string
   /** The fixed sentence of a phase in which no week can be built; else null. */
   no_week: string | null
+  /** The sport of the marker goal's focus block on this phase, only ever a base; null for none. */
+  focus: PlannedSport | null
+}
+
+/**
+ * The marker goal a plan read, as its copy holds it, with the days its rules
+ * give. Nothing of a target: the plan does not read one.
+ */
+export interface PlanMarkerGoal {
+  marker: GoalMarker
+  sport: PlannedSport
+  /** The Monday the focus block starts. */
+  block_first_day: string
+  /** The test week, both included. */
+  test_week_first_day: string
+  test_week_last_day: string
 }
 
 /** A build, a recovery or a taper week. */
@@ -1505,6 +1521,12 @@ export interface MadeFrom {
    * not a change.
    */
   event_changed: boolean
+  /**
+   * The marker goal the plan read (its marker, day and block's weeks, or none)
+   * is not the one Generate would read now for the plan's week; a goal whose
+   * test week has passed is not a change.
+   */
+  goal_changed: boolean
 }
 
 /** The athlete's newest plan. */
@@ -1522,6 +1544,8 @@ export interface StoredPlan {
   event: PlanEvent | null
   /** Every event the plan read besides its own A event, in day order; empty with none. */
   events: PlanEventDay[]
+  /** The marker goal the plan read; null when it read none. */
+  marker: PlanMarkerGoal | null
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */
@@ -1703,6 +1727,18 @@ export interface WeekEvent {
   light_days: string[]
 }
 
+/** The test week of the marker goal a week's plan read. */
+export interface WeekTest {
+  marker: GoalMarker
+  /** A session of the week that stands is the test's. */
+  planned: boolean
+  /**
+   * The server's sentence when the builder left the test out; null otherwise,
+   * and for an edited week or a plan's file not installed as it was.
+   */
+  sentence: string | null
+}
+
 /** A generated week, as the newest plan that generated it stored it. */
 export interface PlannedWeek {
   week_start: string
@@ -1744,6 +1780,13 @@ export interface PlannedWeek {
    * day order; empty when there is none.
    */
   events: WeekEvent[]
+  /**
+   * The sport of the focus block of the marker goal its plan read, when the
+   * week is in that block; else null.
+   */
+  focus: PlannedSport | null
+  /** The week is the test week of the marker goal its plan read; else null. */
+  test: WeekTest | null
   /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
   edited: boolean
   /** The rules it broke after its newest change, as that change stored them; empty with none. */
@@ -1961,6 +2004,18 @@ export interface PlannedSessionDetail extends PlanSession {
    * or when Intervals.icu gave no length. The server's verdict.
    */
   length_agrees: boolean | null
+  /**
+   * The threshold test it is, when its template is a test's id among the
+   * installed threshold tests; else null.
+   */
+  test: SessionTest | null
+}
+
+/** A planned session that is a marker goal's threshold test. */
+export interface SessionTest {
+  marker: GoalMarker
+  /** What to do once the test is done, the server's sentence: nothing confirms itself. */
+  after: string
 }
 
 /** What a publish would do now (GET /publish/status), from the database alone. */

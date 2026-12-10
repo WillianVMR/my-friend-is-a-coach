@@ -5023,6 +5023,8 @@ function plannedWeek(
     brief: null,
     own_split: null,
     events: [],
+    focus: null,
+    test: null,
     edited: false,
     warnings: [],
   }
@@ -5302,6 +5304,8 @@ function severalSportsWeek(
     brief: null,
     own_split: null,
     events: [],
+    focus: null,
+    test: null,
     edited: false,
     warnings: [],
   }
@@ -5800,6 +5804,7 @@ function eventBasePlan(
         first_day: monday,
         last_day: daysAfter(monday, 55),
         no_week: null,
+        focus: null,
       },
     ],
     weeks: outlineWeeks(monday, [
@@ -5926,24 +5931,28 @@ function planTowardsEvent(
     // On the Saturday of the fifth week: its last day is not planned.
     event: { name: 'Made-up Gran Fondo', day: daysAfter(monday, 33) },
     events: [],
+    marker: null,
     phases: [
       {
         name: 'base',
         first_day: monday,
         last_day: daysAfter(monday, 13),
         no_week: null,
+        focus: null,
       },
       {
         name: 'build',
         first_day: daysAfter(monday, 14),
         last_day: daysAfter(monday, 20),
         no_week: null,
+        focus: null,
       },
       {
         name: 'taper',
         first_day: daysAfter(monday, 21),
         last_day: daysAfter(monday, 33),
         no_week: marked ? NOTHING_FITS : null,
+        focus: null,
       },
     ],
     weeks: outlineWeeks(
@@ -5971,6 +5980,7 @@ function planTowardsEvent(
       own_split: null,
       thresholds_changed: marked,
       event_changed: marked,
+      goal_changed: false,
     },
   }
 }
@@ -5986,6 +5996,7 @@ function planOfBase(monday: string, madeOn: string): StoredPlan {
         first_day: monday,
         last_day: daysAfter(monday, 55),
         no_week: null,
+        focus: null,
       },
     ],
     weeks: outlineWeeks(monday, [
@@ -8901,6 +8912,7 @@ function plannedSession(
           // against the session's own.
           length_agrees:
             sent === undefined ? null : sent.remoteSeconds === one.seconds,
+          test: null,
         } satisfies PlannedSessionDetail,
       }
     }

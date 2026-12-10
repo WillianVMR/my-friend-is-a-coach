@@ -42,6 +42,7 @@ from tests.planner.test_store import (
     a_ready_triathlete,
     generated,
 )
+from tests.planner.test_store_goal import a_marker_goal
 from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
@@ -72,6 +73,25 @@ def a_triathlete(engine: Engine) -> uuid.UUID:
             select(PlanningSetting).where(PlanningSetting.athlete_id == athlete.id)
         ).one()
         setting.bricks = {"sat": "bike_run"}
+        return athlete.id
+
+
+def a_cyclist_in_a_block(engine: Engine) -> uuid.UUID:
+    """The cyclist with an FTP goal of a block of 8 weeks whose day, Wednesday 24 February,
+    names the week of the 22nd: the week of the 18th is in its block (step 16 of stage 3,
+    part 2)."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        a_marker_goal(session, athlete.id, date(2027, 2, 24))
+        return athlete.id
+
+
+def a_cyclist_in_the_test_week(engine: Engine) -> uuid.UUID:
+    """The cyclist with an FTP goal whose day, Wednesday 20 January, names the week of the
+    18th, the week Generate makes, as its test week."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        a_marker_goal(session, athlete.id, date(2027, 1, 20))
         return athlete.id
 
 
@@ -136,7 +156,29 @@ CASES: dict[str, tuple[Callable[[Engine], uuid.UUID], WeekBrief | None, str | No
         WHY,
         "athlete",
     ),
+    "a bike plan in a marker goal's block": (a_cyclist_in_a_block, None, None, "athlete"),
+    "a bike plan in a marker goal's test week": (
+        a_cyclist_in_the_test_week,
+        None,
+        None,
+        "athlete",
+    ),
 }
+
+
+def test_a_week_made_in_a_test_week_says_its_focus_and_its_test_as_stored(
+    engine: Engine,
+) -> None:
+    made, stored = made_and_stored(
+        engine, a_cyclist_in_the_test_week(engine), None, None, "athlete"
+    )
+
+    assert (made.focus, stored.focus) == ("bike", "bike")
+    assert made.test is not None
+    assert made.test.model_dump() == {"marker": "ftp", "planned": True, "sentence": None}
+    assert made.test == stored.test
+    (test,) = [one for one in made.sessions if one.key]
+    assert test.title == "FTP test, 20 minutes"
 
 
 @pytest.mark.parametrize("case", list(CASES))

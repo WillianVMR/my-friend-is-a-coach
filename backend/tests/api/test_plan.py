@@ -483,10 +483,13 @@ def test_a_ready_athlete_with_no_plan_has_the_next_week_and_nothing_missing(
     }
 
 
-def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
+def expected_plan(
+    made: MadePlan, *, made_on: str, marker: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The newest plan as GET /plan would say it, from what `make_plan` made: the plan of
     the week Generate would make now, of the installed file it was made with, and the
-    thresholds unchanged since."""
+    thresholds unchanged since. `marker` is the marker goal it read, as the route says
+    it, worked out by hand by the caller; none by default (step 16 of stage 3, part 2)."""
     inputs = made.inputs
     loaded = inputs.methodology
     event = inputs.event
@@ -503,12 +506,14 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
         "event": None if event is None else {"name": event.name, "day": event.day.isoformat()},
         # These plans read no B or C event (step 15 of stage 3, part 2).
         "events": [],
+        "marker": marker,
         "phases": [
             {
                 "name": one.name,
                 "first_day": one.first_day.isoformat(),
                 "last_day": one.last_day.isoformat(),
                 "no_week": None,
+                "focus": one.focus,
             }
             for one in made.outline.phases
         ],
@@ -544,6 +549,8 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "own_split": None,
             "thresholds_changed": False,
             "event_changed": False,
+            # The goal read now is the one the plan read, or none for both.
+            "goal_changed": False,
         },
     }
 
@@ -650,7 +657,29 @@ def test_with_a_marker_goal_of_the_bike_generate_plans_its_focus(
 
     answer = generate(api)
 
-    assert answer["plan"] == expected_plan(made, made_on="2027-01-13")
+    assert answer["plan"] == expected_plan(
+        made,
+        made_on="2027-01-13",
+        # The goal of the bike's FTP with its day on Wednesday 24 February: its test
+        # week runs from Monday the 22nd to Sunday the 28th, its block of 8 weeks from
+        # Monday 4 January, 7 weeks before the 22nd.
+        marker={
+            "marker": "ftp",
+            "sport": "bike",
+            "block_first_day": "2027-01-04",
+            "test_week_first_day": "2027-02-22",
+            "test_week_last_day": "2027-02-28",
+        },
+    )
+    assert answer["plan"]["phases"] == [
+        {
+            "name": "base",
+            "first_day": "2027-01-18",
+            "last_day": "2027-02-28",
+            "no_week": None,
+            "focus": "bike",
+        }
+    ]
     with Session(engine) as session:
         copy = session.scalars(select(Plan.parameters)).one()
         phases = [
@@ -661,6 +690,50 @@ def test_with_a_marker_goal_of_the_bike_generate_plans_its_focus(
     assert copy["marker"]["marker"] == "ftp"
     assert copy["marker"]["place"] == 2
     assert phases == [("base", MONDAY, date(2027, 2, 28), "bike")]
+
+
+def test_a_goal_set_aside_after_the_plan_marks_the_goal_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 2, 24))
+    assert generate(api)["plan"]["made_from"]["goal_changed"] is False
+    with Session(engine) as session, session.begin():
+        session.scalars(select(Goal)).one().status = "set_aside"
+
+    # Generate now reads no goal for the week of the 18th: the plan's has changed.
+    assert the_plan(api)["plan"]["made_from"]["goal_changed"] is True
+
+
+def test_a_goal_set_after_the_plan_marks_the_goal_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    assert generate(api)["plan"]["made_from"]["goal_changed"] is False
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 2, 24))
+
+    plan = the_plan(api)["plan"]
+    assert plan["made_from"]["goal_changed"] is True
+    # The plan as stored read none.
+    assert plan["marker"] is None
+    assert [one["focus"] for one in plan["phases"]] == [None]
+
+
+def test_the_brief_of_a_test_week_asks_no_key_session(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # The goal's day, Wednesday the 20th, names the week of the 18th as its test week: the
+    # test is that week's one key session, so a brief may name none (piece 7's limits).
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 1, 20))
+
+    response = api.get("/api/v1/plan/brief", params={"week_start": "2027-01-18"})
+
+    assert response.status_code == 200, response.text
+    keys = response.json()["keys"]
+    assert (keys["least"], keys["most"]) == (0, 0)
+    # The week built with no brief holds the test as its one key session.
+    assert keys["methodology"] == [{"template": "bike_ftp_test_20", "level": None}]
 
 
 def test_a_marker_goal_of_a_sport_not_practiced_changes_nothing(
@@ -1223,6 +1296,9 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
         "own_split": None,
         # No event in the week or beside it (step 15 of stage 3, part 2).
         "events": [],
+        # No marker goal read (step 16 of stage 3, part 2).
+        "focus": None,
+        "test": None,
         # Never changed by a command (step 12 of stage 3).
         "edited": False,
         "warnings": [],
@@ -1471,6 +1547,8 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "published_at": None,
         "remote_seconds": None,
         "length_agrees": None,
+        # A key template of the methodology, no threshold test (step 16 of stage 3, part 2).
+        "test": None,
     }
 
 
