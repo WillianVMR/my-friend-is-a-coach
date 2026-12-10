@@ -12,6 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.planner import focus
+from app.planner.events import after_an_a_event
 from app.planner.outline import OutlineInputs, PlanPhase, build_outline, step_cycle
 from app.validation.outline import validate_outline
 from tests.strategies import outline_inputs
@@ -73,10 +74,14 @@ def test_with_a_goal_each_weeks_kind_is_the_cycles_for_its_place_counted_back(
     cycle = step_cycle(inputs.methodology.methodology)
     length = cycle.params.build_weeks + cycle.params.recovery_weeks
     last = len(built.weeks) - 1
+    # The week after an A event is a recovery week whatever its place (step 17 of stage
+    # 3, the athlete's pick 3): with a goal there is no taper to keep it one.
+    after = after_an_a_event(inputs.events, inputs.first_week)
 
     for index, one in enumerate(built.weeks):
         place = (length - 1 - (last - index)) % length
-        expected = "recovery" if place >= cycle.params.build_weeks else "build"
+        counted = "recovery" if place >= cycle.params.build_weeks else "build"
+        expected = "recovery" if index == 0 and after else counted
         assert one.kind == expected
 
 
