@@ -2314,6 +2314,13 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 CSS that has passed and reached its target, and an event
  *                 set aside (`/settings?inputs=marker#goal`). Its week, its
  *                 single days and its preferences are the first scene's
+ *   season        a season of several goals in force (step 17 of stage 3): a
+ *                 B event, an A event after it, a later A event and a marker
+ *                 goal for the CSS; under them an event set aside on the day
+ *                 of the first A event, which cannot be taken back while that
+ *                 one is in force, and a past event
+ *                 (`/settings?inputs=season#goal`). Its week, its single days
+ *                 and its preferences are the first scene's
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2340,6 +2347,7 @@ const INPUTS = [
   'triathlon',
   'b-event',
   'marker',
+  'season',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2480,6 +2488,36 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
           4,
         ),
       ]
+    case 'season':
+      return [
+        invented('Made-up Harvest Ride', -60, 110, null, 'A', 'active'),
+        invented(
+          'Made-up Club Hill Climb',
+          140,
+          18,
+          null,
+          'B',
+          'set_aside',
+          'cycling',
+          null,
+          null,
+          3,
+        ),
+        invented('Made-up Spring Gran Fondo', 140, 160, null, 'A', 'active'),
+        invented(
+          'Made-up Club Time Trial',
+          98,
+          40,
+          null,
+          'B',
+          'active',
+          'cycling',
+          null,
+          null,
+          4,
+        ),
+        invented('Made-up Summer Classic', 238, null, 420, 'A', 'active'),
+      ]
     default:
       return []
   }
@@ -2551,6 +2589,10 @@ function inventedMarker(
 }
 
 function freshMarkers(inputs: Inputs): StoredMarker[] {
+  if (inputs === 'season') {
+    // A made-up CSS of 1:38 now, not yet at its 1:36.
+    return [inventedMarker('css', goalTestDays()[1]!.date, 7, 96, 'active')]
+  }
   if (inputs !== 'marker') return []
   return [
     // Reached: a made-up CSS of 1:38 now, at or below its 1:40.
