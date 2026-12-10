@@ -538,6 +538,9 @@ const keyInWords = (
   return level === null ? name : `${name}, ${levelName(level).toLowerCase()}`
 }
 
+/** What the key sessions' group says in a week that takes none from a brief. */
+const NO_KEYS_TO_SET = 'A brief sets no key session in this week.'
+
 function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   const ids = useId()
   const hintId = useId()
@@ -546,6 +549,19 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   const rows = draft.keys.rows
   const setRows = (next: typeof rows, counter = draft.keys.next) =>
     change({ keys: { on: true, rows: next, next: counter } })
+
+  // A week whose most is the server's 0 takes no key session from a brief: a
+  // marker goal's test week, whose one key session is the test, or a week
+  // whose events give up every key session (step 16 of stage 3, part 2). The
+  // group offers nothing then, and lists none: the test is no template.
+  if (options.keys.most === 0) {
+    return (
+      <fieldset className={styles.briefGroup}>
+        <legend>Key sessions</legend>
+        <p className={styles.briefOff}>{NO_KEYS_TO_SET}</p>
+      </fieldset>
+    )
+  }
 
   return (
     <Group

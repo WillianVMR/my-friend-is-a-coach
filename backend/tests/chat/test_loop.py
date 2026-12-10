@@ -53,6 +53,7 @@ from app.chat.tool import Registry, Tool, ToolContext, ToolRefusal
 from app.db.models import Athlete
 from app.methodology.loader import LoadedMethodology
 from tests.chat.standin import MODEL, USAGE, Fails, Script, StandIn, Stream, end
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -248,6 +249,7 @@ class World:
             registry=self.tools.registry(),
             instructions=INSTRUCTIONS,
             methodologies=METHODOLOGIES,
+            threshold_tests=shipped_threshold_tests(),
             athlete_id=self.athlete_id,
             conversation_id=self.conversation_id,
             client_id=client_id,

@@ -23,6 +23,7 @@ from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, Sport
 from app.planner.fill import SPORTS
+from app.planner.model import MarkerGoalRead
 from app.planner.outline import fitness_after, step_cycle, weeks_counted
 
 
@@ -83,18 +84,22 @@ def week_span(week: Week) -> tuple[date, date]:
     )
 
 
-def events_span(week: Week, event_day: date | None) -> tuple[date, date]:
+def events_span(
+    week: Week, event_day: date | None, goal: MarkerGoalRead | None = None
+) -> tuple[date, date]:
     """The days a plan from `week` reads events over: the Monday before its first week to
     the Sunday after the last week of its outline, both included (step 15 of stage 3,
     part 2; a ruling of the checker of 2026-12-09).
 
     `event_day` is the day of the A event the outline counts back from, None for a
-    base. How many weeks the outline runs is the outline's own count
-    (`weeks_counted`): up to the event's week, or `WEEKS_WITHOUT_EVENT` weeks. An
-    event is read by its day, whatever its priority and whether or not it has passed.
+    base. `goal` is the marker goal the plan reads, None for none (step 16 of stage
+    3, part 2). How many weeks the outline runs is the outline's own count
+    (`weeks_counted`): up to the event's week, up to the goal's test week, or
+    `WEEKS_WITHOUT_EVENT` weeks. An event is read by its day, whatever its priority
+    and whether or not it has passed.
     """
     _a_whole_week(week)
-    last = week_of(week.first_day + timedelta(weeks=weeks_counted(week, event_day) - 1))
+    last = week_of(week.first_day + timedelta(weeks=weeks_counted(week, event_day, goal) - 1))
     return week_span(week)[0], week_span(last)[1]
 
 

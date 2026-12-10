@@ -55,6 +55,7 @@ from tests.chat.tools.world import every_row
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
 from tests.planner.test_store import lock_one
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -150,7 +151,11 @@ def ran(
     try:
         with Session(engine) as session:
             context = ToolContext(
-                session=session, athlete_id=athlete_id, now=now, methodologies=installed
+                session=session,
+                athlete_id=athlete_id,
+                now=now,
+                methodologies=installed,
+                threshold_tests=shipped_threshold_tests(),
             )
             content = PROPOSE_BRIEF.run(context, validated).model_dump_json()
     except ToolRefusal as refused:

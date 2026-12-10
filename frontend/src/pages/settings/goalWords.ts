@@ -45,8 +45,14 @@ export const legInWords = (legs: TriathlonLegs) =>
     ({ leg, name }) => `${name.toLowerCase()} ${formatKilometres(legs[leg])}`,
   )
 
-/** A sport of an event as a sentence names it. */
-const SPORT_IN_A_SENTENCE: Record<Goal['not_practiced'][number], string> = {
+/**
+ * A sport of a goal as a sentence names it: "the bike". Planning says a marker
+ * goal's focus in the same words.
+ */
+export const SPORT_IN_A_SENTENCE: Record<
+  Goal['not_practiced'][number],
+  string
+> = {
   bike: 'the bike',
   run: 'the run',
   swim: 'the swim',
@@ -104,11 +110,3 @@ export const nowSentence = (marker: GoalMarker, now: number) =>
 
 /** What is said when the server's verdict is that the target is reached. */
 export const REACHED = 'Reached.'
-
-/**
- * What part 1 of step 16 says under a marker goal in force: no plan reads it
- * yet. One constant, so that the part that makes the planner read it removes
- * it in one place.
- */
-export const MARKER_NOT_PLANNED =
-  'The plan does not read a marker goal yet: it is planned as a base.'

@@ -33,18 +33,25 @@ back by `split_planned` (events, stage 3). The events the plan read besides its
 own A event are read back by `events_planned`, and with it by `events_built`
 (step 15 of stage 3, part 2). The athlete's double threshold days the plan read
 are read back by `doubles_planned`, and those a generated week does not hold by
-`doubles_left_out` (double-threshold days, stage 3).
+`doubles_left_out` (double-threshold days, stage 3). The marker goal the plan read,
+its test, the tests' hash and the place of the plan's week are read back by
+`marker_planned`, and whether a generated test week left its test out by
+`test_left_out` (step 16 of stage 3, part 2).
 """
 
 import math
+import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, get_args
 
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.markers import MARKERS, Marker
 from app.athlete.split import fault
 from app.methodology.schema import Methodology, Sport
+from app.planner import focus
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.doubles import left_out, wished
 from app.planner.model import (
@@ -52,6 +59,7 @@ from app.planner.model import (
     EventDay,
     EventPriority,
     Item,
+    MarkerGoalRead,
     PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
@@ -61,6 +69,7 @@ from app.planner.model import (
 )
 from app.planner.outline import WeekKind
 from app.planner.plan import BriefBy, MadePlan, with_own_event
+from app.planner.reads import cycle_weeks
 from app.planner.reads import reads_run_lthr as plan_reads_run_lthr
 from app.planner.week import BIKE, RUN, SPORTS
 from app.planner.zones import ZONES, TimeInZones
@@ -85,6 +94,8 @@ from app.planner.zones import ZONES, TimeInZones
 # exactly what it was.
 # Still 1 after double threshold days (stage 3): `"doubles"` in `"preferences"` is
 # written only for a plan that reads one.
+# Still 1 after marker goals (step 16 of stage 3, part 2): `"marker"` is written only
+# for a plan that read one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -117,6 +128,13 @@ _ZONE_KEYS = frozenset(ZONES)
 
 # Text read back, to the priorities it stands for.
 _PRIORITIES: dict[str, EventPriority] = {one: one for one in get_args(EventPriority)}
+
+# The keys of `"marker"`, in the order they are written (step 16 of stage 3, part 2).
+_MARKER_KEYS = ("marker", "day", "focus_weeks", "test", "tests_sha256", "place")
+# A SHA-256 as `LoadedThresholdTests.sha256` gives it: 64 hex digits, lower case.
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+# Text read back, to the markers it stands for.
+_MARKERS: dict[str, Marker] = {one: one for one in MARKERS}
 
 # Text read back, to the names it stands for.
 _KINDS: dict[str, StepKind] = {one: one for one in get_args(StepKind)}
@@ -424,6 +442,15 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     only when that list is not empty. It is compared, so two plans that differ
     by an event, or by its lighter days, never compare equal. Read back by
     `events_planned`.
+
+    The marker goal the plan read (step 16 of stage 3, part 2), by the same rule:
+    `"marker"`, only for a plan made with one (`PlanInputs.goal`),
+    `{"marker", "day", "focus_weeks", "test", "tests_sha256", "place"}`: the goal's
+    marker, its day as ISO text and its block's weeks, the id of its test and the
+    hash of the threshold tests' file, and `place`, the place of the plan's week in
+    the cycle counted back from the test week (`focus.place_of`), from which the
+    week after goes on. It is compared, so a changed goal, test or tests' file makes
+    a new plan. Read back by `marker_planned`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -488,6 +515,18 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     )
     if events:
         copy["events"] = [[one.day.isoformat(), one.priority, one.light_days] for one in events]
+    goal, test = inputs.goal, inputs.test
+    # The plan's inputs hold a test and the hash with every goal, and neither without one
+    # (`PlanInputs`).
+    if goal is not None and test is not None:
+        copy["marker"] = {
+            "marker": goal.marker,
+            "day": goal.day.isoformat(),
+            "focus_weeks": goal.focus_weeks,
+            "test": test.id,
+            "tests_sha256": inputs.tests_sha256,
+            "place": focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
+        }
     return copy
 
 
@@ -815,6 +854,82 @@ def events_built(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
     return with_own_event(
         events_planned(copy), None if event is None else date.fromisoformat(event["day"])
     )
+
+
+@dataclass(frozen=True)
+class MarkerPlanned:
+    """The marker goal a stored plan read, as `parameters` wrote it (step 16 of stage 3,
+    part 2): the goal as the planner reads it, the id of its test, the threshold tests'
+    hash and the place of the plan's week in the cycle."""
+
+    goal: MarkerGoalRead
+    test: str
+    tests_sha256: str
+    place: int
+
+
+def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
+    """The marker goal a stored plan read, from its copy of the inputs, or None when it read
+    none (step 16 of stage 3, part 2).
+
+    `parameters` writes `"marker"` only for a plan made with one. A ValueError for a
+    `"marker"` that is not a mapping of exactly its six keys, a marker that is none of
+    the three, a day that is not ISO text, a block `MarkerGoalRead` refuses, a test id
+    that is not text, a hash that is not 64 hex digits in lower case, or a place that is
+    not a whole number from 0.
+    """
+    if "marker" not in copy:
+        return None
+    stored = _shaped(copy["marker"], frozenset(_MARKER_KEYS), "a plan's marker goal")
+    marker, day, test, sha256 = (
+        stored["marker"],
+        stored["day"],
+        stored["test"],
+        stored["tests_sha256"],
+    )
+    if not isinstance(marker, str) or marker not in _MARKERS:
+        raise ValueError("a plan's marker goal raises ftp, threshold_pace or css")
+    if not isinstance(day, str):
+        raise ValueError("a plan's marker goal's day is stored as ISO text")
+    try:
+        read = date.fromisoformat(day)
+    except ValueError as error:
+        raise ValueError("a plan's marker goal's day is stored as ISO text") from error
+    if read.isoformat() != day:
+        raise ValueError("a plan's marker goal's day is stored as ISO text")
+    if not isinstance(test, str) or not test:
+        raise ValueError("a plan's marker goal's test is stored as its id")
+    if not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
+        raise ValueError("the threshold tests' hash is stored as 64 hex digits")
+    place = _whole(stored["place"], "a plan's place in the cycle")
+    if place < 0:
+        raise ValueError("a plan's place in the cycle is from 0")
+    goal = MarkerGoalRead(
+        marker=_MARKERS[marker],
+        sport=MARKERS[_MARKERS[marker]],
+        day=read,
+        focus_weeks=_whole(stored["focus_weeks"], "a marker goal's weeks"),
+    )
+    return MarkerPlanned(goal=goal, test=test, tests_sha256=sha256, place=place)
+
+
+def test_left_out(copy: Mapping[str, Any], week_start: date, sessions: Iterable[Any]) -> bool:
+    """Whether a generated week was the test week of the marker goal its plan read and holds
+    no session of the test (step 16 of stage 3, part 2; `focus.TEST_LEFT_OUT` says it).
+
+    `sessions` are the week's sessions that stand, each naming its template
+    (`template_id`): a test skipped or deleted by hand is not held. False for a copy
+    that read no goal and for a week that is not its test week. Its caller answers
+    False for an edited week, as for the double days left out. Pure: no table.
+    """
+    planned = marker_planned(copy)
+    if planned is None or focus.test_week(planned.goal).first_day != week_start:
+        return False
+    return all(one.template_id != planned.test for one in sessions)
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_left_out.__test__ = False  # type: ignore[attr-defined]
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

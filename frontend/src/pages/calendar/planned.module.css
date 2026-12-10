@@ -41,6 +41,21 @@
   color: var(--lane-deep);
 }
 
+/* A threshold test: what to do once it is done, under the reason, and the way to Settings. */
+.after {
+  max-width: 40rem;
+  margin: 0.5rem 0 0;
+}
+
+.after a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.after a:hover {
+  color: var(--lane-deep);
+}
+
 /* --- the thresholds and the steps ----------------------------------------- */
 
 .thresholds {

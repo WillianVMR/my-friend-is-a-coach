@@ -56,7 +56,12 @@ from tests.planner.test_store import (
     the_settings,
     the_template,
 )
-from tests.strategies import double_days_laid, shown_norwegian, without_double_days
+from tests.strategies import (
+    double_days_laid,
+    shipped_threshold_tests,
+    shown_norwegian,
+    without_double_days,
+)
 
 pytestmark = pytest.mark.db
 
@@ -255,10 +260,21 @@ def changed(engine: Engine, athlete_id: uuid.UUID, commands: list[Command]) -> N
     """Preview the commands on the week of the 18th, then apply them with the token."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        token = preview_change(session, athlete, WITH_THE_BLOCK, NOW, MONDAY, commands).token
+        token = preview_change(
+            session, athlete, WITH_THE_BLOCK, shipped_threshold_tests(), NOW, MONDAY, commands
+        ).token
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, athlete_id)
-        apply_change(session, athlete, WITH_THE_BLOCK, NOW, MONDAY, commands, token)
+        apply_change(
+            session,
+            athlete,
+            WITH_THE_BLOCK,
+            shipped_threshold_tests(),
+            NOW,
+            MONDAY,
+            commands,
+            token,
+        )
 
 
 def single(rows: list[PlannedSessionRow], day: date) -> PlannedSessionRow:
@@ -298,7 +314,9 @@ def test_make_again_keeps_a_locked_session_and_holds_the_double_days_again(
 def rebuild_doubles(engine: Engine, athlete_id: uuid.UUID) -> tuple[Weekday, ...]:
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        rebuild = read_week(session, athlete, WITH_THE_BLOCK, NOW, MONDAY).editing.rebuild
+        rebuild = read_week(
+            session, athlete, WITH_THE_BLOCK, shipped_threshold_tests(), NOW, MONDAY
+        ).editing.rebuild
         assert rebuild is not None
         return rebuild.doubles
 

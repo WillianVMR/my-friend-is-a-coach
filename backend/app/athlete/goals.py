@@ -41,6 +41,8 @@ from sqlalchemy.orm import Session
 
 from app.athlete import pace, thresholds
 from app.athlete.inputs import lock_athlete
+from app.athlete.markers import MARKERS as MARKERS
+from app.athlete.markers import Marker as Marker
 from app.athlete.week import block_last_day_from
 from app.db.models import Athlete, Goal
 
@@ -66,12 +68,9 @@ SPORTS: dict[Discipline, tuple[Sport, ...]] = {
 }
 
 
-Marker = Literal["ftp", "threshold_pace", "css"]
-
-# The thresholds a marker goal may raise and the sport each belongs to, in the
-# order bike, run, swim: the same pairs as `app.athlete.thresholds.THRESHOLDS`
-# (a test holds them so). A marker goal's sport follows from its marker.
-MARKERS: dict[Marker, Sport] = {"ftp": "bike", "threshold_pace": "run", "css": "swim"}
+# The thresholds a marker goal may raise and the sport of each, `Marker` and
+# `MARKERS`, stand in `app.athlete.markers`, which loads no database code, and
+# are exported here under the same names.
 # The paces among them, whose target is sent as text and is better when lower.
 PACE_MARKERS: frozenset[Marker] = frozenset({"threshold_pace", "css"})
 

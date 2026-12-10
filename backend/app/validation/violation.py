@@ -42,6 +42,7 @@ InvariantId = Literal[
     "S-TARGET",
     "B-RECOVERY",
     "B-TAPER",
+    "B-FOCUS",
     "P-PHASES",
 ]
 Scope = Literal["week", "session", "day", "step", "block", "plan"]
@@ -127,6 +128,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant("B-RECOVERY", "block", "A recovery week at least every N weeks"),
     Invariant("B-TAPER", "block", "Load decreases through the taper"),
+    Invariant("B-FOCUS", "block", "A focus block ends the plan, in a recovery week"),
     Invariant("P-PHASES", "plan", "Phases are contiguous and end on the goal date"),
 )
 
@@ -601,6 +603,20 @@ CASES: tuple[Case, ...] = (
         "not_below_week_before",
         "load",
         "This taper week's target load is not below the target load of the week before it.",
+    ),
+    # B-FOCUS (step 16 of stage 3, part 2): no number.
+    Case(
+        "B-FOCUS",
+        "not_last_phase",
+        None,
+        "This phase with a focus is not the plan's last phase, and a focus block ends the plan.",
+    ),
+    Case(
+        "B-FOCUS",
+        "last_week_not_recovery",
+        None,
+        "The last week of this phase with a focus is not a recovery week, and the test "
+        "week is one.",
     ),
     # P-PHASES: no number.
     Case("P-PHASES", "no_phase", None, "The plan has no phase."),

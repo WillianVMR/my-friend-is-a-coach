@@ -29,12 +29,14 @@ from app.athlete.split import fault, names_exactly
 from app.athlete.week import Week
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
+from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
 from app.planner import brief as briefs
+from app.planner import focus
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.doubles import wished
 from app.planner.fill import planned_shares
-from app.planner.model import EventDay, PlannedSession, Snapshot
+from app.planner.model import EventDay, MarkerGoalRead, PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
 from app.planner.reads import cycle_weeks
 from app.planner.week import (
@@ -128,6 +130,17 @@ class PlanInputs:
     whose file has a `double_days` block (`app.planner.store.own_doubles`).
     Every week the plan builds is asked for them by its kind (`wished`: a build
     week only); the ceilings never read them.
+
+    `goal` is the marker goal the plan reads (step 16 of stage 3, part 2), None by
+    default, with `test`, the goal's test from the threshold tests' file, and
+    `tests_sha256`, that file's hash: all three or none. Its caller decides which
+    goal is read (`app.planner.store.goal_read`); here a goal beside an A event, a
+    goal of a sport not among `sports` or one `focus.read_for` does not read for
+    `week`, a goal without its test or the hash, either of those without a goal, and
+    a test of another marker than the goal's are a ValueError. The outline counts
+    its weeks back from the goal's test week (`OutlineInputs.goal`), the week takes
+    its focus (`focus.focus_of`) and, in the test week, the test
+    (`focus.holds_test`); the ceilings never read a goal.
     """
 
     today: date
@@ -151,12 +164,39 @@ class PlanInputs:
     split: tuple[tuple[Sport, int], ...] | None = None
     events: tuple[EventDay, ...] = ()
     doubles: tuple[Weekday, ...] = ()
+    goal: MarkerGoalRead | None = None
+    test: ThresholdTest | None = None
+    tests_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if self.split is not None:
             _hold_split(self.split, self.sports)
         hold_events(self.events, self.windows)
         _hold_doubles(self.doubles)
+        _hold_goal(self)
+
+
+def _hold_goal(inputs: PlanInputs) -> None:
+    """Refuse, with a ValueError, a marker goal a plan cannot read (`PlanInputs.goal`)."""
+    goal = inputs.goal
+    if goal is None:
+        if inputs.test is not None or inputs.tests_sha256 is not None:
+            raise ValueError("a threshold test and the tests' hash come only with a marker goal")
+        return
+    if not isinstance(goal, MarkerGoalRead):
+        raise ValueError("a plan's marker goal is a MarkerGoalRead")
+    if inputs.event is not None:
+        raise ValueError("one goal in force: a plan reads a marker goal with no A event")
+    if not focus.read_for(goal, inputs.week, inputs.sports):
+        raise ValueError(
+            "a plan reads a marker goal of one of its sports whose test week is not before its week"
+        )
+    if not isinstance(inputs.test, ThresholdTest) or not (
+        isinstance(inputs.tests_sha256, str) and inputs.tests_sha256
+    ):
+        raise ValueError("a plan's marker goal comes with its threshold test and the tests' hash")
+    if inputs.test.marker != goal.marker:
+        raise ValueError("a plan's threshold test is of its marker goal's marker")
 
 
 def events_of(inputs: PlanInputs) -> tuple[EventDay, ...]:
@@ -297,9 +337,11 @@ def first_position(inputs: PlanInputs) -> int:
     the places back from it. Without one, the place after the week before's
     when that week comes from a plan without an event, `(position + 1)` modulo
     the cycle's length (`cycle_weeks`), so the recovery weeks still come;
-    otherwise 0, the first build week.
+    otherwise 0, the first build week. With a marker goal (step 16 of stage 3,
+    part 2), 0 as with an event: the outline counts the places back from its test
+    week.
     """
-    if inputs.event is not None:
+    if inputs.event is not None or inputs.goal is not None:
         return 0
     before = inputs.before
     if before is None or before.position is None:
@@ -386,6 +428,7 @@ def _held(inputs: PlanInputs) -> _Held:
         ceilings=found,
         first_position=position,
         events=inputs.events,
+        goal=inputs.goal,
     )
     outline = build_outline(outline_inputs)
     first = first_week(outline_inputs)
@@ -404,15 +447,23 @@ def _held(inputs: PlanInputs) -> _Held:
             preferences=inputs.preferences,
             load_most=first.most,
             events=inputs.events,
+            test=_holds_test(inputs),
         ),
     )
+
+
+def _holds_test(inputs: PlanInputs) -> bool:
+    """Whether the plan's week is its marker goal's test week; False with no goal."""
+    return inputs.goal is not None and focus.holds_test(inputs.goal, inputs.week)
 
 
 def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> BuiltWeek | Refusal:
     """The outline's first week built from the week's own windows, the fitness and the
     week before's sessions (none without a week before), with `brief` and the athlete's
-    split (`shares_of`), which a split of the brief's comes before, and the athlete's
-    double days as the week's kind wishes them (`wished`)."""
+    split (`shares_of`), which a split of the brief's comes before, the athlete's
+    double days as the week's kind wishes them (`wished`), and with a marker goal the
+    week's focus (`focus.focus_of`) and, in its test week, its test."""
+    goal = inputs.goal
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -429,6 +480,8 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             shares=shares_of(inputs),
             events=events_of(inputs),
             doubles=wished(inputs.doubles, outline.weeks[0].kind),
+            focus=None if goal is None else focus.focus_of(goal, outline.weeks[0].week),
+            test=inputs.test if _holds_test(inputs) else None,
         )
     )
 
@@ -594,11 +647,17 @@ def empty_phase_text(case: str, broken: Sequence[str]) -> str:
     return _with_what_is_in_the_way(SENTENCES[_CASES[case]], ids)
 
 
-def title_of(methodology: LoadedMethodology, session: PlannedSession) -> str:
+def title_of(
+    methodology: LoadedMethodology,
+    session: PlannedSession,
+    tests: LoadedThresholdTests | None = None,
+) -> str:
     """The session's title: the `name` of its template in the methodology file.
 
     A key or a fill template of any phase, found by the session's
-    `template_id`. A ValueError when the file has no template of that id.
+    `template_id`. A session of no template of the file whose `template_id` is a
+    test's id among `tests` (the threshold tests' file; step 16 of stage 3, part 2)
+    is titled with that test's `name`. A ValueError when neither has that id.
     """
     for phase in PHASE_NAMES:
         merged = methodology.phase(phase)
@@ -609,4 +668,8 @@ def title_of(methodology: LoadedMethodology, session: PlannedSession) -> str:
         for one in templates:
             if one.id == session.template_id:
                 return one.name
+    if tests is not None:
+        for test in tests.file.tests:
+            if test.id == session.template_id:
+                return test.name
     raise ValueError("the methodology file has no template of the session's id")

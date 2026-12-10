@@ -28,18 +28,21 @@ from sqlalchemy.orm import Session
 
 from app.chat.contract import ToolSpec, closed_schema
 from app.methodology.loader import LoadedMethodology
+from app.methodology.threshold_tests import LoadedThresholdTests
 
 
 @dataclass(frozen=True)
 class ToolContext:
     """What a tool is given for one call, built by the loop: a short database session of
-    its own, the athlete's id, now (from the loop's clock) and the installed
-    methodologies (`app.state.methodologies`), handed on untouched."""
+    its own, the athlete's id, now (from the loop's clock), the installed
+    methodologies (`app.state.methodologies`) and the threshold tests
+    (`app.state.threshold_tests`, step 16 of stage 3, part 2), handed on untouched."""
 
     session: Session
     athlete_id: uuid.UUID
     now: datetime
     methodologies: Mapping[str, LoadedMethodology]
+    threshold_tests: LoadedThresholdTests
 
 
 class ToolRefusal(Exception):

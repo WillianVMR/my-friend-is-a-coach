@@ -156,6 +156,7 @@ def get_changes(
             session,
             athlete,
             request.app.state.methodologies,
+            request.app.state.threshold_tests,
             request.app.state.clock(),
             week_start,
         )

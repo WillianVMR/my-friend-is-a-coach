@@ -42,6 +42,8 @@ from tests.planner.test_store import (
     a_ready_triathlete,
     generated,
 )
+from tests.planner.test_store_goal import a_marker_goal
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -74,6 +76,25 @@ def a_triathlete(engine: Engine) -> uuid.UUID:
         return athlete.id
 
 
+def a_cyclist_in_a_block(engine: Engine) -> uuid.UUID:
+    """The cyclist with an FTP goal of a block of 8 weeks whose day, Wednesday 24 February,
+    names the week of the 22nd: the week of the 18th is in its block (step 16 of stage 3,
+    part 2)."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        a_marker_goal(session, athlete.id, date(2027, 2, 24))
+        return athlete.id
+
+
+def a_cyclist_in_the_test_week(engine: Engine) -> uuid.UUID:
+    """The cyclist with an FTP goal whose day, Wednesday 20 January, names the week of the
+    18th, the week Generate makes, as its test week."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        a_marker_goal(session, athlete.id, date(2027, 1, 20))
+        return athlete.id
+
+
 def made_and_stored(
     engine: Engine,
     athlete_id: uuid.UUID,
@@ -85,9 +106,11 @@ def made_and_stored(
     `generate` stored it, as `planned_week` shows it."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        draft = draft_week(session, athlete, INSTALLED, NOW, brief=brief, why=why, by=by)
+        draft = draft_week(
+            session, athlete, INSTALLED, shipped_threshold_tests(), NOW, brief=brief, why=why, by=by
+        )
     assert isinstance(draft.made, MadePlan), draft.made
-    made = made_week(draft.made, INSTALLED)
+    made = made_week(draft.made, INSTALLED, shipped_threshold_tests())
     plan_id = generated(engine, athlete_id, brief=brief, why=why, by=by)
     with Session(engine) as session:
         stored = planned_week(generated_week(session, session.get_one(Plan, plan_id)), INSTALLED)
@@ -133,7 +156,29 @@ CASES: dict[str, tuple[Callable[[Engine], uuid.UUID], WeekBrief | None, str | No
         WHY,
         "athlete",
     ),
+    "a bike plan in a marker goal's block": (a_cyclist_in_a_block, None, None, "athlete"),
+    "a bike plan in a marker goal's test week": (
+        a_cyclist_in_the_test_week,
+        None,
+        None,
+        "athlete",
+    ),
 }
+
+
+def test_a_week_made_in_a_test_week_says_its_focus_and_its_test_as_stored(
+    engine: Engine,
+) -> None:
+    made, stored = made_and_stored(
+        engine, a_cyclist_in_the_test_week(engine), None, None, "athlete"
+    )
+
+    assert (made.focus, stored.focus) == ("bike", "bike")
+    assert made.test is not None
+    assert made.test.model_dump() == {"marker": "ftp", "planned": True, "sentence": None}
+    assert made.test == stored.test
+    (test,) = [one for one in made.sessions if one.key]
+    assert test.title == "FTP test, 20 minutes"
 
 
 @pytest.mark.parametrize("case", list(CASES))
@@ -194,9 +239,18 @@ def drafted(engine: Engine, athlete_id: uuid.UUID, brief: WeekBrief | None) -> M
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
         why = None if brief is None else WHY
-        draft = draft_week(session, athlete, INSTALLED, NOW, brief=brief, why=why, by="coach")
+        draft = draft_week(
+            session,
+            athlete,
+            INSTALLED,
+            shipped_threshold_tests(),
+            NOW,
+            brief=brief,
+            why=why,
+            by="coach",
+        )
     assert isinstance(draft.made, MadePlan), draft.made
-    return made_week(draft.made, INSTALLED)
+    return made_week(draft.made, INSTALLED, shipped_threshold_tests())
 
 
 def built(week: MadeWeek) -> dict[str, Any]:
@@ -268,7 +322,9 @@ def a_c_event(engine: Engine, athlete_id: uuid.UUID, day: date) -> None:
 def keys_offered(engine: Engine, athlete_id: uuid.UUID) -> tuple[int, int]:
     """The least and the most key sessions the coach's options offer for the week."""
     with Session(engine) as session:
-        found = read_brief_options(session, session.get_one(Athlete, athlete_id), INSTALLED, NOW)
+        found = read_brief_options(
+            session, session.get_one(Athlete, athlete_id), INSTALLED, shipped_threshold_tests(), NOW
+        )
     return found.keys.least, found.keys.most
 
 

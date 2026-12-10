@@ -244,7 +244,10 @@ class BriefLimits:
     many key sessions the B and C events on the week's days stand for
     (`app.planner.events.keys_given_up`; step 15 of stage 3), 0 by default: the
     least and the most of key sessions a brief may ask are lowered by it
-    (`keys_least`, `keys_most`), as the week builder lowers its counts.
+    (`keys_least`, `keys_most`), as the week builder lowers its counts. `test`
+    says that the week holds a marker goal's test (step 16 of stage 3, part 2),
+    False by default: the test is the week's one key session, so a brief of the
+    week names none (`keys_least` and `keys_most` are 0).
     """
 
     load_most: float | None
@@ -254,6 +257,7 @@ class BriefLimits:
     phase: Methodology
     planned_days: int
     keys_given_up: int = 0
+    test: bool = False
 
     def __post_init__(self) -> None:
         # A ruling of the week brief step: the limits refuse the two values no
@@ -266,6 +270,8 @@ class BriefLimits:
             raise ValueError("a week's planned days are a whole number from 0 to 7")
         if not _whole(self.keys_given_up) or self.keys_given_up < 0:
             raise ValueError("the key sessions given up are a whole number from 0")
+        if not isinstance(self.test, bool):
+            raise ValueError("whether the week holds a test is true or false")
 
 
 def _allows(window: Window, sport: Sport) -> bool:
@@ -289,11 +295,13 @@ def limits_of(
     preferences: Preferences,
     load_most: float | None,
     events: Sequence[EventDay] = (),
+    test: bool = False,
 ) -> BriefLimits:
     """The limits of a week: its planned days are the first `planned_days` from its Monday,
     each with the planned sports its windows allow (a date `windows` does not hold has
-    none), and the key sessions the B and C events on its seven days stand for
-    (`keys_given_up`), none by default."""
+    none), the key sessions the B and C events on its seven days stand for
+    (`keys_given_up`), none by default, and whether it holds a marker goal's test
+    (`test`, False by default)."""
     return BriefLimits(
         load_most=load_most,
         sports=sports,
@@ -305,6 +313,7 @@ def limits_of(
         phase=phase,
         planned_days=planned_days,
         keys_given_up=keys_given_up(events, week.days),
+        test=test,
     )
 
 
@@ -357,8 +366,10 @@ def keys_least(limits: BriefLimits) -> int:
     """The fewest key sessions a brief of the week may ask: the phase's least a week
     (`per_week.min`) in a week of seven planned days, else 0, since W-KEYS holds no week
     of fewer than seven planned days to its least (spec 11.1), less the key sessions the
-    week's B and C events stand for (`BriefLimits.keys_given_up`), never below 0. `check`
-    reads it."""
+    week's B and C events stand for (`BriefLimits.keys_given_up`), never below 0. In a
+    week that holds a test (`BriefLimits.test`) it is 0. `check` reads it."""
+    if limits.test:
+        return 0
     least = limits.phase.key_sessions.per_week.min if limits.planned_days == DAYS_IN_A_WEEK else 0
     return max(least - limits.keys_given_up, 0)
 
@@ -366,7 +377,11 @@ def keys_least(limits: BriefLimits) -> int:
 def keys_most(limits: BriefLimits) -> int:
     """The most key sessions a brief of the week may ask: the phase's most a week
     (`per_week.max`) less the key sessions the week's B and C events stand for
-    (`BriefLimits.keys_given_up`), never below 0 (step 15 of stage 3). `check` reads it."""
+    (`BriefLimits.keys_given_up`), never below 0 (step 15 of stage 3); in a week that holds
+    a test (`BriefLimits.test`), 0: the test is the week's (step 16 of stage 3, part 2).
+    `check` reads it."""
+    if limits.test:
+        return 0
     return max(limits.phase.key_sessions.per_week.max - limits.keys_given_up, 0)
 
 

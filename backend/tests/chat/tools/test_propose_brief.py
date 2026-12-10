@@ -45,7 +45,7 @@ from tests.api.test_plan import an_athlete
 from tests.api.test_week_marks import preview_and_apply
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, every_row, refusal
 from tests.planner.test_store import lock_one
-from tests.strategies import briefs
+from tests.strategies import briefs, shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -96,6 +96,7 @@ def generated_by_the_coach(
         generate_week(
             engine,
             installed,
+            shipped_threshold_tests(),
             NOW,
             week_start=MONDAY,
             replace=replace,

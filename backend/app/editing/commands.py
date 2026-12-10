@@ -41,6 +41,7 @@ from uuid import UUID
 from app.athlete.week import Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
+from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, Snapshot
 from app.planner.plan import refusal_text, title_of
 from app.planner.schedule import free_windows
@@ -422,6 +423,11 @@ class Editing:
     plan's sports, which `ApplyThreshold` sets the week on. Both are None by
     default, and a command that needs one is not applied in an editing without
     it: that is the caller's fault, and raises.
+
+    `tests` are the installed threshold tests, by which a session a command makes
+    that is a test is titled with the test's name (`title_of`; step 16 of stage 3,
+    part 2); None by default, as for an editing of a week whose plan read no marker
+    goal.
     """
 
     week: Week
@@ -433,6 +439,7 @@ class Editing:
     changes: Mapping[UUID, Change] = field(default_factory=_no_changes)
     rebuild: WeekInputs | None = None
     thresholds: Snapshot | None = None
+    tests: LoadedThresholdTests | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.changes, Mapping) or not all(
@@ -457,6 +464,8 @@ class Editing:
             self._holds_to_the_rebuild(self.rebuild)
         if self.thresholds is not None and not isinstance(self.thresholds, Snapshot):
             raise ValueError("an editing's thresholds in force are a snapshot")
+        if self.tests is not None and not isinstance(self.tests, LoadedThresholdTests):
+            raise ValueError("an editing's threshold tests are the loaded file")
 
     def _holds_to_the_rebuild(self, rebuild: WeekInputs) -> None:
         """Refuse a week to build again that is not the editing's own week."""
@@ -682,7 +691,7 @@ class _Applying:
             brick=old.brick,
         )
         self.held[index] = dataclasses.replace(
-            _by_hand(held, new), title=title_of(self.editing.methodology, new)
+            _by_hand(held, new), title=title_of(self.editing.methodology, new, self.editing.tests)
         )
 
     def resize(self, command: ResizeSession) -> None:
@@ -751,7 +760,7 @@ class _Applying:
             Held(
                 id=None,
                 session=new,
-                title=title_of(self.editing.methodology, new),
+                title=title_of(self.editing.methodology, new, self.editing.tests),
                 origin="manual",
                 locked=True,
                 status="planned",
@@ -878,7 +887,7 @@ class _Applying:
                 Held(
                     id=None,
                     session=session,
-                    title=title_of(self.editing.methodology, session),
+                    title=title_of(self.editing.methodology, session, self.editing.tests),
                     origin="engine",
                     locked=False,
                     status="planned",

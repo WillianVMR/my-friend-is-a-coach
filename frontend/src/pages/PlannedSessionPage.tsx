@@ -233,6 +233,17 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         </dl>
         {session.key && <p className={own.key}>Key session</p>}
         <p className={styles.note}>{session.reason.sentence}</p>
+        {/*
+         * A marker goal's threshold test (step 16 of stage 3, part 2): what to
+         * do once it is done, the server's sentence as given, and where the
+         * thresholds are confirmed. Nothing confirms itself.
+         */}
+        {session.test !== null && (
+          <p className={own.after}>
+            {session.test.after}{' '}
+            <Link to="/settings#thresholds">Thresholds in Settings</Link>
+          </p>
+        )}
       </div>
 
       <section aria-labelledby={stepsId} className={styles.section}>

@@ -1071,6 +1071,79 @@ describe('a week already planned', () => {
   })
 })
 
+describe('a week that takes no key session from a brief', () => {
+  /**
+   * A marker goal's test week, made up: the server's least and most are 0,
+   * and the week with no brief holds the test, which is no template.
+   */
+  const TEST_WEEK = options({
+    keys: {
+      ...planBriefExample.keys,
+      least: 0,
+      most: 0,
+      methodology: [{ template: 'bike_ftp_test_20', level: null }],
+    },
+  })
+
+  it('says a brief sets none, offers no box and no field, and names no template', async () => {
+    const user = userEvent.setup()
+    await open({ [BRIEF]: json(TEST_WEEK) })
+    await openBrief(user)
+
+    expect(group('Key sessions')).toHaveTextContent(
+      /^Key sessionsA brief sets no key session in this week\.$/,
+    )
+    expect(within(group('Key sessions')).queryByRole('checkbox')).toBeNull()
+    expect(within(group('Key sessions')).queryByRole('combobox')).toBeNull()
+    expect(within(group('Key sessions')).queryByRole('button')).toBeNull()
+  })
+
+  it('sends no key session, even when the week was made with a brief that set some', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(PLANNED),
+      [`GET ${PLANNED_WEEK}`]: json({
+        weeks: [
+          {
+            ...planWeeksExample.weeks[1]!,
+            brief: {
+              by: 'athlete',
+              why: null,
+              load: 450,
+              split: null,
+              bricks: null,
+              days: null,
+              keys: [
+                {
+                  template: 'bike_long_intervals',
+                  name: 'Long intervals',
+                  level: 1,
+                },
+              ],
+              long: null,
+            },
+          },
+        ],
+      } satisfies PlanWeeks),
+      'GET /api/v1/plan/brief?week_start=2026-12-14': json(TEST_WEEK),
+      [GENERATE]: json(PLANNED),
+    })
+    await openBrief(user)
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Replace it' }),
+    )
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        { week_start: '2026-12-14', replace: true, brief: { load: 450 } },
+      ]),
+    )
+  })
+})
+
 describe('a plan of the bike alone', () => {
   it('offers no split, no brick and no long run', async () => {
     const user = userEvent.setup()

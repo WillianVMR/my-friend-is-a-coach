@@ -126,3 +126,41 @@ def test_a_threshold_tests_file_that_fails_stops_the_start_naming_the_file_and_t
         "broken_tests.yaml: tests[1].sport: a test's sport is its marker's: "
         "bike for ftp, run for threshold_pace, swim for css",
     )
+
+
+def test_a_test_whose_id_is_a_templates_stops_the_start_naming_the_test_and_the_file(
+    tmp_path: Path,
+) -> None:
+    # The made-up file's key template `bike_made_up_tempo` and fill template
+    # `bike_made_up_easy_trainer`, taken as the ids of the bike's and the swim's tests.
+    methodologies = tmp_path / "methodologies"
+    methodologies.mkdir()
+    write(methodologies, document())
+    clashing = tmp_path / "clashing_tests.yaml"
+    clashing.write_text(
+        THRESHOLD_TESTS_FILE.read_text(encoding="utf-8")
+        .replace("id: bike_ftp_test_20\n", "id: bike_made_up_tempo\n")
+        .replace("id: swim_css_test\n", "id: bike_made_up_easy_trainer\n"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MethodologyError) as refused:
+        create_app(make_settings(), methodologies_dir=methodologies, threshold_tests_file=clashing)
+
+    assert refused.value.lines == (
+        "clashing_tests.yaml: tests[0].id: bike_made_up_tempo is the id of a template of "
+        "made_up.yaml: a test's id is no template's",
+        "clashing_tests.yaml: tests[2].id: bike_made_up_easy_trainer is the id of a "
+        "template of made_up.yaml: a test's id is no template's",
+    )
+
+
+def test_the_shipped_tests_share_no_id_with_a_shipped_template() -> None:
+    app = create_app(make_settings())
+
+    assert {test.id for test in app.state.threshold_tests.file.tests} == {
+        "bike_ftp_test_20",
+        "run_threshold_test_30",
+        "swim_css_test",
+    }
+    assert len(app.state.methodologies) == 3
