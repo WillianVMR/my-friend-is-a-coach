@@ -121,6 +121,35 @@ def test_generate_reads_no_distance_otherwise(
     assert found.inputs.distance is None
 
 
+@pytest.mark.parametrize("format", ["olympic", "full"])
+def test_a_format_with_no_family_in_the_file_reads_and_stores_no_distance(
+    engine: Engine, format: str
+) -> None:
+    # The file has a half family alone.
+    athlete_id = an_athlete_with(engine, "triathlon", format)
+
+    found = reading(engine, athlete_id, installed=WITH_FAMILIES)
+    assert found.inputs is not None, found.missing
+    assert found.inputs.distance is None
+    plan_id = generated(engine, athlete_id, installed=WITH_FAMILIES)
+
+    with Session(engine) as session:
+        week = generated_week(session, session.get_one(Plan, plan_id))
+        assert "distance" not in week.plan.parameters
+        keys = [one for one in session_values(week.standing) if one.key]
+        assert keys
+        assert all(one.template_id in KEY_IDS for one in keys)
+
+
+def test_a_change_between_two_formats_with_no_family_is_no_change(engine: Engine) -> None:
+    athlete_id = an_athlete_with(engine, "triathlon", "olympic")
+    generated(engine, athlete_id, installed=WITH_FAMILIES)
+
+    the_format(engine, athlete_id, "sprint")
+
+    assert event_changed_now(engine, athlete_id, WITH_FAMILIES) is False
+
+
 def test_a_plan_of_a_distance_stores_it_and_plans_its_family_alone(engine: Engine) -> None:
     athlete_id = an_athlete_with(engine, "triathlon", "half")
 

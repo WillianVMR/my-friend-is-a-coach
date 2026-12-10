@@ -38,7 +38,13 @@ from app.methodology.errors import MethodologyError, Problem
 from app.methodology.notes import CoachNotes, methodology_of_notes, notes_path, read_notes
 from app.methodology.phases import merged_phases
 from app.methodology.primitives import Taper
-from app.methodology.schema import Methodology, PhaseName, cross_checks, problems_of
+from app.methodology.schema import (
+    Methodology,
+    NamedFormat,
+    PhaseName,
+    cross_checks,
+    problems_of,
+)
 
 NOT_A_MAPPING = "the file is not a mapping of fields"
 NO_TAGS = "a tag is not allowed in a methodology file"
@@ -148,17 +154,24 @@ class LoadedMethodology:
         """The blocks that hold in a phase: its merged view, or the base where it has none."""
         return self.phases.get(name, self.methodology)
 
+    def distances(self) -> frozenset[NamedFormat]:
+        """The distances the file's key templates carry, of the file or of a merged phase:
+        the formats a plan's distance may be (`app.planner.store.own_distance`). Empty for
+        a file whose key templates carry none."""
+        return frozenset(
+            template.distance
+            for methodology in (self.methodology, *self.phases.values())
+            for template in methodology.key_sessions.templates
+            if template.distance is not None
+        )
+
     def reads_a_distance(self) -> bool:
         """Whether a plan's distance can change the key templates it takes.
 
         True when some key template, of the file or of a merged phase, carries
-        a `distance`; a file with none plans every distance alike.
+        a `distance` (`distances`); a file with none plans every distance alike.
         """
-        return any(
-            template.distance is not None
-            for methodology in (self.methodology, *self.phases.values())
-            for template in methodology.key_sessions.templates
-        )
+        return bool(self.distances())
 
     def weeks(self, name: PhaseName) -> int | None:
         """How many weeks a phase lasts, before the weeks are counted back from an event.

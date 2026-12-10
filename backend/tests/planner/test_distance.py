@@ -105,10 +105,30 @@ def an_event(discipline: str, format: str | None) -> Goal:
 
 
 @pytest.mark.parametrize("format", ["sprint", "olympic", "half", "full"])
-def test_a_triathlon_of_a_named_format_on_a_file_that_reads_a_distance_gives_its_format(
+def test_a_triathlon_of_a_format_the_files_key_templates_carry_gives_its_format(
     format: str,
 ) -> None:
-    assert own_distance(an_event("triathlon", format), laid()) == format
+    every = distances_laid(shown_polarized(), ("sprint", "olympic", "half", "full"))
+
+    assert own_distance(an_event("triathlon", format), every) == format
+
+
+@pytest.mark.parametrize("format", ["sprint", "olympic", "full"])
+def test_a_triathlon_of_a_format_no_key_template_of_the_file_carries_gives_no_distance(
+    format: str,
+) -> None:
+    # The file has a half family alone: a plan of another format takes the templates
+    # with none, so it reads no distance.
+    assert own_distance(an_event("triathlon", format), laid()) is None
+
+
+def test_the_distances_a_file_carries_are_those_of_its_key_templates() -> None:
+    assert laid().distances() == {"half"}
+    assert distances_laid(shown_polarized(), ("half", "full")).distances() == {"half", "full"}
+    for shipped in SHIPPED:
+        assert shipped.distances() == frozenset()
+        assert not shipped.reads_a_distance()
+    assert laid().reads_a_distance()
 
 
 @pytest.mark.parametrize(

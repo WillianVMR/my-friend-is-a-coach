@@ -666,15 +666,19 @@ def distance_read(
 def own_distance(event: Goal | None, methodology: LoadedMethodology) -> NamedFormat | None:
     """The plan's distance (`PlanInputs.distance`; long distance, stage 3): the format
     of the plan's own A event, `event`, when that event is a triathlon of a named format
-    and the plan's methodology reads a distance (`LoadedMethodology.reads_a_distance`);
-    None in every other case: no event, another discipline, a custom triathlon, a file
-    whose key templates carry no distance. The one place that decides it. The split
+    and some key template of the plan's methodology, in its base or a merged phase,
+    carries that very format (`LoadedMethodology.distances`); None in every other case:
+    no event, another discipline, a custom triathlon, a format no key template of the
+    file carries (the plan would take the templates with none anyway, so its copy names
+    no distance and a change between two such formats is no change), a file whose key
+    templates carry no distance. The one place that decides it. The split
     reads no format (decided by the athlete on 2026-12-08)."""
     if event is None or event.discipline != goals.TRIATHLON:
         return None
-    if event.format not in _DISTANCES or not methodology.reads_a_distance():
+    distance = _DISTANCES.get(event.format)
+    if distance is None or distance not in methodology.distances():
         return None
-    return _DISTANCES[event.format]
+    return distance
 
 
 def fitness_before(
@@ -1009,7 +1013,7 @@ def week_reading(
     - the event, and the days of the week a B or a C event closes
       (`event_and_closed`);
     - the plan's distance: the format of that event when it is a triathlon of a
-      named format and the methodology reads a distance, else none
+      named format that some key template of the methodology carries, else none
       (`own_distance`; long distance, stage 3), which the snapshot, what is still
       missing and the plan read;
     - the events whose day is from the Monday before the plan's first week to

@@ -140,8 +140,8 @@ class PlanInputs:
     `distance` is the plan's distance (long distance, stage 3): a named triathlon
     format, or None, the default; anything else is a ValueError. Its caller decides
     it (`app.planner.store.own_distance`): the format of the plan's own A event when
-    that event is a triathlon of a named format and the methodology reads a
-    distance, else None. The ceilings, the brief's limits and every week the plan
+    that event is a triathlon of a named format that some key template of the
+    methodology carries, else None. The ceilings, the brief's limits and every week the plan
     builds read the key templates a plan of that distance takes
     (`app.planner.distance.planned_phase`).
     """

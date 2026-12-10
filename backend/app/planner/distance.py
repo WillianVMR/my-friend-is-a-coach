@@ -2,10 +2,11 @@
 
 A plan's distance is a named triathlon format or None (`PlanInputs.distance`,
 `WeekInputs.distance`): the format of the plan's own A event, when that event is a
-triathlon of a named format and the plan's methodology reads a distance, decided by
-`app.planner.store.own_distance` alone. Which key templates a plan takes from a
-phase's list is `app.methodology.schema.key_templates_for` alone; `planned_phase`
-lays that group over the phase, so that whatever reads a phase's key templates for a
+triathlon of a named format that some key template of the plan's methodology carries
+(`LoadedMethodology.distances`), decided by `app.planner.store.own_distance` alone.
+Which key templates a plan takes from a phase's list is
+`app.methodology.schema.key_templates_for` alone; `planned_phase` lays that group
+over the phase, so that whatever reads a phase's key templates for a
 plan (the week builder, the ceilings, the brief's limits, the commands and their
 options, what Generate still misses, whether the run's LTHR is read) reads the
 plan's group and no other.
