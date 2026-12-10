@@ -78,6 +78,7 @@ from app.methodology.schema import (
     Sport,
     cross_checks,
 )
+from app.methodology.threshold_tests import LoadedThresholdTests, load_threshold_tests
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
@@ -1717,6 +1718,40 @@ def doubles_week_inputs(draw: st.DrawFn) -> WeekInputs:
         windows=windows,
         limits=limits,
         doubles=tuple(one for one in WEEKDAYS if one in wished),
+    )
+
+
+@functools.cache
+def shipped_threshold_tests() -> LoadedThresholdTests:
+    """The shipped threshold tests (`app/methodology/tests/threshold_tests.yaml`), loaded
+    once."""
+    return load_threshold_tests()
+
+
+@st.composite
+def focus_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week of a marker goal's block is built from (step 16 of stage 3, part 2):
+    `sports_week_inputs` or `bricks_week_inputs`, by a drawn boolean, then, drawn after it
+    so that what it draws is drawn as it was,
+
+    - a focus among the week's sports, or none (the last of the choices, so that most
+      examples have a focus);
+    - with a focus, whether the week holds the shipped test of the focus sport
+      (`shipped_threshold_tests`, the first of two choices): then the week's kind is
+      `recovery`, as the outline gives a test week.
+
+    The snapshot of both strategies holds every threshold, so every test can be made.
+    """
+    base = draw(sports_week_inputs() if draw(st.booleans()) else bricks_week_inputs())
+    focus: Sport | None = draw(st.sampled_from((*base.sports, None)))
+    if focus is None or not draw(st.sampled_from((True, False))):
+        return replace(base, focus=focus)
+    by_sport = {one.sport: one for one in shipped_threshold_tests().file.tests}
+    return replace(
+        base,
+        week=replace(base.week, kind="recovery"),
+        focus=focus,
+        test=by_sport[focus],
     )
 
 
