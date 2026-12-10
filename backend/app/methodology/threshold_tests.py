@@ -26,6 +26,10 @@ each at the field at fault, as the methodology files' are:
 - only a swim step is measured by distance;
 - a test has no levels, so a duration and a count are written as they are;
 - a test has at least one work step.
+
+What needs the installed methodologies too is checked by `apart_from_templates`
+when the application starts (step 16 of stage 3, part 2): a session is known as
+a test by its template id, so no test's id may be a template's id.
 """
 
 import hashlib
@@ -39,10 +43,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.athlete.markers import MARKERS, Marker
 from app.methodology.errors import MethodologyError, Problem, dotted
-from app.methodology.loader import read_yaml
+from app.methodology.loader import LoadedMethodology, read_yaml
 from app.methodology.schema import (
     DISTANCE_NOT_A_SWIM,
     ENVIRONMENTS,
+    PHASE_NAMES,
     AnyStep,
     AnyTarget,
     Environment,
@@ -70,6 +75,7 @@ NOT_ITS_ENVIRONMENT = "a {sport} test's environment is {environments}"
 NOT_ITS_MARKER = "a test of {marker} has its targets against {marker}"
 NO_LEVELS = "a test has no levels: a duration or a count is written as it is"
 NO_WORK = "a test has at least one work step"
+A_TEMPLATES_ID = "{id} is the id of a template of {file}: a test's id is no template's"
 
 
 class _Model(BaseModel):
@@ -190,3 +196,40 @@ def load_threshold_tests(path: Path = THRESHOLD_TESTS_FILE) -> LoadedThresholdTe
     if problems:
         raise MethodologyError.of(path.name, problems)
     return LoadedThresholdTests(file=file, sha256=sha256, file_name=path.name)
+
+
+def apart_from_templates(
+    tests: LoadedThresholdTests, installed: Mapping[str, LoadedMethodology]
+) -> None:
+    """Refuse the tests when a test's id is the id of a key or a fill template of an
+    installed methodology, in any phase (step 16 of stage 3, part 2; ruling 5 approved by
+    the athlete on 2026-12-10): a planned session is known as a test by its template id
+    alone (`app.planner.plan.title_of`, the routes), so the two cannot share one.
+
+    MethodologyError naming the tests' file, the test's id field and the methodology
+    file, every problem at once, the tests in their order and the files by name.
+    Checked when the application starts (`app.main.create_app`).
+    """
+    problems: list[Problem] = []
+    by_name = sorted(installed.values(), key=lambda one: one.file_name)
+    for index, test in enumerate(tests.file.tests):
+        for loaded in by_name:
+            if test.id in _template_ids(loaded):
+                problems.append(
+                    Problem(
+                        dotted(("tests", index, "id")),
+                        A_TEMPLATES_ID.format(id=test.id, file=loaded.file_name),
+                    )
+                )
+    if problems:
+        raise MethodologyError.of(tests.file_name, problems)
+
+
+def _template_ids(loaded: LoadedMethodology) -> frozenset[str]:
+    """The ids of every key and fill template of a file, in every phase, merged."""
+    found: set[str] = set()
+    for name in PHASE_NAMES:
+        merged = loaded.phase(name)
+        found.update(one.id for one in merged.key_sessions.templates)
+        found.update(one.id for one in merged.fill_sessions.templates)
+    return frozenset(found)

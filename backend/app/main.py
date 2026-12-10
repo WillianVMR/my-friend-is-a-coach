@@ -39,7 +39,11 @@ from app.chat.notes import check_notes
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.loader import INSTALLED_DIR, load_installed
-from app.methodology.threshold_tests import THRESHOLD_TESTS_FILE, load_threshold_tests
+from app.methodology.threshold_tests import (
+    THRESHOLD_TESTS_FILE,
+    apart_from_templates,
+    load_threshold_tests,
+)
 from app.settings import Settings, get_settings
 
 
@@ -54,7 +58,8 @@ def create_app(
     A methodology file that fails raises MethodologyError, which stops the
     start with the file and the field at fault (spec 9.1); so do coach notes
     that fail, their form or their numbers, and so does the file of the
-    threshold tests (step 16 of stage 3). Only tests name another directory
+    threshold tests (step 16 of stage 3), and a test whose id is a template's
+    (part 2). Only tests name another directory
     or another file.
     """
     settings = settings or get_settings()
@@ -63,8 +68,10 @@ def create_app(
     # The numbers of the coach notes are checked against what the coach is shown.
     check_notes(methodologies)
     # The three threshold tests a marker goal ends with: read once, like the
-    # methodologies, and read by nothing else yet (part 2 of step 16).
+    # methodologies. A planned session is known as a test by its template id, so no
+    # test's id may be a template's (step 16 of stage 3, part 2).
     threshold_tests = load_threshold_tests(threshold_tests_file)
+    apart_from_templates(threshold_tests, methodologies)
     # Creating the engine opens no connection, so start-up and /health work
     # while the database is still waking up (spec 5.4).
     engine = create_db_engine(settings)
