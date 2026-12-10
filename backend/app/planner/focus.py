@@ -40,6 +40,10 @@ def test_week(goal: MarkerGoalRead) -> Week:
     return week_of(goal.day)
 
 
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_week.__test__ = False  # type: ignore[attr-defined]
+
+
 def block_first_day(goal: MarkerGoalRead) -> date:
     """The first day of the goal's focus block: the Monday `focus_weeks - 1` weeks before
     the test week's Monday."""
@@ -122,3 +126,7 @@ def test_held(sessions: Iterable[_Named], test: ThresholdTest) -> bool:
     """Whether one of `sessions` is the test's: its template is the test's id. The caller
     gives the sessions that stand."""
     return any(one.template_id == test.id for one in sessions)
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_held.__test__ = False  # type: ignore[attr-defined]

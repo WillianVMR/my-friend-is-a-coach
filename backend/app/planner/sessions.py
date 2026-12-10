@@ -383,6 +383,10 @@ def test_session(
     )
 
 
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_session.__test__ = False  # type: ignore[attr-defined]
+
+
 # --- a session set on other thresholds (step 14 of stage 3) --------------------------------
 
 
