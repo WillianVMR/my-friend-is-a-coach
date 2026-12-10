@@ -62,6 +62,7 @@ from tests.planner.reference import (
     NORWEGIAN_TRIATHLETE,
     PYRAMIDAL_CYCLIST,
     PYRAMIDAL_TRIATHLETE,
+    SEASON_TRIATHLETE,
     TRIATHLETE,
     Planned,
     context_of,
@@ -131,8 +132,8 @@ def test_she_is_the_triathlete_with_a_marker_goal_for_the_ftp_and_no_event() -> 
     assert goal is not None
     assert (goal.marker, goal.sport, goal.day, goal.focus_weeks) == ("ftp", "bike", TEST_DAY, 8)
     assert TEST_DAY.weekday() == 6
-    # The twelve others have none.
-    assert [one.goal for one in ATHLETES[:-1]] == [None] * 12
+    # The thirteen others have none.
+    assert [one.goal for one in ATHLETES if one is not MARKER_TRIATHLETE] == [None] * 13
 
 
 def test_her_test_is_the_shipped_ftp_test_read_through_the_loader() -> None:
@@ -148,7 +149,7 @@ def test_her_test_is_the_shipped_ftp_test_read_through_the_loader() -> None:
     assert test_of(TRIATHLETE) is None
 
 
-def test_she_stands_last_after_the_twelve_of_before() -> None:
+def test_she_stands_after_the_twelve_of_before_and_before_the_season_triathlete() -> None:
     assert ATHLETES == (
         CYCLIST,
         TRIATHLETE,
@@ -163,8 +164,9 @@ def test_she_stands_last_after_the_twelve_of_before() -> None:
         LONG_DISTANCE_FULL_TRIATHLETE,
         EVENTS_TRIATHLETE,
         MARKER_TRIATHLETE,
+        SEASON_TRIATHLETE,
     )
-    assert len(ATHLETES) == 13
+    assert len(ATHLETES) == 14
 
 
 # --- her outline ---------------------------------------------------------------------------
@@ -298,7 +300,9 @@ def test_the_plan_built_anew_equals_the_stored_file() -> None:
 
 
 def test_no_other_athletes_file_writes_a_focus_or_a_test() -> None:
-    for athlete in ATHLETES[:-1]:
+    for athlete in ATHLETES:
+        if athlete is MARKER_TRIATHLETE:
+            continue
         data = json.loads(athlete.fixture.read_text(encoding="utf-8"))
         for week in data:
             assert "focus" not in week, athlete.name
