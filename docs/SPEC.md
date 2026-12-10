@@ -10221,7 +10221,9 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   (`week_before`); the week's planned days as stored; and the plan's sports. When
   no methodology is installed under the plan's id, or the installed one has
   another hash, every command is refused (`FILE_CHANGED`, below; a ruling approved
-  with the plan). There is no gate on what Generate still misses: a sync too old,
+  with the plan); since step 16 of stage 3, part 2, also when the plan read a
+  marker goal and the threshold tests' file installed has another hash than its
+  copy's (below, "A marker goal's test week in the editor, as built"). There is no gate on what Generate still misses: a sync too old,
   or an input removed since, does not stop an edit (a ruling).
 - **The preview** (12.2) applies the commands, writes nothing and takes no lock,
   and answers the week before the change and after it. Each side lists the
@@ -10484,6 +10486,50 @@ applied is the engine's (D1, D2).
   each is previewed before it is applied. The
   follow-up of step 14 of stage 3 changed one sentence of it, on what `get_plan`
   lists after Apply thresholds (15.4, 17).
+
+**A marker goal's test week in the editor, as built** (step 16 of stage 3, part 2,
+2026-12-10; ruling 8 approved by the athlete with the part's plan, and the checker's
+ruling 15, told to the athlete on 2026-12-10). A test session (9.7) is stored as any
+key session and edited as one; the editor knows it only by its template id.
+
+- **What a test session takes.** What a key session of no template of its phase
+  takes: move, swap, replace, skip, delete and lock (and unlock when locked); no
+  resize, since it is key, and no change of level, since no template of the phase
+  is its (`options`, 12.3; `lengths` and `levels` none). It is not among the
+  templates offered to add, so a test cannot be added by hand (R182). Replacing it
+  with a template is allowed as for any key session. A test a week made again
+  plans is titled with its test's name (`Editing.tests`, the installed threshold
+  tests, read by `title_of`), and a revert sets a test back with its stored title.
+- **The tests' file is held like the methodology's** (ruling 8). `_methodology`
+  in `app/editing/store.py` refuses with `FILE_CHANGED` every edit of a week whose
+  plan read a marker goal (`marker_planned`) when the installed tests' hash is not
+  the copy's `tests_sha256`; a plan that read none never looks at the tests' hash.
+  `read_week`, `preview_change`, `apply_change` and `read_history` take the
+  installed tests; a week's history is read whatever the file, and then no change
+  takes a revert, as for a changed methodology file. `GET /commands/options`
+  answers the refusal in place, with nothing offered.
+- **"Make again"** (`RegenerateWeek`) builds the week as the plan was made, focus
+  and test included: the rebuild (`_rebuild`) reads the week's focus from the
+  copy's `"marker"` in every case (`focus.focus_of`), and the test as
+  `_test_rebuilt` says from the week's stored sessions, the one place that decides
+  it (the checker's ruling 15):
+  - outside the goal's test week, none;
+  - a test skipped in the week, on any day: none, the test is not planned again
+    elsewhere, since the athlete said it is not done this week; its window from
+    today on stays away from the builder by the rule for every skipped session
+    (R177);
+  - a deleted test: nothing special, a deleted session being neither kept nor in
+    the way, so the builder plans the test again where its rules put it;
+  - a test that stands, locked or on a day gone by, is kept, and the builder adds
+    no second (a kept session that is the test is the week's test, 10.2);
+  - a test replaced by hand leaves no test standing and none skipped, so the
+    builder plans it again.
+  The week's eve of a kept test is light as the builder's rule says (10.2).
+- **"Apply thresholds"** sets a test session on the thresholds in force as any
+  standing session (`on_thresholds`), and a change of a test is reverted as any
+  change.
+- An edit sends nothing to Intervals.icu, test or not; a published test session is
+  updated by the publisher under its id as any session (14.2).
 
 **The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
 4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
@@ -11349,6 +11395,16 @@ athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
   `backend/tests/publishing/test_text.py` holds for each Norwegian template at its
   first and its last level. Whether a line could show it on a device is not known
   (14.2, R78).
+- A marker goal's threshold test (step 16 of stage 3, part 2, 2026-12-10; 9.7) is
+  written by the same renderer as any key session of its sport, from its steps:
+  nothing in its text or its event says it is a test, so a test changes no rule of
+  the text and no hash rule (14.2). `backend/tests/publishing/test_text.py` holds
+  the text of each shipped test on the made-up snapshot, written out by hand from
+  the rules above (`TEST_TEXTS`), and fails for a test added to the tests' file
+  until its text is written there: the FTP test's steps as percentages of FTP, its
+  20-minute time trial `- 20m 105-110%`; the run test's as paces, its warm-up and
+  cool-down `5:07/km-5:46/km`; the CSS test's as paces per 100 m, its two time
+  trials by distance and the easy minutes between them by time, `8m`.
 
 ### 14.4 Edits made outside the application
 
@@ -11761,6 +11817,40 @@ named by their units, so the number check reads them as any field of those units
 (`SENT_BY_TOOL`, its example `coach.json` and the mock's `SENT_TO_PROVIDER`,
 changed together), and the tool's description names it.
 
+Since step 16 of stage 3, part 2 (2026-12-10), the plan reads a marker goal (10.2,
+"A plan with a marker goal, as built"), and the coach is told so, read from
+Planning's own reads and worked out nowhere (ruling 10, approved by the athlete with
+the part's plan):
+
+- `get_athlete_state`'s `read_by_the_plan` is whether the goal's sport is
+  practiced, the opposite of `not_practiced`, since a plan plans the profile's
+  sports and so reads the goal exactly then (`store.goal_read`);
+  `MARKER_GOAL_READ_BY_THE_PLAN` is gone. The tool's description says the plan
+  reads the goal when its sport is practiced.
+- `get_plan` names each phase's `focus` (bike, run, swim or null) and its generated
+  week's `week_focus` and `week_test` (the marker, whether the test is planned, and
+  the sentence when it was left out, `TEST_LEFT_OUT`), as Planning shows them. It
+  names neither `goal_changed` nor the plan's `marker` block (a ruling of the
+  checker, told to the athlete on 2026-12-10: what leaves the machine is a
+  decision), and `get_planned_session` gives no `test`, since its read is called
+  without the threshold tests (`read_planned_session` with no `tests` answers it
+  null), so the sentence of what to do after a test is not sent either.
+- The tools that read what Generate reads are handed the installed threshold tests
+  as they are the methodologies: `ToolContext.threshold_tests`, a required field,
+  filled by the loop from `app.state.threshold_tests` (ruling 17 of the checker,
+  told to the athlete on 2026-12-10), for `get_plan`, `get_brief_options` and
+  `propose_brief`. A draft reads the goal as Generate does and is the week Generate
+  then stores.
+- A draft gains no field: `propose_brief`'s week is built from `made_week`, whose
+  `focus` and `test` its own models do not name, so `drafts_of` reads every stored
+  draft as before. In a test week the brief's key sessions are 0 at most, so a
+  draft that names one is refused as any brief that asks too many.
+- `GET /coach` says the new fields in what is sent (`SENT_BY_TOOL`: "whether the
+  plan reads it" for the goal, and for `get_plan` "the sport of a marker goal's
+  focus on a phase and on that week, whether it is the goal's test week with the
+  test planned or left out"), with its example `coach.json` and the mock's
+  `SENT_TO_PROVIDER` changed together.
+
 **Refusals.** Before the first sync every tool refuses with "There is no athlete yet.
 Sync with Intervals.icu first". Of their own: `get_planned_session` "There is no such
 planned session"; `get_activity` "No such activity. It may be gone from
@@ -12044,6 +12134,27 @@ step C1 every turn was sent `coach.md` alone.
 
   `read_by_the_plan` false is what tells the coach so meanwhile. No coach notes
   changed.
+- **Not changed in step 16 of stage 3, part 2** (2026-12-10). The prompt is lane
+  A's and stands at its ceiling of 2,900 words, so the part left it as it is
+  (approved with the part's plan: the coach's prompt is out of it). The facts sent
+  for part 1 above now read the other way: Generate reads a marker goal of a sport
+  practiced, and with one the plan is not the eight weeks of base. Besides, by line
+  of `app/chat/prompts/coach.md`, it is silent on what the tools now give (R179):
+  - line 21, "A plan's outline runs from the week it generates to the week of the
+    A event, or covers eight weeks of base without an event, in phases (base,
+    build, peak, taper)": with a marker goal the outline runs to its test week, all
+    base, and a base phase may have a focus; it says nothing of a focus, a test
+    week, or `read_by_the_plan`;
+  - line 7, what a brief may set: in a test week a brief names no key session;
+  - line 23, "A generated week holds key sessions ... Each session comes from a
+    template in the methodology file, and its title is the template's name": a
+    test session comes from the threshold tests' file and is titled with the
+    test's name; in a focus week about half the key sessions are of the focus
+    sport;
+  - nowhere: what to do after a test, that a threshold is only confirmed by the
+    athlete in Settings after it, and the light day before the test.
+
+  No coach notes changed: the notes say nothing of a marker goal.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
@@ -13238,7 +13349,18 @@ writes nothing.
   when it read none; and `event_changed` is true too when the events near the
   plan's generated week are not those read now, compared even once the plan's own
   event has passed (10.2, "B and C events as built"). `POST /plan/generate` answers
-  both as `GET /plan` does.
+  both as `GET /plan` does. Since step 16 of stage 3, part 2 (2026-12-10), `plan` also
+  holds `marker`, the marker goal the plan read as its copy holds it
+  (`marker_planned`), null when it read none: its `marker`, its `sport`,
+  `block_first_day`, the Monday the focus block starts, and `test_week_first_day`
+  and `test_week_last_day`, by the rules of `app/planner/focus.py`, and nothing of
+  a target, which no plan reads; each phase answers `focus`, the sport of a marker
+  goal's focus block on it, only ever on a base, null for none; and `made_from`
+  holds `goal_changed`, whether the marker goal the copy holds, or none, is not the
+  one Generate would read now for the plan's week (`goal_changed`, by marker, day
+  and block's weeks; a goal whose test week has passed is no change; 10.2, "A plan
+  with a marker goal, as built"). `POST /plan/generate` answers them as `GET /plan`
+  does.
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -13347,7 +13469,9 @@ first"; "Generate does not make that week now"; the sentences of what is missing
   its windows allow, in order;
 - `keys`: `least` (`keys_least`) and `most` (`per_week.max`; since step 15 of stage
   3, part 2, `keys_most`, and both one fewer for each B or C event on the week's
-  days, never below 0, 10.2, "B and C events as built"); `per_sport`, each of
+  days, never below 0, 10.2, "B and C events as built"; since step 16 of stage 3,
+  part 2, both 0 in a marker goal's test week, whose one key session is the test,
+  10.2, "A plan with a marker goal, as built"); `per_sport`, each of
   the plan's sports with its `most`; `templates`, the key templates of the week's
   phase of a planned sport in the file's order, each with its `id`, `name`,
   `sport`, `levels` (how many, null without levels) and `level`, the index it
@@ -13470,6 +13594,18 @@ coach's draft (`MadeWeek`) answers the same `double` and `doubles_left_out`, fro
 the plan's inputs (`made_session`, `stored.doubles_left_out`). The answer of
 `POST /commands/apply` carries them too.
 
+Since step 16 of stage 3, part 2 (2026-12-10), a week also answers `focus`, the
+sport of the focus block of the marker goal its plan's copy holds when the week is
+in that block, else null, and `test`, null unless the week is that goal's test
+week, else `marker`, `planned` (a session of the week that stands is the test, by
+its template id) and `sentence`, the fixed sentence of `focus.TEST_LEFT_OUT` when
+the builder left the test out (`store.test_left_out_of`), null otherwise and for an
+edited week or a file not installed with the plan's hash. Both are worked out when
+read from the copy and stored nowhere. The week of a coach's draft (`MadeWeek`)
+answers the same, from the plan's inputs (`stored.test_left_out`), and so does the
+week of `POST /commands/apply`. A session that is a test is answered as any key
+session, titled with its test's name; `PlanSession` gains no field.
+
 Since step 12 of stage 3 a week also answers `edited`, whether a session of it was
 changed by a command, skipped or deleted, a lock alone being no edit
 (`GeneratedWeek.edited`), and `warnings`, the rules it broke after its newest
@@ -13543,6 +13679,10 @@ Since step 19 of stage 3 each step has `hr_ceiling`, the heart rate it stays at 
 below as the session stored it, `{"below_lthr", "beats"}`, `beats` null when the
 snapshot held no LTHR of the session's sport, and null for a step without one; and
 `snapshot` holds `run_lthr`, null unless it holds the run's LTHR (9.5).
+Since step 16 of stage 3, part 2 (2026-12-10), it answers `test`, null unless the
+session's template id is a test's id among the installed threshold tests, else its
+`marker` and `after`, the fixed sentence of what to do once the test is done
+(`focus.AFTER_TEST`, 4.1), which holds no number.
 
 **The commands** (12.1, "Commands as built"), built in step 11 of stage 3. Both
 routes are behind the login, and a request without a session is refused with 401
@@ -13607,7 +13747,10 @@ full stop: "There is no athlete yet. Sync with Intervals.icu first" before the
 first sync, as Generate does; "That week has not been generated" for a week no
 plan generated or a day that is no Monday; "This week was made with a methodology
 file that is no longer installed. It cannot be edited"; and, for an apply alone,
-"The week is no longer as it was previewed. Preview the change again". A command
+"The week is no longer as it was previewed. Preview the change again". Since step 16
+of stage 3, part 2, the sentence of a methodology file no longer installed answers
+too a week whose plan read a marker goal when the threshold tests' file is not
+installed as it was (12.1, "A marker goal's test week in the editor, as built"). A command
 that cannot be applied is a 422 with its sentence of 12.1, which has none to drop
 (the statuses are a ruling of step 11 of stage 3); so is a revert refused, with one
 of its four sentences of 12.4: "A change is reverted on its own", "There is no such
