@@ -502,6 +502,176 @@ def test_a_heart_rate_ceiling_adds_nothing_to_the_text(norwegian: LoadedMethodol
         assert workout_text(without) == workout_text(session)
 
 
+# --- every key template of the Long distance file, at its first and its last level -------------
+#
+# The same made-up snapshot. The file's key templates stand in its phases: its six of the
+# base and the build are Pyramidal's, whose texts are written above, and the peak and the
+# taper add ten more, worked out by hand:
+#   bike_half_durability: easy 1h40m at the outdoor ride's 69-83% of LTHR, then the late
+#     block, 20m at (0.81, 0.88), 81-88% LTHR, then 10m easy; at the last level 2h40m and
+#     50m. A step standing alone has no heading, so the two work steps have none;
+#   bike_full_durability: easy 2h, then 50m at (0.78, 0.84), 78-84% LTHR, then 10m easy;
+#     at the last level 2h40m and 2h10m;
+#   run_half_race_pace: 3 reps of 10m, then 4 of 15m; its work at (0.86, 0.91) is
+#     270 / 0.91 = 296.70 -> 297 = 4:57 and 270 / 0.86 = 313.95 -> 314 = 5:14; its 2m
+#     recovery, warm-up and cool-down as every run's above;
+#   run_half_durability: easy 60m (3,600 s, written 1h) at 5:07-5:46, then 15m at
+#     4:57-5:14, then 5m easy; at the last level 1h30m and 30m;
+#   run_full_durability: easy 1h15m, then 25m at (0.78, 0.84), 270 / 0.84 = 321.43 -> 321
+#     = 5:21 and 270 / 0.78 = 346.15 -> 346 = 5:46, then 5m easy; at the last level 1h30m
+#     and 55m;
+#   swim_half_race_pace: 3 reps, then 5, of 400 m at (2, 6), 102 = 1:42 and 106 = 1:46,
+#     with 30s easy at 1:48-1:54;
+#   swim_full_race_pace: 2 reps, then 4, of 800 m at (5, 9), 105 = 1:45 and 109 = 1:49,
+#     with 30s easy;
+#   bike_half_race_pace: 3 reps of 12m, then 4 of 20m, at (0.77, 0.83), 77-83%, with 3m
+#     at 45-55%;
+#   bike_full_threshold_intervals and run_full_tempo_intervals: Pyramidal's threshold ride
+#     and tempo run, 5 reps of 6m at 95-100% then 6 of 8m, and 3 reps then 6 of 10m at
+#     4:47-5:07.
+# The fill templates are Pyramidal's, and so Polarized's: their texts are written above.
+
+
+@pytest.fixture(scope="module")
+def long_distance() -> LoadedMethodology:
+    return load_file(INSTALLED_DIR / "long_distance.yaml")
+
+
+def every_key_template(loaded: LoadedMethodology) -> dict[str, KeyTemplate]:
+    """Each key template of the file's phases by its id; a template in two phases is one."""
+    found: dict[str, KeyTemplate] = {}
+    for name in ("base", "build", "peak", "taper"):
+        for template in loaded.phase(name).key_sessions.templates:
+            assert found.setdefault(template.id, template) == template
+    return found
+
+
+RUN_EASY = "5:07/km-5:46/km Pace"
+LONG_DISTANCE_KEY_TEXTS: dict[str, tuple[str, str]] = {
+    "bike_half_durability": (
+        lines("- 1h40m 69-83% LTHR", "", "- 20m 81-88% LTHR", "", "Cool-down", "- 10m 69-83% LTHR"),
+        lines("- 2h40m 69-83% LTHR", "", "- 50m 81-88% LTHR", "", "Cool-down", "- 10m 69-83% LTHR"),
+    ),
+    "run_half_race_pace": (
+        a_run(3, "10m 4:57/km-5:14/km Pace", "2m 5:46/km-6:55/km Pace"),
+        a_run(4, "15m 4:57/km-5:14/km Pace", "2m 5:46/km-6:55/km Pace"),
+    ),
+    "swim_half_race_pace": (
+        a_swim(3, "400mtr 1:42/100m-1:46/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+        a_swim(5, "400mtr 1:42/100m-1:46/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+    ),
+    "bike_half_race_pace": (
+        ride(3, "12m 77-83%", "3m 45-55%"),
+        ride(4, "20m 77-83%", "3m 45-55%"),
+    ),
+    "run_half_durability": (
+        lines(
+            f"- 1h {RUN_EASY}",
+            "",
+            "- 15m 4:57/km-5:14/km Pace",
+            "",
+            "Cool-down",
+            f"- 5m {RUN_EASY}",
+        ),
+        lines(
+            f"- 1h30m {RUN_EASY}",
+            "",
+            "- 30m 4:57/km-5:14/km Pace",
+            "",
+            "Cool-down",
+            f"- 5m {RUN_EASY}",
+        ),
+    ),
+    "bike_full_durability": (
+        lines("- 2h 69-83% LTHR", "", "- 50m 78-84% LTHR", "", "Cool-down", "- 10m 69-83% LTHR"),
+        lines(
+            "- 2h40m 69-83% LTHR", "", "- 2h10m 78-84% LTHR", "", "Cool-down", "- 10m 69-83% LTHR"
+        ),
+    ),
+    "run_full_tempo_intervals": (
+        PYRAMIDAL_KEY_TEXTS["run_tempo_intervals"],
+        a_run(6, "10m 4:47/km-5:07/km Pace", "2m 5:46/km-6:55/km Pace"),
+    ),
+    "swim_full_race_pace": (
+        a_swim(2, "800mtr 1:45/100m-1:49/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+        a_swim(4, "800mtr 1:45/100m-1:49/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+    ),
+    "bike_full_threshold_intervals": (
+        PYRAMIDAL_KEY_TEXTS["bike_threshold_intervals"],
+        ride(6, "8m 95-100%", "2m 45-55%"),
+    ),
+    "run_full_durability": (
+        lines(
+            f"- 1h15m {RUN_EASY}",
+            "",
+            "- 25m 5:21/km-5:46/km Pace",
+            "",
+            "Cool-down",
+            f"- 5m {RUN_EASY}",
+        ),
+        lines(
+            f"- 1h30m {RUN_EASY}",
+            "",
+            "- 55m 5:21/km-5:46/km Pace",
+            "",
+            "Cool-down",
+            f"- 5m {RUN_EASY}",
+        ),
+    ),
+}
+
+
+def test_every_template_of_the_long_distance_file_has_its_text_here(
+    long_distance: LoadedMethodology,
+) -> None:
+    # A template added to the file later fails here until its text is written above.
+    assert set(every_key_template(long_distance)) == set(PYRAMIDAL_KEY_TEXTS) | set(
+        LONG_DISTANCE_KEY_TEXTS
+    )
+    assert {t.id for t in long_distance.methodology.fill_sessions.templates} == set(FILL_SECONDS)
+
+
+@pytest.mark.parametrize("template_id", list(PYRAMIDAL_KEY_TEXTS))
+def test_a_long_distance_general_key_template_at_its_first_level(
+    long_distance: LoadedMethodology, template_id: str
+) -> None:
+    session = key_session(
+        every_key_template(long_distance)[template_id],
+        0,
+        day=DAY,
+        start=START,
+        snapshot=RUN_AND_SWIM,
+    )
+    assert workout_text(session) == PYRAMIDAL_KEY_TEXTS[template_id]
+
+
+@pytest.mark.parametrize("template_id", list(LONG_DISTANCE_KEY_TEXTS))
+def test_a_long_distance_key_template_at_its_first_and_its_last_level(
+    long_distance: LoadedMethodology, template_id: str
+) -> None:
+    template = every_key_template(long_distance)[template_id]
+    assert template.levels is not None
+    first, last = LONG_DISTANCE_KEY_TEXTS[template_id]
+
+    for level, expected in ((0, first), (len(template.levels) - 1, last)):
+        session = key_session(template, level, day=DAY, start=START, snapshot=RUN_AND_SWIM)
+        assert workout_text(session) == expected
+
+
+@pytest.mark.parametrize("template_id", list(FILL_SECONDS))
+def test_a_long_distance_fill_template_at_a_made_up_length(
+    long_distance: LoadedMethodology, template_id: str
+) -> None:
+    session = fill_session(
+        fill_template(long_distance, template_id),
+        FILL_SECONDS[template_id],
+        day=DAY,
+        start=START,
+        snapshot=RUN_AND_SWIM,
+    )
+    assert workout_text(session) == EXPECTED[template_id]
+
+
 # --- the rules one by one, on sessions made by hand -------------------------------------------
 
 

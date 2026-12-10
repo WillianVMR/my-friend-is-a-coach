@@ -158,10 +158,11 @@ def test_its_summary_says_it_plans_double_threshold_days(norwegian: LoadedMethod
     )
 
 
-def test_the_three_files_load_together_at_start_up() -> None:
+def test_the_installed_files_load_together_at_start_up() -> None:
     installed = load_installed(INSTALLED_DIR)
 
-    assert sorted(installed) == ["norwegian", "polarized_80_20", "pyramidal"]
+    # Four since the Long distance file (long distance, stage 3).
+    assert sorted(installed) == ["long_distance", "norwegian", "polarized_80_20", "pyramidal"]
     # Its coach notes ship beside it, accepted by the athlete on 2026-12-09.
     assert installed["norwegian"].notes is not None
 

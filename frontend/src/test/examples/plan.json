@@ -8,6 +8,7 @@
     "edited": false
   },
   "missing": [],
+  "not_meant_for_goal": null,
   "plan": {
     "made_on": "2026-12-02",
     "week_start": "2026-12-07",
@@ -95,7 +96,8 @@
       "own_split": null,
       "thresholds_changed": false,
       "event_changed": false,
-      "goal_changed": false
+      "goal_changed": false,
+      "distance": null
     }
   }
 }

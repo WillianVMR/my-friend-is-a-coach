@@ -8,6 +8,7 @@ import type {
   DriftKind,
   GoalMarker,
   LeftOut,
+  NamedTriathlonFormat,
   PhaseName,
   PlanMarkerGoal,
   PlanPhase,
@@ -125,6 +126,30 @@ export const LONG_NAMES: Record<PlannedSport, string> = {
   bike: 'Long ride',
   run: 'Long run',
   swim: 'Long swim',
+}
+
+/**
+ * A key template as the brief's form names it: "(long session)" after the
+ * name of one the server marks as its sport's long session (long distance,
+ * stage 3).
+ */
+export const keyTemplateName = ({
+  name,
+  long,
+}: {
+  name: string
+  long: boolean
+}) => (long ? `${name} (long session)` : name)
+
+/**
+ * The distance a plan was made for, as its Made from says it: the format whose
+ * key sessions it took (long distance, stage 3).
+ */
+export const MADE_FOR_DISTANCE: Record<NamedTriathlonFormat, string> = {
+  sprint: 'Key sessions for the sprint distance.',
+  olympic: 'Key sessions for the Olympic distance.',
+  half: 'Key sessions for the half distance.',
+  full: 'Key sessions for the full distance.',
 }
 
 /** A level of a key template, from its index: "Level 1" for the first. */

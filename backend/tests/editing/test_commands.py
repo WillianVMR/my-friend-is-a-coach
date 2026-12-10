@@ -14,6 +14,8 @@ from uuid import UUID
 
 import pytest
 
+from app.athlete.availability import Limits, Window
+from app.athlete.preferences import DEFAULTS
 from app.athlete.week import Week, week_of
 from app.editing.commands import (
     SENTENCES,
@@ -36,11 +38,15 @@ from app.editing.commands import (
     apply,
     change_of,
 )
+from app.editing.options import options
 from app.methodology.loader import LoadedMethodology, load_file
-from app.methodology.schema import FillTemplate, KeyTemplate
+from app.methodology.schema import FillTemplate, KeyTemplate, NamedFormat
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.outline import OutlineWeek
 from app.planner.sessions import fill_session, key_session
+from app.planner.week import WeekInputs
 from tests.methodology.documents import three_sports, write
+from tests.strategies import distances_laid, family_id
 
 SNAPSHOT = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=100.0)
 SPORTS = ("bike", "run", "swim")
@@ -1348,3 +1354,133 @@ def test_an_editing_holds_the_changes_in_a_copy_that_cannot_change(
         editing(three, changes={"101": change})  # type: ignore[dict-item]
     with pytest.raises(ValueError, match="changes by their ids"):
         editing(three, changes={CHANGE: "a change"})  # type: ignore[dict-item]
+
+
+# --- the plan's distance (long distance, stage 3, piece 2) --------------------------------------
+#
+# The same week on the same file with a family of key templates for the half distance laid
+# on (`distances_laid`: right after each key template, a copy for the half distance, its id
+# given `half_` before it). A replace or an add may name only the key templates of the plan's
+# group; a session's own key template is found in the phase's whole list, so a stored session
+# made from a template of another group is still changed by a change of level.
+
+HALF: NamedFormat = "half"
+
+
+@pytest.fixture(scope="module")
+def laid(three: LoadedMethodology) -> LoadedMethodology:
+    return distances_laid(three)
+
+
+def of_distance(laid: LoadedMethodology, distance: NamedFormat | None) -> Editing:
+    return dataclasses.replace(editing(laid), distance=distance)
+
+
+def key_ids_offered(week: tuple[Held, ...], edit: Editing, laid: LoadedMethodology) -> list[str]:
+    windows: dict[date, tuple[Window, ...]] = dict.fromkeys(edit.week.days, ())
+    found = options(week, edit, windows)
+    keys = {one.id for one in laid.phase("base").key_sessions.templates}
+    return [one.id for one in found.templates if one.id in keys]
+
+
+def test_with_no_distance_the_templates_offered_are_those_with_none(
+    week: tuple[Held, ...], laid: LoadedMethodology, three: LoadedMethodology
+) -> None:
+    own = [one.id for one in three.phase("base").key_sessions.templates]
+
+    offered = key_ids_offered(week, of_distance(laid, None), laid)
+
+    assert offered
+    assert set(offered) <= set(own)
+    assert key_ids_offered(week, editing(three), three) == offered
+
+
+def test_with_a_distance_the_templates_offered_are_its_family_alone(
+    week: tuple[Held, ...], laid: LoadedMethodology, three: LoadedMethodology
+) -> None:
+    offered_alone = key_ids_offered(week, editing(three), three)
+
+    offered = key_ids_offered(week, of_distance(laid, HALF), laid)
+
+    assert offered == [family_id(HALF, one) for one in offered_alone]
+
+
+def test_a_distance_with_no_family_offers_the_templates_with_none(
+    week: tuple[Held, ...], laid: LoadedMethodology, three: LoadedMethodology
+) -> None:
+    assert key_ids_offered(week, of_distance(laid, "full"), laid) == key_ids_offered(
+        week, editing(three), three
+    )
+
+
+def test_a_replace_or_an_add_naming_a_template_of_another_group_is_refused(
+    week: tuple[Held, ...], laid: LoadedMethodology
+) -> None:
+    half = of_distance(laid, HALF)
+    plain = of_distance(laid, None)
+    other = "run_made_up_repeats"
+
+    refused(apply(week, [ReplaceSession(REPEATS, other, None)], half), 0, "no_such_template")
+    refused(
+        apply(week, [ReplaceSession(REPEATS, family_id(HALF, other), None)], plain),
+        0,
+        "no_such_template",
+    )
+    refused(
+        apply(week, [AddSession(SATURDAY, time(9, 0), other, None, None)], half),
+        0,
+        "no_such_template",
+    )
+    replaced = apply(week, [ReplaceSession(REPEATS, family_id(HALF, other), None)], half)
+    assert by_id(replaced, 2).session.template_id == family_id(HALF, other)
+
+
+def test_a_stored_session_of_another_group_keeps_its_template_for_a_change_of_level(
+    week: tuple[Held, ...], laid: LoadedMethodology, three: LoadedMethodology
+) -> None:
+    # The run repeats were made from the template with no distance; the plan's group is
+    # the half family's. The template is found by its id in the phase's whole list.
+    alone = apply(week, [ChangeLevel(REPEATS, 1)], editing(three))
+
+    answer = apply(week, [ChangeLevel(REPEATS, 1)], of_distance(laid, HALF))
+
+    assert by_id(answer, 2).session == by_id(alone, 2).session
+    assert by_id(answer, 2).session.day == FRIDAY
+
+
+@pytest.mark.parametrize("distance", ["custom", "", "Half", 1, True])
+def test_an_editing_refuses_a_distance_that_is_not_a_named_format(
+    laid: LoadedMethodology, distance: object
+) -> None:
+    with pytest.raises(ValueError, match="a plan's distance"):
+        dataclasses.replace(editing(laid), distance=distance)  # type: ignore[arg-type]
+
+
+def test_an_editing_refuses_a_week_to_build_again_of_another_distance(
+    laid: LoadedMethodology, rebuild_of: WeekInputs
+) -> None:
+    other = dataclasses.replace(rebuild_of, methodology=laid, distance=HALF)
+    with pytest.raises(ValueError, match="the plan's distance"):
+        dataclasses.replace(editing(laid), rebuild=other)
+
+
+@pytest.fixture
+def rebuild_of(three: LoadedMethodology) -> WeekInputs:
+    return WeekInputs(
+        methodology=three,
+        week=OutlineWeek(
+            week=WEEK,
+            phase="base",
+            kind="build",
+            planned_days=7,
+            target_load=300.0,
+            set_by="progression",
+        ),
+        windows={},
+        limits=Limits(max_sessions_per_day=2, weekly_minutes_max=None),
+        preferences=DEFAULTS,
+        snapshot=SNAPSHOT,
+        levels={},
+        fitness_before=0.0,
+        sports=SPORTS,  # type: ignore[arg-type]
+    )

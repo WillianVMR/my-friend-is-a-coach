@@ -46,7 +46,15 @@ def as_the_tool(screen: dict[str, Any]) -> dict[str, Any]:
             {"day": one["day"], "date": one["date"], "sports": one["allowed"]}
             for one in screen["days"]
         ],
-        "keys": keys,
+        # Whether a template is its sport's long session is the screen's: the tool does not
+        # send it (long distance, stage 3).
+        "keys": {
+            **keys,
+            "templates": [
+                {key: value for key, value in one.items() if key != "long"}
+                for one in keys["templates"]
+            ],
+        },
         "long": [
             {
                 "sport": one["sport"],

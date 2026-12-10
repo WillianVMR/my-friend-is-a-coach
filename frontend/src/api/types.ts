@@ -1238,6 +1238,8 @@ export interface MethodologySummary {
   version: number
   summary: string
   sports: MethodologySport[]
+  /** What the file is meant for; null for a file meant for anything. */
+  meant_for: MethodologyMeantFor | null
 }
 
 /** The methodologies installed and the athlete's choice (GET /methodologies). */
@@ -1250,6 +1252,11 @@ export interface Methodologies {
   gone: string | null
   /** By name, then by id. */
   installed: MethodologySummary[]
+  /**
+   * The server's warning when the methodology chosen is not meant for the goal
+   * of the week Generate makes now; null when there is nothing to say.
+   */
+  not_meant_for_goal: string | null
 }
 
 /** The choice as sent (PUT /methodologies/chosen). The server checks it. */
@@ -1308,6 +1315,15 @@ export interface MethodologyKeySessions {
   double_days: MethodologyDoubleDays | null
 }
 
+/** What a methodology file is meant for (long distance, stage 3). */
+export interface MethodologyMeantFor {
+  discipline: GoalDiscipline
+  /** In the order sprint, olympic, half, full; null when it names none. */
+  formats: NamedTriathlonFormat[] | null
+  /** The server's sentence. */
+  sentence: string
+}
+
 export interface MethodologyTemplate {
   id: string
   name: string
@@ -1322,6 +1338,13 @@ export interface MethodologyTemplate {
    * without one and for every fill template.
    */
   hr_ceiling: string | null
+  /**
+   * The triathlon format a key template is for; null for one of every distance
+   * and for every fill template.
+   */
+  distance: NamedTriathlonFormat | null
+  /** A key template that is its sport's long session in a week that takes it. */
+  long: boolean
 }
 
 export interface LongSessionShare {
@@ -1355,6 +1378,11 @@ export interface MethodologyPhase {
    * its own: the base takes what remains, and the taper lasts its progression.
    */
   weeks: number | null
+  /**
+   * The phase's own key templates, in the file's order, when they are not the
+   * base's; null when it takes the base's.
+   */
+  key_templates: MethodologyTemplate[] | null
 }
 
 /** What an installed methodology holds (GET /methodologies/{id}). */
@@ -1364,6 +1392,8 @@ export interface MethodologyDetail {
   version: number
   summary: string
   sports: MethodologySport[]
+  /** What the file is meant for; null for a file meant for anything. */
+  meant_for: MethodologyMeantFor | null
   /** SHA-256, in hex, of the file's bytes. */
   sha256: string
   sources: MethodologySource[]
@@ -1527,6 +1557,11 @@ export interface MadeFrom {
    * test week has passed is not a change.
    */
   goal_changed: boolean
+  /**
+   * The triathlon format the plan was made for, whose key templates it took;
+   * null for a plan of no distance.
+   */
+  distance: NamedTriathlonFormat | null
 }
 
 /** The athlete's newest plan. */
@@ -1561,6 +1596,12 @@ export interface Plan {
   next: NextWeek | null
   /** In the order the planner checks them. */
   missing: Missing[]
+  /**
+   * The server's warning when the methodology chosen is not meant for the goal
+   * of the week Generate makes now; null when there is nothing to say. It
+   * refuses nothing.
+   */
+  not_meant_for_goal: string | null
   /** Null while no plan has been generated. */
   plan: StoredPlan | null
 }
@@ -1862,6 +1903,8 @@ export interface BriefKeyTemplate {
   id: string
   name: string
   sport: PlannedSport
+  /** It is its sport's long session in a week that takes it. */
+  long: boolean
   /** How many levels it has; null for a template without levels. */
   levels: number | null
   /** The index of the level it would be planned at now; null without levels. */

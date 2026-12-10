@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { explain } from '../../api/explain'
+import { methodologiesKey } from '../../api/methodologies'
 import {
   changeEvent,
   changeMarker,
@@ -188,6 +189,9 @@ function Standing({
   /** Show what the server answers: the goals as they then stand. */
   const took = (now: Goals, said: Done) => {
     client.setQueryData<Goals>(goalsKey, now)
+    // Whether the methodology chosen is meant for the goal is the server's,
+    // and the goal has changed.
+    void client.invalidateQueries({ queryKey: methodologiesKey })
     setDone(said)
   }
 

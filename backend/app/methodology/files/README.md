@@ -5,12 +5,14 @@ holds `id: polarized_80_20`). The application reads and checks every file here w
 it starts (spec 9), and a file that fails stops the start with a message naming the
 file and the field at fault.
 
-Three files ship: `polarized_80_20.yaml`, the first and the example of the format,
-`pyramidal.yaml` (spec 9.3, 9.6) and `norwegian.yaml` (spec 9.5), an approximation of
+Four files ship: `polarized_80_20.yaml`, the first and the example of the format,
+`pyramidal.yaml` (spec 9.3, 9.6), `norwegian.yaml` (spec 9.5), an approximation of
 the Norwegian method without lactate control, which plans double threshold days on the
-weekdays the athlete names (the only shipped file with `double_days`, below). Each is
-pinned by its SHA-256 in a test of its own, so a change to a shipped file is made on
-purpose.
+weekdays the athlete names (the only shipped file with `double_days`, below), and
+`long_distance.yaml` (spec 9.6), for a half or a full distance triathlon, whose
+race-specific key templates are a family by distance (the only shipped file with
+`meant_for`, a key template's `distance` and `long`, below). Each is pinned by its
+SHA-256 in a test of its own, so a change to a shipped file is made on purpose.
 
 The order of the key templates matters. The week builder takes each sport's key
 templates in turn, in the order the file writes them, so that order decides which
@@ -66,6 +68,33 @@ off one day where no double day was named. A phase
 keeps the file's block unless it writes its own, and cannot remove it. A file that
 plans none leaves the block out, never `null`.
 
+A file may say what it is meant for, at its top level, as
+`meant_for: {discipline: triathlon, formats: [half, full]}`: one of the disciplines of
+an event (`cycling`, `running`, `swimming`, `triathlon`) and, for a triathlon only,
+the named formats it is for (`sprint`, `olympic`, `half`, `full`), each once. When the
+athlete's goal is not what it is meant for, Settings and Planning say so in one
+sentence, and nothing is refused. A file meant for anything leaves the block out,
+never `null`; a phase does not change it.
+
+A key template may say the distance it is for, as `distance: half`, a format the
+file's `meant_for` names. A plan whose A event is a triathlon of that format takes,
+from each phase's list, the key templates of that distance alone when the list holds
+any; every other plan takes the templates with no distance. So a phase's list may
+hold general templates and one family a distance. Each group a plan can take is
+checked: the templates with no distance are never none, and the double days' two
+threshold templates a sport, where `double_days` is named, are in every group.
+
+A key template of a ride or a run may be marked as its sport's long session, as
+`long: true`: in a week that takes it, it goes on the long ride's or the long run's
+day where it can, and its sport has no other long session that week. Only `true` is
+written; a template that is not long leaves the field out. A plan takes at most one
+template marked long a sport from a group, a swim is never long, and in a file or a
+phase with `double_days` no template of category `moderate` is marked long.
+
+A key ride outdoors, by heart rate, is allowed when its category is `low`: with
+`key_bike_power_sessions_on_trainer` named, a key ride above low is on the trainer
+by power (spec 10.5).
+
 ## Coach notes
 
 A methodology file may have coach notes beside it, named after it with `.coach.md`
@@ -75,9 +104,10 @@ the athlete has chosen that methodology. They are not part of the file's hash, s
 changing them changes no stored plan. Notes with no methodology file of their name are
 refused, and so is any other file here.
 
-Three notes files ship, one beside each file: `polarized_80_20.coach.md`, accepted by
-the athlete on 2026-12-08, `norwegian.coach.md`, accepted on 2026-12-09, and
-`pyramidal.coach.md`, accepted on 2026-12-09.
+Four notes files ship, one beside each file: `polarized_80_20.coach.md`, accepted by
+the athlete on 2026-12-08, `norwegian.coach.md`, accepted on 2026-12-09,
+`pyramidal.coach.md`, accepted on 2026-12-09, and `long_distance.coach.md`, accepted
+on 2026-12-10.
 
 The application checks the notes when it starts, with the file:
 

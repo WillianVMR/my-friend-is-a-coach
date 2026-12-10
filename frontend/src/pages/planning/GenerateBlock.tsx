@@ -6,7 +6,7 @@ import { ApiError } from '../../api/http'
 import { askPlanAgain, generatePlan, showGenerated } from '../../api/plan'
 import type { NextWeek, Plan } from '../../api/types'
 import { formatDay } from '../../format'
-import { WHERE } from '../settings/sections'
+import { type SectionId, WHERE } from '../settings/sections'
 import { type BriefDraft, briefOf, held } from './briefDraft'
 import { BriefPart } from './BriefPart'
 import styles from './planning.module.css'
@@ -104,6 +104,17 @@ export function GenerateBlock({
         Generate
       </h2>
       <p className={styles.says}>Generate makes {week}.</p>
+      {/* The server's warning; Generate is not held by it. Set apart with room
+          above and below, before what the block says next. */}
+      {plan.not_meant_for_goal !== null && (
+        <p className={styles.warnings}>
+          {plan.not_meant_for_goal}{' '}
+          <Link to={`/settings#${'goal' satisfies SectionId}`}>
+            Change the goal in Settings
+          </Link>
+          .
+        </p>
+      )}
       {plan.missing.length > 0 ? (
         <>
           <p className={styles.says}>Before a week can be generated:</p>
