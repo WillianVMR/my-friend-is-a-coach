@@ -353,8 +353,8 @@ stage 3) unless they say they are a ruling of step 4 of stage 3.
 discipline, cycling, and the `base`. Since step 15 of stage 3, part 1 (built on
 2026-12-08), an event is of any of the four disciplines, a triathlon with its
 format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
-2026-12-09), a `marker` goal is stored, set and shown, and no plan reads it yet
-("Marker goals as built", below).
+2026-12-09), a `marker` goal is stored, set and shown; since its part 2 (built on
+2026-12-10) the plan reads it ("Marker goals as built", below).
 
 - **What an event is.** A name, a day, a distance, a duration or both, and a
   priority, A, B or C, which is A when none is said. A cycling event trains the
@@ -482,9 +482,10 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
   Generate also reads every event that is not set aside, of any priority, by its
   day, whether or not that day has passed, from the Monday before the plan's
   first week to the Sunday after its last (10.2, "B and C events as built").
-  Generate reads events alone: no plan reads a marker goal in step 16 of stage 3,
-  part 1, and with one in force the plan is the base's (below, "Marker goals as
-  built"; R163).
+  No plan read a marker goal in step 16 of stage 3, part 1 (R163). Since its part
+  2 (built on 2026-12-10) Generate reads one too, when no event is in force
+  (`goal_read`; below, "Marker goals as built", and 10.2, "A plan with a marker
+  goal, as built").
 - **B and C events** (decided by the athlete on 2026-12-03) were not handled before
   stage 3: no short taper and no key session given up. In stage 2 the event's day
   got no session, because whatever builds the week gave that day no windows, and
@@ -590,25 +591,47 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
     when a target is reached (D1, D2). `not_practiced`, the marker's sport when
     the profile does not name it: such a goal can be set, and is said as such
     (approved with the plan).
-  - **No plan reads a marker goal in part 1** (pick 8, R163). Generate, the
-    outline, the week builder, the validators, the stored plan, the publisher and
-    the editing are untouched, and Generate reads `events` alone: with a marker
-    goal in force `GET /plan` and Generate answer as with the base, the plan's
-    copy saying `"event": null` (a test in `tests/api/test_plan.py`), and so the
-    Calendar's planned weeks are the base's. Settings says so (4.4), and the
-    coach's field says `read_by_the_plan` false (15.3).
-  - **Decided for part 2, not yet built** (picks 4 to 7, and the rulings approved
-    with them): in a focus week the focus sport takes every second place in the
-    rotation of key sessions, within the most key sessions a week the methodology
-    file allows that sport, and the split of easy time does not change, so an
-    athlete of one sport gets only the test from the block; the cycle of build
-    and recovery weeks is counted back from the test week so that it is a
-    recovery week, and the test stands for that week's key session, a key session
-    of its sport for every rule; every week stays the base phase, the block being
-    a focus on the plan's phases (`plan_phase.focus`, 6), with no build, peak or
-    taper; the test sessions are those of the threshold tests' file (9.7); and
-    after the test nothing confirms itself, a threshold being only ever confirmed
-    by the athlete (3.1).
+  - **No plan read a marker goal in part 1** (pick 8, R163, closed by part 2).
+    Generate read `events` alone, with a marker goal in force the plan was the
+    base's, and Settings and the coach's field said so.
+  - **The plan reads it** (step 16 of stage 3, part 2, built on 2026-12-10; the
+    athlete approved its plan that day, with four picks and twelve rulings; the
+    design as built is 10.2, "A plan with a marker goal, as built"). The pairs of
+    a marker and its sport (`Marker`, `MARKERS`) stand in a pure module of their
+    own, `app/athlete/markers.py`, which `goals.py` exports under the same names,
+    so that the planner and the threshold tests' loader read them without the
+    database's code (ruling 13 of the checker, told to the athlete on
+    2026-12-10).
+    - **Who decides** which goal a plan reads is `goal_read` in
+      `app/planner/store.py`, and nothing else. A goal is read **by its week**
+      (ruling 1): not set aside, its sport among the plan's sports, and its test
+      week the plan's week or a later one (`focus.read_for`), so a goal whose day
+      has passed inside its own test week is still read for that week, as an
+      event is read by its day. Of those, the one with the earliest test week; of
+      two with one test week, the one in force today, else the newest stored.
+    - **A sport not practiced changes nothing.** A plan plans the profile's
+      sports, so a goal of a sport the profile does not name is not read at all:
+      no focus, no test, no counting back, exactly as with no goal (ruling 1).
+      Settings says such a goal is of a sport not practiced (4.4), which is what
+      says the plan does not read it.
+    - **One goal in force until step 17.** `goal_read` reads none while an event
+      is in force today, and asks that over the events alone (`goals.events`),
+      so a plan never reads an event and a marker goal together even should the
+      table hold two in force (ruling 16 of the checker, told to the athlete on
+      2026-12-10, R178); `PlanInputs` and `OutlineInputs` refuse a goal beside
+      an A event.
+    - **What it does to a plan**, all in 10.2: the outline runs from the plan's
+      week through the test week, every week a base week, with a plain base up
+      to the block and a base with a focus on the goal's sport for the block
+      (`plan_phase.focus`, 6); the cycle is counted back so that the test week is
+      a recovery week; in a focus week about half the key sessions go to the
+      focus sport, the split of easy time unchanged; the test week holds the
+      goal's test (9.7) as its one key session, as late in the week as the rules
+      allow, the day before it a light day; a test that cannot stand is left out
+      and said, never a refusal. A target is not read by any plan: nothing
+      predicts whether or when it is reached (D1, D2).
+    - **After the test nothing confirms itself**, a threshold being only ever
+      confirmed by the athlete (3.1): the test's page says what to do (4.1).
 
 ### 3.3 Availability
 
@@ -1209,6 +1232,20 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   (16), as in "Session 1 of 2 of a double threshold day: two threshold sessions on
   one day, each in its own window." Everything else on the page is as for any
   session of its sport.
+- **A marker goal's threshold test** (step 16 of stage 3, part 2, 2026-12-10;
+  the athlete's pick 7 of the step). Under the reason's sentence the page says the
+  server's sentence of what to do once the test is done (`test.after`, 16, from
+  `focus.AFTER_TEST`, one fixed sentence by marker that holds no number, a ruling
+  of the checker told to the athlete on 2026-12-10, since a number there would
+  repeat the tests' file and could drift from it), and a link, "Thresholds in
+  Settings", to the thresholds of Settings. For the FTP: "After the test, sync and
+  look at What the rides show in Settings: a threshold is only ever confirmed by
+  you."; for the run's threshold pace: "After the test, confirm the pace you held
+  in its time trial as your threshold pace in Settings."; for the CSS: "After the
+  test, type your two times in Settings to work out your CSS, then confirm it."
+  Nothing confirms itself. A session that is no test says nothing of it. The
+  session is titled with the test's name, and its steps, load and workout text are
+  as for any key session of its sport; it has no level.
 - **Marks** (step 12 of stage 3, 2026-12-08). Under that line the page says the
   session's marks in words, as its card does: "Changed by hand", "Locked",
   "Skipped" and "Breaks a rule", from `origin`, `locked`, `skipped` and `warned`
@@ -1493,6 +1530,50 @@ history as built", below).
   instead." The mock's plan scene `double` shows the `norwegian` scene's week with
   a double day on Tuesday, a ride in the morning and a swim in the evening, and
   Thursday's left out.
+- **A marker goal** (step 16 of stage 3, part 2, 2026-12-10; the words and where
+  they stand are rulings of the step). Planning works out no day, no focus and no
+  test itself and says what the server answers (10.2, "A plan with a marker goal,
+  as built"; 16):
+  - **The outline** says the marker goal its plan read in place of an event, from
+    the server's `marker` (`planMarkerSentence` in `src/pages/planning/words.ts`):
+    "Goal: raise your FTP. Focus block from 4 Jan 2027 to 28 Feb 2027, test in the
+    week of 22 Feb 2027.", the threshold in the words Settings says it with, the
+    three days the server's (the block's first day, the test week's last and first
+    days). The server never gives both an event and a marker goal. A phase with a
+    focus says it after its name, "Base, focus on the bike" (`phaseInWords`), from
+    the phase's `focus`.
+  - **A generated week** in the block says "Focus: the bike." (`weekFocusSentence`)
+    from its `focus`, after its events' lines; the test week says "Test week: FTP
+    test." (`testWeekLine`, `TEST_NAMES`) only when its `test` says the test is
+    planned. A test the builder left out is said with the server's sentence where a
+    brick left out is: "The test was left out: no window of the week has room for
+    it, or it could not be planned within the week's rules." An edited week whose
+    test is gone says neither: the server gives no sentence for an edited week, and
+    the line is said only for a planned test (a ruling of the checker, told to the
+    athlete on 2026-12-10).
+  - **The goal changed.** The newest plan's week, when the server says the marker
+    goal changed (`made_from.goal_changed`, 16), warns in the event's form and
+    place, after the event's sentence when both stand: "The marker goal changed
+    since this week was generated. The week stays as it was made.", and, only while
+    the plan is the next week's, "Generate again to plan it for the marker goal now
+    in force." When the thresholds changed too it stands inside the thresholds
+    notice, after the event's sentence.
+  - **The brief's Key sessions group**, in a week whose most is the server's 0, a
+    marker goal's test week or a week whose events give up every key session, says
+    "A brief sets no key session in this week." and offers no box, no field and no
+    template; the group starts off there, so a planned brief's key sessions are
+    never sent unseen. Before, such a week offered the group with nothing to set,
+    and the test was named by its id; the change for a week of events is a ruling of
+    the checker, told to the athlete on 2026-12-10.
+  - The mock's plan scenes `focus` (a marker goal for the FTP on the triathlon
+    scene's sports with no event: a block of 8 weeks from the scene's next week,
+    one base phase with its focus on the bike, a focus week of a key ride and a key
+    run) and `test-week` (the test week, a recovery week whose one key session is
+    the FTP test on the trainer on Sunday, 81 minutes, its page saying what to do
+    after it) show the lines (`/planning?plan=focus`, `/planning?plan=test-week`);
+    under them Settings' goal is the `marker` inputs scene's when the address names
+    no `inputs`. Generate, the brief, "Make again" and an apply work on them, the
+    test taking no resize and no level.
 - **Edits** (step 11 of stage 3, 2026-12-07). The commands are built on the server
   alone (12.1, "Commands as built"). The week lists the sessions `GET /plan/weeks`
   gives, a skipped one among them, and its figures are of the sessions that stand
@@ -2351,16 +2432,20 @@ thresholds.
       from ...", the server's length and first day; with a target, "Target: 265
       W." followed by "Now: 248 W." when the server gives a value now, and
       "Reached." only when the server's `reached` is true; the profile's missing
-      sport as for an event; and "The plan does not read a marker goal yet: it is
-      planned as a base." (`MARKER_NOT_PLANNED`), part 1's sentence, in one
-      constant so that part 2 removes it in one place.
+      sport as for an event. Part 1 said under it "The plan does not read a
+      marker goal yet: it is planned as a base." (`MARKER_NOT_PLANNED`); part 2
+      (2026-12-10) removed the constant and its line, since the plan reads a
+      marker goal of a sport practiced, and the sentence of a sport the profile
+      does not name is what says the plan does not read it (3.2).
     - **Earlier goals**, the heading that was "Earlier events" (ruling 9), lists
       both kinds: a marker goal by its name, its sport and "test day" before its
       day, then whether it is past or set aside, with Take back where the server
       says it can be.
     - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
       `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
-      `targetSentence`, `nowSentence`, `REACHED`, `MARKER_NOT_PLANNED`); a
+      `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
+      2), and `SPORT_IN_A_SENTENCE` ("the bike") is shared with Planning since
+      part 2; a
       value's unit and the hint under its field (`UNITS`, `typingHint`) moved to
       `thresholdWords.ts`, unchanged, so the Thresholds section and a marker
       goal's target say them the same way. The mock takes a marker goal's `POST`
@@ -3577,8 +3662,8 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
 | `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the athlete's own split (`split`, none by default), the double threshold days (`double_days`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0021 (`0021_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `split` came with migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1), a JSONB object of sport to whole percent, nullable and null for none, with no row changed; the table holds only that it is null or an object (`ck_planning_setting_split`), and the rule of a split is `app/athlete/split.py`'s alone (3.4). The column writes Python's None as SQL null (`none_as_null`), which the check needs. Saving the preferences writes it too. `double_days` came with migration 0028 (`0028_planning_setting_double_days`, the double-threshold-days step of stage 3, which follows 0027), a JSONB array of weekdays in weekday order, each once, not null and `[]` by default, with no row changed; the table holds only that it is an array (`ck_planning_setting_double_days`), and which days go with the other preferences is the rule's alone (3.4). Saving the preferences writes it too. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built"). Since step 15 of stage 3 (part 1, 2026-12-08) the copy holds `split`, sport to whole percent in the order bike, run, swim, only for a plan made with the athlete's own split, so a plan made with none has a copy byte for byte as before and the version stays 1; two plans that differ by it are not the same plan (10.2, "The athlete's own split and the event as built"). Since step 19 of stage 3 the copy's snapshot holds `run_lthr` only when it holds one, and the copy says `"reads_run_lthr": true` only for a plan that read the run's LTHR, so a plan of a file without a heart rate ceiling has a copy byte for byte as before and the version stays 1 (9.5, "The heart rate ceiling as built"). Since step 15 of stage 3 (part 2, 2026-12-09) the copy holds `events`, a list of `[day, priority, light_days]` in day order, of the events the plan read besides its own A event, only when there is one, so a plan that read none has a copy byte for byte as before and the version stays 1; two plans that differ by an event or its lighter days are not the same plan (10.2, "B and C events as built") |
-| `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built"). Since step 15 of stage 3 (part 1, 2026-12-08) the copy holds `split`, sport to whole percent in the order bike, run, swim, only for a plan made with the athlete's own split, so a plan made with none has a copy byte for byte as before and the version stays 1; two plans that differ by it are not the same plan (10.2, "The athlete's own split and the event as built"). Since step 19 of stage 3 the copy's snapshot holds `run_lthr` only when it holds one, and the copy says `"reads_run_lthr": true` only for a plan that read the run's LTHR, so a plan of a file without a heart rate ceiling has a copy byte for byte as before and the version stays 1 (9.5, "The heart rate ceiling as built"). Since step 15 of stage 3 (part 2, 2026-12-09) the copy holds `events`, a list of `[day, priority, light_days]` in day order, of the events the plan read besides its own A event, only when there is one, so a plan that read none has a copy byte for byte as before and the version stays 1; two plans that differ by an event or its lighter days are not the same plan (10.2, "B and C events as built"). Since step 16 of stage 3 (part 2, 2026-12-10) the copy holds `marker`, `{"marker", "day", "focus_weeks", "test", "tests_sha256", "place"}` (the marker goal's threshold, its day as ISO text, its block's weeks, the id of its test, the SHA-256 of the threshold tests' file and the place of the plan's week in the cycle counted back from the test week), only for a plan that read a marker goal, so a plan that read none has a copy byte for byte as before and the version stays 1; it is compared, so a changed goal, test or tests' file makes a new plan (10.2, "A plan with a marker goal, as built") |
+| `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`), a marker goal's focus (`focus`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks. Migration 0031 (`0031_plan_phase_focus`, step 16 of stage 3, part 2, 2026-12-10) added `focus`, text, nullable, with no row changed: the sport of a marker goal's focus block on the phase that holds it, written by Generate with the row; the table holds that it is null or bike, run or swim (`ck_plan_phase_focus`) and that only a base phase has one (`ck_plan_phase_focus_base`). Its downgrade drops both checks and the column, a focus stored being lost with it and nothing refused. Two base phases may follow one another in a plan with a marker goal, the second with the focus (10.2, 11.1 `P-PHASES`) |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling, and since the week brief of stage 3 brief), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other. Migration 0024 (`0024_plan_week_set_by_brief`, the week brief of stage 3, 2026-12-08) widens `ck_plan_week_set_by`, keeping its name, to take `brief`, a week whose target its brief set (only the week a plan generates can be, 10.2); no row changed. Its downgrade puts the check of 0014 back, which the database refuses while a week set in a brief is stored: a stored plan is not removed to make room. That `set_by` takes `brief`, by migration 0024, is a ruling approved with the plan |
 | `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); who made it as it is (`origin`), whether it is locked (`locked`) and its status (`status`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. Since step 19 of stage 3 a work step with a heart rate ceiling has one more key, `hr_ceiling`, `{"below_lthr", "beats"}`, `beats` null when the plan held no LTHR of its sport, and a snapshot has `run_lthr` (beats per minute) only when it holds one; a row without either is as before, and no migration came with them (9.5). On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0022 (`0022_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. `origin`, `locked` and `status` came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), each not null with a default, so every row stored before reads as Generate stored it: `origin` is `engine` for every session Generate stores and `manual` once a command changed it by hand; `locked` is false until a command locks it; `status` is `planned`, `skipped` (kept and marked, adding nothing to its week) or `deleted` (shown nowhere, its row kept) (decided by the athlete on 2026-12-07, step 11 of stage 3; 12.1, "Commands as built"). The table holds the two origins (`ck_planned_session_origin`) and the three statuses (`ck_planned_session_status`). Two questions are asked of a row, each in one place on the model, in a query or on a row: whether it stands (`PlannedSession.stands`: its status is `planned`) and whether it is listed (`PlannedSession.listed`: its status is not `deleted`). Whatever sums, checks, projects or publishes planned sessions reads those that stand; whatever shows them reads the listed ones and marks a skipped one (a ruling of step 11 of stage 3). Generate sets none of the three, the defaults standing; only `app/editing/store.py` changes them (below). The unit that is edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
@@ -3618,10 +3703,9 @@ status (`planned_session.status`).
 2 did not build, because nothing wrote them yet; what is still not built:
 
 - `plan`: a status. No step plans one yet.
-- `plan_phase`: a focus, which belongs to marker goals (3.2, stage 3), and the
-  names recovery and maintenance, which no planner phase has. Step 16 of stage 3,
-  part 1, stores marker goals and no plan reads them yet; the focus is its part
-  2's (3.2, "Marker goals as built").
+- `plan_phase`: the names recovery and maintenance, which no planner phase has.
+  Its focus, which belongs to marker goals, is built since step 16 of stage 3,
+  part 2 (migration 0031, above).
 - `plan_week`: target hours and a recovery flag. The flag is replaced by the kind
   (build, recovery or taper); no step plans target hours.
 - `planned_session`: the origin `chat`, with the conversation layer (stage 4, 15);
@@ -6260,8 +6344,38 @@ plan of step 16 of stage 3 on 2026-12-09 (pick 6); built in its part 1.
 methodologies, and keeps it on `app.state.threshold_tests` (`LoadedThresholdTests`:
 the tests by marker, the file's data and its SHA-256); a file that fails stops the
 start with one line per problem, naming the file and the field, as a methodology file
-does (9.1), every problem at once. Nothing reads the tests in part 1 but the loader,
-`create_app` and tests: part 2's planner will build a session from one.
+does (9.1), every problem at once. Nothing read the tests in part 1 but the loader,
+`create_app` and tests.
+
+**Read by the planner** (step 16 of stage 3, part 2, 2026-12-10). Generate reads the
+marker goal's test from `app.state.threshold_tests` (`by_marker`) with the goal
+(`store.goal_read`) and keeps the test's id and the file's hash in the plan's copy
+(10.2, "A plan with a marker goal, as built"); the editor holds the file as it holds
+the methodology's, a changed hash refusing every edit of a week whose plan read a
+goal with `FILE_CHANGED` (12.1); the coach's tools are handed the file as they are
+the methodologies (`ToolContext.threshold_tests`, 15.3).
+
+- **No test's id is a template's id.** A planned session is known as a test by its
+  template id alone, so `create_app` refuses to start when a test's id is the id of
+  a key or a fill template of an installed methodology, in any phase
+  (`apart_from_templates`, after the tests are read): the error names the tests'
+  file, the test's `id` field, the id and the methodology file, every problem at
+  once (ruling 5 approved by the athlete on 2026-12-10). The shipped files share no
+  id with the three tests.
+- **A test session** (`sessions.test_session`, `can_make_test`): a key session of
+  its sport, reason `key`, category `high` (`TEST_CATEGORY`, fixed in code, so a
+  test is never a threshold session of a double day, 9.5), its template id the
+  test's id, no level and no heart rate ceiling, its steps made from the test's
+  steps by the machinery of a key template's (`_items`, with no level values), its
+  load by `planned_load` (10.2). The snapshot cannot make it exactly when it lacks
+  the threshold its targets need, by the rule of a template read from the test's
+  steps. It is titled with the test's `name` (`title_of`, which takes the tests),
+  stored as any key session, with no new reason and no column of its own, and is
+  known by its id wherever it is read (ruling 5). The three are worked out by hand
+  in `tests/planner/test_threshold_test_sessions.py`: 81 minutes, 50 minutes,
+  1,600 m and 8 minutes. Its workout text is 14.3's.
+- R164's open point is unchanged: an outdoor bike test with power targets is still
+  not refused by the loader, and the shipped one is on the trainer (ruling 9).
 
 - **Its form.** The YAML is read as strictly as a methodology file's (`read_yaml`):
   no tag, anchor, alias, merge key or key written twice. Its models are frozen and
@@ -6517,14 +6631,13 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
      (below, "B and C events as built").
    - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
      sessions, ending in a test session. Stored, set and shown since step 16 of
-     stage 3, part 1 (2026-12-09), and read by no plan yet: with one in force the
-     plan is the base's (3.2, "Marker goals as built"; R163). Decided by the
-     athlete with the step's plan, for part 2: the block's weeks stay base weeks,
-     with a focus on `plan_phase`; in each the focus sport takes every second
-     place in the rotation of key sessions, within the file's most for that
-     sport, the easy split unchanged; the test week is a recovery week of the
-     cycle counted back from it, and the test, from the threshold tests' file
-     (9.7), stands for that week's key session.
+     stage 3, part 1 (2026-12-09); read by the plan since its part 2 (built on
+     2026-12-10): the block's weeks stay base weeks, with a focus on `plan_phase`;
+     in each about half the key sessions go to the focus sport, within the file's
+     most for that sport, the easy split unchanged; the test week is a recovery
+     week of the cycle counted back from it, and the test, from the threshold
+     tests' file (9.7), stands for that week's key session (below, "A plan with a
+     marker goal, as built").
    - *Base goal:* repeating cycles with no end date. Built in step 9 as a rolling 8
      weeks of base (below).
    - *Several goals:* A events shape the timeline; marker goals become the emphasis of
