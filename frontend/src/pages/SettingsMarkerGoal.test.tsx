@@ -405,7 +405,7 @@ describe('a marker goal in force', () => {
       'Focus block: 8 weeks, from 7 Dec 2026.',
       // Not reached: nothing more is said.
       'Target: 265 W. Now: 248 W.',
-      'The plan does not read a marker goal yet: it is planned as a base.',
+      // A marker goal is planned since part 2 of step 16: nothing says otherwise.
     ])
     expect(goal.getByRole('button', { name: 'Change' })).toBeEnabled()
     expect(goal.getByRole('button', { name: 'Set aside' })).toBeEnabled()
@@ -447,7 +447,6 @@ describe('a marker goal in force', () => {
     expect(said(section)).toEqual([
       'Test in the week of 25 Jan 2027 to 31 Jan 2027.',
       'Focus block: 8 weeks, from 7 Dec 2026.',
-      'The plan does not read a marker goal yet: it is planned as a base.',
     ])
   })
 
@@ -470,8 +469,8 @@ describe('a marker goal in force', () => {
       'Test in the week of 1 Mar 2027 to 7 Mar 2027.',
       'Focus block: 6 weeks, from 25 Jan 2027.',
       'Target: 1:40.5/100 m. Now: 1:42/100 m.',
+      // What says the plan does not read a marker goal of a sport not practiced.
       'Your profile does not name the swim. The plan trains the sports of your profile.',
-      'The plan does not read a marker goal yet: it is planned as a base.',
     ])
   })
 })

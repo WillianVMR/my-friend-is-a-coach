@@ -104,11 +104,3 @@ export const nowSentence = (marker: GoalMarker, now: number) =>
 
 /** What is said when the server's verdict is that the target is reached. */
 export const REACHED = 'Reached.'
-
-/**
- * What part 1 of step 16 says under a marker goal in force: no plan reads it
- * yet. One constant, so that the part that makes the planner read it removes
- * it in one place.
- */
-export const MARKER_NOT_PLANNED =
-  'The plan does not read a marker goal yet: it is planned as a base.'
