@@ -123,10 +123,17 @@ def _taper(outline: Outline) -> Iterator[Violation]:
     is left out, and the weeks either side of it are compared with each other.
     measured is the taper week's load compared and bound the week before's, as
     loads.
+
+    A taper week whose week before, as paired here, is a recovery week is not
+    compared with it: a taper week's load is the file's factor of the last build
+    load, which the file's own checks hold below it (factors between 0 and 1,
+    each below the one before), and a recovery week before a taper is met only
+    after an A event (step 17 of stage 3, part 1, the athlete's pick 3). Every
+    other pair is compared.
     """
     weighed = [week for week in outline.weeks if week.weights is None or sum(week.weights) != 0]
     for before, week in pairwise(weighed):
-        if week.kind != "taper":
+        if week.kind != "taper" or before.kind == "recovery":
             continue
         earlier, later = _compared(before), _compared(week)
         if earlier == 0 and later == 0:
