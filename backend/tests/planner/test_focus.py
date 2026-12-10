@@ -12,6 +12,7 @@ import pytest
 from app.athlete.markers import MARKERS
 from app.athlete.week import week_of
 from app.methodology.schema import Sport
+from app.methodology.threshold_tests import load_threshold_tests
 from app.planner import focus
 from app.planner.model import MarkerGoalRead
 from tests.planner.outlines import monday, week
@@ -161,3 +162,64 @@ def test_the_focus_is_the_goals_sport() -> None:
 @pytest.mark.parametrize("day", [TEST_MONDAY, TEST_WEDNESDAY, TEST_SUNDAY])
 def test_only_the_test_week_holds_the_test(day: date) -> None:
     assert [n for n in range(-1, 10) if focus.holds_test(goal(day), week(n))] == [7]
+
+
+# --- the share of a count, and the order of the week's templates ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("count", "focus_most", "others_most", "shared"),
+    [
+        # Half, rounded up, to the focus sport, the rest to the others.
+        (0, 2, 2, (0, 0)),
+        (1, 2, 2, (1, 0)),
+        (2, 2, 2, (1, 1)),
+        (3, 2, 2, (2, 1)),
+        (4, 2, 2, (2, 2)),
+        # The focus sport's most holds it: one at the most, the others take the rest.
+        (2, 1, 2, (1, 1)),
+        (3, 1, 2, (1, 2)),
+        # What the others cannot hold goes back to the focus sport, up to its most.
+        (3, 3, 1, (2, 1)),
+        (4, 3, 1, (3, 1)),
+        (3, 2, 0, (2, 0)),
+        # A focus sport whose most is 0: the others take all they may.
+        (2, 0, 3, (0, 2)),
+    ],
+)
+def test_a_count_is_shared_half_to_the_focus_sport_within_each_sides_most(
+    count: int, focus_most: int, others_most: int, shared: tuple[int, int]
+) -> None:
+    assert focus.focus_counts(count, focus_most, others_most) == shared
+
+
+def test_the_two_sides_take_the_places_in_turn_the_focus_sports_first() -> None:
+    assert focus.alternated(["f1", "f2"], ["o1", "o2"]) == ["f1", "o1", "f2", "o2"]
+    assert focus.alternated(["f1", "f2"], ["o1"]) == ["f1", "o1", "f2"]
+    # What is left of the longer at the end.
+    assert focus.alternated(["f1"], ["o1", "o2", "o3"]) == ["f1", "o1", "o2", "o3"]
+    assert focus.alternated([], ["o1"]) == ["o1"]
+    assert focus.alternated([], []) == []
+
+
+# --- the test left out, and the test held --------------------------------------------------
+
+
+def test_the_sentence_of_a_test_left_out_holds_no_number() -> None:
+    assert not any(character.isdigit() for character in focus.TEST_LEFT_OUT)
+    assert focus.TEST_LEFT_OUT.startswith("The test was left out")
+    assert focus.TEST_LEFT_OUT.endswith(".")
+
+
+def test_a_test_is_held_when_a_session_has_its_id() -> None:
+    tests = load_threshold_tests().by_marker
+    ftp, css = tests["ftp"], tests["css"]
+
+    class Named:
+        def __init__(self, template_id: str) -> None:
+            self.template_id = template_id
+
+    week = [Named("bike_long_intervals"), Named(ftp.id)]
+    assert focus.test_held(week, ftp)
+    assert not focus.test_held(week, css)
+    assert not focus.test_held([], ftp)
