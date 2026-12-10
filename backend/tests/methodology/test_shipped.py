@@ -288,7 +288,7 @@ SOURCE_IDS = {
         "fitzgerald-2009",  # Fitzgerald M, 2009
         "fitzgerald-2013",  # Fitzgerald M, 2013
         "newsome-2024",  # Newsome P (Swim Smooth), 2024
-        "newsome-2017",  # Newsome P (Swim Smooth), 2017
+        "swim-2017",  # Swim Smooth, 2017
         "sellesperez-2019b",  # Sellés-Pérez S, Fernández-Sáez J, ..., 2019 (J Hum Kinet)
         "barrero-2014",  # Barrero A, Chaverri D, ..., 2014
         "fujito-2025",  # Fujito Y et al., 2025

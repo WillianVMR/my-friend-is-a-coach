@@ -241,7 +241,7 @@ sources:
     year: 2014
     url: https://www.trainingpeaks.com/blog/5-keys-to-stepping-up-to-long-course-triathlon-training/
     supports: the top levels of the long key sessions (longest rides of 3.5 to 4.5 hours for the half and 5 to 7 for the full, longest runs of 1.5 to 2.5 hours for the half and 2.5 to 3.5 for the full); against fill_sessions.long_session, and the fill templates' longest, which lie at or under its longest sessions for the full
-  - title: How to Fit Race-Pace Workouts Into Your Ironman Training
+  - title: How to Fit Race-Pace Workouts Into Your Triathlon Training
     author: Fitzgerald M
     year: 2019
     url: https://www.trainingpeaks.com/blog/how-to-fit-race-pace-workouts-into-your-ironman-training/
@@ -256,13 +256,13 @@ sources:
     year: 2013
     url: https://www.active.com/triathlon/articles/transition-workouts-when-to-run-after-a-ride
     supports: no number of this file's; a transition run of 10 to 20 minutes after a full bike workout, shorter than a brick's run, which is the easy run's least; one brick a week for long-course athletes, in a coach's words quoted there
-  - title: "Red Mist vs CSS training: why both"
+  - title: "Red Mist vs. CSS Training — Why Both Are Vital"
     author: Newsome P (Swim Smooth)
     year: 2024
     url: https://blog.swimsmooth.com/p/red-mist-vs-css-training-why-both
     supports: swim_half_race_pace (its work at CSS + 2 to + 6 s per 100 m and its 400 m repeats with 30 s of rest, after a set of 6 x 400 m with 30 seconds rest at about CSS + 3 to 4 s per 100 m)
-  - title: Boost your swim fitness with this challenging Red Mist session
-    author: Newsome P (Swim Smooth)
+  - title: Boost Your Swim Fitness With This Challenging Red Mist Session
+    author: Swim Smooth
     year: 2017
     url: https://swimsmoothtips.blogspot.com/2017/10/boost-your-swim-fitness-with-this.html
     supports: swim_full_race_pace (its slower work, after a set for those preparing for Ironman swims that begins with 1000 m at CSS + 5 s per 100 m; such sets are 4 to 6 km long)
