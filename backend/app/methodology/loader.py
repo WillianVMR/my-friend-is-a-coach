@@ -148,6 +148,18 @@ class LoadedMethodology:
         """The blocks that hold in a phase: its merged view, or the base where it has none."""
         return self.phases.get(name, self.methodology)
 
+    def reads_a_distance(self) -> bool:
+        """Whether a plan's distance can change the key templates it takes.
+
+        True when some key template, of the file or of a merged phase, carries
+        a `distance`; a file with none plans every distance alike.
+        """
+        return any(
+            template.distance is not None
+            for methodology in (self.methodology, *self.phases.values())
+            for template in methodology.key_sessions.templates
+        )
+
     def weeks(self, name: PhaseName) -> int | None:
         """How many weeks a phase lasts, before the weeks are counted back from an event.
 
