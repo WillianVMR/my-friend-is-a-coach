@@ -195,7 +195,11 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
     # The double-threshold-days step of stage 3 (spec 10.2, "Double threshold days as
     # built"; 15.3): a draft's session in no double day carries no double field.
     assert "double threshold days, and the athlete's own split by sport" in COACH
-    assert "a build week may hold a double threshold day on a day the athlete named" in COACH
+    assert (
+        "a week whose kind is build, in any phase, may hold a double threshold day on a day"
+        " the athlete named"
+    ) in COACH
+    assert "a build week" not in COACH
     assert "it is null, and absent in a draft, for a session in none." in COACH
     assert DraftSession.model_fields["double"].exclude_if is not None
     assert "a brief that names key sessions plans none." in COACH
