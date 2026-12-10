@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from app.athlete.availability import WEEKDAYS
 from app.methodology.loader import LoadedMethodology
 from app.planner import brief as briefs_module
+from app.planner import focus
 from app.planner.brief import BriefLimits, WeekBrief, check, on_the_steps
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.outline import OutlineInputs, build_outline
@@ -28,14 +29,17 @@ from app.planner.plan import (
     first_position,
     make_plan,
 )
+from app.planner.reads import cycle_weeks
 from app.planner.stored import (
     bricks_asked,
     brief_planned,
     doubles_planned,
+    marker_planned,
     parameters,
     split_planned,
 )
 from app.planner.week import SENTENCES, Refusal, WeekInputs, build_week
+from app.validation.outline import validate_outline
 from tests.strategies import (
     athlete_splits,
     brief_limits,
@@ -236,3 +240,40 @@ def test_a_plan_with_double_days_is_made_or_refused_and_its_copy_reads_them_back
     assert ("doubles" in copy["preferences"]) == bool(doubles)
     assert doubles_planned(copy) == doubles
     assert doubles_planned(json.loads(json.dumps(copy))) == doubles
+
+
+@given(plan_inputs(goal=True))
+def test_a_plan_with_a_marker_goal_never_raises_and_its_outline_passes_its_checks(
+    inputs: PlanInputs,
+) -> None:
+    """A plan that reads a marker goal (step 16 of stage 3, part 2) is made or refused and
+    never raises; a plan made has an outline its own checks find nothing in, whose last
+    week is the test week, a recovery week, and a copy that reads the goal back, through
+    JSON too, at the place `focus.place_of` gives its week."""
+    answer = make_plan(inputs)
+
+    assert isinstance(answer, MadePlan | Refusal)
+    if not isinstance(answer, MadePlan):
+        assert answer.sentence == SENTENCES[answer.case]
+        return
+    goal = inputs.goal
+    assert goal is not None
+    assert validate_outline(answer.outline, inputs.methodology, inputs.fitness) == []
+    last = answer.outline.weeks[-1]
+    assert last.week == focus.test_week(goal)
+    assert last.kind == "recovery"
+    assert answer.first_position == 0
+    planned = marker_planned(json.loads(json.dumps(parameters(answer))))
+    assert planned is not None
+    assert planned.goal == goal
+    assert planned.place == focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology))
+
+
+@given(plan_inputs())
+def test_a_plan_with_no_marker_goal_writes_none(inputs: PlanInputs) -> None:
+    answer = make_plan(inputs)
+
+    if isinstance(answer, MadePlan):
+        assert "marker" not in parameters(answer)
+        assert marker_planned(parameters(answer)) is None
+        assert all(one.focus is None for one in answer.outline.phases)

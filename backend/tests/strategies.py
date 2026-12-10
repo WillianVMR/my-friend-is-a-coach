@@ -2596,7 +2596,7 @@ A_MADE_UP_PLAN = "a made-up plan"
 
 
 @st.composite
-def plan_inputs(draw: st.DrawFn, events: str | None = None) -> PlanInputs:
+def plan_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> PlanInputs:
     """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
     `bricks_week_inputs`, then, drawn after it,
 
@@ -2618,7 +2618,28 @@ def plan_inputs(draw: st.DrawFn, events: str | None = None) -> PlanInputs:
     before the week's Monday or after the last Sunday of the plan's outline (the
     event's, else the last of `WEEKS_WITHOUT_EVENT` weeks), so that none of them,
     nor their lighter days, touches a week of the outline.
+
+    `goal` (step 16 of stage 3, part 2), off by default and drawn after everything
+    else so that every value drawn without it is drawn as before: a marker goal of one
+    of the week's sports (`a_marker_goal`, its marker drawn again among those sports'
+    until one fits), its shipped test (`shipped_threshold_tests`) and that file's hash,
+    and no A event, since a plan reads one goal.
     """
+    drawn = _plan_inputs(draw, events)
+    if not goal:
+        return drawn
+    found = draw(a_marker_goal(drawn.week).filter(lambda one: one.sport in drawn.sports))
+    tests = shipped_threshold_tests()
+    return replace(
+        drawn,
+        event=None,
+        goal=found,
+        test=tests.by_marker[found.marker],
+        tests_sha256=tests.sha256,
+    )
+
+
+def _plan_inputs(draw: st.DrawFn, events: str | None) -> PlanInputs:
     base = draw(bricks_week_inputs())
     week = base.week.week
     event_day = draw(
