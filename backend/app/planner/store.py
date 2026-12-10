@@ -1310,7 +1310,12 @@ def _store(
     session.flush()
     for phase in made.outline.phases:
         row = PlanPhase(
-            plan_id=plan.id, name=phase.name, first_day=phase.first_day, last_day=phase.last_day
+            plan_id=plan.id,
+            name=phase.name,
+            first_day=phase.first_day,
+            last_day=phase.last_day,
+            # A marker goal's focus block (step 16 of stage 3, part 2); null for none.
+            focus=phase.focus,
         )
         # A phase that has weeks leaves both columns unset: None given to a JSON
         # column would be stored as JSON null, not as SQL null.
