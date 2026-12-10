@@ -11,17 +11,25 @@ shipped file itself. Every row is made up.
 """
 
 import uuid
+from datetime import date
 
 import pytest
 from sqlalchemy import Engine, update
 from sqlalchemy.orm import Session
 
 from app.api.plan import read_plan
-from app.db.models import Athlete, Goal, Plan
+from app.athlete.week import week_of
+from app.db.models import Athlete, Goal, Plan, PlanningSetting
 from app.editing.commands import RegenerateWeek
 from app.editing.store import CommandsRefused, preview_change, read_week
-from app.methodology.loader import Installed
-from app.planner.store import generated_week, session_values
+from app.methodology.loader import INSTALLED_DIR, Installed, load_file
+from app.planner.store import (
+    NOT_MEANT_FOR_GOAL,
+    distance_read,
+    generated_week,
+    not_meant_for_goal,
+    session_values,
+)
 from app.planner.stored import distance_planned
 from tests.planner.test_store import (
     EVENT_DAY,
@@ -30,6 +38,7 @@ from tests.planner.test_store import (
     INSTALLED,
     MONDAY,
     NOW,
+    TODAY,
     a_ready_athlete,
     generated,
     reading,
@@ -222,3 +231,109 @@ def test_make_again_takes_the_distance_of_the_plan_as_made(engine: Engine) -> No
                 [RegenerateWeek()],
             )
     assert refused.value.refusal.case == "changes_nothing"
+
+
+# --- two A events: the plan's distance and what its file is meant for follow the nearer --
+# (step 17 of stage 3, part 1, the merge of main at f4f5cc4: one reader of the plan's own
+# A event, `_own_event`, for `event_and_closed`, `distance_read` and `not_meant_for_goal`)
+
+LONG_DISTANCE = load_file(INSTALLED_DIR / "long_distance.yaml")
+WITH_LONG_DISTANCE = Installed([LONG_DISTANCE])
+# Two Sundays after the week of the 18th: 28 February and 28 March 2027.
+NEARER_DAY = date(2027, 2, 28)
+LATER_DAY = EVENT_DAY
+
+# The legs of the formats in `app.athlete.goals.FORMATS`, made up for a row.
+FORMAT_LEGS = {
+    "olympic": {"swim_m": 1_500, "bike_m": 40_000, "run_m": 10_000},
+    "half": LEGS,
+    "full": {"swim_m": 3_800, "bike_m": 180_000, "run_m": 42_200},
+}
+
+
+def a_triathlon(session: Session, athlete: Athlete, day: date, format: str) -> None:
+    session.add(
+        Goal(
+            athlete_id=athlete.id,
+            type="event",
+            name=EVENT_NAME,
+            discipline="triathlon",
+            sports=["swim", "bike", "run"],
+            event_date=day,
+            # A triathlon's distance is its legs added up (`ck_goal_event`).
+            distance_m=sum(FORMAT_LEGS[format].values()),
+            priority="A",
+            status="active",
+            format=format,
+            **FORMAT_LEGS[format],
+        )
+    )
+    session.flush()
+
+
+def two_a_events(
+    engine: Engine, nearer: str, later: str, *, later_stored_first: bool = False
+) -> uuid.UUID:
+    """The reference cyclist, ready, the Long distance file chosen, with two A events, a
+    triathlon of `nearer` on 28 February 2027 and one of `later` on 28 March 2027, the
+    nearer stored first unless `later_stored_first`."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        session.execute(
+            update(PlanningSetting)
+            .where(PlanningSetting.athlete_id == athlete.id)
+            .values(methodology_id=LONG_DISTANCE.methodology.id)
+        )
+        stored = [(NEARER_DAY, nearer), (LATER_DAY, later)]
+        for day, format in reversed(stored) if later_stored_first else stored:
+            a_triathlon(session, athlete, day, format)
+        return athlete.id
+
+
+def distance_now(engine: Engine, athlete_id: uuid.UUID) -> str | None:
+    with Session(engine) as session:
+        return distance_read(session, athlete_id, TODAY, week_of(MONDAY), LONG_DISTANCE)
+
+
+def meant_for_now(engine: Engine, athlete_id: uuid.UUID) -> str | None:
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        return not_meant_for_goal(session, athlete, WITH_LONG_DISTANCE, NOW)
+
+
+def test_the_long_distance_file_carries_the_half_and_the_full() -> None:
+    assert LONG_DISTANCE.distances() == frozenset({"half", "full"})
+
+
+@pytest.mark.parametrize("later_stored_first", [False, True])
+@pytest.mark.parametrize(("nearer", "later"), [("half", "full"), ("full", "half")])
+def test_of_two_a_events_the_plans_distance_is_the_nearer_ones(
+    engine: Engine, nearer: str, later: str, later_stored_first: bool
+) -> None:
+    # Read by its day, whichever was stored first.
+    athlete_id = two_a_events(engine, nearer, later, later_stored_first=later_stored_first)
+
+    assert distance_now(engine, athlete_id) == nearer
+    found = reading(engine, athlete_id, installed=WITH_LONG_DISTANCE)
+    assert found.inputs is not None, found.missing
+    assert found.inputs.distance == nearer
+    assert found.inputs.event is not None
+    assert found.inputs.event.day == NEARER_DAY
+
+
+def test_a_nearer_a_event_the_file_is_not_meant_for_warns_whatever_the_later_one(
+    engine: Engine,
+) -> None:
+    athlete_id = two_a_events(engine, "olympic", "half", later_stored_first=True)
+
+    assert meant_for_now(engine, athlete_id) == NOT_MEANT_FOR_GOAL
+    assert distance_now(engine, athlete_id) is None
+
+
+def test_a_nearer_a_event_the_file_is_meant_for_does_not_warn_whatever_the_later_one(
+    engine: Engine,
+) -> None:
+    athlete_id = two_a_events(engine, "half", "olympic", later_stored_first=True)
+
+    assert meant_for_now(engine, athlete_id) is None
+    assert distance_now(engine, athlete_id) == "half"
