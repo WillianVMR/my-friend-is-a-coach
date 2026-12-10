@@ -2461,3 +2461,207 @@ describe('double threshold days', () => {
     expect(within(region).queryByText(/double/i)).toBeNull()
   })
 })
+
+describe('a marker goal the plan read', () => {
+  /** Made up: a plan with no event that read an FTP goal, its block of 8 weeks from 7 Dec 2026. */
+  const WITH_GOAL = storedPlan({
+    event: null,
+    events: [],
+    marker: {
+      marker: 'ftp',
+      sport: 'bike',
+      block_first_day: '2026-12-07',
+      test_week_first_day: '2027-01-25',
+      test_week_last_day: '2027-01-31',
+    },
+    phases: [
+      {
+        name: 'base',
+        first_day: '2026-11-30',
+        last_day: '2026-12-06',
+        no_week: null,
+        focus: null,
+      },
+      {
+        name: 'base',
+        first_day: '2026-12-07',
+        last_day: '2027-01-31',
+        no_week: null,
+        focus: 'bike',
+      },
+    ],
+  })
+
+  /** The sentence of a test left out, made up here as the server would give it. */
+  const LEFT_OUT =
+    "The test was left out: no window of the week has room for it, or it could not be planned within the week's rules."
+
+  it('names the goal, its block and its test week in the outline, from the server’s days, in place of an event', async () => {
+    await open({ [PLAN]: json(WITH_GOAL) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText(
+        'Goal: raise your FTP. Focus block from 7 Dec 2026 to 31 Jan 2027, test in the week of 25 Jan 2027.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/No event/)).toBeNull()
+  })
+
+  it.each([
+    ['threshold_pace' as const, 'run' as const, 'raise your threshold pace'],
+    ['css' as const, 'swim' as const, 'raise your CSS'],
+  ])(
+    'names a goal for the %s in the words of Settings',
+    async (marker, sport, words) => {
+      await open({
+        [PLAN]: json(
+          storedPlan({
+            event: null,
+            events: [],
+            marker: { ...WITH_GOAL.plan!.marker!, marker, sport },
+          }),
+        ),
+      })
+
+      const region = screen.getByRole('region', { name: 'The outline' })
+      expect(
+        within(region).getByText(new RegExp(`^Goal: ${words}\\. `)),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it('says a phase’s focus after its name, and nothing for a phase without one', async () => {
+    await open({ [PLAN]: json(WITH_GOAL) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const phases = within(
+      within(region).getByRole('list', { name: 'Phases' }),
+    ).getAllByRole('listitem')
+    expect(phases.map((one) => one.textContent)).toEqual([
+      'Base: 30 Nov – 6 Dec 2026',
+      'Base, focus on the bike: 7 Dec 2026 – 31 Jan 2027',
+    ])
+  })
+
+  it('says a week’s focus in one line from the server’s field', async () => {
+    await open({ [WEEKS]: json(weeks({ focus: 'run' })) })
+
+    const region = await weekRegion()
+    expect(within(region).getByText('Focus: the run.')).toBeInTheDocument()
+    expect(within(region).queryByText(/^Test week/)).toBeNull()
+  })
+
+  it.each([
+    ['ftp' as const, 'Test week: FTP test.'],
+    ['threshold_pace' as const, 'Test week: threshold pace test.'],
+    ['css' as const, 'Test week: CSS test.'],
+  ])(
+    'says a test week of the %s whose test is planned',
+    async (marker, line) => {
+      await open({
+        [WEEKS]: json(
+          weeks({
+            focus: 'bike',
+            test: { marker, planned: true, sentence: null },
+          }),
+        ),
+      })
+
+      const region = await weekRegion()
+      expect(within(region).getByText('Focus: the bike.')).toBeInTheDocument()
+      expect(within(region).getByText(line)).toBeInTheDocument()
+    },
+  )
+
+  it('says a test left out in the server’s sentence, as given, and no test week line', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          focus: 'bike',
+          test: { marker: 'ftp', planned: false, sentence: LEFT_OUT },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(within(region).getByText(LEFT_OUT)).toBeInTheDocument()
+    expect(within(region).queryByText(/^Test week/)).toBeNull()
+  })
+
+  it('says nothing of a focus or a test when the server gives none', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/^Focus/)).toBeNull()
+    expect(within(region).queryByText(/^Test week/)).toBeNull()
+    expect(within(region).queryByText(/test was left out/)).toBeNull()
+  })
+
+  const changed = (changes: Partial<StoredPlan['made_from']>) =>
+    storedPlan({ made_from: { ...planExample.plan!.made_from, ...changes } })
+
+  it('says a week made for a marker goal that changed stays as it was made, and offers Generate again while it is the next', async () => {
+    await open({ [PLAN]: json(changed({ goal_changed: true })) })
+
+    const region = await weekRegion()
+    const goal = within(region).getByText(
+      'The marker goal changed since this week was generated. The week stays as it was made. Generate again to plan it for the marker goal now in force.',
+    )
+    expect(goal).toHaveClass(/warning/)
+    expect(within(region).queryByText(/event changed/)).toBeNull()
+    expect(within(region).queryByText(/no longer hold/)).toBeNull()
+  })
+
+  it('says the marker goal’s sentence after the event’s when both changed', async () => {
+    await open({
+      [PLAN]: json(changed({ event_changed: true, goal_changed: true })),
+    })
+
+    const region = await weekRegion()
+    const event = within(region).getByText(/The event changed/)
+    const goal = within(region).getByText(/The marker goal changed/)
+    expect(goal.className).toBe(event.className)
+    expect(event.nextElementSibling).toBe(goal)
+  })
+
+  it('says it inside the thresholds’ warning, after the event’s, when all three changed', async () => {
+    await open({
+      [PLAN]: json(
+        changed({
+          thresholds_changed: true,
+          event_changed: true,
+          goal_changed: true,
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    const thresholds = within(region).getByText(/no longer hold/)
+    const event = within(region).getByText(/The event changed/)
+    const goal = within(region).getByText(/The marker goal changed/)
+    expect(goal.className).toBe(thresholds.className)
+    expect(thresholds.nextElementSibling).toBe(event)
+    expect(event.nextElementSibling).toBe(goal)
+  })
+
+  it('says it inside the thresholds’ warning alone when the event did not change', async () => {
+    await open({
+      [PLAN]: json(changed({ thresholds_changed: true, goal_changed: true })),
+    })
+
+    const region = await weekRegion()
+    const thresholds = within(region).getByText(/no longer hold/)
+    expect(thresholds.nextElementSibling).toBe(
+      within(region).getByText(/The marker goal changed/),
+    )
+    expect(within(region).queryByText(/event changed/)).toBeNull()
+  })
+
+  it('says nothing of the marker goal while it has not changed', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/marker goal changed/)).toBeNull()
+  })
+})

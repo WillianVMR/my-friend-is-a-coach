@@ -45,8 +45,14 @@ export const legInWords = (legs: TriathlonLegs) =>
     ({ leg, name }) => `${name.toLowerCase()} ${formatKilometres(legs[leg])}`,
   )
 
-/** A sport of an event as a sentence names it. */
-const SPORT_IN_A_SENTENCE: Record<Goal['not_practiced'][number], string> = {
+/**
+ * A sport of a goal as a sentence names it: "the bike". Planning says a marker
+ * goal's focus in the same words.
+ */
+export const SPORT_IN_A_SENTENCE: Record<
+  Goal['not_practiced'][number],
+  string
+> = {
   bike: 'the bike',
   run: 'the run',
   swim: 'the swim',

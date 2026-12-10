@@ -47,7 +47,9 @@ import {
   SET_BY_NAMES,
   SPORT_NAMES,
   sessionMarks,
+  testWeekLine,
   weekEventSentence,
+  weekFocusSentence,
 } from './words'
 
 /**
@@ -279,6 +281,17 @@ function Week({
         </p>
       ))}
       {/*
+       * The marker goal's focus and its test week (step 16 of stage 3, part
+       * 2), each from the server's own field; a test left out is said with
+       * the server's sentence, where a brick left out is.
+       */}
+      {week.focus !== null && (
+        <p className={styles.says}>{weekFocusSentence(week.focus)}</p>
+      )}
+      {week.test !== null && week.test.planned && (
+        <p className={styles.says}>{testWeekLine(week.test.marker)}</p>
+      )}
+      {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
        * leaves out what limited the easy riding. The server judges the next
        * amount of easy riding up, so such a week mostly answers that the
@@ -295,11 +308,18 @@ function Week({
       {newest && plan.made_from.thresholds_changed && (
         <ThresholdsNotice
           event={
-            plan.made_from.event_changed ? (
-              <p>
-                <EventChanged isNext={plan.is_next} />
-              </p>
-            ) : null
+            <>
+              {plan.made_from.event_changed && (
+                <p>
+                  <EventChanged isNext={plan.is_next} />
+                </p>
+              )}
+              {plan.made_from.goal_changed && (
+                <p>
+                  <GoalChanged isNext={plan.is_next} />
+                </p>
+              )}
+            </>
           }
         />
       )}
@@ -310,11 +330,21 @@ function Week({
             <EventChanged isNext={plan.is_next} />
           </p>
         )}
+      {newest &&
+        !plan.made_from.thresholds_changed &&
+        plan.made_from.goal_changed && (
+          <p className={styles.warning}>
+            <GoalChanged isNext={plan.is_next} />
+          </p>
+        )}
       {week.left_out.map((one) => (
         <p key={one.day} className={styles.says}>
           {leftOutSentence(one)}
         </p>
       ))}
+      {week.test !== null && week.test.sentence !== null && (
+        <p className={styles.says}>{week.test.sentence}</p>
+      )}
       {week.doubles_left_out.map((one) => (
         <p key={one.day} className={styles.says}>
           {doublesLeftOutSentence(one)}
@@ -346,6 +376,21 @@ function EventChanged({ isNext }: { isNext: boolean }) {
 }
 
 /**
+ * The marker goal changed since the week was generated, as the server says
+ * (`goal_changed`; step 16 of stage 3, part 2), in the form of the event's
+ * sentence, after it when both stand.
+ */
+function GoalChanged({ isNext }: { isNext: boolean }) {
+  return (
+    <>
+      The marker goal changed since this week was generated. The week stays as
+      it was made.
+      {isNext && ' Generate again to plan it for the marker goal now in force.'}
+    </>
+  )
+}
+
+/**
  * A week made with thresholds that no longer hold, as the server says
  * (`thresholds_changed`, R13), and "Apply thresholds" where the week's
  * options say it takes one (`applies_thresholds`, R15; rulings approved with
@@ -354,7 +399,8 @@ function EventChanged({ isNext }: { isNext: boolean }) {
  * panel, as "Make again" does; a refusal is the server's sentence, said here.
  * When the event changed too, its sentence (`event`) stands in the same box
  * right after the thresholds' and before the button, in the same look (a
- * ruling of step 14 of stage 3, after the merge of the events step).
+ * ruling of step 14 of stage 3, after the merge of the events step), and so
+ * does the marker goal's after it (step 16 of stage 3, part 2).
  */
 function ThresholdsNotice({ event }: { event: ReactNode }) {
   const editor = useEditor()
