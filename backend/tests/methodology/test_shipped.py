@@ -246,6 +246,54 @@ SOURCE_IDS = {
         "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
         "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
     ],
+    "long_distance.yaml": [
+        "filipas-2022",  # Filipas L, Bonato M, Gallo G, Codella R, 2022
+        "stoggl-2014",  # Stöggl T, Sperlich B, 2014
+        "talsnes-2024",  # Talsnes RK, Torvik PØ, ..., 2024
+        "friel-2012a",  # Friel J, 2012, Joe Friel's Quick Guide to Setting Zones
+        "coggan-nd",  # Coggan A, no year
+        "mosley-2015",  # Mosley P, 2015
+        "oliveira-2024",  # Oliveira PS et al., 2024
+        "sperlich-2023",  # Sperlich B, Matzka M, Holmberg H-C, 2023
+        "sellesperez-2019a",  # Selles-Perez S, Fernández-Sáez J, Cejuela R, 2019 (J Sports Sci Med)
+        "freeman-2016",  # Freeman A, 2016
+        "botyarov-2021",  # Botyarov M, 2021
+        "estevelanao-2007",  # Esteve-Lanao J, Foster C, Seiler S, Lucía A, 2007
+        "sylta-2014",  # Sylta Ø, Tønnessen E, Seiler S, 2014
+        "tonnessen-2014",  # Tønnessen E, Sylta Ø, ..., 2014
+        "stoggl-2015",  # Stöggl TL, Sperlich B, 2015
+        "seiler-2013",  # Seiler S, Jøranson K, ..., 2013
+        "helgerud-2007",  # Helgerud J et al., 2007
+        "ronnestad-2020",  # Rønnestad BR, Hansen J, ..., 2020
+        "ronnestad-2021",  # Rønnestad BR, Øfsteng SJ, ..., 2021
+        "friel-2012b",  # Friel J, 2012, Recovery week design
+        "trainerroad-nd",  # TrainerRoad, no year
+        "friel-nd",  # Friel J, no year
+        "stanley-2013",  # Stanley J, Peake JM, Buchheit M, 2013
+        "bosquet-2007",  # Bosquet L, Montpetit J, ..., 2007
+        "mujika-2003",  # Mujika I, Padilla S, 2003
+        "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
+        "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
+        "estevelanao-2017",  # Esteve-Lanao J, Moreno-Pérez D, ..., 2017
+        "knechtle-2011",  # Knechtle B, Wirth A, Rüst CA, Rosemann T, 2011
+        "munoz-2014",  # Muñoz I, Cejuela R, ..., 2014
+        "neal-2011",  # Neal CM, Hunter AM, Galloway SDR, 2011
+        "laursen-2005",  # Laursen PB, Knez WL, ..., 2005
+        "mosley-2016",  # Mosley P, 2016
+        "mosley-2019",  # Mosley P, 2019
+        "friel-2019",  # Friel J, 2019, An Introduction to TrainingPeaks Metrics
+        "gray-2016",  # Gray N, 2016
+        "odell-2014",  # Odell N, 2014
+        "fitzgerald-2019",  # Fitzgerald M, 2019
+        "fitzgerald-2009",  # Fitzgerald M, 2009
+        "fitzgerald-2013",  # Fitzgerald M, 2013
+        "newsome-2024",  # Newsome P (Swim Smooth), 2024
+        "newsome-2017",  # Newsome P (Swim Smooth), 2017
+        "sellesperez-2019b",  # Sellés-Pérez S, Fernández-Sáez J, ..., 2019 (J Hum Kinet)
+        "barrero-2014",  # Barrero A, Chaverri D, ..., 2014
+        "fujito-2025",  # Fujito Y et al., 2025
+        "mujika-2011",  # Mujika I, 2011
+    ],
 }
 
 

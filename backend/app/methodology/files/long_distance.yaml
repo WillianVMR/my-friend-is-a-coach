@@ -1,0 +1,1450 @@
+# Every number in this file is proposed from the sources below, or says beside
+# it that no published source gives it. The athlete reviewed them and accepted
+# them on 2026-12-10 (R9). A number changed is reviewed against its sources and
+# accepted again.
+# The file is meant for a half or a full distance triathlon: Pyramidal's general
+# training in the base and the build, then eight race-specific weeks and a
+# two-week taper. In those two phases a plan of the half or the full takes the
+# key templates of its own distance, and none of high intensity; a plan of
+# another event takes the general six. The long key ride and the long key run
+# (long: true) are their sport's long session in a week that takes them.
+# The zone shares count time by intensity (spec 8.1): warm-ups, recoveries and
+# cool-downs are low time, and only work between the thresholds is moderate:
+# for a ride above 75% of FTP up to 100%, for a run above 88% of threshold speed
+# up to 100%, for a swim from CSS + 6 s to CSS. A ride by heart rate is low below
+# 90% of LTHR, so both long key rides' late blocks are low time.
+# The numbers this file shares with Pyramidal were accepted with that file on
+# 2026-12-08 and are written here again: the file's zone shares and the base's,
+# the short week, the six key templates of the base and the build, which every
+# phase keeps for a plan of no distance, the key sessions a week but in the peak,
+# the fill templates, the long sessions, the load progression, the taper's
+# progression and the constraints. The full's bike_full_threshold_intervals and
+# run_full_tempo_intervals are Pyramidal's threshold ride and tempo run with new
+# ids.
+# The order of the key templates is part of the file's behaviour: the week
+# builder takes each sport's templates in turn in this order, and in this order
+# the peak's long key ride and long key run fall in alternate weeks in the plans
+# measured on 2026-12-10 (R75).
+# No study gives a race pace as a share of FTP, of threshold pace or of CSS, tests
+# race-pace work late in a long session, or gives the length of a long ride or
+# run: the race paces, the long sessions' lengths and the race-pace swim sets
+# rest on coaches only, and the studies say how long-distance triathletes spread
+# their training.
+schema_version: 1
+id: long_distance
+name: Long distance
+version: 1
+summary: >
+  Pyramidal's general training, then eight race-specific weeks of race-pace
+  sessions and long sessions that end with a block at race effort, and a
+  two-week taper. For a half or a full distance triathlon.
+sports: [bike, run, swim]
+meant_for: {discipline: triathlon, formats: [half, full]}
+
+sources:
+  # Read in full on 2026-12-08, for Pyramidal.
+  - title: Effects of 16 weeks of pyramidal and polarized training intensity distributions in well-trained endurance runners
+    author: Filipas L, Bonato M, Gallo G, Codella R
+    year: 2022
+    url: https://doi.org/10.1111/sms.14101
+    supports: intensity_distribution.zones, the pyramidal shape and the moderate target; key_sessions.per_week, one threshold and one high session a week
+  - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
+    author: Stöggl T, Sperlich B
+    year: 2014
+    url: https://doi.org/10.3389/fphys.2014.00033
+    supports: bike_threshold_intervals and its copy bike_full_threshold_intervals (their levels and their 2-minute recovery); key_sessions.per_week; the key sessions' warm-up, recovery and cool-down; bike_vo2_intervals (its first level)
+  - title: Comparison of acute physiological responses between one long and two short sessions of moderate-intensity training
+    author: Talsnes RK, Torvik PØ, Skovereng K, Sandbakk Ø
+    year: 2024
+    url: https://doi.org/10.3389/fphys.2024.1428536
+    supports: run_tempo_intervals and its copy run_full_tempo_intervals (10 minutes of work, 2 minutes of recovery, the top level of 6 repeats)
+  - title: Joe Friel's Quick Guide to Setting Zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: the run ranges this file shares with Pyramidal (zone 2, 0.78 to 0.88 of threshold speed, for the warm-ups, the cool-downs and the fills; zone 1, below 0.78, for the recoveries; zone 3, 0.88 to 0.94, for the work of run_tempo_intervals and its copy; zone 5b, 1.04 to 1.11, for run_vo2_intervals' work)
+  - title: Power training levels
+    author: Coggan A
+    url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
+    supports: the FTP ranges this file shares with Pyramidal (bike_threshold_intervals' work is level 4 cut at 1.00); the outdoor ride's LTHR range and power_equivalent
+  - title: How to use critical swim speed training
+    author: Mosley P
+    year: 2015
+    url: https://www.trainingpeaks.com/blog/how-to-use-critical-swim-speed-training/
+    supports: swim_css_100s (the pace at CSS, the 15-second rest, 20 repeats at the top level; its warm-up and cool-down lengths lie in the ranges it gives)
+  - title: "Comparison of Polarized Versus Other Types of Endurance Training Intensity Distribution on Athletes' Endurance Performance: A Systematic Review with Meta-analysis"
+    author: Oliveira PS et al.
+    year: 2024
+    url: https://doi.org/10.1007/s40279-024-02034-z
+    supports: no number; the file does not claim to be better than Polarized 80/20 (polarized training raised VO2peak a little more, and no distribution was better for time trials, time to exhaustion or the speed at the second threshold)
+  # Read in full by a research assistant on 2026-12-08, for Pyramidal, not checked
+  # by the athlete's reviewer.
+  - title: The proportional distribution of training by elite endurance athletes at different intensities during different phases of the season
+    author: Sperlich B, Matzka M, Holmberg H-C
+    year: 2023
+    url: https://doi.org/10.3389/fspor.2023.1258585
+    supports: intensity_distribution.zones.low (its target); the direction of phases.base.intensity_distribution
+  # Also read as an abstract, word for word on its page, by the athlete's reviewer
+  # on 2026-12-10.
+  - title: "Polarized and pyramidal training intensity distribution: relationship with a half-Ironman distance triathlon competition"
+    author: Selles-Perez S, Fernández-Sáez J, Cejuela R
+    year: 2019
+    url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6873141/
+    supports: the direction of phases.base.intensity_distribution; no number of this file's, the training of amateur half distance triathletes as done (77.9/18.8/3.3% of the time in zones 1, 2 and 3 for its pyramidal group), against which intensity_distribution's moderate share is low, and training time in zone 2 related to a better half distance race
+  - title: How triathletes can use zones for swim training
+    author: Freeman A
+    year: 2016
+    url: https://www.trainingpeaks.com/blog/how-triathletes-can-use-zones-for-swim-training/
+    supports: swim_css_100s (the slower end of its work, CSS + 3 s)
+  # Published by USMS; no address of it was found.
+  - title: How to train with critical swim speed intervals
+    author: Botyarov M
+    year: 2021
+    supports: swim_css_100s (its 10 repeats)
+  # Read as an abstract only, for Pyramidal.
+  - title: Impact of training intensity distribution on performance in endurance athletes
+    author: Esteve-Lanao J, Foster C, Seiler S, Lucía A
+    year: 2007
+    url: https://doi.org/10.1519/R-19725.1
+    supports: intensity_distribution.zones, with Filipas 2022 (a group at about 80/12/8 improved more than one at 67/25/8)
+  # Carried over from Polarized 80/20, through Pyramidal, for the numbers this file
+  # shares with them.
+  - title: "From heart-rate data to training quantification: a comparison of 3 methods of training-intensity analysis"
+    author: Sylta Ø, Tønnessen E, Seiler S
+    year: 2014
+    url: https://doi.org/10.1123/ijspp.2013-0298
+    supports: the counting of intensity_distribution.zones by time
+  - title: "The road to gold: training and peaking characteristics in the year prior to a gold medal endurance performance"
+    author: Tønnessen E, Sylta Ø, Haugen TA, Hem E, Svendsen IS, Seiler S
+    year: 2014
+    url: https://doi.org/10.1371/journal.pone.0101796
+    supports: the direction of phases.base.intensity_distribution
+  - title: The training intensity distribution among well-trained and elite endurance athletes
+    author: Stöggl TL, Sperlich B
+    year: 2015
+    url: https://doi.org/10.3389/fphys.2015.00295
+    supports: key_sessions.per_week
+  - title: "Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration"
+    author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
+    year: 2013
+    url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
+    supports: key_sessions.per_week
+  - title: Aerobic high-intensity intervals improve VO2max more than moderate training
+    author: Helgerud J et al.
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e3180304570
+    supports: bike_vo2_intervals (its recovery and first level); run_vo2_intervals (its 4 minutes of work and 3 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
+  - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
+    author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
+    year: 2020
+    url: https://doi.org/10.1111/sms.13627
+    supports: bike_vo2_intervals (its third level)
+  - title: Superior physiological adaptations after a microcycle of short intervals versus long intervals in cyclists
+    author: Rønnestad BR, Øfsteng SJ, Zambolin F, Raastad T, Hammarström D
+    year: 2021
+    url: https://doi.org/10.1123/ijspp.2020-0647
+    supports: bike_vo2_intervals (its fifth level)
+  - title: Recovery week design
+    author: Friel J
+    year: 2012
+    url: https://joefrieltraining.com/recovery-week-design/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Recovery weeks
+    author: TrainerRoad
+    url: https://www.trainerroad.com/blog/recovery-weeks/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Why ramp rate is an important training metric
+    author: Friel J
+    url: https://www.trainingpeaks.com/learn/articles/why-ramp-rate-is-an-important-training-metric/
+    supports: max_fitness_ramp_per_week
+  - title: "Cardiac parasympathetic reactivation following exercise: implications for training prescription"
+    author: Stanley J, Peake JM, Buchheit M
+    year: 2013
+    url: https://doi.org/10.1007/s40279-013-0083-4
+    supports: max_hard_days_in_row; min_hours_between_key_sessions
+  - title: "Effects of tapering on performance: a meta-analysis"
+    author: Bosquet L, Montpetit J, Arvisais D, Mujika I
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e31806010e0
+    supports: phases.taper (the direction of its shares, its weeks, volume_factors and keep_intensity)
+  - title: Scientific bases for precompetition tapering strategies
+    author: Mujika I, Padilla S
+    year: 2003
+    url: https://doi.org/10.1249/01.MSS.0000074448.73931.11
+    supports: phases.taper (the direction of its shares, its volume_factors and keep_intensity)
+  - title: "Effects of tapering on performance in endurance athletes: a systematic review and meta-analysis"
+    author: Wang Z, Wang YT, Gao W, Zhong Y
+    year: 2023
+    url: https://doi.org/10.1371/journal.pone.0282838
+    supports: phases.taper keep_intensity
+  # Of Wakayoshi 1992 only its listing (title, authors, journal, year) was read,
+  # on 2026-12-06, not the abstract.
+  - title: Determination and validity of critical velocity as an index of swimming performance in the competitive swimmer
+    author: Wakayoshi K, Ikuta K, Yoshida T, Udo M, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.1007/BF00717953
+    supports: the anchor css of every swim target
+  # Long distance. Studies read on their own page by the athlete's reviewer on
+  # 2026-12-10, each passage a number rests on word for word: in full.
+  - title: "Is Marathon Training Harder than the Ironman Training? An ECO-method Comparison"
+    author: Esteve-Lanao J, Moreno-Pérez D, Cardona CA, Larumbe-Zabala E, Muñoz I, Sellés S, Cejuela R
+    year: 2017
+    url: https://doi.org/10.3389/fphys.2017.00298
+    supports: no number of this file's; the training of Ironman triathletes as done (67.5/28.4/4.3% of the time below the aerobic threshold, between the thresholds and above), against which intensity_distribution's and phases.base's moderate shares are low; a 16-week macrocycle before an Ironman, beside phases.peak.weeks and the taper's weeks
+  - title: The Relationship between Anthropometry and Split Performance in Recreational Male Ironman Triathletes
+    author: Knechtle B, Wirth A, Rüst CA, Rosemann T
+    year: 2011
+    url: https://doi.org/10.5812/asjsm.34823
+    supports: no number of this file's; the weekly cycling and running hours of recreational Ironman triathletes (7.1 and 4.3), beside fill_sessions.long_session, which is under long-distance practice for a week of three rides or four runs
+  # As an abstract only.
+  - title: "Training-intensity distribution during an Ironman season: relationship with competition performance"
+    author: Muñoz I, Cejuela R, Seiler S, Larumbe E, Esteve-Lanao J
+    year: 2014
+    url: https://doi.org/10.1123/ijspp.2012-0352
+    supports: no number of this file's; the training of Ironman triathletes as done (68% of the time in zone 1), beside intensity_distribution; better performances with more training time in zone 1, beside phases.peak.intensity_distribution; the race primarily in zone 2
+  - title: A 6-month analysis of training-intensity distribution and physiological adaptation in Ironman triathletes
+    author: Neal CM, Hunter AM, Galloway SDR
+    year: 2011
+    url: https://doi.org/10.1080/02640414.2011.596217
+    supports: no number of this file's; the training of Ironman triathletes as done (69/25/6% of the time in zones 1, 2 and 3), beside intensity_distribution
+  - title: Relationship between laboratory-measured variables and heart rate during an ultra-endurance triathlon
+    author: Laursen PB, Knez WL, Shing CM, Langill RH, Rhodes EC, Jenkins DG
+    year: 2005
+    url: https://doi.org/10.1080/02640410400023209
+    supports: no number of this file's; the bike and the run of an ultra-endurance triathlon raced near the first ventilatory threshold, beside the race efforts of the full's late blocks
+  # Written by coaches, not peer-reviewed; read on their own page by the athlete's
+  # reviewer on 2026-12-10, each passage a number rests on word for word.
+  - title: How To Pace a Half Distance Triathlon
+    author: Mosley P
+    year: 2016
+    url: https://www.myprocoach.net/blog/how-to-pace-your-next-half-ironman/
+    supports: bike_half_race_pace's work and the power equivalent of bike_half_durability's late block (77 to 83% of FTP for a race of 5 to 8 hours); bike_half_durability's late block (81 to 88% of threshold heart rate for a race of 5 to 8 hours); run_half_race_pace's work and run_half_durability's late block (86 to 91% of threshold run pace, read as a share of speed, which is our reading)
+  - title: How To Pace an IRONMAN Triathlon
+    author: Mosley P
+    year: 2019
+    url: https://www.myprocoach.net/?p=17108
+    supports: the power equivalent of bike_full_durability's late block (68 to 74% of FTP for a race of 11 to 14 hours); bike_full_durability's late block (78 to 83% of bike threshold heart rate for a race of 11 to 13 hours); run_full_durability's late block (78 to 82% of threshold run pace for a race of 11 to 14 hours, 82 to 85% for 8 to 11); beside swim_full_race_pace, its swim pace at the fastest 100 m training pace and 10 seconds
+  # The table of race intensity factors of Friel's The Power Meter Handbook,
+  # republished on this page in 2019.
+  - title: An Introduction to TrainingPeaks Metrics
+    author: Friel J
+    year: 2019
+    url: https://www.trainingpeaks.com/learn/articles/an-introduction-to-trainingpeaks-metrics/
+    supports: no number of this file's; age groupers' race power as a share of FTP, 0.70 to 0.79 for the half and 0.60 to 0.70 for the full, beside bike_half_race_pace's work and the power equivalent of bike_full_durability's late block
+  - title: Long rides and simulation days
+    author: Gray N
+    year: 2016
+    url: https://triathlonmagazine.ca/?p=9017
+    supports: bike_half_race_pace (two to four blocks of 10 to 30 minutes at half distance race intensity, within which its blocks lie); bike_half_durability and bike_full_durability (a long ride of two to four hours for the half and three to six for the full, with blocks at race intensity, within which their lengths lie; ours holds that work in one block at the end, which it does not say)
+  - title: 5 Keys to Stepping Up to Long-Course Triathlon Training
+    author: Odell N
+    year: 2014
+    url: https://www.trainingpeaks.com/blog/5-keys-to-stepping-up-to-long-course-triathlon-training/
+    supports: the top levels of the long key sessions (longest rides of 3.5 to 4.5 hours for the half and 5 to 7 for the full, longest runs of 1.5 to 2.5 hours for the half and 2.5 to 3.5 for the full); against fill_sessions.long_session, and the fill templates' longest, which lie at or under its longest sessions for the full
+  - title: How to Fit Race-Pace Workouts Into Your Ironman Training
+    author: Fitzgerald M
+    year: 2019
+    url: https://www.trainingpeaks.com/blog/how-to-fit-race-pace-workouts-into-your-ironman-training/
+    supports: the race-specific weeks, phases.peak.weeks with the taper's (race-pace sessions spread over the final 12 weeks); the peak's long key sessions (four to six race-pace sessions of increasing length in each sport, of which ours are four); against swim_full_race_pace, whose second and third levels pass its 1.2 miles at race pace; bike_full_durability's late block, under its 70 miles at race pace
+  - title: How to Nail the Ironman Marathon
+    author: Fitzgerald M
+    year: 2009
+    url: https://www.trainingpeaks.com/learn/articles/how-to-nail-the-ironman-marathon/
+    supports: no number of this file's; at least four runs of 18 miles or more, more than run_full_durability asks
+  - title: "Transition Workouts: When to Run After a Ride"
+    author: Fitzgerald M
+    year: 2013
+    url: https://www.active.com/triathlon/articles/transition-workouts-when-to-run-after-a-ride
+    supports: no number of this file's; a transition run of 10 to 20 minutes after a full bike workout, shorter than a brick's run, which is the easy run's least; one brick a week for long-course athletes, in a coach's words quoted there
+  - title: "Red Mist vs CSS training: why both"
+    author: Newsome P (Swim Smooth)
+    year: 2024
+    url: https://blog.swimsmooth.com/p/red-mist-vs-css-training-why-both
+    supports: swim_half_race_pace (its work at CSS + 2 to + 6 s per 100 m and its 400 m repeats with 30 s of rest, after a set of 6 x 400 m with 30 seconds rest at about CSS + 3 to 4 s per 100 m)
+  - title: Boost your swim fitness with this challenging Red Mist session
+    author: Newsome P (Swim Smooth)
+    year: 2017
+    url: https://swimsmoothtips.blogspot.com/2017/10/boost-your-swim-fitness-with-this.html
+    supports: swim_full_race_pace (its slower work, after a set for those preparing for Ironman swims that begins with 1000 m at CSS + 5 s per 100 m; such sets are 4 to 6 km long)
+  # Read by a research assistant only on 2026-12-10, not checked by the athlete's
+  # reviewer: in full (Sellés-Pérez 2019; Barrero 2014 through the tables of its
+  # first author's thesis) or as an abstract (Fujito 2025, Mujika 2011).
+  - title: "Changes in Triathletes' Performance and Body Composition During a Specific Training Period for a Half-Ironman Race"
+    author: Sellés-Pérez S, Fernández-Sáez J, Férriz-Valero A, Esteve-Lanao J, Cejuela R
+    year: 2019
+    url: https://doi.org/10.2478/hukin-2018-0077
+    supports: no number of this file's; a half distance plan of 7 general weeks then 13 specific weeks, the last 3 a taper, beside phases.peak.weeks and the taper's weeks
+  - title: Intensity profile during an ultra-endurance triathlon in relation to testing and performance
+    author: Barrero A, Chaverri D, Erola P, Iglesias X, Rodríguez FA
+    year: 2014
+    url: https://doi.org/10.1055/s-0034-1374601
+    supports: bike_full_durability's late block (the race heart rate on the bike at about 0.83 of the heart rate at the second ventilatory threshold, the reader's arithmetic from its tables)
+  - title: Evaluation of race pace using critical swimming speed during 10 km open-water swimming competition
+    author: Fujito Y et al.
+    year: 2025
+    url: https://doi.org/10.3390/jfmk10030302
+    supports: swim_full_race_pace (the top ten of an elite 10 km open-water race at 92.7% of critical speed, about CSS + 8 s per 100 m at a CSS of 1:45 by our arithmetic)
+  - title: Tapering for triathlon competition
+    author: Mujika I
+    year: 2011
+    url: https://doi.org/10.4100/jhse.2011.62.06
+    supports: phases.taper for triathletes (the volume lowered by about 41 to 60% and the intensity kept); no source gives its factors week by week
+
+intensity_distribution:
+  basis: time_in_zone
+  scope: week
+  # The targets lie between Sperlich 2023's median of elite distributions
+  # (85/7/6) and Filipas 2022 (78/15/7 as reported). The bands were set so that
+  # the week builder's weeks pass, measured on 2026-12-08; the minimums of
+  # moderate and high are 0 because a week with a single key session holds only
+  # one of the two. No published source for the bands (R9).
+  zones:
+    low:      {target: 0.85, min: 0.70, max: 0.97}
+    moderate: {target: 0.10, min: 0.00, max: 0.20}
+    high:     {target: 0.05, min: 0.00, max: 0.10}
+  short_week:
+    under: 4h  # no published source (R9)
+    tolerance: 15m  # no published source (R9)
+
+key_sessions:
+  per_week: {min: 1, max: 2}
+  per_sport_max: {bike: 2, run: 1, swim: 1}  # run and swim: no published source (R9)
+  templates:
+    # The work range is the top of Coggan's level 4 (91-105% of FTP) cut at
+    # 1.00, so that no work step counts as high. The levels and the 2-minute
+    # recovery are the threshold arm of Stöggl & Sperlich 2014; the paper gives
+    # 2 minutes for its first block, and that the later blocks keep it is our
+    # reading.
+    - id: bike_threshold_intervals
+      name: Threshold intervals
+      description: >
+        Repeats of six to eight minutes just below FTP with two easy minutes
+        between, after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: moderate
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+            - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 5, work: 6m}
+        - {reps: 6, work: 7m}
+        - {reps: 6, work: 8m}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: bike_vo2_intervals
+      name: VO2max intervals
+      description: >
+        Repeats of four to five minutes above FTP with easy spinning between,
+        after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 4, work: 4m, rest: 3m}
+        - {reps: 5, work: 4m, rest: 3m}
+        - {reps: 4, work: 5m, rest: 2m30s}
+        - {reps: 5, work: 5m, rest: 2m30s}
+        - {reps: 6, work: 5m, rest: 2m30s}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: run_vo2_intervals
+      name: VO2max run intervals
+      description: >
+        Repeats of four minutes faster than threshold pace with easy running
+        between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+            - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      levels:  # 5 and 6 reps: no published source (R9)
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The work, 0.88 to 0.94 of threshold speed, is Friel's run zone 3.
+    - id: run_tempo_intervals
+      name: Tempo intervals
+      description: >
+        Repeats of ten minutes at a steady pace below threshold with two easy
+        minutes between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: moderate
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+            - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+      # and 5: no published source (R9).
+      levels:
+        - {reps: 3}
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # "All at CSS" with 15-second rests and up to 20 x 100 m is Mosley 2015; the
+    # slower end, CSS + 3 s, is Freeman 2016's T-pace + 1 to 3 s. The rest at the
+    # wall is written as 15 seconds of easy swimming, because no step is without
+    # a target (spec 9.3), a choice the athlete accepted on 2026-12-08. The
+    # warm-up's 400 m and the cool-down's 200 m are Polarized's, and lie within
+    # Mosley's 400-800 m and 100-200 m.
+    - id: swim_css_100s
+      name: CSS hundreds
+      description: >
+        Repeats of one hundred metres at CSS pace with a short easy rest
+        between, after a long warm-up. More repeats at each level.
+      sport: swim
+      environment: pool
+      category: moderate
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [0, 3]}}
+            - {type: recovery, duration: 15s, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      # 10 x 100 m is Botyarov 2021, 20 is Mosley 2015; 8, 12 and 15 repeats: no
+      # published source (R9).
+      levels:
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+        - {reps: 15}
+        - {reps: 20}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The swim's offsets from CSS and its distances: no published source (R9).
+    - id: swim_vo2_intervals
+      name: VO2max swim intervals
+      description: >
+        Repeats of one hundred metres faster than CSS pace with easy swimming
+        between, after a long warm-up. Two more repeats at each level.
+      sport: swim
+      environment: pool
+      category: high
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+            - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      levels:  # no published source (R9)
+        - {reps: 6}
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+fill_sessions:
+  templates:
+    - id: bike_endurance_trainer
+      name: Endurance ride indoors
+      description: A steady easy ride on the trainer, by power.
+      sport: bike
+      environment: trainer
+      category: low
+      duration: {min: 45m, max: 2h}  # no published source (R9)
+      target: {anchor: ftp, range: [0.56, 0.75]}
+    - id: bike_endurance_outdoor
+      name: Endurance ride outdoors
+      description: A steady easy ride outside, by heart rate.
+      sport: bike
+      environment: outdoor
+      category: low
+      duration: {min: 1h, max: 5h}  # no published source (R9)
+      target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
+    - id: run_endurance_outdoor
+      name: Endurance run outdoors
+      description: A steady easy run outside, by pace.
+      sport: run
+      environment: outdoor
+      category: low
+      duration: {min: 30m, max: 2h30m}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: run_endurance_treadmill
+      name: Endurance run on the treadmill
+      description: A steady easy run on the treadmill, by pace.
+      sport: run
+      environment: treadmill
+      category: low
+      duration: {min: 30m, max: 1h}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: swim_endurance_pool
+      name: Endurance swim in the pool
+      description: A steady easy swim in the pool, by pace.
+      sport: swim
+      environment: pool
+      category: low
+      duration: {min: 30m, max: 1h15m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+    - id: swim_endurance_open_water
+      name: Endurance swim in open water
+      description: A steady easy swim in open water, by pace.
+      sport: swim
+      environment: open_water
+      category: low
+      duration: {min: 20m, max: 1h30m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+  long_session:
+    bike: {max_share_of_week: 0.40}  # no published source (R9)
+    run: {max_share_of_week: 0.30}  # no published source (R9)
+
+progression:
+  weekly_load:
+    strategy: step_cycle
+    params:
+      build_weeks: 3
+      recovery_weeks: 1
+      increase: 0.06  # no published source (R9)
+      recovery_factor: 0.65  # no published source (R9)
+
+phases:
+  base:
+    # Pyramidal's base. The direction, more low time and less intensity before
+    # the build, is Tønnessen 2014, Sperlich 2023 and Selles-Perez 2019's general
+    # period (88/10/2). The values: no published source (R9).
+    intensity_distribution:
+      zones:
+        low: {target: 0.88}
+        moderate: {target: 0.09}
+        high: {target: 0.03}
+  # Pyramidal's general training; its 4 weeks: no published source (R9).
+  build: {weeks: 4}
+  peak:
+    # With the taper's 2 weeks, the last 10 are race-specific: Fitzgerald 2019
+    # spreads race-pace sessions over the final 12 weeks, Sellés-Pérez 2019 (J Hum
+    # Kinet) plans 13 specific weeks for a half, the last 3 a taper, and
+    # Esteve-Lanao 2017 a 16-week macrocycle for an Ironman. None gives 8 (R9).
+    weeks: 8
+    # No high-intensity work in the peak and the taper (the athlete's decision of
+    # 2026-12-10): the long-distance studies report 3 to 4% of the time high over
+    # a whole programme. The aims were set so that the week builder's weeks hold
+    # their key sessions, measured on 2026-12-10. Low's 1.00 lets a week of the
+    # full, whose race pace is low time, be all low; moderate's 0.30 lets a short
+    # week of one key session pass, above what the studies report as done. No
+    # published source for the values (R9).
+    intensity_distribution:
+      zones:
+        low:      {target: 0.88, min: 0.70, max: 1.00}
+        moderate: {target: 0.12, min: 0.00, max: 0.30}
+        high:     {target: 0.00, min: 0.00, max: 0.10}
+    key_sessions:
+      per_week: {min: 1, max: 3}  # three, one a sport: no published source (R9)
+      templates:
+        # --- Pyramidal's six, for a plan of no distance, in its order ---
+        # The work range is the top of Coggan's level 4 (91-105% of FTP) cut at
+        # 1.00, so that no work step counts as high. The levels and the 2-minute
+        # recovery are the threshold arm of Stöggl & Sperlich 2014; the paper gives
+        # 2 minutes for its first block, and that the later blocks keep it is our
+        # reading.
+        - id: bike_threshold_intervals
+          name: Threshold intervals
+          description: >
+            Repeats of six to eight minutes just below FTP with two easy minutes
+            between, after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+                - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 5, work: 6m}
+            - {reps: 6, work: 7m}
+            - {reps: 6, work: 8m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        - id: bike_vo2_intervals
+          name: VO2max intervals
+          description: >
+            Repeats of four to five minutes above FTP with easy spinning between,
+            after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: high
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+                - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 4, work: 4m, rest: 3m}
+            - {reps: 5, work: 4m, rest: 3m}
+            - {reps: 4, work: 5m, rest: 2m30s}
+            - {reps: 5, work: 5m, rest: 2m30s}
+            - {reps: 6, work: 5m, rest: 2m30s}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        - id: run_vo2_intervals
+          name: VO2max run intervals
+          description: >
+            Repeats of four minutes faster than threshold pace with easy running
+            between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: high
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+                - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          levels:  # 5 and 6 reps: no published source (R9)
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # The work, 0.88 to 0.94 of threshold speed, is Friel's run zone 3.
+        - id: run_tempo_intervals
+          name: Tempo intervals
+          description: >
+            Repeats of ten minutes at a steady pace below threshold with two easy
+            minutes between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+          # and 5: no published source (R9).
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # "All at CSS" with 15-second rests and up to 20 x 100 m is Mosley 2015; the
+        # slower end, CSS + 3 s, is Freeman 2016's T-pace + 1 to 3 s. The rest at the
+        # wall is written as 15 seconds of easy swimming, because no step is without
+        # a target (spec 9.3), a choice the athlete accepted on 2026-12-08. The
+        # warm-up's 400 m and the cool-down's 200 m are Polarized's, and lie within
+        # Mosley's 400-800 m and 100-200 m.
+        - id: swim_css_100s
+          name: CSS hundreds
+          description: >
+            Repeats of one hundred metres at CSS pace with a short easy rest
+            between, after a long warm-up. More repeats at each level.
+          sport: swim
+          environment: pool
+          category: moderate
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 100, target: {anchor: css, range: [0, 3]}}
+                - {type: recovery, duration: 15s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          # 10 x 100 m is Botyarov 2021, 20 is Mosley 2015; 8, 12 and 15 repeats: no
+          # published source (R9).
+          levels:
+            - {reps: 8}
+            - {reps: 10}
+            - {reps: 12}
+            - {reps: 15}
+            - {reps: 20}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # The swim's offsets from CSS and its distances: no published source (R9).
+        - id: swim_vo2_intervals
+          name: VO2max swim intervals
+          description: >
+            Repeats of one hundred metres faster than CSS pace with easy swimming
+            between, after a long warm-up. Two more repeats at each level.
+          sport: swim
+          environment: pool
+          category: high
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+                - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:  # no published source (R9)
+            - {reps: 6}
+            - {reps: 8}
+            - {reps: 10}
+            - {reps: 12}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # --- The half distance's five, in their order (measured, R75) ---
+        # Easy at the outdoor ride's range, then a late block at half distance race
+        # effort by heart rate, 81-88% of LTHR, after Mosley 2016's 84-88% and
+        # 81-85% of threshold heart rate for a race of 5 to 8 hours; its power
+        # equivalent, 77-83% of FTP, is the race-pace ride's. Low time by spec 8.1,
+        # though its power equivalent would be moderate. Its lengths, 2 h 10 to
+        # 3 h 40, lie within Gray 2016's long ride of two to four hours with blocks
+        # at race intensity, and its top level within Odell 2014's longest rides of
+        # 3.5 to 4.5 hours. The race work in one block at the end of a long session
+        # is spec 9.6's; no study tests it. The levels between and the 10 easy
+        # minutes at the end: no published source (R9).
+        - id: bike_half_durability
+          name: Long ride with a late race block
+          description: >
+            A long easy ride outdoors by heart rate that ends with a block at half
+            distance race effort, then ten easy minutes. Longer at each level.
+          sport: bike
+          environment: outdoor
+          category: low
+          steps:
+            - {type: work, duration: {level: easy}, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}
+            - {type: work, duration: {level: late}, target: {anchor: lthr, range: [0.81, 0.88], power_equivalent: [0.77, 0.83]}}
+            - {type: cooldown, duration: 10m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}
+          levels:
+            - {easy: 1h40m, late: 20m}
+            - {easy: 2h, late: 30m}
+            - {easy: 2h20m, late: 40m}
+            - {easy: 2h40m, late: 50m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+          long: true
+
+        # The work, 86-91% of threshold speed, is half distance race pace after
+        # Mosley 2016's 86 to 91% of threshold run pace for a race of up to 8 hours,
+        # read as a share of speed (our reading). Moderate time by spec 8.1. The
+        # shape, the warm-up, the 2-minute recovery and the cool-down are
+        # Pyramidal's tempo run; the repeats and their lengths: no published source
+        # (R9).
+        - id: run_half_race_pace
+          name: Half distance race-pace run
+          description: >
+            Repeats of ten to fifteen minutes at half distance race pace with two
+            easy minutes between, after a long warm-up. More or longer repeats at
+            each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: threshold_pace, range: [0.86, 0.91]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+          levels:
+            - {reps: 3, work: 10m}
+            - {reps: 4, work: 10m}
+            - {reps: 3, work: 15m}
+            - {reps: 4, work: 15m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # Repeats of 400 m at CSS + 2 to + 6 s per 100 m with 30 s easy between,
+        # after Newsome 2024's 6 x 400 m with 30 seconds rest at about CSS + 3 to
+        # 4 s. Moderate time by spec 8.1. The warm-up and the cool-down are
+        # Pyramidal's swims'.
+        - id: swim_half_race_pace
+          name: Half distance race-pace swim
+          description: >
+            Repeats of four hundred metres at half distance race pace with thirty
+            easy seconds between, after a long warm-up. One more repeat at each
+            level.
+          sport: swim
+          environment: pool
+          category: moderate
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 400, target: {anchor: css, range: [2, 6]}}
+                - {type: recovery, duration: 30s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # The work, 77-83% of FTP, is half distance race power after Mosley 2016's
+        # 77 to 83% for a race of 5 to 8 hours (Friel's table: 0.70 to 0.79 for age
+        # groupers). Moderate time by spec 8.1. Three or four blocks of 12 to 20
+        # minutes lie within Gray 2016's two to four blocks of 10 to 30 minutes at
+        # race intensity. The warm-up and the cool-down are Pyramidal's rides'; the
+        # 3 easy minutes between and the levels between: no published source (R9).
+        - id: bike_half_race_pace
+          name: Half distance race-pace ride
+          description: >
+            Repeats of twelve to twenty minutes at half distance race power with
+            three easy minutes between, after a long warm-up. More or longer
+            repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.77, 0.83]}}
+                - {type: recovery, duration: 3m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 3, work: 12m}
+            - {reps: 3, work: 15m}
+            - {reps: 3, work: 20m}
+            - {reps: 4, work: 20m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # Easy at the easy run's range, then a late block at the race pace of
+        # run_half_race_pace (Mosley 2016), then 5 easy minutes. Moderate time in
+        # its late block by spec 8.1. Its top level, 2 h 05, lies within Odell
+        # 2014's longest runs of 1.5 to 2.5 hours for the half. The late block, the
+        # levels and the 5 minutes: no published source (R9).
+        - id: run_half_durability
+          name: Long run with a late race block
+          description: >
+            A long easy run that ends with a block at half distance race pace, then
+            five easy minutes. Longer at each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: work, duration: {level: easy}, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+            - {type: work, duration: {level: late}, target: {anchor: threshold_pace, range: [0.86, 0.91]}}
+            - {type: cooldown, duration: 5m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+          levels:
+            - {easy: 60m, late: 15m}
+            - {easy: 70m, late: 20m}
+            - {easy: 80m, late: 25m}
+            - {easy: 90m, late: 30m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+          long: true
+
+        # --- The full distance's five, in their order (measured, R75) ---
+        # Easy at the outdoor ride's range, then a late block at full distance race
+        # effort by heart rate, 78-84% of LTHR, after Mosley 2019's 78 to 83% of
+        # bike threshold heart rate for a race of 11 to 13 hours and Barrero 2014's
+        # race heart rate at about 0.83 of that at the second threshold; its power
+        # equivalent, 68-74% of FTP, is Mosley 2019's for a race of 11 to 14 hours
+        # (Friel's table: 0.60 to 0.70 for age groupers). Low time by spec 8.1. Its
+        # lengths, 3 to 5 hours, lie within Gray 2016's long ride of three to six
+        # hours with blocks at race intensity; its top level is at the low end of
+        # Odell 2014's longest rides of 5 to 7 hours, and its 2 h 10 at race effort
+        # under Fitzgerald 2019's 70 miles. The race work in one block at the end is
+        # spec 9.6's; no study tests it. The levels between and the 10 easy minutes
+        # at the end: no published source (R9).
+        - id: bike_full_durability
+          name: Long ride with a late Ironman block
+          description: >
+            A long easy ride outdoors by heart rate that ends with a block at full
+            distance race effort, then ten easy minutes. Longer at each level.
+          sport: bike
+          environment: outdoor
+          category: low
+          steps:
+            - {type: work, duration: {level: easy}, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}
+            - {type: work, duration: {level: late}, target: {anchor: lthr, range: [0.78, 0.84], power_equivalent: [0.68, 0.74]}}
+            - {type: cooldown, duration: 10m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}
+          levels:
+            - {easy: 2h, late: 50m}
+            - {easy: 2h10m, late: 1h10m}
+            - {easy: 2h20m, late: 1h30m}
+            - {easy: 2h30m, late: 1h50m}
+            - {easy: 2h40m, late: 2h10m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: full
+          long: true
+
+        # Pyramidal's tempo run, for the full, which has no race-pace run of its
+        # own: its race pace lies inside the easy run's range (the athlete's
+        # decision of 2026-12-10).
+        # The work, 0.88 to 0.94 of threshold speed, is Friel's run zone 3.
+        - id: run_full_tempo_intervals
+          name: Tempo intervals
+          description: >
+            Repeats of ten minutes at a steady pace below threshold with two easy
+            minutes between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+          # and 5: no published source (R9).
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+          distance: full
+
+        # Repeats of 800 m at CSS + 5 to + 9 s per 100 m with 30 s easy between,
+        # after Newsome 2017's set for Ironman swims that begins with 1000 m at
+        # CSS + 5 s, Fujito 2025's elite 10 km open-water swimmers at 92.7% of
+        # critical speed (about CSS + 8 s at a CSS of 1:45, our arithmetic) and
+        # Mosley 2019's fastest 100 m training pace and 10 s. Low time by spec 8.1.
+        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Newsome 2017);
+        # Fitzgerald 2019 holds race-pace swims to 1.2 miles, which the second and
+        # third levels pass. The 800 m and the 30 s: no published source (R9). The
+        # warm-up and the cool-down are Pyramidal's swims'.
+        - id: swim_full_race_pace
+          name: Full distance race-pace swim
+          description: >
+            Repeats of eight hundred metres at full distance race pace with thirty
+            easy seconds between, after a long warm-up. One more repeat at each
+            level.
+          sport: swim
+          environment: pool
+          category: low
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 800, target: {anchor: css, range: [5, 9]}}
+                - {type: recovery, duration: 30s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:
+            - {reps: 2}
+            - {reps: 3}
+            - {reps: 4}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: full
+
+        # Pyramidal's threshold ride, for the full, which has no race-pace ride of
+        # its own: its race power lies inside the easy ride's range (the athlete's
+        # decision of 2026-12-10).
+        # The work range is the top of Coggan's level 4 (91-105% of FTP) cut at
+        # 1.00, so that no work step counts as high. The levels and the 2-minute
+        # recovery are the threshold arm of Stöggl & Sperlich 2014; the paper gives
+        # 2 minutes for its first block, and that the later blocks keep it is our
+        # reading.
+        - id: bike_full_threshold_intervals
+          name: Threshold intervals
+          description: >
+            Repeats of six to eight minutes just below FTP with two easy minutes
+            between, after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+                - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 5, work: 6m}
+            - {reps: 6, work: 7m}
+            - {reps: 6, work: 8m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+          distance: full
+
+        # Easy at the easy run's range, then a late block at full distance race
+        # pace, 78-84% of threshold speed, after Mosley 2019's 78 to 82% of
+        # threshold run pace for a race of 11 to 14 hours and 82 to 85% for 8 to 11,
+        # inside the easy run's range: low time by spec 8.1. Its top level, 2 h 30,
+        # is at the low end of Odell 2014's longest runs of 2.5 to 3.5 hours for
+        # the full; Fitzgerald 2009 asks for runs of 18 miles or more. The late
+        # block, the levels and the 5 easy minutes: no published source (R9).
+        - id: run_full_durability
+          name: Long run with a late Ironman block
+          description: >
+            A long easy run that ends with a block at full distance race pace, then
+            five easy minutes. Longer at each level.
+          sport: run
+          environment: outdoor
+          category: low
+          steps:
+            - {type: work, duration: {level: easy}, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+            - {type: work, duration: {level: late}, target: {anchor: threshold_pace, range: [0.78, 0.84]}}
+            - {type: cooldown, duration: 5m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+          levels:
+            - {easy: 1h15m, late: 25m}
+            - {easy: 1h20m, late: 35m}
+            - {easy: 1h25m, late: 45m}
+            - {easy: 1h30m, late: 55m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: full
+          long: true
+  taper:
+    # The taper keeps its key sessions while the volume falls (Bosquet 2007,
+    # Mujika 2003), so their share rises; it holds no high-intensity work (the
+    # athlete's decision of 2026-12-10). The aims were measured on the week
+    # builder's weeks on 2026-12-10, and the bands are the peak's. No published
+    # source for the values (R9).
+    intensity_distribution:
+      zones:
+        low:      {target: 0.87, min: 0.70, max: 1.00}
+        moderate: {target: 0.13, min: 0.00, max: 0.30}
+        high:     {target: 0.00, min: 0.00, max: 0.10}
+    key_sessions:
+      templates:
+        # --- Pyramidal's six, for a plan of no distance, in its order ---
+        # The work range is the top of Coggan's level 4 (91-105% of FTP) cut at
+        # 1.00, so that no work step counts as high. The levels and the 2-minute
+        # recovery are the threshold arm of Stöggl & Sperlich 2014; the paper gives
+        # 2 minutes for its first block, and that the later blocks keep it is our
+        # reading.
+        - id: bike_threshold_intervals
+          name: Threshold intervals
+          description: >
+            Repeats of six to eight minutes just below FTP with two easy minutes
+            between, after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+                - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 5, work: 6m}
+            - {reps: 6, work: 7m}
+            - {reps: 6, work: 8m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        - id: bike_vo2_intervals
+          name: VO2max intervals
+          description: >
+            Repeats of four to five minutes above FTP with easy spinning between,
+            after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: high
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+                - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 4, work: 4m, rest: 3m}
+            - {reps: 5, work: 4m, rest: 3m}
+            - {reps: 4, work: 5m, rest: 2m30s}
+            - {reps: 5, work: 5m, rest: 2m30s}
+            - {reps: 6, work: 5m, rest: 2m30s}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        - id: run_vo2_intervals
+          name: VO2max run intervals
+          description: >
+            Repeats of four minutes faster than threshold pace with easy running
+            between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: high
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+                - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          levels:  # 5 and 6 reps: no published source (R9)
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # The work, 0.88 to 0.94 of threshold speed, is Friel's run zone 3.
+        - id: run_tempo_intervals
+          name: Tempo intervals
+          description: >
+            Repeats of ten minutes at a steady pace below threshold with two easy
+            minutes between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+          # and 5: no published source (R9).
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # "All at CSS" with 15-second rests and up to 20 x 100 m is Mosley 2015; the
+        # slower end, CSS + 3 s, is Freeman 2016's T-pace + 1 to 3 s. The rest at the
+        # wall is written as 15 seconds of easy swimming, because no step is without
+        # a target (spec 9.3), a choice the athlete accepted on 2026-12-08. The
+        # warm-up's 400 m and the cool-down's 200 m are Polarized's, and lie within
+        # Mosley's 400-800 m and 100-200 m.
+        - id: swim_css_100s
+          name: CSS hundreds
+          description: >
+            Repeats of one hundred metres at CSS pace with a short easy rest
+            between, after a long warm-up. More repeats at each level.
+          sport: swim
+          environment: pool
+          category: moderate
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 100, target: {anchor: css, range: [0, 3]}}
+                - {type: recovery, duration: 15s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          # 10 x 100 m is Botyarov 2021, 20 is Mosley 2015; 8, 12 and 15 repeats: no
+          # published source (R9).
+          levels:
+            - {reps: 8}
+            - {reps: 10}
+            - {reps: 12}
+            - {reps: 15}
+            - {reps: 20}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # The swim's offsets from CSS and its distances: no published source (R9).
+        - id: swim_vo2_intervals
+          name: VO2max swim intervals
+          description: >
+            Repeats of one hundred metres faster than CSS pace with easy swimming
+            between, after a long warm-up. Two more repeats at each level.
+          sport: swim
+          environment: pool
+          category: high
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+                - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:  # no published source (R9)
+            - {reps: 6}
+            - {reps: 8}
+            - {reps: 10}
+            - {reps: 12}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+        # --- The half distance's three: short race-pace work ---
+        # The work, 77-83% of FTP, is half distance race power after Mosley 2016's
+        # 77 to 83% for a race of 5 to 8 hours (Friel's table: 0.70 to 0.79 for age
+        # groupers). Moderate time by spec 8.1. Three or four blocks of 12 to 20
+        # minutes lie within Gray 2016's two to four blocks of 10 to 30 minutes at
+        # race intensity. The warm-up and the cool-down are Pyramidal's rides'; the
+        # 3 easy minutes between and the levels between: no published source (R9).
+        - id: bike_half_race_pace
+          name: Half distance race-pace ride
+          description: >
+            Repeats of twelve to twenty minutes at half distance race power with
+            three easy minutes between, after a long warm-up. More or longer
+            repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.77, 0.83]}}
+                - {type: recovery, duration: 3m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 3, work: 12m}
+            - {reps: 3, work: 15m}
+            - {reps: 3, work: 20m}
+            - {reps: 4, work: 20m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # The work, 86-91% of threshold speed, is half distance race pace after
+        # Mosley 2016's 86 to 91% of threshold run pace for a race of up to 8 hours,
+        # read as a share of speed (our reading). Moderate time by spec 8.1. The
+        # shape, the warm-up, the 2-minute recovery and the cool-down are
+        # Pyramidal's tempo run; the repeats and their lengths: no published source
+        # (R9).
+        - id: run_half_race_pace
+          name: Half distance race-pace run
+          description: >
+            Repeats of ten to fifteen minutes at half distance race pace with two
+            easy minutes between, after a long warm-up. More or longer repeats at
+            each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: threshold_pace, range: [0.86, 0.91]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}
+          levels:
+            - {reps: 3, work: 10m}
+            - {reps: 4, work: 10m}
+            - {reps: 3, work: 15m}
+            - {reps: 4, work: 15m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # Repeats of 400 m at CSS + 2 to + 6 s per 100 m with 30 s easy between,
+        # after Newsome 2024's 6 x 400 m with 30 seconds rest at about CSS + 3 to
+        # 4 s. Moderate time by spec 8.1. The warm-up and the cool-down are
+        # Pyramidal's swims'.
+        - id: swim_half_race_pace
+          name: Half distance race-pace swim
+          description: >
+            Repeats of four hundred metres at half distance race pace with thirty
+            easy seconds between, after a long warm-up. One more repeat at each
+            level.
+          sport: swim
+          environment: pool
+          category: moderate
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 400, target: {anchor: css, range: [2, 6]}}
+                - {type: recovery, duration: 30s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: half
+
+        # --- The full distance's three: threshold and short race-pace work ---
+        # Pyramidal's threshold ride, as in the peak.
+        - id: bike_full_threshold_intervals
+          name: Threshold intervals
+          description: >
+            Repeats of six to eight minutes just below FTP with two easy minutes
+            between, after a long warm-up. More or longer repeats at each level.
+          sport: bike
+          environment: trainer
+          category: moderate
+          steps:
+            - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+                - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+            - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+          levels:
+            - {reps: 5, work: 6m}
+            - {reps: 6, work: 7m}
+            - {reps: 6, work: 8m}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+          distance: full
+
+        # Pyramidal's tempo run, as in the peak.
+        - id: run_full_tempo_intervals
+          name: Tempo intervals
+          description: >
+            Repeats of ten minutes at a steady pace below threshold with two easy
+            minutes between, after a long warm-up. One more repeat at each level.
+          sport: run
+          environment: outdoor
+          category: moderate
+          steps:
+            - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+                - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+            - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+          # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+          # and 5: no published source (R9).
+          levels:
+            - {reps: 3}
+            - {reps: 4}
+            - {reps: 5}
+            - {reps: 6}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+          distance: full
+
+        # Repeats of 800 m at CSS + 5 to + 9 s per 100 m with 30 s easy between,
+        # after Newsome 2017's set for Ironman swims that begins with 1000 m at
+        # CSS + 5 s, Fujito 2025's elite 10 km open-water swimmers at 92.7% of
+        # critical speed (about CSS + 8 s at a CSS of 1:45, our arithmetic) and
+        # Mosley 2019's fastest 100 m training pace and 10 s. Low time by spec 8.1.
+        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Newsome 2017);
+        # Fitzgerald 2019 holds race-pace swims to 1.2 miles, which the second and
+        # third levels pass. The 800 m and the 30 s: no published source (R9). The
+        # warm-up and the cool-down are Pyramidal's swims'.
+        - id: swim_full_race_pace
+          name: Full distance race-pace swim
+          description: >
+            Repeats of eight hundred metres at full distance race pace with thirty
+            easy seconds between, after a long warm-up. One more repeat at each
+            level.
+          sport: swim
+          environment: pool
+          category: low
+          steps:
+            - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+            - type: repeat
+              count: {level: reps}
+              steps:
+                - {type: work, distance_m: 800, target: {anchor: css, range: [5, 9]}}
+                - {type: recovery, duration: 30s, target: {anchor: css, range: [8, 14]}}
+            - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+          levels:
+            - {reps: 2}
+            - {reps: 3}
+            - {reps: 4}
+          progression:
+            strategy: ladder
+            params: {advance_after: 2, hold_on_miss: true}  # advance_after: Pyramidal's, no published source (R9)
+          distance: full
+    progression:
+      weekly_load:
+        strategy: taper
+        # Pyramidal's. Bosquet 2007 and, for triathletes, Mujika 2011 lower the
+        # volume by 41-60% and keep the intensity; no source gives the factors week
+        # by week (R9).
+        params: {weeks: 2, volume_factors: [0.65, 0.45], keep_intensity: true}
+
+constraints:
+  - {rule: max_hard_days_in_row, value: 1}
+  - {rule: min_hours_between_key_sessions, value: 48}
+  - {rule: max_fitness_ramp_per_week, value: 5}
+  - {rule: max_sessions_per_day, value: 2}  # no published source (R9)
+  - {rule: key_bike_power_sessions_on_trainer}
+  - {rule: recovery_week_every, value: 4}
