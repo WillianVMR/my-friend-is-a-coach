@@ -6502,7 +6502,13 @@ and reads no table:
   tuple of `EventDay` (below), none by default: the days of B and C events and the
   lighter days before a B event weigh its weeks' days, and so their targets (10.2,
   "B and C events as built"). They change no phase and no week's place in the
-  cycle.
+  cycle;
+- `goal` (step 16 of stage 3, part 2), the marker goal the plan reads
+  (`MarkerGoalRead`, below), none by default: with one the outline runs to its test
+  week, every week a base week, the block a base with a focus, and the places are
+  counted back from the test week (10.2, "A plan with a marker goal, as built"). It
+  is refused beside an A event, with a test week before the first week, and with a
+  `first_position` other than 0.
 
 An event before the first week, or an input outside its range, is refused with a
 `ValueError`. Where Generate reads the reference load and the fitness from is in
@@ -6565,7 +6571,19 @@ what its caller gives it (`WeekInputs`), and reads no table:
   no session longer than its least on a lighter day (10.2, "B and C events as
   built"). The caller closes the day of a B or a C event: windows on it are refused
   with a `ValueError`. With no event, or only events far from the week, the week is
-  built byte for byte as before.
+  built byte for byte as before;
+- `focus` and `test` (step 16 of stage 3, part 2), the sport the week's key sessions
+  lean to and the threshold test the week holds (9.7), none by default: a focus
+  among the week's sports, a test of one of them and, with a focus, of the focus,
+  else a `ValueError` (10.2, "A plan with a marker goal, as built"). With neither
+  the week is built byte for byte as before.
+
+A marker goal as the planner reads it (`MarkerGoalRead` in `app/planner/model.py`,
+step 16 of stage 3, part 2) is its marker (`ftp`, `threshold_pace`, `css`), its
+sport, which must be its marker's (`app/athlete/markers.py`), its day and its
+block's weeks, a whole number from 1; anything else is a `ValueError`. How long a
+block may be is the goal's rule (3.2). `PlanInputs` takes `goal`, with `test` and
+`tests_sha256`, the threshold tests' file's hash, all three or none.
 
 An event as the planner reads it (`EventDay` in `app/planner/model.py`, step 15 of
 stage 3, part 2) is its day, its priority (A, B or C) and its lighter days, a whole
@@ -8310,6 +8328,179 @@ builds the week around them.
   (11.2), and the eight reference fixtures of the other athletes written anew came
   out unchanged (11.3).
 
+**A plan with a marker goal, as built** (step 16 of stage 3, part 2, 2026-12-10;
+R163 closed). The athlete approved the part's plan on 2026-12-10 with four picks,
+each marked "the athlete's pick" below, and the twelve rulings put with it, marked
+"ruling n, approved with the plan"; a point marked "a ruling of the checker" was
+made by the step's checker while building and told to the athlete on 2026-12-10,
+numbered on from 13 as in the record of 17. The picks of the step's plan of
+2026-12-09 that part 2 builds (3.2: the focus, a recovery test week, the tests'
+file, nothing confirmed by itself) are said as "pick n of the step". Every rule of
+the goal for the planner is `app/planner/focus.py`, pure, like `events.py`, which
+the outline, the week builder, the plan, the store and the routes ask; none writes
+one again. The planner reads a marker goal as `MarkerGoalRead` (10.1, `model.py`:
+its marker, sport, day and block's weeks, refused by its constructor otherwise).
+
+- **Which goal, which weeks** (ruling 1, approved with the plan). A goal is read by
+  its week: its sport planned and its test week the plan's week or a later one
+  (`focus.read_for`); whether it is set aside, and which of several is read, is
+  `store.goal_read`'s (3.2). A goal of a sport not planned is not read at all: no
+  focus, no test, no counting back. The test week is the week that holds the
+  goal's day (`focus.test_week`) and the block the `focus_weeks` weeks that end
+  with it (`focus.block_first_day`, by the goal's own rule in
+  `app/athlete/week.py`). A week's focus is the goal's sport from the block's first
+  Monday to the test week's Monday (`focus_of`), and the test week holds the test
+  (`holds_test`). `PlanInputs.goal`, `.test` and `.tests_sha256` come all three or
+  none; a goal beside an A event, of a sport not planned, not read for the plan's
+  week, or with a test of another marker is a `ValueError`.
+- **The outline** (`OutlineInputs.goal`, rulings 2 and 3, approved with the plan).
+  With a goal the outline runs from the plan's week through the test week, that
+  week included (`weeks_counted`, which `events_span` asks too, so the events read
+  reach the test week), every week a base week: a plain base up to the day before
+  the block, then a base whose `focus` is the goal's sport (`PlanPhase.focus`,
+  stored as `plan_phase.focus`, 6) from the block's first day to the test week's
+  Sunday, or that one phase alone when the block began at or before the plan's
+  week. No build, peak or taper. `OutlineInputs` refuses a goal beside an A event,
+  a test week before the first week and a `first_position` other than 0.
+- **The places counted back** (pick 5 of the step, ruling 2). A week's place in the
+  step cycle is `focus.place_of`: (length − 1 − the weeks from it to the test
+  week) modulo the cycle's length, so the test week takes the cycle's last place,
+  a recovery week while the file's recovery weeks are one, as in the three shipped
+  files (3 build weeks and 1 recovery week; R170). The outline places its weeks by
+  it, and the copy keeps the plan's week's place (`"place"`, below), from which
+  `week_before` gives the next plan its place: after the test week the base goes on
+  from that place, its next week a build week. So setting a goal moves where the
+  recovery weeks fall from the next week generated, as setting an event does.
+  `first_position` is 0 with a goal (`plan.first_position`), as with an event.
+- **A goal set with fewer weeks than its block** (the athlete's pick 3). The weeks
+  left are the block: a block cut short at its start is not refused, the focus
+  covering the plan's weeks to the test week (R176).
+- **A focus week** (the athlete's pick 1; pick 4 of the step; rulings 6 and 7,
+  approved with the plan). In a week with a focus (`WeekInputs.focus`) a count's
+  key templates come from two rotations, each by the rules of a week without one:
+  the focus sport's own templates in the file's order (`key_cycle` of that sport
+  alone) and the other sports' cycle, each carried on from the week before by
+  `_first_after` over its own cycle (`_focus_chosen`, `_templates_of`). The count
+  is shared by `focus_counts`: the focus sport takes half, rounded up, never more
+  than its `per_sport_max`, the others the rest within theirs, and what they cannot
+  hold goes back to the focus sport up to its most (R171). The two sides take the
+  week's places in turn, the focus sport's first (`alternated`), week by week, so a
+  week of one key session gives it to the focus sport. Kept key sessions count
+  within the choice as without a focus. The split of easy time does not change.
+  The focus changes nothing, the week being chosen as without one, when the focus
+  sport is the only sport of the cycle (an athlete of one sport gets only the test
+  from the block), when the phase has no key template of the focus sport, when the
+  week's brief names key sessions (a brief's key sessions win, ruling 6), and in a
+  try that holds double days, whose single key sessions are chosen as without a
+  focus (ruling 14 of the checker). A `first` given with a focus is a `ValueError`:
+  only the ceilings give one, and they read no focus.
+- **What the focus gives in practice** (the athlete's review of 2026-12-10). With
+  the shipped files' base weeks of one or two key sessions, the rule gives the
+  focus sport nearly every key session of the block: the reference triathlete
+  with an FTP goal (11.3) has one key session, a ride, in seven of her eight weeks,
+  a ride and a run in one, and no key swim, and her time by sport does not move.
+  The athlete kept the rule as built ("Accept, light day"); it is a default no
+  source backs (R9, R172), and a week's brief may name the key sessions she wants
+  (below, "The week brief as built").
+- **The test week** (ruling 4, approved with the plan; the athlete's picks 2 and
+  4). The week holds the goal's test (`WeekInputs.test`, of the week's focus) as
+  its one key session, made by `sessions.test_session` (9.7: key, category `high`,
+  reason `key`, no level, known by its id; ruling 5) when the snapshot can make it
+  (`can_make_test`) and no kept session is it. `weeks_by_count` first tries one
+  count, the test alone beside the kept sessions, with no double day and the
+  bricks as in any try, the key sessions placed as late in the week as the rules
+  allow (`place_keys` with `latest_first`, which tries each pass's days from the
+  last, a day's windows still by start: the passes still leave the rest day, the
+  long days and the brick days free first, so the long sessions keep their days
+  before the test is placed late, R174). That try is the answer when one of its
+  counts has a week, above its target or not (ruling 14 of the checker). Otherwise,
+  and when the snapshot cannot make the test, the week is worked exactly as
+  without a test, and the test is left out (the athlete's pick 4): never a
+  refusal. A kept session that is the test is the week's test, and none is added
+  (ruling 14 of the checker). The test is a key session of its sport for every
+  rule; its category `high` weighs in the week's shares (R173): `W-DIST` passes for
+  each of the nine shipped combinations of a file and a test on the reference
+  triathlete, tested by hand (`tests/planner/test_week_focus.py`).
+- **The eve of the test** (decided by the athlete on 2026-12-10, on reviewing the
+  reference test week: "Accept, light day"). The day before the test, when it is a
+  planned day of the week (`_eve`, worked out once the test is placed or kept), is
+  a light day for the builder's own sessions: the days lighter for the easy
+  training are read in one place (`_lighter`: the lighter days before a B event and
+  the eve), so on the eve an easy session lasts its least (`easy_least`), it is no
+  long ride's or long run's day, and a brick asked on it is not held and is said
+  left out by `left_out`. The test's try is made first with the light eve, then
+  exactly as before, then the week without the test: the test matters more than
+  its eve. A kept test's week is worked as without a test with the light eve of
+  the kept test, then exactly as before; a key session of that week is not barred
+  from the eve. The eve is the builder's rule alone, not an invariant: no check
+  judges it, so an edit by hand may put anything there (R175). A test on the
+  week's first planned day has no eve in the week.
+- **The test left out** (the athlete's pick 4). `TEST_LEFT_OUT`, one fixed sentence
+  with no number: "The test was left out: no window of the week has room for it,
+  or it could not be planned within the week's rules." For a stored week it is
+  `stored.test_left_out` (the copy's goal, the week its test week, no standing
+  session of the test) and `store.test_left_out_of` for the routes, false for an
+  edited week and for a file not installed with the plan's hash, as for the double
+  days left out: a test skipped, deleted or replaced by hand is the athlete's.
+  Worked out when read, stored nowhere. Whether a week holds the test is
+  `focus.test_held`.
+- **The week brief in a test week** (ruling 4). `BriefLimits.test` (`limits_of`'s
+  `test`, from `plan._holds_test`) makes `keys_least` and `keys_most` 0, so a brief
+  that names a key session there is `too_many_key_sessions`; the brief's other
+  fields stay what they are in any week.
+- **The ceilings** (`app/planner/ceiling.py`) read no goal: no focus and no test,
+  as they read no brick, no brief and no double day.
+- **Generate** (`store.week_reading`) reads the goal with its test from the
+  threshold tests' file (`goal_read`, `tests.by_marker`) and the file's hash, and
+  hands them to `PlanInputs`; every week of the plan takes its focus, and the test
+  week its test. The plan stores each phase's focus, and titles a test session
+  with its test's name (`title_of`).
+- **Stored** (`parameters`, `stored.py`). The copy writes `"marker"`, only for a
+  plan made with a goal: `{"marker", "day", "focus_weeks", "test",
+  "tests_sha256", "place"}`, the goal's marker, its day as ISO text and its block's
+  weeks, the id of its test, the hash of the threshold tests' file, and the place
+  of the plan's week in the cycle counted back from the test week (`place_of`). So
+  a plan that read none keeps its copy byte for byte, which the pinned copies hold,
+  and `PARAMETERS_VERSION` stays 1. It is compared like any key in "the same plan"
+  (`same_inputs`), so a changed goal, test or tests' file makes a new plan.
+  `marker_planned` reads it back and refuses every shape it does not write.
+  `week_before` gives the place the copy keeps for a plan that read a goal, None
+  for a plan with an event, and the plan's `first_position` otherwise.
+- **The goal changed** (`goal_changed` in `app/api/plan.py`, `MadeFrom.goal_changed`,
+  16). The goal the copy holds, or none, is not the one `goal_read` reads now for
+  the plan's week and sports, compared by marker, day and block's weeks, so
+  another day in the same test week is a change; a goal whose test week has passed,
+  on either side, is no change (a ruling of the checker, told to the athlete on
+  2026-12-10, as for an event whose day has passed). Nothing stored changes when
+  the goal does.
+- **Read back** (16). The stored plan says the goal its copy holds (`marker`: the
+  marker, its sport, the block's first day and the test week) and each phase its
+  focus; a generated week, a week made and not stored (`made_week`, the coach's
+  draft) and an applied change say the week's `focus` and its `test` (the marker,
+  whether a standing session is the test, and the sentence when it was left out,
+  none for an edited week); the page of a test session says what to do after it
+  (`test`, `focus.AFTER_TEST`, 4.1). A target is never read.
+- **Editing** (12.1). A test session takes what a key session of no template of
+  its phase takes; "Make again" builds the week as the plan was made, focus and
+  test included, by the checker's ruling 15 (`_test_rebuilt`); the tests' file is
+  held as the methodology's (ruling 8, approved with the plan).
+- **A plan with no goal read** is made byte for byte as before. Properties hold
+  it (11.2): an outline with no goal has no focus
+  (`tests/planner/test_outline_focus_properties.py`), a week with no focus and no
+  test is the week of the defaults (`tests/planner/test_week_focus_properties.py`),
+  and a plan with no goal writes no `"marker"`
+  (`tests/planner/test_plan_properties.py`); a week with no focus and no test was
+  checked on 11,000 drawn weeks against `eecf4e7`, the commit before the week
+  builder read a goal. The ten
+  reference fixtures of 11.3 written anew came out unchanged; the eleventh is new.
+  A change to `tests/strategies.py` changes what the strategies drawn after it
+  draw, so such a comparison is keyed by the drawn inputs, pickled, and built by
+  the old code extracted with `git archive`, not by the seed alone (11.2).
+- **Numbers no source backs**, defaults the athlete has not reviewed (R9): the
+  focus's half rounded up (R171). The test placed as late as the rules allow and
+  its light eve are the athlete's picks, which no source backs either (R174,
+  R175).
+
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
 the step's plan on 2026-12-06, unless it says otherwise.
@@ -8549,6 +8740,7 @@ and chat edits** the same checks produce warnings (D15).
 | `S-TARGET` | Step | Target derived from the stored threshold snapshot and inside sane bounds |
 | `B-RECOVERY` | Block | A recovery week at least every N weeks |
 | `B-TAPER` | Block | Load decreases through the taper |
+| `B-FOCUS` | Block | A focus block ends the plan, in a recovery week |
 | `P-PHASES` | Plan | Phases are contiguous and end on the goal date |
 
 The maximum of `S-DAYMAX` is the lowest of the three limits on the sessions of a day
@@ -8943,6 +9135,21 @@ cases. A check whose rule the week's phase does not name is skipped.
   0 and below about 1e-9 would fail it even in an outline of the builder's own.
   None is that small: a load is a sum of session loads, 0 or at least 1, which is
   also how the properties draw loads (11.2).
+- **`B-FOCUS`**, on an outline (step 16 of stage 3, part 2, 2026-12-10; 10.2, "A
+  plan with a marker goal, as built"). A phase with a marker goal's focus is the
+  outline's last phase, and its last week is a recovery week: the test week ends
+  the plan, and the cycle is counted back so that it is one. Two cases, with no
+  number, after `B-TAPER` and before `P-PHASES` in the table's order:
+  - `not_last_phase`: a phase with a focus is not the outline's last phase, placed
+    at its first day;
+  - `last_week_not_recovery`: the last week of a phase with a focus, the week whose
+    Monday is the latest of the outline's within the phase, is not a recovery week,
+    placed at that week's Monday. A phase that holds no Monday of the outline has
+    no week to judge.
+
+  How long a focus block lasts is the goal's rule (3.2), not the check's. An
+  outline with no focus is judged exactly as before. The outline's own properties
+  hold that every outline the planner makes with a goal passes it.
 - **`P-PHASES`**, on an outline. Seven cases, with no number:
   - `no_phase`: the outline has no phase, placed at its first week;
   - `first_not_at_start`: the first phase does not start on the first week's
@@ -8952,7 +9159,10 @@ cases. A check whose rule the week's phase does not name is skipped.
   - `not_on_monday`: a phase after the first does not start on a Monday, since
     phases change on Mondays (a ruling);
   - `out_of_order`: a phase does not come after the one before in the order base,
-    build, peak, taper, the same name twice included;
+    build, peak, taper, the same name twice included, but for one exception since
+    step 16 of stage 3, part 2: a base with a marker goal's focus right after a
+    base without one, the two phases of a plan with a marker goal (ruling 3 of
+    that part, approved by the athlete on 2026-12-10);
   - `last_not_at_end`: the last phase does not end on the event day, or, without an
     event, on the last week's Sunday, placed at its last day;
   - `week_not_in_its_phase`: a week's phase is not that of the first phase, in the
@@ -8966,7 +9176,11 @@ held fourteen, and the long session's share and a fill template's duration bound
 which step 9 left out, came back as `W-LONG` and `S-LENGTH` (decided by the athlete
 on 2026-12-03). Seventeen since the brick step of stage 3, with `S-BRICK` after
 `S-WINDOW`. Eighteen since step 15 of stage 3, part 2, with `W-EVENT` after
-`W-LONG`. The preferred rest day is not an invariant: it is a wish (3.4).
+`W-LONG`. Nineteen since the double-threshold-days step of stage 3, with `W-DOUBLE`
+after `W-SPACING`. Twenty since step 16 of stage 3, part 2, with `B-FOCUS` after
+`B-TAPER`, which the pinned table of `tests/validation/test_violation.py` holds. The
+preferred rest day is not an invariant: it is a wish (3.4). Neither is the eve of a
+marker goal's test, a light day by the week builder's rule alone (10.2, R175).
 
 ### 11.2 Property-based tests
 
@@ -9335,6 +9549,39 @@ evening window. The properties:
   JSON too, writing `"doubles"` exactly when it read one
   (`backend/tests/planner/test_plan_properties.py`).
 
+**Added in step 16 of stage 3, part 2** (2026-12-10). In
+`backend/tests/strategies.py`: `a_marker_goal` draws a marker goal as the planner
+reads it, its test week from a given first week on and its block within the goal's
+own bounds; `outline_inputs` and `plan_inputs` take `goal=`, off by default and
+drawn after everything else, so that without it every value is drawn as before
+(`plan_inputs`' goal is of one of the week's sports, with its shipped test and the
+tests' hash and no A event); `shipped_threshold_tests` loads the shipped tests
+once; `focus_week_inputs` draws `sports_week_inputs` or `bricks_week_inputs` first,
+then a focus among the week's sports or none and, with one, whether the week holds
+the shipped test of that sport, in a recovery week. A change to `tests/strategies.py`
+changes what the strategies drawn after it draw, so a comparison of the builder
+before and after a change is keyed by the drawn inputs, pickled, and built by the old
+code extracted with `git archive`, not by the seed alone. The properties:
+
+- over `outline_inputs(goal=True)`
+  (`backend/tests/planner/test_outline_focus_properties.py`): the outline passes
+  its own checks, its last week is the test week and a recovery week, every week is
+  a base week, its phases are a plain base then the block, each week's kind is the
+  cycle's for its place counted back, and the same inputs give an equal outline;
+  without a goal no phase has a focus;
+- over `focus_week_inputs` (`backend/tests/planner/test_week_focus_properties.py`):
+  the builder never raises and a built week passes every check; a week with a focus
+  holds a key session of its sport; a test week holds its test alone or is the week
+  without it; a week with neither is the week of the defaults; and in a built week
+  that holds its test and whose eve is a planned day, no session the builder made on
+  the eve is called long or is a leg of a brick (whether its easy sessions last
+  their least is held by hand, since a week the light eve leaves with no week is
+  made as before: a thin property, R175);
+- a plan with a marker goal never raises, its outline passes its own checks and
+  ends with the test week, a recovery week, and its copy reads the goal back at the
+  place `focus.place_of` gives; a plan with no goal writes none
+  (`backend/tests/planner/test_plan_properties.py`).
+
 Later: every property listed at the top is now built. Every invariant holding, no
 session outside a window, the same plan from the same inputs and the infeasibility
 report are held for the week by the properties above, and a command undone by the
@@ -9359,7 +9606,8 @@ two on the Norwegian file (below). Since step 15 of stage 3, part 2, eight: the
 triathlete with events, a fourth on the Polarized file (below). Since the
 double-threshold-days step of stage 3, ten: the cyclist and the triathlete on
 Norwegian who name double threshold days, a third and a fourth on the Norwegian
-file (below). That stays short of the aim above, a few
+file (below). Since step 16 of stage 3, part 2, eleven: the triathlete with a
+marker goal, a fifth on the Polarized file (below). That stays short of the aim above, a few
 athletes for each methodology. The code is `backend/tests/planner/reference.py`,
 which builds every plan by the same steps and code. Which file an athlete is
 planned with is `Athlete.file`, the Polarized file by default, read through
@@ -9400,7 +9648,8 @@ planned with is `Athlete.file`, the Polarized file by default, read through
   coming out byte for byte as before, and `--show` prints the cyclist character
   for character as before, then the triathlete. Since step 18 of stage 3 they
   cover all five athletes, since step 19 all seven, since step 15 of stage 3,
-  part 2, all eight, and since the double-threshold-days step all ten (below).
+  part 2, all eight, since the double-threshold-days step all ten, and since step
+  16 of stage 3, part 2, all eleven (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -9638,6 +9887,69 @@ after the two on Norwegian and before the triathlete with events, who stays last
 - **Reviewed by the athlete.** On 2026-12-09 the athlete looked at the twelve weeks
   of both, with every count the builder tried in every build week, and accepted
   them with rule A ("Accept, keep rule A"; R9, R145, R146).
+
+**The reference triathlete with a marker goal** (step 16 of stage 3, part 2,
+2026-12-10; ruling 12 approved by the athlete with the part's plan that day; the
+step's plan of 2026-12-09 called her the ninth, and two came first). She is the
+triathlete exactly as she is, on the Polarized file, with no event at all and a
+made-up marker goal for the FTP (`MARKER_TRIATHLETE`, `Athlete.goal`, none for the
+ten others): its day Sunday 28 February 2027 and a block of 8 weeks, her test the
+shipped `bike_ftp_test_20` read through the tests' loader. `reference.py` gives the
+goal to the outline (`OutlineInputs.goal`) and to each week its focus and, in the
+test week, the test, as a generated plan's weeks take them (10.2, "A plan with a
+marker goal, as built"). She stands last in `ATHLETES`, after the ten of before.
+
+- **Her outline** runs from Monday 4 January 2027 through the test week, Monday 22
+  to Sunday 28 February: 8 weeks, every one a base week, in one base phase with the
+  bike as its focus, since the block begins on the plan's first day. The places are
+  counted back from the test week, the last place of the file's cycle of 3 build
+  weeks and 1 recovery week: build, build, build, recovery, build, build, build,
+  recovery. It passes the outline's checks.
+- **Her weeks.** Her fixture, `backend/tests/planner/reference_marker_weeks.json`,
+  in the triathlete's form, pins three weeks: the block's first build week (4
+  January, `which: "focus"`), its first recovery week (25 January,
+  `"focus_recovery"`) and the test week (22 February, `"test"`). Each writes its
+  `focus`, and the test week the id of its test (`test`); no other athlete's
+  fixture writes either, so the ten others came out of `--write` byte for byte as
+  they were.
+- **What they hold.** The focus week's one key session is a ride, the short
+  intervals on the trainer; the recovery week's one key session is a ride, the long
+  intervals, and it aims below each of the three build weeks before it. The test
+  week holds the test alone as its key session, on the trainer on Sunday 28
+  February at 07:00, the latest day, in its window of 07:00 to 10:00, for its 81
+  minutes. With the light eve (decided by the athlete on 2026-12-10, below) its
+  Saturday, the eve, is empty and no long session; its long ride is Tuesday's 60
+  minutes, which before the eve was Saturday's 115, its long run Thursday's, which
+  was Wednesday's (a long run never goes the day after a long ride, 10.4), and a
+  ride of 60 minutes stands on the Friday; it aims at 414.9 and holds 414.1. Over
+  her eight weeks the focus gives the bike nearly every key session: seven hold one
+  key session, a ride, one holds a ride and a run, and none a key swim; her time by
+  sport does not move (10.2, R172).
+- **Tests.** `test_reference_marker_weeks.py` holds the fixture against the plan
+  built anew; who she is and that her test is read through the loader; her place
+  in `ATHLETES`; her outline and its places worked out by hand, passing the
+  outline's checks; every week with her focus, no event and the test in the test
+  week alone, passing every check of 11.1; the focus week's one key ride, the
+  recovery week's one key ride and lower target, the test alone on Sunday on the
+  trainer for 81 minutes, the Saturday before it holding no session longer than
+  its least and none called long, the long ride on Tuesday and the long run on
+  Thursday; and that no other athlete's file writes a focus or a test.
+- **Made anew and read.** `--write` now writes eleven fixtures, the ten others byte
+  for byte as before, and `--show` prints the eleven athletes, the ten as before
+  and her last, naming a test session by its name and saying each week's focus and
+  where the test stands, or that it was left out. A change to what the builder
+  answers for her means the athlete reviews her weeks again; her fixture changes
+  only when what the builder makes of a marker goal, or of the triathlete, is meant
+  to change. It was written anew once on purpose, for the light eve (`57322f2`),
+  only her test week changing.
+- **Reviewed by the athlete.** On 2026-12-10 the athlete looked at her three weeks
+  as first built (the focus week, the recovery week and the test week, the test
+  week then holding Saturday's long ride of 115 minutes) and answered "Accept, light
+  day": the weeks accepted, the focus rule kept as built though it gives the bike
+  nearly every key session of the block (R172), and one change decided, the day
+  before the test a light day (10.2, R175). The test week as rebuilt with the light
+  eve was put to the athlete the same day and waits for her review:
+  <the checker fills this: the athlete's word on the rebuilt test week>.
 
 ### 11.4 Conformance in the product
 
