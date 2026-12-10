@@ -969,11 +969,11 @@ phases:
           distance: full
 
         # Repeats of 800 m at CSS + 5 to + 9 s per 100 m with 30 s easy between,
-        # after Newsome 2017's set for Ironman swims that begins with 1000 m at
+        # after Swim Smooth 2017's set for Ironman swims that begins with 1000 m at
         # CSS + 5 s, Fujito 2025's elite 10 km open-water swimmers at 92.7% of
         # critical speed (about CSS + 8 s at a CSS of 1:45, our arithmetic) and
         # Mosley 2019's fastest 100 m training pace and 10 s. Low time by spec 8.1.
-        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Newsome 2017);
+        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Swim Smooth 2017);
         # Fitzgerald 2019 holds race-pace swims to 1.2 miles, which the second and
         # third levels pass. The 800 m and the 30 s: no published source (R9). The
         # warm-up and the cool-down are Pyramidal's swims'.
@@ -1400,11 +1400,11 @@ phases:
           distance: full
 
         # Repeats of 800 m at CSS + 5 to + 9 s per 100 m with 30 s easy between,
-        # after Newsome 2017's set for Ironman swims that begins with 1000 m at
+        # after Swim Smooth 2017's set for Ironman swims that begins with 1000 m at
         # CSS + 5 s, Fujito 2025's elite 10 km open-water swimmers at 92.7% of
         # critical speed (about CSS + 8 s at a CSS of 1:45, our arithmetic) and
         # Mosley 2019's fastest 100 m training pace and 10 s. Low time by spec 8.1.
-        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Newsome 2017);
+        # 1,600 to 3,200 m of work against such sets of 4 to 6 km (Swim Smooth 2017);
         # Fitzgerald 2019 holds race-pace swims to 1.2 miles, which the second and
         # third levels pass. The 800 m and the 30 s: no published source (R9). The
         # warm-up and the cool-down are Pyramidal's swims'.
