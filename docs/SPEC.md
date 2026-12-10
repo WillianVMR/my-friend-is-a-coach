@@ -12010,7 +12010,8 @@ step C1 every turn was sent `coach.md` alone.
   the provider and to the number check of that turn.
 - **What the prompt and the notes divide.** `coach.md` owns what the coach is and
   can do, the application and its screens, and how to answer; it changed with the
-  week editor and in step C3 of the coach (below). The notes own the methodology's why, from its sources,
+  week editor, in step C3 of the coach and in the follow-up to the coach's
+  instructions of 2026-12-10 (below). The notes own the methodology's why, from its sources,
   and say nothing about the screens (9.2). Since step C2 the prompt says that the
   notes cite a source by its `get_methodology` id in square brackets and the file as
   `[file]`; that the athlete is told a source's author and year and never its id;
@@ -12157,12 +12158,73 @@ step C1 every turn was sent `coach.md` alone.
     athlete in Settings after it, and the light day before the test.
 
   No coach notes changed: the notes say nothing of a marker goal.
+- **Changed in the follow-up to the coach's instructions** (2026-12-10). The
+  athlete raised the ceiling to 4,000 words that day ("lets raise to 4000 words,
+  that will give us room"), and the prompt was brought in line with `main` at
+  `4ea56a8`, changing only sentences that were wrong or incomplete and adding what
+  was missing. This closes the facts the four bullets above sent to the coach's
+  lane, which stay as the record they are.
+  - **B and C events.** The outline runs to the week of the A event, "or to the
+    test week of a marker goal it reads, or covers eight weeks of base without
+    either", and "A B or a C event in force leaves the plan the eight weeks of
+    base." `get_plan` "says whether a threshold has changed since, and whether the
+    events have (event_changed): the event it counts back from, where an event
+    whose day has passed is not a change, or the events from the Monday before its
+    generated week to the Sunday after it, compared even once its own event has
+    passed. It does not say whether a marker goal has changed." (`get_plan` names
+    no `goal_changed`, 15.3.) "The plan trains the profile's sports whatever the
+    event or goal, and counts back from an A event's day alone". "A B or a C
+    event's day is closed, weighs nothing in its week's target load, and stands
+    for one of its week's key sessions, so that week holds one fewer"; a B event's
+    lighter days (`light_days` in `get_athlete_state`) "hold no key session and no
+    brick, their easy sessions last their least, and they weigh less in the
+    target". The long ride or run is there "unless every easy session of that
+    sport falls on a lighter day", and "a brick on an event's day or a lighter day
+    is left out that week". `get_plan` gives the plan's other events (`events`)
+    and those of its generated week, with that week's lighter days
+    (`week_events`).
+  - **The marker goal.** "A marker goal is a goal on Settings to raise one
+    threshold ... by a test in its test week"; `get_athlete_state` gives it
+    (`marker_goal`, with `reached`, `not_practiced` and `read_by_the_plan`, which
+    is true when its sport is practiced), and while one is in force no event is.
+    "With a goal it reads, the plan is all base: a base whose focus is the goal's
+    sport over the focus block, after a plain base when the block starts later."
+    "In a focus week the focus sport takes half the key sessions, rounded up and
+    within its most, and the first place, so a week of one key session gives it
+    the focus sport, unless the week's brief names the key sessions"
+    (`focus_counts`, `alternated`; `get_plan`'s `focus` and `week_focus`). A test
+    "comes from the threshold tests' file instead, with the test's name as its
+    title and no level" (`title_of`, `test_session`), and its targets from that
+    file. "The test week holds the test as its one key session, as late in the
+    week as the rules allow, and the engine makes the day before it a lighter day
+    for the easy sessions and bricks when it can"; a test that cannot be planned is
+    left out, which `week_test` says; "In a test week a brief names no key
+    session, and get_brief_options allows none." "After a test the application
+    changes no threshold by itself: a threshold changes only when the athlete
+    confirms it on Settings, and the test's page says how. Until then, speak of
+    the thresholds in force." (`AFTER_TEST`, which no tool sends.)
+  - **Double threshold days.** Among the preferences, "double threshold days".
+    "On a methodology whose get_methodology gives double_days, a build week may
+    hold a double threshold day on a day the athlete named on Settings: two key
+    sessions in the moderate zone, at least the hours it gives apart."
+    `get_week`, `get_planned_session` and a draft's sessions give each one's place
+    (`double`), "null, and absent in a draft, for a session in none"; `get_plan`,
+    and a draft when there is one, give `doubles_left_out`; "A brief does not speak
+    of double days, and a brief that names key sessions plans none." The why stays
+    in the methodology's coach notes (9.5).
+
+  Tests pin each new sentence, and a test holds that every field the prompt now
+  names is a field of the model of the tool it names it for. No tool, no
+  `SENT_BY_TOOL`, no coach notes, no frontend and no mock changed. The docstring
+  of `generate_week` in `app/api/plan.py` says the coach's draft calls it, in the
+  present.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
-its sessions, templates, levels and bricks, the week's brief, the methodology
-file, the Calendar and copies set aside); that the coach reads and explains and
+its sessions, templates, levels and bricks, B and C events and their lighter
+days, a marker goal, its focus and its test, double threshold days, the week's
+brief, the methodology file, the Calendar and copies set aside); that the coach reads and explains and
 can draft a week's brief and changes nothing itself, so for any other change it
 says what to change on Planning or on Settings and to generate again; how to draft a
 brief (above); the rule
@@ -12192,7 +12254,7 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 2,900 words (1,989 as built; 2,219 since main brought the week brief,
+  1,200 to 4,000 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17; 2,249 since
   step C2, which added how the notes cite their sources; 2,300 since main brought
   the week editor into step C2, the ceiling raised from 2,250 for it, a ruling of
@@ -12201,9 +12263,12 @@ against the code.
   reached as built, the room made by cutting words that carried nothing; and to
   2,900 by the athlete's ruling of 2026-12-09, for what step 15 and step 14 of
   stage 3 added and the prompt was silent on, above; at the ceiling of 2,900 as
-  built). The notes are held apart,
+  built; and to 4,000 by the athlete's ruling of 2026-12-10, "lets raise to 4000
+  words, that will give us room", for what B and C events, the marker goal and
+  double threshold days added, above; 3,500 as built, room left for steps still to
+  come). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
-  about twice the words of one without (R88).
+  2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
   sentence (10.1), not the rationale of text this section once named (6). The coach
   explains from that sentence, the session's steps and template, the plan's outline
@@ -17346,6 +17411,31 @@ athlete on 2026-12-08).
       own marks (R69, R70, R90).
     - The review report.
     - Open: R131 to R141.
+- The coach's instructions brought in line (a follow-up of the coach's steps; 15.4,
+  18), on 2026-12-10. `backend/app/chat/prompts/coach.md` says what B and C events,
+  a marker goal and double threshold days change, and five of its sentences made
+  wrong by steps 15 and 16 of stage 3 are corrected (15.4, "Changed in the
+  follow-up to the coach's instructions"). Built in lane A's worktree on the branch
+  `stage-3/coach-instructions`, cut from `origin/main` at `4ea56a8`, by a subagent
+  on Opus. No migration, no dependency, no tool, no route, no screen and no coach
+  notes changed.
+  - **Decided by the athlete** on 2026-12-10: the ceiling of the prompt raised from
+    2,900 to 4,000 words ("lets raise to 4000 words, that will give us room").
+  - **What changed:** the prompt, 3,500 words as built, room left for the steps
+    still to come; `MOST_WORDS` in `tests/chat/test_prompts.py`; the test of what
+    the event changes, its sentences brought to the new ones; new tests of what B
+    and C events, a marker goal and double threshold days change, and one that each
+    field the prompt names is a field of its tool's model; the docstring of
+    `generate_week` in `app/api/plan.py`, in the present; `CLAUDE.md`'s sentence on
+    the ceiling.
+  - **How it was checked:** by the writer, `tests/chat` and
+    `tests/api/test_examples.py` on the local test database, 821 passed, unpiped;
+    the backend's `ruff check`, `ruff format --check` and `mypy` clean. Checked by
+    the checker: to be recorded at review.
+  - **Risks:** R179 closed; R99 narrowed to the Calendar, the coach notes and a
+    draft's events; R135 and R88 brought to the new ceiling.
+  - **What is left:** the three coach notes on B and C events (R99), each changed
+    file accepted by the athlete again.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
   `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
@@ -17837,7 +17927,7 @@ of it: it is stage 2.
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of every installed file are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |
-| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Since step C3 of the coach the prompt is longer, its ceiling 2,900 words (R135). Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
+| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Since step C3 of the coach the prompt is longer, its ceiling 2,900 words, and since the athlete's ruling of 2026-12-10 4,000 words, 3,500 as built (R135). Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
 | R89 | While a turn runs the panel shows a view built from the stream, and the conversation as stored is the truth (4.6). After Stop the server stores the stop only at the model's next event (R70), so the panel reads the conversation again for about fifteen seconds (`READS_AFTER_STOP_MS`, waits of 1 to 5 seconds) and then shows the turn as the server has it. Found in step C2 of the coach | When the stop is stored later than that, the turn is shown unfinished, with Try again, until the conversation is read again; a Try again or a new message meanwhile may be refused with "The coach is still answering in this conversation". A view and the stored turn could differ in what they show while the turn runs | The view is in the stored turn's order, so replacing it moves nothing (a ruling of the checker after looking at the mock), and every turn's end reads the stored conversation again. Open: the real length of the silence is the Verify of R70 |
 | R90 | The panel was looked at only on the mock (`pnpm dev:mock`), with an invented stream, and the tests have no layout (4.6). Found in step C2 of the coach | The first real turns are the first time a real stream, through the host's proxies, reaches the panel: events held, a cut, a long silence or a long reply may show faults the mock did not (R69, R70) | The athlete's own first turns on the deployed service, and their three reports, which a documents follow-up records (7.2, decided by the athlete on 2026-12-08). The mock plays each way a turn can go, chosen by a word of the message, and the stream's parser is tested on chunks cut anywhere. Open |
 | R91 | The default split of 50% bike, 30% run and 20% swim rests on two studies of long-distance recreational athletes (Rüst and others 2011, full distance; Leischik and Spelsberg 2014, half and full distance mixed); nothing read speaks for the sprint, the Olympic or the half distance alone, and the one study of the Olympic distance read was judged too weak to change a number (Falk Neto and others 2021), so a format changes no split (decided by the athlete on 2026-12-08; 10.2, "Why a format changes no split"). Found in step 15 of stage 3 | An athlete training for a sprint or an Olympic triathlon is planned with the split of the long distances unless they set their own | Open, accepted: settled when a better source for the shorter formats is read, or when the athlete says otherwise; meanwhile the athlete's own split (3.4) or a week's brief sets another |
@@ -17848,7 +17938,7 @@ of it: it is stage 2.
 | R96 | The lighter days' numbers come from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): 3 to 5 lighter days before a B event, 3 by default, and a session on a lighter day held to its easy template's least rounded up to five minutes (`easy_least`; 30 minutes for a run or a swim, 45 or 60 for a ride in the Polarized file). Found in part 2 of step 15 of stage 3 | A B event's days before it may be too light or too heavy for the athlete; a lighter day cannot hold an easy session longer than its least, even where the week would carry it | Open, each a default until reviewed after a season |
 | R97 | A week with a B or a C event aims at its weights' share of the target it would have without them: a lighter day weighs the file's last taper factor (0.45 in the three shipped files), a use of the factor that is the checker's, not the file's sources'; a file with no taper factor weighs a lighter day 1 (ruling of the checker 9). The race's own load is planned nowhere and projected nowhere: the event's day weighs 0, so fitness projected through the week leaves the race out. Found in part 2 of step 15 of stage 3 | A week with a race aims lower than the race and its days make it, and the fitness projected after it is lower than the race will make it, so the week after may aim lower than it could | Open: the athlete reviews the eighth reference athlete's weeks (11.3) and the rule of the target, a review meant to come before the push of part 2 (PR 65, merged on 2026-12-09) and not recorded here |
 | R98 | An event has no sport and no hour: it counts in `W-KEYS` overall and not per sport, and `W-SPACING` and `W-CROSS` do not read it (rulings of the checker 2 and 3). A brief stored with a plan binds "Make again", so a week whose brief asks the most key sessions of its phase, with a B or a C event added after it was made, is not made again: `no_week_passes` with `W-KEYS` in the way, and the options do not offer it (ruling of the checker 20). Found in part 2 of step 15 of stage 3 | A key ride may be planned the day after a race run, or a key session a few hours after a race, with no warning; and an athlete who asked for the most key sessions in a week's brief cannot make that week again beside an event added since, but can generate it again or edit it by hand | Open. Ruling 20 waits for the athlete's choice between that refusal and a rebuild that gives up the brief's last key session; the rest waits for an event with a sport and an hour, with step 17 |
-| R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Open: follow-ups for the Calendar, and for the coach's lane (the prompt and the notes, each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models |
+| R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Narrowed on 2026-12-10: the follow-up to the coach's instructions corrected the five sentences of the prompt and says B and C events, their lighter days and the fields that give them (15.4). Open: follow-ups for the Calendar, for the three coach notes (each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models |
 | R100 | Few drawn weeks hold a session on a lighter day: about 7 in 300 of the weeks the properties draw with events, so the lighter days' rules (no key session, no brick, every session at its least, no long session there) are held mostly by tests worked out by hand and by the eighth reference athlete. Found in part 2 of step 15 of stage 3 | A fault of the lighter days in a shape no hand test has could pass the properties | Open: a strategy that draws a B event inside the week more often would hold them better |
 | R101 | Reverting an older change sets every session of it back to how it was before that change, so what later changes did to those same sessions is lost with it (decided by the athlete on 2026-12-08, step 13 of stage 3; 12.4). Found in step 13 of stage 3 | A revert of an older change can undo more than that change: the later work on its sessions | Open, accepted: the entry says so beside its Revert, "A later change also changed these sessions. Reverting this one sets them back to how they were before it, so that later change to them is lost too." (`changed_later`, 4.2), and the preview shows the week now and after like any change before anything is applied |
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
@@ -17869,7 +17959,7 @@ of it: it is stage 2.
 | R132 | The coach chooses a week's load inside the range the engine allows, from 0 up to the most, with no rule behind the choice but the prompt; the engine checks only the bound (15.2, 15.4). Found in step C3 of the coach | A load chosen high or low within the bound is built and offered like any, and a load the coach set carries the progression on to the weeks after and stops the reference load's look-back (decided by the athlete on 2026-12-08), so one choice shapes the weeks that follow | Open. The prompt tells the coach to lean on a figure a tool gave, the methodology's load or a week the athlete did, and to say the load is its choice and what it rests on; the card shows the load set and the week it makes; the athlete generates the week or not. Settled if the athlete asks for a rule, a floor or a narrower bound for a coach's load |
 | R133 | A plan stored with `brief_by` `coach` is refused by code older than step C3 of the coach, whose reader of the copy takes only `athlete` (10.2). Found in step C3 of the coach | A rollback of the deployed service past this step breaks the read of every week generated from a coach's draft | Open: roll forward rather than back once a week has been generated from a draft, or generate that week again by the athlete's Planning first, which writes `athlete` only when the brief differs (10.2, "The coach's draft") |
 | R134 | A drafting turn takes more tool rounds and more time than an explaining one: the options, the weeks before, the draft and a redraft after a refusal (15.4, 15.5). Found in step C3 of the coach | A drafting turn may stop at a bound, "The coach stopped here. Ask it to go on.", before its draft or its reply | Open, **Verify** in 5.6 and 15.5: `COACH_TOOL_ROUNDS` rises from 8 to 12 by default and the seconds stay 90, provisional (a ruling of the orchestrator approved with the plan); the prompt asks for the reads together. The real-call check's third question measures the calls and the time of a draft, on the athlete's yes for that run, and the athlete's first real drafts on the deployed service settle it. A draft the engine built is shown and offered however its turn ended |
-| R135 | The coach's instructions grow with each step, to a ceiling of 2,900 words since the athlete's ruling of 2026-12-09, and go with every turn (15.4, R88). Found in step C3 of the coach | Every turn pays for the longer instructions once per cache, more on a methodology with coach notes, and a deploy that changes them drops the thinking kept from earlier conversations once (R72) | Open, accepted with the athlete's ruling on the ceiling. The instructions stay the same bytes for the same notes, so the cache holds between deploys; each rise of the ceiling is a ruling recorded in 15.4 |
+| R135 | The coach's instructions grow with each step, to a ceiling of 2,900 words since the athlete's ruling of 2026-12-09 and of 4,000 since the athlete's ruling of 2026-12-10 (3,500 as built), and go with every turn (15.4, R88). Found in step C3 of the coach | Every turn pays for the longer instructions once per cache, more on a methodology with coach notes, and a deploy that changes them drops the thinking kept from earlier conversations once (R72) | Open, accepted with the athlete's ruling on the ceiling. The instructions stay the same bytes for the same notes, so the cache holds between deploys; each rise of the ceiling is a ruling recorded in 15.4 |
 | R136 | Step 14 of stage 3 changed Generate around locked sessions and added "Make again" and "Apply thresholds", while step C3 of the coach factored the same judgement out of `generate` (`what_generate_answers`, 10.2). Found in step C3 of the coach | A draft of a week that holds a locked session comes back with `in_the_way`, `HOLDS_LOCKED`'s sentence, which says to make the week again around what is locked; but "Make again" builds the week with the brief stored with its plan, not the draft's (R124), and Generate from the draft's card is refused with the same sentence. So a draft's brief cannot reach such a week until its locked sessions are unlocked | Narrowed on 2026-12-09: step 14 merged into this step first (`9da43b2`), `what_generate_answers` reads `HOLDS_LOCKED` by name, so a draft gives step 14's sentence, and the instructions name both actions and say the coach runs neither (15.4). Open for what remains, within the athlete's pick of R124: the coach says what stands in the way, and the athlete unlocks the sessions or makes the week again with its own brief |
 | R137 | The coach's draft rests on the stream's own open marks, the host's limit and the model's silences (R69, R70, R90), and on the adapter's request being accepted with thinking sent back (R74), none of them settled by a real turn yet (15.5). Found in step C3 of the coach | A drafting turn, the longest kind, is the most likely to meet a cut, a held stream or a long silence | Open: C3's build did not wait for them, its use does. The real-call check's second and third questions, on the athlete's yes for that run, and the athlete's first real turns and drafts on the deployed service settle them |
 | R138 | The number check's support reads a number inside every string it is shown, so a letter and a digit written in the coach's instructions, such as a zone as "Z1", would support that digit in any reply (15.4). Found in step C3 of the coach | A wrong small number could pass the check because the instructions wrote it | Narrowed: the instructions write no zone as Z and a digit, and name a zone by its word, low, moderate or high, as the reason they ask for does (a ruling of the checker, 2026-12-09, which changed the plan's ruling). A number written in words in a reason passes `holds_a_number` (R67) |
@@ -17913,7 +18003,7 @@ of it: it is stage 2.
 | R176 | A marker goal set with fewer weeks left than its block (the athlete's pick 3) is planned with the weeks left as its block, nothing refused: the screens say the block's first day as the goal's rule gives it, which may be before the plan's first week, and nothing says the focus is shorter. Found in step 16 of stage 3, part 2 (from R167) | An athlete may believe a focus of 8 weeks stands when the plan holds fewer | Open: a sentence on Settings or Planning is for a later step |
 | R177 | "Make again" of a test week takes no test when a test of the week is skipped, on any day, and does not plan it again elsewhere (the checker's ruling 15, `_test_rebuilt`); a deleted or a replaced test is planned again. Found in step 16 of stage 3, part 2 | An athlete who skips the test by mistake and makes the week again gets no test that week | Open: undo the skip, or replace it, then Make again; told to the athlete on 2026-12-10 |
 | R178 | An event and a marker goal both in force cannot be stored by the application's rule of one goal in force (3.2), and `store.goal_read` asks the events alone whether an event is in force (the checker's ruling 16), so should the table hold both the plan reads the event and not the goal; `PlanInputs` and `OutlineInputs` refuse a goal beside an A event. Found in step 16 of stage 3, part 2 | Step 17, which lets a marker goal stand beside an event, has to change this reading and the refusals | Open: step 17 |
-| R179 | The coach's prompt (lane A's, at its ceiling of 2,900 words) is silent on a focus, a test week, a test week's brief, the light eve and what to do after a test, though `get_athlete_state` and `get_plan` now give the goal's reading, the focus and the test (15.3, 15.4). Found in step 16 of stage 3, part 2 | The coach may explain a plan with a marker goal as eight weeks of base, or name a test session's title as a template's | Open: lane A's follow-up, sent as facts by line in 15.4 |
+| R179 | The coach's prompt (lane A's, at its ceiling of 2,900 words) is silent on a focus, a test week, a test week's brief, the light eve and what to do after a test, though `get_athlete_state` and `get_plan` now give the goal's reading, the focus and the test (15.3, 15.4). Found in step 16 of stage 3, part 2 | The coach may explain a plan with a marker goal as eight weeks of base, or name a test session's title as a template's | Closed on 2026-12-10 by the follow-up to the coach's instructions: the prompt says the goal, the outline to its test week, the focus, the test and its title, its lighter eve, a test week's brief and what follows a test (15.4). Still sent by no tool, by the rulings of part 2: `goal_changed`, which the prompt says `get_plan` does not give, and the test's page's sentence of what to do after it, for which the prompt points to the page |
 | R180 | The Calendar says nothing of a marker goal: no focus, no test week (decided with the step's plan, 2026-12-09). A test session shows as any key session, titled with the test's name. Found in step 16 of stage 3, part 2 | The athlete sees the goal only on Planning, Settings and the test's page | Open: as approved; a later step may add it |
 | R181 | The run's threshold pace is not estimated from the run test's recording: the athlete types the pace held (`AFTER_TEST`), as the FTP's estimate comes from the rides and the CSS from two typed times. Found in step 16 of stage 3, part 2 (out of the step, approved with its plan) | The run's test gives no proposal in "What the rides show" | Open: a later step |
 | R182 | A threshold test cannot be added by hand in the editor: it is not among the templates offered to add (ruling 8 of part 2's plan), so a test removed and deleted comes back only by "Make again" or a Generate. Found in step 16 of stage 3, part 2 | An athlete who wants a test in another week cannot add it | Open: a later step |
