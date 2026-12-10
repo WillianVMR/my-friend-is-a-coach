@@ -51,6 +51,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
+from app.planner import focus
 from app.planner.brief import WeekBrief
 from app.planner.model import REASONS, EventDay, PlannedHrCeiling, PlannedStep, Snapshot
 from app.planner.plan import BriefBy, Event, MadePlan, brief_reading, make_plan, title_of
@@ -734,6 +735,42 @@ def test_the_brief_of_a_test_week_asks_no_key_session(
     assert (keys["least"], keys["most"]) == (0, 0)
     # The week built with no brief holds the test as its one key session.
     assert keys["methodology"] == [{"template": "bike_ftp_test_20", "level": None}]
+
+
+def test_a_test_week_with_one_c_event_holds_its_test_beside_it(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # Step 17 of stage 3, part 1, ruling 7: no new rule, the builder decides as before. A C
+    # event on Tuesday the 19th stands for a key session (W-KEYS); the Polarized file's
+    # base allows two a week, so the test's try, the test as the one key session added,
+    # still has a week, and the test is planned.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 1, 20))
+    a_b_or_c_event(engine, ready, date(2027, 1, 19), "C")
+
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert week["test"] == {"marker": "ftp", "planned": True, "sentence": None}
+
+
+def test_a_test_week_whose_events_fill_its_key_sessions_leaves_the_test_out_and_says_it(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # Ruling 7: two C events in the test week, on Tuesday the 19th and Thursday the 21st,
+    # stand for the two key sessions the Polarized file allows a week, so the test's try
+    # has no week (one key session more is above the most) and the week is built without
+    # it, which the week says in the fixed sentence of a test left out.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 1, 20))
+    a_b_or_c_event(engine, ready, date(2027, 1, 19), "C")
+    a_b_or_c_event(engine, ready, date(2027, 1, 21), "C", name="Another made-up smaller race")
+
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert week["test"] == {"marker": "ftp", "planned": False, "sentence": focus.TEST_LEFT_OUT}
+    assert not [one for one in week["sessions"] if one["key"]]
 
 
 def test_a_marker_goal_of_a_sport_not_practiced_changes_nothing(
