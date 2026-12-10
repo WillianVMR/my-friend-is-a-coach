@@ -10,6 +10,7 @@ neighbouring properties of bricks and double days. The cases worked out by hand 
 """
 
 from dataclasses import replace
+from datetime import timedelta
 
 from hypothesis import given
 
@@ -104,3 +105,27 @@ def test_a_week_with_neither_is_the_week_of_the_defaults(inputs: WeekInputs) -> 
         doubles=inputs.doubles,
     )
     assert build_week(inputs) == build_week(plain)
+
+
+@given(focus_week_inputs())
+def test_the_eve_of_a_held_test_holds_no_long_session_and_no_brick(inputs: WeekInputs) -> None:
+    # The day before the test, when it is a planned day of the week, is a light day (the
+    # athlete's decision of 2026-12-10): no session the builder made on it is called long
+    # or is a leg of a brick (no kept session is drawn here, so every session is the
+    # builder's). Whether its easy sessions last their least is held by hand in
+    # `test_week_focus.py`: a week the light eve leaves with no week is made as before.
+    test = inputs.test
+    if test is None:
+        return
+    answer = build_week(inputs)
+    if not isinstance(answer, BuiltWeek):
+        return
+    tests = [one.day for one in answer.week.sessions if one.template_id == test.id]
+    if not tests:
+        return
+    eve = tests[0] - timedelta(days=1)
+    if eve not in inputs.week.week.days[: inputs.week.planned_days]:
+        return
+    on_eve = [one for one in answer.week.sessions if one.day == eve]
+    assert all(one.reason != "long" for one in on_eve), on_eve
+    assert all(one.brick is None for one in on_eve), on_eve
