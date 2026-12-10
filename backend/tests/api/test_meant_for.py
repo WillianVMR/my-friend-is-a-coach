@@ -270,6 +270,33 @@ def test_a_plan_made_for_no_distance_says_none_and_warns(api: TestClient, engine
     assert answer["plan"]["made_from"]["distance"] is None
 
 
+def test_a_plan_that_reads_a_marker_goal_is_of_no_distance_and_warns(
+    api: TestClient, engine: Engine
+) -> None:
+    # A marker goal is read only with no event in force, and a distance comes only from
+    # the plan's own A event: a plan with a marker goal on Long distance reads the goal,
+    # is made for no distance, takes the key templates with none, and is warned of
+    # (merge of part 2 of step 16 into step 20 of stage 3).
+    athlete_id = a_triathlete_on_long_distance(engine, None)
+    a_marker_goal(engine, athlete_id)
+
+    answer = generate(api)
+
+    assert answer["not_meant_for_goal"] == NOT_MEANT_FOR_GOAL
+    assert answer["plan"]["marker"] is not None
+    assert answer["plan"]["marker"]["marker"] == "ftp"
+    assert answer["plan"]["made_from"]["distance"] is None
+    brief = api.get(BRIEF, params={"week_start": MONDAY.isoformat()})
+    assert brief.status_code == 200, brief.text
+    loaded = load_file(INSTALLED_DIR / "long_distance.yaml")
+    of_no_distance = {
+        one.id
+        for one in loaded.phase(brief.json()["phase"]).key_sessions.templates
+        if one.distance is None
+    }
+    assert {one["id"] for one in brief.json()["keys"]["templates"]} <= of_no_distance
+
+
 def test_the_brief_says_which_key_templates_are_their_sports_long_session(
     api: TestClient, engine: Engine
 ) -> None:
