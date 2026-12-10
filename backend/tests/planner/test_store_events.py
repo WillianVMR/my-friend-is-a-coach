@@ -197,8 +197,8 @@ def test_a_base_plan_reads_the_events_of_its_eight_weeks_and_one_either_side(
 def test_a_plan_for_an_a_event_reads_up_to_the_sunday_after_its_week_its_own_among_them(
     engine: Engine,
 ) -> None:
-    # The A event on Sunday 28 March: up to Sunday 4 April. One event in force is the
-    # application's rule, not the table's: here the earliest in force is the A event.
+    # The A event on Sunday 28 March: up to Sunday 4 April. A B and a C event after it
+    # stand in force beside it (step 17 of stage 3, part 1); the plan aims at the A event.
     with Session(engine) as session, session.begin():
         athlete = a_ready_athlete(session)
         an_event(session, athlete, EVENT_DAY, "A")
@@ -213,6 +213,121 @@ def test_a_plan_for_an_a_event_reads_up_to_the_sunday_after_its_week_its_own_amo
         EventDay(day=EVENT_DAY, priority="A"),
         EventDay(day=date(2027, 4, 1), priority="B", light_days=3),
     )
+
+
+# --- the plan's A event in a season (step 17 of stage 3, part 1) ---------------------------
+
+LATER_EVENT_DAY = date(2027, 5, 30)  # A Sunday, nine weeks after the A event of 28 March.
+
+
+def test_of_two_a_events_the_plan_aims_at_the_nearer_and_its_outline_ends_with_it(
+    engine: Engine,
+) -> None:
+    # Stored the later first, so the order read is the rule's, not the table's.
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, LATER_EVENT_DAY, "A", name="A later race")
+        an_event(session, athlete, EVENT_DAY, "A")
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id)
+
+    assert inputs.event == Event(name="A made-up race", day=EVENT_DAY)
+    # Read up to the Sunday after the event's week, 4 April: the later one is not near.
+    assert inputs.events == (EventDay(day=EVENT_DAY, priority="A"),)
+    plan = made_from(inputs)
+    assert plan.outline.weeks[-1].week == week_of(EVENT_DAY)
+    assert plan.outline.weeks[0].week == week_of(MONDAY)
+
+
+def test_the_week_after_the_first_a_event_aims_at_the_second(engine: Engine) -> None:
+    # On Wednesday 31 March, after a sync that day, Generate makes the week of 5 April:
+    # the A event of 28 March is before its Monday, so the plan aims at 30 May.
+    later = datetime(2027, 3, 31, 15, 0, tzinfo=UTC)
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, EVENT_DAY, "A")
+        an_event(session, athlete, LATER_EVENT_DAY, "A", name="A later race")
+        synced(session, athlete, later)
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, later)
+
+    assert inputs.week == week_of(date(2027, 4, 5))
+    assert inputs.event == Event(name="A later race", day=LATER_EVENT_DAY)
+    # Read from Monday 29 March: the first A event, on the Sunday before, is not read.
+    assert inputs.events == (EventDay(day=LATER_EVENT_DAY, priority="A"),)
+    assert made_from(inputs).outline.weeks[-1].week == week_of(LATER_EVENT_DAY)
+
+
+def test_a_b_and_a_c_event_beside_the_a_event_are_read_as_the_reference_triathletes(
+    engine: Engine,
+) -> None:
+    # The eighth reference athlete's events (`reference.TRIATHLON_EVENTS`): a C event on
+    # Sunday 7 February and a B event with 3 lighter days on Saturday 6 March, before the
+    # A event of 28 March, all three in force at once.
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, EVENT_DAY, "A")
+        an_event(session, athlete, reference.C_EVENT_DAY, "C", name="A made-up C race")
+        an_event(
+            session,
+            athlete,
+            reference.B_EVENT_DAY,
+            "B",
+            light_days=reference.B_LIGHT_DAYS,
+            name="A made-up B race",
+        )
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id)
+
+    assert inputs.event == Event(name="A made-up race", day=EVENT_DAY)
+    assert inputs.events == (*reference.TRIATHLON_EVENTS, EventDay(day=EVENT_DAY, priority="A"))
+
+
+def test_an_a_event_whose_day_passed_in_the_plans_week_is_still_its_event(
+    engine: Engine,
+) -> None:
+    # Today is Wednesday 13 January; an A event on Tuesday the 12th, in the week of the
+    # 11th, has passed. Read by its day (ruling 5), it is that week's plan's event; before
+    # step 17 it was read among the goals in force today, and counted as none. For the
+    # week of the 18th it is before the Monday, so none.
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, date(2027, 1, 12), "A")
+        athlete_id = athlete.id
+
+    with Session(engine) as session:
+        this_week = event_and_closed(session, athlete_id, TODAY, week_of(date(2027, 1, 11)))
+        next_week = event_and_closed(session, athlete_id, TODAY, week_of(MONDAY))
+
+    assert this_week == (Event(name="A made-up race", day=date(2027, 1, 12)), frozenset())
+    assert next_week == (None, frozenset())
+
+
+def test_an_a_event_set_aside_is_not_the_plans_and_the_next_one_is(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, EVENT_DAY, "A", status="set_aside")
+        an_event(session, athlete, LATER_EVENT_DAY, "A", name="A later race")
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).event == Event(name="A later race", day=LATER_EVENT_DAY)
+
+
+def test_a_b_event_before_the_a_event_is_never_the_plans_event(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, date(2027, 1, 20), "B")
+        an_event(session, athlete, EVENT_DAY, "A")
+        athlete_id = athlete.id
+
+    with Session(engine) as session:
+        event, closed = event_and_closed(session, athlete_id, TODAY, week_of(MONDAY))
+
+    assert event == Event(name="A made-up race", day=EVENT_DAY)
+    assert closed == frozenset({date(2027, 1, 20)})
 
 
 # --- Generate -------------------------------------------------------------------------------

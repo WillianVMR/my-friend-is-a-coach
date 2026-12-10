@@ -646,25 +646,53 @@ def events_near(
     )
 
 
+def _plans_event(session: Session, athlete_id: uuid.UUID, week: Week) -> Event | None:
+    """The A event a plan from `week` aims at, or None: among the athlete's events not set
+    aside, of priority A, whose day is not before the week's Monday, the one with the
+    earliest day (step 17 of stage 3, part 1; the athlete's pick 2 and ruling 5 of
+    2026-12-10). Read by its day, not by today, as `events_near` reads every event. Two
+    events in force never share a day (`goals.ALREADY_AN_EVENT_THAT_DAY`); two the table
+    holds on one day all the same come in the order they were created. The one place
+    that decides it, for `event_and_closed` and `goal_read`.
+    """
+    found = session.scalars(
+        select(Goal)
+        .where(
+            Goal.athlete_id == athlete_id,
+            Goal.type == goals.EVENT,
+            Goal.status != "set_aside",
+            Goal.priority == A_EVENT,
+            Goal.event_date >= week.first_day,
+        )
+        # Ids are UUIDv7, which follow the clock.
+        .order_by(Goal.event_date, Goal.created_at, Goal.id)
+        .limit(1)
+    ).first()
+    if found is None:
+        return None
+    # The table holds an event's day (`ck_goal_event`).
+    return Event(name=found.name, day=cast(date, found.event_date))
+
+
 def event_and_closed(
     session: Session, athlete_id: uuid.UUID, today: date, week: Week
 ) -> tuple[Event | None, frozenset[date]]:
-    """The plan's event, from the event in force today, and the days the week closes.
+    """The plan's event and the days the week closes.
 
-    An A event whose day is not before the week's Monday is the plan's event;
-    one whose day is before it counts as none (a ruling), and a B or a C event
-    is no event of the plan (spec 3.2). A day of the week is closed when it is
-    the day of a B or a C event that is not set aside, whether or not that day
-    has passed (`events_near`, `closed_days`; decided by the athlete on
+    The plan's event is the next A event (`_plans_event`; step 17 of stage 3, part
+    1, the athlete's pick 2 and ruling 5 of 2026-12-10): of the A events not set
+    aside whose day is not before the week's Monday, the earliest. One whose day is
+    before the Monday is none of the plan's (a ruling), and a B or a C event is no
+    event of the plan (spec 3.2). It is read by its day, not by today: an A event
+    earlier in the plan's own week whose day has passed today is still the plan's
+    event (before step 17 it was read among the goals in force today, and counted as
+    none). `today` is not read; it stays for the callers. A day of the week is
+    closed when it is the day of a B or a C event that is not set aside, whether or
+    not that day has passed (`events_near`, `closed_days`; decided by the athlete on
     2026-12-08, step 15 of stage 3: an event is read by its day).
     """
     closed = closed_days(events_near(session, athlete_id, week.first_day, week.last_day))
-    found = goals.in_force(goals.events(session, athlete_id), today)
-    if found is None or found.event_date is None or found.priority != A_EVENT:
-        return None, closed
-    if found.event_date < week.first_day:
-        return None, closed
-    return Event(name=found.name, day=found.event_date), closed
+    return _plans_event(session, athlete_id, week), closed
 
 
 def goal_read(
@@ -679,27 +707,24 @@ def goal_read(
     16 of stage 3, part 2; ruling 1 approved by the athlete on 2026-12-10). The one place
     that decides it.
 
-    None when an event is in force today (`goals.in_force` over `goals.events`, the
-    reading `event_and_closed` makes): one goal in force, and an event is the plan's.
-    With the goals as their rules store them that is the goal in force among every
-    goal (`goals.in_force` over `goals.goals`) being an event; asked over the events
-    alone, a plan never reads both an event and a marker goal should the table hold
-    two in force, which `PlanInputs` refuses. Otherwise, among the marker goals not
-    set aside, those `focus.read_for` reads for `week` and `sports` (its sport
-    planned, its test week `week` or a later one), so a goal whose day has passed
-    inside its own test week
-    is still read for that week, as an event is read by its day; of those, the one
-    with the earliest test week. Two with one test week cannot be told apart by that
-    rule: the one in force today when it is among them, else the newest stored (the
-    latest created, then the greater id). Its test is the tests' file's for its marker
-    (`tests.by_marker`).
+    None when the plan has an A event (`_plans_event`, the reading `event_and_closed`
+    makes: an A event not set aside whose day is not before the week's Monday), since
+    `PlanInputs` refuses a marker goal beside one until part 2 of step 17; a B or a C
+    event does not stop it (step 17 of stage 3, part 1, ruling 6 of 2026-12-10).
+    Otherwise, among the marker goals not set aside, those `focus.read_for` reads for
+    `week` and `sports` (its sport planned, its test week `week` or a later one), so a
+    goal whose day has passed inside its own test week is still read for that week,
+    as an event is read by its day; of those, the one with the earliest test week. Two
+    with one test week cannot be told apart by that rule: the newest stored (the latest
+    created, then the greater id), since several goals may be in force (step 17,
+    ruling 6; before, the one in force today went first). Its test is the tests'
+    file's for its marker (`tests.by_marker`). `today` is not read; it stays for the
+    callers.
     """
-    if goals.in_force(goals.events(session, athlete_id), today) is not None:
+    if _plans_event(session, athlete_id, week) is not None:
         return None
-    every = goals.goals(session, athlete_id)
-    found = goals.in_force(every, today)
     read: list[tuple[Goal, MarkerGoalRead]] = []
-    for one in every:
+    for one in goals.goals(session, athlete_id):
         if one.type != goals.MARKER or one.status == "set_aside":
             continue
         # The table holds a marker goal's marker, day and block (`ck_goal_marker_goal`).
@@ -716,10 +741,7 @@ def goal_read(
         return None
     earliest = min(focus.test_week(goal).first_day for _, goal in read)
     first = [(one, goal) for one, goal in read if focus.test_week(goal).first_day == earliest]
-    chosen = next(
-        (goal for one, goal in first if found is not None and one.id == found.id),
-        max(first, key=lambda pair: (pair[0].created_at, pair[0].id))[1],
-    )
+    chosen = max(first, key=lambda pair: (pair[0].created_at, pair[0].id))[1]
     return chosen, tests.by_marker[chosen.marker]
 
 

@@ -3803,6 +3803,73 @@ def test_a_b_event_the_week_was_generated_with_has_not_changed(
     assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
 
 
+# --- a season of several goals (step 17 of stage 3, part 1; ruling 10) -------------------
+
+
+def test_an_a_event_added_before_the_plans_own_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # The plan aims at the A event of 28 March; an A event on Sunday 7 March, after the
+    # week's Monday and before the plan's own, is the A event Generate aims at now.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 3, 7), "A", name="An earlier race")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_a_event_added_after_the_plans_own_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # An A event on Sunday 30 May, after the plan's own: the plan still aims at 28 March.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 5, 30), "A", name="A later race")
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["event_changed"] is False
+    assert made_from["goal_changed"] is False
+
+
+def test_a_b_event_added_far_from_the_generated_week_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # A B event on Saturday 6 March, six weeks after the week of 18 January: outside the
+    # days compared, and never the plan's event.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 3, 6), "B", light_days=3)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_a_marker_goal_added_beside_the_plans_a_event_changes_nothing(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # A marker goal of the bike whose test week is the week of 22 February: read by no
+    # plan with an A event ahead (ruling 6), so the plan's goal, none, has not changed.
+    generate(api)
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 2, 24))
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["goal_changed"] is False
+    assert made_from["event_changed"] is False
+
+
+def test_an_a_event_set_in_a_base_plans_week_stays_a_change_once_its_day_passed(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    # A base plan of the week of 18 January; an A event set after it on Thursday the 21st
+    # is a change. On Friday the 22nd its day has passed and it is still the plan's event
+    # by its day (ruling 5), and in any case an event of the week that the copy does not
+    # hold (`events_near`), which made it a change before step 17 too.
+    generate(api)
+    a_b_or_c_event(engine, ready, date(2027, 1, 21), "A", name="A race in the week")
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+    clock.now = datetime(2027, 1, 22, 15, 0, tzinfo=UTC)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
 def test_a_generated_week_near_a_b_event_says_its_events_and_the_plan_those_it_read(
     api: TestClient, engine: Engine, ready: uuid.UUID
 ) -> None:
