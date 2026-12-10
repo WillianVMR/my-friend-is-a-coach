@@ -230,20 +230,6 @@ def state_of(status: str, event_date: date | None, *, today: date) -> State:
     return "in_force"
 
 
-def in_force[G: Dated](events: Sequence[G], today: date) -> G | None:
-    """One goal in force on `today` among `events`, or None: the last of them given.
-
-    Going: since several goals may be in force (step 17 of stage 3, part 1),
-    `all_in_force` says them all. The routes and the planner still call this
-    one until pieces 2 and 3 of that step take its last callers.
-    """
-    found = None
-    for event in events:
-        if state_of(event.status, event.event_date, today=today) == "in_force":
-            found = event
-    return found
-
-
 def all_in_force[G: Dated](goals: Sequence[G], today: date) -> list[G]:
     """Every goal of `goals` in force on `today`, earliest day first.
 

@@ -36,7 +36,6 @@ from app.athlete.goals import (
     can_take_back,
     check,
     duration_text,
-    in_force,
     last_day,
     light_days_of,
     metres,
@@ -99,27 +98,16 @@ def test_a_set_aside_event_is_set_aside_whatever_its_day() -> None:
         assert state_of("set_aside", day, today=today) == "set_aside"
 
 
-def test_no_event_is_in_force_among_none() -> None:
-    assert in_force([], TODAY) is None
-
-
-def test_the_event_in_force_is_the_active_one_whose_day_has_not_passed() -> None:
+def test_the_goals_in_force_are_the_active_ones_whose_day_has_not_passed() -> None:
     past = an_event(date(2026, 11, 30))
     aside = an_event(date(2027, 3, 1), "set_aside")
     coming = an_event(date(2027, 5, 16))
 
-    assert in_force([past, aside, coming], TODAY) == coming
-    assert in_force([past, aside], TODAY) is None
-    # On the event's day it is still the one in force; the day after, none is.
-    assert in_force([coming], date(2027, 5, 16)) == coming
-    assert in_force([coming], date(2027, 5, 17)) is None
-
-
-def test_of_several_in_force_the_last_given_is_the_one() -> None:
-    # The application never stores two, but a read must still pick one.
-    first, second = an_event(date(2027, 5, 16)), an_event(date(2027, 6, 1))
-
-    assert in_force([first, second], TODAY) == second
+    assert all_in_force([past, aside, coming], TODAY) == [coming]
+    assert all_in_force([past, aside], TODAY) == []
+    # On the event's day it is still in force; the day after, it is not.
+    assert all_in_force([coming], date(2027, 5, 16)) == [coming]
+    assert all_in_force([coming], date(2027, 5, 17)) == []
 
 
 def test_no_goal_is_in_force_among_none() -> None:
