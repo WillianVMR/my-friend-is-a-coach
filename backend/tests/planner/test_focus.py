@@ -164,6 +164,37 @@ def test_only_the_test_week_holds_the_test(day: date) -> None:
     assert [n for n in range(-1, 10) if focus.holds_test(goal(day), week(n))] == [7]
 
 
+# --- the place of a week, counted back from the test week ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("n", "place"),
+    [
+        # The test week, week 7, takes the last place of a cycle of four, 3.
+        (7, 3),
+        (6, 2),
+        (5, 1),
+        (4, 0),
+        (3, 3),
+        (1, 1),
+        # Week 0 is seven weeks before: 3 - 7 = -4, which is 0 modulo 4.
+        (0, 0),
+        # After the test week the places go on from it: 3 + 1 = 4, 0 modulo 4.
+        (8, 0),
+        (9, 1),
+    ],
+)
+def test_a_weeks_place_is_counted_back_from_the_test_week(n: int, place: int) -> None:
+    assert focus.place_of(goal(), week(n), 4) == place
+
+
+@pytest.mark.parametrize("day", [TEST_MONDAY, TEST_SUNDAY])
+def test_the_place_reads_the_test_week_not_the_day(day: date) -> None:
+    # A cycle of three: week 5 is two weeks before the test week, 3 - 1 - 2 = 0.
+    assert focus.place_of(goal(day), week(5), 3) == 0
+    assert focus.place_of(goal(day), week(7), 3) == 2
+
+
 # --- the share of a count, and the order of the week's templates ---------------------------
 
 

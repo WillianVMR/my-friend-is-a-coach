@@ -65,6 +65,16 @@ def holds_test(goal: MarkerGoalRead, week: Week) -> bool:
     return week.first_day == test_week(goal).first_day
 
 
+def place_of(goal: MarkerGoalRead, week: Week, length: int) -> int:
+    """`week`'s place in a cycle of `length` weeks counted back from the goal's test week,
+    which takes the cycle's last place, a recovery week (the athlete's pick 5 of the
+    step): `(length - 1 - the weeks from week to the test week) % length`. The outline
+    places its weeks by it, and a stored plan's copy keeps its week's (`"place"`), so
+    the rule is written once. A week after the test week goes on from it."""
+    weeks_to_test = (test_week(goal).first_day - week.first_day).days // weeks.DAYS_IN_A_WEEK
+    return (length - 1 - weeks_to_test) % length
+
+
 def focus_counts(count: int, focus_most: int, others_most: int) -> tuple[int, int]:
     """How many of a week's `count` key sessions go to the focus sport and how many to the
     other sports, as (focus, others).

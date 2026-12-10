@@ -523,8 +523,7 @@ def _progression(
     else:
         cycle = step_cycle(inputs.methodology.phase(name))
         if inputs.goal is not None:
-            last = len(layout.weeks) - 1
-            place = (layout.length - 1 - (last - index)) % layout.length
+            place = focus.place_of(inputs.goal, layout.weeks[index], layout.length)
         elif inputs.event_day is not None:
             place = (layout.build_weeks - (layout.before_taper - index)) % layout.length
         else:
