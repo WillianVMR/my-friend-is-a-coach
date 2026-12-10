@@ -349,46 +349,35 @@ def test_the_same_marker_goal_sent_twice_writes_nothing(
 @pytest.mark.parametrize(
     "changed", [{"focus_weeks": 6}, {"target": 270}, {"marker": "css", "target": ...}]
 )
-def test_another_marker_goal_while_one_is_in_force_is_refused(
+def test_another_marker_goal_beside_one_in_force_is_set(
     api: TestClient, athlete: Athlete, engine: Engine, changed: dict[str, Any]
 ) -> None:
+    # Step 17 of stage 3: several goals may be in force.
     post(api, marker())
-    before = stored(engine)
 
-    response = api.post(GOALS, json=marker(**changed))
+    post(api, marker(**changed))
 
-    assert refusal(response) == (
-        409,
-        "There is already a marker goal. Change it or set it aside first",
-    )
-    assert stored(engine) == before
+    assert count(engine) == 2
 
 
-def test_a_marker_goal_while_an_event_is_in_force_is_refused(
+def test_a_marker_goal_beside_an_event_in_force_is_set(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     post(api, an_event())
-    before = stored(engine)
 
-    response = api.post(GOALS, json=marker())
+    post(api, marker())
 
-    assert refusal(response) == (409, "There is already an event. Change it or set it aside first")
-    assert stored(engine) == before
+    assert count(engine) == 2
 
 
-def test_an_event_while_a_marker_goal_is_in_force_is_refused(
+def test_an_event_beside_a_marker_goal_in_force_is_set(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     post(api, marker())
-    before = stored(engine)
 
-    response = api.post(GOALS, json=an_event())
+    post(api, an_event())
 
-    assert refusal(response) == (
-        409,
-        "There is already a marker goal. Change it or set it aside first",
-    )
-    assert stored(engine) == before
+    assert count(engine) == 2
 
 
 # --- changing a marker goal ------------------------------------------------------------------
@@ -447,20 +436,19 @@ def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engi
     assert count(engine) == 1
 
 
-def test_a_set_aside_marker_goal_is_not_taken_back_while_an_event_is_in_force(
+def test_a_set_aside_marker_goal_is_taken_back_while_an_event_is_in_force(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
+    # Step 17 of stage 3: no goal in force stands in a marker goal's way.
     goal_id = post(api, marker())["in_force"]["id"]
     put(api, goal_id, marker(status="set_aside"))
-    after = post(api, an_event())
-    # Set aside, it cannot be taken back while the event is in force.
-    assert after["earlier"][0]["can_take_back"] is False
-    before = stored(engine)
+    post(api, an_event())
 
     response = api.put(f"{GOALS}/{goal_id}", json=marker(status="active"))
 
-    assert refusal(response) == (409, "There is already an event. Change it or set it aside first")
-    assert stored(engine) == before
+    assert response.status_code == 200, response.text
+    with Session(engine) as session:
+        assert session.get_one(Goal, uuid.UUID(goal_id)).status == "active"
 
 
 def test_a_goal_never_changes_its_kind(api: TestClient, athlete: Athlete, engine: Engine) -> None:

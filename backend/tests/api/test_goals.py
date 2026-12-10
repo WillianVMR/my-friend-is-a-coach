@@ -143,6 +143,10 @@ def athlete(engine: Engine) -> Athlete:
     return athlete
 
 
+# The one refusal of a second event: on a day an event in force already holds.
+NEW_SENTENCE = "There is already an event on that day"
+
+
 def event(**changed: Any) -> dict[str, Any]:
     said = dict(FONDO)
     said.update(changed)
@@ -486,18 +490,26 @@ def test_the_same_event_sent_twice_writes_nothing(
     assert stored(engine) == before
 
 
-def test_a_different_event_while_one_is_in_force_is_refused(
+def test_a_different_event_on_the_day_of_one_in_force_is_refused(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     post(api)
     before = stored(engine)
 
-    for changed in ({"name": "Another"}, {"date": "2027-05-17"}, {"priority": "B"}):
-        assert refusal(api.post(GOALS, json=event(**changed))) == (
-            409,
-            "There is already an event. Change it or set it aside first",
-        )
+    for changed in ({"name": "Another"}, {"priority": "B"}):
+        assert refusal(api.post(GOALS, json=event(**changed))) == (409, NEW_SENTENCE)
     assert stored(engine) == before
+
+
+def test_an_event_on_another_day_is_set_beside_the_one_in_force(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Step 17 of stage 3: several goals may be in force.
+    post(api)
+
+    post(api, name="Another", date="2027-05-17")
+
+    assert count(engine) == 2
 
 
 def test_the_fields_are_checked_before_the_one_event_rule(
@@ -632,7 +644,7 @@ def test_the_same_b_event_sent_twice_writes_nothing_and_other_lighter_days_chang
     assert stored(engine) == before
     assert refusal(api.post(GOALS, json=event(priority="B", light_days=5))) == (
         409,
-        "There is already an event. Change it or set it aside first",
+        NEW_SENTENCE,
     )
 
     after = put(api, goal_id, priority="B", light_days=5)
@@ -684,22 +696,37 @@ def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engi
     assert count(engine) == 1
 
 
-def test_a_new_event_can_be_set_once_the_one_in_force_is_set_aside(
+def test_a_new_event_can_be_set_on_the_day_of_one_set_aside(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     first = post(api)["in_force"]["id"]
     put(api, first, status="set_aside")
 
-    after = post(api, name="Made-up Criterium", date="2027-03-07", distance_km=40)
+    after = post(api, name="Made-up Criterium", distance_km=40)
 
     assert after["in_force"]["name"] == "Made-up Criterium"
-    # The first may not be taken back while the second is in force.
+    # The first may not be taken back while the second is in force on its day.
     assert [(one["id"], one["can_take_back"]) for one in after["earlier"]] == [(first, False)]
     assert refusal(api.put(f"{GOALS}/{first}", json=event(status="active"))) == (
         409,
-        "There is already an event. Change it or set it aside first",
+        NEW_SENTENCE,
     )
     assert count(engine) == 2
+
+
+def test_a_set_aside_event_is_taken_back_beside_an_event_of_another_day(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Step 17 of stage 3: an event of another day is in nobody's way.
+    first = post(api)["in_force"]["id"]
+    put(api, first, status="set_aside")
+    post(api, name="Made-up Criterium", date="2027-03-07", distance_km=40)
+
+    response = api.put(f"{GOALS}/{first}", json=event(status="active"))
+
+    assert response.status_code == 200, response.text
+    with Session(engine) as session:
+        assert sorted(session.scalars(select(Goal.status))) == ["active", "active"]
 
 
 def test_a_refused_take_back_writes_nothing_even_with_other_fields(
@@ -707,7 +734,7 @@ def test_a_refused_take_back_writes_nothing_even_with_other_fields(
 ) -> None:
     first = post(api)["in_force"]["id"]
     put(api, first, status="set_aside")
-    post(api, name="Made-up Criterium", date="2027-03-07", distance_km=40)
+    post(api, name="Made-up Criterium", distance_km=40)
     before = stored(engine)
 
     response = api.put(f"{GOALS}/{first}", json=event(status="active", name="Renamed"))
@@ -1095,10 +1122,7 @@ def test_another_format_discipline_or_leg_is_another_event(
     sent_ok(api, triathlon())
     before = stored(engine)
 
-    assert refusal(api.post(GOALS, json=triathlon(**changed))) == (
-        409,
-        "There is already an event. Change it or set it aside first",
-    )
+    assert refusal(api.post(GOALS, json=triathlon(**changed))) == (409, NEW_SENTENCE)
     assert stored(engine) == before
 
 
