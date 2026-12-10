@@ -6571,9 +6571,20 @@ SHA-256 and writes out every accepted number by hand
   template is written out in `backend/tests/publishing/test_text.py` at its first
   and its last level, the outdoor long key rides as steps against LTHR (14.3). Two
   reference athletes plan with it (11.3).
-- **Its coach notes**: none yet. The file ships without coach notes until the
-  athlete accepts them (9.2, "Coach notes"); an athlete on Long distance is sent
-  the coach's instructions alone (15.4).
+- **Its coach notes** (piece 7 of step 20): `long_distance.coach.md`, beside the
+  file, in the form of 9.2, "Coach notes", accepted by the athlete as drafted on
+  2026-12-10 ("Accept as drafted"), the day the notes' first line names; they went
+  into the repository byte for byte as accepted. Their sections: What this file is;
+  The general weeks; How long-distance triathletes train; No high-intensity work in
+  the last ten weeks; Race pace; The long key sessions; What the weeks show; The
+  taper; What the file does not do; What to say when asked. They are 2,424 words,
+  counted on white space as the loader counts them, the record left out, under the
+  ceiling of 2,500. They say the long-distance studies' time at high intensity over
+  a whole programme as 3 to 6%, the figure the file's comment was corrected to
+  (R200); the athlete was told of that correction before accepting them. The
+  notes, not this section, are the coach's account of the method, and the file did
+  not change by a byte for them (9.2): its SHA-256 is still the one pinned. An
+  athlete on Long distance is sent them with every turn (15.4).
 
 ### 9.7 The threshold tests
 
@@ -11887,8 +11898,8 @@ meant for the goal (`not_meant_for_goal`) (R198). A draft (`propose_brief`) read
 the plan's distance as Generate does, since `draft_week` reads the week through
 `week_reading`; its models gain no field, so every stored draft reads as before.
 The prompt (15.4) was not changed, being at its ceiling of 2,900 words. Long
-distance ships with no coach notes until the athlete accepts them (9.6), so an
-athlete on it is sent the prompt alone.
+distance's coach notes ship beside it, accepted by the athlete on 2026-12-10 (9.6),
+so an athlete on it is sent them with every turn.
 
 Since step 21 of stage 3 (2026-12-09) a planned session's answer carries
 `edited_outside` (14.4, 16), and the coach is not told of it (decided by the
@@ -12066,7 +12077,7 @@ step C1 every turn was sent `coach.md` alone.
   before the stream (`turn_instructions` and `_find` in `app/api/coach.py`). Its
   notes, when it has them, go with that turn; the prompt alone when none is chosen,
   the one chosen is no longer installed, or it has no notes, which no shipped file
-  is since Pyramidal's notes shipped on 2026-12-09 (9.3, 9.5, 9.6), but an
+  is since Long distance's notes shipped on 2026-12-10 (9.3, 9.5, 9.6), but an
   installed file may be. So the notes sent are those of the
   methodology chosen at each turn, not those of the newest plan (decided by the
   athlete on 2026-12-08). A turn continued
@@ -17679,8 +17690,12 @@ athlete on 2026-12-08).
   - **The weeks accepted** the same day ("Accept as built"): the seven reference
     weeks of both new athletes and the 20 weeks of both plans, a line each, told
     what R188 to R192 say (11.3).
-  - **The coach notes:** drafted, not accepted, and not in the repository. The
-    file ships without coach notes until the athlete accepts them (9.6, R9).
+  - **The coach notes** accepted by the athlete as drafted the same day ("Accept
+    as drafted"), after being told that two of their sentences had been changed to
+    say the studies' high time as 3 to 6%, and that accepting them is taken as
+    confirming decision 1 on the corrected text; the athlete said nothing otherwise
+    (R200). They ship beside the file, `long_distance.coach.md`, byte for byte as
+    accepted (9.6, "Its coach notes").
   - **Rulings of the checker**, made while building; they remain rulings, not the
     athlete's decisions:
     - L1 to L6, the rules of the long key session (10.2, "The long key session as
@@ -17715,7 +17730,10 @@ athlete on 2026-12-08).
     the mock's brief offering the half's five alone (`2d79c41`); two comments of
     the file that said more than their sources, no number changed, the hash pinned
     anew (`c1493bc`, R200); and this record, in the spec, the methodologies'
-    README and `CLAUDE.md`.
+    README and `CLAUDE.md`; the coach notes, byte for byte as accepted, with the
+    tests that say the four shipped files each have notes, that Long distance's
+    record is of 2026-12-10 and that its text stays within the most words
+    (`e3854bb`), and the documents that say so.
   - **How it was checked:** each piece's own checks at its hand-back, every run
     unpiped with its exit status read. A week whose phase marks no template was
     compared on 4,800 drawn weeks against `233c5f6`, answered identically, by the
@@ -17738,15 +17756,14 @@ athlete on 2026-12-08).
     `GET /methodologies`, `GET /methodologies/{id}`, `PUT /methodologies/chosen`,
     `GET /plan`, `POST /plan/generate`, `GET /plan/brief`, the coach's
     `get_methodology` and `GET /coach` gained their fields (16, 15.3).
-  - **Risks:** R184 to R200; R9, R54 and R75 brought up to date.
+  - **Risks:** R184 to R200, R200 closed on 2026-12-10; R9, R54 and R75 brought up
+    to date.
   - **What is left:**
-    - The coach notes, for the athlete's acceptance, then committed (pick 10).
-    - The athlete's confirmation of decision 1 on the corrected comment (R200).
     - The whole backend suite, the review report, and the push on the athlete's
       word.
     - The risk numbers against lane D's unmerged branch, which holds R170 to R183
       and migration 0031; this step has no migration.
-    - Open: R184 to R200, and R54, R75.
+    - Open: R184 to R199, and R54, R75.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -17956,7 +17973,7 @@ of it: it is stage 2.
 | R197 | The full's `bike_full_threshold_intervals` and `run_full_tempo_intervals` are copies of Pyramidal's threshold ride and tempo run with ids of their own, and a level is kept by template id (`levels_last_planned`): a plan for a full starts them at their first level in the peak, whatever level the general ones reached in the base and the build. Found in step 20 of stage 3 (9.6) | A step back in the threshold ride and the tempo run when the peak starts | Open, harmless while levels never rise by themselves (R188). Closed by a level read across a template and its copy, a later step |
 | R198 | The coach's `get_methodology` sends what a file is meant for, each template's distance and long mark and each phase's key templates; no tool sends the distance a plan was made with (`made_from.distance`), a key template's long mark in the brief options, or the warning of a methodology not meant for the goal. Found in step 20 of stage 3 (15.3) | The coach can read which family a plan of a distance takes, but not which distance the athlete's plan was made with, unless it works it out from the event | Open. Closed by naming them in `get_plan`, `get_brief_options` and `get_athlete_state`, each a decision of what leaves the machine (15.3), with `SENT_BY_TOOL` |
 | R199 | The warning of a methodology not meant for the goal is read for the week Generate makes now, from the plan's own A event (`_own_event`): a B or a C event of the file's format with no A event in force warns. Found in step 20 of stage 3 (9.6) | A warning where the athlete may think the file fits | Open, harmless: the warning refuses nothing. Closed with step 17, when an event may stand beside an A event in force |
-| R200 | Two comments of `long_distance.yaml` said more than their sources when the athlete accepted the numbers on 2026-12-10: that the long-distance studies report 3 to 4% of the time high over a whole programme (they report 3 to 6%: Neal 2011 6%, Esteve-Lanao 2017 4.3%, the pyramidal group of Selles-Perez 2019, JSSM, 3.3%), and the late block of `bike_full_durability` as from Mosley 2019 and Barrero 2014 up to 84% of LTHR (both stop at 83%; the upper end has no published source). Corrected the same day with no number changed, the file's SHA-256 pinned anew (`c1493bc`); the first was told to the athlete that day. Found in step 20 of stage 3 (9.6) | None for a plan: no number changed. The athlete accepted the peak's aim of no high work on a comment that put the studies lower than they are | Open until the athlete confirms the decision of no high work in the peak and the taper (decision 1) on the corrected comment; closed then |
+| R200 | Two comments of `long_distance.yaml` said more than their sources when the athlete accepted the numbers on 2026-12-10: that the long-distance studies report 3 to 4% of the time high over a whole programme (they report 3 to 6%: Neal 2011 6%, Esteve-Lanao 2017 4.3%, the pyramidal group of Selles-Perez 2019, JSSM, 3.3%), and the late block of `bike_full_durability` as from Mosley 2019 and Barrero 2014 up to 84% of LTHR (both stop at 83%; the upper end has no published source). Corrected the same day with no number changed, the file's SHA-256 pinned anew (`c1493bc`); the first was told to the athlete that day. Found in step 20 of stage 3 (9.6) | None for a plan: no number changed. The athlete accepted the peak's aim of no high work on a comment that put the studies lower than they are | Closed on 2026-12-10: the athlete accepted the coach notes as drafted that day ("Accept as drafted"), which say the studies' high time as 3 to 6%, after being told of the correction and that accepting them is taken as confirming decision 1 on the corrected text; the athlete said nothing otherwise (9.6, "Its coach notes") |
 
 ---
 

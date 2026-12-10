@@ -581,8 +581,9 @@ both sides on every push.
   in a file or a phase with `double_days` no `moderate` template is marked long
   (`LONG_BESIDE_DOUBLE_DAYS`). `LoadedMethodology.distances` and
   `reads_a_distance` say which formats a file's key templates carry.
-  `long_distance.yaml` is the only shipped file with the three; it ships with no
-  coach notes until the athlete accepts them, and its race-specific templates
+  `long_distance.yaml` is the only shipped file with the three; its coach notes,
+  `long_distance.coach.md`, ship beside it, accepted by the athlete on 2026-12-10,
+  and its race-specific templates
   stand in its peak and taper, each phase writing its own list.
   A key template of the bike or the run may carry a heart rate ceiling,
   `hr_ceiling: {below_lthr: N}` (`HrCeiling`, spec 9.5), held on every work
