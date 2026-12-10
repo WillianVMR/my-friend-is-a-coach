@@ -106,9 +106,9 @@ const goals = (changes: Partial<Goals>): Goals => ({
 })
 
 /** No goal in force: the base, and the example's earlier events. */
-const onBase = goals({ in_force: BASE })
+const onBase = goals({ in_force: [], base: BASE })
 /** The marker goal for the FTP in force. */
-const onFtp = goals({ in_force: RAISE_FTP })
+const onFtp = goals({ in_force: [RAISE_FTP] })
 const CHANGE_FTP = `PUT /api/v1/goals/${RAISE_FTP.id}`
 const TAKE_BACK_CSS = `PUT /api/v1/goals/${RAISE_CSS.id}`
 
@@ -171,7 +171,7 @@ describe('the base', () => {
 
     expect(
       within(section).getByText(
-        'What you train for: one event or one marker goal at a time, or a base when there is neither.',
+        'What you train for: the events and marker goals you set, or a base when there is none.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -355,11 +355,13 @@ describe('setting a marker goal', () => {
     expect(within(section).getByRole('status')).toBeEmptyDOMElement()
   })
 
-  it("shows a refusal of a second goal in the server's sentence", async () => {
+  it("shows a refusal of the moment in the server's sentence", async () => {
+    // Since step 17 of stage 3 no goal in force stands in a marker goal's way:
+    // the server's 409 is that there is no athlete yet.
     const { section } = await open({
       [SET]: refused(
         409,
-        'There is already an event. Change it or set it aside first',
+        'There is no athlete yet. Sync with Intervals.icu first',
       ),
     })
     const { user, form } = await openTheForm(section)
@@ -367,7 +369,7 @@ describe('setting a marker goal', () => {
     await user.click(form.getByRole('button', { name: 'Save' }))
 
     expect(await form.findByRole('alert')).toHaveTextContent(
-      'There is already an event. Change it or set it aside first',
+      /^There is no athlete yet\. Sync with Intervals\.icu first\.$/,
     )
   })
 
@@ -415,7 +417,7 @@ describe('a marker goal in force', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: { ...RAISE_FTP, threshold_now: 270, reached: true },
+          in_force: [{ ...RAISE_FTP, threshold_now: 270, reached: true }],
         }),
       ),
     })
@@ -427,7 +429,7 @@ describe('a marker goal in force', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: { ...RAISE_FTP, threshold_now: null, reached: null },
+          in_force: [{ ...RAISE_FTP, threshold_now: null, reached: null }],
         }),
       ),
     })
@@ -439,7 +441,7 @@ describe('a marker goal in force', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: { ...RAISE_FTP, target: null, reached: null },
+          in_force: [{ ...RAISE_FTP, target: null, reached: null }],
         }),
       ),
     })
@@ -454,13 +456,15 @@ describe('a marker goal in force', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: {
-            ...RAISE_CSS,
-            state: 'in_force',
-            can_take_back: false,
-            threshold_now: 102,
-            reached: false,
-          },
+          in_force: [
+            {
+              ...RAISE_CSS,
+              state: 'in_force',
+              can_take_back: false,
+              threshold_now: 102,
+              reached: false,
+            },
+          ],
         }),
       ),
     })
@@ -477,7 +481,7 @@ describe('a marker goal in force', () => {
 
 describe('changing, setting aside and taking back a marker goal', () => {
   const onCss = goals({
-    in_force: { ...RAISE_CSS, state: 'in_force', can_take_back: false },
+    in_force: [{ ...RAISE_CSS, state: 'in_force', can_take_back: false }],
   })
   const CHANGE_CSS = `PUT /api/v1/goals/${RAISE_CSS.id}`
 
@@ -511,7 +515,7 @@ describe('changing, setting aside and taking back a marker goal', () => {
     const user = userEvent.setup()
     const { section, calls } = await open({
       [GOALS]: json(onFtp),
-      [CHANGE_FTP]: json(goals({ in_force: { ...RAISE_FTP, target: 270 } })),
+      [CHANGE_FTP]: json(goals({ in_force: [{ ...RAISE_FTP, target: 270 }] })),
     })
     await user.click(within(section).getByRole('button', { name: 'Change' }))
     const form = theForm(section, 'Change the marker goal')
@@ -547,7 +551,8 @@ describe('changing, setting aside and taking back a marker goal', () => {
       [GOALS]: json(onFtp),
       [CHANGE_FTP]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [
             { ...RAISE_FTP, state: 'set_aside', can_take_back: true },
             HILL_CLIMB,
@@ -586,7 +591,7 @@ describe('changing, setting aside and taking back a marker goal', () => {
   it('sets a goal with no target aside with no target', async () => {
     const user = userEvent.setup()
     const { section, calls } = await open({
-      [GOALS]: json(goals({ in_force: { ...RAISE_FTP, target: null } })),
+      [GOALS]: json(goals({ in_force: [{ ...RAISE_FTP, target: null }] })),
       [CHANGE_FTP]: json(onBase),
     })
 
@@ -625,7 +630,7 @@ describe('changing, setting aside and taking back a marker goal', () => {
   it('takes a marker goal back, sending it as the server gave it, active', async () => {
     const user = userEvent.setup()
     const { section, calls } = await open({
-      [GOALS]: json(goals({ in_force: BASE, earlier: [RAISE_CSS] })),
+      [GOALS]: json(goals({ in_force: [], base: BASE, earlier: [RAISE_CSS] })),
       [TAKE_BACK_CSS]: json(onCss),
     })
 
@@ -676,7 +681,7 @@ describe('the earlier goals', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: RAISE_FTP,
+          in_force: [RAISE_FTP],
           earlier: [
             { ...RAISE_CSS, can_take_back: false },
             HILL_CLIMB,
@@ -693,10 +698,14 @@ describe('the earlier goals', () => {
       earlier.getAllByRole('listitem').map((item) => item.textContent),
     ).toEqual([
       'Raise your CSSSwim, test day 7 Mar 2027, set aside',
-      'Made-up Hill ClimbCycling, 7 Mar 2027, 4 lighter days before, set aside',
+      // The hidden name of the button is part of the item's text.
+      'Made-up Hill ClimbCycling, 7 Mar 2027, 4 lighter days before, set asideTake back Made-up Hill Climb',
       'Made-up Autumn CenturyCycling, 11 Oct 2026, past',
     ])
-    expect(earlier.queryByRole('button')).toBeNull()
+    // The one the server says may be taken back: the set-aside event.
+    expect(
+      earlier.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['Take back Made-up Hill Climb'])
   })
 })
 
@@ -760,10 +769,10 @@ describe('where the focus goes', () => {
   it('goes to Change once a marker goal is taken back', async () => {
     const user = userEvent.setup()
     const { section } = await open({
-      [GOALS]: json(goals({ in_force: BASE, earlier: [RAISE_CSS] })),
+      [GOALS]: json(goals({ in_force: [], base: BASE, earlier: [RAISE_CSS] })),
       [TAKE_BACK_CSS]: json(
         goals({
-          in_force: { ...RAISE_CSS, state: 'in_force', can_take_back: false },
+          in_force: [{ ...RAISE_CSS, state: 'in_force', can_take_back: false }],
         }),
       ),
     })

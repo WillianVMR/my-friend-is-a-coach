@@ -10,10 +10,10 @@ import type {
 import { whenAwake } from './wake'
 
 /**
- * The athlete's goal: the event or the marker goal in force, or the base when
- * there is neither, and the goals before it (spec 3.2). Whether a goal is in
- * force, past or may be taken back, and whether a marker goal's target is
- * reached, is the server's to say.
+ * The athlete's goals: the events and marker goals in force, several at once
+ * since step 17 of stage 3, or the base when there is none, and the goals
+ * before them (spec 3.2). Whether a goal is in force, past or may be taken
+ * back, and whether a marker goal's target is reached, is the server's to say.
  */
 
 export type {
@@ -47,9 +47,9 @@ export function useGoals() {
 }
 
 /**
- * Set the event in force. Answers with the goals as they then stand.
+ * Set an event in force. Answers with the goals as they then stand.
  *
- * The same event as the one in force writes nothing, so this is safe to send
+ * The same event as one in force writes nothing, so this is safe to send
  * again, and a sleeping server is waited for like for a read (spec 5.4).
  */
 export function setEvent(said: EventSent): Promise<Goals> {
@@ -68,9 +68,9 @@ export function changeEvent(id: string, said: EventChanged): Promise<Goals> {
 }
 
 /**
- * Set the marker goal in force. Answers with the goals as they then stand.
+ * Set a marker goal in force. Answers with the goals as they then stand.
  *
- * The same marker goal as the one in force writes nothing, so this is safe to
+ * The same marker goal as one in force writes nothing, so this is safe to
  * send again, and a sleeping server is waited for like for a read (spec 5.4).
  */
 export function setMarker(said: MarkerSent): Promise<Goals> {

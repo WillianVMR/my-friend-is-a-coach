@@ -2317,11 +2317,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
- * every discipline and format and for each threshold. One goal of either kind
- * is in force at a time, as on the server, each kind in the way saying its
- * own sentence; a marker goal's day, block and target are checked in the
- * server's order and sentences (the backend's goals.py, thresholds.py and
- * pace.py). The rules are roughly the server's, with its sentences in its
+ * every discipline and format and for each threshold. Several goals may be in
+ * force at once, as on the server: the one refusal is an event on a day an
+ * event in force already holds, with the server's sentence, and the same goal
+ * sent again writes nothing; a marker goal's day, block and target are checked
+ * in the server's order and sentences (the backend's goals.py, thresholds.py
+ * and pace.py). The rules are roughly the server's, with its sentences in its
  * order, so that each refusal can be looked at: the name, the day, then a
  * triathlon's format and legs (no format, a custom one missing a leg, a swim,
  * a ride or a run out of bounds) or another discipline's distance (none and
@@ -2510,8 +2511,11 @@ const stateOf = (one: Pick<StoredEvent, 'status' | 'date'>): GoalState =>
       ? 'past'
       : 'in_force'
 
-const eventInForce = (events: StoredEvent[]) =>
-  events.find((one) => stateOf(one) === 'in_force')
+/** Whether an event in force among `events`, `but` aside, is on `day`. A marker goal holds no day. */
+const holdsTheDay = (events: StoredEvent[], day: string, but?: StoredEvent) =>
+  events.some(
+    (one) => one !== but && one.date === day && stateOf(one) === 'in_force',
+  )
 
 /** A marker goal as this stand-in keeps it (step 16 of stage 3). */
 interface StoredMarker {
@@ -2567,10 +2571,11 @@ function markersOf(inputs: Inputs): StoredMarker[] {
   return found
 }
 
-/** The goal in force, of either kind: one at the most. */
-const goalInForce = (inputs: Inputs): StoredEvent | StoredMarker | undefined =>
-  eventInForce(eventsOf(inputs)) ??
-  markersOf(inputs).find((one) => stateOf(one) === 'in_force')
+/** Every goal in force, of both kinds, earliest day first, then in the order made. */
+const goalsInForce = (inputs: Inputs): (StoredEvent | StoredMarker)[] =>
+  [...eventsOf(inputs), ...markersOf(inputs)]
+    .filter((one) => stateOf(one) === 'in_force')
+    .sort((a, b) => a.date.localeCompare(b.date) || a.made - b.made)
 
 /**
  * The athlete's own value in force today for each threshold a marker goal may
@@ -2664,11 +2669,7 @@ const DISCIPLINE_SPORTS: Record<GoalDiscipline, PracticedSport[]> = {
   triathlon: ['bike', 'run', 'swim'],
 }
 
-function markerOf(
-  one: StoredMarker,
-  inputs: Inputs,
-  practiced: PracticedSport[],
-): Goal {
+function markerOf(one: StoredMarker, practiced: PracticedSport[]): Goal {
   const state = stateOf(one)
   const sport = MARKER_SPORTS[one.marker]
   const now = MARKER_NOW[one.marker]
@@ -2681,10 +2682,8 @@ function markerOf(
     state,
     sports: [sport],
     date: one.date,
-    can_take_back:
-      state === 'set_aside' &&
-      one.date >= dayBefore(0) &&
-      goalInForce(inputs) === undefined,
+    // No goal in force stands in a marker goal's way.
+    can_take_back: state === 'set_aside' && one.date >= dayBefore(0),
     not_practiced: practiced.includes(sport) ? [] : [sport],
     marker: one.marker,
     target: one.target,
@@ -2728,7 +2727,7 @@ function goalOf(
     can_take_back:
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
-      goalInForce(inputs) === undefined,
+      !holdsTheDay(eventsOf(inputs), one.date),
     // Worked out when read, from the profile of the scene.
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
     ...NO_MARKER,
@@ -2749,27 +2748,27 @@ function goals(
       last_day: null,
       bounds: GOAL_BOUNDS,
       formats: GOAL_FORMATS,
-      in_force: null,
+      in_force: [],
+      base: null,
       earlier: [],
       test_days: [],
     }
   }
   const events = eventsOf(inputs)
   const markers = markersOf(inputs)
-  const current = goalInForce(inputs)
+  const current = goalsInForce(inputs)
   const practiced = profile(inputs, sportScene, history).sports
   const answered = (one: StoredEvent | StoredMarker) =>
-    'marker' in one
-      ? markerOf(one, inputs, practiced)
-      : goalOf(one, inputs, practiced)
+    'marker' in one ? markerOf(one, practiced) : goalOf(one, inputs, practiced)
   return {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
     bounds: GOAL_BOUNDS,
     formats: GOAL_FORMATS,
-    in_force: current ? answered(current) : { ...BASE_GOAL, sports: practiced },
+    in_force: current.map(answered),
+    base: current.length > 0 ? null : { ...BASE_GOAL, sports: practiced },
     earlier: [...events, ...markers]
-      .filter((one) => one !== current)
+      .filter((one) => !current.includes(one))
       .sort((a, b) => b.date.localeCompare(a.date) || b.made - a.made)
       .map(answered),
     test_days: goalTestDays(),
@@ -2780,22 +2779,11 @@ const NO_ATHLETE = {
   status: 409,
   body: { detail: 'There is no athlete yet. Sync with Intervals.icu first' },
 }
-const ALREADY_AN_EVENT = {
+/** The one refusal of a goal for another in force: an event on a day an event holds. */
+const ALREADY_AN_EVENT_THAT_DAY = {
   status: 409,
-  body: {
-    detail: 'There is already an event. Change it or set it aside first',
-  },
+  body: { detail: 'There is already an event on that day' },
 }
-const ALREADY_A_MARKER = {
-  status: 409,
-  body: {
-    detail: 'There is already a marker goal. Change it or set it aside first',
-  },
-}
-
-/** What a goal in force says when it stands in the way: its kind's sentence. */
-const inTheWay = (current: StoredEvent | StoredMarker) =>
-  'marker' in current ? ALREADY_A_MARKER : ALREADY_AN_EVENT
 
 /** What was sent, checked as the server checks it: the first fault's sentence, or the event. */
 function checkedEvent(
@@ -2956,14 +2944,15 @@ function setGoal(
   const checked = checkedEvent(body)
   if ('refused' in checked) return checked.refused
   const events = eventsOf(inputs)
-  const current = goalInForce(inputs)
-  if (current) {
-    // The same event again writes nothing: safe to send twice.
-    if (!('marker' in current) && sameEvent(current, checked.event)) {
-      return { status: 200, body: goals(inputs, sportScene, history) }
-    }
-    return inTheWay(current)
+  // The same event as one in force writes nothing: safe to send twice.
+  if (
+    events.some(
+      (one) => stateOf(one) === 'in_force' && sameEvent(one, checked.event),
+    )
+  ) {
+    return { status: 200, body: goals(inputs, sportScene, history) }
   }
+  if (holdsTheDay(events, checked.event.date)) return ALREADY_AN_EVENT_THAT_DAY
   eventsMade += 1
   events.push({
     ...checked.event,
@@ -3002,9 +2991,9 @@ function changeGoal(
   }
   const checked = checkedEvent(body)
   if ('refused' in checked) return checked.refused
-  const current = goalInForce(inputs)
-  if (status === 'active' && current !== undefined && current !== one) {
-    return inTheWay(current)
+  // Kept or put in force, it may not share its day with another event in force.
+  if (status === 'active' && holdsTheDay(events, checked.event.date, one)) {
+    return ALREADY_AN_EVENT_THAT_DAY
   }
   Object.assign(one, checked.event, { status })
   return { status: 200, body: goals(inputs, sportScene, history) }
@@ -3121,13 +3110,14 @@ function setMarkerGoal(
 ): { status: number; body: unknown } {
   const checked = checkedMarker(body)
   if ('refused' in checked) return checked.refused
-  const current = goalInForce(inputs)
-  if (current) {
-    // The same marker goal again writes nothing: safe to send twice.
-    if ('marker' in current && sameMarker(current, checked.marker)) {
-      return { status: 200, body: goals(inputs, sportScene, history) }
-    }
-    return inTheWay(current)
+  // The same marker goal as one in force writes nothing: safe to send twice.
+  // Nothing else stands in its way.
+  if (
+    markersOf(inputs).some(
+      (one) => stateOf(one) === 'in_force' && sameMarker(one, checked.marker),
+    )
+  ) {
+    return { status: 200, body: goals(inputs, sportScene, history) }
   }
   eventsMade += 1
   markersOf(inputs).push({
@@ -3161,10 +3151,7 @@ function changeMarkerGoal(
   }
   const checked = checkedMarker(body)
   if ('refused' in checked) return checked.refused
-  const current = goalInForce(inputs)
-  if (status === 'active' && current !== undefined && current !== one) {
-    return inTheWay(current)
-  }
+  // No goal in force stands in its way, taken back or not.
   Object.assign(one, checked.marker, { status })
   return { status: 200, body: goals(inputs, sportScene, history) }
 }

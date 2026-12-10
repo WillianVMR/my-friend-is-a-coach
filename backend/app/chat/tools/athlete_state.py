@@ -145,12 +145,12 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
     chosen = read_methodologies(session, athlete, context.methodologies)
     names = {one.id: one.name for one in chosen.installed}
     goals = read_goals(session, athlete, context.now)
-    event = (
-        goals.in_force if goals.in_force is not None and goals.in_force.type == "event" else None
-    )
-    marker = (
-        goals.in_force if goals.in_force is not None and goals.in_force.type == "marker" else None
-    )
+    # A stopgap until the coach's read of step 17 of stage 3 (its next piece, by
+    # the athlete's pick 6) sends every goal in force: the first event and the
+    # first marker goal of the goals in force, earliest day first, which with
+    # one goal in force is what was sent before.
+    event = next((one for one in goals.in_force if one.type == "event"), None)
+    marker = next((one for one in goals.in_force if one.type == "marker"), None)
     if thresholds.today is None:
         # Today is known whenever there is an athlete.
         raise ToolRefusal(NO_ATHLETE)

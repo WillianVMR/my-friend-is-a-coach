@@ -989,9 +989,17 @@ export interface Goals {
   bounds: GoalBounds
   /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
   formats: TriathlonFormatLegs[]
-  /** The goal in force, an event or a marker goal, else the base. Null before there is an athlete. */
-  in_force: Goal | null
-  /** Past and set-aside goals of both kinds, latest day first, then latest created first. */
+  /**
+   * Every goal in force, events and marker goals together, earliest day first
+   * (step 17 of stage 3). Empty when none is, and before there is an athlete.
+   */
+  in_force: Goal[]
+  /** The base when no goal is in force; null while one is, and before there is an athlete. */
+  base: Goal | null
+  /**
+   * Past and set-aside goals of both kinds, latest day first, then latest
+   * created first. A goal in force is never listed here.
+   */
   earlier: Goal[]
   /** For each length of a marker goal's block, shortest first, the day its form starts from. */
   test_days: GoalTestDay[]

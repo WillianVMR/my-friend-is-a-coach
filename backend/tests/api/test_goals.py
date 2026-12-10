@@ -202,7 +202,7 @@ def test_every_route_needs_a_login(anonymous: TestClient, engine: Engine) -> Non
 
 
 def test_no_route_deletes_a_goal(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
 
     assert api.delete(f"{GOALS}/{goal_id}").status_code == 405
     assert api.delete(GOALS).status_code == 405
@@ -231,7 +231,8 @@ def test_before_there_is_an_athlete_there_is_no_goal_and_no_day(api: TestClient)
         "last_day": None,
         "bounds": BOUNDS,
         "formats": FORMATS,
-        "in_force": None,
+        "in_force": [],
+        "base": None,
         "earlier": [],
         "test_days": [],
     }
@@ -243,7 +244,8 @@ def test_without_an_event_the_athlete_trains_for_a_base(api: TestClient, athlete
         "last_day": LAST_DAY,
         "bounds": BOUNDS,
         "formats": FORMATS,
-        "in_force": BASE,
+        "in_force": [],
+        "base": BASE,
         "earlier": [],
         "test_days": TEST_DAYS,
     }
@@ -258,7 +260,8 @@ def test_the_base_names_the_sports_of_the_profile(
     with Session(engine) as session, session.begin():
         session.get_one(Athlete, athlete.id).sports = sports
 
-    assert api.get(GOALS).json()["in_force"] == BASE | {"sports": sports}
+    body = api.get(GOALS).json()
+    assert (body["in_force"], body["base"]) == ([], BASE | {"sports": sports})
 
 
 def test_today_is_today_where_the_athlete_lives(
@@ -270,7 +273,7 @@ def test_today_is_today_where_the_athlete_lives(
     body = api.get(GOALS).json()
     assert (body["today"], body["last_day"]) == (TODAY, LAST_DAY)
     # So an event on 1 December is not on a day that has passed.
-    assert post(api, date=TODAY)["in_force"]["state"] == "in_force"
+    assert post(api, date=TODAY)["in_force"][0]["state"] == "in_force"
 
 
 def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine) -> None:
@@ -289,31 +292,34 @@ def test_an_event_set_is_the_one_in_force(
 ) -> None:
     after = post(api, name="  Made-up Gran Fondo  ", duration="5:30", priority="B")
 
-    goal_id = after["in_force"]["id"]
+    goal_id = after["in_force"][0]["id"]
     assert after == {
         "today": TODAY,
         "last_day": LAST_DAY,
         "bounds": BOUNDS,
         "formats": FORMATS,
-        "in_force": {
-            "id": goal_id,
-            "type": "event",
-            "state": "in_force",
-            "name": "Made-up Gran Fondo",
-            "discipline": "cycling",
-            "sports": ["bike"],
-            "format": None,
-            "legs": None,
-            "date": "2027-05-16",
-            "distance_km": 120.0,
-            "duration": "5:30",
-            "priority": "B",
-            # None said: the default.
-            "light_days": 3,
-            "can_take_back": False,
-            "not_practiced": [],
-            **NO_MARKER,
-        },
+        "in_force": [
+            {
+                "id": goal_id,
+                "type": "event",
+                "state": "in_force",
+                "name": "Made-up Gran Fondo",
+                "discipline": "cycling",
+                "sports": ["bike"],
+                "format": None,
+                "legs": None,
+                "date": "2027-05-16",
+                "distance_km": 120.0,
+                "duration": "5:30",
+                "priority": "B",
+                # None said: the default.
+                "light_days": 3,
+                "can_take_back": False,
+                "not_practiced": [],
+                **NO_MARKER,
+            }
+        ],
+        "base": None,
         "earlier": [],
         "test_days": TEST_DAYS,
     }
@@ -333,7 +339,7 @@ def test_the_priority_is_a_when_not_said(api: TestClient, athlete: Athlete) -> N
     response = api.post(GOALS, json=said)
 
     assert response.status_code == 200
-    assert response.json()["in_force"]["priority"] == "A"
+    assert response.json()["in_force"][0]["priority"] == "A"
 
 
 def test_a_distance_is_kept_in_whole_metres_and_answered_in_kilometres(
@@ -341,7 +347,7 @@ def test_a_distance_is_kept_in_whole_metres_and_answered_in_kilometres(
 ) -> None:
     after = post(api, distance_km=42.195)
 
-    assert after["in_force"]["distance_km"] == 42.195
+    assert after["in_force"][0]["distance_km"] == 42.195
     with Session(engine) as session:
         assert session.scalars(select(Goal.distance_m)).one() == 42_195
 
@@ -351,7 +357,7 @@ def test_a_duration_is_answered_as_hours_without_a_leading_zero(
 ) -> None:
     after = post(api, distance_km=None, duration="05:00")
 
-    assert (after["in_force"]["distance_km"], after["in_force"]["duration"]) == (None, "5:00")
+    assert (after["in_force"][0]["distance_km"], after["in_force"][0]["duration"]) == (None, "5:00")
 
 
 def test_without_an_athlete_nothing_can_be_set(api: TestClient, engine: Engine) -> None:
@@ -414,7 +420,7 @@ def test_what_is_not_a_number_is_refused_with_the_distance_sentence(
 def test_what_is_not_a_number_is_refused_in_a_change_too(
     api: TestClient, athlete: Athlete, engine: Engine, number: str
 ) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
     before = stored(engine)
     sent = json.dumps(event(status="active")).replace(
         '"distance_km": 120', f'"distance_km": {number}'
@@ -432,8 +438,11 @@ def test_what_is_not_a_number_is_refused_in_a_change_too(
 def test_the_bounds_themselves_are_allowed(api: TestClient, athlete: Athlete) -> None:
     after = post(api, name="a" * 80, date=LAST_DAY, distance_km=1000, duration="48:00")
 
-    assert after["in_force"]["date"] == LAST_DAY
-    assert (after["in_force"]["distance_km"], after["in_force"]["duration"]) == (1000.0, "48:00")
+    assert after["in_force"][0]["date"] == LAST_DAY
+    assert (after["in_force"][0]["distance_km"], after["in_force"][0]["duration"]) == (
+        1000.0,
+        "48:00",
+    )
 
 
 def test_a_duration_with_spaces_around_it_is_kept_trimmed(
@@ -441,7 +450,7 @@ def test_a_duration_with_spaces_around_it_is_kept_trimmed(
 ) -> None:
     after = post(api, distance_km=None, duration=" 5:30 ")
 
-    assert after["in_force"]["duration"] == "5:30"
+    assert after["in_force"][0]["duration"] == "5:30"
     with Session(engine) as session:
         # 5 * 3600 + 30 * 60 = 19,800 seconds.
         assert session.scalars(select(Goal.duration_s)).one() == 19_800
@@ -454,7 +463,7 @@ def test_a_duration_with_spaces_around_it_is_kept_trimmed(
 def test_an_event_can_be_today(api: TestClient, athlete: Athlete) -> None:
     after = post(api, date=TODAY, distance_km=1, duration="0:10")
 
-    assert after["in_force"]["state"] == "in_force"
+    assert after["in_force"][0]["state"] == "in_force"
 
 
 def test_what_the_framework_refuses_is_its_own_list(api: TestClient, athlete: Athlete) -> None:
@@ -531,7 +540,7 @@ def test_a_b_event_keeps_the_lighter_days_sent(
 ) -> None:
     after = post(api, priority="B", light_days=light_days)
 
-    assert after["in_force"]["light_days"] == light_days
+    assert after["in_force"][0]["light_days"] == light_days
     assert light_days_stored(engine) == [("B", light_days)]
 
 
@@ -544,7 +553,7 @@ def test_a_b_event_with_no_lighter_days_said_has_3(
     response = api.post(GOALS, json=said)
 
     assert response.status_code == 200, response.text
-    assert response.json()["in_force"]["light_days"] == 3
+    assert response.json()["in_force"][0]["light_days"] == 3
     assert light_days_stored(engine) == [("B", 3)]
 
 
@@ -554,7 +563,7 @@ def test_an_a_or_a_c_event_keeps_no_lighter_days_whatever_is_sent(
 ) -> None:
     after = post(api, priority=priority, light_days=9)
 
-    assert after["in_force"]["light_days"] is None
+    assert after["in_force"][0]["light_days"] is None
     assert light_days_stored(engine) == [(priority, None)]
 
 
@@ -579,22 +588,22 @@ def test_the_lighter_days_are_the_last_fault_said(api: TestClient, athlete: Athl
 def test_a_b_event_stored_before_the_lighter_days_were_kept_answers_the_default(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    goal_id = post(api, priority="B", light_days=5)["in_force"]["id"]
+    goal_id = post(api, priority="B", light_days=5)["in_force"][0]["id"]
     with Session(engine) as session, session.begin():
         session.get_one(Goal, uuid.UUID(goal_id)).light_days = None
 
-    assert api.get(GOALS).json()["in_force"]["light_days"] == 3
+    assert api.get(GOALS).json()["in_force"][0]["light_days"] == 3
 
 
 # --- changing an event ------------------------------------------------------------------------
 
 
 def test_an_event_can_be_changed(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
 
     after = put(api, goal_id, name="Made-up Fondo", distance_km=None, duration="4:00")
 
-    assert after["in_force"] | {"id": None} == BASE | {
+    assert after["in_force"][0] | {"id": None} == BASE | {
         "type": "event",
         "name": "Made-up Fondo",
         "discipline": "cycling",
@@ -602,26 +611,26 @@ def test_an_event_can_be_changed(api: TestClient, athlete: Athlete, engine: Engi
         "duration": "4:00",
         "priority": "A",
     }
-    assert after["in_force"]["id"] == goal_id
+    assert after["in_force"][0]["id"] == goal_id
     assert count(engine) == 1
 
 
 def test_a_change_that_changes_nothing_writes_nothing(
     api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
 ) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
     before = stored(engine)
     clock.now += timedelta(minutes=5)
 
     after = put(api, goal_id, name="  Made-up Gran Fondo ")
 
-    assert after["in_force"]["id"] == goal_id
+    assert after["in_force"][0]["id"] == goal_id
     # Every column, `updated_at` among them, is as it was.
     assert stored(engine) == before
 
 
 def test_a_change_moves_updated_at(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
     with Session(engine) as session:
         created = session.get_one(Goal, uuid.UUID(goal_id)).updated_at
 
@@ -634,7 +643,7 @@ def test_a_change_moves_updated_at(api: TestClient, athlete: Athlete, engine: En
 def test_the_same_b_event_sent_twice_writes_nothing_and_other_lighter_days_change_it(
     api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
 ) -> None:
-    goal_id = post(api, priority="B", light_days=4)["in_force"]["id"]
+    goal_id = post(api, priority="B", light_days=4)["in_force"][0]["id"]
     before = stored(engine)
     clock.now += timedelta(minutes=5)
 
@@ -649,7 +658,7 @@ def test_the_same_b_event_sent_twice_writes_nothing_and_other_lighter_days_chang
 
     after = put(api, goal_id, priority="B", light_days=5)
 
-    assert after["in_force"]["light_days"] == 5
+    assert after["in_force"][0]["light_days"] == 5
     assert light_days_stored(engine) == [("B", 5)]
 
 
@@ -657,31 +666,31 @@ def test_the_same_b_event_sent_twice_writes_nothing_and_other_lighter_days_chang
 def test_a_b_event_made_an_a_or_a_c_event_keeps_no_lighter_days(
     api: TestClient, athlete: Athlete, engine: Engine, priority: str
 ) -> None:
-    goal_id = post(api, priority="B", light_days=5)["in_force"]["id"]
+    goal_id = post(api, priority="B", light_days=5)["in_force"][0]["id"]
 
     after = put(api, goal_id, priority=priority, light_days=5)
 
-    assert after["in_force"]["light_days"] is None
+    assert after["in_force"][0]["light_days"] is None
     assert light_days_stored(engine) == [(priority, None)]
 
 
 def test_an_a_event_made_a_b_event_with_none_said_has_3(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
 
     after = put(api, goal_id, priority="B")
 
-    assert after["in_force"]["light_days"] == 3
+    assert after["in_force"][0]["light_days"] == 3
     assert light_days_stored(engine) == [("B", 3)]
 
 
 def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
 
     aside = put(api, goal_id, status="set_aside")
 
-    assert aside["in_force"] == BASE
+    assert (aside["in_force"], aside["base"]) == ([], BASE)
     (earlier,) = aside["earlier"]
     assert (earlier["id"], earlier["state"], earlier["can_take_back"]) == (
         goal_id,
@@ -691,7 +700,7 @@ def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engi
 
     back = put(api, goal_id, status="active")
 
-    assert (back["in_force"]["id"], back["in_force"]["state"]) == (goal_id, "in_force")
+    assert (back["in_force"][0]["id"], back["in_force"][0]["state"]) == (goal_id, "in_force")
     assert back["earlier"] == []
     assert count(engine) == 1
 
@@ -699,12 +708,12 @@ def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engi
 def test_a_new_event_can_be_set_on_the_day_of_one_set_aside(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    first = post(api)["in_force"]["id"]
+    first = post(api)["in_force"][0]["id"]
     put(api, first, status="set_aside")
 
     after = post(api, name="Made-up Criterium", distance_km=40)
 
-    assert after["in_force"]["name"] == "Made-up Criterium"
+    assert after["in_force"][0]["name"] == "Made-up Criterium"
     # The first may not be taken back while the second is in force on its day.
     assert [(one["id"], one["can_take_back"]) for one in after["earlier"]] == [(first, False)]
     assert refusal(api.put(f"{GOALS}/{first}", json=event(status="active"))) == (
@@ -718,7 +727,7 @@ def test_a_set_aside_event_is_taken_back_beside_an_event_of_another_day(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     # Step 17 of stage 3: an event of another day is in nobody's way.
-    first = post(api)["in_force"]["id"]
+    first = post(api)["in_force"][0]["id"]
     put(api, first, status="set_aside")
     post(api, name="Made-up Criterium", date="2027-03-07", distance_km=40)
 
@@ -732,7 +741,7 @@ def test_a_set_aside_event_is_taken_back_beside_an_event_of_another_day(
 def test_a_refused_take_back_writes_nothing_even_with_other_fields(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    first = post(api)["in_force"]["id"]
+    first = post(api)["in_force"][0]["id"]
     put(api, first, status="set_aside")
     post(api, name="Made-up Criterium", distance_km=40)
     before = stored(engine)
@@ -746,20 +755,20 @@ def test_a_refused_take_back_writes_nothing_even_with_other_fields(
 def test_a_set_aside_event_can_be_changed_while_it_stays_aside(
     api: TestClient, athlete: Athlete
 ) -> None:
-    first = post(api)["in_force"]["id"]
+    first = post(api)["in_force"][0]["id"]
     put(api, first, status="set_aside")
     post(api, name="Made-up Criterium", date="2027-03-07", distance_km=40)
 
     after = put(api, first, status="set_aside", name="Made-up Gran Fondo, later")
 
     assert after["earlier"][0]["name"] == "Made-up Gran Fondo, later"
-    assert after["in_force"]["name"] == "Made-up Criterium"
+    assert after["in_force"][0]["name"] == "Made-up Criterium"
 
 
 def test_a_change_is_checked_like_a_new_event_whatever_the_status(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
     before = stored(engine)
 
     for status in ("active", "set_aside"):
@@ -802,13 +811,14 @@ def test_another_athletes_goal_is_not_found(
     assert refusal(response) == (404, "There is no such goal")
     assert stored(engine) == before
     # Nor is it listed.
-    assert api.get(GOALS).json()["in_force"] == BASE
+    body = api.get(GOALS).json()
+    assert (body["in_force"], body["base"]) == ([], BASE)
 
 
 def test_a_past_event_cannot_be_changed(
     api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
 ) -> None:
-    goal_id = post(api, date="2026-12-05")["in_force"]["id"]
+    goal_id = post(api, date="2026-12-05")["in_force"][0]["id"]
     clock.now = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
     before = stored(engine)
 
@@ -824,7 +834,7 @@ def test_a_past_event_cannot_be_changed(
 def test_a_set_aside_event_whose_day_has_passed_cannot_be_taken_back(
     api: TestClient, athlete: Athlete, clock: Clock
 ) -> None:
-    goal_id = post(api, date="2026-12-05")["in_force"]["id"]
+    goal_id = post(api, date="2026-12-05")["in_force"][0]["id"]
     put(api, goal_id, status="set_aside", date="2026-12-05")
     clock.now = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
 
@@ -842,14 +852,14 @@ def test_a_set_aside_event_whose_day_has_passed_cannot_be_taken_back(
 def test_an_event_is_in_force_on_its_day_and_past_the_day_after(
     api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
 ) -> None:
-    goal_id = post(api, date="2026-12-05")["in_force"]["id"]
+    goal_id = post(api, date="2026-12-05")["in_force"][0]["id"]
 
     clock.now = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
-    assert api.get(GOALS).json()["in_force"]["id"] == goal_id
+    assert api.get(GOALS).json()["in_force"][0]["id"] == goal_id
 
     clock.now = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
     body = api.get(GOALS).json()
-    assert body["in_force"] == BASE
+    assert (body["in_force"], body["base"]) == ([], BASE)
     assert [(one["id"], one["state"], one["can_take_back"]) for one in body["earlier"]] == [
         (goal_id, "past", False)
     ]
@@ -857,21 +867,21 @@ def test_an_event_is_in_force_on_its_day_and_past_the_day_after(
     with Session(engine) as session:
         assert session.get_one(Goal, uuid.UUID(goal_id)).status == "active"
     # And a new event may be set.
-    assert post(api, date="2027-05-16")["in_force"]["state"] == "in_force"
+    assert post(api, date="2027-05-16")["in_force"][0]["state"] == "in_force"
 
 
 def test_earlier_events_are_listed_latest_day_first_then_latest_created_first(
     api: TestClient, athlete: Athlete, clock: Clock, engine: Engine
 ) -> None:
     def set_aside(**changed: Any) -> str:
-        goal_id: str = post(api, **changed)["in_force"]["id"]
+        goal_id: str = post(api, **changed)["in_force"][0]["id"]
         put(api, goal_id, status="set_aside", **changed)
         return goal_id
 
     may = set_aside(name="May, first", date="2027-05-16")
     march = set_aside(name="March", date="2027-03-07")
     may_again = set_aside(name="May, second", date="2027-05-16")
-    past = post(api, name="December", date="2026-12-05")["in_force"]["id"]
+    past = post(api, name="December", date="2026-12-05")["in_force"][0]["id"]
     clock.now = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
 
     body = api.get(GOALS).json()
@@ -879,7 +889,7 @@ def test_earlier_events_are_listed_latest_day_first_then_latest_created_first(
     assert [one["id"] for one in body["earlier"]] == [may_again, may, march, past]
     assert [one["state"] for one in body["earlier"]] == ["set_aside"] * 3 + ["past"]
     assert all(one["can_take_back"] for one in body["earlier"][:3])
-    assert body["in_force"] == BASE
+    assert (body["in_force"], body["base"]) == ([], BASE)
     assert count(engine) == 4
 
 
@@ -933,27 +943,29 @@ def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
 ) -> None:
     after = sent_ok(api, triathlon())
 
-    goal_id = after["in_force"]["id"]
-    assert after["in_force"] == {
-        "id": goal_id,
-        "type": "event",
-        "state": "in_force",
-        "name": "Made-up Lake Triathlon",
-        "discipline": "triathlon",
-        "sports": ["bike", "run", "swim"],
-        "format": "olympic",
-        "legs": {"swim_km": 1.5, "bike_km": 40.0, "run_km": 10.0},
-        "date": "2027-06-20",
-        # 1.5 + 40 + 10 = 51.5 km.
-        "distance_km": 51.5,
-        "duration": None,
-        "priority": "A",
-        "light_days": None,
-        "can_take_back": False,
-        # The profile names the bike alone.
-        "not_practiced": ["run", "swim"],
-        **NO_MARKER,
-    }
+    goal_id = after["in_force"][0]["id"]
+    assert after["in_force"] == [
+        {
+            "id": goal_id,
+            "type": "event",
+            "state": "in_force",
+            "name": "Made-up Lake Triathlon",
+            "discipline": "triathlon",
+            "sports": ["bike", "run", "swim"],
+            "format": "olympic",
+            "legs": {"swim_km": 1.5, "bike_km": 40.0, "run_km": 10.0},
+            "date": "2027-06-20",
+            # 1.5 + 40 + 10 = 51.5 km.
+            "distance_km": 51.5,
+            "duration": None,
+            "priority": "A",
+            "light_days": None,
+            "can_take_back": False,
+            # The profile names the bike alone.
+            "not_practiced": ["run", "swim"],
+            **NO_MARKER,
+        }
+    ]
     assert columns(engine) == [
         ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
     ]
@@ -1008,12 +1020,15 @@ def test_a_custom_triathlon_stores_the_legs_sent_and_their_sum(
         ),
     )
 
-    assert (after["in_force"]["format"], after["in_force"]["legs"]) == (
+    assert (after["in_force"][0]["format"], after["in_force"][0]["legs"]) == (
         "custom",
         {"swim_km": 1.2, "bike_km": 56.5, "run_km": 13.05},
     )
     # 1,200 + 56,500 + 13,050 = 70,750 m; the distance sent is not read.
-    assert (after["in_force"]["distance_km"], after["in_force"]["duration"]) == (70.75, "5:15")
+    assert (after["in_force"][0]["distance_km"], after["in_force"][0]["duration"]) == (
+        70.75,
+        "5:15",
+    )
     assert columns(engine) == [
         ("triathlon", ["bike", "run", "swim"], "custom", 1_200, 56_500, 13_050, 70_750)
     ]
@@ -1024,7 +1039,7 @@ def test_a_cycling_event_sent_with_a_format_and_legs_stores_neither(
 ) -> None:
     after = post(api, format="olympic", legs={"swim_km": 1.5, "bike_km": 40, "run_km": 10})
 
-    assert (after["in_force"]["format"], after["in_force"]["legs"]) == (None, None)
+    assert (after["in_force"][0]["format"], after["in_force"][0]["legs"]) == (None, None)
     assert columns(engine) == [("cycling", ["bike"], None, None, None, None, 120_000)]
 
 
@@ -1043,10 +1058,13 @@ def test_a_running_or_swimming_event_trains_its_sport(
 ) -> None:
     after = post(api, discipline=discipline, distance_km=distance_km)
 
-    assert (after["in_force"]["discipline"], after["in_force"]["sports"]) == (discipline, sports)
-    assert after["in_force"]["distance_km"] == distance_km
+    assert (after["in_force"][0]["discipline"], after["in_force"][0]["sports"]) == (
+        discipline,
+        sports,
+    )
+    assert after["in_force"][0]["distance_km"] == distance_km
     # The profile names the bike alone.
-    assert after["in_force"]["not_practiced"] == sports
+    assert after["in_force"][0]["not_practiced"] == sports
     assert columns(engine) == [(discipline, sports, None, None, None, None, distance_m)]
 
 
@@ -1066,7 +1084,7 @@ def test_not_practiced_names_the_events_sports_the_profile_does_not(
     practiced: list[str],
     not_practiced: list[str],
 ) -> None:
-    goal_id = sent_ok(api, triathlon())["in_force"]["id"]
+    goal_id = sent_ok(api, triathlon())["in_force"][0]["id"]
     response = api.put(f"{GOALS}/{goal_id}", json=triathlon(status="set_aside"))
     assert response.status_code == 200, response.text
     with Session(engine) as session, session.begin():
@@ -1076,7 +1094,7 @@ def test_not_practiced_names_the_events_sports_the_profile_does_not(
 
     # Set aside, it is listed among the earlier ones, and worked out there too.
     assert body["earlier"][0]["not_practiced"] == not_practiced
-    assert body["in_force"] == BASE | {"sports": practiced}
+    assert (body["in_force"], body["base"]) == ([], BASE | {"sports": practiced})
 
 
 def test_a_triathlon_sent_twice_writes_nothing(
@@ -1129,11 +1147,14 @@ def test_another_format_discipline_or_leg_is_another_event(
 def test_a_change_can_change_the_discipline_and_the_format(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    goal_id = post(api)["in_force"]["id"]
+    goal_id = post(api)["in_force"][0]["id"]
 
     to_olympic = put(api, goal_id, discipline="triathlon", format="olympic", distance_km=None)
 
-    assert (to_olympic["in_force"]["id"], to_olympic["in_force"]["distance_km"]) == (goal_id, 51.5)
+    assert (to_olympic["in_force"][0]["id"], to_olympic["in_force"][0]["distance_km"]) == (
+        goal_id,
+        51.5,
+    )
     assert columns(engine) == [
         ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
     ]
@@ -1146,7 +1167,7 @@ def test_a_change_can_change_the_discipline_and_the_format(
 
     to_run = put(api, goal_id, discipline="running", format="sprint", distance_km=21.1)
 
-    assert (to_run["in_force"]["format"], to_run["in_force"]["legs"]) == (None, None)
+    assert (to_run["in_force"][0]["format"], to_run["in_force"][0]["legs"]) == (None, None)
     assert columns(engine) == [("running", ["run"], None, None, None, None, 21_100)]
     assert count(engine) == 1
 
@@ -1156,7 +1177,7 @@ def test_a_change_to_the_same_triathlon_writes_nothing(
 ) -> None:
     goal_id = sent_ok(
         api, triathlon(format="custom", legs={"swim_km": 1, "bike_km": 30, "run_km": 8})
-    )["in_force"]["id"]
+    )["in_force"][0]["id"]
     before = stored(engine)
     clock.now += timedelta(minutes=5)
 
@@ -1258,7 +1279,7 @@ def test_a_swims_distance_that_is_not_a_number_is_refused_with_its_sentence(
 def test_a_leg_that_is_not_a_number_is_refused_in_a_change_too(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    goal_id = sent_ok(api, triathlon())["in_force"]["id"]
+    goal_id = sent_ok(api, triathlon())["in_force"][0]["id"]
     before = stored(engine)
     sent = json.dumps(
         triathlon(
@@ -1277,9 +1298,9 @@ def test_a_leg_that_is_not_a_number_is_refused_in_a_change_too(
 def test_the_swims_bounds_themselves_are_allowed(api: TestClient, athlete: Athlete) -> None:
     low = sent_ok(api, triathlon(format="custom", legs={"swim_km": 0.1, "bike_km": 1, "run_km": 1}))
     # 0.1 + 1 + 1 = 2.1 km.
-    assert low["in_force"]["distance_km"] == 2.1
-    goal_id = low["in_force"]["id"]
+    assert low["in_force"][0]["distance_km"] == 2.1
+    goal_id = low["in_force"][0]["id"]
 
     high = put(api, goal_id, discipline="swimming", distance_km=100)
 
-    assert high["in_force"]["distance_km"] == 100.0
+    assert high["in_force"][0]["distance_km"] == 100.0

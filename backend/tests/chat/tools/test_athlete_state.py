@@ -133,7 +133,7 @@ def test_its_numbers_are_the_screens(
     methodologies = read(api, "/api/v1/methodologies")
     (chosen,) = [one for one in methodologies["installed"] if one["id"] == methodologies["chosen"]]
     assert state["methodology"] == chosen["name"]
-    event = read(api, "/api/v1/goals")["in_force"]
+    event = read(api, "/api/v1/goals")["in_force"][0]
     assert state["event"] == {
         "name": event["name"],
         "day": event["date"],
@@ -200,7 +200,7 @@ def test_a_triathlon_is_given_with_its_format_and_legs(
         "priority": "A",
         "light_days": None,
     }
-    screen = read(api, "/api/v1/goals")["in_force"]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert (event["discipline"], event["format"], event["legs"]) == (
         screen["discipline"],
         screen["format"],
@@ -235,7 +235,7 @@ def test_a_b_event_is_given_with_its_lighter_days(
     event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
 
     assert (event["priority"], event["light_days"]) == ("B", given)
-    screen = read(api, "/api/v1/goals")["in_force"]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert (event["priority"], event["light_days"]) == (screen["priority"], screen["light_days"])
 
 
@@ -331,7 +331,7 @@ def test_a_marker_goal_in_force_is_given_as_no_event_and_as_itself(
         # A plan reads it when its sport is practiced (step 16 of stage 3, part 2).
         "read_by_the_plan": not not_practiced,
     }
-    screen = read(api, "/api/v1/goals")["in_force"]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert screen["type"] == "marker"
     assert (screen["marker"], screen["reached"], screen["not_practiced"]) == (
         marker,

@@ -45,7 +45,7 @@ const refused = (status: number, detail: string) => () =>
  * a triathlon below read; these put a cycling one in its place.
  */
 const GRAN_FONDO: Goal = {
-  ...goalsExample.in_force!,
+  ...goalsExample.in_force[0]!,
   name: 'Made-up Gran Fondo',
   discipline: 'cycling',
   sports: ['bike'],
@@ -60,7 +60,7 @@ const GRAN_FONDO: Goal = {
 const HILL_CLIMB = goalsExample.earlier[0]!
 const AUTUMN_CENTURY = goalsExample.earlier[1]!
 /** The example with the cycling event in force. */
-const CYCLING_GOALS: Goals = { ...goalsExample, in_force: GRAN_FONDO }
+const CYCLING_GOALS: Goals = { ...goalsExample, in_force: [GRAN_FONDO] }
 const CHANGE = `PUT /api/v1/goals/${GRAN_FONDO.id}`
 const TAKE_BACK = `PUT /api/v1/goals/${HILL_CLIMB.id}`
 
@@ -98,7 +98,7 @@ const goals = (changes: Partial<Goals>): Goals => ({
 })
 
 /** No event in force: the base, and the example's earlier events. */
-const onBase = goals({ in_force: BASE })
+const onBase = goals({ in_force: [], base: BASE })
 
 /** What the server answers once an event called "Made-up Spring Classic" is set. */
 const SPRING_CLASSIC: Goal = {
@@ -159,12 +159,12 @@ describe('the goal', () => {
 
     expect(
       within(section).getByText(
-        'What you train for: one event or one marker goal at a time, or a base when there is neither.',
+        'What you train for: the events and marker goals you set, or a base when there is none.',
       ),
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The plan generated on Planning reads the goal.',
+        'The plan generated on Planning reads the goals.',
       ),
     ).toBeInTheDocument()
     expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
@@ -212,14 +212,19 @@ describe('the goal', () => {
     expect(figures.getByText('Priority').nextSibling).toHaveTextContent('A')
     expect(event.getByRole('button', { name: 'Change' })).toBeEnabled()
     expect(event.getByRole('button', { name: 'Set aside' })).toBeEnabled()
+    // Under the goals in force, another goal of either kind may be set (step 17 of stage 3).
+    expect(event.queryByRole('button', { name: 'Set an event' })).toBeNull()
     expect(
-      within(section).queryByRole('button', { name: 'Set an event' }),
-    ).toBeNull()
+      within(section).getByRole('button', { name: 'Set an event' }),
+    ).toBeEnabled()
+    expect(
+      within(section).getByRole('button', { name: 'Set a marker goal' }),
+    ).toBeEnabled()
   })
 
   it('shows only the distance of an event set by its distance, and only the duration of one set by its duration', async () => {
     const { section } = await open({
-      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, duration: null } })),
+      [GOALS]: json(goals({ in_force: [{ ...GRAN_FONDO, duration: null }] })),
     })
 
     const figures = within(
@@ -231,7 +236,9 @@ describe('the goal', () => {
 
   it('shows only the duration of an event with no distance', async () => {
     const { section } = await open({
-      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, distance_km: null } })),
+      [GOALS]: json(
+        goals({ in_force: [{ ...GRAN_FONDO, distance_km: null }] }),
+      ),
     })
 
     const figures = within(
@@ -261,7 +268,7 @@ describe('the goal', () => {
   it('before anything has come in says to import the history first, and offers nothing', async () => {
     const { section } = await open({
       [GOALS]: json(
-        goals({ today: null, last_day: null, in_force: null, earlier: [] }),
+        goals({ today: null, last_day: null, in_force: [], earlier: [] }),
       ),
     })
 
@@ -281,19 +288,23 @@ describe('the goal', () => {
     )
     const items = earlier.getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual([
-      // A B event says its lighter days, the server's number.
-      'Made-up Hill ClimbCycling, 7 Mar 2027, 4 lighter days before, set aside',
+      // A B event says its lighter days, the server's number; the hidden name
+      // of the button is part of the item's text.
+      'Made-up Hill ClimbCycling, 7 Mar 2027, 4 lighter days before, set asideTake back Made-up Hill Climb',
       'Made-up Autumn CenturyCycling, 11 Oct 2026, past',
     ])
-    // The server says none may be taken back: one event is in force.
-    expect(earlier.queryByRole('button')).toBeNull()
+    // The server says which may be taken back: the set-aside one, not the past one.
+    expect(
+      earlier.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['Take back Made-up Hill Climb'])
   })
 
   it('offers to take back an event the server says may be', async () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
         }),
       ),
@@ -467,7 +478,7 @@ describe('setting an event', () => {
   it('sends what was typed, then shows what the server answers and says it is saved', async () => {
     const { section, calls } = await open({
       [GOALS]: json(onBase),
-      [SET]: json(goals({ in_force: SPRING_CLASSIC })),
+      [SET]: json(goals({ in_force: [SPRING_CLASSIC] })),
     })
 
     const { user, form } = await fillIn(section)
@@ -536,7 +547,8 @@ describe('setting an event', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           bounds: {
             ...onBase.bounds,
             light_days: { min: 2, max: 6, default: 4 },
@@ -561,7 +573,7 @@ describe('setting an event', () => {
   it('sends the lighter days chosen for a B event', async () => {
     const { section, calls } = await open({
       [GOALS]: json(onBase),
-      [SET]: json(goals({ in_force: { ...SPRING_CLASSIC, light_days: 5 } })),
+      [SET]: json(goals({ in_force: [{ ...SPRING_CLASSIC, light_days: 5 }] })),
     })
 
     const { user, form } = await fillIn(section)
@@ -590,7 +602,7 @@ describe('setting an event', () => {
       [GOALS]: json(onBase),
       [SET]: json(
         goals({
-          in_force: { ...SPRING_CLASSIC, priority: 'C', light_days: null },
+          in_force: [{ ...SPRING_CLASSIC, priority: 'C', light_days: null }],
         }),
       ),
     })
@@ -642,7 +654,7 @@ describe('setting an event', () => {
   it('sends a duration as the text typed, and an empty distance as null', async () => {
     const { section, calls } = await open({
       [GOALS]: json(onBase),
-      [SET]: json(goals({ in_force: GRAN_FONDO })),
+      [SET]: json(goals({ in_force: [GRAN_FONDO] })),
     })
 
     const { user, form } = await fillIn(section, {
@@ -663,7 +675,7 @@ describe('setting an event', () => {
   it('sends a distance as the number typed, with nothing rounded', async () => {
     const { section, calls } = await open({
       [GOALS]: json(onBase),
-      [SET]: json(goals({ in_force: GRAN_FONDO })),
+      [SET]: json(goals({ in_force: [GRAN_FONDO] })),
     })
 
     const { user, form } = await fillIn(section, { distance: '42.1955' })
@@ -729,20 +741,17 @@ describe('setting an event', () => {
     expect(within(section).queryByText('Saved.')).toBeNull()
   })
 
-  it('shows a refusal of a second event in the server’s sentence', async () => {
+  it('shows a refusal of an event on a day an event holds in the server’s sentence', async () => {
     const { section } = await open({
       [GOALS]: json(onBase),
-      [SET]: refused(
-        409,
-        'There is already an event. Change it or set it aside first',
-      ),
+      [SET]: refused(409, 'There is already an event on that day'),
     })
 
     const { user, form } = await fillIn(section)
     await user.click(form.getByRole('button', { name: 'Save' }))
 
     expect(await form.findByRole('alert')).toHaveTextContent(
-      /^There is already an event\. Change it or set it aside first\.$/,
+      /^There is already an event on that day\.$/,
     )
     expect(form.getByLabelText('Name')).toHaveValue('Made-up Spring Classic')
     expect(within(section).getByRole('status')).toHaveTextContent('')
@@ -798,8 +807,8 @@ describe('changing the event', () => {
   it("starts a B event's lighter days at its own number, and sends them back", async () => {
     const stored = { ...GRAN_FONDO, priority: 'B' as const, light_days: 5 }
     const { section, calls, user, form } = await startChanging({
-      [GOALS]: json(goals({ in_force: stored })),
-      [CHANGE]: json(goals({ in_force: stored })),
+      [GOALS]: json(goals({ in_force: [stored] })),
+      [CHANGE]: json(goals({ in_force: [stored] })),
     })
 
     const lighter = within(
@@ -828,7 +837,9 @@ describe('changing the event', () => {
 
   it('leaves empty what the event does not have', async () => {
     const { form } = await startChanging({
-      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, distance_km: null } })),
+      [GOALS]: json(
+        goals({ in_force: [{ ...GRAN_FONDO, distance_km: null }] }),
+      ),
     })
 
     expect(form.getByLabelText('Distance, in km')).toHaveValue('')
@@ -836,7 +847,7 @@ describe('changing the event', () => {
 
   it('sends the event with what was changed, still active, and shows the answer', async () => {
     const answered = goals({
-      in_force: { ...GRAN_FONDO, name: 'Made-up Gran Fondo, the long route' },
+      in_force: [{ ...GRAN_FONDO, name: 'Made-up Gran Fondo, the long route' }],
     })
     const { section, calls, user, form } = await startChanging({
       [CHANGE]: json(answered),
@@ -914,7 +925,8 @@ describe('changing the event', () => {
 
 describe('setting aside and taking back', () => {
   const setAside: Goals = goals({
-    in_force: BASE,
+    in_force: [],
+    base: BASE,
     earlier: [
       { ...GRAN_FONDO, state: 'set_aside', can_take_back: true },
       HILL_CLIMB,
@@ -971,13 +983,14 @@ describe('setting aside and taking back', () => {
     const { section, calls } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
         }),
       ),
       [TAKE_BACK]: json(
         goals({
-          in_force: { ...HILL_CLIMB, state: 'in_force' },
+          in_force: [{ ...HILL_CLIMB, state: 'in_force' }],
           earlier: [AUTUMN_CENTURY],
         }),
       ),
@@ -1040,14 +1053,12 @@ describe('setting aside and taking back', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
         }),
       ),
-      [TAKE_BACK]: refused(
-        409,
-        'There is already an event. Change it or set it aside first',
-      ),
+      [TAKE_BACK]: refused(409, 'There is already an event on that day'),
     })
 
     await user.click(
@@ -1057,7 +1068,7 @@ describe('setting aside and taking back', () => {
     )
 
     expect(await within(section).findByRole('alert')).toHaveTextContent(
-      'There is already an event. Change it or set it aside first.',
+      'There is already an event on that day.',
     )
     expect(within(section).getByRole('status')).toHaveTextContent('')
   })
@@ -1090,7 +1101,7 @@ describe('where the focus goes when the form closes', () => {
     const user = userEvent.setup()
     const { section } = await open({
       [GOALS]: json(onBase),
-      [SET]: json(goals({ in_force: SPRING_CLASSIC })),
+      [SET]: json(goals({ in_force: [SPRING_CLASSIC] })),
     })
     await user.click(
       within(section).getByRole('button', { name: 'Set an event' }),
@@ -1134,10 +1145,12 @@ describe('where the focus goes when the form closes', () => {
     const { section } = await open({
       [CHANGE]: json(
         goals({
-          in_force: {
-            ...GRAN_FONDO,
-            name: 'Made-up Gran Fondo, the long route',
-          },
+          in_force: [
+            {
+              ...GRAN_FONDO,
+              name: 'Made-up Gran Fondo, the long route',
+            },
+          ],
         }),
       ),
     })
@@ -1180,7 +1193,8 @@ describe('where the focus goes after setting aside and taking back', () => {
     const { section } = await open({
       [CHANGE]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [
             { ...GRAN_FONDO, state: 'set_aside', can_take_back: true },
             HILL_CLIMB,
@@ -1207,13 +1221,14 @@ describe('where the focus goes after setting aside and taking back', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
         }),
       ),
       [TAKE_BACK]: json(
         goals({
-          in_force: { ...HILL_CLIMB, state: 'in_force' },
+          in_force: [{ ...HILL_CLIMB, state: 'in_force' }],
           earlier: [AUTUMN_CENTURY],
         }),
       ),
@@ -1255,14 +1270,12 @@ describe('where the focus goes after setting aside and taking back', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: BASE,
+          in_force: [],
+          base: BASE,
           earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
         }),
       ),
-      [TAKE_BACK]: refused(
-        409,
-        'There is already an event. Change it or set it aside first',
-      ),
+      [TAKE_BACK]: refused(409, 'There is already an event on that day'),
     })
 
     await user.click(
@@ -1283,7 +1296,7 @@ describe('where the focus goes after setting aside and taking back', () => {
 
 describe('an event of any discipline', () => {
   /** The example's triathlon in force: Olympic, its swim not in the profile. */
-  const LAKE_TRIATHLON = goalsExample.in_force!
+  const LAKE_TRIATHLON = goalsExample.in_force[0]!
   /** A custom triathlon in force. */
   const QUARRY: Goal = {
     ...LAKE_TRIATHLON,
@@ -1301,6 +1314,7 @@ describe('an event of any discipline', () => {
     discipline: 'swimming',
     sports: ['swim'],
     distance_km: 2.5,
+    can_take_back: false,
   }
   const HARBOUR_10K: Goal = {
     ...AUTUMN_CENTURY,
@@ -1348,7 +1362,7 @@ describe('an event of any discipline', () => {
     'shows the discipline of an event in force in words: $discipline',
     async ({ event, discipline }) => {
       const { section } = await open({
-        [GOALS]: json(goals({ in_force: { ...event, state: 'in_force' } })),
+        [GOALS]: json(goals({ in_force: [{ ...event, state: 'in_force' }] })),
       })
 
       expect(fields(section)).toMatchObject({ Discipline: discipline })
@@ -1383,7 +1397,7 @@ describe('an event of any discipline', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: { ...LAKE_TRIATHLON, not_practiced: ['run', 'swim'] },
+          in_force: [{ ...LAKE_TRIATHLON, not_practiced: ['run', 'swim'] }],
         }),
       ),
     })
@@ -1408,10 +1422,12 @@ describe('an event of any discipline', () => {
     const { section } = await open({
       [GOALS]: json(
         goals({
-          in_force: {
-            ...LAKE_TRIATHLON,
-            not_practiced: ['bike', 'run', 'swim'],
-          },
+          in_force: [
+            {
+              ...LAKE_TRIATHLON,
+              not_practiced: ['bike', 'run', 'swim'],
+            },
+          ],
         }),
       ),
     })
@@ -1424,7 +1440,7 @@ describe('an event of any discipline', () => {
 
   it('says nothing of the profile when the server lists no sport', async () => {
     const { section } = await open({
-      [GOALS]: json(goals({ in_force: QUARRY })),
+      [GOALS]: json(goals({ in_force: [QUARRY] })),
     })
 
     expect(within(section).queryByText(/Your profile/)).toBeNull()
@@ -1446,7 +1462,7 @@ describe('setting an event of any discipline', () => {
 
   it('sends a swimming event with its distance, and no format or legs', async () => {
     const { section, calls, user, form } = await openTheForm({
-      [SET]: json(goals({ in_force: GRAN_FONDO })),
+      [SET]: json(goals({ in_force: [GRAN_FONDO] })),
     })
 
     await user.click(form.getByRole('radio', { name: 'Swimming' }))
@@ -1591,7 +1607,7 @@ describe('setting an event of any discipline', () => {
 
   it('sends no distance typed before the discipline became a triathlon, and the distance again once it is not', async () => {
     const { calls, user, form } = await openTheForm({
-      [SET]: json(goals({ in_force: GRAN_FONDO })),
+      [SET]: json(goals({ in_force: [GRAN_FONDO] })),
     })
 
     await user.type(form.getByLabelText('Distance, in km'), '95')
@@ -1611,7 +1627,7 @@ describe('setting an event of any discipline', () => {
 })
 
 describe('changing a triathlon', () => {
-  const LAKE_TRIATHLON = goalsExample.in_force!
+  const LAKE_TRIATHLON = goalsExample.in_force[0]!
   const QUARRY: Goal = {
     ...LAKE_TRIATHLON,
     name: 'Made-up Quarry Triathlon',
@@ -1623,7 +1639,7 @@ describe('changing a triathlon', () => {
   async function startChanging(inForce: Goal, routes = {}) {
     const user = userEvent.setup()
     const opened = await open({
-      [GOALS]: json(goals({ in_force: inForce })),
+      [GOALS]: json(goals({ in_force: [inForce] })),
       ...routes,
     })
     await user.click(
@@ -1657,7 +1673,7 @@ describe('changing a triathlon', () => {
 
   it('sends a custom triathlon changed with its legs, still active', async () => {
     const { section, calls, user, form } = await startChanging(QUARRY, {
-      [`PUT /api/v1/goals/${QUARRY.id}`]: json(goals({ in_force: QUARRY })),
+      [`PUT /api/v1/goals/${QUARRY.id}`]: json(goals({ in_force: [QUARRY] })),
     })
 
     const run = form.getByLabelText('Run, in km')
@@ -1684,7 +1700,7 @@ describe('changing a triathlon', () => {
   it('sets a custom triathlon aside as the server gave it: its format and legs, and no distance', async () => {
     const user = userEvent.setup()
     const { section, calls } = await open({
-      [GOALS]: json(goals({ in_force: QUARRY })),
+      [GOALS]: json(goals({ in_force: [QUARRY] })),
       [`PUT /api/v1/goals/${QUARRY.id}`]: json(onBase),
     })
 
@@ -1722,5 +1738,236 @@ describe('changing a triathlon', () => {
       legs: null,
       distance_km: null,
     })
+  })
+})
+
+describe('several goals in force (step 17 of stage 3)', () => {
+  /** A marker goal for the FTP in force, its test before the events. */
+  const RAISE_FTP: Goal = {
+    ...BASE,
+    id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d31',
+    type: 'marker',
+    date: '2027-01-31',
+    marker: 'ftp',
+    target: 265,
+    focus_weeks: 8,
+    block_first_day: '2026-12-07',
+    test_week_first_day: '2027-01-25',
+    test_week_last_day: '2027-01-31',
+  }
+  /** The marker goal, the B event and the A event, in the server's order. */
+  const season = goals({
+    in_force: [RAISE_FTP, SPRING_CLASSIC, GRAN_FONDO],
+  })
+  const CHANGE_SPRING = `PUT /api/v1/goals/${SPRING_CLASSIC.id}`
+
+  /** The goals in force, each a group named by its heading. */
+  const groups = (section: HTMLElement) =>
+    within(section)
+      .getAllByRole('group')
+      .filter((group) => group.querySelector('h3') !== null)
+
+  const groupOf = (section: HTMLElement, name: string) =>
+    within(within(section).getByRole('group', { name }))
+
+  it("says each goal in force in the server's order, each with Change and Set aside, and offers both kinds under them", async () => {
+    const { section } = await open({ [GOALS]: json(season) })
+
+    expect(
+      groups(section).map((group) => group.querySelector('h3')?.textContent),
+    ).toEqual([
+      'Raise your FTP',
+      'Made-up Spring Classic',
+      'Made-up Gran Fondo',
+    ])
+    for (const name of [
+      'Raise your FTP',
+      'Made-up Spring Classic',
+      'Made-up Gran Fondo',
+    ]) {
+      const goal = groupOf(section, name)
+      expect(goal.getByRole('button', { name: 'Change' })).toBeEnabled()
+      expect(goal.getByRole('button', { name: 'Set aside' })).toBeEnabled()
+    }
+    expect(
+      groupOf(section, 'Made-up Spring Classic').getByText('Priority')
+        .nextSibling,
+    ).toHaveTextContent('B, 3 lighter days before')
+    expect(
+      groupOf(section, 'Raise your FTP').getByText('Target: 265 W.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    ).toBeEnabled()
+    expect(
+      within(section).getByRole('button', { name: 'Set a marker goal' }),
+    ).toBeEnabled()
+    expect(within(section).queryByText(/^No event or marker goal/)).toBeNull()
+  })
+
+  it('opens one form at a time: another goal’s change or a new goal closes the one open', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [GOALS]: json(season) })
+
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Change',
+      }),
+    )
+    expect(
+      theForm(section, 'Change the event').getByLabelText('Name'),
+    ).toHaveValue('Made-up Spring Classic')
+
+    await user.click(
+      groupOf(section, 'Made-up Gran Fondo').getByRole('button', {
+        name: 'Change',
+      }),
+    )
+    expect(within(section).getAllByRole('form')).toHaveLength(1)
+    expect(
+      theForm(section, 'Change the event').getByLabelText('Name'),
+    ).toHaveValue('Made-up Gran Fondo')
+    // The Spring Classic has its buttons back.
+    expect(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Change',
+      }),
+    ).toBeEnabled()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Set a marker goal' }),
+    )
+    expect(within(section).getAllByRole('form')).toHaveLength(1)
+    expect(theForm(section, 'Set a marker goal')).toBeDefined()
+    expect(
+      groupOf(section, 'Made-up Gran Fondo').getByRole('button', {
+        name: 'Change',
+      }),
+    ).toBeEnabled()
+  })
+
+  it('goes back to the Change of the goal whose change was cancelled', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [GOALS]: json(season) })
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Change',
+      }),
+    )
+
+    await user.click(
+      theForm(section, 'Change the event').getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+
+    expect(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Change',
+      }),
+    ).toHaveFocus()
+  })
+
+  it('goes to the Change of the goal changed once it is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(season),
+      [CHANGE_SPRING]: json(season),
+    })
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Change',
+      }),
+    )
+
+    await user.click(
+      theForm(section, 'Change the event').getByRole('button', {
+        name: 'Save',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+          name: 'Change',
+        }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(/^Saved\.$/)
+  })
+
+  it('goes to the Change of the new goal once it is saved beside the others', async () => {
+    const { section } = await open({
+      [GOALS]: json(goals({ in_force: [RAISE_FTP, GRAN_FONDO] })),
+      [SET]: json(season),
+    })
+
+    const user = userEvent.setup()
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    const form = theForm(section, 'Set an event')
+    await user.type(form.getByLabelText('Name'), 'Made-up Spring Classic')
+    await user.type(form.getByLabelText('Day'), '2027-04-18')
+    await user.type(form.getByLabelText('Distance, in km'), '95')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(
+        groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+          name: 'Change',
+        }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('goes to Set an event once one of several is set aside', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(season),
+      [CHANGE_SPRING]: json(
+        goals({
+          in_force: [RAISE_FTP, GRAN_FONDO],
+          earlier: [
+            { ...SPRING_CLASSIC, state: 'set_aside', can_take_back: true },
+            AUTUMN_CENTURY,
+          ],
+        }),
+      ),
+    })
+
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Set aside',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Set an event' }),
+      ).toHaveFocus(),
+    )
+    expect(
+      groups(section).map((group) => group.querySelector('h3')?.textContent),
+    ).toEqual(['Raise your FTP', 'Made-up Gran Fondo'])
+  })
+
+  it('says a refusal under the goal it concerns', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(season),
+      [CHANGE_SPRING]: refused(409, "This event's day has passed"),
+    })
+
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Set aside',
+      }),
+    )
+
+    expect(
+      await groupOf(section, 'Made-up Spring Classic').findByRole('alert'),
+    ).toHaveTextContent(/^This event's day has passed\.$/)
+    expect(within(section).getAllByRole('alert')).toHaveLength(1)
   })
 })
