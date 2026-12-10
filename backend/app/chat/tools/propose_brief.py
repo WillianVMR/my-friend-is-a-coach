@@ -316,6 +316,7 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
             context.session,
             athlete,
             context.methodologies,
+            context.threshold_tests,
             context.now,
             brief=brief,
             why=why,
@@ -330,7 +331,7 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
         if answer is None:
             # A plan made is always judged (`draft_week`).
             raise RuntimeError("a draft's plan made has no judgement")
-        week = made_week(made, context.methodologies)
+        week = made_week(made, context.methodologies, context.threshold_tests)
         return ProposeResult(
             week_start=draft.week.first_day,
             week_end=draft.week.last_day,
@@ -498,7 +499,9 @@ def _template_names(context: ToolContext, athlete: Athlete) -> dict[str, str]:
     """The names of the key templates of the week's phase, as get_brief_options gives them;
     none when that read refuses."""
     try:
-        options = read_brief_options(context.session, athlete, context.methodologies, context.now)
+        options = read_brief_options(
+            context.session, athlete, context.methodologies, context.threshold_tests, context.now
+        )
     except Refused:
         return {}
     return {one.id: one.name for one in options.keys.templates}

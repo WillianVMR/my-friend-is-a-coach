@@ -93,6 +93,7 @@ from tests.planner import reference
 from tests.planner.hr_ceilings import CEILINGED_ID
 from tests.planner.hr_ceilings import ceilinged as hr_ceilinged_file
 from tests.planner.plans import session as a_session_value
+from tests.strategies import shipped_threshold_tests
 from tests.validation.weeks import methodology as made_up_methodology
 
 pytestmark = pytest.mark.db
@@ -385,7 +386,7 @@ def reading(
 ) -> GenerateReading:
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        return what_generate_reads(session, athlete, installed, now)
+        return what_generate_reads(session, athlete, installed, shipped_threshold_tests(), now)
 
 
 def inputs_of(
@@ -422,6 +423,7 @@ def generated(
             session,
             athlete,
             installed,
+            shipped_threshold_tests(),
             now,
             week_start=week_start,
             replace=replace,

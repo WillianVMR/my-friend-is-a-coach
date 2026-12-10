@@ -35,6 +35,7 @@ from tests.api.test_plan import (
     a_threshold,
     an_event,
 )
+from tests.strategies import shipped_threshold_tests
 
 __all__ = ["EVENT_DAY", "NOW", "TODAY"]
 
@@ -214,7 +215,11 @@ def call(
     validated = tool.arguments.model_validate_json(json.dumps(arguments), strict=True)
     with Session(engine) as session:
         context = ToolContext(
-            session=session, athlete_id=athlete_id, now=NOW, methodologies=installed
+            session=session,
+            athlete_id=athlete_id,
+            now=NOW,
+            methodologies=installed,
+            threshold_tests=shipped_threshold_tests(),
         )
         return json.loads(tool.run(context, validated).model_dump_json())
 

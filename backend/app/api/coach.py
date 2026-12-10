@@ -713,6 +713,7 @@ def generate_from_draft(
     return generate_week(
         state.engine,
         state.methodologies,
+        state.threshold_tests,
         state.clock(),
         week_start=draft.result.week_start,
         replace=said.replace,
@@ -833,6 +834,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
             registry=TOOLS,
             instructions=stable,
             methodologies=state.methodologies,
+            threshold_tests=state.threshold_tests,
             athlete_id=athlete_id,
             conversation_id=conversation_id,
             client_id=str(said.client_id),

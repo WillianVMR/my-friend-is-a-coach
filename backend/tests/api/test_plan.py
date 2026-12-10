@@ -66,6 +66,7 @@ from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, s
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
 from tests.planner.hr_ceilings import CEILINGED_ID, ceilinged
+from tests.strategies import shipped_threshold_tests
 from tests.validation.weeks import methodology as made_up_methodology
 
 pytestmark = pytest.mark.db
@@ -295,7 +296,9 @@ def made_now(
     """The plan `make_plan` makes of what Generate reads now, written nowhere."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        inputs = what_generate_reads(session, athlete, installed, now).inputs
+        inputs = what_generate_reads(
+            session, athlete, installed, shipped_threshold_tests(), now
+        ).inputs
     assert inputs is not None
     made = make_plan(inputs)
     assert isinstance(made, MadePlan), made
@@ -610,41 +613,86 @@ def test_without_replace_the_default_is_not_to_replace(
     }
 
 
-def test_with_a_marker_goal_in_force_the_plan_is_the_bases(
+def a_marker_goal(session: Session, athlete_id: uuid.UUID, day: date, marker: str = "ftp") -> None:
+    """A marker goal in force of a block of 8 weeks whose day names its test week: made up."""
+    sport = {"ftp": "bike", "threshold_pace": "run", "css": "swim"}[marker]
+    session.add(
+        Goal(
+            athlete_id=athlete_id,
+            type="marker",
+            name="",
+            sports=[sport],
+            marker=marker,
+            event_date=day,
+            focus_weeks=8,
+            target_value=265.0 if marker == "ftp" else None,
+            status="active",
+        )
+    )
+
+
+def test_with_a_marker_goal_of_the_bike_generate_plans_its_focus(
     api: TestClient, engine: Engine, ready: uuid.UUID
 ) -> None:
-    # No plan reads a marker goal yet (step 16 of stage 3, part 1): GET /plan and Generate
-    # answer as with the base, and the plan's copy says no event.
-    before = the_plan(api)
+    # Since step 16 of stage 3, part 2, a plan reads the marker goal in force whose sport
+    # is practiced (this test replaces part 1's, which held that no plan read one). Its
+    # test week is the week of 22 February, five weeks after the 18th; its block of 8
+    # weeks began on 4 January: the plan is one base phase with the bike's focus, and the
+    # week of the 18th takes the place 4 - 1 - 5 = -2, 2 modulo 4.
     base = made_now(engine, ready, installed_of(api), NOW)
     with Session(engine) as session, session.begin():
-        session.add(
-            Goal(
-                athlete_id=ready,
-                type="marker",
-                name="",
-                sports=["bike"],
-                marker="ftp",
-                event_date=date(2027, 2, 28),
-                focus_weeks=8,
-                target_value=265.0,
-                status="active",
-            )
-        )
+        a_marker_goal(session, ready, date(2027, 2, 24))
     assert api.get("/api/v1/goals").json()["in_force"]["type"] == "marker"
-
-    assert the_plan(api) == before
     made = made_now(engine, ready, installed_of(api), NOW)
-    assert made == base
+    assert made != base
     assert made.inputs.event is None
+    assert made.inputs.goal is not None
 
     answer = generate(api)
 
     assert answer["plan"] == expected_plan(made, made_on="2027-01-13")
-    assert answer["plan"]["event"] is None
     with Session(engine) as session:
         copy = session.scalars(select(Plan.parameters)).one()
+        phases = [
+            (one.name, one.first_day, one.last_day, one.focus)
+            for one in session.scalars(select(PlanPhase).order_by(PlanPhase.first_day))
+        ]
     assert copy["event"] is None
+    assert copy["marker"]["marker"] == "ftp"
+    assert copy["marker"]["place"] == 2
+    assert phases == [("base", MONDAY, date(2027, 2, 28), "bike")]
+
+
+def test_a_marker_goal_of_a_sport_not_practiced_changes_nothing(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    before = the_plan(api)
+    base = made_now(engine, ready, installed_of(api), NOW)
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 2, 24), marker="css")
+
+    assert the_plan(api) == before
+    assert made_now(engine, ready, installed_of(api), NOW) == base
+    generate(api)
+    with Session(engine) as session:
+        copy = session.scalars(select(Plan.parameters)).one()
+    assert "marker" not in copy
+
+
+def test_an_event_in_force_beside_a_past_marker_goal_is_the_plans(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 1, 6))
+
+    made = made_now(engine, with_an_event, installed_of(api), NOW)
+
+    assert made.inputs.event == Event(name=EVENT_NAME, day=EVENT_DAY)
+    assert made.inputs.goal is None
+    generate(api)
+    with Session(engine) as session:
+        copy = session.scalars(select(Plan.parameters)).one()
+    assert "marker" not in copy
 
 
 def test_what_is_missing_refuses_with_its_sentences_and_stores_nothing(
@@ -2513,7 +2561,9 @@ def reading_now(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> A
     """The planner's reading of the week Generate makes now, written nowhere."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        inputs = what_generate_reads(session, athlete, reference_installed(), now).inputs
+        inputs = what_generate_reads(
+            session, athlete, reference_installed(), shipped_threshold_tests(), now
+        ).inputs
     assert inputs is not None
     return brief_reading(inputs)
 
@@ -2845,6 +2895,7 @@ def options_read(engine: Engine, api: TestClient, athlete_id: uuid.UUID | None) 
             session,
             athlete,
             installed_of(api),
+            api.app.state.threshold_tests,  # type: ignore[attr-defined]
             api.app.state.clock(),  # type: ignore[attr-defined]
         )
     answer: dict[str, Any] = found.model_dump(mode="json")
@@ -2901,6 +2952,7 @@ def generated_by(
     answer: dict[str, Any] = generate_week(
         state.engine,
         state.methodologies,
+        state.threshold_tests,
         state.clock(),
         week_start=MONDAY,
         replace=replace,
@@ -3320,7 +3372,9 @@ def split_read_now(engine: Engine, athlete_id: uuid.UUID) -> Any:
     """The athlete's own split in what Generate reads now (`PlanInputs.split`)."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        inputs = what_generate_reads(session, athlete, reference_installed(), NOW).inputs
+        inputs = what_generate_reads(
+            session, athlete, reference_installed(), shipped_threshold_tests(), NOW
+        ).inputs
     assert inputs is not None
     return inputs.split
 

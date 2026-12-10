@@ -45,6 +45,7 @@ from tests.planner.test_store_doubles import (
     changed,
     rows_of,
 )
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -265,10 +266,17 @@ def test_a_week_made_and_not_stored_says_the_same_as_the_week_stored(engine: Eng
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
         draft = draft_week(
-            session, athlete, WITH_THE_BLOCK, NOW, brief=None, why=None, by="athlete"
+            session,
+            athlete,
+            WITH_THE_BLOCK,
+            shipped_threshold_tests(),
+            NOW,
+            brief=None,
+            why=None,
+            by="athlete",
         )
     assert isinstance(draft.made, MadePlan), draft.made
-    made = made_week(draft.made, WITH_THE_BLOCK)
+    made = made_week(draft.made, WITH_THE_BLOCK, shipped_threshold_tests())
     plan_id = generated(engine, athlete_id, installed=WITH_THE_BLOCK)
     with Session(engine) as session:
         stored = planned_week(

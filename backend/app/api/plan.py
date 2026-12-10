@@ -56,6 +56,7 @@ from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
+from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import bricks, doubles, store
 from app.planner.brief import (
     LEAST_PERCENT,
@@ -761,7 +762,11 @@ def get_plan(
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
     return _plan(
-        session, the_athlete(session), request.app.state.methodologies, request.app.state.clock()
+        session,
+        the_athlete(session),
+        request.app.state.methodologies,
+        request.app.state.threshold_tests,
+        request.app.state.clock(),
     )
 
 
@@ -789,6 +794,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
     return generate_week(
         request.app.state.engine,
         request.app.state.methodologies,
+        request.app.state.threshold_tests,
         request.app.state.clock(),
         week_start=said.week_start,
         replace=said.replace,
@@ -801,6 +807,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
 def generate_week(
     engine: Engine,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     *,
     week_start: date,
@@ -829,6 +836,7 @@ def generate_week(
                     session,
                     athlete,
                     installed,
+                    tests,
                     now,
                     week_start=week_start,
                     replace=replace,
@@ -847,7 +855,7 @@ def generate_week(
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
-        return _plan(session, athlete, installed, now)
+        return _plan(session, athlete, installed, tests, now)
 
 
 @router.get("/plan/brief", responses=_BRIEF_REFUSALS)
@@ -871,7 +879,14 @@ def get_plan_brief(
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
     try:
-        return _options_of(session, athlete, request.app.state.methodologies, today, week_start)
+        return _options_of(
+            session,
+            athlete,
+            request.app.state.methodologies,
+            request.app.state.threshold_tests,
+            today,
+            week_start,
+        )
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
 
@@ -880,6 +895,7 @@ def read_brief_options(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> WeekBriefOptions:
     """What `GET /plan/brief` answers for the week Generate makes now (`next_week`, the
@@ -893,19 +909,20 @@ def read_brief_options(
         raise Refused(NO_ATHLETE)
     today = today_of(athlete, now)
     week = next_week(today, store.planned_mondays(session, athlete.id))
-    return _options_of(session, athlete, installed, today, week.first_day)
+    return _options_of(session, athlete, installed, tests, today, week.first_day)
 
 
 def _options_of(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     today: date,
     week_start: date,
 ) -> WeekBriefOptions:
     """What a brief of the week from `week_start` may hold, or `Refused` as
     `store.asked_reading` refuses."""
-    _, inputs = store.asked_reading(session, athlete, installed, today, week_start)
+    _, inputs = store.asked_reading(session, athlete, installed, tests, today, week_start)
     return _brief_options(inputs, brief_reading(inputs))
 
 
@@ -1104,10 +1121,11 @@ def read_plan(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> Plan:
     """What `GET /plan` answers (`_plan`), for the coach's tools."""
-    return _plan(session, athlete, installed, now)
+    return _plan(session, athlete, installed, tests, now)
 
 
 def read_generated_week(
@@ -1126,11 +1144,12 @@ def _plan(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> Plan:
     if athlete is None:
         return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
-    reading = store.what_generate_reads(session, athlete, installed, now)
+    reading = store.what_generate_reads(session, athlete, installed, tests, now)
     newest = store.newest_plan(session, athlete.id)
     holding = (
         store.newest_plan_of_week(session, athlete.id, reading.week.first_day)
@@ -1628,7 +1647,9 @@ def week_events(events: Collection[EventDay], week: Week) -> list[WeekEvent]:
     return found
 
 
-def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> MadeWeek:
+def made_week(
+    made: MadePlan, installed: Mapping[str, LoadedMethodology], tests: LoadedThresholdTests
+) -> MadeWeek:
     """The first week of a plan made and not stored, as `planned_week` would answer it once
     Generate stored the plan, but for what only a stored week has (`MadeWeek`). The
     coach's draft shows it (step C3 of the coach).
@@ -1666,7 +1687,8 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         limited_by=_limited_by(made.built.limited_by, sports),
         above_target=made.built.above_target,
         sessions=[
-            made_session(one, title_of(methodology, one), sessions, phase) for one in sessions
+            made_session(one, title_of(methodology, one, tests), sessions, phase)
+            for one in sessions
         ],
         left_out=_left_out(
             copy, first.week.first_day, first.planned_days, sessions, events_of(made.inputs)

@@ -24,7 +24,8 @@ from tests.planner.test_plan_focus import FTP_TEST, TESTS, ftp_goal, with_goal
 
 def copy_of(goal: MarkerGoalRead | None, **changed: Any) -> dict[str, Any]:
     """The copy as a JSON column gives it back."""
-    return json.loads(json.dumps(parameters(made(with_goal(goal, **changed)))))
+    found: dict[str, Any] = json.loads(json.dumps(parameters(made(with_goal(goal, **changed)))))
+    return found
 
 
 # --- written -------------------------------------------------------------------------------

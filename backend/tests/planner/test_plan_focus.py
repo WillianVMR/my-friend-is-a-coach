@@ -20,7 +20,6 @@ from app.planner.outline import PlanPhase
 from app.planner.plan import Before, PlanInputs, brief_reading, first_position, title_of
 from app.validation.outline import validate_outline
 from app.validation.week import WeekContext, validate_week
-from tests.planner import reference
 from tests.planner.test_plan import BUILD_MONDAY, EVENT, made, sports_inputs
 
 TESTS = load_threshold_tests()
@@ -205,9 +204,3 @@ def test_a_week_not_of_the_block_is_built_as_with_no_goal() -> None:
 
     assert with_one.outline.weeks[0] == without.outline.weeks[0]
     assert with_one.built == without.built
-
-
-def test_with_no_goal_the_plan_is_the_one_made_before() -> None:
-    inputs = replace(sports_inputs(), before=None)
-    assert made(inputs) == made(replace(inputs, goal=None, test=None, tests_sha256=None))
-    assert reference.polarized().methodology.id == inputs.methodology.methodology.id

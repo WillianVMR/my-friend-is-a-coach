@@ -209,7 +209,9 @@ class PlanResult(BaseModel):
 
 def get_plan(context: ToolContext, arguments: NoArguments) -> PlanResult:
     athlete = the_athlete(context)
-    plan = read_plan(context.session, athlete, context.methodologies, context.now)
+    plan = read_plan(
+        context.session, athlete, context.methodologies, context.threshold_tests, context.now
+    )
     return PlanResult(
         today=plan.today,
         next_week=None

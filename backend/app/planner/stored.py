@@ -928,6 +928,10 @@ def test_left_out(copy: Mapping[str, Any], week_start: date, sessions: Iterable[
     return all(one.template_id != planned.test for one in sessions)
 
 
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_left_out.__test__ = False  # type: ignore[attr-defined]
+
+
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether two copies of `parameters` would make the same plan: equal in every field
     but `today`, `series_last_day`, `brief_by` and `brief_why` (`NOT_COMPARED`).

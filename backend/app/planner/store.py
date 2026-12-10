@@ -31,6 +31,7 @@ from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import Weekday, overrides_from, stored_limits, stored_week
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.inputs import Refused, lock_athlete
+from app.athlete.markers import MARKERS, Marker
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.preferences import Preferences, stored_preferences
 from app.athlete.profile import sports_of
@@ -52,11 +53,20 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, Environment, PhaseName, Sport
+from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
+from app.planner import focus
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
 from app.planner.brief import BriefCase, WeekBrief
 from app.planner.doubles import double_days
 from app.planner.events import closed_days
-from app.planner.model import EventDay, EventPriority, PlannedSession, Reason, Snapshot
+from app.planner.model import (
+    EventDay,
+    EventPriority,
+    MarkerGoalRead,
+    PlannedSession,
+    Reason,
+    Snapshot,
+)
 from app.planner.outline import WeekKind
 from app.planner.plan import (
     Before,
@@ -87,12 +97,14 @@ from app.planner.reads import (
 from app.planner.ready import MISSING, MissingCase, missing
 from app.planner.stored import (
     doubles_left_out,
+    marker_planned,
     parameters,
     same_inputs,
     snapshot_from_json,
     snapshot_to_json,
     steps_from_json,
     steps_to_json,
+    test_left_out,
     zones_to_json,
 )
 from app.planner.week import BIKE, RUN, SWIM, Refusal
@@ -411,6 +423,31 @@ def doubles_left_out_of(
     )
 
 
+def test_left_out_of(generated: GeneratedWeek, installed: Mapping[str, LoadedMethodology]) -> bool:
+    """Whether a generated week is the test week of the marker goal its plan read and holds
+    no standing session of the test (step 16 of stage 3, part 2), for the routes to answer
+    with `focus.TEST_LEFT_OUT`.
+
+    `app.planner.stored.test_left_out` of the plan's copy, the week's Monday and its
+    sessions that stand. False for an edited week (`GeneratedWeek.edited`) and when the
+    plan's file is not installed with the same hash, as for the double days left out
+    (`doubles_left_out_of`): a test skipped, deleted or replaced by hand is the
+    athlete's, and a week is not judged against another file. Worked out when read and
+    never stored.
+    """
+    if generated.edited:
+        return False
+    plan = generated.plan
+    loaded = installed.get(plan.methodology_id)
+    if loaded is None or loaded.sha256 != plan.methodology_hash:
+        return False
+    return test_left_out(plan.parameters, generated.week.week_start, generated.standing)
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_left_out_of.__test__ = False  # type: ignore[attr-defined]
+
+
 def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, ...]:
     """The stored sessions as the planner's values, in the order given.
 
@@ -630,6 +667,62 @@ def event_and_closed(
     return Event(name=found.name, day=found.event_date), closed
 
 
+def goal_read(
+    session: Session,
+    athlete_id: uuid.UUID,
+    today: date,
+    week: Week,
+    sports: Sequence[Sport],
+    tests: LoadedThresholdTests,
+) -> tuple[MarkerGoalRead, ThresholdTest] | None:
+    """The marker goal a plan of `sports` from `week` reads, with its test, or None (step
+    16 of stage 3, part 2; ruling 1 approved by the athlete on 2026-12-10). The one place
+    that decides it.
+
+    None when an event is in force today (`goals.in_force` over `goals.events`, the
+    reading `event_and_closed` makes): one goal in force, and an event is the plan's.
+    With the goals as their rules store them that is the goal in force among every
+    goal (`goals.in_force` over `goals.goals`) being an event; asked over the events
+    alone, a plan never reads both an event and a marker goal should the table hold
+    two in force, which `PlanInputs` refuses. Otherwise, among the marker goals not
+    set aside, those `focus.read_for` reads for `week` and `sports` (its sport
+    planned, its test week `week` or a later one), so a goal whose day has passed
+    inside its own test week
+    is still read for that week, as an event is read by its day; of those, the one
+    with the earliest test week. Two with one test week cannot be told apart by that
+    rule: the one in force today when it is among them, else the newest stored (the
+    latest created, then the greater id). Its test is the tests' file's for its marker
+    (`tests.by_marker`).
+    """
+    if goals.in_force(goals.events(session, athlete_id), today) is not None:
+        return None
+    every = goals.goals(session, athlete_id)
+    found = goals.in_force(every, today)
+    read: list[tuple[Goal, MarkerGoalRead]] = []
+    for one in every:
+        if one.type != goals.MARKER or one.status == "set_aside":
+            continue
+        # The table holds a marker goal's marker, day and block (`ck_goal_marker_goal`).
+        marker = cast(Marker, one.marker)
+        goal = MarkerGoalRead(
+            marker=marker,
+            sport=MARKERS[marker],
+            day=cast(date, one.event_date),
+            focus_weeks=cast(int, one.focus_weeks),
+        )
+        if focus.read_for(goal, week, sports):
+            read.append((one, goal))
+    if not read:
+        return None
+    earliest = min(focus.test_week(goal).first_day for _, goal in read)
+    first = [(one, goal) for one, goal in read if focus.test_week(goal).first_day == earliest]
+    chosen = next(
+        (goal for one, goal in first if found is not None and one.id == found.id),
+        max(first, key=lambda pair: (pair[0].created_at, pair[0].id))[1],
+    )
+    return chosen, tests.by_marker[chosen.marker]
+
+
 def fitness_before(
     session: Session,
     athlete_id: uuid.UUID,
@@ -709,17 +802,28 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     """The week just before, as the newest plan that generated it left it, or None.
 
     Its sessions are those that stand, edited or not: a skipped or deleted one
-    is not read (step 11 of stage 3). Its place in the cycle is that plan's
-    `first_position` when the plan had no event, and None when it had one.
+    is not read (step 11 of stage 3). Its place in the cycle is the place its copy
+    keeps for a plan that read a marker goal (`marker_planned`, step 16 of stage 3,
+    part 2: the week after the test week, or after a goal set aside, goes on from
+    it), None for a plan with an event, and that plan's `first_position`
+    otherwise.
     """
     plan = newest_plan_of_week(session, athlete_id, week.first_day - timedelta(days=DAYS_IN_A_WEEK))
     if plan is None:
         return None
     generated = generated_week(session, plan)
     stored = plan.parameters
+    planned = marker_planned(stored)
+    position: int | None
+    if planned is not None:
+        position = planned.place
+    elif stored["event"] is not None:
+        position = None
+    else:
+        position = stored["first_position"]
     return Before(
         plan=str(plan.id),
-        position=stored["first_position"] if stored["event"] is None else None,
+        position=position,
         sessions=session_values(generated.standing),
     )
 
@@ -910,19 +1014,23 @@ def what_generate_reads(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
 ) -> GenerateReading:
     """What Generate would work with now, read from the tables: the week it makes now
     (`next_week`) and that week's inputs, read by `week_reading`."""
     today = today_of(athlete, now)
     mondays = planned_mondays(session, athlete.id)
-    return week_reading(session, athlete, installed, today, mondays, next_week(today, mondays))
+    return week_reading(
+        session, athlete, installed, tests, today, mondays, next_week(today, mondays)
+    )
 
 
 def week_reading(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     today: date,
     mondays: Sequence[date],
     week: Week,
@@ -934,7 +1042,8 @@ def week_reading(
     """What Generate would work with today to make `week`, read from the tables.
 
     `mondays` are the Mondays of the weeks already generated; `installed` is the
-    application's installed methodologies (`app.state.methodologies`). `brief`
+    application's installed methodologies (`app.state.methodologies`) and `tests`
+    its threshold tests (`app.state.threshold_tests`). `brief`
     and `why` are the week's brief and why it was filled as it was, and `by` who
     filled it, the athlete or the coach (the week brief, stage 3; step C3 of the
     coach); they go into the inputs as given. Each input is read as the step
@@ -959,10 +1068,13 @@ def week_reading(
       days, stage 3);
     - the event, and the days of the week a B or a C event closes
       (`event_and_closed`);
+    - the marker goal the plan reads, with its test and the tests' hash
+      (`goal_read`; step 16 of stage 3, part 2);
     - the events whose day is from the Monday before the plan's first week to
-      the Sunday after the last week of its outline (`events_span`,
-      `events_near`), of any priority, the plan's own A event among them, by
-      their day whether or not it has passed (step 15 of stage 3, part 2);
+      the Sunday after the last week of its outline (`events_span`, which counts
+      to the goal's test week with one, `events_near`), of any priority, the
+      plan's own A event among them, by their day whether or not it has passed
+      (step 15 of stage 3, part 2);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed days;
     - the levels last planned (`levels_last_planned`): each key template at the
@@ -994,8 +1106,10 @@ def week_reading(
     if found or methodology is None:
         return GenerateReading(today=today, week=week, planned=planned, missing=found, inputs=None)
     event, closed = event_and_closed(session, athlete_id, today, week)
+    with_test = goal_read(session, athlete_id, today, week, sports, tests)
+    goal = None if with_test is None else with_test[0]
     events = events_near(
-        session, athlete_id, *events_span(week, None if event is None else event.day)
+        session, athlete_id, *events_span(week, None if event is None else event.day, goal)
     )
     overrides = {one.day: one.windows for one in overrides_from(session, athlete_id, today)}
     last_day = series_last_day(session, athlete_id)
@@ -1021,6 +1135,9 @@ def week_reading(
         split=own_split(preferences, sports),
         events=events,
         doubles=own_doubles(preferences, methodology),
+        goal=goal,
+        test=None if with_test is None else with_test[1],
+        tests_sha256=None if with_test is None else tests.sha256,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
 
@@ -1057,6 +1174,7 @@ def asked_reading(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     today: date,
     week_start: date,
     brief: WeekBrief | None = None,
@@ -1077,7 +1195,9 @@ def asked_reading(
     week = asked_week(today, mondays, week_start)
     if week is None:
         raise Refused(NOT_THE_WEEK)
-    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why, by=by)
+    reading = week_reading(
+        session, athlete, installed, tests, today, mondays, week, brief, why, by=by
+    )
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
     return reading, reading.inputs
@@ -1090,6 +1210,7 @@ def generate(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     *,
     week_start: date,
@@ -1153,7 +1274,7 @@ def generate(
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
     reading, inputs = asked_reading(
-        session, athlete, installed, today, week_start, brief, why, by=by
+        session, athlete, installed, tests, today, week_start, brief, why, by=by
     )
     made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
@@ -1167,7 +1288,7 @@ def generate(
         raise Refused(answer.in_the_way)
     if answer.planned and not replace:
         raise Refused(ALREADY_PLANNED)
-    return _store(session, athlete, made, parameters(made), now)
+    return _store(session, athlete, made, parameters(made), now, tests)
 
 
 @dataclass(frozen=True)
@@ -1242,6 +1363,7 @@ def draft_week(
     session: Session,
     athlete: Athlete,
     installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
     now: datetime,
     *,
     brief: WeekBrief | None,
@@ -1263,7 +1385,7 @@ def draft_week(
     today = today_of(athlete, now)
     week = next_week(today, planned_mondays(session, athlete.id))
     reading, inputs = asked_reading(
-        session, athlete, installed, today, week.first_day, brief, why, by=by
+        session, athlete, installed, tests, today, week.first_day, brief, why, by=by
     )
     made = make_plan(inputs)
     if isinstance(made, MadePlan):
@@ -1294,9 +1416,15 @@ def _holds_locked(session: Session, plan: Plan) -> bool:
 
 
 def _store(
-    session: Session, athlete: Athlete, made: MadePlan, copy: Mapping[str, object], now: datetime
+    session: Session,
+    athlete: Athlete,
+    made: MadePlan,
+    copy: Mapping[str, object],
+    now: datetime,
+    tests: LoadedThresholdTests,
 ) -> Plan:
-    """Add the plan, its phases, its weeks and the sessions of its first week."""
+    """Add the plan, its phases, its weeks and the sessions of its first week, a threshold
+    test's titled with its name among `tests`."""
     methodology = made.inputs.methodology
     plan = Plan(
         athlete_id=athlete.id,
@@ -1341,19 +1469,24 @@ def _store(
     ]
     session.add_all(weeks)
     session.flush()
-    session.add_all(_rows(weeks[0], methodology, made.built.week.sessions))
+    session.add_all(_rows(weeks[0], methodology, made.built.week.sessions, tests))
     session.flush()
     return plan
 
 
 def _rows(
-    week: PlanWeek, methodology: LoadedMethodology, sessions: Sequence[PlannedSession]
+    week: PlanWeek,
+    methodology: LoadedMethodology,
+    sessions: Sequence[PlannedSession],
+    tests: LoadedThresholdTests,
 ) -> list[PlannedSessionRow]:
     # A generated session is the engine's, not locked and planned: the columns'
     # defaults, so nothing here sets `origin`, `locked` or `status` (step 11 of
     # stage 3).
     return [
-        PlannedSessionRow(plan_week_id=week.id, **row_values(one, title_of(methodology, one)))
+        PlannedSessionRow(
+            plan_week_id=week.id, **row_values(one, title_of(methodology, one, tests))
+        )
         for one in sessions
     ]
 
