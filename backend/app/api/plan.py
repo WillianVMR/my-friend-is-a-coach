@@ -56,7 +56,7 @@ from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PhaseName, Sport
+from app.methodology.schema import NamedFormat, PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import bricks, doubles, focus, store
 from app.planner.brief import (
@@ -105,6 +105,7 @@ from app.planner.stored import (
     bricks_asked,
     brief_filled,
     brief_planned,
+    distance_planned,
     doubles_left_out,
     events_built,
     events_planned,
@@ -117,6 +118,7 @@ from app.planner.stored import (
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
+from app.validation.week import long_key_ids
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
 
@@ -265,6 +267,10 @@ class MadeFrom(BaseModel):
     # not the one Generate would read now for the plan's week; a goal whose test week
     # has passed is not a change (step 16 of stage 3, part 2).
     goal_changed: bool
+    # The triathlon format the plan was made for, whose key templates it took, as its
+    # copy holds it (`distance_planned`); null for a plan of no distance (long
+    # distance, stage 3).
+    distance: NamedFormat | None
 
 
 class StoredPlan(BaseModel):
@@ -299,6 +305,11 @@ class Plan(BaseModel):
     next: NextWeek | None
     # In the order the planner checks them.
     missing: list[Missing]
+    # `store.NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal
+    # of the week Generate makes now (`store.not_meant_for_goal`, which Settings'
+    # Methodology asks too); null when there is nothing to say. It refuses nothing
+    # (long distance, stage 3).
+    not_meant_for_goal: str | None
     # Null while no plan has been generated.
     plan: StoredPlan | None
 
@@ -626,6 +637,9 @@ class BriefKeyTemplate(BaseModel):
     id: str
     name: str
     sport: Sport
+    # It is its sport's long session in a week that takes it (`KeyTemplate.long`; long
+    # distance, stage 3).
+    long: bool
     # How many levels it has; null for a template without levels.
     levels: int | None
     # The index of the level it would be planned at now; null without levels.
@@ -1228,7 +1242,9 @@ def _plan(
     now: datetime,
 ) -> Plan:
     if athlete is None:
-        return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
+        return Plan(
+            athlete=False, today=None, next=None, missing=[], not_meant_for_goal=None, plan=None
+        )
     reading = store.what_generate_reads(session, athlete, installed, tests, now)
     newest = store.newest_plan(session, athlete.id)
     holding = (
@@ -1246,6 +1262,7 @@ def _plan(
             edited=holding is not None and store.generated_week(session, holding).edited,
         ),
         missing=[Missing(case=case, sentence=MISSING[case]) for case in reading.missing],
+        not_meant_for_goal=store.not_meant_for_goal(session, athlete, installed, now),
         plan=None
         if newest is None
         else _stored_plan(
@@ -1326,7 +1343,7 @@ def _stored_plan(
             )
             for one in weeks
         ],
-        made_from=_made_from(session, plan, copy, today, tests),
+        made_from=_made_from(session, plan, copy, today, tests, loaded),
     )
 
 
@@ -1354,6 +1371,7 @@ def _made_from(
     copy: Mapping[str, Any],
     today: date,
     tests: LoadedThresholdTests,
+    loaded: LoadedMethodology | None,
 ) -> MadeFrom:
     """What the plan was made from, with the week's thresholds, whether they are those of
     an apply, whether they are no longer those in force, and whether its event has
@@ -1390,7 +1408,12 @@ def _made_from(
     the athlete's pick). It changed too when the events near the plan's week, from
     the Monday before it to the Sunday after it (`week_span`), are not those the
     copy holds (`events_planned`) read now (`store.events_near`; step 15 of stage 3,
-    part 2, a ruling of the checker).
+    part 2, a ruling of the checker). And it changed when the distance the plan was
+    made with (`distance_planned`) is not the one a plan of its week reads now
+    (`store.distance_read`) with the plan's own file as installed, `loaded`, the
+    installed file of the plan's id (long distance, stage 3); with that file not
+    installed under the same hash nothing can be read now, and the distance is taken
+    as made (a ruling of piece 2).
 
     The marker goal changed when the goal the copy holds (`marker_planned`), or none,
     is not the one Generate would read now for the plan's week and sports
@@ -1415,6 +1438,12 @@ def _made_from(
     plan_week = week_of(plan.week_start)
     event, _ = store.event_and_closed(session, plan.athlete_id, today, plan_week)
     near = store.events_near(session, plan.athlete_id, *week_span(plan_week))
+    made_with = distance_planned(copy)
+    distance = (
+        store.distance_read(session, plan.athlete_id, today, plan_week, loaded)
+        if loaded is not None and loaded.sha256 == plan.methodology_hash
+        else made_with
+    )
     planned = marker_planned(copy)
     read_now = store.goal_read(
         session, plan.athlete_id, today, plan_week, sports_planned(copy), tests
@@ -1433,13 +1462,21 @@ def _made_from(
         own_split=_own_split(copy),
         thresholds_changed=changed,
         event_changed=event_changed(
-            copy["event"], event, today, week=plan_week, planned=events_planned(copy), read=near
+            copy["event"],
+            event,
+            today,
+            week=plan_week,
+            planned=events_planned(copy),
+            read=near,
+            planned_distance=made_with,
+            distance=distance,
         ),
         goal_changed=goal_changed(
             None if planned is None else planned.goal,
             None if read_now is None else read_now[0],
             today,
         ),
+        distance=made_with,
     )
 
 
@@ -1475,6 +1512,8 @@ def event_changed(
     week: Week,
     planned: Collection[EventDay] = (),
     read: Collection[EventDay] = (),
+    planned_distance: NamedFormat | None = None,
+    distance: NamedFormat | None = None,
 ) -> bool:
     """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
     None for a base), is not `now`, the event Generate reads for the plan's week today
@@ -1485,7 +1524,9 @@ def event_changed(
     has not changed by it, whatever is in force now: no event is in force once its day
     has passed, and the plan's event only took place (a ruling inside the athlete's
     pick of 2026-12-08). Otherwise a name or a day that differs counts, and so does an
-    event where the plan had none, or the reverse.
+    event where the plan had none, or the reverse, and so does the distance the plan
+    was made with, `planned_distance` (its copy's), that is not `distance`, the one a
+    plan of its week reads now (long distance, stage 3).
 
     Then the events near the week (a ruling of the checker of 2026-12-09): `planned`,
     the events the copy holds (`events_planned`), and `read`, the events read now, each
@@ -1506,7 +1547,7 @@ def event_changed(
 
     if own is None or own >= today:
         found = None if now is None else {"name": now.name, "day": now.day.isoformat()}
-        if found != made_for:
+        if found != made_for or distance != planned_distance:
             return True
     return compared(planned) != compared(read)
 
@@ -1669,6 +1710,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                     id=one.id,
                     name=one.name,
                     sport=one.sport,
+                    long=one.long is True,
                     levels=None if one.levels is None else len(one.levels),
                     level=level_of(one, inputs.levels),
                 )
@@ -1687,7 +1729,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                 least=found[0],
                 most=found[1],
                 lengths=list(long_lengths(sport, limits)),
-                methodology=long_planned(sessions, sport),
+                methodology=long_planned(sessions, sport, long_key_ids(phase)),
             )
             for sport in sports
             if (found := long_bounds(sport, limits)) is not None

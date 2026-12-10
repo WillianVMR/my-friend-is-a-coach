@@ -51,6 +51,15 @@ without it. The day before the test is a light day for the builder's own session
 their least, it is no long session's day and holds no brick; a week the light eve
 leaves with no week is worked again without it. A week with neither is built
 exactly as before.
+
+A key template marked `long` (long distance, stage 3) is, in a week that takes it,
+its sport's long session of that week: it wishes its sport's long day
+(`app.planner.schedule.place_keys`), its sport gets no easy session called long
+(`_Easy.long_kept`, `slots_by_sport`), it gives way where the athlete already said
+what the sport's long session is (`_instead_of_long`), and a count that cannot hold
+it is tried again with the sport's next template not marked long (`_with_bricks`).
+Whether a session is its sport's long one is `app.validation.week.is_long`, which
+W-CROSS reads too. A week whose phase marks no template is built exactly as before.
 """
 
 import math
@@ -63,7 +72,7 @@ from itertools import chain, pairwise
 from typing import Literal
 
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window, length_seconds
-from app.athlete.bricks import BrickKind
+from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
@@ -71,6 +80,7 @@ from app.methodology.schema import (
     FillTemplate,
     KeyTemplate,
     Methodology,
+    NamedFormat,
     PhaseName,
     Sport,
 )
@@ -78,6 +88,7 @@ from app.methodology.threshold_tests import ThresholdTest
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
+from app.planner.distance import hold_distance, planned_phase
 from app.planner.doubles import DoubleDay, asked_days, planned_doubles
 from app.planner.events import closed_days, event_days, keys_given_up, light_days
 from app.planner.fill import BIKE as BIKE
@@ -103,7 +114,14 @@ from app.planner.schedule import Finding, finding, free_windows, place_keys
 from app.planner.sessions import anchors, can_make_test, fill_session, key_session, test_session
 from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
-from app.validation.week import ON_THE_BOUND, WeekContext, sessions_per_day_max, validate_week
+from app.validation.week import (
+    ON_THE_BOUND,
+    WeekContext,
+    long_key_ids,
+    long_sports,
+    sessions_per_day_max,
+    validate_week,
+)
 
 # What stopped the easy training from being longer.
 LimitedBy = Literal["target", "hours", "windows", "distribution", "ramp"]
@@ -258,6 +276,13 @@ class WeekInputs:
     (a test week is a week of its focus block), or a ValueError. Whoever fills
     them reads the marker goal (`app.planner.focus`); the builder takes them as
     given (`weeks_by_count`).
+
+    `distance` is the plan's distance (long distance, stage 3), a named triathlon
+    format or None, None by default, or a ValueError: the week reads the key
+    templates of the phase that a plan of that distance takes
+    (`app.planner.distance.planned_phase`), for its cycle, its counts, a brief's
+    key sessions, its double days and the thresholds it needs. With None, on a
+    file whose key templates carry no distance, it is built exactly as before.
     """
 
     methodology: LoadedMethodology
@@ -277,8 +302,10 @@ class WeekInputs:
     doubles: tuple[Weekday, ...] = ()
     focus: Sport | None = None
     test: ThresholdTest | None = None
+    distance: NamedFormat | None = None
 
     def __post_init__(self) -> None:
+        hold_distance(self.distance)
         if not _in_sport_order(self.sports):
             raise ValueError(
                 "a week's sports are one or more of bike, run and swim, each once, in that order"
@@ -356,7 +383,7 @@ def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) ->
 def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
     """Refuse, with a ValueError, what a brief that passed its check against the week cannot
     ask (`WeekInputs`)."""
-    phase = inputs.methodology.phase(inputs.week.phase)
+    phase = planned_phase(inputs.methodology, inputs.week.phase, inputs.distance)
     if brief.split is not None:
         if set(brief.split) != set(inputs.sports):
             raise ValueError("a brief's split names every sport of the week, and no other")
@@ -384,6 +411,15 @@ def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
                 raise ValueError("a long session asked is of a planned sport that has one")
             if seconds % STEP:
                 raise ValueError("a long session asked lasts a multiple of 300 seconds")
+    if brief.keys is not None and brief.long is not None:
+        by_id = {one.id: one for one in phase.key_sessions.templates}
+        if any(
+            by_id[one.template].long and by_id[one.template].sport in brief.long
+            for one in brief.keys
+        ):
+            raise ValueError(
+                "a brief asks no long key session beside a long session's length of its sport"
+            )
 
 
 @dataclass(frozen=True)
@@ -854,6 +890,12 @@ class _Easy:
     called long (`long_kept`). What the checks find counts only beyond
     `baseline`, what the week of the kept sessions alone breaks, by invariant,
     case and where (`_baseline`); for none kept it is empty.
+
+    `long_ids` are the ids of the phase's key templates marked `long` (long
+    distance, stage 3), none by default: a key session of one, placed or kept, is
+    its sport's long session as a kept long one is (`long_kept`), so the sport gets
+    no easy session called long and its easy sessions are sized as with a kept
+    long one.
     """
 
     inputs: WeekInputs
@@ -869,6 +911,7 @@ class _Easy:
     long: Mapping[Sport, int] = field(default_factory=dict)
     baseline: frozenset[Finding] = frozenset()
     eve: date | None = None
+    long_ids: frozenset[str] = frozenset()
     _lengths: dict[tuple[Sport, int], tuple[int, ...] | None] = field(
         default_factory=dict, compare=False, repr=False
     )
@@ -892,9 +935,11 @@ class _Easy:
 
     @property
     def long_kept(self) -> frozenset[Sport]:
-        """The sports of the kept sessions whose reason is `long`: a placed key session's
-        reason is `key`, so only a kept one is here."""
-        return frozenset(one.sport for one in self.keys if one.reason == "long")
+        """The sports whose long session the key and kept sessions hold already
+        (`long_sports`): a kept session whose reason is `long`, or a key session, placed or
+        kept, of a template marked long (`long_ids`). With none marked, a placed key
+        session's reason is `key`, so only a kept one is here."""
+        return long_sports(self.keys, self.long_ids)
 
     @property
     def key_load(self) -> float:
@@ -1261,6 +1306,12 @@ def _count_week(
     easy training (`_lighter`, read by `slots_by_sport` and `_Easy`), and a brick
     on it is not held in this count's week, as a brick on a key session's day is
     not. With no test in the week there is no eve, and nothing changes.
+
+    On a phase that marks a key template `long` (long distance, stage 3), a key
+    session of one wishes its sport's long day (`place_keys`), and its sport, like
+    one whose kept sessions hold its long one, gets no long slot and no easy session
+    called long (`slots_by_sport`, `_Easy`); a long brief's length of a sport whose
+    kept sessions hold a long key session is not read either.
     """
     phase_name = inputs.week.phase
     kept = inputs.kept
@@ -1273,6 +1324,7 @@ def _count_week(
         keys = (*keys, test)
     of_doubles = tuple(one for double in doubles for one in double.sessions)
     double_dates = {double.day for double in doubles}
+    long_ids = long_key_ids(phase)
     placed = place_keys(
         keys,
         week=inputs.week.week,
@@ -1284,6 +1336,7 @@ def _count_week(
         kept=(*kept, *of_doubles),
         baseline=baseline,
         latest_first=test is not None,
+        long_ids=long_ids,
     )
     if placed is None:
         return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
@@ -1295,7 +1348,7 @@ def _count_week(
     # The one place the week's split is decided: the brief's, else the athlete's own
     # (`WeekInputs.shares`), else None, which `furthest_behind` reads as `SHARES`.
     shares = inputs.shares if brief is None or brief.split is None else brief_shares(brief.split)
-    long_kept = {one.sport for one in kept if one.reason == "long"}
+    long_kept = long_sports(kept, long_ids)
     easy = _Easy(
         inputs=inputs,
         phase_name=phase_name,
@@ -1322,6 +1375,7 @@ def _count_week(
             shares=shares,
             lighter=_lighter(inputs, eve),
             kept=kept,
+            long_ids=long_ids,
         ),
         target=target,
         judge_ramp=judge_ramp,
@@ -1336,6 +1390,7 @@ def _count_week(
         else {sport: seconds for sport, seconds in brief.long.items() if sport not in long_kept},
         baseline=baseline,
         eve=eve,
+        long_ids=long_ids,
     )
     if easy.start is None:
         return CountWeek(
@@ -1661,10 +1716,33 @@ def weeks_by_count(
     week is worked as without a test with the light eve of the kept test, then,
     when that has no week, exactly as before. Nothing here refuses because of the
     eve, and a week whose inputs name no test has none.
+
+    A key template marked `long` (long distance, stage 3), read only on a phase that
+    marks one, is its sport's long session in a week that takes it:
+
+    - L1: it wishes its sport's long day; `place_keys` tries it there before the
+      passes, and places it as any key session where it cannot be there;
+    - L2: its sport gets no easy session called long, as with a kept long one
+      (`long_sports`, read by `slots_by_sport` and `_Easy`);
+    - L3: inside each try of the bricks, a sport whose long session the kept
+      sessions or the try's double days hold, whose length the brief sets, or that
+      a brick of the try on its long day holds a leg of, takes no long key
+      template, nor a second one: it gives way to the sport's next template not
+      marked long, or to none (`_instead_of_long`);
+    - L4: a count that still holds one and has no week is worked again with each
+      replaced so, before the count is given up (`_with_bricks`);
+    - L5: a key session of it is its sport's long session for the rule of a long
+      run after a long ride, in the slots and in W-CROSS alike (`is_long`).
+
+    The tries nest: the double days outside, then the bricks, then each count, then
+    L4 for that count. A phase that marks none is worked exactly as before.
+
+    The phase is read as a plan of the week's distance reads it
+    (`planned_phase`): its key templates are the plan's group alone.
     """
     if first is not None and inputs.focus is not None:
         raise ValueError("a week with a focus goes on from the week before: it takes no first")
-    phase = inputs.methodology.phase(inputs.week.phase)
+    phase = planned_phase(inputs.methodology, inputs.week.phase, inputs.distance)
     refused = _thresholds(phase, inputs)
     if refused is not None:
         return refused
@@ -1927,6 +2005,68 @@ def _counts_beside(
     return found
 
 
+def _next_not_long(template: KeyTemplate, templates: Sequence[KeyTemplate]) -> KeyTemplate | None:
+    """The template of the same sport after `template` in `templates`, the phase's key
+    templates as the plan takes them, wrapping round, that is not marked `long`; None when
+    the sport has none. A sport's templates stand in the cycle in the file's order
+    (`key_cycle`), so this is its next one in the cycle's order too."""
+    of_sport = [one for one in templates if one.sport == template.sport]
+    at = next(index for index, one in enumerate(of_sport) if one.id == template.id)
+    for step in range(1, len(of_sport)):
+        one = of_sport[(at + step) % len(of_sport)]
+        if not one.long:
+            return one
+    return None
+
+
+def _instead_of_long(
+    chosen: Sequence[tuple[KeyTemplate, int | None]],
+    templates: Sequence[KeyTemplate],
+    said: Iterable[Sport],
+    levels: Mapping[str, int],
+) -> Chosen:
+    """The templates of a count with a sport's long key template given way (L3 and L4 of
+    long distance, stage 3).
+
+    In the order chosen, a template marked `long` stays when its sport is not among
+    `said`, the sports whose long session the week already holds or the athlete
+    already said, and no earlier template chosen is its sport's long one: so a week
+    holds at most one long key session a sport. Any other template marked long is
+    replaced by its sport's next template not marked long (`_next_not_long`), at its
+    level (`level_of`), or dropped when the sport has none: the sport then takes no
+    key session by that turn. A template not marked long always stays, as it was.
+    """
+    held = set(said)
+    found: Chosen = []
+    for template, level in chosen:
+        if not template.long:
+            found.append((template, level))
+        elif template.sport not in held:
+            held.add(template.sport)
+            found.append((template, level))
+        elif (instead := _next_not_long(template, templates)) is not None:
+            found.append((instead, level_of(instead, levels)))
+    return found
+
+
+def _said_by_bricks(
+    bricks: Sequence[BrickSlots], preferences: Preferences, sports: Sequence[Sport]
+) -> set[Sport]:
+    """The sports whose long session the athlete said is a brick's leg (L3 (b) of long
+    distance, stage 3): the bike when a brick of the try is on the long ride's day and
+    holds a ride, the run when one is on the long run's day and holds a run, each only
+    when its sport is planned."""
+    said: set[Sport] = set()
+    for brick in bricks:
+        weekday = WEEKDAYS[brick.day.weekday()]
+        held = BRICKS[brick.kind]
+        if BIKE in sports and weekday == preferences.long_ride_day and BIKE in held:
+            said.add(BIKE)
+        if RUN in sports and weekday == preferences.long_run_day and RUN in held:
+            said.add(RUN)
+    return said
+
+
 def _with_bricks(
     by_count: Mapping[int, Chosen],
     bricks: Sequence[BrickSlots],
@@ -1945,26 +2085,63 @@ def _with_bricks(
     """The week of every count, with the bricks: when no count has a week, the earliest
     brick is left out and every count is worked again, until a count has a week or no
     brick is left (`weeks_by_count`). `test` and `light_eve` are handed to every count
-    (`_count_week`)."""
-    while True:
-        weeks = tuple(
-            _count_week(
-                count,
-                inputs=inputs,
-                phase=phase,
-                context=context,
-                days=days,
-                chosen=chosen,
-                target=target,
-                judge_ramp=judge_ramp,
-                bricks=bricks,
-                baseline=baseline,
-                doubles=doubles,
-                test=test,
-                light_eve=light_eve,
-            )
-            for count, chosen in by_count.items()
+    (`_count_week`).
+
+    On a phase that marks a key template `long` (long distance, stage 3), in each try
+    of the bricks: a sport whose long session the week already holds or the athlete
+    already said takes no long key template (`_instead_of_long`, L3): its kept
+    sessions or the try's double days hold its long one (`long_sports`), the brief
+    sets its long session's length, or a brick of the try is on its long day and holds
+    a leg of it (`_said_by_bricks`). Two counts that then come to the same templates
+    are built once, as the higher. A count that still holds a long key template and
+    has no week is worked again with every long template replaced by its sport's next
+    template not marked long (L4), and that week, when it has one, is the count's.
+    A phase that marks none is worked exactly as before.
+    """
+    long_ids = long_key_ids(phase)
+    templates = phase.key_sessions.templates
+    brief = inputs.brief
+    fixed: set[Sport] = set(
+        long_sports(
+            (*inputs.kept, *(one for double in doubles for one in double.sessions)), long_ids
         )
+    )
+    if brief is not None and brief.long is not None:
+        fixed.update(brief.long)
+
+    def week_of(count: int, chosen: Chosen) -> CountWeek:
+        found = _count_week(
+            count,
+            inputs=inputs,
+            phase=phase,
+            context=context,
+            days=days,
+            chosen=chosen,
+            target=target,
+            judge_ramp=judge_ramp,
+            bricks=bricks,
+            baseline=baseline,
+            doubles=doubles,
+            test=test,
+            light_eve=light_eve,
+        )
+        if found.built is not None or not any(template.long for template, _ in chosen):
+            return found
+        # L4: the count again with each long key template given way.
+        again = _instead_of_long(chosen, templates, LONG_SPORTS, inputs.levels)
+        second = week_of(count, again)
+        return second if second.built is not None else found
+
+    while True:
+        counts = by_count
+        if long_ids:
+            said = fixed | _said_by_bricks(bricks, inputs.preferences, inputs.sports)
+            counts = {}
+            for count, chosen in by_count.items():
+                given_way = _instead_of_long(chosen, templates, said, inputs.levels)
+                if given_way not in counts.values():
+                    counts[count] = given_way
+        weeks = tuple(week_of(count, chosen) for count, chosen in counts.items())
         if not bricks or any(one.built is not None for one in weeks):
             return weeks
         # The earliest brick is left out, and the week is worked again.

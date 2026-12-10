@@ -10,6 +10,8 @@ from pydantic import BaseModel
 
 from app.api.methodologies import (
     MethodologyDoubleDays,
+    MethodologyMeantFor,
+    MethodologyTemplate,
     ZoneShares,
     read_methodologies,
     read_methodology,
@@ -84,6 +86,23 @@ class Template(BaseModel):
     sport: str
     environment: str
     category: str
+    # The triathlon format a key template is for (sprint, olympic, half or full); null
+    # for one of every distance and for every fill template (long distance, stage 3).
+    distance: str | None
+    # A key template that is its sport's long session in a week that takes it; false for
+    # every other and for every fill template (long distance, stage 3).
+    long: bool
+
+
+class MeantFor(BaseModel):
+    """What the file is meant for: a discipline, and for a triathlon the formats it names
+    (long distance, stage 3)."""
+
+    discipline: str
+    # In the order sprint, olympic, half, full; null when it names none.
+    formats: list[str] | None
+    # In the methodology page's words.
+    sentence: str
 
 
 class LongSession(BaseModel):
@@ -110,6 +129,9 @@ class Phase(BaseModel):
     double_days: DoubleDays | None
     # How many weeks it lasts; null for a phase with no length of its own.
     weeks: int | None
+    # The phase's own key templates, in the file's order, when they are not those of the
+    # whole file; null when it takes those (long distance, stage 3).
+    key_templates: list[Template] | None
 
 
 class MethodologyResult(BaseModel):
@@ -117,6 +139,8 @@ class MethodologyResult(BaseModel):
     version: int
     summary: str
     sports: list[str]
+    # Null for a file meant for anything.
+    meant_for: MeantFor | None
     sources: list[Source]
     distribution: Distribution
     key_sessions: KeySessions
@@ -148,6 +172,7 @@ def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
         version=detail.version,
         summary=detail.summary,
         sports=list(detail.sports),
+        meant_for=_meant_for(detail.meant_for),
         sources=[
             Source(
                 id=cited.id,
@@ -176,17 +201,7 @@ def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
             ],
             double_days=_double_days(detail.key_sessions.double_days),
         ),
-        templates=[
-            Template(
-                name=one.name,
-                description=one.description,
-                kind=one.kind,
-                sport=one.sport,
-                environment=one.environment,
-                category=one.category,
-            )
-            for one in detail.templates
-        ],
+        templates=[_template(one) for one in detail.templates],
         long_session=[
             LongSession(sport=one.sport, most_share_of_the_sports_week_time=one.max_share_of_week)
             for one in detail.long_session
@@ -204,9 +219,35 @@ def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
                 progression=one.progression,
                 double_days=_double_days(one.double_days),
                 weeks=one.weeks,
+                key_templates=None
+                if one.key_templates is None
+                else [_template(each) for each in one.key_templates],
             )
             for one in detail.phases
         ],
+    )
+
+
+def _template(one: MethodologyTemplate) -> Template:
+    return Template(
+        name=one.name,
+        description=one.description,
+        kind=one.kind,
+        sport=one.sport,
+        environment=one.environment,
+        category=one.category,
+        distance=one.distance,
+        long=one.long,
+    )
+
+
+def _meant_for(meant_for: MethodologyMeantFor | None) -> MeantFor | None:
+    if meant_for is None:
+        return None
+    return MeantFor(
+        discipline=meant_for.discipline,
+        formats=None if meant_for.formats is None else list(meant_for.formats),
+        sentence=meant_for.sentence,
     )
 
 
@@ -234,7 +275,11 @@ GET_METHODOLOGY = Tool(
         " phase with its own shares, key sessions and length. `double_days`, null when the file"
         " plans none, is the most double threshold days a week (a day of exactly two threshold"
         " key sessions) and the least whole hours from the end of the first to the start of"
-        " the second. Call it when the athlete asks"
+        " the second. `meant_for`, null for a file meant for anything, is the discipline and"
+        " the triathlon formats the file is meant for; a key template's `distance`, null for"
+        " one of every distance, is the format it is for, and `long` says it is its sport's"
+        " long session in a week that takes it. A phase's `key_templates`, null when it takes"
+        " the file's, are its own. Call it when the athlete asks"
         " what the methodology prescribes or why. Takes no arguments."
     ),
     arguments=NoArguments,

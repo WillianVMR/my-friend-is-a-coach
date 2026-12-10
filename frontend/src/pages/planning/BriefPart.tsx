@@ -35,6 +35,7 @@ import {
   LONG_NAMES,
   SET_BY_NAMES,
   SPORT_NAMES,
+  keyTemplateName,
   levelName,
 } from './words'
 
@@ -533,8 +534,8 @@ const keyInWords = (
   template: string,
   level: number | null,
 ) => {
-  const name =
-    options.keys.templates.find((one) => one.id === template)?.name ?? template
+  const found = options.keys.templates.find((one) => one.id === template)
+  const name = found === undefined ? template : keyTemplateName(found)
   return level === null ? name : `${name}, ${levelName(level).toLowerCase()}`
 }
 
@@ -620,7 +621,7 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                   >
                     {templates.map((each) => (
                       <option key={each.id} value={each.id}>
-                        {each.name}
+                        {keyTemplateName(each)}
                       </option>
                     ))}
                   </select>

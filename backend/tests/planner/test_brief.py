@@ -43,6 +43,7 @@ from app.planner.brief import (
     kinds_allowed,
     limits_of,
     long_bounds,
+    long_key_sports,
     long_lengths,
     long_planned,
     narrowed,
@@ -109,6 +110,17 @@ def six_days(phase: Methodology, **changed: Any) -> BriefLimits:
         planned_days=6,
         days={day: ("bike",) if day == "fri" else ALL for day in SEVEN[:6]},
         **changed,
+    )
+
+
+def marked_long(phase: Methodology, *ids: str) -> Methodology:
+    """The phase with the key templates of `ids` marked `long` (long distance, stage 3)."""
+    return with_keys(
+        phase,
+        templates=tuple(
+            one.model_copy(update={"long": True}) if one.id in ids else one
+            for one in phase.key_sessions.templates
+        ),
     )
 
 
@@ -268,6 +280,7 @@ def test_every_case_has_a_fixed_sentence_once() -> None:
         "no_such_level",
         "no_long_session",
         "long_not_a_length",
+        "long_key_and_length",
     ]
     for sentence in SENTENCES.values():
         assert sentence.strip() == sentence
@@ -526,11 +539,40 @@ def test_a_long_sessions_bounds_are_rounded_to_steps(phase: Methodology) -> None
     assert check(WeekBrief(long={"bike": 11_100}), bounds) == "long_not_a_length"
 
 
+def test_a_long_key_session_beside_a_long_sessions_length_of_its_sport(
+    phase: Methodology,
+) -> None:
+    # Long distance, stage 3: the bike's intervals are the bike's long session.
+    bounds = limits(phase, phase=marked_long(phase, INTERVALS))
+    both = WeekBrief(keys=(KeyChoice(INTERVALS), KeyChoice(REPEATS)), long={"bike": 3_600})
+
+    assert check(both, bounds) == "long_key_and_length"
+    assert SENTENCES["long_key_and_length"] == (
+        "A long key session and a long session's length cannot both be set for one sport"
+    )
+    # Another sport's length, the key sessions alone, the length alone, or no template
+    # marked: nothing.
+    assert check(replace(both, long={"run": 1_800}), bounds) is None
+    assert check(replace(both, long=None), bounds) is None
+    assert check(replace(both, keys=None), bounds) is None
+    assert check(replace(both, keys=(KeyChoice(TEMPO), KeyChoice(REPEATS))), bounds) is None
+    assert check(both, limits(phase)) is None
+
+
+def test_the_sports_of_the_long_key_sessions_asked(phase: Methodology) -> None:
+    bounds = limits(phase, phase=marked_long(phase, INTERVALS, REPEATS))
+
+    assert long_key_sports((KeyChoice(INTERVALS), KeyChoice(SETS)), bounds) == {"bike"}
+    assert long_key_sports((KeyChoice(TEMPO), KeyChoice(REPEATS)), bounds) == {"run"}
+    assert long_key_sports((KeyChoice(TEMPO), KeyChoice("no_such")), bounds) == set()
+    assert long_key_sports((KeyChoice(INTERVALS),), limits(phase)) == set()
+
+
 # --- the order of the checks ----------------------------------------------------------------
 
 
 def _orders(phase: Methodology) -> list[tuple[int, WeekBrief, BriefLimits, str]]:
-    """For each case i from 1 to 21, a brief that breaks rule i and rule i + 1 at once.
+    """For each case i from 1 to 22, a brief that breaks rule i and rule i + 1 at once.
 
     Rules 16 and 17 cannot both be broken, since a methodology's least of key
     sessions is never above its most: the brief of 16 breaks 16 and 18."""
@@ -655,12 +697,18 @@ def _orders(phase: Methodology) -> list[tuple[int, WeekBrief, BriefLimits, str]]
             limits(phase),
             "no_long_session",
         ),
+        (
+            22,
+            WeekBrief(keys=(KeyChoice(INTERVALS),), long={"bike": 2_701}),
+            limits(phase, phase=marked_long(phase, INTERVALS)),
+            "long_not_a_length",
+        ),
     ]
 
 
 def test_each_rule_is_checked_before_the_next(phase: Methodology) -> None:
     orders = _orders(phase)
-    assert [number for number, *_ in orders] == list(range(1, 22))
+    assert [number for number, *_ in orders] == list(range(1, 23))
     for number, brief, bounds, expected in orders:
         assert list(SENTENCES).index(expected) == number - 1  # type: ignore[arg-type]
         assert check(brief, bounds) == expected, number
@@ -902,6 +950,19 @@ def test_the_long_session_of_a_brick_whose_main_leg_is_the_only_easy_ride() -> N
     assert long_planned(week, "run") is None
     # With an easy run of forty minutes on Thursday, that run is the run's one slot.
     assert long_planned((*week, run(2_400, 3)), "run") == 2_400
+
+
+def test_a_week_whose_long_session_is_a_key_one_has_no_long_session_a_brief_sets() -> None:
+    # Long distance, stage 3: a key ride of two hours on Saturday of a template marked
+    # long, and one easy ride of an hour on Tuesday. The key ride is the bike's long
+    # session, which a brief's `long` does not set.
+    long_key = replace(ride(7_200, 5, key=True), template_id="long_ride")
+    week = (ride(3_600, 1), long_key)
+    assert long_planned(week, "bike", frozenset({"long_ride"})) is None
+    # The same week read with nothing marked: the one easy ride, as before.
+    assert long_planned(week, "bike") == 3_600
+    # A run beside it keeps its own answer.
+    assert long_planned((*week, run(2_400, 3)), "run", frozenset({"long_ride"})) == 2_400
 
 
 def test_there_is_never_a_long_swim() -> None:

@@ -52,6 +52,8 @@ from tests.planner.reference import (
     CYCLIST,
     EVENTS_TRIATHLETE,
     FIRST_MONDAY,
+    LONG_DISTANCE_FULL_TRIATHLETE,
+    LONG_DISTANCE_HALF_TRIATHLETE,
     MARKER_FIXTURE,
     MARKER_TRIATHLETE,
     NORWEGIAN_CYCLIST,
@@ -129,8 +131,8 @@ def test_she_is_the_triathlete_with_a_marker_goal_for_the_ftp_and_no_event() -> 
     assert goal is not None
     assert (goal.marker, goal.sport, goal.day, goal.focus_weeks) == ("ftp", "bike", TEST_DAY, 8)
     assert TEST_DAY.weekday() == 6
-    # The ten others have none.
-    assert [one.goal for one in ATHLETES[:-1]] == [None] * 10
+    # The twelve others have none.
+    assert [one.goal for one in ATHLETES[:-1]] == [None] * 12
 
 
 def test_her_test_is_the_shipped_ftp_test_read_through_the_loader() -> None:
@@ -146,7 +148,7 @@ def test_her_test_is_the_shipped_ftp_test_read_through_the_loader() -> None:
     assert test_of(TRIATHLETE) is None
 
 
-def test_she_stands_last_after_the_ten_of_before() -> None:
+def test_she_stands_last_after_the_twelve_of_before() -> None:
     assert ATHLETES == (
         CYCLIST,
         TRIATHLETE,
@@ -157,10 +159,12 @@ def test_she_stands_last_after_the_ten_of_before() -> None:
         NORWEGIAN_TRIATHLETE,
         NORWEGIAN_DOUBLE_CYCLIST,
         NORWEGIAN_DOUBLE_TRIATHLETE,
+        LONG_DISTANCE_HALF_TRIATHLETE,
+        LONG_DISTANCE_FULL_TRIATHLETE,
         EVENTS_TRIATHLETE,
         MARKER_TRIATHLETE,
     )
-    assert len(ATHLETES) == 11
+    assert len(ATHLETES) == 13
 
 
 # --- her outline ---------------------------------------------------------------------------

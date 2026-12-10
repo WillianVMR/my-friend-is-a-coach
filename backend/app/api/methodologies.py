@@ -9,6 +9,7 @@ frontend formats and computes nothing (decisions D1 and D2).
 """
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -23,14 +24,20 @@ from app.db.models import Athlete
 from app.db.session import get_session
 from app.methodology.loader import Installed, LoadedMethodology
 from app.methodology.schema import (
+    NAMED_FORMATS,
     Category,
+    Discipline,
     DoubleDays,
     Environment,
+    KeyTemplate,
+    MeantFor,
     Methodology,
+    NamedFormat,
     PhaseName,
     Sport,
     Zone,
 )
+from app.planner import store
 
 router = APIRouter(
     prefix="/api/v1", tags=["methodologies"], dependencies=[Depends(require_session)]
@@ -41,12 +48,26 @@ router = APIRouter(
 NOT_INSTALLED = "That methodology is not installed"
 
 
+class MethodologyMeantFor(BaseModel):
+    """What a file is meant for (`MeantFor`; long distance, stage 3)."""
+
+    discipline: Discipline
+    # The triathlon formats it names, in the order sprint, olympic, half, full; null
+    # when it names none.
+    formats: list[NamedFormat] | None
+    # The model's own sentence (`MeantFor.describe`).
+    sentence: str
+
+
 class MethodologySummary(BaseModel):
     id: str
     name: str
     version: int
     summary: str
     sports: list[Sport]
+    # What the file is meant for; null for a file meant for anything (long distance,
+    # stage 3).
+    meant_for: MethodologyMeantFor | None
 
 
 class Methodologies(BaseModel):
@@ -58,6 +79,10 @@ class Methodologies(BaseModel):
     gone: str | None
     # By name, then by id.
     installed: list[MethodologySummary]
+    # `store.NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal
+    # of the week Generate makes now (`store.not_meant_for_goal`); null when there is
+    # nothing to say, with no athlete or none chosen (long distance, stage 3).
+    not_meant_for_goal: str | None
 
 
 class MethodologyChoice(BaseModel):
@@ -125,6 +150,12 @@ class MethodologyTemplate(BaseModel):
     # The sentence of a key template's heart rate ceiling (`HrCeiling.describe`);
     # null for a template without one and for every fill template.
     hr_ceiling: str | None
+    # The triathlon format a key template is for; null for one of every distance and
+    # for every fill template (long distance, stage 3).
+    distance: NamedFormat | None
+    # A key template that is its sport's long session in a week that takes it; false
+    # for every other and for every fill template (long distance, stage 3).
+    long: bool
 
 
 class LongSessionShare(BaseModel):
@@ -155,6 +186,9 @@ class MethodologyPhase(BaseModel):
     # How many weeks a build or a peak lasts; null for a phase with no length
     # of its own: the base takes what remains, the taper lasts its progression.
     weeks: int | None
+    # The phase's own key templates, merged, in the file's order, when they are not
+    # the base's; null when the phase takes the base's (long distance, stage 3).
+    key_templates: list[MethodologyTemplate] | None
 
 
 class MethodologyDetail(BaseModel):
@@ -163,6 +197,9 @@ class MethodologyDetail(BaseModel):
     version: int
     summary: str
     sports: list[Sport]
+    # What the file is meant for; null for a file meant for anything (long distance,
+    # stage 3).
+    meant_for: MethodologyMeantFor | None
     # SHA-256, in hex, of the file's bytes.
     sha256: str
     sources: list[MethodologySource]
@@ -193,8 +230,14 @@ def get_methodologies(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Methodologies:
-    """The installed methodologies and the athlete's choice. Writes nothing."""
-    return read_methodologies(session, the_athlete(session), request.app.state.methodologies)
+    """The installed methodologies and the athlete's choice, with the warning when it is
+    not meant for the athlete's goal. Writes nothing."""
+    return read_methodologies(
+        session,
+        the_athlete(session),
+        request.app.state.methodologies,
+        now=request.app.state.clock(),
+    )
 
 
 @router.put("/methodologies/chosen", responses=_CHOICE_REFUSALS)
@@ -212,7 +255,7 @@ def choose_methodology(said: MethodologyChoice, request: Request) -> Methodologi
             if said.id not in installed:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_INSTALLED)
             rules.choose(session, athlete, said.id)
-        return read_methodologies(session, athlete, installed)
+        return read_methodologies(session, athlete, installed, now=request.app.state.clock())
 
 
 @router.get("/methodologies/{methodology_id}", responses=_NOT_INSTALLED)
@@ -225,9 +268,17 @@ def get_methodology(methodology_id: str, request: Request) -> MethodologyDetail:
 
 
 def read_methodologies(
-    session: Session, athlete: Athlete | None, installed: Mapping[str, LoadedMethodology]
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    *,
+    now: datetime | None = None,
 ) -> Methodologies:
-    """What `GET /methodologies` answers; the coach's tools read it too."""
+    """What `GET /methodologies` answers; the coach's tools read it too.
+
+    `now` is the route's clock, for the warning when the methodology chosen is not
+    meant for the goal (`store.not_meant_for_goal`); without it, as the coach's tools
+    read only the choice, `not_meant_for_goal` is null (long distance, stage 3)."""
     stored = rules.stored_choice(session, athlete.id) if athlete is not None else None
     standing = rules.standing(stored, installed)
     return Methodologies(
@@ -235,6 +286,9 @@ def read_methodologies(
         chosen=standing.chosen,
         gone=standing.gone,
         installed=[_summary(one.methodology) for one in installed.values()],
+        not_meant_for_goal=None
+        if athlete is None or now is None
+        else store.not_meant_for_goal(session, athlete, installed, now),
     )
 
 
@@ -245,6 +299,7 @@ def _summary(methodology: Methodology) -> MethodologySummary:
         version=methodology.version,
         summary=methodology.summary,
         sports=list(methodology.sports),
+        meant_for=_meant_for(methodology.meant_for),
     )
 
 
@@ -290,21 +345,7 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
             double_days=_double_days(key_sessions.double_days),
         ),
         templates=[
-            *(
-                MethodologyTemplate(
-                    id=template.id,
-                    name=template.name,
-                    description=template.description,
-                    kind="key",
-                    sport=template.sport,
-                    environment=template.environment,
-                    category=template.category,
-                    hr_ceiling=None
-                    if template.hr_ceiling is None
-                    else template.hr_ceiling.describe(),
-                )
-                for template in key_sessions.templates
-            ),
+            *(_key_template(template) for template in key_sessions.templates),
             *(
                 MethodologyTemplate(
                     id=template.id,
@@ -315,6 +356,8 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
                     environment=template.environment,
                     category=template.category,
                     hr_ceiling=None,
+                    distance=None,
+                    long=False,
                 )
                 for template in fill_sessions.templates
             ),
@@ -333,13 +376,47 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
             for constraint in methodology.constraints
         ],
         phases=[
-            _phase(name, phase, methodology.phases[name].weeks)
+            _phase(name, phase, methodology.phases[name].weeks, key_sessions.templates)
             for name, phase in loaded.phases.items()
         ],
     )
 
 
-def _phase(name: PhaseName, phase: Methodology, weeks: int | None) -> MethodologyPhase:
+def _key_template(template: KeyTemplate) -> MethodologyTemplate:
+    return MethodologyTemplate(
+        id=template.id,
+        name=template.name,
+        description=template.description,
+        kind="key",
+        sport=template.sport,
+        environment=template.environment,
+        category=template.category,
+        hr_ceiling=None if template.hr_ceiling is None else template.hr_ceiling.describe(),
+        distance=template.distance,
+        long=template.long is True,
+    )
+
+
+def _meant_for(meant_for: MeantFor | None) -> MethodologyMeantFor | None:
+    """What a file is meant for as the route answers it, its formats in the order sprint,
+    olympic, half, full, through the model's own sentence; None for none."""
+    if meant_for is None:
+        return None
+    return MethodologyMeantFor(
+        discipline=meant_for.discipline,
+        formats=None
+        if meant_for.formats is None
+        else [one for one in NAMED_FORMATS if one in meant_for.formats],
+        sentence=meant_for.describe(),
+    )
+
+
+def _phase(
+    name: PhaseName,
+    phase: Methodology,
+    weeks: int | None,
+    base_templates: tuple[KeyTemplate, ...],
+) -> MethodologyPhase:
     zones = phase.intensity_distribution.zones
     per_week = phase.key_sessions.per_week
     return MethodologyPhase(
@@ -352,6 +429,9 @@ def _phase(name: PhaseName, phase: Methodology, weeks: int | None) -> Methodolog
         progression=phase.progression.weekly_load.describe(),
         double_days=_double_days(phase.key_sessions.double_days),
         weeks=weeks,
+        key_templates=None
+        if phase.key_sessions.templates == base_templates
+        else [_key_template(template) for template in phase.key_sessions.templates],
     )
 
 

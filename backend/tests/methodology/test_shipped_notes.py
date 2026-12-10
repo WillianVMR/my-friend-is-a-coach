@@ -1,7 +1,8 @@
 """The coach notes that ship beside the methodology files (step C2 of the coach).
 
-Three ship, one beside each file: Polarized's, accepted by the athlete on 2026-12-08,
-and Norwegian's and Pyramidal's, each accepted on 2026-12-09. The first test sees every
+Four ship, one beside each file: Polarized's, accepted by the athlete on 2026-12-08,
+Norwegian's and Pyramidal's, each accepted on 2026-12-09, and Long distance's, accepted
+on 2026-12-10. The first test sees every
 `.coach.md` of the installed directory, so notes added later are checked as soon as
 they are there.
 """
@@ -17,6 +18,7 @@ from tests.methodology.documents import FILE_NAME, document, write
 RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-08. -->"
 NORWEGIAN_RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-09. -->"
 PYRAMIDAL_RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-09. -->"
+LONG_DISTANCE_RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-10. -->"
 
 
 def with_notes(directory: Path) -> list[LoadedMethodology]:
@@ -46,8 +48,9 @@ def test_the_check_of_the_shipped_notes_sees_a_notes_file_when_one_is_there(
     assert [one.file_name for one in with_notes(tmp_path)] == [FILE_NAME]
 
 
-def test_polarized_norwegian_and_pyramidal_each_ship_notes() -> None:
+def test_polarized_norwegian_pyramidal_and_long_distance_each_ship_notes() -> None:
     assert sorted(path.name for path in INSTALLED_DIR.glob(f"*{SUFFIX}")) == [
+        "long_distance.coach.md",
         "norwegian.coach.md",
         "polarized_80_20.coach.md",
         "pyramidal.coach.md",
@@ -96,9 +99,24 @@ def test_the_pyramidal_notes_were_accepted_on_2026_12_09_and_stay_under_the_ceil
     assert 0 < len(notes.text.split()) <= MOST_WORDS
 
 
+def test_the_long_distance_notes_were_accepted_on_2026_12_10_and_stay_under_the_ceiling() -> None:
+    path = notes_path(INSTALLED_DIR / "long_distance.yaml")
+    whole = path.read_text(encoding="utf-8")
+    notes = load_file(INSTALLED_DIR / "long_distance.yaml").notes
+
+    assert whole.splitlines()[0] == LONG_DISTANCE_RECORD
+    assert notes is not None
+    assert notes.accepted_on == date(2026, 12, 10)
+    # The record is neither sent nor counted: the text starts at the first heading.
+    assert notes.text.startswith("## ")
+    assert LONG_DISTANCE_RECORD not in notes.text
+    assert 0 < len(notes.text.split()) <= MOST_WORDS
+
+
 def test_the_installed_methodologies_load_with_the_notes_and_pass_the_check_of_numbers() -> None:
     installed = load_installed(INSTALLED_DIR)
 
+    assert installed["long_distance"].notes is not None
     assert installed["norwegian"].notes is not None
     assert installed["polarized_80_20"].notes is not None
     assert installed["pyramidal"].notes is not None

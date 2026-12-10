@@ -50,6 +50,7 @@ const NO_ATHLETE: Plan = {
   today: null,
   next: null,
   missing: [],
+  not_meant_for_goal: null,
   plan: null,
 }
 
@@ -152,6 +153,44 @@ describe('the Generate block', () => {
     expect(
       within(block).getByRole('button', { name: 'Generate' }),
     ).toBeEnabled()
+  })
+
+  it('says the server’s warning when the methodology is not meant for the goal, with a link to the goal, and still offers Generate', async () => {
+    const warning =
+      'Your goal is not what this methodology is meant for, so a plan takes none of its race-specific sessions.'
+    await open({ [PLAN]: json({ ...READY, not_meant_for_goal: warning }) })
+
+    const block = generateBlock()
+    const said = within(block).getByText(warning, { exact: false })
+    expect(said).toHaveTextContent(`${warning} Change the goal in Settings.`)
+    expect(
+      within(said).getByRole('link', { name: 'Change the goal in Settings' }),
+    ).toHaveAttribute('href', '/settings#goal')
+    expect(
+      within(block).getByRole('button', { name: 'Generate' }),
+    ).toBeEnabled()
+  })
+
+  it('says the warning beside what is missing too', async () => {
+    const warning = 'Made-up: not meant for the goal.'
+    await open({
+      [PLAN]: json(
+        plan({
+          not_meant_for_goal: warning,
+          missing: [{ case: 'no_ftp', sentence: 'Made-up: no FTP.' }],
+        }),
+      ),
+    })
+
+    const block = generateBlock()
+    expect(within(block).getByText(warning, { exact: false })).toBeVisible()
+    expect(within(block).getByText('Made-up: no FTP.')).toBeVisible()
+  })
+
+  it('says no warning when the server gives none', async () => {
+    await open({ [PLAN]: json(READY) })
+
+    expect(within(generateBlock()).queryByText(/is not what this/)).toBeNull()
   })
 
   it('lists what is missing in the server’s sentences, each a link to its section of Settings, and offers no button', async () => {
@@ -929,6 +968,43 @@ describe('what the plan was made from', () => {
       ['Threshold pace', '4:30/km'],
       ["Run's LTHR", '170 bpm'],
     ])
+  })
+
+  it('says the distance the plan was made for, under the list', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: { ...planExample.plan!.made_from, distance: 'half' },
+        }),
+      ),
+    })
+
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).getByText('Key sessions for the half distance.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says the full distance in its own words', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: { ...planExample.plan!.made_from, distance: 'full' },
+        }),
+      ),
+    })
+
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(
+      within(block).getByText('Key sessions for the full distance.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says no distance for a plan made for none', async () => {
+    await open()
+
+    const block = screen.getByRole('region', { name: 'Made from' })
+    expect(within(block).queryByText(/^Key sessions for/)).toBeNull()
   })
 
   it('says nothing of thresholds applied while the server says none were', async () => {

@@ -5,6 +5,7 @@ import type {
   Methodologies,
   MethodologyDetail,
   MethodologyPhase,
+  MethodologyTemplate,
 } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
@@ -858,6 +859,184 @@ describe('what the chosen methodology holds', () => {
     expect(await inside.findByRole('alert')).toHaveTextContent(
       /^That methodology is not installed\.$/,
     )
+  })
+})
+
+describe('what a methodology is meant for (long distance, stage 3)', () => {
+  const MEANT_FOR = {
+    discipline: 'triathlon' as const,
+    formats: ['half' as const, 'full' as const],
+    sentence: 'Meant for a half or a full distance triathlon.',
+  }
+  const WARNING =
+    'Your goal is not what this methodology is meant for, so a plan takes none of its race-specific sessions.'
+  const [polarized, threshold] = methodologiesExample.installed as [
+    Methodologies['installed'][number],
+    Methodologies['installed'][number],
+  ]
+  const meant = methodologies({
+    installed: [{ ...polarized, meant_for: MEANT_FOR }, threshold],
+  })
+
+  /** A key template of the example, made up anew. */
+  const key = (
+    id: string,
+    name: string,
+    distance: MethodologyTemplate['distance'],
+    long: boolean,
+  ): MethodologyTemplate => ({
+    ...methodologyExample.templates[0]!,
+    id,
+    name,
+    description: `Made-up ${id}.`,
+    hr_ceiling: null,
+    distance,
+    long,
+  })
+
+  it('says the server’s sentence under the summary of the one chosen', async () => {
+    const { section } = await open({ [METHODOLOGIES]: json(meant) })
+
+    const summary = within(section).getByText(POLARIZED_SUMMARY)
+    const said = within(section).getByText(MEANT_FOR.sentence)
+    expect(
+      summary.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('says nothing of it for a file meant for anything', async () => {
+    const { section } = await open()
+
+    expect(within(section).queryByText(/^Meant for/)).toBeNull()
+  })
+
+  it('says it in the description of each methodology in the form', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [METHODOLOGIES]: json(meant) })
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change the methodology' }),
+    )
+
+    expect(
+      within(section).getByRole('radio', { name: POLARIZED }),
+    ).toHaveAccessibleDescription(`${POLARIZED_SUMMARY} ${MEANT_FOR.sentence}`)
+    expect(
+      within(section).getByRole('radio', { name: THRESHOLD }),
+    ).toHaveAccessibleDescription(THRESHOLD_SUMMARY)
+  })
+
+  it('warns in the server’s sentence when the one chosen is not meant for the goal, with a link to the goal', async () => {
+    const { section } = await open({
+      [METHODOLOGIES]: json({ ...meant, not_meant_for_goal: WARNING }),
+    })
+
+    const warning = within(section).getByText(WARNING, { exact: false })
+    expect(warning).toHaveTextContent(`${WARNING} The goal is set under Goal.`)
+    expect(within(warning).getByRole('link', { name: 'Goal' })).toHaveAttribute(
+      'href',
+      '#goal',
+    )
+  })
+
+  it('says no warning when the server gives none', async () => {
+    const { section } = await open({ [METHODOLOGIES]: json(meant) })
+
+    expect(within(section).queryByText(/is not what this/)).toBeNull()
+  })
+
+  it('says the distance a key template is for and whether it is its sport’s long session, in the server’s order', async () => {
+    const user = userEvent.setup()
+    const templates = [
+      key('bike_any', 'Made-up any ride', null, false),
+      key('bike_half_long', 'Made-up half long ride', 'half', true),
+      key('run_sprint', 'Made-up sprint run', 'sprint', false),
+      key('run_olympic', 'Made-up Olympic run', 'olympic', false),
+      key('run_full', 'Made-up full run', 'full', false),
+      key('run_long', 'Made-up long run', null, true),
+    ]
+    const { section } = await open({
+      [DETAIL]: json(
+        detail({
+          templates: [
+            ...templates,
+            ...methodologyExample.templates.filter(
+              (one) => one.kind === 'fill',
+            ),
+          ],
+        }),
+      ),
+    })
+    const { summary, details } = disclosure(section)
+    await user.click(summary)
+    const list = await within(details).findByRole('list', {
+      name: 'Key sessions',
+    })
+
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Made-up any rideBikeMade-up bike_any.',
+      "Made-up half long rideBikeMade-up bike_half_long.For the half distanceThe sport's long session",
+      'Made-up sprint runBikeMade-up run_sprint.For the sprint distance',
+      'Made-up Olympic runBikeMade-up run_olympic.For the Olympic distance',
+      'Made-up full runBikeMade-up run_full.For the full distance',
+      "Made-up long runBikeMade-up run_long.The sport's long session",
+    ])
+    expect(
+      within(
+        within(details).getByRole('list', { name: 'Easy sessions' }),
+      ).queryByText(/distance|long session/),
+    ).toBeNull()
+  })
+
+  it('lists a phase’s own key templates under it, in the server’s order, and none under a phase that takes the file’s', async () => {
+    const user = userEvent.setup()
+    const [base, build, taper] = methodologyExample.phases as [
+      MethodologyPhase,
+      MethodologyPhase,
+      MethodologyPhase,
+    ]
+    const own = [
+      key('bike_any', 'Made-up any ride', null, false),
+      key('bike_half_long', 'Made-up half long ride', 'half', true),
+      key('run_half', 'Made-up half run', 'half', false),
+    ]
+    const { section } = await open({
+      [DETAIL]: json(
+        detail({
+          phases: [
+            base,
+            build,
+            { ...build, name: 'peak', weeks: 8, key_templates: own },
+            taper,
+          ],
+        }),
+      ),
+    })
+    const { summary, details } = disclosure(section)
+    await user.click(summary)
+    const phases = await within(details).findByRole('group', {
+      name: 'Phases',
+    })
+
+    const peak = within(phases).getByRole('group', { name: 'Peak' })
+    expect(
+      within(within(peak).getByRole('list', { name: 'Key sessions in peak' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Made-up any rideBikeMade-up bike_any.',
+      "Made-up half long rideBikeMade-up bike_half_long.For the half distanceThe sport's long session",
+      'Made-up half runBikeMade-up run_half.For the half distance',
+    ])
+    for (const name of ['Base', 'Build', 'Taper']) {
+      expect(
+        within(within(phases).getByRole('group', { name })).queryByRole('list'),
+      ).toBeNull()
+    }
   })
 })
 

@@ -186,13 +186,14 @@ with `inputs=set` or none, none with `inputs=earlier` or `inputs=first`, as in
 
 The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
 which combines with all the others, as in `/settings?methodology=chosen#methodology`.
-Three invented methodologies are installed. Without a scene, none is chosen.
+Five invented methodologies are installed. Without a scene, none is chosen.
 
 | Scene          | What it shows                                                       |
 | -------------- | ------------------------------------------------------------------- |
 | (none), `none` | Nothing chosen yet                                                  |
 | `chosen`       | Made-up polarized chosen, and what it holds under it                |
 | `gone`         | A methodology chosen before that is no longer installed             |
+| `not-meant`    | Made-up long distance chosen for a goal it is not meant for         |
 
 With no athlete (`inputs=none`, or `history=first` before an import) nothing is
 chosen and a choice is refused in the server's sentence. Each scene keeps its choice

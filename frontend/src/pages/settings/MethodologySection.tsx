@@ -14,6 +14,7 @@ import type {
   MethodologySport,
   MethodologySummary,
   MethodologyTemplate,
+  NamedTriathlonFormat,
   PhaseName,
   ZoneShares,
 } from '../../api/types'
@@ -45,6 +46,17 @@ const SPORT_NAMES: Record<MethodologySport, string> = {
   run: 'Run',
   swim: 'Swim',
 }
+
+/** The distance a key template is for, in words (long distance, stage 3). */
+const DISTANCE_WORDS: Record<NamedTriathlonFormat, string> = {
+  sprint: 'For the sprint distance',
+  olympic: 'For the Olympic distance',
+  half: 'For the half distance',
+  full: 'For the full distance',
+}
+
+/** A key template that is its sport's long session, in words (long distance, stage 3). */
+const LONG_TEMPLATE = "The sport's long session"
 
 /**
  * The methodology the plan will follow, chosen from those installed (spec 3.4
@@ -171,6 +183,11 @@ function Standing({
             <div className={styles.methodologyChosen}>
               <p className={styles.eventName}>{chosen.name}</p>
               <p className={styles.methodologySummary}>{chosen.summary}</p>
+              {chosen.meant_for !== null && (
+                <p className={styles.methodologySummary}>
+                  {chosen.meant_for.sentence}
+                </p>
+              )}
             </div>
           ) : methodologies.gone !== null ? (
             <p className={styles.warning}>
@@ -179,6 +196,13 @@ function Standing({
             </p>
           ) : (
             <p className={styles.methodologyNone}>None chosen yet.</p>
+          )}
+          {/* The server's warning and its sentence; it refuses nothing. */}
+          {chosen !== null && methodologies.not_meant_for_goal !== null && (
+            <p className={styles.warning}>
+              {methodologies.not_meant_for_goal} The goal is set under{' '}
+              <a href={`#${'goal' satisfies SectionId}`}>Goal</a>.
+            </p>
           )}
           <button
             ref={openButton}
@@ -276,6 +300,7 @@ function ChoiceForm({
                   className={styles.methodologyChoiceSummary}
                 >
                   {one.summary}
+                  {one.meant_for !== null && ` ${one.meant_for.sentence}`}
                 </span>
               </span>
             </label>
@@ -447,6 +472,15 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
                 <p>{phase.double_days.sentence}</p>
               )}
               <p>{phase.progression}</p>
+              {/* A phase's own key templates, as the server lists them. */}
+              {phase.key_templates !== null && (
+                <Templates
+                  id={id(`phase-${phase.name}-key`)}
+                  name={`Key sessions in ${PHASE_NAMES[phase.name].toLowerCase()}`}
+                  templates={phase.key_templates}
+                  level="h5"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -482,22 +516,30 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
   )
 }
 
-/** The templates of one kind, by name, each with its sport and its description. */
+/**
+ * The templates of one kind, by name, each with its sport and its
+ * description, the distance a key template is for and whether it is its
+ * sport's long session, in the server's order.
+ */
 function Templates({
   id,
   name,
   templates,
+  level = 'h4',
 }: {
   id: string
   name: string
   templates: MethodologyTemplate[]
+  /** The heading's level: a phase's own key templates stand under its name. */
+  level?: 'h4' | 'h5'
 }) {
   if (templates.length === 0) return null
+  const Heading = level
   return (
     <>
-      <h4 id={id} className={styles.methodologyPhaseName}>
+      <Heading id={id} className={styles.methodologyPhaseName}>
         {name}
-      </h4>
+      </Heading>
       <ul aria-labelledby={id} className={styles.methodologyList}>
         {templates.map((one) => (
           <li key={one.id}>
@@ -512,6 +554,16 @@ function Templates({
             {one.hr_ceiling !== null && (
               <span className={styles.methodologyItemLine}>
                 {one.hr_ceiling}
+              </span>
+            )}
+            {one.distance !== null && (
+              <span className={styles.methodologyItemLine}>
+                {DISTANCE_WORDS[one.distance]}
+              </span>
+            )}
+            {one.long && (
+              <span className={styles.methodologyItemLine}>
+                {LONG_TEMPLATE}
               </span>
             )}
           </li>

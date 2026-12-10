@@ -13,13 +13,13 @@ by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
 or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
-`keys_least`, `keys_most`, `long_bounds`, `long_lengths` and `on_the_steps` say what a brief may
-ask, for whoever fills one, and `long_planned` how long the long session a week
-built holds is, the length its brief's `long` would set.
+`keys_least`, `keys_most`, `long_bounds`, `long_lengths`, `long_key_sports` and `on_the_steps`
+say what a brief may ask, for whoever fills one, and `long_planned` how long the long
+session a week built holds is, the length its brief's `long` would set.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from fractions import Fraction
@@ -43,7 +43,7 @@ from app.methodology.schema import KeyTemplate, Methodology, Sport
 from app.planner.events import keys_given_up
 from app.planner.fill import LONG_SPORTS, SPORTS, STEP, _down, _up
 from app.planner.model import EventDay, PlannedSession
-from app.validation.week import ON_THE_BOUND
+from app.validation.week import ON_THE_BOUND, is_long
 
 # The split's steps (`STEP_PERCENT`), the least a sport keeps (`LEAST_PERCENT`),
 # their faults and sentences are `app.athlete.split`'s, which the athlete's own
@@ -74,6 +74,7 @@ BriefCase = Literal[
     "no_such_level",
     "no_long_session",
     "long_not_a_length",
+    "long_key_and_length",
 ]
 
 # One fixed sentence a case, in the order `check` tries them, with no number,
@@ -105,6 +106,11 @@ SENTENCES: dict[BriefCase, str] = {
     "no_long_session": "That sport has no long session this week",
     "long_not_a_length": (
         "A long session's length is in steps, within what an easy session may last"
+    ),
+    # Long distance, stage 3: a key template marked long is its sport's long session,
+    # so a brief sets that sport's long session one way or the other.
+    "long_key_and_length": (
+        "A long key session and a long session's length cannot both be set for one sport"
     ),
 }
 
@@ -240,7 +246,9 @@ class BriefLimits:
     empty tuple for a planned day with no window that allows one); a weekday it
     does not hold is not a planned day. `preferences` gives the brick days and
     the days the three brick rules read; `phase` is the merged view of the
-    week's phase; `planned_days` the week's planned days. `keys_given_up` is how
+    week's phase as the plan's distance reads it, its key templates the plan's
+    group alone (`app.planner.distance.planned_phase`; long distance, stage 3);
+    `planned_days` the week's planned days. `keys_given_up` is how
     many key sessions the B and C events on the week's days stand for
     (`app.planner.events.keys_given_up`; step 15 of stage 3), 0 by default: the
     least and the most of key sessions a brief may ask are lowered by it
@@ -438,7 +446,9 @@ def long_lengths(sport: Sport, limits: BriefLimits) -> tuple[int, ...]:
     return tuple(range(least, most + 1, STEP))
 
 
-def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None:
+def long_planned(
+    sessions: Sequence[PlannedSession], sport: Sport, long_ids: Collection[str] = frozenset()
+) -> int | None:
     """The seconds of the session in the sport's first easy slot of a week built, which is
     the length a brief's long session of that sport sets; None when the week holds none.
 
@@ -461,8 +471,15 @@ def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None
     - with exactly one, it is that one: `allocate` lays out the first n slots,
       so a sport's one easy session is its first slot's;
     - with none, None. A sport that is not one of `LONG_SPORTS` answers None.
+
+    `long_ids` are the ids of the week's key templates marked `long` (long distance,
+    stage 3), none by default: a week that holds a key session of one of the sport's
+    has that key session for its long one, which a brief's `long` does not set, and
+    answers None.
     """
     if sport not in LONG_SPORTS:
+        return None
+    if any(one.key and one.sport == sport and is_long(one, long_ids) for one in sessions):
         return None
     legs: dict[date, list[PlannedSession]] = {}
     for one in sessions:
@@ -480,6 +497,20 @@ def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None
     if len(easy) == 1:
         return easy[0].seconds
     return next((one.seconds for one in easy if one.reason == "long"), None)
+
+
+def long_key_sports(keys: Sequence[KeyChoice], limits: BriefLimits) -> frozenset[Sport]:
+    """The sports of the key templates marked `long` among the key sessions asked (long
+    distance, stage 3): a sport named here takes no long session's length in the same
+    brief (`check`'s `long_key_and_length`), and one whose long session's length is set
+    takes no long key template, so whatever offers both offers them by this. An id the
+    week's phase does not have names no sport."""
+    by_id = {one.id: one for one in limits.phase.key_sessions.templates}
+    return frozenset(
+        template.sport
+        for one in keys
+        if (template := by_id.get(one.template)) is not None and template.long
+    )
 
 
 def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:
@@ -506,6 +537,10 @@ def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
     Whether a long session fits its window, and whether the key sessions asked
     can be placed in the week's windows and keep the rules between them, is not
     judged here: that is the week builder's to say.
+
+    The last case, `long_key_and_length` (long distance, stage 3), reads two
+    fields: key sessions that name a template marked `long` beside a length of the
+    same sport's long session (`long_key_sports`).
     """
     if (
         brief.load is not None
@@ -524,6 +559,13 @@ def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
         found = _check_keys(brief.keys, limits)
     if found is None and brief.long is not None:
         found = _check_long(brief.long, limits)
+    if (
+        found is None
+        and brief.keys is not None
+        and brief.long is not None
+        and long_key_sports(brief.keys, limits) & set(brief.long)
+    ):
+        found = "long_key_and_length"
     return found
 
 

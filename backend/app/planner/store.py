@@ -52,7 +52,14 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Category, Environment, PhaseName, Sport
+from app.methodology.schema import (
+    NAMED_FORMATS,
+    Category,
+    Environment,
+    NamedFormat,
+    PhaseName,
+    Sport,
+)
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
 from app.planner import focus
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
@@ -646,40 +653,12 @@ def events_near(
     )
 
 
-def _plans_event(session: Session, athlete_id: uuid.UUID, week: Week) -> Event | None:
-    """The A event a plan from `week` aims at, or None: among the athlete's events not set
-    aside, of priority A, whose day is not before the week's Monday, the one with the
-    earliest day (step 17 of stage 3, part 1; the athlete's pick 2 and ruling 5 of
-    2026-12-10). Read by its day, not by today, as `events_near` reads every event. Two
-    events in force never share a day (`goals.ALREADY_AN_EVENT_THAT_DAY`); two the table
-    holds on one day all the same come in the order they were created. The one place
-    that decides it, for `event_and_closed` and `goal_read`.
-    """
-    found = session.scalars(
-        select(Goal)
-        .where(
-            Goal.athlete_id == athlete_id,
-            Goal.type == goals.EVENT,
-            Goal.status != "set_aside",
-            Goal.priority == A_EVENT,
-            Goal.event_date >= week.first_day,
-        )
-        # Ids are UUIDv7, which follow the clock.
-        .order_by(Goal.event_date, Goal.created_at, Goal.id)
-        .limit(1)
-    ).first()
-    if found is None:
-        return None
-    # The table holds an event's day (`ck_goal_event`).
-    return Event(name=found.name, day=cast(date, found.event_date))
-
-
 def event_and_closed(
     session: Session, athlete_id: uuid.UUID, today: date, week: Week
 ) -> tuple[Event | None, frozenset[date]]:
     """The plan's event and the days the week closes.
 
-    The plan's event is the next A event (`_plans_event`; step 17 of stage 3, part
+    The plan's event is the next A event (`_own_event`; step 17 of stage 3, part
     1, the athlete's pick 2 and ruling 5 of 2026-12-10): of the A events not set
     aside whose day is not before the week's Monday, the earliest. One whose day is
     before the Monday is none of the plan's (a ruling), and a B or a C event is no
@@ -692,7 +671,120 @@ def event_and_closed(
     2026-12-08, step 15 of stage 3: an event is read by its day).
     """
     closed = closed_days(events_near(session, athlete_id, week.first_day, week.last_day))
-    return _plans_event(session, athlete_id, week), closed
+    found = _own_event(session, athlete_id, today, week)
+    if found is None:
+        return None, closed
+    # The table holds an event's day (`ck_goal_event`).
+    return Event(name=found.name, day=cast(date, found.event_date)), closed
+
+
+def _own_event(session: Session, athlete_id: uuid.UUID, today: date, week: Week) -> Goal | None:
+    """The goal that is the plan's own A event for `week`, or None: among the athlete's
+    events not set aside, of priority A, whose day is not before the week's Monday, the
+    one with the earliest day (step 17 of stage 3, part 1; the athlete's pick 2 and
+    ruling 5 of 2026-12-10). Read by its day, not by today, as `events_near` reads every
+    event; `today` is not read, and stays for the callers. Two events in force never
+    share a day (`goals.ALREADY_AN_EVENT_THAT_DAY`); two the table holds on one day all
+    the same come in the order they were created. The one place that decides it, for
+    `event_and_closed`, `goal_read`, `distance_read` and `not_meant_for_goal`, so a
+    plan's distance and what its file is meant for follow the next A event, as its
+    outline does.
+    """
+    return session.scalars(
+        select(Goal)
+        .where(
+            Goal.athlete_id == athlete_id,
+            Goal.type == goals.EVENT,
+            Goal.status != "set_aside",
+            Goal.priority == A_EVENT,
+            Goal.event_date >= week.first_day,
+        )
+        # Ids are UUIDv7, which follow the clock.
+        .order_by(Goal.event_date, Goal.created_at, Goal.id)
+        .limit(1)
+    ).first()
+
+
+def distance_read(
+    session: Session,
+    athlete_id: uuid.UUID,
+    today: date,
+    week: Week,
+    methodology: LoadedMethodology,
+) -> NamedFormat | None:
+    """The distance a plan of `week` made with `methodology` reads today
+    (`PlanInputs.distance`; long distance, stage 3): `own_distance` of the plan's own A
+    event, the one `event_and_closed` reads. A file that reads no distance reads no
+    event for it, so Generate reads the tables as before."""
+    if not methodology.reads_a_distance():
+        return None
+    return own_distance(_own_event(session, athlete_id, today, week), methodology)
+
+
+def own_distance(event: Goal | None, methodology: LoadedMethodology) -> NamedFormat | None:
+    """The plan's distance (`PlanInputs.distance`; long distance, stage 3): the format
+    of the plan's own A event, `event`, when that event is a triathlon of a named format
+    and some key template of the plan's methodology, in its base or a merged phase,
+    carries that very format (`LoadedMethodology.distances`); None in every other case:
+    no event, another discipline, a custom triathlon, a format no key template of the
+    file carries (the plan would take the templates with none anyway, so its copy names
+    no distance and a change between two such formats is no change), a file whose key
+    templates carry no distance. The one place that decides it. The split
+    reads no format (decided by the athlete on 2026-12-08)."""
+    if event is None or event.discipline != goals.TRIATHLON:
+        return None
+    distance = _DISTANCES.get(event.format)
+    if distance is None or distance not in methodology.distances():
+        return None
+    return distance
+
+
+# The warning when the methodology chosen is not meant for the plan's goal (spec 9.6,
+# long distance, stage 3): said, nothing refused. Fixed, with no number and nothing
+# of the athlete's.
+NOT_MEANT_FOR_GOAL = (
+    "Your goal is not what this methodology is meant for, so a plan takes none of its"
+    " race-specific sessions."
+)
+
+
+def meant_for_goal(event: Goal | None, methodology: LoadedMethodology) -> bool:
+    """Whether `methodology` is meant for the plan's goal, `event`, the plan's own A event
+    as `own_distance` reads it (long distance, stage 3): always, for a file that says
+    nothing of what it is meant for (`Methodology.meant_for`); else only when the event
+    is of the file's discipline and, where the file names formats, of one of them. No
+    event (a marker goal in force among them), another discipline, a custom triathlon
+    and another format are not what it is meant for. The one place that decides it.
+    Pure."""
+    meant_for = methodology.methodology.meant_for
+    if meant_for is None:
+        return True
+    if event is None or event.discipline != meant_for.discipline:
+        return False
+    return meant_for.formats is None or event.format in meant_for.formats
+
+
+def not_meant_for_goal(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> str | None:
+    """`NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal of the
+    week Generate makes now (`meant_for_goal` of the plan's own A event, `_own_event`, for
+    `next_week`), else None; None too with no installed methodology chosen. Settings'
+    Methodology (`GET /methodologies`) and `GET /plan` both ask it. Writes nothing."""
+    chosen = standing(stored_choice(session, athlete.id), installed).chosen
+    if chosen is None:
+        return None
+    methodology = installed[chosen]
+    if methodology.methodology.meant_for is None:
+        return None
+    today = today_of(athlete, now)
+    week = next_week(today, planned_mondays(session, athlete.id))
+    if meant_for_goal(_own_event(session, athlete.id, today, week), methodology):
+        return None
+    return NOT_MEANT_FOR_GOAL
 
 
 def goal_read(
@@ -707,7 +799,7 @@ def goal_read(
     16 of stage 3, part 2; ruling 1 approved by the athlete on 2026-12-10). The one place
     that decides it.
 
-    None when the plan has an A event (`_plans_event`, the reading `event_and_closed`
+    None when the plan has an A event (`_own_event`, the reading `event_and_closed`
     makes: an A event not set aside whose day is not before the week's Monday), since
     `PlanInputs` refuses a marker goal beside one until part 2 of step 17; a B or a C
     event does not stop it (step 17 of stage 3, part 1, ruling 6 of 2026-12-10).
@@ -721,7 +813,7 @@ def goal_read(
     file's for its marker (`tests.by_marker`). `today` is not read; it stays for the
     callers.
     """
-    if _plans_event(session, athlete_id, week) is not None:
+    if _own_event(session, athlete_id, today, week) is not None:
         return None
     read: list[tuple[Goal, MarkerGoalRead]] = []
     for one in goals.goals(session, athlete_id):
@@ -1005,6 +1097,7 @@ def snapshot_in_force(
     sports: Sequence[Sport],
     monday: date,
     methodology: LoadedMethodology | None,
+    distance: NamedFormat | None = None,
 ) -> Snapshot:
     """The thresholds of the planned `sports` in force on `monday`.
 
@@ -1014,11 +1107,12 @@ def snapshot_in_force(
     `reads_run_lthr`: the run is planned and a run key template of the
     methodology has a heart rate ceiling (the Norwegian step of stage 3); with
     no methodology, none. It is never missing: without it the ceiling's beats
-    are None.
+    are None. The key templates looked at are those a plan of `distance` takes
+    (long distance, stage 3).
     """
     run_lthr = (
         _in_force(session, athlete_id, RUN, "lthr", monday)
-        if methodology is not None and reads_run_lthr(methodology, sports)
+        if methodology is not None and reads_run_lthr(methodology, sports, distance)
         else None
     )
     return Snapshot(
@@ -1092,6 +1186,10 @@ def week_reading(
       (`event_and_closed`);
     - the marker goal the plan reads, with its test and the tests' hash
       (`goal_read`; step 16 of stage 3, part 2);
+    - the plan's distance: the format of that event when it is a triathlon of a
+      named format that some key template of the methodology carries, else none
+      (`own_distance`; long distance, stage 3), which the snapshot, what is still
+      missing and the plan read;
     - the events whose day is from the Monday before the plan's first week to
       the Sunday after the last week of its outline (`events_span`, which counts
       to the goal's test week with one, `events_near`), of any priority, the
@@ -1112,7 +1210,12 @@ def week_reading(
     sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day, methodology)
+    distance = (
+        None
+        if methodology is None
+        else distance_read(session, athlete_id, today, week, methodology)
+    )
+    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day, methodology, distance)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(
@@ -1123,6 +1226,7 @@ def week_reading(
         last_sync=last_sync_day(session, athlete),
         today=today,
         sports=sports,
+        distance=distance,
     )
     planned = week.first_day in mondays
     if found or methodology is None:
@@ -1160,8 +1264,13 @@ def week_reading(
         goal=goal,
         test=None if with_test is None else with_test[1],
         tests_sha256=None if with_test is None else tests.sha256,
+        distance=distance,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+# Text read from a goal, to the distances it stands for.
+_DISTANCES: dict[str | None, NamedFormat] = {one: one for one in NAMED_FORMATS}
 
 
 def own_split(

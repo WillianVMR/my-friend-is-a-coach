@@ -363,7 +363,9 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
   column is kept for later (6). Since step 15 of stage 3 every discipline is
   built (below); `marker` goals were not until step 16 of stage 3, part 1 (built
   on 2026-12-09, below, "Marker goals as built"), and no target time is asked for
-  until step 20. Since step 15 of stage 3, part 2 (built on 2026-12-09), a B
+  until step 20; step 20 of stage 3 asked for none either, its race paces being
+  shares of the athlete's thresholds (decided by the athlete on 2026-12-10, pick
+  2; 9.6, R186). Since step 15 of stage 3, part 2 (built on 2026-12-09), a B
   event also has its lighter days, 3, 4 or 5, 3 when none is said (decided by the
   athlete on 2026-12-08; defaults no source backs, R96), kept as `light_days`
   (6); an A or a C event has none, and what is sent for one is not read. A B
@@ -1503,6 +1505,17 @@ history as built", below).
   shows such a plan, and was looked at on 2026-12-07 at desktop and phone width.
   Since step 19 of stage 3 Made from also shows "Run's LTHR" when the plan's
   snapshot holds the run's LTHR (`made_from.run_lthr`, 16; 9.5).
+- **Long distance** (step 20 of stage 3, 2026-12-10; the words and their places
+  rulings of the step). When the server says the methodology chosen is not meant
+  for the goal (`not_meant_for_goal`, 16), the Generate block says its sentence
+  and "Change the goal in Settings", a link to Goal, set apart with room above and
+  below; Generate is not held by it. Made from says the distance the plan was made
+  for, from the server's `made_from.distance` alone, as "Key sessions for the half
+  distance." (`MADE_FOR_DISTANCE` in `src/pages/planning/words.ts`). The brief's
+  key choices say "(long session)" after a template the server marks `long`
+  (`keyTemplateName`). The mock's scenes `?plan=long-distance` (a peak week of a
+  plan towards a half on a made-up Long distance file) and `?methodology=not-meant`
+  show them, and were looked at on 2026-12-10 at desktop and phone width.
 - **Bricks** (the brick step of stage 3, 2026-12-07; the words and the layout are
   rulings of the step). In a generated week a brick's legs are held together
   under one line naming the brick, "Brick: bike, then run" (the kinds in words are
@@ -2615,6 +2628,16 @@ methodology (since step 11 of stage 2).
   sessions on one day, on the weekdays the athlete names, in build weeks only, each
   at its template's first level, the second starting at least 6 hours after the
   first ends; at most 2 double days a week." (`double_days`, 9.2, 16).
+  Since step 20 of stage 3 a file that says what it is meant for has the server's
+  sentence of it under its summary and beside its name in the form ("Meant for a
+  half or a full distance triathlon.", `meant_for`, 9.2, 16); a key template says,
+  under its name, the distance it is for ("For the half distance") and, when
+  marked long, "The sport's long session"; and a phase with key templates of its
+  own lists them under its name, "Key sessions in peak". When the server says the
+  methodology chosen is not meant for the goal (`not_meant_for_goal`, 16), its
+  sentence stands under the methodology chosen with "The goal is set under Goal",
+  a link to that section; a goal saved asks the methodologies again. The words
+  and their places are rulings of the step.
 - **A phase's length** (step 9 of stage 2, 2026-12-03). A build or a peak phase
   says how long it lasts, as "Length: 7 weeks." ("1 week" for one). The base and
   the taper say none: the base takes the weeks that remain, and the taper's length
@@ -5152,7 +5175,9 @@ Methodologies planned: Polarized 80/20 (first), Pyramidal, Long distance, Norweg
 Three are built: Polarized 80/20 (9.3); since step 18 of stage 3 (2026-12-08),
 Pyramidal (9.6, "Pyramidal as built"); and since step 19 of stage 3, the same day,
 Norwegian (9.5, "Norwegian as built"). Settings lists them in the order of their
-names, Norwegian, Polarized 80/20, then Pyramidal (4.4).
+names, Norwegian, Polarized 80/20, then Pyramidal (4.4). Since step 20 of stage 3
+(2026-12-10) all four are built: Long distance (9.6, "Long distance as built"),
+which Settings lists first, before Norwegian.
 
 **Built** (step 8 of stage 2, decided and built on 2026-12-02): the schema, the
 loader, the primitives the Polarized file names (9.4) and that file (9.3). The
@@ -5613,6 +5638,85 @@ same for a person who writes a file.
   What the validator does with a double day is 11.1 (`W-DOUBLE`), and what a plan
   does with one 10.2.
 
+**Built in step 20 of stage 3** (2026-12-10): what a file is meant for, a key
+template's distance and a key template marked as its sport's long session
+(`MeantFor`, `KeyTemplate.distance`, `KeyTemplate.long` in
+`app/methodology/schema.py`), for the Long distance file (9.6). The athlete
+approved the step's plan as written on 2026-12-10 ("Approve as written"): one file
+for both distances, whose key templates may say the distance they are for (pick
+1), a key template marked as its sport's long session (pick 3), and a file that
+says what it is meant for, as data (pick 8); the rest of this item is how it is
+built. `backend/app/methodology/files/README.md` says the same for a person who
+writes a file.
+
+- **What a file is meant for.** A file may write, at its top level,
+  `meant_for: {discipline: triathlon, formats: [half, full]}`. `discipline` is one
+  of the four disciplines of an event (3.2); `formats` names named triathlon
+  formats, `sprint`, `olympic`, `half` and `full`, never `custom`, at least one and
+  each once, and only with the discipline `triathlon`. The package does not import
+  the athlete's: `Discipline`, `NamedFormat` and `NAMED_FORMATS` are written in the
+  schema, and a test holds them equal to `app/athlete/goals.py`'s. A file that
+  leaves the block out is meant for anything, as the three files shipped before; a
+  phase does not change it. Its refusals: a written `null`, "is empty", for the
+  block or for `formats`; "only a triathlon has formats"; "a format is named twice".
+  `MeantFor.describe()` says it in one sentence, the formats in the order sprint,
+  olympic, half, full however the file lists them: "Meant for a half or a full
+  distance triathlon.", or for a discipline alone "Meant for a triathlon.", "Meant
+  for a running event." and so on. The detail and the list of methodologies give
+  it (16), Settings shows it (4.4), and the warning of 9.6 reads it.
+- **A key template's distance.** A key template, never a fill template, may write
+  `distance: half` (any named format). A written `null` is refused, "is empty". A
+  cross-check at the template's `distance`: "a key template has a distance only in
+  a file meant for a triathlon of that format (meant_for.formats)".
+- **Which key templates a plan takes** (`key_templates_for`, the one place that
+  decides it). From a phase's list, in its order, with a plan's distance (a named
+  format or none, 10.2, "The plan's distance as built"): when the plan has a
+  distance and the list holds a template of that distance, the templates of that
+  distance and no other; otherwise, a plan of no distance included, the templates
+  with no distance. So a phase's list may hold general templates and one family a
+  distance, and a plan takes exactly one group. `LoadedMethodology.distances` gives
+  the formats the key templates of the file and of its merged phases carry, and
+  `reads_a_distance` whether there is one.
+- **A key template marked long.** A key template may write `long: true`: in a
+  week that takes it, it is its sport's long session (10.2, "The long key session
+  as built"). Only `true` is written; a template that is not long leaves the field
+  out. A written `null` is refused, "is empty", and `false` or any other value,
+  "long is written true, or left out". A cross-check at the template's `long`: on
+  a swim, "a swim is never called long: only a bike or a run key template is".
+- **The groups' cross-checks** (`_groups`, `_check_groups`). Every group a plan
+  can take is checked: the one of no distance, and the one of each format
+  `meant_for` names that has templates of its own, each once. Each holds at least
+  one template ("a plan with no distance takes the key templates with no
+  distance, and this list has none", at `key_sessions.templates`; only the group
+  of no distance can be empty), and at most one template a sport marked long, the
+  later one refused at its `long` ("a plan takes at most one bike key template
+  marked long, and an earlier bike template it takes with this one is marked
+  long", and the same for the run). Ids stay unique over the whole list. A file
+  whose key templates carry no distance has one group, the whole list, and is
+  checked exactly as before.
+- **Beside double days.** The double days' check of two threshold templates a sport
+  (above) holds for each group a plan can take; for a format's group its sentence
+  names the distance ("a double day of one sport holds that sport's two threshold
+  templates, and the key templates a plan of the distance half takes hold fewer
+  than two bike templates of category moderate"). And in a file or a merged phase
+  with a `double_days` block no key template of category `moderate` is marked long,
+  refused at its `long`: "a double day takes threshold templates by its own rule,
+  so in a file with double days (key_sessions.double_days) a key template of
+  category moderate is not marked long" (`LONG_BESIDE_DOUBLE_DAYS`, a ruling of
+  the step's checker: one marked long could otherwise stand on two double days of
+  one week).
+- **An outdoor key ride by heart rate.** No rule changed (the athlete's decision 3
+  of the numbers, 2026-12-10; 10.5): the loader already took a key bike template
+  outdoors of category `low` with heart rate targets, and still refuses one above
+  low off the trainer while `key_bike_power_sessions_on_trainer` is named. A test
+  now pins the first; the second was pinned before.
+- **Phases.** A merged phase carries a key template's `distance` and `long` as it
+  carries the rest of the template: a phase that writes its own key templates
+  replaces the base's whole list, and the merged phase passes the same
+  cross-checks.
+- **`schema_version` stays 1.** None of the three files shipped before changed by a
+  byte, and none writes the block, a distance or a long mark, which a test holds.
+
 ### 9.3 The Polarized 80/20 file
 
 The first file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is
@@ -5877,7 +5981,11 @@ every constraint names the invariant of 11.1 it bounds.
   - `recovery_week_every`, a whole number of weeks from 2, `B-RECOVERY`, which
     loading checks against a `step_cycle` (9.2).
 - **Not built**, since no file names them: `linear`, `hold` and `extend_duration`;
-  and the two rules about runs, which come with the run in stage 3.
+  and the two rules about runs, which come with the run in stage 3. The Long
+  distance file (step 20 of stage 3) does without `extend_duration` (decided by the
+  athlete on 2026-12-10, pick 6): its long key sessions lengthen level by level on
+  the `ladder`, every length written in the file, and the easy long session grows
+  with the week's load (9.6, "Long distance as built").
 
 ### 9.5 Norwegian approximation
 
@@ -6216,7 +6324,8 @@ to the coach's provider (15.3). The rest of this item is how it is built.
   (`extend_duration`), brick templates, race-pace templates anchored to the event's
   target intensity, and durability sessions (quality work late in a long session). It
   is meant for 70.3 and full-distance event goals; the planner warns when it is chosen
-  for anything else.
+  for anything else. Built in step 20 of stage 3 (below), without
+  `extend_duration`, brick templates or a target intensity of the event.
 
 **Pyramidal as built** (step 18 of stage 3, 2026-12-08). The file that ships is
 `backend/app/methodology/files/pyramidal.yaml`, id `pyramidal`, name "Pyramidal",
@@ -6328,6 +6437,238 @@ test pins its SHA-256 (`backend/tests/methodology/test_pyramidal.py`). It holds:
   the other two files' accepted notes already say of them. The notes, not this
   section, are the coach's account of the method, and the file did not change by a
   byte for them (9.2). An athlete on Pyramidal is sent them with every turn (15.4).
+
+**Long distance as built** (step 20 of stage 3, 2026-12-10). The file that ships is
+`backend/app/methodology/files/long_distance.yaml`, id `long_distance`, name "Long
+distance", version 1, for the bike, the run and the swim, meant for a half or a
+full distance triathlon (`meant_for: {discipline: triathlon, formats: [half,
+full]}`, 9.2). Its summary says Pyramidal's general training, then eight
+race-specific weeks of race-pace sessions and long sessions that end with a block
+at race effort, and a two-week taper, for a half or a full distance triathlon. The
+athlete approved the step's plan as written on 2026-12-10 ("Approve as written")
+with ten picks, and accepted every number of the file the same day ("Accept as
+proposed"), with the five decisions as recommended (below; R9, 17). A test pins its
+SHA-256 and writes out every accepted number by hand
+(`backend/tests/methodology/test_long_distance_file.py`). It holds:
+
+- **The phases.** The base takes what remains; a `build` of 4 weeks, general, from
+  no source; a `peak` of 8 weeks, race-specific; and the taper of 2 weeks at 65%
+  and 45% of the load that keeps the intensity, Pyramidal's. The 8 and 2, ten
+  race-specific weeks, sit beside Fitzgerald 2019's race-pace sessions spread over
+  the final 12 weeks, Sellés-Pérez 2019's (J Hum Kinet) 13 specific weeks for a
+  half, the last 3 a taper, and Esteve-Lanao 2017's 16-week macrocycle for an
+  Ironman; none gives 8. One cycle of three build weeks and one recovery week runs
+  through base, build and peak, counted back from the taper (10.2), so on a plan of
+  20 weeks the peak opens on a recovery week (11.3).
+- **The distribution**, by time in zone over the week, counted as 8.1 counts it.
+  The file's, the base's and the build's are Pyramidal's: low aims at 85% (70–97),
+  moderate 10% (0–20), high 5% (0–10), the base at 88/9/3, and the short week under
+  4 hours whose shares may miss by 15 minutes. The peak aims at 88/12/0, low between
+  70% and 100%, moderate between 0% and 30%, high between 0% and 10%; the taper at
+  87/13/0 within the same bands. No high-intensity work is planned in the peak and
+  the taper for a plan of a distance (decision 1): the long-distance studies report
+  3 to 6% of the time high over a whole programme (Neal 2011 6%, Esteve-Lanao 2017
+  4.3%, the pyramidal group of Selles-Perez 2019, JSSM, 3.3%). Low may be 100%
+  because the full's race pace is low time by 8.1, and moderate 30% so that a short
+  week of one key session passes; both bands and the aims were set by measuring the week
+  builder (below) and come from no source, as the file says. Our weeks land below
+  the studies' moderate share, as Pyramidal's do, since warm-ups and recoveries
+  count as low.
+- **Key sessions:** one to two a week in the base, the build and the taper,
+  Pyramidal's; one to three in the peak, one a sport, from no source (decision 5).
+  At most two rides, one run and one swim a week (`per_sport_max`), Pyramidal's.
+- **Key templates by phase**, in the file's order (R75: the week builder takes each
+  sport's in turn in that order). The base and the build hold Pyramidal's six:
+  threshold intervals and VO2max intervals for the bike, VO2max run intervals and
+  tempo intervals for the run, CSS hundreds and VO2max swim intervals for the swim,
+  with Pyramidal's ids and every number as it is there (9.6, "Pyramidal as built").
+  The peak holds the six, for a plan of no distance, then the half's five, then the
+  full's five; the taper the six, then the half's three, then the full's three. A
+  plan takes one group (`key_templates_for`, 9.2): the half's family for a half,
+  the full's for a full, the six for any other goal or none (10.2, "The plan's
+  distance as built").
+  - The half's five in the peak, in this order: the long key ride, the race-pace
+    run, the race-pace swim, the race-pace ride and the long key run. In the taper:
+    the race-pace ride, the race-pace run and the race-pace swim.
+  - The full's five in the peak: the long key ride, tempo intervals
+    (`run_full_tempo_intervals`), the race-pace swim, threshold intervals
+    (`bike_full_threshold_intervals`) and the long key run. In the taper: threshold
+    intervals, tempo intervals and the race-pace swim. The two copies are
+    Pyramidal's threshold ride and tempo run with ids of their own and the
+    distance `full`, every other number the same, which a test holds; they climb
+    their ladder from their own first level (R197).
+  - The order was measured: in it the long key ride and the long key run fall in
+    alternate weeks in every plan measured (R75).
+- **The race paces**, a range of the athlete's own threshold by distance (decided
+  by the athlete on 2026-12-10, pick 2), from coaches only: no study gives a race
+  pace as a share of FTP, of threshold pace or of CSS (R186, R187). The half:
+  77–83% of FTP on the bike (Mosley 2016; Friel's 0.70 to 0.79), 86–91% of
+  threshold speed on the run (Mosley 2016, a share of pace read as a share of
+  speed, our reading), CSS + 2 to + 6 s per 100 m in the pool (Swim Smooth 2024).
+  The full: 68–74% of FTP (Mosley 2019; Friel's 0.60 to 0.70), used only as the
+  power equivalent of the long key ride's heart rate; 78–84% of threshold speed on the run (Mosley 2019);
+  CSS + 5 to + 9 s per 100 m (Swim Smooth 2017, Fujito 2025, Mosley 2019). The late
+  block of a long key ride is by heart rate: 81–88% of LTHR for the half (Mosley
+  2016), 78–84% for the full (Mosley 2019's 78 to 83% and Barrero 2014's 0.83;
+  the upper end, one point above both, from no source), both low time by 8.1.
+- **The half's templates.** Warm-ups, recoveries and cool-downs are Pyramidal's for
+  the sport; every template's `ladder` is Pyramidal's, a level up after two
+  sessions that count, a missed one holding it (`Ladder.level_after`), which no
+  plan applies by itself yet, since which sessions were done is stage 4's (R188).
+  - Race-pace ride, on the trainer by power: 3 × 12, 3 × 15, 3 × 20 and 4 × 20
+    minutes at 77–83% of FTP, 3 minutes easy between (Gray 2016's two to four blocks
+    of 10 to 30 minutes; the 3 minutes from no source). Moderate.
+  - Long key ride (`bike_half_durability`, `long: true`), outdoors by heart rate:
+    easy at the outdoor ride's 69–83% of LTHR, then the late block at 81–88%, then 10
+    minutes easy; levels 1 h 40 + 20 minutes, 2 h + 30, 2 h 20 + 40, 2 h 40 + 50
+    (Gray 2016, Odell 2014; the block in one piece at the end is this section's
+    "quality work late in a long session", which no study tests). Low.
+  - Race-pace run, outdoors by pace: Pyramidal's tempo run's shape, 3 × 10, 4 × 10,
+    3 × 15 and 4 × 15 minutes at 86–91% of threshold speed, 2 minutes easy between;
+    61 to 93 minutes in all. Moderate.
+  - Long key run (`run_half_durability`, `long: true`): easy at 78–88% of threshold
+    speed, then a late block at 86–91%, then 5 minutes easy; levels 60 + 15, 70 +
+    20, 80 + 25, 90 + 30 minutes (Odell 2014; the late part from no source).
+    Moderate.
+  - Race-pace swim, in the pool: 3, 4 and 5 × 400 m at CSS + 2 to + 6 s, 30 seconds
+    of rest (Swim Smooth 2024's 6 × 400 m). Moderate.
+- **The full's own templates.**
+  - Long key ride (`bike_full_durability`, `long: true`), outdoors by heart rate:
+    easy at 69–83% of LTHR, then the late block at 78–84%, then 10 minutes easy;
+    levels 2 h + 50 minutes, 2 h 10 + 1 h 10, 2 h 20 + 1 h 30, 2 h 30 + 1 h 50 and
+    2 h 40 + 2 h 10, 3 to 5 hours in all (Gray 2016, Odell 2014, Fitzgerald 2019).
+    Low.
+  - Long key run (`run_full_durability`, `long: true`): easy at 78–88% of threshold
+    speed, then a late block at 78–84%, then 5 minutes easy; levels 1 h 15 + 25, 1 h
+    20 + 35, 1 h 25 + 45 and 1 h 30 + 55 minutes, 1 h 45 to 2 h 30 in all (Odell
+    2014; Fitzgerald 2009 asks more; the late part from no source). Low.
+  - Race-pace swim: 2, 3 and 4 × 800 m at CSS + 5 to + 9 s, 30 seconds of rest
+    (Swim Smooth 2017; against it Fitzgerald 2019's 1.2 miles at race pace, which
+    the second and third levels pass; the 800 m and the 30 seconds from no source).
+    Low.
+  - No race-pace set of its own for the bike and the run (decision 2): the full's
+    race pace lies inside the easy range (68–74% of FTP against an easy ride's
+    56–75%; 78–84% of threshold speed against an easy run's 78–88%), so it trains it
+    late in its long sessions and in the swim, and keeps Pyramidal's threshold ride
+    and tempo run as its other key sessions.
+- **The outdoor long key rides** are key rides by heart rate of category `low`,
+  which 10.5 allows since decision 3 changed one sentence of it and no rule: both
+  late blocks are under 90% of LTHR, low by 8.1. The cost is R184: the half's late
+  block, whose power equivalent (77–83% of FTP) would be moderate by FTP, counts as
+  low.
+- **What it copies from Pyramidal**, numbers accepted with that file on 2026-12-08
+  and written here again: the file's and the base's shares, the short week, the six
+  key templates of the base and the build, which every phase keeps for a plan of no
+  distance, the key sessions a week but in the peak, the six fill templates (an easy
+  ride on the trainer 45 minutes to 2 hours, outdoors 1 to 5 hours; an easy run 30
+  minutes to 2 h 30, on the treadmill 30 minutes to 1 hour; an easy swim 30 minutes
+  to 1 h 15), the long sessions (a long ride of at most 40% of the week's bike time,
+  a long run of at most 30% of the run's; decision 4 kept them, R185), the step
+  cycle of three build weeks and one recovery week (6% up, 65% in recovery), the
+  taper's progression and the six constraints (one hard day in a row, 48 hours
+  between key sessions, a ramp of 5, two sessions a day, key rides above low on the
+  trainer, a recovery week at least every fourth). A test holds them equal to
+  Pyramidal's as loaded. A brick's run off the bike lasts the easy run's least, 30
+  minutes, with no transition time (pick 5; R54).
+- **Decided by the athlete with the numbers** on 2026-12-10 ("Accept as proposed",
+  the five recommendations): (1) no high-intensity work in the race-specific phase
+  and the taper; (2) the full has no race-pace set of its own for the bike and the
+  run; (3) 10.5 changes in one sentence, not in its rule; (4) the easy long ride's
+  and run's caps stay Pyramidal's 0.40 and 0.30, the risk recorded; (5) up to three
+  key sessions a week in the peak, one a sport.
+- **What is not built, and why** (decided by the athlete with the plan on
+  2026-12-10). `extend_duration` (pick 6): a long key session's ladder carries its
+  progression, every length in the file, and the easy long session grows with the
+  week's load (9.4). Brick templates (pick 5): bricks stay on the days the athlete
+  names (3.4, 10.2 "Bricks as built"), a brick on the long ride's day being the long
+  ride and a run off the bike; race-pace bricks would make a leg a key session,
+  which reaches `S-BRICK`, `W-KEYS` and `W-HARDROW`, a step of its own if the
+  athlete wants it. Race-pace templates anchored to the event's target intensity
+  (pick 2): an event holds one target time at most, for the whole race, and nothing
+  read says how it splits over the legs for an amateur, so a race pace is a share
+  of the athlete's own thresholds. Not built either: the check after a session
+  (did the heart rate drift, was the late block held), which needs planned sessions
+  matched with activities (stage 4); a long event of one sport; open water (R51);
+  fuelling.
+- **The warning** (pick 8). When the methodology chosen says what it is meant for
+  and the plan's goal is not that, one fixed sentence is said, and nothing is
+  refused: Generate still makes the week, with the templates of no distance.
+  `meant_for_goal` (`app/planner/store.py`, pure, the one place that decides it):
+  a file with no `meant_for` is meant for any goal; otherwise only the plan's own A
+  event, the one `own_distance` reads (10.2), of the file's discipline and, where
+  it names formats, of one of them. No event, a marker goal in force, another
+  discipline, a custom triathlon and another format are not what it is meant for.
+  `not_meant_for_goal` reads it for the week Generate makes now and answers
+  `NOT_MEANT_FOR_GOAL`, "Your goal is not what this methodology is meant for, so a
+  plan takes none of its race-specific sessions.", else null, null too with no
+  athlete or none chosen; `GET /methodologies`, `PUT /methodologies/chosen` and
+  `GET /plan` answer it as `not_meant_for_goal` (16), and Settings' Methodology and
+  Planning's Generate block say it (4.2, 4.4). It is read for the week Generate
+  makes now, so a B event of the format with no A event still warns (R199).
+- **Its sources**, 46, each with the numbers it backs and how far it was read, said
+  in the file. 27 of Pyramidal's 31 stay for what the file copies, with their
+  reading as in "Pyramidal as built" above; Pyramidal's other four (Rønnestad,
+  Hansen and Ellefsen 2014, Rønnestad et al. 2014, Lindsay et al. 1996, Hickson
+  1981) are not listed. Of the 19 of its own: Esteve-Lanao 2017 and Knechtle
+  2011 read in full, and Muñoz 2014, Neal 2011 and Laursen 2005 as abstracts, each
+  passage a number rests on read word for word on its own page by the step's
+  checker on 2026-12-10; ten pages written by coaches, not peer-reviewed, read the
+  same way (Mosley 2016 and 2019, Friel 2019, Gray 2016, Odell 2014, Fitzgerald
+  2009, 2013 and 2019, Swim Smooth 2017 and 2024); and four read by a research
+  assistant only, not checked by the checker: Sellés-Pérez 2019 (J Hum Kinet) and
+  Barrero 2014 in full, Fujito 2025 and Mujika 2011 as abstracts. A test pins their
+  46 ids (`SOURCE_IDS`, 9.2). The studies say how long-distance triathletes spread
+  their training and how much they train; the race paces, the long sessions'
+  lengths and the race-pace swim sets rest on coaches only (R187).
+- **What no source gives**, each said in a comment beside it: the build's 4 weeks
+  and the peak's 8, the peak's and the taper's aims and bands, the three key
+  sessions a week in the peak, the race-pace ride's 3 minutes between blocks, the
+  long key runs' late parts, the levels between the ends, the long key rides' 10
+  easy minutes at the end, the full's late block's upper end, the full race-pace
+  swim's 800 m and 30 seconds, the brick's 30-minute run, and the taper's factors
+  week by week, as in Pyramidal.
+- **How the numbers were measured** (before they were proposed; nothing of the
+  measurement is committed). Three trials of drafts on the week builder as it was on
+  `main`, made-up athletes of 12 and 15 hours a week, 12 and 20 weeks to the event,
+  first and top levels, with and without a Saturday brick, and 2,000 drawn weeks
+  each (L1, L2, L3); the accepted numbers are L3's. After the step's builder rules
+  were built, a fourth measurement (M4) held the file as it ships against every
+  accepted line: the ten plans of L3, 184 weeks, none refused, none over its
+  target, no violation; on 2,000 drawn weeks the half and the full each built
+  1,601, a plan of no distance and Pyramidal each 1,605, the 4 a distance refused
+  being a 61-minute race-pace or tempo run against a 60-minute window (R194).
+- **What the reference weeks showed** (11.3; accepted by the athlete on 2026-12-10,
+  "Accept as built"). No week of either plan is refused, and every week passes
+  every check. In the peak and the taper every key session is of the plan's own
+  family and none is high. The long key sessions stand at their first level, their
+  shortest (R188); the half's long key ride is on Sunday, not on her long ride's
+  day, in three of its four weeks, where a key ride 47 hours before her Tuesday
+  window keeps the week's key sessions from starting before Wednesday (R189); the
+  peak's recovery weeks hold three key sessions (R190); the full's build weeks of
+  the peak that hold the long key ride hold no swim key (R191); and the event
+  week holds one key session, on the Thursday (R192).
+- **What it changes.** Nothing for an athlete on another file: the three files'
+  bytes and hashes are unchanged, a plan of no distance is made, stored, compared,
+  edited and described byte for byte as before, and nothing published is sent
+  again. The athlete chooses Long distance on Settings, which lists it first, and
+  Generate plans from it like any methodology. The workout text of each new key
+  template is written out in `backend/tests/publishing/test_text.py` at its first
+  and its last level, the outdoor long key rides as steps against LTHR (14.3). Two
+  reference athletes plan with it (11.3).
+- **Its coach notes** (piece 7 of step 20): `long_distance.coach.md`, beside the
+  file, in the form of 9.2, "Coach notes", accepted by the athlete as drafted on
+  2026-12-10 ("Accept as drafted"), the day the notes' first line names; they went
+  into the repository byte for byte as accepted. Their sections: What this file is;
+  The general weeks; How long-distance triathletes train; No high-intensity work in
+  the last ten weeks; Race pace; The long key sessions; What the weeks show; The
+  taper; What the file does not do; What to say when asked. They are 2,424 words,
+  counted on white space as the loader counts them, the record left out, under the
+  ceiling of 2,500. They say the long-distance studies' time at high intensity over
+  a whole programme as 3 to 6%, the figure the file's comment was corrected to
+  (R200); the athlete was told of that correction before accepting them. The
+  notes, not this section, are the coach's account of the method, and the file did
+  not change by a byte for them (9.2): its SHA-256 is still the one pinned. An
+  athlete on Long distance is sent them with every turn (15.4).
 
 ### 9.7 The threshold tests
 
@@ -7648,7 +7989,11 @@ validator judges the result as any week (11.1, whose invariants did not change).
       ruling of the week brief step);
   22. `long_not_a_length`: "A long session's length is in steps, within what an
       easy session may last", not a multiple of five minutes or outside
-      `long_bounds`.
+      `long_bounds`;
+  23. since step 20 of stage 3, `long_key_and_length`: "A long key session and a
+      long session's length cannot both be set for one sport", key sessions that
+      name a template marked `long` (9.2) beside a length of the same sport's long
+      session (`long_key_sports`; 10.2, "The long key session as built").
 
   Whether a long session fits its window, and whether the key sessions asked can
   be placed and keep the rules between them, is the week builder's to say.
@@ -7750,7 +8095,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
   and none for the swim (a ruling of the week brief step, R65). Since step 15 of
   stage 3, part 2, also none when two or more hold no `long`: the sport's first
   slot is then on a lighter day before a B event (ruling of the checker 18, "B and
-  C events as built", below).
+  C events as built", below). Since step 20 of stage 3 also none for a sport whose
+  long session is a key session of a template marked long (`long_planned`'s
+  `long_ids`), which a brief's `long` does not set.
 - **A week with no brief or an empty one** is built byte for byte as before:
   compared with `main` at `636223d` on 3,000 drawn weeks of `build_week` and
   `ceiling.heaviest`, and held by properties (11.2).
@@ -8501,6 +8848,147 @@ its marker, sport, day and block's weeks, refused by its constructor otherwise).
   its light eve are the athlete's picks, which no source backs either (R174,
   R175).
 
+**The plan's distance as built** (step 20 of stage 3, 2026-12-10). The athlete
+decided with the step's plan, approved as written on 2026-12-10, that a plan whose A
+event is a half distance triathlon takes the half's key templates, a full's the
+full's, and any other event, or none, neither family (pick 1); that the event's
+format is written in the plan's copy only for a file that reads it, a changed
+format counting as a changed event and "Make again" taking the format of the plan
+as made (rulings approved with the plan); and that the split still reads no format
+(the athlete's decision of 2026-12-08, "Why a format changes no split"). The rest
+is how it is built.
+
+- **The input.** `PlanInputs.distance`, `WeekInputs.distance` and `Editing.distance`
+  hold the plan's distance, a named triathlon format or None, None by default; any
+  other value is a `ValueError` (`hold_distance` in `app/planner/distance.py`).
+- **Decided in one place** (`own_distance` in `app/planner/store.py`): the format of
+  the plan's own A event, the event `event_and_closed` reads (`_own_event`: the event
+  in force today when it is an A event whose day is not before the week's Monday),
+  when that event is a triathlon of a named format and some key template of the
+  plan's file, in its base or a merged phase, carries that very format
+  (`LoadedMethodology.distances`); None in every other case: no event, a marker
+  goal, another discipline, a custom triathlon, a format no key template of the
+  file carries, a file whose key templates carry none. A plan of a format the file
+  has no family for takes the templates with no distance anyway, so its copy names
+  no distance and a change between two such formats is no change of its event
+  (`233c5f6`). `distance_read` reads it for a week, and reads no event at all for a
+  file that reads no distance (`reads_a_distance`), so Generate reads the tables as
+  before; `week_reading` gives it to the snapshot, to what is still missing and to
+  the plan. A coach's draft reads it as Generate does (15.3).
+- **The phase as a plan reads it** (`planned_phase` in `app/planner/distance.py`):
+  the merged phase with its key templates replaced by the group `key_templates_for`
+  gives a plan of that distance (9.2), every other block the phase's own; the same
+  object when the group is the whole list, as on every file whose key templates
+  carry no distance. Every reader of a phase's key templates for a plan reads it:
+  the week builder (`weeks_by_count`: the cycle, the counts, a brief's key sessions,
+  the double days, the thresholds a week needs; `_hold_to_the_week`), the ceilings
+  (each function of `app/planner/ceiling.py` takes the distance, `heaviest`
+  included), the brief's limits (`_held` in `plan.py`) and so what its form offers,
+  `ready.missing`, `reads_run_lthr` and `snapshot_in_force`, and the templates a
+  replace or an add may name (`_Applying.keys` in `app/editing/commands.py`).
+  Whatever finds a stored session's template by its id reads the phase's whole
+  list (`_Applying.key_template_of`, `title_of`), and so does the validator
+  (11.1): a stored session never loses its template because the plan's distance
+  changed.
+- **Stored.** `parameters` writes `"distance"`, the format, only for a plan made
+  with one, read back by `distance_planned` (`stored.py`), which refuses with a
+  `ValueError` every other shape, `null` included; it is compared, so two plans
+  that differ by it are not the same plan. Every other plan keeps its copy byte for
+  byte, `PARAMETERS_VERSION` stays 1, and no migration came with it.
+- **A changed event.** `event_changed` (`app/api/plan.py`) is also true when the
+  distance the plan was made with (`distance_planned`) is not the one a plan of its
+  week reads now (`store.distance_read`) with the plan's own file as installed;
+  with that file not installed under the plan's hash nothing can be read, and the
+  distance is taken as made (a ruling made while building, accepted by the step's
+  checker). An event whose day
+  has passed is no change, as before.
+- **"Make again" and the edits** take the distance of the plan as made, never the
+  event as it is now: the editing store's `_editing` and `_rebuild` read
+  `distance_planned` of the copy, `Editing` refuses a rebuild of another distance,
+  and the thresholds in force today are read with it (`read_week`).
+- **Shown.** A generated plan's `made_from` answers `distance` from the copy (16),
+  and Planning's Made from says it, "Key sessions for the half distance." (4.2).
+- **A plan of no distance** is made, stored, compared, edited and described byte for
+  byte as before. Properties hold it on files with a family laid on
+  (`distances_laid` in `tests/strategies.py`): a week or a plan of no distance, or
+  of a distance with no family, is the week or the plan of the file itself,
+  exactly; one of a distance is the file's own with each key template's id given
+  its family's, so it never plans a template of another group; over weeks of
+  several sports, bricks and double days, with and without events, and over plans
+  (`test_week_distance_properties.py`).
+
+**The long key session as built** (step 20 of stage 3, 2026-12-10). The athlete
+decided with the step's plan, approved as written on 2026-12-10, that a key template
+may be marked as its sport's long session, that the builder then puts it on the long
+ride's or the long run's day and plans no second long session of that sport that
+week (pick 3), and that no new invariant was expected (a ruling approved with the
+plan); L1 to L6 below are the step's checker's rules for building it. A key template
+marked `long` (9.2) is, in a week that takes it, its sport's long session of that
+week. A week whose phase marks no template is built and judged exactly as before.
+
+- **One reading of "the long session"** (`app/validation/week.py`):
+  `long_key_ids(phase)`, the ids of the phase's key templates marked long;
+  `is_long(session, ids)`, an easy session whose reason is `long` or a key session
+  of one of those templates; and `long_sports(sessions, ids)`. `W-CROSS` (11.1),
+  the slots (`slots_by_sport`), the walk of the easy training (`_Easy.long_kept`)
+  and `_count_week` read them, in place of three copies of "the kept long one".
+  Nothing new is stored: a long key session is a key session, its reason `key`.
+- **L1, its day.** A key session of a template marked long wishes its sport's long
+  day, the long ride's for a ride and the long run's for a run, where the sport is
+  planned, the athlete names that day and it is one of the week's planned days
+  (`_long_days` in `app/planner/schedule.py`). `place_keys` tries one more pass
+  before the passes: that session only on its day, every other key session only
+  on the days of the first pass that no session is pinned to (`_Search`'s
+  `pinned`). Where that places nothing (no window holds it, a rule, the day's most,
+  a lighter day or an event's day), the passes run as for any key session, and
+  every placement is judged as any key session's.
+- **L2, no second long session.** Its sport gets no easy session called long, as a
+  sport whose kept sessions hold its long one, and its other easy sessions are
+  sized as in that case (`long_sports` in `slots_by_sport` and `_Easy`).
+- **L3, the athlete's own wish wins.** In each try of the bricks, a sport whose
+  long session the kept sessions or the try's double days hold, whose length the
+  week's brief sets, or that a brick of the try on its long day holds a leg of
+  (`_said_by_bricks`), takes no long key template; nor does a sport whose earlier
+  template in the count is long. Such a template gives way to the sport's next
+  template not marked long in the cycle's order (`_next_not_long`), at its own level,
+  or to none, the sport then taking no key session by that turn
+  (`_instead_of_long` in `app/planner/week.py`). Two counts that then come to the
+  same templates are built once, as the higher.
+- **L4, when it fits nowhere.** A count that still holds a long key template and has
+  no week is worked again with every long template given way so, and that week,
+  when it has one, is the count's (`_with_bricks`). So Generate never refuses a week
+  only because a long key session does not fit, which a property holds against the
+  same week built with the mark taken off.
+- **L5, the rules that read the long session.** A key session of a template marked
+  long is its sport's long session for the rule of a long run on the day after a
+  long ride, in the slots (`after_a_long_ride`, a long key ride's day being a long
+  ride's day) and in `W-CROSS`'s `long_run_after_long_ride` alike (11.1).
+  `W-LONG` is unchanged: it reads only sessions that are not key.
+- **L6, events.** No new rule: `W-EVENT` keeps key sessions off the lighter days, so
+  a long day that is a lighter day or an event's day is not available, and L1's
+  passes as for any key session follow.
+- **The order of the tries.** They nest: the double days outside, then the bricks,
+  then each count, then L4 for that count (`weeks_by_count`).
+- **The brief.** A brief that names key sessions (`keys`) with a template marked long
+  beside a `long` length of the same sport is refused by its check, the last case
+  (`long_key_and_length`, above, "The week brief as built"), and the `WeekInputs`
+  constructor refuses it too, with a `ValueError`. `long_planned` answers none for a
+  sport whose long session is a long key session. `GET /plan/brief` answers each
+  key template's `long` (16), and Planning's brief says "(long session)" beside it
+  (4.2). A brief that asks one long template twice has its second given way by L3,
+  and such a week can be refused where the unmarked one is built (R193).
+- **A week whose phase marks no template** is built byte for byte as before:
+  compared on 4,800 drawn weeks against the commit before (`233c5f6`), and held by
+  properties (`long_laid` in `tests/strategies.py`, `test_week_long_properties.py`):
+  a mark on a sport the week does not plan changes nothing; a week with a long key
+  template passes every check, around kept sessions adds no violation, and holds at
+  most one long session a sport beyond its kept sessions and double days; a week
+  built with the mark off is built with it on; over weeks of several sports,
+  bricks, a brief and double days, with events too. On a file with double days
+  `long_laid` still lays the mark on a moderate template, leaving out of its own
+  assertion only the problem the cross-check of 9.2 finds there, so that the
+  builder is shown to keep its own rules on such a file.
+
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
 the step's plan on 2026-12-06, unless it says otherwise.
@@ -8660,7 +9148,8 @@ ruling" is the step's planner's, approved with the plan. All five
 are defaults in code, `W-CROSS` and `S-DAYMAX` of 11.1, checked on every week
 whatever the methodology names; no methodology file tightens one yet, and none
 will until a methodology needs it (Norwegian and Long distance, steps 19 and 20 of
-stage 3, 9.4; a ruling of step 8).
+stage 3, 9.4; a ruling of step 8). Long distance, built in step 20 of stage 3,
+tightens none of them (9.6).
 
 - **No key run within 24 hours after a key ride**: a key run starts at least 24
   hours after the start of the latest key ride that starts at or before it, start
@@ -8700,7 +9189,14 @@ seen from the athlete's inputs.
 
 ### 10.5 Session environment
 
-- Key bike sessions are trainer sessions with power targets.
+- Key bike sessions above low intensity are trainer sessions with power targets.
+  This line said "Key bike sessions are trainer sessions with power targets" until
+  step 20 of stage 3; the athlete decided on 2026-12-10, with the numbers of the
+  Long distance file (decision 3, 9.6), that it says what the rule in code already
+  did: a key ride of category `low` outdoors by heart rate is allowed, as the Long
+  distance file's long key rides are, and a key ride above low off the trainer is
+  refused while `key_bike_power_sessions_on_trainer` is named (9.2). The rule in
+  code did not change.
 - Outdoor rides are low-intensity sessions with HR targets.
 - Easy rides follow the athlete's indoor or outdoor preference and the window length.
   As decided by the athlete on 2026-12-03 (step 10 of stage 2): an easy ride takes
@@ -8948,6 +9444,12 @@ cases. A check whose rule the week's phase does not name is skipped.
     a long ride." Step 8 found no brick to excuse (R50); since the brick step of
     stage 3 the case is unchanged, and a brick's run that is not the week's long
     run is not held by it, since it reads only a run whose reason is `long` (10.4).
+    Since step 20 of stage 3 a long ride and a long run are read by `is_long`
+    (`app/validation/week.py`, 10.2, "The long key session as built"): a session
+    whose reason is `long`, or a key session of a template the week's phase marks
+    `long` (`long_key_ids`, over the phase's whole list, a session of the week before
+    read by the week's own phase). The week builder reads the same function, and a
+    phase that marks no template is judged as before.
   - `ride_and_run_same_day`: no day of the week holds both a ride and a run. No
     number. Placed at the day, once. "This day has both a ride and a run, and only a
     swim may share a day with either." Since the brick step of stage 3 a day whose
@@ -9607,7 +10109,9 @@ triathlete with events, a fourth on the Polarized file (below). Since the
 double-threshold-days step of stage 3, ten: the cyclist and the triathlete on
 Norwegian who name double threshold days, a third and a fourth on the Norwegian
 file (below). Since step 16 of stage 3, part 2, eleven: the triathlete with a
-marker goal, a fifth on the Polarized file (below). That stays short of the aim above, a few
+marker goal, a fifth on the Polarized file (below). Since step 20 of stage 3,
+thirteen: the triathlete on the Long distance file for a half and for a full distance
+triathlon (below). That stays short of the aim above, a few
 athletes for each methodology. The code is `backend/tests/planner/reference.py`,
 which builds every plan by the same steps and code. Which file an athlete is
 planned with is `Athlete.file`, the Polarized file by default, read through
@@ -9648,8 +10152,8 @@ planned with is `Athlete.file`, the Polarized file by default, read through
   coming out byte for byte as before, and `--show` prints the cyclist character
   for character as before, then the triathlete. Since step 18 of stage 3 they
   cover all five athletes, since step 19 all seven, since step 15 of stage 3,
-  part 2, all eight, since the double-threshold-days step all ten, and since step
-  16 of stage 3, part 2, all eleven (below).
+  part 2, all eight, since the double-threshold-days step all ten, since step 16 of
+  stage 3, part 2, all eleven, and since step 20 all thirteen (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -9952,6 +10456,75 @@ marker goal, as built"). She stands last in `ATHLETES`, after the ten of before.
   at 60 minutes, the long run on Thursday, a load of 414.1 within a target of
   414.9), and they answered "Accept the test week": all three of the triathlete's
   weeks are accepted, the test week as rebuilt with the light eve.
+
+**The reference athletes on Long distance** (step 20 of stage 3, 2026-12-10; decided
+by the athlete with the step's plan, pick 9). The triathlete for a half distance on
+Long distance (`LONG_DISTANCE_HALF_TRIATHLETE`) is the triathlete exactly, her
+snapshot, windows, 12 hours, preferences, sports, reference load and fitness,
+planned with `long_distance.yaml` (9.6) and with no levels, so every key template
+stands at its first, for a half distance A event. The triathlete for a full distance
+(`LONG_DISTANCE_FULL_TRIATHLETE`) is the same for a full distance A event, with her
+Wednesday window 06:00 to 08:00 in place of 06:00 to 07:30, because the full's long
+key run lasts 1 h 45 min at its first level and her long run's day is Wednesday (a
+ruling of the step's checker). Each names her distance (`Athlete.distance`, none for
+the ten others), which the ceilings and every week of her plan read as a generated
+plan's weeks read it (`WeekInputs.distance`). The file's build lasts 4 weeks, its
+peak 8 and its taper 2, so their plans start earlier than the others'
+(`Athlete.first_monday`, `FIRST_MONDAY` for the ten others): on Monday 9 November
+2026, 20 weeks before the event's on Sunday 28 March 2027, so every phase has its
+whole length, the base taking the 6 weeks left. They come in `ATHLETES` after the
+two with double days and before the triathlete with events, who stays last.
+
+- **Their weeks.** The cycle of build and recovery weeks is counted back from the
+  taper (10.2), so the recovery week after the build phase's last build week is the
+  peak's first. Each fixture pins seven weeks: the build phase's last build week (11
+  January), that recovery week (18 January), which keeps its name `recovery`, the
+  peak's next three, `which: "peak"` (25 January, 1 and 8 February), the taper's
+  first, `which: "taper"` (15 March), and the event's week. Their fixtures are
+  `backend/tests/planner/reference_long_distance_half_weeks.json` and
+  `backend/tests/planner/reference_long_distance_full_weeks.json`, in the
+  triathlete's form; a week of an athlete with a distance writes its `distance`,
+  and a session writes nothing new.
+- **What they hold.** No week of the 20 of either plan is refused, none is over its
+  target, and every week passes every check. The base and the build hold
+  Pyramidal's general key sessions, two a week; the peak and the taper the plan's
+  own family, none high. The half's peak weeks hold three key sessions: a week with
+  the long key ride holds the race-pace run, one with the long key run the
+  race-pace ride, and each the race-pace swim. Her long key run stands on
+  Wednesday, her long run's day; her long key ride on her long ride's day,
+  Saturday, in the peak's first week (18 January), and on Sunday in the three weeks
+  of the peak that hold it after that (1 and 15 February, 1 March): the week before
+  each ends with a key ride on Sunday at 07:00, 47 hours before her Tuesday window,
+  one hour short of the 48 hours between key sessions, so the week's key sessions
+  start on Wednesday, and with the long key ride held to Saturday only two fit; the
+  builder takes the week of three (10.2, "The long key session as built", L1;
+  R189). The full's long key run stands on her Wednesday at 06:00, and the peak's
+  build weeks that hold the long key ride (1 February, 1 March) hold no swim key
+  (R191). The peak's recovery weeks hold three key sessions (R190). The taper's
+  first week holds two key sessions and the event's week one, on the Thursday
+  (R192). Every long key session stands at its first level (R188).
+- **Tests.** `test_reference_long_distance_weeks.py` holds who the athletes are;
+  their outline, every phase whole and the cycle counted back; their seven
+  reference weeks; each fixture against the plan built anew; every week of each
+  plan against every check in the context it was built in; in the peak and the
+  taper every key session of the plan's own family and none high, before the peak
+  every key session one of the general templates; every key session at its first
+  level; at most one long session a sport a week; where each fixture week's long
+  key session stands, pinned by hand; what the rules guarantee of days, windows,
+  minutes and load; and that no other fixture writes a distance.
+- **Made anew and read.** `--write` now writes twelve fixtures, the ten others byte
+  for byte as before, and `--show` prints the twelve athletes, saying the plan's
+  distance in the athlete's heading and, beside a key session of a template marked
+  long, that it is its sport's long session. A change to what the builder answers
+  for them means the athlete reviews their weeks again.
+- **Reviewed by the athlete.** On 2026-12-10 the athlete looked at the seven weeks of
+  both fixtures, as `--show` prints them, and the 20 weeks of both plans a line
+  each, and accepted them ("Accept as built"; R9), having been told: levels never
+  rise by themselves, so the long key sessions stand at their first level, their
+  shortest; the half's long key ride lands on Sunday in
+  three of its four weeks (the 47 hours); the peak's recovery weeks hold three
+  key sessions; the full's long-ride weeks hold no swim key; and the event week
+  holds one key session on the Thursday (R188 to R192).
 
 ### 11.4 Conformance in the product
 
@@ -11733,7 +12306,7 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it (`athlete`, or since step C3 of the coach `coach`, for a week the athlete generated from the coach's draft), the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null; since step C3, whether the week Generate makes now is planned and changed by hand (`next.edited`); since step 16 of stage 3, part 2, each phase's marker goal focus (`focus`) and the generated week's (`week_focus`) and test (`week_test`) | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
 | `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches | `GET /activities/{id}` | Reading an activity |
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
-| `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length | `GET /methodologies/{id}`, and the loaded file for the ids | Reading the methodology |
+| `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below) | `GET /methodologies/{id}`, and the loaded file for the ids | Reading the methodology |
 | `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound; `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow; the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options` | Reading what the week's brief may set |
 | `propose_brief` | `load`, `split`, `bricks`, `days`, `keys`, `long`, `why` (below) | Since step C3 of the coach. The week's Monday and Sunday; the brief as the engine read it, its reason trimmed and each part null when the draft left it unset; `refused`, the sentence of a brief or a week the engine refuses, else null; `in_the_way`, `replaces`, `edited` and `same_as_planned`, what Generate would answer now (below), each null when refused; and the week built, null when refused: its target load and what set it, its load and planned seconds, each of the plan's sports with its seconds, load and share, what stopped the easy training from being longer, the bricks asked that it does not hold with their sentences, and each session with its day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence and its brick (kind, leg, legs) | Generate's reading and plan, made in memory (`draft_week`, 10.2), and `made_week`, the functions `GET /plan/weeks` builds a stored week with | Drafting the week's brief |
 
@@ -11790,6 +12363,25 @@ the days named go to no provider but as a week's double days and those left out;
 does not speak of double days (pick 3). The prompt (15.4) was not changed, being at
 its ceiling of 2,900 words; what the coach says of double days is in Norwegian's
 coach notes (9.5).
+
+Since step 20 of stage 3 (2026-12-10) `get_methodology` gives what the Long distance
+file adds (9.2, 9.6), from `GET /methodologies/{id}` and worked out nowhere:
+`meant_for`, null for a file meant for anything, else the discipline, the formats in
+the order sprint, olympic, half, full (null when it names none) and the page's
+sentence; each template's `distance`, null for one of every distance and for a fill
+template, and `long`, false but for a key template marked long; and each phase's
+`key_templates`, null when it takes the file's, else its own in the file's order
+(`app/chat/tools/methodology.py`). The tool's description says the four. `GET
+/coach` says them in what is sent (`SENT_BY_TOOL`, its example `coach.json` and the
+mock's copy, changed together). No other tool changed: `get_plan` does not give the
+distance a plan was made with (`made_from.distance`), `get_brief_options` does not
+give a key template's `long`, and no tool gives the warning of a methodology not
+meant for the goal (`not_meant_for_goal`) (R198). A draft (`propose_brief`) reads
+the plan's distance as Generate does, since `draft_week` reads the week through
+`week_reading`; its models gain no field, so every stored draft reads as before.
+The prompt (15.4) was not changed, being at its ceiling of 2,900 words. Long
+distance's coach notes ship beside it, accepted by the athlete on 2026-12-10 (9.6),
+so an athlete on it is sent them with every turn.
 
 Since step 21 of stage 3 (2026-12-09) a planned session's answer carries
 `edited_outside` (14.4, 16), and the coach is not told of it (decided by the
@@ -12001,7 +12593,7 @@ step C1 every turn was sent `coach.md` alone.
   before the stream (`turn_instructions` and `_find` in `app/api/coach.py`). Its
   notes, when it has them, go with that turn; the prompt alone when none is chosen,
   the one chosen is no longer installed, or it has no notes, which no shipped file
-  is since Pyramidal's notes shipped on 2026-12-09 (9.3, 9.5, 9.6), but an
+  is since Long distance's notes shipped on 2026-12-10 (9.3, 9.5, 9.6), but an
   installed file may be. So the notes sent are those of the
   methodology chosen at each turn, not those of the newest plan (decided by the
   athlete on 2026-12-08). A turn continued
@@ -13250,6 +13842,14 @@ the id stored when it is no longer installed, with `chosen` then null; and
 `installed`, each with its id, name, version, summary and sports, by name and then
 by id. Before the first sync the methodologies installed are listed, with nothing
 chosen. It writes nothing.
+Since step 20 of stage 3 each installed methodology has `meant_for`, null for a file
+meant for anything, else its `discipline`, its `formats` in the order sprint,
+olympic, half, full (null when it names none) and its `sentence`
+(`MeantFor.describe`, 9.2); and the answer has `not_meant_for_goal`, the sentence of
+9.6 ("Long distance as built", the warning) when the methodology chosen is not
+meant for the goal of the week Generate makes now (`store.not_meant_for_goal`),
+null when there is nothing to say, with no athlete or none chosen. It refuses
+nothing.
 
 **`GET /methodologies/{id}`** answers with what one installed methodology holds,
 its blocks as the base file writes them: its summary's fields, the hash of its
@@ -13271,6 +13871,13 @@ Since the double-threshold-days step of stage 3 the key sessions and each phase 
 `double_days`, null for a file that plans no double threshold day, else
 `per_week_max`, `hours_between_min` and the block's `sentence`
 (`DoubleDays.describe`, 9.2), the phase's merged.
+Since step 20 of stage 3 it has `meant_for`, as `GET /methodologies` gives it; each
+template has `distance`, the format a key template is for, null for one of every
+distance and for every fill template, and `long`, true for a key template marked
+as its sport's long session, false for every other and for every fill template; and
+each phase has `key_templates`, its own key templates, merged, in the file's order,
+each as a template above, when they are not the base's, null when it takes the
+base's (9.2).
 
 **`PUT /methodologies/chosen`** takes `{"id": ...}` and answers with the
 methodologies as they then stand, as `GET /methodologies` does. It is refused, in
@@ -13280,6 +13887,8 @@ writes the id only where it differs, so the same choice twice writes nothing and
 is safe to send again, and leaves the limits and the preferences as they are.
 Nothing clears a choice. `chosen`, the last part of its path, can never be the id
 of a methodology (9.2).
+Since step 20 of stage 3 its answer's `not_meant_for_goal` is read for the new
+choice, as `GET /methodologies` reads it, with the route's clock.
 
 **The plan** (4.2, 10.2), built in step 11 of stage 2. Its three routes are behind
 the login. Every number is one the planner stored, or a sum of stored numbers,
@@ -13363,6 +13972,18 @@ writes nothing.
   and block's weeks; a goal whose test week has passed is no change; 10.2, "A plan
   with a marker goal, as built"). `POST /plan/generate` answers them as `GET /plan`
   does.
+- Since step 20 of stage 3 (2026-12-10) `not_meant_for_goal`, beside `missing`:
+  the sentence of 9.6 ("Long distance as built", the warning) when the methodology
+  chosen is not meant for the goal of the week Generate makes now
+  (`store.not_meant_for_goal`, which `GET /methodologies` asks too), null when there
+  is nothing to say and before the first sync. It holds nothing back: Generate is
+  not refused for it. `plan.made_from` holds `distance`, the triathlon format the
+  plan was made for, whose key templates it took, read from its copy
+  (`distance_planned`), null for a plan of no distance; and `event_changed` is true
+  too when that distance is not the one a plan of its week reads now, with the
+  plan's file as installed, an event whose day has passed being no change (10.2,
+  "The plan's distance as built"). `POST /plan/generate` answers all three as
+  `GET /plan` does.
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -13488,6 +14109,13 @@ first"; "Generate does not make that week now"; the sentences of what is missing
   refused, and since step 15 of stage 3, part 2, null too when the sport's first
   slot is on a lighter day before a B event, none of its sessions being called long
   (ruling of the checker 18).
+
+Since step 20 of stage 3 (2026-12-10) the week's phase is the phase as the plan reads
+it (`planned_phase`, 10.2, "The plan's distance as built"), so `keys.templates`
+lists the key templates of the plan's distance's group alone, and each template has
+`long`, true for one marked as its sport's long session (9.2); `long.methodology`
+is null too for a sport whose long session in the week built with no brief is a
+long key session.
 
 When the week with no brief is refused, a brick day's `methodology` still says
 what the week was asked to hold (a ruling of the week brief step).
@@ -14766,7 +15394,9 @@ More methodologies, each with its numbers reviewed by the athlete (R9):
 19. Norwegian, an approximation (9.5). Built on 2026-12-08 ("Built so far", below,
     "Norwegian"). Its double threshold days, a step of their own (R77), built on
     2026-12-09 ("Built so far", below, "Double threshold days").
-20. Long distance: bricks, race pace, durability (9.6).
+20. Long distance: bricks, race pace, durability (9.6). Built on 2026-12-10 ("Built
+    so far", below, "Long distance"), with race pace and durability and without
+    brick templates (pick 5).
 
 And:
 
@@ -17711,6 +18341,195 @@ athlete on 2026-12-08).
     review of the brick athlete's reference weeks (11.3) and the walks of 14.5 for
     the run, swim and brick rows. The step takes the risk numbers R150 to R161.
     Open: R150 to R161; R47 brought up to date.
+- Long distance (step 20; 3.2, 4.2, 4.4, 9.1, 9.2, 9.4, 9.6, 10.2, 10.5, 11.1,
+  11.3, 14.3, 15.3, 16, 18), on 2026-12-10. The fourth methodology file,
+  `long_distance.yaml`, meant for a half or a full distance triathlon: Pyramidal's
+  general training in the base and a 4-week build, then an 8-week peak of race-pace
+  sessions and long key sessions that end with a block at race effort, and a
+  2-week taper, the race-specific key templates a family by distance (9.6, "Long
+  distance as built"). Three optional fields of a methodology file came with it,
+  what a file is meant for, a key template's distance and a key template marked as
+  its sport's long session (9.2), with the plan's distance (10.2, "The plan's
+  distance as built") and the long key session (10.2, "The long key session as
+  built"). Given to lane C by the athlete on 2026-12-10, built in lane C's
+  worktree on the branch `stage-3/long-distance`, cut from `main` at `517814a`.
+  Written by subagents, one writer at a time, each piece checked at its hand-back
+  by lane C's checker. No migration, no new dependency, no new route, nothing new sent
+  to Intervals.icu, no model called; `schema_version` and `PARAMETERS_VERSION`
+  stay 1.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-10 ("Approve as written"), ten picks:
+    - one file for both distances, a key template saying the distance it is for, a
+      plan whose A event is a half or a full taking that family and any other goal
+      neither, the format an input of the plan stored only for a file that reads
+      it, and the split still reading no format;
+    - race pace a range of the athlete's own threshold by distance: a share of FTP
+      on the bike, of threshold speed on the run, an offset from CSS in the pool;
+    - a key template may be marked as its sport's long session, put on the long
+      ride's or the long run's day, with no second long session of its sport that
+      week;
+    - the long key ride an outdoor ride by heart rate (made precise by decision 3
+      of the numbers, below);
+    - no brick template: bricks stay on the days the athlete names, a brick's run
+      lasting the easy run's least, with no transition time;
+    - no `extend_duration`: a long key session's ladder carries its progression;
+    - general key sessions first, race-specific ones in the last weeks before the
+      taper, and short race-pace work in the taper;
+    - the file says what it is meant for, as data, and Settings and Planning say
+      one fixed sentence when the goal is something else, refusing nothing;
+    - two reference athletes, the made-up triathlete for a half and for a full;
+    - the coach notes written last and committed only with the athlete's
+      acceptance, and `get_methodology` giving the new fields.
+    With the plan the athlete approved its rulings: the three fields absent from
+    the three shipped files, whose bytes and hashes stay; the format in a plan's
+    copy only for a file that reads it, a changed format a changed event, "Make
+    again" taking the format of the plan as made; no migration and no new
+    invariant expected; a week on the three shipped files byte for byte what it
+    was.
+  - **The numbers accepted** the same day, line by line ("Accept as proposed",
+    32 lines), with the five decisions as recommended: no high-intensity work in
+    the peak and the taper; the full has no race-pace set of its own for the bike
+    and the run; 10.5 changes in one sentence and not in its rule (an outdoor key
+    ride of category low by heart rate, both late blocks being low by 8.1); the
+    easy long ride's and run's caps stay Pyramidal's; up to three key sessions a
+    week in the peak, one a sport. What each rests on, and how far it was read,
+    is in 9.6 and in the file. They were measured on the builder before they were
+    proposed, in three trials of drafts (L1, L2, L3), and held again by M4 (9.6).
+  - **The weeks accepted** the same day ("Accept as built"): the seven reference
+    weeks of both new athletes and the 20 weeks of both plans, a line each, told
+    what R188 to R192 say (11.3).
+  - **The coach notes** accepted by the athlete as drafted the same day ("Accept
+    as drafted"), after being told that two of their sentences had been changed to
+    say the studies' high time as 3 to 6%, and that accepting them is taken as
+    confirming decision 1 on the corrected text; the athlete said nothing otherwise
+    (R200). They ship beside the file, `long_distance.coach.md`, byte for byte as
+    accepted (9.6, "Its coach notes").
+  - **Rulings of the checker**, made while building; they remain rulings, not the
+    athlete's decisions:
+    - L1 to L6, the rules of the long key session (10.2, "The long key session as
+      built"), with the order of the tries: the double days outside, then the
+      bricks, the counts and L4;
+    - a plan's distance is a format only when a key template of its file carries
+      that very format, so a plan of a format the file has no family for names
+      none (`233c5f6`);
+    - with the plan's file not installed under its hash, `event_changed` takes the
+      distance as made;
+    - in a file with double days no key template of category `moderate` is marked
+      long (`LONG_BESIDE_DOUBLE_DAYS`, 9.2), closing piece 3's first open point;
+    - the full's threshold ride and tempo run are copies of Pyramidal's with ids
+      of their own (R197);
+    - the full athlete's Wednesday window 06:00 to 08:00, since the full's long key
+      run lasts 1 hour 45 minutes at its first level (11.3);
+    - `get_methodology` gives a phase's own key templates as well as the three
+      fields' values, since the file's race-specific templates stand in its phases.
+  - **The pieces**, one commit each or more: the schema's three fields,
+    `key_templates_for` and the cross-checks (`ac28913`), and the outdoor key ride
+    by heart rate pinned (`8e07023`); the plan's distance (`9d1133c`), its
+    properties (`a6ba510`) and the ruling on a format no template carries
+    (`233c5f6`); the long key session (`5778a6d`), its properties (`789e9bf`) and
+    the cross-check beside double days (`413c08d`); `long_distance.yaml` with the
+    accepted numbers (`cc91e3d`), the installed files counted four (`17eb3ea`), and
+    three sources' titles and four comments corrected from their pages, each with
+    the hash pinned anew (`4bdb8ee`, `b4ee4b5`); the two reference athletes and
+    their fixtures (`78c56e0`); the methodologies' routes and the warning
+    (`0f5aeec`); the coach's tool (`d81d4c3`); Settings' Methodology (`ce08628`);
+    Planning (`c162f44`); the mock's scenes `?plan=long-distance` and
+    `?methodology=not-meant` (`f406dc8`) and the warning's spacing on Planning with
+    the mock's brief offering the half's five alone (`2d79c41`); two comments of
+    the file that said more than their sources, no number changed, the hash pinned
+    anew (`c1493bc`, R200); and this record, in the spec, the methodologies'
+    README and `CLAUDE.md`; the coach notes, byte for byte as accepted, with the
+    tests that say the four shipped files each have notes, that Long distance's
+    record is of 2026-12-10 and that its text stays within the most words
+    (`e3854bb`), and the documents that say so.
+  - **How it was checked:** each piece's own checks at its hand-back, every run
+    unpiped with its exit status read. A week whose phase marks no template was
+    compared on 4,800 drawn weeks against `233c5f6`, answered identically, by the
+    builder of the long key session; properties hold a week or a plan of no
+    distance equal to the file's own (10.2). By the builder's report with the
+    reference athletes (`78c56e0`), the ten other fixtures came out of `--write`
+    byte for byte unchanged, and the half athlete's 20 weeks equal M4's plan of the
+    triathlete over 20 weeks, session for session. The checker looked at the mock's
+    new scenes at desktop and at phone width on 2026-12-10; the warning's spacing on
+    Planning and the mock's brief were corrected after that look (`2d79c41`). The
+    documents piece ran only the methodology tests for the comments' commit and
+    the tests that read a document.
+  - **The checker's checks:** at each piece's hand-back the checker read the diff
+    and ran that piece's own tests; the wider runs and the byte-for-byte
+    comparisons above are the builders', not repeated. The checker read the
+    drafted coach notes against the reading log and changed two sentences before
+    they went to the athlete, and held the file in the repository equal to the
+    accepted draft by its SHA-256. The whole backend suite ran once, on the final
+    code (`1e58a40`), with a test database of the lane's own: 8,336 passed, exit
+    status 0, unpiped. `ruff check`, `ruff format --check` (499 files) and `mypy`
+    (492 source files) were clean, and the frontend's five checks passed, 39
+    files and 1,220 tests. No real model was called, nothing was read from or
+    written to Intervals.icu, and no database but the local test one was touched.
+  - **What it changed:** for an athlete on the Polarized, the Pyramidal or the
+    Norwegian file, nothing: their bytes and hashes are unchanged, a plan of no
+    distance keeps its copy byte for byte, and nothing published is sent again.
+    Settings' Methodology (what a file is meant for, each key template's distance
+    and long mark, a phase's own key sessions, the warning), Planning (the warning
+    in the Generate block, Made from's distance, "(long session)" in the brief),
+    `GET /methodologies`, `GET /methodologies/{id}`, `PUT /methodologies/chosen`,
+    `GET /plan`, `POST /plan/generate`, `GET /plan/brief`, the coach's
+    `get_methodology` and `GET /coach` gained their fields (16, 15.3).
+  - **After `main` gained part 2 of step 16 (PR 69, `4ea56a8`), `main` was merged
+    in.** Fifteen files conflicted; every conflict kept both sides, `main`'s first:
+    `PlanInputs` holds `goal`, `test` and `tests_sha256`, then `distance`;
+    `WeekInputs` `focus` and `test`, then `distance`; `Editing` `tests`, then
+    `distance`; `MadeFrom` `goal_changed`, then `distance`; the copy writes
+    `"distance"` and `"marker"` each only when there is one, so a plan with neither
+    keeps its copy byte for byte and `PARAMETERS_VERSION` stays 1. What the merge
+    settled, held in the code rather than assumed:
+    - A plan never has both: `store.goal_read` reads no marker goal while an event
+      is in force and `PlanInputs` refuses a goal beside an A event, while a
+      distance comes only from the plan's own A event (`own_distance`). So a plan
+      with a marker goal is a plan of no distance: on `long_distance.yaml` it takes
+      the key templates with no distance, and `not_meant_for_goal` warns (a test of
+      the routes says so for a marker goal read by Generate).
+    - Every reader that picks a phase's key templates for a plan to build reads the
+      planned phase, part 2's included: the focus's two rotations (`_focus_chosen`,
+      `key_cycle`, `_cycle_sports`) and the test week's limits (`limits_of` with
+      `test`) are handed `planned_phase`'s answer. Whatever finds a template by its
+      id reads the whole list: `title_of`, which titles a test by the tests' file
+      after every phase's templates, and `threshold_tests.apart_from_templates`,
+      which refuses at the start a test id equal to any key or fill template's id
+      in every merged phase, `long_distance.yaml`'s peak and taper included. So a
+      threshold test, made by `sessions.test_session` and not from a template, is
+      never long (`is_long` reads the phase's long ids).
+    - In `weeks_by_count` part 2's test try comes first and the week without a test
+      after it, through the double days' tries, each through `_with_bricks`, which
+      keeps this step's L3 and L4 and hands the test and the light eve to every
+      count; `place_keys` takes both `latest_first` and `long_ids`, the long days'
+      pass first and each pass's days from the last in a test week. A test's try
+      chooses no template, so it holds no long key session. A week with a focus on
+      a phase that marks a template long keeps part 2's focus rules as they are:
+      the templates the focus chooses then give way by L3 and L4 like any count's,
+      a judgment of the merge for the checker.
+    - The thirteen reference fixtures come out of `--write` byte for byte; in
+      `ATHLETES` the two on Long distance stand after the two with double days and
+      the triathlete with events and the triathlete with a marker goal after them,
+      in that order.
+    - The checker's checks of the merge: the checker read how the merge settled
+      the week builder and the key-session search, and let the judgment above
+      stand: with the shipped files it changes no week, since `long_distance.yaml`
+      marks a template long in its peak alone and a plan with a marker goal is all
+      base. The whole backend suite ran once more, on the merged code (`f4335eb`),
+      with the lane's own test database: 8,704 passed, exit status 0, unpiped.
+      `ruff check`, `ruff format --check` (516 files) and `mypy` (509 source
+      files) were clean, and the frontend's five checks passed, 39 files and 1,240
+      tests. In the mock the scenes of both steps (`long-distance`, `focus`,
+      `test-week`, `not-meant`) were opened at desktop width and showed no error;
+      they were not looked at again at phone width. The run of `--write` is the
+      builder's; the suite holds each fixture against the plan built anew.
+  - **Risks:** R184 to R200, R200 closed on 2026-12-10; R9, R54 and R75 brought up
+    to date.
+  - **What is left:**
+    - The branch was pushed on the athlete's word on 2026-12-10 as it stood before
+      the merge (`3fb83ea`) and is pull request 70; the merge is pushed on the
+      athlete's word again.
+    - Open: R184 to R199, and R54, R75.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -17758,7 +18577,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Closed on 2026-12-07 for the formula, by step 4 of stage 3: our heart-rate load is built (8.5) and measured against Intervals.icu's. Worked out on the heart rates Intervals.icu recorded and with the weighting set in the profile, it agreed within 3% or 2 points on 258 of 266 activities, 9 of 9 outdoor rides among them; the 8 that do not are rides with power, whose load of ours is from power (8.8). The data check compares every activity's heart-rate load on every read, in five groups, reported and judged against nothing, and counts those whose stored load is on other heart rates of the athlete's. A stored heart-rate load counts only on the athlete's own LTHR and maximum heart rate, and from then on can part from Intervals.icu's by design, as an FTP of the athlete's can (R19). Runs and swims are not among the activities with HR only since step 3 of stage 3: on the athlete's own threshold they bring our load from pace (8.5). Intervals.icu's training load for a run or a swim is a heart-rate load, and ours from pace on its threshold was 1.5 times it or more on every one of 65 swims measured on 2026-12-07; that gap is between two formulas, documented and not chased (8.8). What stays open is in R55 and R56 |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. Since step 15 of stage 3 (part 1, 2026-12-08) the athlete's own split replaces them for every week of a plan when it names exactly its sports (3.4), and the athlete decided that day that a triathlon's format changes no split ("Keep 50/30/20 for all"), so no typical split by event is built; two studies of long-distance recreational athletes read for that decision back the default for the long distances (10.2, "Why a format changes no split"; R91). Also added in step 15 of stage 3, a default until the athlete has reviewed it: the legs of the named formats of a triathlon (`FORMATS` in `app/athlete/goals.py`, 3.2), the standard distances of World Triathlon's rules and IRONMAN's description of its races. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says. Added in step 19 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Norwegian file (9.5), with 44 hours between key sessions, its sources recorded as the other files' are, and those no source gives, the 44 hours and the heart rate ceiling's 5 beats among them, marked so beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Norwegian (11.3). Seven of its sources were read as abstracts only, and one is a coach's page, as the file says |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. Since step 15 of stage 3 (part 1, 2026-12-08) the athlete's own split replaces them for every week of a plan when it names exactly its sports (3.4), and the athlete decided that day that a triathlon's format changes no split ("Keep 50/30/20 for all"), so no typical split by event is built; two studies of long-distance recreational athletes read for that decision back the default for the long distances (10.2, "Why a format changes no split"; R91). Also added in step 15 of stage 3, a default until the athlete has reviewed it: the legs of the named formats of a triathlon (`FORMATS` in `app/athlete/goals.py`, 3.2), the standard distances of World Triathlon's rules and IRONMAN's description of its races. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says. Added in step 19 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Norwegian file (9.5), with 44 hours between key sessions, its sources recorded as the other files' are, and those no source gives, the 44 hours and the heart rate ceiling's 5 beats among them, marked so beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Norwegian (11.3). Seven of its sources were read as abstracts only, and one is a coach's page, as the file says. Added in step 20 of stage 3, and reviewed and accepted by the athlete on 2026-12-10 ("Accept as proposed", with five decisions): every number of the Long distance file (9.6), with its sources recorded as the other files' are, and those no source gives, its build's 4 weeks and peak's 8, its peak's and taper's aims and bands, the three key sessions a week in the peak and the long key sessions' late parts among them, marked so beside each; the same day the athlete accepted the reference plans of the triathlete on Long distance for a half and for a full (11.3). Ten of its own sources are pages written by coaches, not peer-reviewed, three read as abstracts, and four read by a research assistant only, as the file says; after the acceptance two of its comments were found to say more than their sources and were corrected, with no number changed (R200) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -17803,7 +18622,7 @@ of it: it is stage 2.
 | R51 | Open water is never planned: nothing tells the week builder when the athlete swims there. Found in step 9 of stage 3 | The Polarized file's `swim_endurance_open_water` template is unused, and a triathlete's swims are all planned in the pool (10.2) | Open. A preference, or the window's own kind, would be needed to say where and when open water is possible |
 | R52 | The variant of a run's load is not measured. 8.5's table is followed as written, the hours as moving time and the speed as distance ÷ moving time, because that variant agreed on 64 of 65 swims on 2026-12-07; no run in the account carries Intervals.icu's load from pace or threshold pace, so nothing could be compared. Found in step 3 of stage 3 | A run's load of ours could part from Intervals.icu's load from pace by a variant, which on the athlete's own threshold pace would reach fitness and fatigue | Open. The data check compares every run that carries a load from pace and a threshold pace (8.8), counted apart from the swims; once runs are compared, the counts say whether the variant holds. A variant chosen then is recorded next to the formula (`app/athlete/paced.py`), and the planned load of a run follows it (8.5). Grade-adjusted pace stays R12 |
 | R53 | Bricks have not been walked on the watch: a brick is published as two or three events back to back, each started by hand, and how each destination shows them (the watch, Zwift, Google Calendar) is not seen. Found in the brick step of stage 3 | A brick could reach the watch as events it cannot follow in a row, or in another order, or not at all, as the run and swim rows may | Open. The athlete walks the brick row of the test matrix with the run and swim rows, after the step is deployed (14.5) |
-| R54 | A brick has no transition time, and its legs that are not the main one last their easy template's least (30 minutes for a run and for a swim in the Polarized file), defaults not reviewed against a source (R9). Nothing forbids a brick on the day before an A event, as the third reference athlete's event week shows (11.3). Found in the brick step of stage 3 | A brick's legs are planned shorter or closer together than a methodology built on bricks would plan them, and a brick may stand the day before a race | Open. A brick template of a methodology's own, with its transition and its legs' lengths, could come with Long distance (step 20, 9.6); whether a brick may stand before an A event is the athlete's to decide |
+| R54 | A brick has no transition time, and its legs that are not the main one last their easy template's least (30 minutes for a run and for a swim in the Polarized file), defaults not reviewed against a source (R9). Nothing forbids a brick on the day before an A event, as the third reference athlete's event week shows (11.3). Found in the brick step of stage 3 | A brick's legs are planned shorter or closer together than a methodology built on bricks would plan them, and a brick may stand the day before a race | Open. A brick template of a methodology's own, with its transition and its legs' lengths, could come with Long distance (step 20, 9.6); whether a brick may stand before an A event is the athlete's to decide. Long distance (step 20 of stage 3) built no brick template, as the athlete decided with its plan on 2026-12-10 (pick 5): its brick's run off the bike lasts the easy run's least, 30 minutes, with no transition time, from no source; race-pace bricks would make a leg a key session, a step of its own if the athlete wants it (9.6) |
 | R55 | Few runs stand behind the run's heart-rate agreement: 6 runs were compared on 2026-12-07, against 66 swims, 53 other activities and 9 outdoor rides (8.5). Found in step 4 of stage 3 | A choice of the formula that suits runs less than the other sports would not show on 6 runs, and on the athlete's own LTHR and maximum heart rate of the run it reaches fitness and fatigue | Open. The data check compares every run with a heart-rate load of Intervals.icu's on each read, counted apart (8.8); as runs come in, the count says whether the formula holds for them. A variant chosen then is recorded next to the formula (`app/athlete/heart.py`) |
 | R56 | Our heart-rate load needs a weighting the athlete sets in the profile, one of the two published constants, and none is the default (3.1, 8.5). Found in step 4 of stage 3 | Until it is set no heart-rate load of ours is worked out or compared, and every activity that would have one brings Intervals.icu's load; the two constants give different loads, so a weighting that suits the athlete less moves every heart-rate load | Open, by design. Settings offers the two constants on equal terms with none, and the data check, once one is set, says how many heart-rate loads agree with Intervals.icu's in each group (4.3, 8.8). Changing it rebuilds every load and the daily series before the save answers |
 | R57 | Generate again refuses a week that holds a locked session, and a session changed by hand is locked (`HOLDS_LOCKED`, 10.2, 12.1). Found in step 11 of stage 3 | Once one session of a week is changed by hand, the week cannot be generated again to take a new input or threshold until the athlete unlocks every locked session of it, and Generate then replaces the whole week, the edits included | Open, decided by the athlete on 2026-12-07 until step 14: the refusal says to unlock, and `RegenerateWeek` (step 14) rebuilds a week around its locked sessions (12.1). Since step 14 of stage 3 "Make again" makes such a week again around what is kept, as a change inside its own plan, and the refusal says "That week holds a locked session. Make it again around what is locked, or unlock it first." (decided by the athlete on 2026-12-09, step 14 of stage 3; R8). Still open: a week made again keeps the brief of its plan (R124) |
@@ -17824,7 +18643,7 @@ of it: it is stage 2.
 | R72 | A request binds each thinking block to the prompt, the tools and every message before it, and a deploy that changes the prompt or the tools changes that history for every older conversation (15.5). Since step C2 so does a change of the coach notes, and the athlete choosing another methodology in the middle of a conversation (15.4, R88). Found in step C1 of the coach | An older conversation continued after such a deploy loses its earlier thinking blocks: Anthropic's API drops them, as the request asks, instead of failing; the model then reasons on without its earlier reasoning | Open, by design (a ruling of step C1): the adapter logs how many blocks were dropped, by reason. The requests are append-only, so nothing else of a conversation changes |
 | R73 | A conversation is pinned to the provider and the model that started it (6). Found in step C1 of the coach | After `COACH_MODEL` or `COACH_PROVIDER` changes, an older conversation cannot be continued: a message to it is refused with "This conversation was started with another model. Start a new one." | Open, by design: its assistant messages keep the provider's own form, which only that provider takes back. The conversation can still be read and deleted |
 | R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, which the check's second question settles (built in step C2, it counts the thinking blocks of its first answer and says whether that answer was accepted when sent back, and is run only on the athlete's yes for that run; not run when step C2 was written); whether the real instructions with coach notes are accepted and cached, which the same question shows; and which model a fallback's answer names, which no check can provoke and a real turn may show |
-| R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`) |
+| R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`). Long distance's order was measured on 2026-12-10 (9.6): in it the peak's long key ride and long key run fall in alternate weeks in every plan measured, and the file says so at its top; no test holds that alternation, but the reference fixtures pin where each fixture week's long key session stands (`backend/tests/planner/test_reference_long_distance_weeks.py`) |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
 | R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
 | R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). Stage 4 holds a template's level when a key session went over it (13.2) |
@@ -17918,6 +18737,23 @@ of it: it is stage 2.
 | R181 | The run's threshold pace is not estimated from the run test's recording: the athlete types the pace held (`AFTER_TEST`), as the FTP's estimate comes from the rides and the CSS from two typed times. Found in step 16 of stage 3, part 2 (out of the step, approved with its plan) | The run's test gives no proposal in "What the rides show" | Open: a later step |
 | R182 | A threshold test cannot be added by hand in the editor: it is not among the templates offered to add (ruling 8 of part 2's plan), so a test removed and deleted comes back only by "Make again" or a Generate. Found in step 16 of stage 3, part 2 | An athlete who wants a test in another week cannot add it | Open: a later step |
 | R183 | `app.planner.model` loads database code through `app.athlete.week`, which the planner imports for its weeks and which imports `app.athlete.load` (and through it the thresholds' and the availability's modules), though `app/athlete/markers.py` was made pure so that reading a marker goal's pairs would not (ruling 13). Found in step 16 of stage 3, part 2, piece 6 | The pure planner is not pure of the database's imports | Open: a follow-up to move the week's rules to a module with no database code |
+| R184 | 8.1's boundaries by heart rate and by power disagree on the half's late block of a long key ride: 81–88% of LTHR is low (below 90% of LTHR), while its power equivalent, 77–83% of FTP, would be moderate (above 75% of FTP). The long key rides are by heart rate, so the late block counts as low. Found in step 20 of stage 3, decision 3 of the numbers (9.6, 10.5) | A week's moderate share is lower than what the half's long key ride trains at race effort, and a week of it can show low where the same work on the trainer would show moderate | Open, accepted with decision 3 on 2026-12-10. Closed by boundaries of 8.1 that agree across anchors, which the athlete has not reviewed (R9), or by a long key ride on the trainer by power |
+| R185 | The easy long session's cap stays Pyramidal's, at most 40% of the week's bike time for a long ride and 30% of the run's for a long run (decision 4), under long-distance practice: an Ironman finisher's longest ride is 70% or more of a week's riding by the coaches read (Odell 2014's five to seven hours beside Knechtle 2011's 7.1 weekly cycling hours). Found in step 20 of stage 3 (9.6) | An athlete with three rides or four runs a week has a shorter easy long session than long-distance practice; the 12-hour reference triathlete rides twice a week, so the cap does not bind her | Open, accepted with decision 4 on 2026-12-10. Closed by caps of the Long distance file's own, reviewed against those sources and accepted, a change of its hash (R58) |
+| R186 | A race pace is a range by distance of the athlete's own thresholds (pick 2), not the athlete's target for the event: an event holds one target time at most, for the whole race, and nothing read says how it splits over the legs. Found in step 20 of stage 3 (9.6) | A fast or a slow athlete for the distance trains at an end of the range, or outside what the race asks of them | Open, decided by the athlete with the plan on 2026-12-10. Closed by templates anchored to the event's target intensity, a step of its own, with a source for the split |
+| R187 | The race paces, the long key sessions' lengths and the race-pace swim sets rest on coaches only (Mosley, Friel, Gray, Odell, Fitzgerald, Swim Smooth): no study read gives a race pace as a share of FTP, of threshold pace or of CSS, tests race-pace work late in a long session, or gives the length of a long ride or run. Found in step 20 of stage 3 (9.6) | The race-specific half of the file is a coaches' consensus, not a tested prescription | Open, accepted with the numbers on 2026-12-10. Closed by a study that measures them, read and the numbers reviewed again |
+| R188 | Levels never rise by themselves: a key template is planned at the level it was last planned at (`level_of`, `levels_last_planned`), and only a change of level by hand or a level asked in a brief moves it. So in a generated plan the long key sessions stand at their first level, their shortest, through the eight weeks of the peak: the half's long key ride 2 hours 10 minutes, the full's 3 hours. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | The race-specific weeks do not lengthen their long sessions as the file's ladders say | Open, accepted with the weeks on 2026-12-10. Closed by a rule that moves a level by itself, a later step, or meanwhile by the athlete asking a level in a brief |
+| R189 | The half's long key ride falls on Sunday, not on her long ride's day, in three of its four weeks for the reference triathlete: the week before ends with a key ride on Sunday at 07:00, 47 hours before her Tuesday window, one hour short of the 48 between key sessions, so with the ride held to Saturday only two key sessions fit and the builder takes the week of three. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | A long key ride on Sunday, with an easy ride, not called long, on Saturday the day before | Open, accepted with the weeks on 2026-12-10. Closed by a rule that prefers the long day to a third key session, a decision of the athlete's, or by windows that leave the 48 hours |
+| R190 | The peak's recovery weeks hold three key sessions, as many as its build weeks, since the peak's `per_week` is 1 to 3 and a recovery week only lowers the load. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | A recovery week of the peak is lighter in load but not in key sessions | Open, accepted with the weeks on 2026-12-10. Closed by a most of key sessions in a recovery week, a field no file has yet |
+| R191 | The full's swim key is set aside in the peak's build weeks that hold the long key ride, two of eight for the reference triathlete, by the builder's rule of choice (a margin of 0.0003 in M4). Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | Two weeks of the full's peak without race-pace swimming | Open, accepted with the weeks on 2026-12-10. Closed by a rule of choice that keeps one key session a sport in the peak, a decision of the athlete's |
+| R192 | The event's week holds one key session, on the Thursday, three days before an A event on Sunday (the taper's `per_week` is 1 to 2). Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | Race-pace work three days before the race, which some coaches plan and some do not | Open, accepted with the weeks on 2026-12-10. Closed by a rule of the event's week, a later step with events (step 17 or after) |
+| R193 | A brief that asks one long key template twice has its second given way by L3 (10.2, "The long key session as built"), and that week can be refused where the same brief on the template unmarked is built: about one drawn brief in 2,000, measured while building. Found in step 20 of stage 3 | Generate refuses a brief the athlete could expect to be built | Open. Closed by the brief's check refusing one long template asked twice, a new case of `SENTENCES`, or by the form offering a long template once |
+| R194 | The half's race-pace run and the full's tempo intervals last 61 minutes at their first level, so a week whose run windows or limits hold 60 minutes cannot take them: 4 of 2,000 drawn weeks a distance were refused for it in M4 where a plan of no distance was built. Found in step 20 of stage 3 (9.6) | A week refused for one minute | Open, accepted. Closed by a shorter warm-up or cool-down in those templates, a change of the file and its hash (R58), or by the athlete's windows |
+| R195 | A plan of no distance on Long distance (another event, a custom triathlon, a marker goal or none) takes Pyramidal's general six through the peak and the taper (a plan that reads a marker goal is all base since part 2 of step 16, so it takes them in its base), whose aims plan no high work: in M4 its peak weeks held 2.2 to 4.7% of high time, inside the band of 0 to 10% but above the aim of 0, and beside Pyramidal 50 of 855 peak and taper weeks held one key session where Pyramidal holds two. Found in step 20 of stage 3 (9.6) | A plan of another goal on this file is a weaker Pyramidal in its last ten weeks; the warning says it (R199) | Open, accepted with the warning (pick 8). Closed by choosing a methodology meant for the goal |
+| R196 | A brick asked on the long ride's day takes that week's long key ride (L3, `_said_by_bricks`): the bike's long session that week is the brick's ride, and a bike key session is another template or none. In M4, with a brick every other week, one or two peak weeks held no bike key; on the default cadence nothing was taken. Found in step 20 of stage 3 (10.2) | Fewer long key rides for an athlete who names a brick on the long ride's day | Open, decided with L3 (the athlete's own wish wins). Closed by a race-pace brick template, a step of its own (pick 5, R54) |
+| R197 | The full's `bike_full_threshold_intervals` and `run_full_tempo_intervals` are copies of Pyramidal's threshold ride and tempo run with ids of their own, and a level is kept by template id (`levels_last_planned`): a plan for a full starts them at their first level in the peak, whatever level the general ones reached in the base and the build. Found in step 20 of stage 3 (9.6) | A step back in the threshold ride and the tempo run when the peak starts | Open, harmless while levels never rise by themselves (R188). Closed by a level read across a template and its copy, a later step |
+| R198 | The coach's `get_methodology` sends what a file is meant for, each template's distance and long mark and each phase's key templates; no tool sends the distance a plan was made with (`made_from.distance`), a key template's long mark in the brief options, or the warning of a methodology not meant for the goal. Found in step 20 of stage 3 (15.3) | The coach can read which family a plan of a distance takes, but not which distance the athlete's plan was made with, unless it works it out from the event | Open. Closed by naming them in `get_plan`, `get_brief_options` and `get_athlete_state`, each a decision of what leaves the machine (15.3), with `SENT_BY_TOOL` |
+| R199 | The warning of a methodology not meant for the goal is read for the week Generate makes now, from the plan's own A event (`_own_event`): a B or a C event of the file's format with no A event in force warns. Found in step 20 of stage 3 (9.6) | A warning where the athlete may think the file fits | Open, harmless: the warning refuses nothing. Closed with step 17, when an event may stand beside an A event in force |
+| R200 | Two comments of `long_distance.yaml` said more than their sources when the athlete accepted the numbers on 2026-12-10: that the long-distance studies report 3 to 4% of the time high over a whole programme (they report 3 to 6%: Neal 2011 6%, Esteve-Lanao 2017 4.3%, the pyramidal group of Selles-Perez 2019, JSSM, 3.3%), and the late block of `bike_full_durability` as from Mosley 2019 and Barrero 2014 up to 84% of LTHR (both stop at 83%; the upper end has no published source). Corrected the same day with no number changed, the file's SHA-256 pinned anew (`c1493bc`); the first was told to the athlete that day. Found in step 20 of stage 3 (9.6) | None for a plan: no number changed. The athlete accepted the peak's aim of no high work on a comment that put the studies lower than they are | Closed on 2026-12-10: the athlete accepted the coach notes as drafted that day ("Accept as drafted"), which say the studies' high time as 3 to 6%, after being told of the correction and that accepting them is taken as confirming decision 1 on the corrected text; the athlete said nothing otherwise (9.6, "Its coach notes") |
 
 ---
 

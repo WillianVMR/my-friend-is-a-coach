@@ -39,7 +39,9 @@ from app.validation.week import (
     ON_THE_BOUND,
     after_a_long_ride,
     easy_least,
+    is_long,
     long_session_sessions_min,
+    long_sports,
     sessions_per_day_max,
 )
 
@@ -384,6 +386,7 @@ def slots_by_sport(
     shares: Mapping[Sport, Fraction] | None = None,
     lighter: Collection[date] = (),
     kept: Sequence[PlannedSession] = (),
+    long_ids: Collection[str] = frozenset(),
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
     in the order they are filled; an empty tuple for a sport that has none.
@@ -456,6 +459,16 @@ def slots_by_sport(
     not run for it), and a kept long ride's day is a long ride's day for the
     long run's rule (`after_a_long_ride`). With none, nothing changes.
 
+    `long_ids` are the ids of the week's key templates marked `long`
+    (`app.validation.week.long_key_ids`; long distance, stage 3), none by
+    default. Whether a sport's long session is held already, and which days
+    hold a long ride, is read by one reading (`is_long`, `long_sports`) over the
+    kept sessions and the key sessions as placed: a key session of a template
+    marked long is its sport's long session, as a kept long one is, so its
+    sport gets no long slot, and a long key ride's day is a long ride's day for
+    the long run's rule. With none, a key session is never long, and nothing
+    changes.
+
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's
     slot, then every slot left, each part by `_largest`; a day keeps as many of
@@ -495,13 +508,13 @@ def slots_by_sport(
         [leg for brick in bricks for leg in brick.legs],
     )
     key_days = {one.day for one in (*keys, *kept)}
-    long_kept = {one.sport for one in kept if one.reason == "long"}
+    long_kept = long_sports((*keys, *kept), long_ids)
 
     def open_to(sport: Sport) -> list[Slot]:
         return [one for one in candidates[sport] if taking.available(one, sport)]
 
     long_ride_days = {
-        one.day for one in (*before, *kept) if one.sport == BIKE and one.reason == "long"
+        one.day for one in (*before, *kept, *keys) if one.sport == BIKE and is_long(one, long_ids)
     }
     if BIKE in candidates and BIKE not in long_kept:
         options = open_to(BIKE)
