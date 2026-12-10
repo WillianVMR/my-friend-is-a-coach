@@ -176,8 +176,8 @@ def test_it_loads_meant_for_a_half_or_a_full_with_no_coach_notes_yet(
     assert methodology.meant_for.formats == ("half", "full")
     assert methodology.meant_for.describe() == "Meant for a half or a full distance triathlon."
     assert long_distance.reads_a_distance() is True
-    # Its coach notes come after the athlete's acceptance (piece 7).
-    assert long_distance.notes is None
+    # Its coach notes ship beside it, accepted by the athlete on 2026-12-10 (piece 7).
+    assert long_distance.notes is not None
 
 
 def test_its_summary(long_distance: LoadedMethodology) -> None:
