@@ -25,12 +25,13 @@ a second. The functions raise ValueError exactly when `can_resolve` is false
 within its template's bounds is the validator's, not checked here.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import date, time
 
 from app.methodology.schema import (
     AnyTarget,
+    Category,
     CssTarget,
     FillTemplate,
     HrCeiling,
@@ -41,6 +42,7 @@ from app.methodology.schema import (
     Sport,
     Step,
 )
+from app.methodology.threshold_tests import ThresholdTest
 from app.planner.load import planned_load
 from app.planner.model import (
     Anchor,
@@ -90,18 +92,24 @@ def _middle(target: AnyTarget) -> float:
     return (low + high) / 2
 
 
-def _why_not(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | None:
-    """Why the snapshot cannot make a session of the template, or None when it can.
+def _why_not_targets(
+    what: str,
+    targets: Iterable[AnyTarget],
+    by_distance: Iterable[tuple[int, AnyTarget]],
+    snapshot: Snapshot,
+) -> str | None:
+    """Why the snapshot cannot make a session of `what` (a template or a test, named for the
+    message) from its targets and its steps by distance, or None when it can.
 
-    Target by target, in the template's order: the first whose anchor has no
-    threshold in the snapshot, or, against CSS, whose pace at the middle of
-    its range is not above zero; then the first step by distance that would
-    last less than a second.
+    Target by target, in their order: the first whose anchor has no threshold in
+    the snapshot, or, against CSS, whose pace at the middle of its range is not
+    above zero; then the first step by distance that would last less than a
+    second.
     """
-    for target in _template_targets(template):
+    for target in targets:
         if resolve(target.anchor, target.range, snapshot) is None:
             return (
-                f"the template {template.id} has a target against {target.anchor}, "
+                f"{what} has a target against {target.anchor}, "
                 f"and the snapshot holds no {target.anchor}"
             )
         if (
@@ -110,17 +118,25 @@ def _why_not(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | 
             and not snapshot.css + _middle(target) > 0
         ):
             return (
-                f"the template {template.id} has a target against css "
+                f"{what} has a target against css "
                 "with no pace above zero at the middle of its range"
             )
-    if isinstance(template, KeyTemplate) and snapshot.css is not None:
-        for metres, target in _by_distance(template.steps):
+    if snapshot.css is not None:
+        for metres, target in by_distance:
             if seconds_by_distance(metres, target.range, snapshot.css) < 1:
-                return (
-                    f"the template {template.id} has a step by distance "
-                    "that would last less than a second"
-                )
+                return f"{what} has a step by distance that would last less than a second"
     return None
+
+
+def _why_not(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | None:
+    """Why the snapshot cannot make a session of the template, or None when it can
+    (`_why_not_targets`; a fill template has no step by distance)."""
+    return _why_not_targets(
+        f"the template {template.id}",
+        _template_targets(template),
+        _by_distance(template.steps) if isinstance(template, KeyTemplate) else (),
+        snapshot,
+    )
 
 
 def can_resolve(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> bool:
@@ -311,6 +327,59 @@ def fill_session(
         load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
         brick=brick,
+    )
+
+
+# --- a threshold test (step 16 of stage 3, part 2) -----------------------------------------
+
+# A test session's category, fixed here: a test is all out, and never `moderate`, so it is
+# never a threshold session of a double day (`app.planner.doubles.is_threshold`).
+TEST_CATEGORY: Category = "high"
+
+
+def _why_not_test(test: ThresholdTest, snapshot: Snapshot) -> str | None:
+    """Why the snapshot cannot make the test's session, or None when it can: the rule of a
+    template (`_why_not_targets`) read from the test's own steps."""
+    return _why_not_targets(
+        f"the test {test.id}", _targets(test.steps), _by_distance(test.steps), snapshot
+    )
+
+
+def can_make_test(test: ThresholdTest, snapshot: Snapshot) -> bool:
+    """Whether the snapshot can make the test's session: what `can_resolve` asks of a key
+    template, asked of the test's steps (its targets are all against its own marker)."""
+    return _why_not_test(test, snapshot) is None
+
+
+def test_session(
+    test: ThresholdTest, *, day: date, start: time, snapshot: Snapshot
+) -> PlannedSession:
+    """The session of a threshold test (`app.methodology.threshold_tests`): a key session.
+
+    Its steps are made as a key template's are (`_items`), with no level values,
+    since a test has no levels, and no heart rate ceiling; its template is the
+    test's id, its level None, its reason `key`, its category `TEST_CATEGORY`,
+    its sport and environment the test's, and its load worked out from its steps
+    by its sport (`planned_load`). Raises ValueError exactly when `can_make_test`
+    is false.
+    """
+    reason = _why_not_test(test, snapshot)
+    if reason is not None:
+        raise ValueError(reason)
+    steps = _items(test.steps, {}, snapshot)
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport=test.sport,
+        environment=test.environment,
+        template_id=test.id,
+        level=None,
+        key=True,
+        reason="key",
+        category=TEST_CATEGORY,
+        steps=steps,
+        load=planned_load(test.sport, steps, snapshot),
+        snapshot=snapshot,
     )
 
 
