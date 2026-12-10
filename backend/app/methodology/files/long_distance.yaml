@@ -559,8 +559,9 @@ phases:
     # Esteve-Lanao 2017 a 16-week macrocycle for an Ironman. None gives 8 (R9).
     weeks: 8
     # No high-intensity work in the peak and the taper (the athlete's decision of
-    # 2026-12-10): the long-distance studies report 3 to 4% of the time high over
-    # a whole programme. The aims were set so that the week builder's weeks hold
+    # 2026-12-10): the long-distance studies report 3 to 6% of the time high over
+    # a whole programme (Neal 2011 6%, Esteve-Lanao 2017 4.3%, Selles-Perez 2019's
+    # pyramidal group 3.3%). The aims were set so that the week builder's weeks hold
     # their key sessions, measured on 2026-12-10. Low's 1.00 lets a week of the
     # full, whose race pace is low time, be all low; moderate's 0.30 lets a short
     # week of one key session pass, above what the studies report as done. No
@@ -903,7 +904,8 @@ phases:
         # Easy at the outdoor ride's range, then a late block at full distance race
         # effort by heart rate, 78-84% of LTHR, after Mosley 2019's 78 to 83% of
         # bike threshold heart rate for a race of 11 to 13 hours and Barrero 2014's
-        # race heart rate at about 0.83 of that at the second threshold; its power
+        # race heart rate at about 0.83 of that at the second threshold; the upper
+        # end, 84%, one point above both, has no published source (R9); its power
         # equivalent, 68-74% of FTP, is Mosley 2019's for a race of 11 to 14 hours
         # (Friel's table: 0.60 to 0.70 for age groupers). Low time by spec 8.1. Its
         # lengths, 3 to 5 hours, lie within Gray 2016's long ride of three to six

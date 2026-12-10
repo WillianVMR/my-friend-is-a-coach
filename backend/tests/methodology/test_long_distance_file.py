@@ -97,7 +97,7 @@ def assert_the_ladder(template: KeyTemplate) -> None:
 
 # The SHA-256 of `long_distance.yaml`, written when the file was added (2026-12-10). A
 # change to the file must change this constant on purpose, in the same commit.
-LONG_DISTANCE_SHA256 = "c971197fa7ad36a20110fae833b0dd9a295b5d52653632a0133760fe2ce19d29"
+LONG_DISTANCE_SHA256 = "ad8386352c4def230ef507ec4d182a56e7805fbe46228f1aad8437361b66a1b2"
 
 # Pyramidal's six, in its order (line 11).
 GENERAL = [
