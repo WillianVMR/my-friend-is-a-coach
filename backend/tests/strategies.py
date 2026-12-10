@@ -30,6 +30,8 @@ from hypothesis import strategies as st
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.goals import FOCUS_WEEKS_MAX, FOCUS_WEEKS_MIN
+from app.athlete.markers import MARKERS
 from app.athlete.preferences import EasyRides, Preferences, check, in_weekday_order
 from app.athlete.week import Week, week_of
 from app.editing.commands import (
@@ -93,6 +95,7 @@ from app.planner.model import (
     EventDay,
     EventPriority,
     Item,
+    MarkerGoalRead,
     PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
@@ -432,8 +435,25 @@ def mondays() -> st.SearchStrategy[date]:
     return st.integers(-260, 260).map(lambda weeks: A_MONDAY + timedelta(weeks=weeks))
 
 
+# How far ahead of the first week a drawn marker goal's test week may be, in weeks.
+_GOAL_WEEKS_AHEAD_MAX = 20
+
+
 @st.composite
-def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
+def a_marker_goal(draw: st.DrawFn, first_week: Week) -> MarkerGoalRead:
+    """A marker goal as the planner reads it, its test week from `first_week` to
+    `_GOAL_WEEKS_AHEAD_MAX` weeks on, its day any day of that week, its block 6, 7 or 8
+    weeks (`FOCUS_WEEKS_MIN` to `FOCUS_WEEKS_MAX`), the goal's own bounds."""
+    marker = draw(st.sampled_from(tuple(MARKERS)))
+    ahead = draw(st.integers(0, _GOAL_WEEKS_AHEAD_MAX))
+    day = first_week.first_day + timedelta(weeks=ahead, days=draw(st.integers(0, 6)))
+    return MarkerGoalRead(
+        marker, MARKERS[marker], day, draw(st.integers(FOCUS_WEEKS_MIN, FOCUS_WEEKS_MAX))
+    )
+
+
+@st.composite
+def outline_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> OutlineInputs:
     """Inputs an outline is built from, every one in its range.
 
     `events` (step 15 of stage 3, part 2), off by default, drawn last so every
@@ -441,6 +461,13 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
     priority from the week before the first to the week after the last,
     `"far"` one to three whose days and lighter days all fall before the first
     Monday or after the last Sunday.
+
+    `goal` (step 16 of stage 3, part 2), off by default, drawn after everything
+    else so every value drawn without it is drawn as before: a marker goal
+    (`a_marker_goal`) whose test week is from the first week to
+    `_GOAL_WEEKS_AHEAD_MAX` weeks on. With one the inputs have no A event and
+    `first_position` 0, as the outline's constructor asks; the events drawn, if
+    any, stay as drawn.
     """
     made = draw(made_up())
     methodology = load_made_up(made)
@@ -458,8 +485,19 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
         ceilings={name: draw(LOADS) for name in PHASE_NAMES if draw(st.booleans())},
         first_position=0 if event is not None else draw(st.integers(0, length - 1)),
     )
-    if events is None:
-        return drawn
+    if events is not None:
+        drawn = _with_events(draw, drawn, events, first, event)
+    if goal:
+        drawn = replace(
+            drawn, event_day=None, first_position=0, goal=draw(a_marker_goal(drawn.first_week))
+        )
+    return drawn
+
+
+def _with_events(
+    draw: st.DrawFn, drawn: OutlineInputs, events: str, first: date, event: date | None
+) -> OutlineInputs:
+    # The events of `outline_inputs`, drawn as they always were.
     last = (
         week_of(event).last_day
         if event is not None

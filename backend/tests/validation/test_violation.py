@@ -43,6 +43,7 @@ SPEC_TABLE = [
     ("S-TARGET", "step"),
     ("B-RECOVERY", "block"),
     ("B-TAPER", "block"),
+    ("B-FOCUS", "block"),
     ("P-PHASES", "plan"),
 ]
 
@@ -89,11 +90,12 @@ def test_the_cross_sport_rules_fail_four_ways() -> None:
     ]
 
 
-def test_the_table_holds_nineteen_invariants() -> None:
+def test_the_table_holds_twenty_invariants() -> None:
     # Fourteen of step 9, W-LONG and S-LENGTH, which bring back two bounds of
     # the methodology file, S-BRICK of the brick step of stage 3, W-DOUBLE of
-    # the double-threshold days of stage 3 and W-EVENT of step 15 of stage 3.
-    assert len(INVARIANTS) == 19
+    # the double-threshold days of stage 3, W-EVENT of step 15 of stage 3 and
+    # B-FOCUS of step 16 of stage 3, part 2.
+    assert len(INVARIANTS) == 20
 
 
 def test_a_double_threshold_day_fails_five_ways() -> None:
