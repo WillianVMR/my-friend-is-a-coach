@@ -19,10 +19,11 @@ to the next day, so the validator can see the overlap.
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal, get_args
 
 from app.athlete.bricks import BRICKS
+from app.athlete.markers import MARKERS, Marker
 from app.athlete.week import Week, week_of
 from app.methodology.schema import (
     ANCHORS,
@@ -367,6 +368,35 @@ class EventDay:
             raise ValueError("an event's lighter days are a whole number from 0")
         if self.light_days > 0 and self.priority != "B":
             raise ValueError("only a B event has lighter days")
+
+
+@dataclass(frozen=True)
+class MarkerGoalRead:
+    """A marker goal as the planner reads it (step 16 of stage 3, part 2).
+
+    `marker` is the threshold it raises, `sport` that threshold's sport
+    (`app.athlete.markers.MARKERS`), `day` the day that names its test week and
+    `focus_weeks` how many weeks its focus block lasts, ending with that week: a
+    whole number from 1. How long a block may be is the goal's rule
+    (`app.athlete.goals`), not this one's, as `EventDay` leaves the bounds of
+    its lighter days to the goals. What the goal means for a plan is
+    `app.planner.focus`.
+    """
+
+    marker: Marker
+    sport: Sport
+    day: date
+    focus_weeks: int
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.marker, str) or self.marker not in MARKERS:
+            raise ValueError("a marker goal's marker is ftp, threshold_pace or css")
+        if self.sport != MARKERS[self.marker]:
+            raise ValueError("a marker goal's sport is its marker's")
+        if not isinstance(self.day, date) or isinstance(self.day, datetime):
+            raise ValueError("a marker goal's day is a date")
+        if not _whole(self.focus_weeks) or self.focus_weeks < 1:
+            raise ValueError("a marker goal's focus block is a whole number of weeks from 1")
 
 
 @dataclass(frozen=True)
