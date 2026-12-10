@@ -85,12 +85,6 @@ class EventAimed(BaseModel):
     light_days: int | None
 
 
-# Whether a plan reads a marker goal. False in part 1 of step 16 of stage 3: no
-# plan reads one yet, and the coach must not be led to say the plan follows it.
-# Part 2, when the planner reads a marker goal, makes it true.
-MARKER_GOAL_READ_BY_THE_PLAN = False
-
-
 class MarkerGoalAimed(BaseModel):
     """The marker goal in force: a threshold the athlete wants to raise, with a test week."""
 
@@ -117,7 +111,8 @@ class MarkerGoalAimed(BaseModel):
     reached: bool | None
     # True when the athlete's profile does not name its sport.
     not_practiced: bool
-    # Whether a plan reads it. No plan reads a marker goal yet.
+    # Whether a plan reads it: its sport is among the sports the athlete practices,
+    # which a plan plans (step 16 of stage 3, part 2); the opposite of `not_practiced`.
     read_by_the_plan: bool
 
 
@@ -218,7 +213,9 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
                 },
                 "reached": marker.reached,
                 "not_practiced": marker.sports[0] in marker.not_practiced,
-                "read_by_the_plan": MARKER_GOAL_READ_BY_THE_PLAN,
+                # A plan plans the profile's sports, so it reads the goal exactly when
+                # its sport is practiced (`store.goal_read`, step 16 of stage 3, part 2).
+                "read_by_the_plan": marker.sports[0] not in marker.not_practiced,
             }
         ),
     )
@@ -249,8 +246,8 @@ GET_ATHLETE_STATE = Tool(
         " sport, the methodology chosen, and the event in force if there is one, with its"
         " discipline, priority (A, B or C), a B event's lighter days before it and, for a"
         " triathlon, its format and legs, or else the marker goal in force if there is one,"
-        " a threshold the athlete wants to raise with a test week, which no plan reads yet."
-        " Call it"
+        " a threshold the athlete wants to raise with a test week, and whether the plan"
+        " reads it (it does when its sport is practiced). Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

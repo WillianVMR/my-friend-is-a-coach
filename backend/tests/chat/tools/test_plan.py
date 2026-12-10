@@ -1,7 +1,7 @@
 """The tool `get_plan` (spec 15). Every plan and number here is made up."""
 
 import uuid
-from datetime import time
+from datetime import date, time
 from typing import Any
 
 import pytest
@@ -17,6 +17,7 @@ from app.planner.ready import MISSING
 from tests.api.made_up_plans import Made, ftp_step, store_plan
 from tests.api.test_plan import an_athlete
 from tests.api.test_week_marks import preview_and_apply
+from tests.chat.tools.test_athlete_state import a_marker_goal
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, read, refusal
 
 pytestmark = pytest.mark.db
@@ -90,6 +91,8 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
                     "first_day": "2027-01-18",
                     "last_day": "2027-01-24",
                     "no_week": None,
+                    # The plan read no marker goal (step 16 of stage 3, part 2).
+                    "focus": None,
                 }
             ],
             "weeks": [
@@ -126,6 +129,9 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
             "week_events": [],
             # The Polarized file plans no double threshold day.
             "doubles_left_out": [],
+            # No marker goal read: no focus and no test.
+            "week_focus": None,
+            "week_test": None,
         },
     }
 
@@ -303,6 +309,8 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
             "brief": None if week is None else week["brief"],
             "week_events": [] if week is None else week["events"],
             "doubles_left_out": [] if week is None else week["doubles_left_out"],
+            "week_focus": None if week is None else week["focus"],
+            "week_test": None if week is None else week["test"],
         },
     }
 
@@ -330,6 +338,27 @@ def test_a_plan_generated_is_the_one_planning_shows(
     assert plan["plan"] is not None
     assert plan["plan"]["brief"] is None
     assert plan["missing"] == []
+
+
+def test_a_plan_with_a_marker_goal_gives_its_focus_and_test_as_planning_shows_them(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # The world's event set aside and an FTP goal whose day, Wednesday 20 January, names
+    # the week of the 18th as its test week (step 16 of stage 3, part 2).
+    a_marker_goal(engine, rows.athlete_id, "ftp", None, day=date(2027, 1, 20))
+    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    assert generated.status_code == 200, generated.text
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["plan"] is not None
+    assert [one["focus"] for one in plan["plan"]["phases"]] == ["bike"]
+    assert plan["plan"]["week_focus"] == "bike"
+    assert plan["plan"]["week_test"] == {"marker": "ftp", "planned": True, "sentence": None}
+    # Nothing else of the goal leaves the machine: no marker block, no goal changed.
+    assert "marker" not in plan["plan"]
+    assert "goal_changed" not in plan["plan"]["made_from"]
 
 
 def test_a_plan_generated_with_a_brief_is_the_one_planning_shows(
