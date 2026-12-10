@@ -15,7 +15,7 @@ spec 11.1 says each check, and which points the athlete decided.
 
 import math
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
@@ -127,6 +127,26 @@ def after_a_long_ride(day: date, long_ride_days: Collection[date]) -> bool:
     allows no long run (spec 10.4). The week builder leaves such a day to other
     sessions when it chooses where the long run goes."""
     return day - timedelta(days=1) in long_ride_days
+
+
+def long_key_ids(phase: Methodology) -> frozenset[str]:
+    """The ids of the phase's key templates marked `long` (long distance, stage 3): a key
+    session of one of them is its sport's long session of the week (`is_long`). Empty for
+    a phase that marks none, as every phase of the three shipped files."""
+    return frozenset(one.id for one in phase.key_sessions.templates if one.long)
+
+
+def is_long(session: PlannedSession, long_ids: Collection[str]) -> bool:
+    """Whether the session is its sport's long session of the week: an easy session whose
+    reason is `long`, or a key session of a template marked long (`long_key_ids`; long
+    distance, stage 3). The one reading of "the long session" that W-CROSS and the week
+    builder share; with `long_ids` empty, a session whose reason is `long`, as before."""
+    return session.reason == "long" or (session.key and session.template_id in long_ids)
+
+
+def long_sports(sessions: Iterable[PlannedSession], long_ids: Collection[str]) -> frozenset[Sport]:
+    """The sports of the sessions that are their sport's long session (`is_long`)."""
+    return frozenset(one.sport for one in sessions if is_long(one, long_ids))
 
 
 def long_session_sessions_min(share: float) -> int:
@@ -528,7 +548,9 @@ def _hours(week: PlannedWeek, limits: Limits) -> Iterator[Violation]:
         )
 
 
-def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterator[Violation]:
+def _cross_sport(
+    week: PlannedWeek, before: Sequence[PlannedSession], phase: Methodology
+) -> Iterator[Violation]:
     """W-CROSS: the cross-sport rules of spec 10.4, checked always, whatever the
     methodology names. Four cases:
 
@@ -546,7 +568,10 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
       included. No number; placed at the long run. The rule is unchanged by
       bricks: it reads only a run whose reason is `long`, so a brick's run that
       is not the week's long run is not held by it (the brick step of stage 3,
-      as the athlete approved its plan on 2026-12-07).
+      as the athlete approved its plan on 2026-12-07). A key session of a
+      template the week's phase marks `long` is its sport's long session too
+      (`is_long`, long distance, stage 3), a session of the week before read by
+      the week's own phase: a phase that marks none is judged as before.
     - `ride_and_run_same_day`: no day of the week holds both a ride and a run;
       only a swim may share a day with either (spec 10.4 read literally,
       approved by the athlete on 2026-12-07). A brick is the exception, as the
@@ -570,8 +595,9 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
     key_ride_starts = sorted(
         _start(session) for session in every if session.sport == "bike" and session.key
     )
+    long_ids = long_key_ids(phase)
     long_ride_days = {
-        session.day for session in every if session.sport == "bike" and session.reason == "long"
+        session.day for session in every if session.sport == "bike" and is_long(session, long_ids)
     }
     for run in in_week:
         if run.sport != "run":
@@ -588,7 +614,7 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
                         measured=hours,
                         bound=KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN,
                     )
-        if run.reason == "long" and after_a_long_ride(run.day, long_ride_days):
+        if is_long(run, long_ids) and after_a_long_ride(run.day, long_ride_days):
             yield violation("W-CROSS", "long_run_after_long_ride", _at(week, run))
     sports_of: dict[date, set[Sport]] = defaultdict(set)
     not_legs: dict[date, set[Sport]] = defaultdict(set)
@@ -1011,7 +1037,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_hard_days(week, phase, before, context.events),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
-        *_cross_sport(week, before),
+        *_cross_sport(week, before, phase),
         *_long_session(week, phase),
         *_lighter_days(week, phase, context.events),
         *_windows(week, context.windows),

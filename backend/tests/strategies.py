@@ -1263,6 +1263,62 @@ def distances_laid(
     return _FAMILIES[key][1]
 
 
+def _long_block(block: Methodology, at: int, sports: tuple[Sport, ...]) -> Methodology:
+    """The block with, in each group of key templates a plan can take (no distance, and
+    each distance its templates carry), the template number `at` of each of `sports`, the
+    bike and the run alone, counted round its templates of that sport, marked `long`."""
+    templates = block.key_sessions.templates
+    marked: set[int] = set()
+    for distance in (None, *sorted({one.distance for one in templates if one.distance})):
+        group = [index for index, one in enumerate(templates) if one.distance == distance]
+        for sport in sports:
+            of_sport = [index for index in group if templates[index].sport == sport]
+            if sport != "swim" and of_sport:
+                marked.add(of_sport[at % len(of_sport)])
+    laid = tuple(
+        one.model_copy(update={"long": True}) if index in marked else one
+        for index, one in enumerate(templates)
+    )
+    key_sessions = block.key_sessions.model_copy(update={"templates": laid})
+    return block.model_copy(update={"key_sessions": key_sessions})
+
+
+# Methodologies with the long mark laid on, by the id of the one they were made from, the
+# place and the sports, kept beside it so that its id stays its own.
+_LONG: dict[tuple[int, int, tuple[Sport, ...]], tuple[LoadedMethodology, Shown]] = {}
+
+
+def long_laid(
+    loaded: LoadedMethodology, at: int = 0, sports: tuple[Sport, ...] = ("bike", "run")
+) -> Shown:
+    """The methodology with one key template of each of `sports` (the bike and the run;
+    a swim is never long) marked `long` in each group of its base and of every merged
+    phase (long distance, stage 3): the sport's template number `at` in the group, counted
+    round, all else the same, its hash included. So a week is built on a file with and
+    without the mark, and its ids, templates and levels hold for both. Where the
+    methodology's cross-checks find nothing, in its base or a merged phase, the file's
+    find nothing either. Made once for each methodology, place and sports."""
+    key = (id(loaded), at, sports)
+    if key not in _LONG:
+        methodology = _long_block(loaded.methodology, at, sports)
+        if not cross_checks(loaded.methodology):
+            assert cross_checks(methodology) == []
+        made = Shown(
+            methodology=methodology,
+            sha256=loaded.sha256,
+            file_name=loaded.file_name,
+            phases=MappingProxyType(
+                {name: _long_block(one, at, sports) for name, one in loaded.phases.items()}
+            ),
+            shown=f"{loaded!r} with template {at} of {', '.join(sports)} marked long",
+        )
+        for name in PHASE_NAMES:
+            if not cross_checks(loaded.phase(name)):
+                assert cross_checks(made.phase(name)) == []
+        _LONG[key] = (loaded, made)
+    return _LONG[key][1]
+
+
 def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:
     """A window from quarter hour `start` to quarter hour `end` of the day."""
     return Window(

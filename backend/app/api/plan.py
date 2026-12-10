@@ -113,6 +113,7 @@ from app.planner.stored import (
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
+from app.validation.week import long_key_ids
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
 
@@ -1547,7 +1548,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                 least=found[0],
                 most=found[1],
                 lengths=list(long_lengths(sport, limits)),
-                methodology=long_planned(sessions, sport),
+                methodology=long_planned(sessions, sport, long_key_ids(phase)),
             )
             for sport in sports
             if (found := long_bounds(sport, limits)) is not None
