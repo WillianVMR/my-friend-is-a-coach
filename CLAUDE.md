@@ -987,8 +987,9 @@ both sides on every push.
   `tests/planner/reference_marker_weeks.json`, her three weeks `focus`,
   `focus_recovery` and `test` (`_goal_which`), a week of the block writing its
   `focus` and the test week its `test`, any other week nothing of them. The
-  athlete accepted the three first shown on 2026-12-10 ("Accept, light day");
-  the test week rebuilt with the light eve waits for her review.
+  athlete accepted all three of the triathlete's weeks on 2026-12-10, the test
+  week as rebuilt with the light eve ("Accept, light day", then "Accept the test
+  week").
   Which file an
   athlete is planned with is `Athlete.file`, the Polarized file by default, read
   through `methodology_of`. Change them only on purpose, made anew with

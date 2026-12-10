@@ -8400,8 +8400,8 @@ its marker, sport, day and block's weeks, refused by its constructor otherwise).
   with an FTP goal (11.3) has one key session, a ride, in seven of her eight weeks,
   a ride and a run in one, and no key swim, and her time by sport does not move.
   The athlete kept the rule as built ("Accept, light day"); it is a default no
-  source backs (R9, R172), and a week's brief may name the key sessions she wants
-  (below, "The week brief as built").
+  source backs (R9, R172), and a week's brief may name the key sessions the athlete
+  wants (below, "The week brief as built").
 - **The test week** (ruling 4, approved with the plan; the athlete's picks 2 and
   4). The week holds the goal's test (`WeekInputs.test`, of the week's focus) as
   its one key session, made by `sessions.test_session` (9.7: key, category `high`,
@@ -9942,14 +9942,16 @@ marker goal, as built"). She stands last in `ATHLETES`, after the ten of before.
   only when what the builder makes of a marker goal, or of the triathlete, is meant
   to change. It was written anew once on purpose, for the light eve (`57322f2`),
   only her test week changing.
-- **Reviewed by the athlete.** On 2026-12-10 the athlete looked at her three weeks
+- **Reviewed by the athlete.** On 2026-12-10 the athlete looked at the triathlete's three weeks
   as first built (the focus week, the recovery week and the test week, the test
   week then holding Saturday's long ride of 115 minutes) and answered "Accept, light
   day": the weeks accepted, the focus rule kept as built though it gives the bike
   nearly every key session of the block (R172), and one change decided, the day
   before the test a light day (10.2, R175). The test week as rebuilt with the light
-  eve was put to the athlete the same day and waits for her review:
-  <the checker fills this: the athlete's word on the rebuilt test week>.
+  eve was put to the athlete the same day (Saturday empty, the long ride on Tuesday
+  at 60 minutes, the long run on Thursday, a load of 414.1 within a target of
+  414.9), and they answered "Accept the test week": all three of the triathlete's
+  weeks are accepted, the test week as rebuilt with the light eve.
 
 ### 11.4 Conformance in the product
 
@@ -16733,13 +16735,15 @@ athlete on 2026-12-08).
     field; (11) migration 0031, `plan_phase.focus`, and nothing else stored; (12)
     the eleventh reference athlete, the triathlete on Polarized with an FTP goal and
     three weeks shown for the athlete's review.
-  - **The athlete's review** (the gate), on 2026-12-10: she saw the reference
+  - **The athlete's review** (the gate), on 2026-12-10: the athlete saw the reference
     triathlete's three weeks and answered "Accept, light day": the weeks accepted;
     the focus rule kept as built though it gives the bike nearly every key session
     of the block (R172); and one change decided, the day before the test a light
     day (the eve, 10.2; R175), built after the review (`57322f2`, `b6d2d01`). The
-    test week as rebuilt with the eve was put to her the same day and waits for her
-    review (11.3).
+    test week as rebuilt with the eve was put to the athlete the same day (Saturday
+    empty, the long ride on Tuesday at 60 minutes, the long run on Thursday, a load
+    of 414.1 within a target of 414.9), and they answered "Accept the test week"
+    (11.3).
   - **Rulings of the checker** made while building, each told to the athlete on
     2026-12-10, numbered on from the plan's:
     13. `Marker` and `MARKERS` move to a pure module, `app/athlete/markers.py`,
@@ -16793,7 +16797,6 @@ athlete on 2026-12-08).
     The routes answer the new fields null or false.
   - **The checker's own runs:** <the checker fills this>
   - **What is left:**
-    - The athlete's review of the test week rebuilt with the light eve (11.3).
     - A marker goal beside an event: step 17 (R166, R178).
     - The coach's prompt (lane A's) is silent on a focus, a test week, a test
       week's brief and what to do after a test (15.4, R179).
@@ -17886,11 +17889,11 @@ of it: it is stage 2.
 | R168 | `POST /athlete/thresholds` (`value`) and `PUT /athlete` (`hr_weighting`) answer a 500 to a hand-made body with a literal `NaN` or infinity: a strict number field that refuses them makes the framework's own answer, which repeats the value, unwritable as JSON. Found in step 16 of stage 3, part 1, not fixed, outside the step | A malformed request gets a server error instead of a refusal; a browser never sends one | Open: the marker goal's target avoids it (`104a800`, 3.2); the same fix for the two routes is a follow-up |
 | R169 | The Polarized file lists a page on a coach's own site as a source of its recovery weeks; the researcher of step 16 of stage 3 found that site serving unrelated content on another address and did not fetch the listed page. Found in step 16 of stage 3, part 1 | A source of the file may no longer say what it is listed for | Open: to be looked at by a person; the file is not touched meanwhile, since a byte changed changes its hash (R58) |
 | R170 | A marker goal's cycle is counted back so that the test week takes the cycle's last place (`focus.place_of`), which is a recovery week only while a file's recovery weeks are one, as in the three shipped files (3 build weeks and 1 recovery week). A file with two recovery weeks would end its block on its second recovery week, and the first recovery week would be the week before the test. Found in step 16 of stage 3, part 2 | A file added later with more than one recovery week a cycle plans the test after two light weeks, not one | Open: `B-FOCUS` holds only that the last week is a recovery week; a file with two recovery weeks is to be looked at with the athlete before it ships |
-| R171 | In a focus week the focus sport takes half the week's key sessions, rounded up, within its most, and what the other sports cannot hold goes back to it (`focus.focus_counts`). The half and its rounding are defaults no source backs, and no methodology file says which template raises which threshold. Found in step 16 of stage 3, part 2 | The share of key sessions a focus gives is the application's, not a source's | Open: a default the athlete has not reviewed as a number (R9); the rule was kept by her on 2026-12-10 (R172) |
-| R172 | With the shipped files' base weeks of one or two key sessions, the focus gives the focus sport nearly every key session of the block: the reference triathlete with an FTP goal (11.3) has one key session, a ride, in seven of her eight weeks, a ride and a run in one, no key swim, and her time by sport does not move. Found at the athlete's review of 2026-12-10 | A triathlete's run and swim get almost no key session for 6 to 8 weeks | Kept as built by the athlete on 2026-12-10 ("Accept, light day"); a default no source backs (R9). A week's brief may name the key sessions she wants (10.2, "The week brief as built") |
+| R171 | In a focus week the focus sport takes half the week's key sessions, rounded up, within its most, and what the other sports cannot hold goes back to it (`focus.focus_counts`). The half and its rounding are defaults no source backs, and no methodology file says which template raises which threshold. Found in step 16 of stage 3, part 2 | The share of key sessions a focus gives is the application's, not a source's | Open: a default the athlete has not reviewed as a number (R9); the rule was kept by the athlete on 2026-12-10 (R172) |
+| R172 | With the shipped files' base weeks of one or two key sessions, the focus gives the focus sport nearly every key session of the block: the reference triathlete with an FTP goal (11.3) has one key session, a ride, in seven of her eight weeks, a ride and a run in one, no key swim, and her time by sport does not move. Found at the athlete's review of 2026-12-10 | A triathlete's run and swim get almost no key session for 6 to 8 weeks | Kept as built by the athlete on 2026-12-10 ("Accept, light day"); a default no source backs (R9). A week's brief may name the key sessions the athlete wants (10.2, "The week brief as built") |
 | R173 | A threshold test is a key session of category `high` (`TEST_CATEGORY`), fixed in code, and its time weighs in the week's shares like any session's. `W-DIST` passes for each of the nine shipped combinations of a file and a test on the reference triathlete, tested by hand; a file added later may refuse a test week, whose test is then left out and said (`TEST_LEFT_OUT`). Found in step 16 of stage 3, part 2 | A methodology file added later may make every test week a week without its test | Open: a file added is to be tried with each shipped test before it ships |
 | R174 | The test is placed as late in its week as the rules allow (the athlete's pick 2 of 2026-12-10): `place_keys` tries each pass's days from the last, and the passes still leave the rest day, the long days and the brick days free first, so the long sessions keep their days and the test takes the latest day left. No source backs the latest day over another. Found in step 16 of stage 3, part 2 | A test may land the day after a long session, or not on the athlete's preferred day for it | Open: the athlete's pick; a test can be moved in the editor |
-| R175 | The day before the test is a light day (decided by the athlete on 2026-12-10 on reviewing the reference test week): the builder's rule alone (`_eve`, `_lighter`), not an invariant, so an edit by hand may put anything there and no check warns, and the eve changes no kept session. The reference triathlete's test week rebuilt with it leaves Saturday empty and calls a 60-minute ride on Tuesday her long ride. The property that holds it (11.2) checks no long session and no brick on the eve, and the least on the eve only by hand. Found in step 16 of stage 3, part 2 | A test week may hold a long session only as long as an easy one; an edit may undo the light eve unwarned | Open: the rebuilt test week waits for the athlete's review (11.3); an invariant or a stronger property is for a later step |
+| R175 | The day before the test is a light day (decided by the athlete on 2026-12-10 on reviewing the reference test week): the builder's rule alone (`_eve`, `_lighter`), not an invariant, so an edit by hand may put anything there and no check warns, and the eve changes no kept session. The reference triathlete's test week rebuilt with it leaves Saturday empty and calls a 60-minute ride on Tuesday her long ride. The property that holds it (11.2) checks no long session and no brick on the eve, and the least on the eve only by hand. Found in step 16 of stage 3, part 2 | A test week may hold a long session only as long as an easy one; an edit may undo the light eve unwarned | Open: the test week rebuilt with it was accepted by the athlete on 2026-12-10 ("Accept the test week", 11.3); an invariant or a stronger property is for a later step |
 | R176 | A marker goal set with fewer weeks left than its block (the athlete's pick 3) is planned with the weeks left as its block, nothing refused: the screens say the block's first day as the goal's rule gives it, which may be before the plan's first week, and nothing says the focus is shorter. Found in step 16 of stage 3, part 2 (from R167) | An athlete may believe a focus of 8 weeks stands when the plan holds fewer | Open: a sentence on Settings or Planning is for a later step |
 | R177 | "Make again" of a test week takes no test when a test of the week is skipped, on any day, and does not plan it again elsewhere (the checker's ruling 15, `_test_rebuilt`); a deleted or a replaced test is planned again. Found in step 16 of stage 3, part 2 | An athlete who skips the test by mistake and makes the week again gets no test that week | Open: undo the skip, or replace it, then Make again; told to the athlete on 2026-12-10 |
 | R178 | An event and a marker goal both in force cannot be stored by the application's rule of one goal in force (3.2), and `store.goal_read` asks the events alone whether an event is in force (the checker's ruling 16), so should the table hold both the plan reads the event and not the goal; `PlanInputs` and `OutlineInputs` refuse a goal beside an A event. Found in step 16 of stage 3, part 2 | Step 17, which lets a marker goal stand beside an event, has to change this reading and the refusals | Open: step 17 |
