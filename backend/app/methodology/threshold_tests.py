@@ -37,7 +37,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.athlete.goals import MARKERS, Marker
+from app.athlete.markers import MARKERS, Marker
 from app.methodology.errors import MethodologyError, Problem, dotted
 from app.methodology.loader import read_yaml
 from app.methodology.schema import (
