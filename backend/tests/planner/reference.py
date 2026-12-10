@@ -1,5 +1,6 @@
-"""The reference weeks (spec 11.3): the plans of ten made-up athletes, four on the Polarized
-file, two on the Pyramidal file and four on the Norwegian file.
+"""The reference weeks (spec 11.3): the plans of twelve made-up athletes, four on the
+Polarized file, two on the Pyramidal file, four on the Norwegian file and two on the Long
+distance file.
 
 Everything about the athletes is invented; nothing is taken from a real athlete.
 
@@ -70,6 +71,18 @@ days, Wednesday 3 to Friday 5 March. In production an event cannot yet stand
 beside an A event in force (step 17); the planner takes a list of events, and
 she is given one.
 
+Two more are planned with the Long distance file (`long_distance.yaml`; long distance,
+stage 3), each for a triathlon of a named distance (`Athlete.distance`), which the
+ceilings and every week of the plan read, as a generated plan's weeks read it. The
+triathlete for a half distance (`LONG_DISTANCE_HALF_TRIATHLETE`) is the triathlete
+exactly, with no levels, for a half distance A event. The triathlete for a full
+distance (`LONG_DISTANCE_FULL_TRIATHLETE`) is the same for a full distance A event,
+with her Wednesday window 06:00 to 08:00 in place of 06:00 to 07:30: the full's long
+key run lasts 1 h 45 min at its first level, and her long run's day is Wednesday. The
+file's build lasts 4 weeks, its peak 8 and its taper 2, so their plans start earlier
+than the others' (`Athlete.first_monday`): on Monday 9 November 2026, 20 weeks before
+the event's, so every phase has its whole length, the base taking the 6 weeks left.
+
 Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
 
@@ -96,7 +109,11 @@ out a number of its own:
 Three of each plan's weeks are its reference weeks: the last build week of the
 build phase that a recovery week follows, that recovery week, and the event's
 week. An athlete with B or C events has one more for every other week whose days
-hold one of their days or a lighter day (`events`), in the plan's order.
+hold one of their days or a lighter day (`events`), in the plan's order. An athlete with
+a distance has more: the first four weeks of the peak and the first week of the taper
+(`taper`). The file's cycle of build and recovery weeks is counted back from the taper,
+so its peak opens on the recovery week after the build phase's last build week, which
+keeps its name (`recovery`), and the peak's next three are `peak`.
 
 `fixture` gives them as plain data, ready for JSON, with no number rounded. A
 week planned for the bike alone keeps the form of stage 2, byte for byte; a
@@ -107,8 +124,9 @@ with its `offset` in place of `fraction`, and a step by distance with its
 writes nothing of it; a session that is a leg of a brick adds `brick`, its place
 among the legs, and a session that is no leg writes nothing of it; nothing marks a
 session of a double day, which is worked out from what its day holds; a week the outline
-weighed by its events writes its `weights`, and any other week nothing of them. The cyclist's weeks
-are in `reference_weeks.json`, the triathlete's in
+weighed by its events writes its `weights`, and any other week nothing of them; a week
+of an athlete with a distance writes its `distance`, and any other nothing of it. The
+cyclist's weeks are in `reference_weeks.json`, the triathlete's in
 `reference_triathlon_weeks.json`, the triathlete with a brick's in
 `reference_brick_weeks.json`, the cyclist on Pyramidal's in
 `reference_pyramidal_weeks.json` and the triathlete on Pyramidal's in
@@ -116,16 +134,19 @@ are in `reference_weeks.json`, the triathlete's in
 `reference_norwegian_weeks.json` and the triathlete on Norwegian's in
 `reference_norwegian_triathlon_weeks.json`, the cyclist with double days' in
 `reference_norwegian_double_weeks.json`, the triathlete with double days' in
-`reference_norwegian_double_triathlon_weeks.json` and the triathlete with events' in
-`reference_events_weeks.json`. `--show` says a leg as a leg, each week the bricks asked
-of it that it left out (`app.planner.bricks.left_out`) when there are any, each week
-that wishes double days the ones it holds and the ones it left out
-(`app.planner.doubles.double_days`, `left_out`), a session's heart rate ceiling once,
+`reference_norwegian_double_triathlon_weeks.json`, the two on Long distance's in
+`reference_long_distance_half_weeks.json` and `reference_long_distance_full_weeks.json`,
+and the triathlete with events' in `reference_events_weeks.json`. `--show` says a leg as
+a leg, each week the bricks asked of it that it left out (`app.planner.bricks.left_out`)
+when there are any, each week that wishes double days the ones it holds and the ones it
+left out (`app.planner.doubles.double_days`, `left_out`), a session's heart rate ceiling once,
 after its steps, when it has one, and for a week weighed by its events each B or C
-event, its lighter days and the week's share of its usual target (`events_ratio`). Run
+event, its lighter days and the week's share of its usual target (`events_ratio`), and
+for an athlete with a distance the plan's distance in her heading and, beside a key
+session of a template marked long, that it is its sport's long session. Run
 from `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes the ten files anew
+    uv run python -m tests.planner.reference --write   # writes the twelve files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -143,7 +164,7 @@ from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.schema import PhaseName, Sport
+from app.methodology.schema import NamedFormat, PhaseName, Sport
 from app.planner.bricks import left_out
 from app.planner.ceiling import ceilings
 from app.planner.doubles import double_days, wished
@@ -173,11 +194,12 @@ from app.planner.plan import week_brief
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.planner.zones import ZONES, time_in_zones
 from app.publishing.text import PACE_UNITS, pace_text
-from app.validation.week import WeekContext
+from app.validation.week import WeekContext, long_key_ids
 
 POLARIZED_FILE = "polarized_80_20.yaml"
 PYRAMIDAL_FILE = "pyramidal.yaml"
 NORWEGIAN_FILE = "norwegian.yaml"
+LONG_DISTANCE_FILE = "long_distance.yaml"
 
 FIXTURE = Path(__file__).with_name("reference_weeks.json")
 TRIATHLON_FIXTURE = Path(__file__).with_name("reference_triathlon_weeks.json")
@@ -190,6 +212,8 @@ NORWEGIAN_DOUBLE_FIXTURE = Path(__file__).with_name("reference_norwegian_double_
 NORWEGIAN_DOUBLE_TRIATHLON_FIXTURE = Path(__file__).with_name(
     "reference_norwegian_double_triathlon_weeks.json"
 )
+LONG_DISTANCE_HALF_FIXTURE = Path(__file__).with_name("reference_long_distance_half_weeks.json")
+LONG_DISTANCE_FULL_FIXTURE = Path(__file__).with_name("reference_long_distance_full_weeks.json")
 EVENTS_FIXTURE = Path(__file__).with_name("reference_events_weeks.json")
 
 MINUTE = 60
@@ -269,10 +293,11 @@ TRIATHLON_EVENTS = (
 @dataclass(frozen=True, eq=False)
 class Athlete:
     """A made-up athlete whose plan gives reference weeks: what the plan is built from,
-    and the file its reference weeks are stored in. Both start on `FIRST_MONDAY` and
-    have their event on `EVENT_DAY`. The methodology is named here (`file`) and never
-    held: every step reads it through `methodology_of`, which reads the Polarized file
-    through `polarized`, so a test may put another file in its place."""
+    and the file its reference weeks are stored in. Each has its event on `EVENT_DAY`,
+    and starts on `FIRST_MONDAY` unless it names another Monday (`first_monday`). The
+    methodology is named here (`file`) and never held: every step reads it through
+    `methodology_of`, which reads the Polarized file through `polarized`, so a test may
+    put another file in its place."""
 
     name: str
     snapshot: Snapshot
@@ -292,6 +317,11 @@ class Athlete:
     # Her B and C events, by day, besides the A event on `EVENT_DAY` every athlete has;
     # none but for the triathlete with events.
     events: tuple[EventDay, ...] = ()
+    # The named distance of her A event, a triathlon's, which the ceilings and every week
+    # read (`WeekInputs.distance`); none but for the two on Long distance.
+    distance: NamedFormat | None = None
+    # The Monday of the plan's first week; None for `FIRST_MONDAY`.
+    first_monday: date | None = None
 
 
 CYCLIST = Athlete(
@@ -398,6 +428,28 @@ EVENTS_TRIATHLETE = replace(
     fixture=EVENTS_FIXTURE,
     events=TRIATHLON_EVENTS,
 )
+# The triathlete exactly, planned with the Long distance file and no levels, for a half
+# distance A event, over 20 weeks so that every phase of the file has its whole length.
+LONG_DISTANCE_FIRST_MONDAY = date(2026, 11, 9)
+LONG_DISTANCE_HALF_TRIATHLETE = replace(
+    TRIATHLETE,
+    name="triathlete for a half distance on Long distance",
+    levels={},
+    fixture=LONG_DISTANCE_HALF_FIXTURE,
+    file=LONG_DISTANCE_FILE,
+    distance="half",
+    first_monday=LONG_DISTANCE_FIRST_MONDAY,
+)
+# The same for a full distance A event, with her Wednesday window 06:00 to 08:00 in place
+# of 06:00 to 07:30: the full's long key run lasts 1 h 45 min at its first level, and her
+# long run's day is Wednesday.
+LONG_DISTANCE_FULL_TRIATHLETE = replace(
+    LONG_DISTANCE_HALF_TRIATHLETE,
+    name="triathlete for a full distance on Long distance",
+    template={**TRIATHLON_TEMPLATE, "wed": (_window(time(6, 0), time(8, 0)),)},
+    fixture=LONG_DISTANCE_FULL_FIXTURE,
+    distance="full",
+)
 ATHLETES: tuple[Athlete, ...] = (
     CYCLIST,
     TRIATHLETE,
@@ -408,6 +460,8 @@ ATHLETES: tuple[Athlete, ...] = (
     NORWEGIAN_TRIATHLETE,
     NORWEGIAN_DOUBLE_CYCLIST,
     NORWEGIAN_DOUBLE_TRIATHLETE,
+    LONG_DISTANCE_HALF_TRIATHLETE,
+    LONG_DISTANCE_FULL_TRIATHLETE,
     EVENTS_TRIATHLETE,
 )
 
@@ -432,8 +486,8 @@ def methodology_of(athlete: Athlete) -> LoadedMethodology:
 class Planned:
     """One week of the plan: the outline's week, what it was built from and what came of it.
 
-    `which` names a reference week (`build`, `recovery` or `event`), None for
-    the others. `ceiling` is the ceiling of the week's phase.
+    `which` names a reference week (`build`, `recovery`, `event`, `events`, `peak` or
+    `taper`), None for the others. `ceiling` is the ceiling of the week's phase.
     """
 
     which: str | None
@@ -455,14 +509,20 @@ def phase_ceilings(athlete: Athlete = CYCLIST) -> dict[PhaseName, float]:
         snapshot=athlete.snapshot,
         levels=athlete.levels,
         sports=athlete.sports,
+        distance=athlete.distance,
     )
+
+
+def first_monday_of(athlete: Athlete) -> date:
+    """The Monday of the athlete's first week: hers, else `FIRST_MONDAY`."""
+    return FIRST_MONDAY if athlete.first_monday is None else athlete.first_monday
 
 
 def outline(ceilings_by_phase: dict[PhaseName, float], athlete: Athlete = CYCLIST) -> Outline:
     return build_outline(
         OutlineInputs(
             methodology=methodology_of(athlete),
-            first_week=week_of(FIRST_MONDAY),
+            first_week=week_of(first_monday_of(athlete)),
             event_day=EVENT_DAY,
             reference_load=athlete.reference_load,
             fitness=athlete.fitness,
@@ -499,7 +559,8 @@ def context_of(inputs: WeekInputs) -> WeekContext:
 def _which(weeks: Sequence[OutlineWeek], athlete: Athlete = CYCLIST) -> dict[int, str]:
     """The indexes of the reference weeks among the outline's weeks: the three, and for an
     athlete with B or C events every other week whose days hold one of their days or a
-    lighter day (`events`)."""
+    lighter day (`events`), and for an athlete with a distance the first four weeks of the
+    peak (`peak`, but for one already named) and the first week of the taper (`taper`)."""
     found: dict[int, str] = {}
     for index in range(len(weeks) - 1):
         one, after = weeks[index], weeks[index + 1]
@@ -512,7 +573,22 @@ def _which(weeks: Sequence[OutlineWeek], athlete: Athlete = CYCLIST) -> dict[int
     for index, week in enumerate(weeks):
         if index not in found and touched.intersection(week.week.days):
             found[index] = "events"
+    if athlete.distance is not None:
+        # For these athletes the recovery week found above is the peak's first: the cycle
+        # of build and recovery weeks is counted back from the taper, and the file's peak
+        # of 8 weeks opens on a recovery week. That week keeps its name (`recovery`), and
+        # the peak's next three are `peak`.
+        peak = [index for index, week in enumerate(weeks) if week.phase == "peak"][:PEAK_WEEKS]
+        taper = [index for index, week in enumerate(weeks) if week.phase == "taper"][:1]
+        if len(peak) < PEAK_WEEKS or not taper or taper[0] in found:
+            raise ValueError("the outline has no four peak weeks and a taper week")
+        found.update({index: "peak" for index in peak if index not in found})
+        found.update(dict.fromkeys(taper, "taper"))
     return dict(sorted(found.items()))
+
+
+# How many of the peak's first weeks are reference weeks of an athlete with a distance.
+PEAK_WEEKS = 4
 
 
 @cache
@@ -547,6 +623,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
             # Her B and C events, then the A event, as a generated plan's weeks take them
             # (`events_of`): the A event alone for an athlete with none.
             events=(*athlete.events, *EVENTS),
+            distance=athlete.distance,
         )
         answer = build_week(inputs)
         if isinstance(answer, Refusal):
@@ -652,6 +729,8 @@ def _week_data(planned: Planned) -> dict[str, Any]:
         "monday": week.week.first_day.isoformat(),
         "phase": week.phase,
         "kind": week.kind,
+        # A week of an athlete with a distance writes it; any other writes nothing of it.
+        **({} if planned.inputs.distance is None else {"distance": planned.inputs.distance}),
         "planned_days": week.planned_days,
         "target_load": week.target_load,
         "set_by": week.set_by,
@@ -775,8 +854,11 @@ def _week_lines(planned: Planned) -> list[str]:
     if inputs.doubles:
         lines.append(f"  Double days: {_doubles_words(planned)}")
     names = _names(inputs.methodology)
+    long_ids = long_key_ids(inputs.methodology.phase(week.phase))
     for one in sessions:
         level = "" if one.level is None else f", level {one.level}"
+        if one.key and one.template_id in long_ids:
+            level += f", the {one.sport}'s long session"
         if one.brick is not None:
             kind = kinds[WEEKDAYS[one.day.weekday()]]
             level += f", brick, leg {one.brick} of {len(BRICKS[kind])}: {_kind_words(kind)}"
@@ -959,7 +1041,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the ten fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the twelve fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -999,6 +1081,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete with double days on Norwegian:")
         print()
         print(shown(NORWEGIAN_DOUBLE_TRIATHLETE), end="")
+        print()
+        print("The triathlete on Long distance, for a half distance triathlon:")
+        print()
+        print(shown(LONG_DISTANCE_HALF_TRIATHLETE), end="")
+        print()
+        print("The triathlete on Long distance, for a full distance triathlon:")
+        print()
+        print(shown(LONG_DISTANCE_FULL_TRIATHLETE), end="")
         print()
         print("The triathlete with events:")
         print()
