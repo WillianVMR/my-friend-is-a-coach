@@ -16795,7 +16795,23 @@ athlete on 2026-12-08).
     `eecf4e7`; a plan with no goal writes no `"marker"`, so its copy and
     `PARAMETERS_VERSION` stay as they were; an outline with no goal has no focus.
     The routes answer the new fields null or false.
-  - **The checker's own runs:** <the checker fills this>
+  - **The checker's own runs:** on 2026-12-10, on `8302e96` (only documents changed
+    after it): the backend's `ruff check`, `ruff format --check` and `mypy` clean
+    and its whole suite, 8,346 passed; the frontend's `pnpm lint`, `format:check`,
+    `typecheck` and `build` clean and its tests, 1,226 passed; `main` had not moved
+    from `517814a`. Before that, each piece by the checker's own run before the next
+    was started: the goal's rules and the outline, 3,486 passed; the week builder,
+    3,300; the plan, the copy and Generate, 5,433; the routes, the editor and the
+    coach, 5,817 and the frontend's checks; the reference athlete, 2,281, with
+    `--write` changing no fixture; the screens, the frontend's checks and 1,226
+    tests, and both scenes, the test's page, Settings' goal and the Calendar looked
+    at in the mock at 1280 and at 375 pixels; the light eve, 2,979, with `--write`
+    changing nothing. The comparison of 11,000 drawn weeks with no focus and no
+    test, before and after, was the writers' and was not run again by the checker.
+    The writers admitted piped test runs in pieces 6, 7, 8a, 8b, 9 and the light
+    eve, each rerun unpiped or superseded by a full run with its exit status kept,
+    but for piece 7's, which never ran pytest; one of the checker's own runs named a
+    test file that does not exist and was run again.
   - **What is left:**
     - A marker goal beside an event: step 17 (R166, R178).
     - The coach's prompt (lane A's) is silent on a focus, a test week, a test
