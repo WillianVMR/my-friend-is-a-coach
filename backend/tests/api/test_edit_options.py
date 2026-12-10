@@ -26,6 +26,7 @@ from tests.api.made_up_plans import ANOTHER_HASH
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import NOW, StoredWeek, a_stored_week, polarized
 from tests.editing.test_store import every_table
+from tests.editing.test_store_marker import a_test_week
 
 pytestmark = pytest.mark.db
 
@@ -306,6 +307,26 @@ def test_a_week_whose_file_is_not_installed_as_it_was_says_why_in_place(
         "applies_thresholds": False,
     }
     assert FILE_CHANGED.removesuffix(".") == options(api)["refused"]
+
+
+def test_a_week_whose_threshold_tests_file_changed_says_why_in_place(
+    api: TestClient, engine: Engine
+) -> None:
+    # A test week whose plan read a marker goal under another tests' hash than the
+    # installed one (step 16 of stage 3, part 2): refused as a changed methodology file.
+    a_test_week(engine)
+    assert "move_session" in options(api)["sessions"][2]["takes"]
+    with Session(engine) as session, session.begin():
+        plan = session.scalars(select(Plan)).one()
+        plan.parameters = {
+            **plan.parameters,
+            "marker": {**plan.parameters["marker"], "tests_sha256": "0" * 64},
+        }
+
+    answer = options(api)
+
+    assert answer["refused"] == FILE_CHANGED.removesuffix(".")
+    assert (answer["sessions"], answer["regenerates"]) == ([], False)
 
 
 def test_the_week_start_must_be_a_day(api: TestClient, week: StoredWeek) -> None:

@@ -72,6 +72,7 @@ from tests.editing.test_store import (
     what_was_published,
     xmins,
 )
+from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
 
@@ -89,7 +90,9 @@ def week(engine: Engine) -> StoredWeek:
 
 def read(engine: Engine, week: StoredWeek, now: datetime = NOW) -> WeekToEdit:
     with Session(engine, expire_on_commit=False) as session:
-        return read_week(session, athlete_of(session, week), installed(), now, MONDAY)
+        return read_week(
+            session, athlete_of(session, week), installed(), shipped_threshold_tests(), now, MONDAY
+        )
 
 
 def every_row(engine: Engine) -> list[PlannedSessionRow]:

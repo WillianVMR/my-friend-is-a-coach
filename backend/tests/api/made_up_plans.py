@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Plan, PlanPhase, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import LoadedMethodology
+from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner.model import (
     Item,
     PlannedRepeat,
@@ -150,17 +151,20 @@ def store_planned(
     made_at: datetime,
     phase: str = "build",
     parameters: dict[str, Any] | None = None,
+    tests: LoadedThresholdTests | None = None,
 ) -> list[uuid.UUID]:
     """Store a plan as `store_plan` does, with the planner's own `sessions` written as
-    Generate writes them (`app.planner.store.row_values`, titled by `title_of`), made
-    with `methodology`, whose hash the plan holds. Answers the sessions' ids, in the
-    order given (step 11 of stage 3)."""
+    Generate writes them (`app.planner.store.row_values`, titled by `title_of`, a
+    threshold test's among `tests`), made with `methodology`, whose hash the plan
+    holds. Answers the sessions' ids, in the order given (step 11 of stage 3)."""
     return _stored(
         engine,
         athlete_id,
         monday,
         lambda week: [
-            PlannedSessionRow(plan_week_id=week.id, **row_values(one, title_of(methodology, one)))
+            PlannedSessionRow(
+                plan_week_id=week.id, **row_values(one, title_of(methodology, one, tests))
+            )
             for one in sessions
         ],
         made_at=made_at,

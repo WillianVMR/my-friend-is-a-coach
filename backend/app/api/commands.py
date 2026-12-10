@@ -371,6 +371,7 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
                 session,
                 athlete,
                 request.app.state.methodologies,
+                request.app.state.threshold_tests,
                 request.app.state.clock(),
                 said.week_start,
                 [_command(one) for one in said.commands],
@@ -424,6 +425,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
                     session,
                     athlete,
                     request.app.state.methodologies,
+                    request.app.state.threshold_tests,
                     now,
                     said.week_start,
                     [_command(one) for one in said.commands],
@@ -474,6 +476,7 @@ def get_edit_options(
             session,
             athlete,
             request.app.state.methodologies,
+            request.app.state.threshold_tests,
             request.app.state.clock(),
             week_start,
         )

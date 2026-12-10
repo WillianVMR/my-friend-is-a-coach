@@ -2396,10 +2396,14 @@ def changed_by_hand(
     """Preview the commands on the week from `monday`, then apply them with the token."""
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        token = preview_change(session, athlete, INSTALLED, now, monday, commands).token
+        token = preview_change(
+            session, athlete, INSTALLED, shipped_threshold_tests(), now, monday, commands
+        ).token
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, athlete_id)
-        apply_change(session, athlete, INSTALLED, now, monday, commands, token)
+        apply_change(
+            session, athlete, INSTALLED, shipped_threshold_tests(), now, monday, commands, token
+        )
 
 
 def changes_of(engine: Engine, plan_id: uuid.UUID) -> list[tuple[Any, ...]]:
