@@ -656,7 +656,7 @@ def test_with_a_marker_goal_of_the_bike_generate_plans_its_focus(
     base = made_now(engine, ready, installed_of(api), NOW)
     with Session(engine) as session, session.begin():
         a_marker_goal(session, ready, date(2027, 2, 24))
-    assert api.get("/api/v1/goals").json()["in_force"]["type"] == "marker"
+    assert [one["type"] for one in api.get("/api/v1/goals").json()["in_force"]] == ["marker"]
     made = made_now(engine, ready, installed_of(api), NOW)
     assert made != base
     assert made.inputs.event is None
