@@ -28,10 +28,18 @@ from app.athlete.split import SENTENCES as SPLIT_SENTENCES
 from app.athlete.split import fault, names_exactly
 from app.athlete.week import Week
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
+from app.methodology.schema import (
+    PHASE_NAMES,
+    FillTemplate,
+    KeyTemplate,
+    NamedFormat,
+    PhaseName,
+    Sport,
+)
 from app.planner import brief as briefs
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
+from app.planner.distance import hold_distance, planned_phase
 from app.planner.doubles import wished
 from app.planner.fill import planned_shares
 from app.planner.model import EventDay, PlannedSession, Snapshot
@@ -128,6 +136,14 @@ class PlanInputs:
     whose file has a `double_days` block (`app.planner.store.own_doubles`).
     Every week the plan builds is asked for them by its kind (`wished`: a build
     week only); the ceilings never read them.
+
+    `distance` is the plan's distance (long distance, stage 3): a named triathlon
+    format, or None, the default; anything else is a ValueError. Its caller decides
+    it (`app.planner.store.own_distance`): the format of the plan's own A event when
+    that event is a triathlon of a named format and the methodology reads a
+    distance, else None. The ceilings, the brief's limits and every week the plan
+    builds read the key templates a plan of that distance takes
+    (`app.planner.distance.planned_phase`).
     """
 
     today: date
@@ -151,8 +167,10 @@ class PlanInputs:
     split: tuple[tuple[Sport, int], ...] | None = None
     events: tuple[EventDay, ...] = ()
     doubles: tuple[Weekday, ...] = ()
+    distance: NamedFormat | None = None
 
     def __post_init__(self) -> None:
+        hold_distance(self.distance)
         if self.split is not None:
             _hold_split(self.split, self.sports)
         hold_events(self.events, self.windows)
@@ -375,6 +393,7 @@ def _held(inputs: PlanInputs) -> _Held:
         levels=inputs.levels,
         sports=inputs.sports,
         shares=shares_of(inputs),
+        distance=inputs.distance,
     )
     position = first_position(inputs)
     outline_inputs = OutlineInputs(
@@ -396,7 +415,7 @@ def _held(inputs: PlanInputs) -> _Held:
         outline=outline,
         first=first,
         limits=limits_of(
-            phase=inputs.methodology.phase(outline.weeks[0].phase),
+            phase=planned_phase(inputs.methodology, outline.weeks[0].phase, inputs.distance),
             sports=inputs.sports,
             week=inputs.week,
             planned_days=first.planned_days,
@@ -429,6 +448,7 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             shares=shares_of(inputs),
             events=events_of(inputs),
             doubles=wished(inputs.doubles, outline.weeks[0].kind),
+            distance=inputs.distance,
         )
     )
 
@@ -513,6 +533,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
             levels=inputs.levels,
             sports=inputs.sports,
             shares=shares_of(inputs),
+            distance=inputs.distance,
         )
         for phase in outline.phases
         if held.ceilings[phase.name] == 0.0

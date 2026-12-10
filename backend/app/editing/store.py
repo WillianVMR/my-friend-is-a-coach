@@ -70,6 +70,7 @@ from app.planner.reads import week_span, week_windows
 from app.planner.stored import (
     bricks_asked,
     brief_planned,
+    distance_planned,
     doubles_planned,
     snapshot_from_json,
     split_planned,
@@ -270,7 +271,8 @@ def _editing(
     thresholds: Snapshot | None = None,
 ) -> Editing:
     """What the commands are applied in, for the plan's generated week, its changes given
-    oldest first: their snapshot is the week's thresholds (`_week_thresholds`)."""
+    oldest first: their snapshot is the week's thresholds (`_week_thresholds`), and their
+    distance the plan's as made (`distance_planned`; long distance, stage 3)."""
     return Editing(
         week=week_of(week_row.week_start),
         today=today,
@@ -282,6 +284,7 @@ def _editing(
         changes=_stored_changes(changes),
         rebuild=rebuild,
         thresholds=thresholds,
+        distance=distance_planned(plan.parameters),
     )
 
 
@@ -401,7 +404,9 @@ def _rebuild(
     ruling of step 14 of stage 3, after pick 2), and the double threshold days the plan
     read (`doubles_planned`) as the week's stored kind wishes them (`wished`: none for
     a recovery or a taper week), which bind it as the split does (a ruling of the
-    checker after R130; double-threshold days, stage 3). As stored now: each day's windows,
+    checker after R130; double-threshold days, stage 3), and the distance the plan was
+    made with (`distance_planned`, never the event as it is now; long distance, stage
+    3). As stored now: each day's windows,
     the limits, the fitness before the week and the week before's sessions exactly as
     the week is judged against (`checked`, read once for both), and the preferences.
 
@@ -445,6 +450,7 @@ def _rebuild(
         shares=None if split is None else shares(dict(split)),
         events=context.events,
         doubles=wished(doubles_planned(copy), kind),
+        distance=distance_planned(copy),
     )
 
 
@@ -487,7 +493,9 @@ def read_week(
         today,
         changes,
         rebuild=_rebuild(session, athlete, plan, week_row, methodology, checked, snapshot),
-        thresholds=store.snapshot_in_force(session, athlete.id, sports, today, methodology),
+        thresholds=store.snapshot_in_force(
+            session, athlete.id, sports, today, methodology, distance_planned(plan.parameters)
+        ),
     )
     return WeekToEdit(
         plan=plan,

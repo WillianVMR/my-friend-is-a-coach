@@ -51,7 +51,14 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Category, Environment, PhaseName, Sport
+from app.methodology.schema import (
+    NAMED_FORMATS,
+    Category,
+    Environment,
+    NamedFormat,
+    PhaseName,
+    Sport,
+)
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
 from app.planner.brief import BriefCase, WeekBrief
 from app.planner.doubles import double_days
@@ -622,12 +629,52 @@ def event_and_closed(
     2026-12-08, step 15 of stage 3: an event is read by its day).
     """
     closed = closed_days(events_near(session, athlete_id, week.first_day, week.last_day))
-    found = goals.in_force(goals.events(session, athlete_id), today)
-    if found is None or found.event_date is None or found.priority != A_EVENT:
-        return None, closed
-    if found.event_date < week.first_day:
+    found = _own_event(session, athlete_id, today, week)
+    if found is None or found.event_date is None:
         return None, closed
     return Event(name=found.name, day=found.event_date), closed
+
+
+def _own_event(session: Session, athlete_id: uuid.UUID, today: date, week: Week) -> Goal | None:
+    """The goal that is the plan's own A event for `week`, read today, or None: the
+    event in force today when it is an A event whose day is not before the week's
+    Monday (`event_and_closed`, `distance_read`)."""
+    found = goals.in_force(goals.events(session, athlete_id), today)
+    if found is None or found.event_date is None or found.priority != A_EVENT:
+        return None
+    if found.event_date < week.first_day:
+        return None
+    return found
+
+
+def distance_read(
+    session: Session,
+    athlete_id: uuid.UUID,
+    today: date,
+    week: Week,
+    methodology: LoadedMethodology,
+) -> NamedFormat | None:
+    """The distance a plan of `week` made with `methodology` reads today
+    (`PlanInputs.distance`; long distance, stage 3): `own_distance` of the plan's own A
+    event, the one `event_and_closed` reads. A file that reads no distance reads no
+    event for it, so Generate reads the tables as before."""
+    if not methodology.reads_a_distance():
+        return None
+    return own_distance(_own_event(session, athlete_id, today, week), methodology)
+
+
+def own_distance(event: Goal | None, methodology: LoadedMethodology) -> NamedFormat | None:
+    """The plan's distance (`PlanInputs.distance`; long distance, stage 3): the format
+    of the plan's own A event, `event`, when that event is a triathlon of a named format
+    and the plan's methodology reads a distance (`LoadedMethodology.reads_a_distance`);
+    None in every other case: no event, another discipline, a custom triathlon, a file
+    whose key templates carry no distance. The one place that decides it. The split
+    reads no format (decided by the athlete on 2026-12-08)."""
+    if event is None or event.discipline != goals.TRIATHLON:
+        return None
+    if event.format not in _DISTANCES or not methodology.reads_a_distance():
+        return None
+    return _DISTANCES[event.format]
 
 
 def fitness_before(
@@ -879,6 +926,7 @@ def snapshot_in_force(
     sports: Sequence[Sport],
     monday: date,
     methodology: LoadedMethodology | None,
+    distance: NamedFormat | None = None,
 ) -> Snapshot:
     """The thresholds of the planned `sports` in force on `monday`.
 
@@ -888,11 +936,12 @@ def snapshot_in_force(
     `reads_run_lthr`: the run is planned and a run key template of the
     methodology has a heart rate ceiling (the Norwegian step of stage 3); with
     no methodology, none. It is never missing: without it the ceiling's beats
-    are None.
+    are None. The key templates looked at are those a plan of `distance` takes
+    (long distance, stage 3).
     """
     run_lthr = (
         _in_force(session, athlete_id, RUN, "lthr", monday)
-        if methodology is not None and reads_run_lthr(methodology, sports)
+        if methodology is not None and reads_run_lthr(methodology, sports, distance)
         else None
     )
     return Snapshot(
@@ -959,6 +1008,10 @@ def week_reading(
       days, stage 3);
     - the event, and the days of the week a B or a C event closes
       (`event_and_closed`);
+    - the plan's distance: the format of that event when it is a triathlon of a
+      named format and the methodology reads a distance, else none
+      (`own_distance`; long distance, stage 3), which the snapshot, what is still
+      missing and the plan read;
     - the events whose day is from the Monday before the plan's first week to
       the Sunday after the last week of its outline (`events_span`,
       `events_near`), of any priority, the plan's own A event among them, by
@@ -978,7 +1031,12 @@ def week_reading(
     sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day, methodology)
+    distance = (
+        None
+        if methodology is None
+        else distance_read(session, athlete_id, today, week, methodology)
+    )
+    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day, methodology, distance)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(
@@ -989,6 +1047,7 @@ def week_reading(
         last_sync=last_sync_day(session, athlete),
         today=today,
         sports=sports,
+        distance=distance,
     )
     planned = week.first_day in mondays
     if found or methodology is None:
@@ -1021,8 +1080,13 @@ def week_reading(
         split=own_split(preferences, sports),
         events=events,
         doubles=own_doubles(preferences, methodology),
+        distance=distance,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+# Text read from a goal, to the distances it stands for.
+_DISTANCES: dict[str | None, NamedFormat] = {one: one for one in NAMED_FORMATS}
 
 
 def own_split(

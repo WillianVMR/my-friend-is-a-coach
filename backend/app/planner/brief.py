@@ -240,7 +240,9 @@ class BriefLimits:
     empty tuple for a planned day with no window that allows one); a weekday it
     does not hold is not a planned day. `preferences` gives the brick days and
     the days the three brick rules read; `phase` is the merged view of the
-    week's phase; `planned_days` the week's planned days. `keys_given_up` is how
+    week's phase as the plan's distance reads it, its key templates the plan's
+    group alone (`app.planner.distance.planned_phase`; long distance, stage 3);
+    `planned_days` the week's planned days. `keys_given_up` is how
     many key sessions the B and C events on the week's days stand for
     (`app.planner.events.keys_given_up`; step 15 of stage 3), 0 by default: the
     least and the most of key sessions a brief may ask are lowered by it

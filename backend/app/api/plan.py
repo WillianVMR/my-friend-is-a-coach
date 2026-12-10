@@ -55,7 +55,7 @@ from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PhaseName, Sport
+from app.methodology.schema import NamedFormat, PhaseName, Sport
 from app.planner import bricks, doubles, store
 from app.planner.brief import (
     LEAST_PERCENT,
@@ -102,6 +102,7 @@ from app.planner.stored import (
     bricks_asked,
     brief_filled,
     brief_planned,
+    distance_planned,
     doubles_left_out,
     events_built,
     events_planned,
@@ -1218,11 +1219,17 @@ def _stored_plan(
             )
             for one in weeks
         ],
-        made_from=_made_from(session, plan, copy, today),
+        made_from=_made_from(session, plan, copy, today, loaded),
     )
 
 
-def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: date) -> MadeFrom:
+def _made_from(
+    session: Session,
+    plan: PlanRow,
+    copy: Mapping[str, Any],
+    today: date,
+    loaded: LoadedMethodology | None,
+) -> MadeFrom:
     """What the plan was made from, with the week's thresholds, whether they are those of
     an apply, whether they are no longer those in force, and whether its event has
     changed since.
@@ -1258,7 +1265,12 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     the athlete's pick). It changed too when the events near the plan's week, from
     the Monday before it to the Sunday after it (`week_span`), are not those the
     copy holds (`events_planned`) read now (`store.events_near`; step 15 of stage 3,
-    part 2, a ruling of the checker).
+    part 2, a ruling of the checker). And it changed when the distance the plan was
+    made with (`distance_planned`) is not the one a plan of its week reads now
+    (`store.distance_read`) with the plan's own file as installed, `loaded`, the
+    installed file of the plan's id (long distance, stage 3); with that file not
+    installed under the same hash nothing can be read now, and the distance is taken
+    as made (a ruling of piece 2).
     """
     read = week_thresholds_read(session, plan)
     week = read.snapshot
@@ -1279,6 +1291,12 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     plan_week = week_of(plan.week_start)
     event, _ = store.event_and_closed(session, plan.athlete_id, today, plan_week)
     near = store.events_near(session, plan.athlete_id, *week_span(plan_week))
+    made_with = distance_planned(copy)
+    distance = (
+        store.distance_read(session, plan.athlete_id, today, plan_week, loaded)
+        if loaded is not None and loaded.sha256 == plan.methodology_hash
+        else made_with
+    )
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=week.ftp,
@@ -1293,7 +1311,14 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
         own_split=_own_split(copy),
         thresholds_changed=changed,
         event_changed=event_changed(
-            copy["event"], event, today, week=plan_week, planned=events_planned(copy), read=near
+            copy["event"],
+            event,
+            today,
+            week=plan_week,
+            planned=events_planned(copy),
+            read=near,
+            planned_distance=made_with,
+            distance=distance,
         ),
     )
 
@@ -1306,6 +1331,8 @@ def event_changed(
     week: Week,
     planned: Collection[EventDay] = (),
     read: Collection[EventDay] = (),
+    planned_distance: NamedFormat | None = None,
+    distance: NamedFormat | None = None,
 ) -> bool:
     """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
     None for a base), is not `now`, the event Generate reads for the plan's week today
@@ -1316,7 +1343,9 @@ def event_changed(
     has not changed by it, whatever is in force now: no event is in force once its day
     has passed, and the plan's event only took place (a ruling inside the athlete's
     pick of 2026-12-08). Otherwise a name or a day that differs counts, and so does an
-    event where the plan had none, or the reverse.
+    event where the plan had none, or the reverse, and so does the distance the plan
+    was made with, `planned_distance` (its copy's), that is not `distance`, the one a
+    plan of its week reads now (long distance, stage 3).
 
     Then the events near the week (a ruling of the checker of 2026-12-09): `planned`,
     the events the copy holds (`events_planned`), and `read`, the events read now, each
@@ -1337,7 +1366,7 @@ def event_changed(
 
     if own is None or own >= today:
         found = None if now is None else {"name": now.name, "day": now.day.isoformat()}
-        if found != made_for:
+        if found != made_for or distance != planned_distance:
             return True
     return compared(planned) != compared(read)
 

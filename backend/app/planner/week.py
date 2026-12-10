@@ -60,12 +60,14 @@ from app.methodology.schema import (
     FillTemplate,
     KeyTemplate,
     Methodology,
+    NamedFormat,
     PhaseName,
     Sport,
 )
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
+from app.planner.distance import hold_distance, planned_phase
 from app.planner.doubles import DoubleDay, asked_days, planned_doubles
 from app.planner.events import closed_days, event_days, keys_given_up, light_days
 from app.planner.fill import BIKE as BIKE
@@ -237,6 +239,13 @@ class WeekInputs:
     once, or a ValueError. Whoever fills it decides in which weeks; the builder
     takes it as given and reads it only on a phase whose file has a
     `double_days` block (`weeks_by_count`).
+
+    `distance` is the plan's distance (long distance, stage 3), a named triathlon
+    format or None, None by default, or a ValueError: the week reads the key
+    templates of the phase that a plan of that distance takes
+    (`app.planner.distance.planned_phase`), for its cycle, its counts, a brief's
+    key sessions, its double days and the thresholds it needs. With None, on a
+    file whose key templates carry no distance, it is built exactly as before.
     """
 
     methodology: LoadedMethodology
@@ -254,8 +263,10 @@ class WeekInputs:
     shares: Mapping[Sport, Fraction] | None = None
     events: tuple[EventDay, ...] = ()
     doubles: tuple[Weekday, ...] = ()
+    distance: NamedFormat | None = None
 
     def __post_init__(self) -> None:
+        hold_distance(self.distance)
         if not _in_sport_order(self.sports):
             raise ValueError(
                 "a week's sports are one or more of bike, run and swim, each once, in that order"
@@ -324,7 +335,7 @@ def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) ->
 def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
     """Refuse, with a ValueError, what a brief that passed its check against the week cannot
     ask (`WeekInputs`)."""
-    phase = inputs.methodology.phase(inputs.week.phase)
+    phase = planned_phase(inputs.methodology, inputs.week.phase, inputs.distance)
     if brief.split is not None:
         if set(brief.split) != set(inputs.sports):
             raise ValueError("a brief's split names every sport of the week, and no other")
@@ -1505,8 +1516,11 @@ def weeks_by_count(
 
     A wished day the week does not hold is said by `app.planner.doubles.left_out`.
     Nothing here refuses because of a double day.
+
+    The phase is read as a plan of the week's distance reads it
+    (`planned_phase`): its key templates are the plan's group alone.
     """
-    phase = inputs.methodology.phase(inputs.week.phase)
+    phase = planned_phase(inputs.methodology, inputs.week.phase, inputs.distance)
     refused = _thresholds(phase, inputs)
     if refused is not None:
         return refused

@@ -18,7 +18,8 @@ from typing import Literal
 from app.athlete.availability import Weekday, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, Sport
+from app.methodology.schema import PHASE_NAMES, NamedFormat, Sport
+from app.planner.distance import planned_phase
 from app.planner.model import Snapshot
 from app.planner.sessions import anchors
 from app.planner.week import BIKE, RUN, SENTENCES, SWIM, needed_templates, needs_lthr
@@ -66,13 +67,14 @@ def _needs_anchor(
     preferences: Preferences,
     sports: Sequence[Sport],
     anchor: str,
+    distance: NamedFormat | None,
 ) -> bool:
     # The week builder's own rule (`_thresholds` in `app.planner.week`): a
     # template a week needs (`needed_templates`) has a target against `anchor`.
     return any(
         anchor in anchors(one)
         for name in PHASE_NAMES
-        for one in needed_templates(methodology.phase(name), preferences, sports)
+        for one in needed_templates(planned_phase(methodology, name, distance), preferences, sports)
     )
 
 
@@ -85,6 +87,7 @@ def missing(
     last_sync: date | None,
     today: date,
     sports: Sequence[Sport] = (BIKE,),
+    distance: NamedFormat | None = None,
 ) -> tuple[MissingCase, ...]:
     """What is still missing to generate a week planned for `sports`, each case once, in
     the order of `MISSING`.
@@ -109,6 +112,9 @@ def missing(
     - `no_window`, `no_run_window`, `no_swim_window`: the bike, the run or the
       swim is planned and no window of the weekly template allows it.
     - `no_methodology`: no methodology is chosen.
+
+    A template a week needs is one of the key templates a plan of `distance` takes
+    (`app.planner.distance.planned_phase`; long distance, stage 3), None by default.
     """
     found: list[MissingCase] = []
     if last_sync is None or last_sync < today - timedelta(days=1):
@@ -119,21 +125,24 @@ def missing(
         BIKE in sports
         and methodology is not None
         and snapshot.lthr is None
-        and any(needs_lthr(methodology.phase(name), preferences, sports) for name in PHASE_NAMES)
+        and any(
+            needs_lthr(planned_phase(methodology, name, distance), preferences, sports)
+            for name in PHASE_NAMES
+        )
     ):
         found.append("no_lthr")
     if (
         RUN in sports
         and methodology is not None
         and snapshot.threshold_pace is None
-        and _needs_anchor(methodology, preferences, sports, "threshold_pace")
+        and _needs_anchor(methodology, preferences, sports, "threshold_pace", distance)
     ):
         found.append("no_threshold_pace")
     if (
         SWIM in sports
         and methodology is not None
         and snapshot.css is None
-        and _needs_anchor(methodology, preferences, sports, "css")
+        and _needs_anchor(methodology, preferences, sports, "css", distance)
     ):
         found.append("no_css")
     for sport in (BIKE, RUN, SWIM):

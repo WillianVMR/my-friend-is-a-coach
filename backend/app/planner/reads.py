@@ -21,7 +21,8 @@ from app.athlete.availability import Weekday, Window, windows_on
 from app.athlete.fitness import FATIGUE_DAYS, averaged
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, Sport
+from app.methodology.schema import PHASE_NAMES, NamedFormat, Sport
+from app.planner.distance import planned_phase
 from app.planner.fill import SPORTS
 from app.planner.outline import fitness_after, step_cycle, weeks_counted
 
@@ -223,7 +224,11 @@ def _added_up(sports: Sequence[Sport], by_sport: Mapping[Sport, float], what: st
     return math.fsum(_from_zero(by_sport.get(sport, 0.0), what) for sport in sports)
 
 
-def reads_run_lthr(methodology: LoadedMethodology, sports: Collection[Sport]) -> bool:
+def reads_run_lthr(
+    methodology: LoadedMethodology,
+    sports: Collection[Sport],
+    distance: NamedFormat | None = None,
+) -> bool:
     """Whether a plan of `sports` on `methodology` reads the run's LTHR (spec 9.5).
 
     Decided with the plan of the Norwegian step of stage 3 (2026-12-08): true
@@ -232,14 +237,16 @@ def reads_run_lthr(methodology: LoadedMethodology, sports: Collection[Sport]) ->
     phase that names its own key templates replaces them all (`phases.merge`),
     so every phase's merged view is looked at, as `ready.missing` does for the
     bike's LTHR. Whether the LTHR is confirmed does not matter here: without it
-    the week is still made, and the ceiling's beats are None.
+    the week is still made, and the ceiling's beats are None. The key templates
+    looked at are those a plan of `distance` takes (`planned_phase`; long distance,
+    stage 3), None by default.
     """
     if "run" not in sports:
         return False
     return any(
         template.sport == "run" and template.hr_ceiling is not None
         for name in PHASE_NAMES
-        for template in methodology.phase(name).key_sessions.templates
+        for template in planned_phase(methodology, name, distance).key_sessions.templates
     )
 
 

@@ -40,7 +40,15 @@ from uuid import UUID
 
 from app.athlete.week import Week, week_of
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
+from app.methodology.schema import (
+    PHASE_NAMES,
+    FillTemplate,
+    KeyTemplate,
+    NamedFormat,
+    PhaseName,
+    Sport,
+)
+from app.planner.distance import hold_distance, planned_phase
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, Snapshot
 from app.planner.plan import refusal_text, title_of
 from app.planner.schedule import free_windows
@@ -422,6 +430,13 @@ class Editing:
     plan's sports, which `ApplyThreshold` sets the week on. Both are None by
     default, and a command that needs one is not applied in an editing without
     it: that is the caller's fault, and raises.
+
+    `distance` is the distance the plan was made with, as its copy holds it (long
+    distance, stage 3), a named triathlon format or None, None by default, or a
+    ValueError: the key templates a replace or an add may name are those a plan
+    of that distance takes (`app.planner.distance.planned_phase`), never the
+    event as it is now. A session's own key template is found by its id in the
+    phase's whole list, so a stored session never loses it.
     """
 
     week: Week
@@ -433,8 +448,10 @@ class Editing:
     changes: Mapping[UUID, Change] = field(default_factory=_no_changes)
     rebuild: WeekInputs | None = None
     thresholds: Snapshot | None = None
+    distance: NamedFormat | None = None
 
     def __post_init__(self) -> None:
+        hold_distance(self.distance)
         if not isinstance(self.changes, Mapping) or not all(
             isinstance(key, UUID) and isinstance(value, Change)
             for key, value in self.changes.items()
@@ -472,6 +489,8 @@ class Editing:
             raise ValueError("a week is built again for the plan's sports")
         if rebuild.snapshot != self.snapshot:
             raise ValueError("a week is built again on the week's thresholds")
+        if rebuild.distance != self.distance:
+            raise ValueError("a week is built again with the plan's distance")
 
 
 @dataclass(frozen=True)
@@ -516,7 +535,12 @@ class _Applying:
         self.given = len(self.held)
         self.editing = editing
         phase = editing.methodology.phase(editing.phase)
-        self.keys = phase.key_sessions.templates
+        # The key templates a replace or an add may name are the plan's group; a
+        # session's own is found in the phase's whole list (`key_template_of`).
+        self.keys = planned_phase(
+            editing.methodology, editing.phase, editing.distance
+        ).key_sessions.templates
+        self.every_key = phase.key_sessions.templates
         self.fills = phase.fill_sessions.templates
 
     # --- what every command that names a session checks first --------------------------
@@ -576,8 +600,9 @@ class _Applying:
 
     def key_template_of(self, session: PlannedSession) -> KeyTemplate | None:
         """The key template of the week's phase a session was made from, or None when the
-        phase has none of its id."""
-        return next((one for one in self.keys if one.id == session.template_id), None)
+        phase has none of its id: found in the phase's whole list, whatever the plan's
+        distance (long distance, stage 3)."""
+        return next((one for one in self.every_key if one.id == session.template_id), None)
 
     @staticmethod
     def a_length(seconds: int | None) -> int:

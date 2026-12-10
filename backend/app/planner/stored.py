@@ -33,7 +33,8 @@ back by `split_planned` (events, stage 3). The events the plan read besides its
 own A event are read back by `events_planned`, and with it by `events_built`
 (step 15 of stage 3, part 2). The athlete's double threshold days the plan read
 are read back by `doubles_planned`, and those a generated week does not hold by
-`doubles_left_out` (double-threshold days, stage 3).
+`doubles_left_out` (double-threshold days, stage 3). The plan's distance is read
+back by `distance_planned` (long distance, stage 3).
 """
 
 import math
@@ -44,7 +45,7 @@ from typing import Any, get_args
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.split import fault
-from app.methodology.schema import Methodology, Sport
+from app.methodology.schema import NAMED_FORMATS, Methodology, NamedFormat, Sport
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.doubles import left_out, wished
 from app.planner.model import (
@@ -85,6 +86,8 @@ from app.planner.zones import ZONES, TimeInZones
 # exactly what it was.
 # Still 1 after double threshold days (stage 3): `"doubles"` in `"preferences"` is
 # written only for a plan that reads one.
+# Still 1 after the plan's distance (long distance, stage 3): `"distance"` is written
+# only for a plan made with one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -114,6 +117,9 @@ _SNAPSHOT_KEYS = frozenset({"ftp", "lthr"})
 # run's LTHR, the Norwegian step of stage 3).
 _SNAPSHOT_OPTIONAL_KEYS = ("threshold_pace", "css", "run_lthr")
 _ZONE_KEYS = frozenset(ZONES)
+
+# Text read back, to the distances it stands for.
+_DISTANCES: dict[str, NamedFormat] = {one: one for one in NAMED_FORMATS}
 
 # Text read back, to the priorities it stands for.
 _PRIORITIES: dict[str, EventPriority] = {one: one for one in get_args(EventPriority)}
@@ -411,6 +417,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     sport to whole percent in the order bike, run, swim, only for a plan made
     with one (`PlanInputs.split`). It is compared, so two plans that differ by
     it never compare equal.
+    The plan's distance (long distance, stage 3), by the same rule: `"distance"`, a
+    named triathlon format, only for a plan made with one (`PlanInputs.distance`).
+    It is compared, so two plans that differ by it never compare equal. Read back
+    by `distance_planned`.
     `"reads_run_lthr": true` only for a plan that read the run's LTHR (the
     Norwegian step of stage 3, `app.planner.reads.reads_run_lthr`: the run is
     planned and a run key template of the methodology has a heart rate
@@ -479,7 +489,9 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["bricks_asked"] = [[day, kind] for day, kind in made.bricks_asked]
     if inputs.split is not None:
         copy["split"] = dict(inputs.split)
-    if plan_reads_run_lthr(inputs.methodology, inputs.sports):
+    if inputs.distance is not None:
+        copy["distance"] = inputs.distance
+    if plan_reads_run_lthr(inputs.methodology, inputs.sports, inputs.distance):
         copy["reads_run_lthr"] = True
     own = with_own_event((), None if event is None else event.day)
     events = sorted(
@@ -757,6 +769,23 @@ def split_planned(copy: Mapping[str, Any]) -> tuple[tuple[Sport, int], ...] | No
     if fault(found.values()) is not None:
         raise ValueError("a plan's split keeps to the rule of a split")
     return tuple((sport, found[sport]) for sport in SPORTS if sport in found)
+
+
+def distance_planned(copy: Mapping[str, Any]) -> NamedFormat | None:
+    """The distance a stored plan was made with, from its copy of the inputs, as
+    `PlanInputs.distance` holds it: a named triathlon format, or None when it was made
+    with none (long distance, stage 3).
+
+    `parameters` writes `"distance"` only for a plan made with one, so a copy without
+    the key was made with none. A ValueError for a `"distance"` that is not a named
+    format, null included.
+    """
+    if "distance" not in copy:
+        return None
+    stored = copy["distance"]
+    if not isinstance(stored, str) or stored not in _DISTANCES:
+        raise ValueError("a plan's distance is stored as a named triathlon format")
+    return _DISTANCES[stored]
 
 
 def events_planned(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
