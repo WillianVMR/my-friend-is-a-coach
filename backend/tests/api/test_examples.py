@@ -110,6 +110,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
     "plan-session.json": plan.PlannedSessionDetail,
+    # A week and a session's page with a session the coach wrote (step C4 of the coach).
+    "plan-weeks-written.json": plan.PlanWeeks,
+    "plan-session-written.json": plan.PlannedSessionDetail,
     # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
@@ -129,6 +132,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "coach.json": coach.CoachStatus,
     "coach-conversations.json": coach.Conversations,
     "coach-conversation.json": coach.ConversationDetail,
+    # Conversations whose last message holds a draft of sessions: a whole week, and a
+    # single change (step C4 of the coach).
+    "coach-conversation-sessions.json": coach.ConversationDetail,
+    "coach-conversation-sessions-change.json": coach.ConversationDetail,
     "coach-event-text.json": coach.TextEvent,
     "coach-event-tool.json": coach.ToolEvent,
     "coach-event-done.json": coach.DoneEvent,
@@ -936,6 +943,75 @@ def test_the_coach_draft_example_is_what_propose_brief_gives() -> None:
         assert template.name == one["name"]
         assert template.levels is not None
         assert one["level"] < len(template.levels)
+
+
+def _length(items: list[dict[str, Any]]) -> int:
+    """The seconds of a session page's steps, a repeat counted `count` times."""
+    return sum(
+        one["count"] * _length(one["steps"]) if "count" in one else one["seconds"] for one in items
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "removed", "added", "sports"),
+    [
+        ("coach-conversation-sessions.json", 1, 4, {"bike", "run", "swim"}),
+        ("coach-conversation-sessions-change.json", 1, 1, {"bike", "run"}),
+    ],
+)
+def test_the_sessions_draft_examples_hold_together(
+    name: str, removed: int, added: int, sports: set[str]
+) -> None:
+    """The made-up drafts of sessions (step C4 of the coach) are on the last message, alone;
+    a session the draft adds has no id and is written with a purpose, one that stays has an
+    id; each session's length is its steps', and the week's sums are its sessions'."""
+    messages = json.loads((_examples() / name).read_text())["messages"]
+    assert [bool(one["sessions_drafts"]) for one in messages] == [False] * (len(messages) - 1) + [
+        True
+    ]
+    assert all(not one["drafts"] for one in messages)
+    (draft,) = messages[-1]["sessions_drafts"]
+    sessions = draft["sessions"]
+
+    assert len(draft["removed"]) == removed
+    assert {one["id"] for one in draft["removed"]}.isdisjoint(one["id"] for one in sessions)
+    new = [one for one in sessions if one["id"] is None]
+    assert len(new) == added
+    for one in sessions:
+        assert one["written"] == (one["purpose"] is not None)
+        assert one["written"] or one["id"] is not None
+        assert one["length_seconds"] == _length(one["steps"])
+        assert one["key"] == (one["category"] != "low")
+    assert all(one["written"] and one["level"] is None for one in new)
+    assert {one["sport"] for one in sessions} == sports
+    assert any("count" in step for one in sessions for step in one["steps"])
+    assert draft["planned_seconds"] == sum(one["length_seconds"] for one in sessions)
+    assert draft["load"] == pytest.approx(sum(one["load"] for one in sessions))
+    assert [one["sport"] for one in draft["by_sport"]] == [
+        sport for sport in ("bike", "run", "swim") if sport in sports
+    ]
+    for part in draft["by_sport"]:
+        its = [one for one in sessions if one["sport"] == part["sport"]]
+        assert part["planned_seconds"] == sum(one["length_seconds"] for one in its)
+        assert part["load"] == pytest.approx(sum(one["load"] for one in its))
+        assert part["share"] == pytest.approx(part["planned_seconds"] / draft["planned_seconds"])
+
+
+def test_the_written_examples_show_a_session_the_coach_wrote() -> None:
+    """A week and a session's page each hold a session the coach wrote (step C4 of the
+    coach): written, of the coach's origin, with no level; only the page has its purpose."""
+    page = json.loads((_examples() / "plan-session-written.json").read_text())
+    (week,) = json.loads((_examples() / "plan-weeks-written.json").read_text())["weeks"]
+    listed = [one for one in week["sessions"] if one["written"]]
+
+    assert page["written"]
+    assert page["purpose"]
+    assert page["origin"] == "coach"
+    assert page["level"] is None
+    assert page["seconds"] == _length(page["steps"])
+    assert len(listed) == 1
+    assert listed[0]["origin"] == "coach"
+    assert listed[0]["level"] is None
 
 
 def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:

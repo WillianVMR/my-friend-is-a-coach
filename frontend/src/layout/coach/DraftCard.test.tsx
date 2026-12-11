@@ -108,6 +108,7 @@ function said(text: string, ended: TurnEnded | null): ShownMessage {
     client_id: `019b0000-0000-7000-8000-${String(++made).padStart(12, '0')}`,
     ended,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 
@@ -124,6 +125,7 @@ function reply(
     client_id: null,
     ended: null,
     drafts,
+    sessions_drafts: [],
   }
 }
 

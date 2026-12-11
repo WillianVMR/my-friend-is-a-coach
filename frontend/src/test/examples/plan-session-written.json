@@ -1,0 +1,82 @@
+{
+  "id": "019ab2c0-0000-7000-8000-000000000301",
+  "day": "2026-12-15",
+  "start": "18:00",
+  "seconds": 3660,
+  "title": "Over-unders",
+  "sport": "bike",
+  "environment": "trainer",
+  "key": true,
+  "level": null,
+  "load": 72.0,
+  "reason": {
+    "case": "key",
+    "sentence": "One of the week's key sessions."
+  },
+  "brick": null,
+  "double": null,
+  "origin": "coach",
+  "locked": false,
+  "skipped": false,
+  "warned": false,
+  "edited_outside": null,
+  "written": true,
+  "week_start": "2026-12-14",
+  "snapshot": {
+    "ftp": 250.0,
+    "lthr": 160.0,
+    "threshold_pace": null,
+    "css": null,
+    "run_lthr": null
+  },
+  "steps": [
+    {
+      "kind": "warmup",
+      "seconds": 900,
+      "anchor": "ftp",
+      "target": [138, 188],
+      "percent": [55, 75],
+      "metres": null,
+      "hr_ceiling": null
+    },
+    {
+      "count": 3,
+      "steps": [
+        {
+          "kind": "work",
+          "seconds": 480,
+          "anchor": "ftp",
+          "target": [238, 250],
+          "percent": [95, 100],
+          "metres": null,
+          "hr_ceiling": null
+        },
+        {
+          "kind": "recovery",
+          "seconds": 240,
+          "anchor": "ftp",
+          "target": [125, 150],
+          "percent": [50, 60],
+          "metres": null,
+          "hr_ceiling": null
+        }
+      ]
+    },
+    {
+      "kind": "cooldown",
+      "seconds": 600,
+      "anchor": "ftp",
+      "target": [125, 163],
+      "percent": [50, 65],
+      "metres": null,
+      "hr_ceiling": null
+    }
+  ],
+  "text": "Warm-up\n- 15m 55-75%\n\n3x\n- 8m 95-100%\n- 4m 50-60%\n\nCool-down\n- 10m 50-65%",
+  "published": false,
+  "published_at": null,
+  "remote_seconds": null,
+  "length_agrees": null,
+  "test": null,
+  "purpose": "Time just under and at threshold, to raise what you can hold for an hour."
+}

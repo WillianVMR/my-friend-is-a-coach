@@ -2618,6 +2618,90 @@ export interface DraftGenerated {
   replace: boolean
 }
 
+/**
+ * Where a draft of sessions stands, worked out when read: its sessions were used
+ * for its week (`used`); a newer draft of either kind stands in its
+ * conversation (`replaced`); its week can take it now (`offered`); or none of
+ * these (`past`).
+ */
+export type SessionsDraftStanding = 'offered' | 'used' | 'replaced' | 'past'
+
+/** A session of the week as a draft of sessions would leave it. */
+export interface SessionsDraftSession {
+  /** The stored session's id; null for one the draft adds. */
+  id: string | null
+  day: string
+  /** "HH:MM" on the athlete's own clock. */
+  start: string
+  length_seconds: number
+  title: string
+  sport: PlannedSport
+  environment: PlannedEnvironment
+  key: boolean
+  /** The index of its template's level from 0; null without levels and when written. */
+  level: number | null
+  load: number
+  /** Why it is in its week, in its sentence. */
+  reason: string
+  /** The kind of brick it is a leg of, its place from 1 and how many legs; null for none. */
+  brick_kind: BrickKind | null
+  brick_leg: number | null
+  brick_legs: number | null
+  /** Its place among a double threshold day's two sessions; null for none. */
+  double: SessionDouble | null
+  /** Whether the coach wrote it (no template). */
+  written: boolean
+  /** The coach's purpose; null unless written. */
+  purpose: string | null
+  /** The highest zone a work step reaches. */
+  category: 'low' | 'moderate' | 'high'
+  /** In the order they are done, a repeat once with its count; the engine's targets. */
+  steps: (SessionStep | SessionRepeat)[]
+}
+
+/** A session of the week that a draft of sessions takes away. */
+export interface SessionsRemoved {
+  id: string
+  day: string
+  title: string
+}
+
+/** A rule the week as a draft would leave it breaks, with its fixed sentence. */
+export interface SessionsDraftWarning {
+  /** Both null for a rule of the whole week; the start null for one of a day. */
+  day: string | null
+  /** "HH:MM" on the athlete's own clock. */
+  start: string | null
+  sentence: string
+}
+
+/**
+ * A draft of a week's sessions by the coach, as its conversation shows it: what
+ * the coach was shown. It is used by POST
+ * /coach/conversations/{id}/sessions-drafts/{draft_id}/use, which takes no body
+ * and answers a `Plan`, as generate does.
+ */
+export interface ShownSessionsDraft {
+  /** The id the route that uses it takes. */
+  id: string
+  week_start: string
+  week_end: string
+  standing: SessionsDraftStanding
+  /** The coach's reason. */
+  why: string
+  /** By day, then start. */
+  removed: SessionsRemoved[]
+  /** By day, then start: the sessions that stay and those added. */
+  sessions: SessionsDraftSession[]
+  warnings: SessionsDraftWarning[]
+  target_load: number
+  /** The sum of its sessions' loads and of their lengths, of those that stand. */
+  load: number
+  planned_seconds: number
+  /** Each of the plan's sports, in the order bike, run, swim. */
+  by_sport: DraftSportSum[]
+}
+
 /** A message as the screen shows it. */
 export interface ShownMessage {
   id: string
@@ -2635,6 +2719,9 @@ export interface ShownMessage {
   /** The coach's drafts of its turn, on the turn's last coach message, in the order they
    * were made; empty on every other message. */
   drafts: ShownDraft[]
+  /** The coach's drafts of sessions of its turn, placed and ordered as `drafts`;
+   * empty on every other message. */
+  sessions_drafts: ShownSessionsDraft[]
 }
 
 /** A conversation and its messages (GET /coach/conversations/{id}, and what POST

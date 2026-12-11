@@ -1,0 +1,252 @@
+{
+  "id": "019a6c20-7c41-7d3a-9f10-2b6c8d4e5f81",
+  "title": "A harder run on Thursday",
+  "started_at": "2026-12-11T08:30:00Z",
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "tokens": {
+    "input_tokens": 21480,
+    "output_tokens": 3920,
+    "cache_read_tokens": 17920,
+    "cache_write_tokens": 2310
+  },
+  "messages": [
+    {
+      "tools": [],
+      "unsupported_numbers": [],
+      "client_id": "8b3e4c0a-5d6f-4071-9b2c-3d4e5f6a7b8c",
+      "ended": {
+        "end": "end",
+        "sentence": null
+      },
+      "drafts": [],
+      "sessions_drafts": [],
+      "id": "019a6c20-7c42-7a01-8b11-0a1b2c3d4e21",
+      "role": "athlete",
+      "text": "Can Thursday's run be a tempo run instead?"
+    },
+    {
+      "tools": ["Reading where you stand", "Reading your week"],
+      "unsupported_numbers": [],
+      "client_id": null,
+      "ended": null,
+      "drafts": [],
+      "sessions_drafts": [],
+      "id": "019a6c20-7c43-7a02-8b12-0a1b2c3d4e22",
+      "role": "coach",
+      "text": "Let me read where you stand and the week."
+    },
+    {
+      "tools": [],
+      "unsupported_numbers": [],
+      "client_id": null,
+      "ended": null,
+      "drafts": [],
+      "sessions_drafts": [
+        {
+          "id": "019a6c20-7c49-7a08-8b18-0a1b2c3d4e28",
+          "week_start": "2026-12-14",
+          "week_end": "2026-12-20",
+          "standing": "offered",
+          "why": "A tempo run in place of the easy run, as you asked for one quality run.",
+          "removed": [
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000222",
+              "day": "2026-12-17",
+              "title": "Easy run"
+            }
+          ],
+          "sessions": [
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000221",
+              "day": "2026-12-15",
+              "start": "18:00",
+              "length_seconds": 3660,
+              "title": "Long intervals",
+              "sport": "bike",
+              "environment": "trainer",
+              "key": true,
+              "level": 1,
+              "load": 80.5,
+              "reason": "One of the week's key sessions.",
+              "brick_kind": null,
+              "brick_leg": null,
+              "brick_legs": null,
+              "double": null,
+              "written": false,
+              "purpose": null,
+              "category": "moderate",
+              "steps": [
+                {
+                  "kind": "warmup",
+                  "seconds": 900,
+                  "anchor": "ftp",
+                  "target": [138, 188],
+                  "percent": [55, 75],
+                  "metres": null,
+                  "hr_ceiling": null
+                },
+                {
+                  "count": 3,
+                  "steps": [
+                    {
+                      "kind": "work",
+                      "seconds": 480,
+                      "anchor": "ftp",
+                      "target": [238, 250],
+                      "percent": [95, 100],
+                      "metres": null,
+                      "hr_ceiling": null
+                    },
+                    {
+                      "kind": "recovery",
+                      "seconds": 240,
+                      "anchor": "ftp",
+                      "target": [125, 150],
+                      "percent": [50, 60],
+                      "metres": null,
+                      "hr_ceiling": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "cooldown",
+                  "seconds": 600,
+                  "anchor": "ftp",
+                  "target": [125, 163],
+                  "percent": [50, 65],
+                  "metres": null,
+                  "hr_ceiling": null
+                }
+              ]
+            },
+            {
+              "id": null,
+              "day": "2026-12-17",
+              "start": "07:00",
+              "length_seconds": 3660,
+              "title": "Tempo run",
+              "sport": "run",
+              "environment": "outdoor",
+              "key": true,
+              "level": null,
+              "load": 52.0,
+              "reason": "One of the week's key sessions.",
+              "brick_kind": null,
+              "brick_leg": null,
+              "brick_legs": null,
+              "double": null,
+              "written": true,
+              "purpose": "Two blocks at tempo, the run's one quality session.",
+              "category": "moderate",
+              "steps": [
+                {
+                  "kind": "warmup",
+                  "seconds": 900,
+                  "anchor": "threshold_pace",
+                  "target": [338, 386],
+                  "percent": [70, 80],
+                  "metres": null,
+                  "hr_ceiling": null
+                },
+                {
+                  "count": 2,
+                  "steps": [
+                    {
+                      "kind": "work",
+                      "seconds": 900,
+                      "anchor": "threshold_pace",
+                      "target": [293, 307],
+                      "percent": [88, 92],
+                      "metres": null,
+                      "hr_ceiling": null
+                    },
+                    {
+                      "kind": "recovery",
+                      "seconds": 180,
+                      "anchor": "threshold_pace",
+                      "target": [360, 415],
+                      "percent": [65, 75],
+                      "metres": null,
+                      "hr_ceiling": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "cooldown",
+                  "seconds": 600,
+                  "anchor": "threshold_pace",
+                  "target": [360, 415],
+                  "percent": [65, 75],
+                  "metres": null,
+                  "hr_ceiling": null
+                }
+              ]
+            },
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000223",
+              "day": "2026-12-19",
+              "start": "08:00",
+              "length_seconds": 10800,
+              "title": "Endurance ride outdoors",
+              "sport": "bike",
+              "environment": "outdoor",
+              "key": false,
+              "level": null,
+              "load": 150.0,
+              "reason": "The week's long ride.",
+              "brick_kind": null,
+              "brick_leg": null,
+              "brick_legs": null,
+              "double": null,
+              "written": false,
+              "purpose": null,
+              "category": "low",
+              "steps": [
+                {
+                  "kind": "warmup",
+                  "seconds": 900,
+                  "anchor": "ftp",
+                  "target": [125, 150],
+                  "percent": [50, 60],
+                  "metres": null,
+                  "hr_ceiling": null
+                },
+                {
+                  "kind": "work",
+                  "seconds": 9900,
+                  "anchor": "ftp",
+                  "target": [150, 180],
+                  "percent": [60, 72],
+                  "metres": null,
+                  "hr_ceiling": null
+                }
+              ]
+            }
+          ],
+          "warnings": [],
+          "target_load": 300.0,
+          "load": 282.5,
+          "planned_seconds": 18120,
+          "by_sport": [
+            {
+              "sport": "bike",
+              "planned_seconds": 14460,
+              "load": 230.5,
+              "share": 0.7980132450331126
+            },
+            {
+              "sport": "run",
+              "planned_seconds": 3660,
+              "load": 52.0,
+              "share": 0.20198675496688742
+            }
+          ]
+        }
+      ],
+      "id": "019a6c20-7c44-7a03-8b13-0a1b2c3d4e23",
+      "role": "coach",
+      "text": "Here is Thursday with a tempo run in place of the easy one. Nothing else changes."
+    }
+  ]
+}

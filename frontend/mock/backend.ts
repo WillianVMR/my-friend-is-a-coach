@@ -10882,6 +10882,7 @@ function athleteSaid(
     client_id: clientId,
     ended,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 
@@ -10899,6 +10900,7 @@ function coachSaid(
     client_id: null,
     ended: null,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 

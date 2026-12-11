@@ -55,6 +55,8 @@ import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
 import changes from './examples/changes.json'
 import coachConversation from './examples/coach-conversation.json'
+import coachConversationSessionsChange from './examples/coach-conversation-sessions-change.json'
+import coachConversationSessions from './examples/coach-conversation-sessions.json'
 import coachConversations from './examples/coach-conversations.json'
 import coachDone from './examples/coach-event-done.json'
 import coachError from './examples/coach-event-error.json'
@@ -69,7 +71,9 @@ import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
 import planBrief from './examples/plan-brief.json'
+import planSessionWritten from './examples/plan-session-written.json'
 import planSession from './examples/plan-session.json'
+import planWeeksWritten from './examples/plan-weeks-written.json'
 import planWeeks from './examples/plan-weeks.json'
 import plan from './examples/plan.json'
 import preferences from './examples/preferences.json'
@@ -139,6 +143,9 @@ const checkedMethodology: AsJson<MethodologyDetail> = methodology
 const checkedPlan: AsJson<Plan> = plan
 const checkedPlanWeeks: AsJson<PlanWeeks> = planWeeks
 const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
+const checkedPlanWeeksWritten: AsJson<PlanWeeks> = planWeeksWritten
+const checkedPlanSessionWritten: AsJson<PlannedSessionDetail> =
+  planSessionWritten
 const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
@@ -151,6 +158,10 @@ const checkedChanges: AsJson<WeekHistory> = changes
 const checkedCoach: AsJson<CoachStatus> = coach
 const checkedCoachConversations: AsJson<Conversations> = coachConversations
 const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
+const checkedCoachConversationSessions: AsJson<ConversationDetail> =
+  coachConversationSessions
+const checkedCoachConversationSessionsChange: AsJson<ConversationDetail> =
+  coachConversationSessionsChange
 const checkedCoachText: AsJson<CoachTextEvent> = coachText
 const checkedCoachTool: AsJson<CoachToolEvent> = coachTool
 const checkedCoachDone: AsJson<CoachDoneEvent> = coachDone
@@ -187,6 +198,11 @@ export const methodologyExample = checkedMethodology as MethodologyDetail
 export const planExample = checkedPlan as Plan
 export const planWeeksExample = checkedPlanWeeks as PlanWeeks
 export const planSessionExample = checkedPlanSession as PlannedSessionDetail
+/** A week holding a session the coach wrote (step C4 of the coach). */
+export const planWeeksWrittenExample = checkedPlanWeeksWritten as PlanWeeks
+/** The page of a session the coach wrote, with its purpose. */
+export const planSessionWrittenExample =
+  checkedPlanSessionWritten as PlannedSessionDetail
 export const planBriefExample = checkedPlanBrief as WeekBriefOptions
 export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
@@ -201,6 +217,12 @@ export const coachConversationsExample =
   checkedCoachConversations as Conversations
 export const coachConversationExample =
   checkedCoachConversation as ConversationDetail
+/** A conversation whose last message holds a draft of a whole week's sessions. */
+export const coachConversationSessionsExample =
+  checkedCoachConversationSessions as ConversationDetail
+/** A conversation whose last message holds a draft of one change: one out, one in. */
+export const coachConversationSessionsChangeExample =
+  checkedCoachConversationSessionsChange as ConversationDetail
 export const coachTextExample = checkedCoachText as CoachTextEvent
 export const coachToolExample = checkedCoachTool as CoachToolEvent
 export const coachDoneExample = checkedCoachDone as CoachDoneEvent

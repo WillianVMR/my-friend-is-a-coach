@@ -46,7 +46,9 @@ from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
-from app.chat.tools.propose_brief import DraftBrief, DraftWeek
+from app.chat.tools.propose_brief import DraftBrief, DraftSportSum, DraftWeek
+from app.chat.tools.propose_sessions import SessionsDraftSession, SessionsRemoved
+from app.chat.tools.week import WeekWarning
 from app.db.models import Athlete, Conversation, ConversationMessage
 from app.db.models import Plan as PlanRow
 from app.db.session import get_session
@@ -258,6 +260,38 @@ class ShownDraft(BaseModel):
     edited: bool
 
 
+# Where a draft of sessions stands, worked out when read: `used`, its sessions were used
+# for its week; else `replaced`, a newer draft stands in its conversation; else
+# `offered`, its week can take it now; else `past` (step C4 of the coach). Only the
+# newest draft of the conversation, of either kind, can be offered: a newer brief draft
+# replaces an older draft of sessions and the other way round, so the standings of both
+# kinds (`DraftStanding` too) are worked out from one ordering of the two kinds; the
+# piece that fills `sessions_drafts` decides that ordering.
+SessionsDraftStanding = Literal["offered", "used", "replaced", "past"]
+
+
+class ShownSessionsDraft(BaseModel):
+    """A draft of a week's sessions by the coach, as its conversation shows it (step C4 of
+    the coach). The removed sessions, the sessions, the warnings and the numbers are the
+    tool's result as stored: the athlete is shown what the coach was shown."""
+
+    # The id of the stored row that holds the tool's result.
+    id: uuid.UUID
+    # The week drafted, Monday to Sunday.
+    week_start: date
+    week_end: date
+    standing: SessionsDraftStanding
+    # The coach's reason, trimmed.
+    why: str
+    removed: list[SessionsRemoved]
+    sessions: list[SessionsDraftSession]
+    warnings: list[WeekWarning]
+    target_load: float
+    load: float
+    planned_seconds: int
+    by_sport: list[DraftSportSum]
+
+
 class ShownMessage(BaseModel):
     """A message as the screen shows it."""
 
@@ -275,6 +309,9 @@ class ShownMessage(BaseModel):
     # The drafts of the coach's turn, on the last coach message of the turn, in the order
     # they were made; empty on every other message.
     drafts: list[ShownDraft]
+    # The drafts of sessions of the coach's turn, placed and ordered as `drafts` are;
+    # empty on every other message (step C4 of the coach). None is shown yet.
+    sessions_drafts: list[ShownSessionsDraft]
 
 
 class ConversationDetail(BaseModel):
@@ -452,6 +489,7 @@ def _shown(
                     client_id=one.client_id,
                     ended=_ended(one.turn_end),
                     drafts=[],
+                    sessions_drafts=[],
                 )
             )
         elif message.role == "assistant":
@@ -469,6 +507,7 @@ def _shown(
                     client_id=None,
                     ended=None,
                     drafts=[],
+                    sessions_drafts=[],
                 )
             )
             if turn is not None:
