@@ -19920,7 +19920,10 @@ athlete on 2026-12-08).
   next free number is 0033); no new dependency, no new route, no change to a
   methodology file or to the threshold tests' file, nothing sent to Intervals.icu,
   no model called. It takes the risk numbers R213 to R239, R240 to R244 being lane
-  A's.
+  A's. Pushed on the athlete's word on 2026-12-11 (branch `stage-3/seasons-2`,
+  head `454919f`), merged by the athlete as PR 74 (`ae64e76`) on 2026-12-11 at
+  19:37 UTC, and seen live on 2026-12-11 at 20:20 UTC, the public description of
+  the API naming `test_week_note` on the goals, `/health` answering 200.
   - **Decided by the athlete** with the part's plan, approved on 2026-12-11
     ("Approve as written"), two picks, both (a), as recommended: (1) a marker goal
     whose test week comes after the A event the plan aims at waits for the event,
@@ -20018,9 +20021,7 @@ athlete on 2026-12-08).
     passed.
   - **Risks:** R213 to R223; R166, R178 and R204 closed; R203 brought up to date.
   - **What is left:**
-    - The review report and the athlete's push word.
-    - The pull request, its merge and its deploy: to be recorded. The branch is not
-      pushed yet.
+    - The pull request, its merge and its deploy: recorded above (PR 74).
     - The coach's prompt (lane A's) has four phrases only partly true beside an A
       event, sent to lane A as facts (15.4, R223).
     - Open: R213 to R223, and R203.
