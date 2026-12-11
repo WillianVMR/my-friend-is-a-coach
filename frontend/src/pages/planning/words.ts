@@ -1,5 +1,6 @@
 import type {
   BrickKind,
+  PlanEvent,
   PlanEventDay,
   BriefBy,
   CommandKind,
@@ -339,6 +340,15 @@ export function planEventInWords(event: PlanEventDay): string {
   if (event.priority !== 'B') return head
   return `${head} (${event.light_days} ${event.light_days === 1 ? 'lighter day' : 'lighter days'})`
 }
+
+/**
+ * An A event after the plan's own, which the plan does not plan yet, as the
+ * outline names it (step 17 of stage 3, part 1): "Later: Made-up Autumn
+ * Classic, 18 Apr 2027, not planned yet." The name and the day are the
+ * server's.
+ */
+export const laterEventInWords = ({ name, day }: PlanEvent): string =>
+  `Later: ${name}, ${formatDay(day)}, not planned yet.`
 
 /**
  * The marker goal a plan read, as the outline says it in place of an event

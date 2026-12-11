@@ -287,11 +287,37 @@ def test_two_zeros_in_a_row_pass(tmp_path: Path) -> None:
     assert only(validate_outline(zeros, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
 
 
-def test_the_first_taper_week_is_held_against_a_recovery_week_before_it(tmp_path: Path) -> None:
+def test_the_first_taper_week_is_not_held_against_a_recovery_week_before_it(
+    tmp_path: Path,
+) -> None:
+    # A recovery week before a taper comes only after an A event (step 17 of stage 3,
+    # pick 3); the taper week is the file's factor of the last build load, held below
+    # it by the file's own checks, so it is not compared with the recovery week.
     made = taper_outline(("recovery", 70), ("taper", 70))
+    above = taper_outline(("build", 100), ("recovery", 65), ("taper", 70))
+
+    assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
+    assert only(validate_outline(above, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
+
+
+def test_a_second_taper_week_is_still_held_against_the_first_after_a_recovery_week(
+    tmp_path: Path,
+) -> None:
+    # Week 1 follows a recovery week and is not compared; week 2 is not below week 1.
+    made = taper_outline(("recovery", 65), ("taper", 70), ("taper", 70))
 
     assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == [
-        ("not_below_week_before", Where(monday(1)), 70, 70)
+        ("not_below_week_before", Where(monday(2)), 70, 70)
+    ]
+
+
+def test_a_taper_week_not_below_a_build_week_before_it_is_still_reported(
+    tmp_path: Path,
+) -> None:
+    made = taper_outline(("recovery", 65), ("build", 100), ("taper", 100))
+
+    assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == [
+        ("not_below_week_before", Where(monday(2)), 100, 100)
     ]
 
 

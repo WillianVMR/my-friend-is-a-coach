@@ -995,7 +995,7 @@ def test_with_the_bikes_and_the_runs_lthr_the_snapshot_holds_the_bikes(engine: E
         # An A event after the week, and in it: the plan's event, no day closed.
         (EVENT_DAY, "A", Event(name=EVENT_NAME, day=EVENT_DAY), None),
         (date(2027, 1, 23), "A", Event(name=EVENT_NAME, day=date(2027, 1, 23)), None),
-        # An A event in force today whose day is before the week's Monday: none.
+        # An A event whose day is before the week's Monday, in force today: none.
         (date(2027, 1, 15), "A", None, None),
         # A B or a C event in the week closes its day, and is no event of the plan.
         (date(2027, 1, 21), "B", None, date(2027, 1, 21)),
@@ -1004,7 +1004,7 @@ def test_with_the_bikes_and_the_runs_lthr_the_snapshot_holds_the_bikes(engine: E
         (date(2027, 1, 28), "B", None, None),
     ],
 )
-def test_the_event_in_force_today_gives_the_plans_event_or_a_closed_day(
+def test_an_event_read_by_its_day_gives_the_plans_event_or_a_closed_day(
     engine: Engine, day: date, priority: str, event: Event | None, closed: date | None
 ) -> None:
     with Session(engine) as session, session.begin():

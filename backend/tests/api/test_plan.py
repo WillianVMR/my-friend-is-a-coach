@@ -51,6 +51,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
+from app.planner import focus
 from app.planner.brief import WeekBrief
 from app.planner.model import REASONS, EventDay, PlannedHrCeiling, PlannedStep, Snapshot
 from app.planner.plan import BriefBy, Event, MadePlan, brief_reading, make_plan, title_of
@@ -510,6 +511,8 @@ def expected_plan(
         # These plans read no B or C event (step 15 of stage 3, part 2).
         "events": [],
         "marker": marker,
+        # These athletes hold no A event after the plan's own (step 17 of stage 3, part 1).
+        "later_events": [],
         "phases": [
             {
                 "name": one.name,
@@ -655,7 +658,7 @@ def test_with_a_marker_goal_of_the_bike_generate_plans_its_focus(
     base = made_now(engine, ready, installed_of(api), NOW)
     with Session(engine) as session, session.begin():
         a_marker_goal(session, ready, date(2027, 2, 24))
-    assert api.get("/api/v1/goals").json()["in_force"]["type"] == "marker"
+    assert [one["type"] for one in api.get("/api/v1/goals").json()["in_force"]] == ["marker"]
     made = made_now(engine, ready, installed_of(api), NOW)
     assert made != base
     assert made.inputs.event is None
@@ -740,6 +743,42 @@ def test_the_brief_of_a_test_week_asks_no_key_session(
     assert (keys["least"], keys["most"]) == (0, 0)
     # The week built with no brief holds the test as its one key session.
     assert keys["methodology"] == [{"template": "bike_ftp_test_20", "level": None}]
+
+
+def test_a_test_week_with_one_c_event_holds_its_test_beside_it(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # Step 17 of stage 3, part 1, ruling 7: no new rule, the builder decides as before. A C
+    # event on Tuesday the 19th stands for a key session (W-KEYS); the Polarized file's
+    # base allows two a week, so the test's try, the test as the one key session added,
+    # still has a week, and the test is planned.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 1, 20))
+    a_b_or_c_event(engine, ready, date(2027, 1, 19), "C")
+
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert week["test"] == {"marker": "ftp", "planned": True, "sentence": None}
+
+
+def test_a_test_week_whose_events_fill_its_key_sessions_leaves_the_test_out_and_says_it(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # Ruling 7: two C events in the test week, on Tuesday the 19th and Thursday the 21st,
+    # stand for the two key sessions the Polarized file allows a week, so the test's try
+    # has no week (one key session more is above the most) and the week is built without
+    # it, which the week says in the fixed sentence of a test left out.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, ready, date(2027, 1, 20))
+    a_b_or_c_event(engine, ready, date(2027, 1, 19), "C")
+    a_b_or_c_event(engine, ready, date(2027, 1, 21), "C", name="Another made-up smaller race")
+
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert week["test"] == {"marker": "ftp", "planned": False, "sentence": focus.TEST_LEFT_OUT}
+    assert not [one for one in week["sessions"] if one["key"]]
 
 
 def test_a_marker_goal_of_a_sport_not_practiced_changes_nothing(
@@ -3815,6 +3854,73 @@ def test_a_b_event_the_week_was_generated_with_has_not_changed(
     assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
 
 
+# --- a season of several goals (step 17 of stage 3, part 1; ruling 10) -------------------
+
+
+def test_an_a_event_added_before_the_plans_own_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # The plan aims at the A event of 28 March; an A event on Sunday 7 March, after the
+    # week's Monday and before the plan's own, is the A event Generate aims at now.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 3, 7), "A", name="An earlier race")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_a_event_added_after_the_plans_own_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # An A event on Sunday 30 May, after the plan's own: the plan still aims at 28 March.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 5, 30), "A", name="A later race")
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["event_changed"] is False
+    assert made_from["goal_changed"] is False
+
+
+def test_a_b_event_added_far_from_the_generated_week_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # A B event on Saturday 6 March, six weeks after the week of 18 January: outside the
+    # days compared, and never the plan's event.
+    generate(api)
+    a_b_or_c_event(engine, with_an_event, date(2027, 3, 6), "B", light_days=3)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_a_marker_goal_added_beside_the_plans_a_event_changes_nothing(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # A marker goal of the bike whose test week is the week of 22 February: read by no
+    # plan with an A event ahead (ruling 6), so the plan's goal, none, has not changed.
+    generate(api)
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 2, 24))
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["goal_changed"] is False
+    assert made_from["event_changed"] is False
+
+
+def test_an_a_event_set_in_a_base_plans_week_stays_a_change_once_its_day_passed(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    # A base plan of the week of 18 January; an A event set after it on Thursday the 21st
+    # is a change. On Friday the 22nd its day has passed and it is still the plan's event
+    # by its day (ruling 5), and in any case an event of the week that the copy does not
+    # hold (`events_near`), which made it a change before step 17 too.
+    generate(api)
+    a_b_or_c_event(engine, ready, date(2027, 1, 21), "A", name="A race in the week")
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+    clock.now = datetime(2027, 1, 22, 15, 0, tzinfo=UTC)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
 def test_a_generated_week_near_a_b_event_says_its_events_and_the_plan_those_it_read(
     api: TestClient, engine: Engine, ready: uuid.UUID
 ) -> None:
@@ -4261,3 +4367,45 @@ def test_a_plan_that_read_no_runs_lthr_was_made_from_none(api: TestClient, engin
     on_ceilings(api, engine, None)
 
     assert generate(api)["plan"]["made_from"]["run_lthr"] is None
+
+
+# --- the later A events the outline names (step 17 of stage 3, part 1; pick 2) -------------
+
+
+def test_the_later_a_events_are_named_earliest_first_and_a_later_b_event_is_not(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # The plan aims at the A event of 28 March; A events on Sundays 29 August and 30 May
+    # come after it, a B event on Sunday 25 April is not an A event.
+    a_b_or_c_event(engine, with_an_event, date(2027, 8, 29), "A", name="The last race")
+    a_b_or_c_event(engine, with_an_event, date(2027, 5, 30), "A", name="A later race")
+    a_b_or_c_event(engine, with_an_event, date(2027, 4, 25), "B", light_days=3)
+
+    answer = generate(api)
+
+    later = [
+        {"name": "A later race", "day": "2027-05-30"},
+        {"name": "The last race", "day": "2027-08-29"},
+    ]
+    assert answer["plan"]["later_events"] == later
+    assert the_plan(api)["plan"]["later_events"] == later
+
+
+def test_a_plan_with_an_a_event_and_none_after_names_none(
+    api: TestClient, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+
+    assert the_plan(api)["plan"]["later_events"] == []
+
+
+def test_a_plan_with_no_a_event_of_its_own_names_no_later_event(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # A base plan; an A event set after it is not the plan's, and is not named here.
+    generate(api)
+    a_b_or_c_event(engine, ready, date(2027, 5, 30), "A", name="A later race")
+
+    plan = the_plan(api)["plan"]
+    assert plan["event"] is None
+    assert plan["later_events"] == []

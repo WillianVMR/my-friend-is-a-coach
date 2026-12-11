@@ -25,31 +25,35 @@
     { "id": "half", "swim_km": 1.9, "bike_km": 90, "run_km": 21.1 },
     { "id": "full", "swim_km": 3.8, "bike_km": 180, "run_km": 42.2 }
   ],
-  "in_force": {
-    "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d01",
-    "type": "event",
-    "state": "in_force",
-    "name": "Made-up Lake Triathlon",
-    "discipline": "triathlon",
-    "sports": ["bike", "run", "swim"],
-    "format": "olympic",
-    "legs": { "swim_km": 1.5, "bike_km": 40, "run_km": 10 },
-    "date": "2027-06-20",
-    "distance_km": 51.5,
-    "duration": "2:45",
-    "priority": "A",
-    "light_days": null,
-    "can_take_back": false,
-    "not_practiced": ["swim"],
-    "marker": null,
-    "target": null,
-    "focus_weeks": null,
-    "block_first_day": null,
-    "test_week_first_day": null,
-    "test_week_last_day": null,
-    "threshold_now": null,
-    "reached": null
-  },
+  "in_force": [
+    {
+      "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d01",
+      "type": "event",
+      "state": "in_force",
+      "name": "Made-up Lake Triathlon",
+      "discipline": "triathlon",
+      "sports": ["bike", "run", "swim"],
+      "format": "olympic",
+      "legs": { "swim_km": 1.5, "bike_km": 40, "run_km": 10 },
+      "date": "2027-06-20",
+      "distance_km": 51.5,
+      "duration": "2:45",
+      "priority": "A",
+      "light_days": null,
+      "can_take_back": false,
+      "not_practiced": ["swim"],
+      "marker": null,
+      "target": null,
+      "focus_weeks": null,
+      "block_first_day": null,
+      "test_week_first_day": null,
+      "test_week_last_day": null,
+      "threshold_now": null,
+      "reached": null,
+      "not_planned_yet": null
+    }
+  ],
+  "base": null,
   "earlier": [
     {
       "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d02",
@@ -65,7 +69,7 @@
       "duration": null,
       "priority": "B",
       "light_days": 4,
-      "can_take_back": false,
+      "can_take_back": true,
       "not_practiced": [],
       "marker": null,
       "target": null,
@@ -74,7 +78,8 @@
       "test_week_first_day": null,
       "test_week_last_day": null,
       "threshold_now": null,
-      "reached": null
+      "reached": null,
+      "not_planned_yet": null
     },
     {
       "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d03",
@@ -99,7 +104,8 @@
       "test_week_first_day": null,
       "test_week_last_day": null,
       "threshold_now": null,
-      "reached": null
+      "reached": null,
+      "not_planned_yet": null
     }
   ],
   "test_days": [

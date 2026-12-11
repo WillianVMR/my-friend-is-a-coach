@@ -33,6 +33,11 @@ spec 10.2 says each point, and which the athlete decided.
   test week is the last place of a cycle, a recovery week, and week n counted
   back from it (0 is the test week) has the place (length - 1 - n) mod the
   cycle's length.
+- The week after the week of an A event (decided by the athlete on 2026-12-10,
+  step 17 of stage 3, pick 3) is a recovery week when it is the outline's first
+  week, whatever its place, unless it is a taper week; the weeks after it keep
+  their places. The plan's events reach from the Monday before its first week
+  (`app.planner.reads.events_span`), so such an event is among `events`.
 - Loads (spec 10.2) walk forward from the reference load, which stands in for
   the last build week before the outline. A build week is the last build week
   raised by its phase's cycle, a recovery week that week eased by it. The first
@@ -71,7 +76,7 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import MaxFitnessRampPerWeek, StepCycle, Taper
 from app.methodology.schema import PHASE_NAMES, Methodology, PhaseName, Sport
 from app.planner import focus
-from app.planner.events import day_weights
+from app.planner.events import after_an_a_event, day_weights
 from app.planner.model import EventDay, MarkerGoalRead
 
 # How many weeks an outline without an event runs (spec 10.2).
@@ -509,7 +514,9 @@ def _progression(
     factor (1.0 unless a taper week), from the last build week and the taper week before.
 
     With a marker goal the places are counted back from its test week, the last week,
-    which takes the cycle's last place."""
+    which takes the cycle's last place. A first week that comes after an A event
+    (`after_an_a_event`) and is not a taper week is a recovery week, whatever its
+    place, with or without an A event ahead or a marker goal."""
     name = layout.names[index]
     kind: WeekKind
     factor = 1.0
@@ -528,7 +535,11 @@ def _progression(
             place = (layout.build_weeks - (layout.before_taper - index)) % layout.length
         else:
             place = (inputs.first_position + index) % layout.length
-        if cycle.is_recovery_week(place):
+        if cycle.is_recovery_week(place) or (
+            index == 0 and after_an_a_event(inputs.events, layout.weeks[0])
+        ):
+            # The week after an A event's week is a recovery week whatever its counted
+            # place (the athlete's pick 3 of 2026-12-10); the weeks after keep theirs.
             kind = "recovery"
             full = cycle.recovery_load(last_build)
         else:

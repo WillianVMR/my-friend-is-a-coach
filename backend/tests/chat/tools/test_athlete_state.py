@@ -88,23 +88,29 @@ def test_it_says_where_the_athlete_stands_today(
             },
         ],
         "methodology": "Polarized 80/20",
-        # 100,000 m is 100 km. A cycling event has no format and no legs.
-        "event": {
-            "name": "A made-up race",
-            "day": "2027-03-28",
-            "discipline": "cycling",
-            "sports": ["bike"],
-            "format": None,
-            "legs": None,
-            "distance_km": 100.0,
-            "duration_h_mm": None,
-            "priority": "A",
-            # An A event has no lighter days.
-            "light_days": None,
-        },
-        # With an event in force there is no marker goal.
+        # 100,000 m is 100 km. A cycling event has no format and no legs. The one
+        # event in force is an A event: the one the plan aims at, and the list's one.
+        "event": THE_WORLDS_EVENT,
+        "events": [THE_WORLDS_EVENT],
+        # No marker goal is in force.
         "marker_goal": None,
+        "marker_goals": [],
     }
+
+
+THE_WORLDS_EVENT = {
+    "name": "A made-up race",
+    "day": "2027-03-28",
+    "discipline": "cycling",
+    "sports": ["bike"],
+    "format": None,
+    "legs": None,
+    "distance_km": 100.0,
+    "duration_h_mm": None,
+    "priority": "A",
+    # An A event has no lighter days.
+    "light_days": None,
+}
 
 
 def test_its_numbers_are_the_screens(
@@ -133,7 +139,7 @@ def test_its_numbers_are_the_screens(
     methodologies = read(api, "/api/v1/methodologies")
     (chosen,) = [one for one in methodologies["installed"] if one["id"] == methodologies["chosen"]]
     assert state["methodology"] == chosen["name"]
-    event = read(api, "/api/v1/goals")["in_force"]
+    event = read(api, "/api/v1/goals")["in_force"][0]
     assert state["event"] == {
         "name": event["name"],
         "day": event["date"],
@@ -200,7 +206,7 @@ def test_a_triathlon_is_given_with_its_format_and_legs(
         "priority": "A",
         "light_days": None,
     }
-    screen = read(api, "/api/v1/goals")["in_force"]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert (event["discipline"], event["format"], event["legs"]) == (
         screen["discipline"],
         screen["format"],
@@ -232,10 +238,13 @@ def test_a_b_event_is_given_with_its_lighter_days(
             .values(priority="B", light_days=stored)
         )
 
-    event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
 
+    # A B event is no event the plan aims at (step 17 of stage 3): it is in `events`.
+    assert state["event"] is None
+    (event,) = state["events"]
     assert (event["priority"], event["light_days"]) == ("B", given)
-    screen = read(api, "/api/v1/goals")["in_force"]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert (event["priority"], event["light_days"]) == (screen["priority"], screen["light_days"])
 
 
@@ -243,9 +252,11 @@ def test_a_c_event_has_no_lighter_days(engine: Engine, installed: Installed, row
     with Session(engine) as session, session.begin():
         session.execute(update(Goal).where(Goal.athlete_id == rows.athlete_id).values(priority="C"))
 
-    event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
 
-    assert (event["priority"], event["light_days"]) == ("C", None)
+    # A C event is no event the plan aims at (step 17 of stage 3): it is in `events`.
+    assert state["event"] is None
+    assert state["events"] == [THE_WORLDS_EVENT | {"priority": "C"}]
 
 
 def a_marker_goal(
@@ -317,7 +328,7 @@ def test_a_marker_goal_in_force_is_given_as_no_event_and_as_itself(
 
     state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
 
-    assert state["event"] is None
+    assert (state["event"], state["events"]) == (None, [])
     assert state["marker_goal"] == {
         "marker": marker,
         "sport": sport,
@@ -328,10 +339,12 @@ def test_a_marker_goal_in_force_is_given_as_no_event_and_as_itself(
         **targets,
         "reached": reached,
         "not_practiced": not_practiced,
-        # A plan reads it when its sport is practiced (step 16 of stage 3, part 2).
+        # A plan reads it when its sport is practiced (step 16 of stage 3, part 2) and
+        # no A event is in force (step 17, part 1).
         "read_by_the_plan": not not_practiced,
     }
-    screen = read(api, "/api/v1/goals")["in_force"]
+    assert state["marker_goals"] == [state["marker_goal"]]
+    screen = read(api, "/api/v1/goals")["in_force"][0]
     assert screen["type"] == "marker"
     assert (screen["marker"], screen["reached"], screen["not_practiced"]) == (
         marker,
@@ -371,6 +384,7 @@ def test_a_marker_goal_set_aside_or_past_is_not_given(
 
     # The world's event is set aside too: the base is in force.
     assert (state["event"], state["marker_goal"]) == (None, None)
+    assert (state["events"], state["marker_goals"]) == ([], [])
 
 
 def test_with_a_marker_goal_in_force_the_tool_stores_nothing(
@@ -396,8 +410,158 @@ def test_with_no_event_and_no_series_there_is_none_of_either(
     assert state["standing"] == []
     assert state["methodology"] is None
     assert state["event"] is None
+    assert state["events"] == []
     assert state["marker_goal"] is None
+    assert state["marker_goals"] == []
 
 
 def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:
     assert refusal(engine, installed, uuid.uuid7(), GET_ATHLETE_STATE, {}) == NO_ATHLETE
+
+
+def an_event_beside(
+    engine: Engine, athlete_id: uuid.UUID, name: str, day: date, priority: str
+) -> None:
+    """One more cycling event of 100 km in force, beside what the world holds."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            Goal(
+                athlete_id=athlete_id,
+                type="event",
+                name=name,
+                discipline="cycling",
+                sports=["bike"],
+                event_date=day,
+                distance_m=100_000,
+                priority=priority,
+                light_days=3 if priority == "B" else None,
+                status="active",
+            )
+        )
+
+
+def a_marker_goal_beside(
+    engine: Engine, athlete_id: uuid.UUID, marker: str, day: date, target: float | None
+) -> None:
+    """One more marker goal in force of a block of 8 weeks, beside what the world holds."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            Goal(
+                athlete_id=athlete_id,
+                type="marker",
+                name="",
+                sports=[{"ftp": "bike", "threshold_pace": "run", "css": "swim"}[marker]],
+                marker=marker,
+                event_date=day,
+                focus_weeks=8,
+                target_value=target,
+                status="active",
+            )
+        )
+
+
+def test_an_a_event_a_b_event_and_a_marker_goal_are_each_given(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # The world's A event on Sunday 2027-03-28; a B event before it, on Saturday
+    # 2027-02-20; and a marker goal for the FTP on Sunday 2027-02-28: its test week
+    # is 2027-02-22 to 2027-02-28, its block of 8 weeks begins on 2027-01-04.
+    an_event_beside(engine, rows.athlete_id, "A made-up B race", date(2027, 2, 20), "B")
+    a_marker_goal_beside(engine, rows.athlete_id, "ftp", date(2027, 2, 28), 265.0)
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    b_event = THE_WORLDS_EVENT | {
+        "name": "A made-up B race",
+        "day": "2027-02-20",
+        "priority": "B",
+        "light_days": 3,
+    }
+    # Every event in force, earliest day first; the A event the plan aims at alone.
+    assert state["events"] == [b_event, THE_WORLDS_EVENT]
+    assert state["event"] == THE_WORLDS_EVENT
+    marker_goal = {
+        "marker": "ftp",
+        "sport": "bike",
+        "test_week_first_day": "2027-02-22",
+        "test_week_last_day": "2027-02-28",
+        "focus_weeks": 8,
+        "block_first_day": "2027-01-04",
+        **NO_TARGET,
+        "target_watts": 265.0,
+        # 265 W is above the FTP in force, 250 W.
+        "reached": False,
+        "not_practiced": False,
+        # An A event is in force: a plan with an A event ahead reads no marker goal
+        # (step 17 of stage 3, part 1), though its sport is practiced.
+        "read_by_the_plan": False,
+    }
+    assert (state["marker_goal"], state["marker_goals"]) == (marker_goal, [marker_goal])
+    # The same three, in the same order, as the screen reads them.
+    screen = read(api, "/api/v1/goals")["in_force"]
+    assert [(one["type"], one["date"]) for one in screen] == [
+        ("event", "2027-02-20"),
+        ("marker", "2027-02-28"),
+        ("event", "2027-03-28"),
+    ]
+
+
+def test_a_marker_goal_beside_a_b_event_alone_is_read_by_the_plan(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # The world's event made a B event: no A event is in force, and a B event does
+    # not stop a plan reading the marker goal (step 17 of stage 3, ruling 6).
+    with Session(engine) as session, session.begin():
+        session.execute(update(Goal).where(Goal.athlete_id == rows.athlete_id).values(priority="B"))
+    a_marker_goal_beside(engine, rows.athlete_id, "ftp", date(2027, 2, 28), None)
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    assert state["event"] is None
+    assert [one["priority"] for one in state["events"]] == ["B"]
+    assert state["marker_goal"] is not None
+    assert state["marker_goal"]["read_by_the_plan"] is True
+
+
+def test_two_marker_goals_are_given_and_only_the_first_may_be_read(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # The world's event set aside; a marker goal for the FTP of 270 W on Sunday
+    # 2027-03-14 (test week 2027-03-08 to 2027-03-14, block from 2027-01-18) and one
+    # for the FTP of 265 W on Sunday 2027-02-28 (test week 2027-02-22 to 2027-02-28,
+    # block from 2027-01-04), stored in that order: the second comes first, its day
+    # earlier. Both are of the bike, which the profile names.
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(Goal).where(Goal.athlete_id == rows.athlete_id).values(status="set_aside")
+        )
+    a_marker_goal_beside(engine, rows.athlete_id, "ftp", date(2027, 3, 14), 270.0)
+    a_marker_goal_beside(engine, rows.athlete_id, "ftp", date(2027, 2, 28), 265.0)
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    assert (state["event"], state["events"]) == (None, [])
+    ftp = {
+        "marker": "ftp",
+        "sport": "bike",
+        "test_week_first_day": "2027-02-22",
+        "test_week_last_day": "2027-02-28",
+        "focus_weeks": 8,
+        "block_first_day": "2027-01-04",
+        **NO_TARGET,
+        "target_watts": 265.0,
+        "reached": False,
+        "not_practiced": False,
+        # The first, its sport practiced, no A event: read.
+        "read_by_the_plan": True,
+    }
+    later = ftp | {
+        "test_week_first_day": "2027-03-08",
+        "test_week_last_day": "2027-03-14",
+        "block_first_day": "2027-01-18",
+        "target_watts": 270.0,
+        # Its sport practiced, but not the first: a plan reads one marker goal.
+        "read_by_the_plan": False,
+    }
+    assert state["marker_goals"] == [ftp, later]
+    assert state["marker_goal"] == ftp

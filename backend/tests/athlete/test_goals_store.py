@@ -1,4 +1,4 @@
-"""A marker goal stored beside events: one goal in force, set aside, taken back (spec 3.2, 6).
+"""Goals stored: several in force, one event a day, set aside, taken back (spec 3.2, 6).
 
 Every value here is made up.
 """
@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.athlete import goals
 from app.athlete.goals import (
-    ALREADY_A_MARKER,
-    ALREADY_AN_EVENT,
+    ALREADY_AN_EVENT_THAT_DAY,
     FOCUS_WEEKS_OUT_OF_BOUNDS,
+    NEEDS_A_NAME,
+    THE_DAY_HAS_PASSED,
     THE_TEST_DAY_HAS_PASSED,
     MarkerSent,
     NoSuchGoal,
@@ -80,9 +81,9 @@ def setting(engine: Engine, athlete: Athlete, said: MarkerSent, today: date = TO
         return set_marker(session, session.get_one(Athlete, athlete.id), said, today=today)
 
 
-def setting_event(engine: Engine, athlete: Athlete, said: Sent) -> bool:
+def setting_event(engine: Engine, athlete: Athlete, said: Sent, today: date = TODAY) -> bool:
     with Session(engine) as session, session.begin():
-        return set_event(session, session.get_one(Athlete, athlete.id), said, today=TODAY)
+        return set_event(session, session.get_one(Athlete, athlete.id), said, today=today)
 
 
 def changing(
@@ -100,11 +101,16 @@ def changing(
 
 
 def changing_event(
-    engine: Engine, athlete: Athlete, goal_id: uuid.UUID, said: Sent, status: Any = "active"
+    engine: Engine,
+    athlete: Athlete,
+    goal_id: uuid.UUID,
+    said: Sent,
+    status: Any = "active",
+    today: date = TODAY,
 ) -> bool:
     with Session(engine) as session, session.begin():
         return change_event(
-            session, session.get_one(Athlete, athlete.id), goal_id, said, status, today=TODAY
+            session, session.get_one(Athlete, athlete.id), goal_id, said, status, today=today
         )
 
 
@@ -116,6 +122,23 @@ def the_only(engine: Engine) -> Goal:
 def ids(engine: Engine) -> dict[str, uuid.UUID]:
     with Session(engine) as session:
         return {row.type: row.id for row in session.scalars(select(Goal))}
+
+
+def id_on(engine: Engine, day: date, kind: str = "event") -> uuid.UUID:
+    """The id of the one goal of `kind` stored on `day`."""
+    with Session(engine) as session:
+        return session.scalars(
+            select(Goal.id).where(Goal.event_date == day, Goal.type == kind)
+        ).one()
+
+
+def stored(engine: Engine) -> list[tuple[str, date | None, str | None, str]]:
+    """Every goal stored, as its kind, day, priority and status, in day order."""
+    with Session(engine) as session:
+        return [
+            (row.type, row.event_date, row.priority, row.status)
+            for row in session.scalars(select(Goal).order_by(Goal.event_date, Goal.id))
+        ]
 
 
 # --- setting ---------------------------------------------------------------------------------
@@ -164,42 +187,72 @@ def test_the_same_marker_goal_sent_twice_writes_nothing(engine: Engine, athlete:
         {"target_value": None},
     ],
 )
-def test_another_marker_goal_while_one_is_in_force_is_refused_and_writes_nothing(
+def test_another_marker_goal_beside_one_in_force_is_stored_too(
     engine: Engine, athlete: Athlete, changed: dict[str, Any]
 ) -> None:
+    # Step 17 of stage 3: several goals may be in force, the one in force a different goal.
     setting(engine, athlete, a_marker())
-    before = rows(engine)
 
-    with pytest.raises(NotNow) as refused:
-        setting(engine, athlete, a_marker(**changed))
+    assert setting(engine, athlete, a_marker(**changed)) is True
 
-    assert refused.value.sentence == ALREADY_A_MARKER
-    assert rows(engine) == before
+    assert [(kind, status) for kind, _, _, status in stored(engine)] == [
+        ("marker", "active"),
+        ("marker", "active"),
+    ]
 
 
-def test_a_marker_goal_while_an_event_is_in_force_is_refused_with_the_events_sentence(
+def test_two_marker_goals_may_share_a_day(engine: Engine, athlete: Athlete) -> None:
+    setting(engine, athlete, a_marker())
+
+    assert setting(engine, athlete, a_marker(marker="css", target_value=None)) is True
+
+    assert [day for _, day, _, _ in stored(engine)] == [date(2027, 1, 31), date(2027, 1, 31)]
+
+
+def test_a_marker_goal_beside_an_event_in_force_is_stored_on_its_day_too(
     engine: Engine, athlete: Athlete
 ) -> None:
     setting_event(engine, athlete, an_event())
-    before = rows(engine)
 
-    with pytest.raises(NotNow) as refused:
-        setting(engine, athlete, a_marker())
+    assert setting(engine, athlete, a_marker()) is True
+    assert setting(engine, athlete, a_marker(day=date(2027, 5, 16))) is True
 
-    assert refused.value.sentence == ALREADY_AN_EVENT
-    assert rows(engine) == before
+    assert [(kind, day) for kind, day, _, _ in stored(engine)] == [
+        ("marker", date(2027, 1, 31)),
+        ("event", date(2027, 5, 16)),
+        ("marker", date(2027, 5, 16)),
+    ]
 
 
-def test_an_event_while_a_marker_goal_is_in_force_is_refused_with_the_markers_sentence(
+def test_an_event_beside_a_marker_goal_in_force_is_stored_on_its_day_too(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # A marker goal holds no day: an event may be on its test day.
+    setting(engine, athlete, a_marker())
+
+    assert setting_event(engine, athlete, an_event(day=date(2027, 1, 31))) is True
+
+    # One day, so in the order stored (UUIDv7 ids follow the clock).
+    assert [(kind, day) for kind, day, _, _ in stored(engine)] == [
+        ("marker", date(2027, 1, 31)),
+        ("event", date(2027, 1, 31)),
+    ]
+
+
+def test_the_same_marker_goal_sent_again_among_several_writes_nothing(
     engine: Engine, athlete: Athlete
 ) -> None:
     setting(engine, athlete, a_marker())
+    setting(engine, athlete, a_marker(marker="css", target_value=None, day=date(2027, 3, 14)))
+    setting_event(engine, athlete, an_event())
     before = rows(engine)
 
-    with pytest.raises(NotNow) as refused:
-        setting_event(engine, athlete, an_event())
+    assert setting(engine, athlete, a_marker()) is False
+    assert (
+        setting(engine, athlete, a_marker(marker="css", target_value=None, day=date(2027, 3, 14)))
+        is False
+    )
 
-    assert refused.value.sentence == ALREADY_A_MARKER
     assert rows(engine) == before
 
 
@@ -272,36 +325,42 @@ def test_set_aside_and_taken_back(engine: Engine, athlete: Athlete) -> None:
     assert the_only(engine).status == "active"
 
 
-def test_once_set_aside_a_goal_of_the_other_kind_can_be_set_and_blocks_the_take_back(
+def test_a_set_aside_marker_goal_is_taken_back_beside_goals_in_force(
     engine: Engine, athlete: Athlete
 ) -> None:
+    # Step 17 of stage 3: no other goal in force stands in its way, on its day or not.
     setting(engine, athlete, a_marker())
     marker_id = the_only(engine).id
     changing(engine, athlete, marker_id, a_marker(), "set_aside")
-    assert setting_event(engine, athlete, an_event())
-    before = rows(engine)
+    assert setting_event(engine, athlete, an_event(day=date(2027, 1, 31)))
+    assert setting(engine, athlete, a_marker(marker="css", target_value=None))
 
-    with pytest.raises(NotNow) as refused:
-        changing(engine, athlete, marker_id, a_marker(), "active")
+    assert changing(engine, athlete, marker_id, a_marker(), "active") is True
 
-    assert refused.value.sentence == ALREADY_AN_EVENT
-    assert rows(engine) == before
+    # One day, so in the order stored (UUIDv7 ids follow the clock).
+    assert [(kind, status) for kind, _, _, status in stored(engine)] == [
+        ("marker", "active"),
+        ("event", "active"),
+        ("marker", "active"),
+    ]
 
 
-def test_a_set_aside_event_cannot_be_taken_back_while_a_marker_goal_is_in_force(
+def test_a_set_aside_event_is_taken_back_beside_a_marker_goal_and_an_event_of_another_day(
     engine: Engine, athlete: Athlete
 ) -> None:
     setting_event(engine, athlete, an_event())
     event_id = the_only(engine).id
     changing_event(engine, athlete, event_id, an_event(), "set_aside")
-    setting(engine, athlete, a_marker())
-    before = rows(engine)
+    setting(engine, athlete, a_marker(day=date(2027, 5, 16)))
+    setting_event(engine, athlete, an_event(day=date(2027, 6, 6)))
 
-    with pytest.raises(NotNow) as refused:
-        changing_event(engine, athlete, event_id, an_event(), "active")
+    assert changing_event(engine, athlete, event_id, an_event(), "active") is True
 
-    assert refused.value.sentence == ALREADY_A_MARKER
-    assert rows(engine) == before
+    assert [(kind, day, status) for kind, day, _, status in stored(engine)] == [
+        ("event", date(2027, 5, 16), "active"),
+        ("marker", date(2027, 5, 16), "active"),
+        ("event", date(2027, 6, 6), "active"),
+    ]
 
 
 def test_a_goal_never_changes_its_kind(engine: Engine, athlete: Athlete) -> None:
@@ -365,3 +424,180 @@ def test_the_planners_read_holds_events_alone(engine: Engine, athlete: Athlete) 
         assert [one.id for one in goals.events(session, athlete.id)] == [event_id]
         # Latest day first: the event's 16 May before the marker goal's 31 January.
         assert [one.type for one in goals.goals(session, athlete.id)] == ["event", "marker"]
+
+
+# --- several events, one a day ---------------------------------------------------------------
+
+
+def test_two_events_on_two_days_are_both_in_force(engine: Engine, athlete: Athlete) -> None:
+    assert setting_event(engine, athlete, an_event()) is True
+    assert setting_event(engine, athlete, an_event(name="Made-up Marathon", day=date(2027, 9, 26)))
+
+    assert stored(engine) == [
+        ("event", date(2027, 5, 16), "A", "active"),
+        ("event", date(2027, 9, 26), "A", "active"),
+    ]
+
+
+def test_a_b_and_a_c_event_stand_beside_an_a_event(engine: Engine, athlete: Athlete) -> None:
+    setting_event(engine, athlete, an_event())
+
+    assert setting_event(engine, athlete, an_event(day=date(2027, 4, 18), priority="B"))
+    assert setting_event(engine, athlete, an_event(day=date(2027, 3, 7), priority="C"))
+
+    assert stored(engine) == [
+        ("event", date(2027, 3, 7), "C", "active"),
+        ("event", date(2027, 4, 18), "B", "active"),
+        ("event", date(2027, 5, 16), "A", "active"),
+    ]
+
+
+def test_the_same_event_sent_again_among_several_writes_nothing(
+    engine: Engine, athlete: Athlete
+) -> None:
+    setting_event(engine, athlete, an_event())
+    setting_event(engine, athlete, an_event(day=date(2027, 4, 18), priority="B"))
+    setting(engine, athlete, a_marker())
+    before = rows(engine)
+
+    assert setting_event(engine, athlete, an_event()) is False
+    assert setting_event(engine, athlete, an_event(day=date(2027, 4, 18), priority="B")) is False
+
+    assert rows(engine) == before
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [{"name": "Made-up Criterium"}, {"priority": "C"}, {"distance_km": 90.0}],
+)
+def test_another_event_on_a_day_held_by_an_event_in_force_is_refused_and_writes_nothing(
+    engine: Engine, athlete: Athlete, changed: dict[str, Any]
+) -> None:
+    setting_event(engine, athlete, an_event())
+    before = rows(engine)
+
+    with pytest.raises(NotNow) as refused:
+        setting_event(engine, athlete, an_event(**changed))
+
+    assert refused.value.sentence == ALREADY_AN_EVENT_THAT_DAY
+    assert rows(engine) == before
+
+
+def test_what_is_sent_is_checked_before_the_day_held(engine: Engine, athlete: Athlete) -> None:
+    setting_event(engine, athlete, an_event())
+
+    with pytest.raises(Refused) as refused:
+        setting_event(engine, athlete, an_event(name=""))
+
+    assert refused.value.sentence == NEEDS_A_NAME
+
+
+def test_a_set_aside_event_holds_no_day(engine: Engine, athlete: Athlete) -> None:
+    setting_event(engine, athlete, an_event())
+    changing_event(engine, athlete, the_only(engine).id, an_event(), "set_aside")
+
+    assert setting_event(engine, athlete, an_event(name="Made-up Criterium")) is True
+
+    # One day, so in the order stored (UUIDv7 ids follow the clock).
+    assert [status for _, _, _, status in stored(engine)] == ["set_aside", "active"]
+
+
+# A day that has passed cannot be sent (`DAY_HAS_PASSED`), so an event whose
+# day has passed never holds the day of one sent: no test can ask it.
+
+
+def test_another_athletes_event_holds_no_day(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine, expire_on_commit=False) as session, session.begin():
+        other = Athlete(name="Other Test Athlete", intervals_athlete_id="i0002")
+        session.add(other)
+    setting_event(engine, other, an_event())
+
+    assert setting_event(engine, athlete, an_event()) is True
+
+    with Session(engine) as session:
+        owners = sorted(str(one) for one in session.scalars(select(Goal.athlete_id)))
+    assert owners == sorted([str(athlete.id), str(other.id)])
+
+
+def test_an_event_moved_to_a_day_held_by_another_is_refused_and_writes_nothing(
+    engine: Engine, athlete: Athlete
+) -> None:
+    setting_event(engine, athlete, an_event())
+    setting_event(engine, athlete, an_event(day=date(2027, 4, 18), priority="B"))
+    b_event = id_on(engine, date(2027, 4, 18))
+    before = rows(engine)
+
+    with pytest.raises(NotNow) as refused:
+        changing_event(engine, athlete, b_event, an_event(priority="B"))
+
+    assert refused.value.sentence == ALREADY_AN_EVENT_THAT_DAY
+    assert rows(engine) == before
+
+
+def test_an_event_changed_on_its_own_day_holds_no_day_against_itself(
+    engine: Engine, athlete: Athlete
+) -> None:
+    setting_event(engine, athlete, an_event())
+
+    assert changing_event(engine, athlete, the_only(engine).id, an_event(priority="B")) is True
+
+
+def test_an_event_taken_back_onto_a_day_held_by_another_is_refused_and_writes_nothing(
+    engine: Engine, athlete: Athlete
+) -> None:
+    setting_event(engine, athlete, an_event())
+    first = the_only(engine).id
+    changing_event(engine, athlete, first, an_event(), "set_aside")
+    setting_event(engine, athlete, an_event(name="Made-up Criterium"))
+    before = rows(engine)
+
+    with pytest.raises(NotNow) as refused:
+        changing_event(engine, athlete, first, an_event(), "active")
+
+    assert refused.value.sentence == ALREADY_AN_EVENT_THAT_DAY
+    assert rows(engine) == before
+
+
+def test_setting_aside_is_never_refused_for_a_day(engine: Engine, athlete: Athlete) -> None:
+    setting_event(engine, athlete, an_event())
+    setting_event(engine, athlete, an_event(day=date(2027, 4, 18), priority="B"))
+    b_event = id_on(engine, date(2027, 4, 18))
+
+    # Set aside and moved to the A event's day in one write: a set-aside event holds no day.
+    assert changing_event(engine, athlete, b_event, an_event(priority="B"), "set_aside") is True
+
+    # One day, so in the order stored (UUIDv7 ids follow the clock).
+    assert stored(engine) == [
+        ("event", date(2027, 5, 16), "A", "active"),
+        ("event", date(2027, 5, 16), "B", "set_aside"),
+    ]
+
+
+def test_a_change_is_refused_first_for_no_such_goal_then_the_day_passed_then_a_fault_then_the_day(
+    engine: Engine, athlete: Athlete
+) -> None:
+    setting_event(engine, athlete, an_event())
+    setting_event(engine, athlete, an_event(day=date(2026, 12, 6), priority="C"))
+    c_event = id_on(engine, date(2026, 12, 6))
+    before = rows(engine)
+
+    # No such goal before all: an unknown id sent with a fault onto a held day.
+    with pytest.raises(NoSuchGoal):
+        changing_event(engine, athlete, uuid.uuid7(), an_event(name=""))
+    # The stored day passed (Monday 7 December, the C event of Sunday 6 is past)
+    # before a fault and a held day.
+    with pytest.raises(NotNow) as passed:
+        changing_event(
+            engine, athlete, c_event, an_event(name="", priority="C"), today=date(2026, 12, 7)
+        )
+    assert passed.value.sentence == THE_DAY_HAS_PASSED
+    # A fault before the held day.
+    with pytest.raises(Refused) as fault:
+        changing_event(engine, athlete, c_event, an_event(name="", priority="C"))
+    assert fault.value.sentence == NEEDS_A_NAME
+    # The held day last.
+    with pytest.raises(NotNow) as held:
+        changing_event(engine, athlete, c_event, an_event(priority="C"))
+    assert held.value.sentence == ALREADY_AN_EVENT_THAT_DAY
+
+    assert rows(engine) == before

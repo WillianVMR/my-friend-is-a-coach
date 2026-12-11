@@ -94,6 +94,7 @@ from app.planner.brief import (
 from app.planner.brief import check as check_brief
 from app.planner.events import closed_days
 from app.planner.fill import LONG_SPORTS, STEP
+from app.planner.focus import test_week as the_test_week
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -1871,7 +1872,7 @@ def shipped_threshold_tests() -> LoadedThresholdTests:
 
 
 @st.composite
-def focus_week_inputs(draw: st.DrawFn) -> WeekInputs:
+def focus_week_inputs(draw: st.DrawFn, *, events: bool = False) -> WeekInputs:
     """What a week of a marker goal's block is built from (step 16 of stage 3, part 2):
     `sports_week_inputs` or `bricks_week_inputs`, by a drawn boolean, then, drawn after it
     so that what it draws is drawn as it was,
@@ -1883,7 +1884,16 @@ def focus_week_inputs(draw: st.DrawFn) -> WeekInputs:
       `recovery`, as the outline gives a test week.
 
     The snapshot of both strategies holds every threshold, so every test can be made.
+
+    `events` (step 17 of stage 3, part 1), off by default and drawn last so that every
+    other value is drawn as before: one to three events of any priority near the week
+    (`with_events_near`), the day of each B or C event closed.
     """
+    drawn = _focus_week_inputs(draw)
+    return draw(with_events_near(drawn)) if events else drawn
+
+
+def _focus_week_inputs(draw: st.DrawFn) -> WeekInputs:
     base = draw(sports_week_inputs() if draw(st.booleans()) else bricks_week_inputs())
     focus: Sport | None = draw(st.sampled_from((*base.sports, None)))
     if focus is None or not draw(st.sampled_from((True, False))):
@@ -2766,10 +2776,24 @@ def plan_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) 
     of the week's sports (`a_marker_goal`, its marker drawn again among those sports'
     until one fits), its shipped test (`shipped_threshold_tests`) and that file's hash,
     and no A event, since a plan reads one goal.
+
+    Both (step 17 of stage 3, part 1): the plan without events, then the goal, then the
+    events, so that `"far"` falls after the goal's test week, the last week of the
+    outline with a goal. The events are of any priority: a plan never reads a marker
+    goal beside an A event of its own (`PlanInputs`), but an A event among its events
+    is only a hard day to it.
     """
+    if goal and events is not None:
+        with_goal = _with_goal(draw, _plan_inputs(draw, None))
+        assert with_goal.goal is not None
+        return _with_plan_events(draw, with_goal, events, the_test_week(with_goal.goal).last_day)
     drawn = _plan_inputs(draw, events)
     if not goal:
         return drawn
+    return _with_goal(draw, drawn)
+
+
+def _with_goal(draw: st.DrawFn, drawn: PlanInputs) -> PlanInputs:
     found = draw(a_marker_goal(drawn.week).filter(lambda one: one.sport in drawn.sports))
     tests = shipped_threshold_tests()
     return replace(
@@ -2813,20 +2837,27 @@ def _plan_inputs(draw: st.DrawFn, events: str | None) -> PlanInputs:
     )
     if events is None:
         return drawn
-    if events == "near":
-        found = draw(events_near(week, least=1))
-        return replace(drawn, windows=closed_on(drawn.windows, found), events=found)
     last = (
         week_of(event_day).last_day
         if event_day is not None
         else week.first_day + timedelta(weeks=WEEKS_WITHOUT_EVENT, days=-1)
     )
+    return _with_plan_events(draw, drawn, events, last)
+
+
+def _with_plan_events(draw: st.DrawFn, drawn: PlanInputs, events: str, last: date) -> PlanInputs:
+    """The events of `plan_inputs`, drawn as they always were: `"near"` near the plan's
+    week, `"far"` before it or after `last`, the last day of its outline."""
+    week = drawn.week
+    if events == "near":
+        found = draw(events_near(week, least=1))
+        return replace(drawn, windows=closed_on(drawn.windows, found), events=found)
     gap = EVENTS_NEAR_DAYS + 1
     days = [week.first_day - timedelta(days=gap + offset) for offset in range(28)] + [
         last + timedelta(days=gap + offset) for offset in range(28)
     ]
-    found = tuple(draw(st.lists(an_event(days), min_size=1, max_size=_EVENTS_MAX)))
-    return replace(drawn, events=found)
+    far = tuple(draw(st.lists(an_event(days), min_size=1, max_size=_EVENTS_MAX)))
+    return replace(drawn, events=far)
 
 
 @st.composite

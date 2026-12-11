@@ -11,12 +11,14 @@ its own checks and against `day_weights`. The cases worked out by hand are in
 
 import math
 from dataclasses import replace
+from datetime import timedelta
 
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from app.planner import outline as now
-from app.planner.events import day_weights
+from app.planner.events import after_an_a_event, day_weights
+from app.planner.model import EventDay
 from app.planner.outline import Outline, OutlineInputs, build_outline, first_week
 from app.validation.outline import validate_outline
 from tests.planner import outline_before_events as before
@@ -67,6 +69,10 @@ def test_with_no_event_a_first_target_builds_as_before(
 
 @given(outline_inputs(events="far"))
 def test_events_far_from_the_weeks_change_nothing(inputs: OutlineInputs) -> None:
+    # An A event in the week before the first week makes that week a recovery week
+    # (step 17 of stage 3, pick 3), so it is not far: such examples are left out, and
+    # the rule has its own properties below.
+    assume(not after_an_a_event(inputs.events, inputs.first_week))
     without = replace(inputs, events=())
 
     assert build_outline(inputs) == before.build_outline(without)
@@ -160,7 +166,10 @@ def test_a_weighed_week_aims_at_its_share_of_itself_without_events(
     # never above it. A product by a ratio of at most 1 is never above the value
     # rounded, so the comparisons are exact. Later weeks are not compared: they
     # start from another fitness and may build on another week, so they are not
-    # the same week.
+    # the same week. An A event in the week before the first week makes that week a
+    # recovery week (step 17 of stage 3, pick 3), which no weight explains: such
+    # examples are left out, and the rule has its own properties below.
+    assume(not after_an_a_event(inputs.events, inputs.first_week))
     weighed = build_outline(inputs).weeks
     plain = build_outline(replace(inputs, events=())).weeks
     for with_events, without in zip(weighed, plain, strict=True):
@@ -175,3 +184,64 @@ def test_a_weighed_week_aims_at_its_share_of_itself_without_events(
             assert with_events.set_by == without.set_by
         assert with_events.target_load <= without.target_load
         break
+
+
+# --- the week after an A event (step 17 of stage 3, pick 3) -----------------------------
+
+
+@st.composite
+def _after_an_a_event(draw: st.DrawFn, goal: bool = False) -> tuple[OutlineInputs, OutlineInputs]:
+    """Inputs drawn as the other properties draw them, and the same with an A event on one
+    of the seven days before the first week's Monday added last."""
+    if goal:
+        drawn = draw(outline_inputs(goal=True))
+    else:
+        drawn = draw(outline_inputs() | outline_inputs(events="near"))
+    back = draw(st.integers(min_value=1, max_value=7))
+    event = EventDay(day=drawn.first_week.first_day - timedelta(days=back), priority="A")
+    return replace(drawn, events=(*drawn.events, event)), drawn
+
+
+@given(_after_an_a_event() | _after_an_a_event(goal=True))
+def test_after_an_a_event_the_first_week_is_recovery_unless_a_taper_week(
+    pair: tuple[OutlineInputs, OutlineInputs],
+) -> None:
+    after, drawn = pair
+    assert after_an_a_event(after.events, after.first_week)
+    built = build_outline(after)
+    plain = build_outline(drawn)
+
+    first, was = built.weeks[0], plain.weeks[0]
+    assert first.kind == ("taper" if was.kind == "taper" else "recovery")
+    assert (first.phase, first.planned_days, first.weights) == (
+        was.phase,
+        was.planned_days,
+        was.weights,
+    )
+    assert first_week(after).kind == first.kind
+    # The weeks after keep the kinds, phases, planned days and weights of the outline
+    # without that event; their loads may differ, since a recovery week moves no
+    # build load and the fitness moves otherwise.
+    assert [
+        (one.week, one.phase, one.kind, one.planned_days, one.weights) for one in built.weeks[1:]
+    ] == [(one.week, one.phase, one.kind, one.planned_days, one.weights) for one in plain.weeks[1:]]
+    assert built.phases == plain.phases
+    assert validate_outline(built, after.methodology, after.fitness) == []
+
+
+@given(_after_an_a_event() | _after_an_a_event(goal=True), st.data())
+def test_after_an_a_event_a_first_target_passes_the_outlines_checks(
+    pair: tuple[OutlineInputs, OutlineInputs], data: st.DataObject
+) -> None:
+    after, _ = pair
+    most = first_week(after).most
+    if most is None:
+        target = data.draw(LOADS)
+    elif most < 1:
+        target = 0.0
+    else:
+        target = data.draw(st.just(0.0) | st.just(most) | hundredths(100, math.floor(most * 100)))
+    built = build_outline(replace(after, first_target=target))
+
+    assert built.weeks[0].kind in ("recovery", "taper")
+    assert validate_outline(built, after.methodology, after.fitness) == []

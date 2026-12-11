@@ -946,6 +946,12 @@ export interface Goal {
   threshold_now: number | null
   /** The server's verdict: the threshold now at or past the target; null without either. */
   reached: boolean | null
+  /**
+   * For a goal in force, why the plan of the week Generate makes now does not
+   * plan it yet: the server's fixed sentence, with its full stop. Null when it
+   * is planned or there is nothing to say, for an earlier goal and the base.
+   */
+  not_planned_yet: string | null
 }
 
 export interface GoalRange<T> {
@@ -989,9 +995,17 @@ export interface Goals {
   bounds: GoalBounds
   /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
   formats: TriathlonFormatLegs[]
-  /** The goal in force, an event or a marker goal, else the base. Null before there is an athlete. */
-  in_force: Goal | null
-  /** Past and set-aside goals of both kinds, latest day first, then latest created first. */
+  /**
+   * Every goal in force, events and marker goals together, earliest day first
+   * (step 17 of stage 3). Empty when none is, and before there is an athlete.
+   */
+  in_force: Goal[]
+  /** The base when no goal is in force; null while one is, and before there is an athlete. */
+  base: Goal | null
+  /**
+   * Past and set-aside goals of both kinds, latest day first, then latest
+   * created first. A goal in force is never listed here.
+   */
   earlier: Goal[]
   /** For each length of a marker goal's block, shortest first, the day its form starts from. */
   test_days: GoalTestDay[]
@@ -1448,7 +1462,7 @@ export interface PlanMethodology {
   changed: boolean
 }
 
-/** The A event the plan's outline counts back from. */
+/** An A event: the one the plan's outline counts back from, or a later one it does not plan yet. */
 export interface PlanEvent {
   name: string
   day: string
@@ -1581,6 +1595,11 @@ export interface StoredPlan {
   events: PlanEventDay[]
   /** The marker goal the plan read; null when it read none. */
   marker: PlanMarkerGoal | null
+  /**
+   * The A events after the plan's own whose day has not passed, earliest first,
+   * which the plan does not plan yet; empty for a plan with no A event of its own.
+   */
+  later_events: PlanEvent[]
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */

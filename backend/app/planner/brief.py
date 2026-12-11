@@ -40,7 +40,7 @@ from app.athlete.split import STEP_PERCENT as STEP_PERCENT
 from app.athlete.split import SplitFault, fault
 from app.athlete.week import DAYS_IN_A_WEEK, Week
 from app.methodology.schema import KeyTemplate, Methodology, Sport
-from app.planner.events import keys_given_up
+from app.planner.events import after_an_a_event, keys_given_up
 from app.planner.fill import LONG_SPORTS, SPORTS, STEP, _down, _up
 from app.planner.model import EventDay, PlannedSession
 from app.validation.week import ON_THE_BOUND, is_long
@@ -255,7 +255,11 @@ class BriefLimits:
     (`keys_least`, `keys_most`), as the week builder lowers its counts. `test`
     says that the week holds a marker goal's test (step 16 of stage 3, part 2),
     False by default: the test is the week's one key session, so a brief of the
-    week names none (`keys_least` and `keys_most` are 0).
+    week names none (`keys_least` and `keys_most` are 0). `after_a_event` says that
+    the week comes after an A event (`app.planner.events.after_an_a_event`; the
+    athlete's answer of 2026-12-10, step 17 of stage 3), False by default: such a
+    week holds no key session, so a brief of the week names none (`keys_least` and
+    `keys_most` are 0).
     """
 
     load_most: float | None
@@ -266,6 +270,7 @@ class BriefLimits:
     planned_days: int
     keys_given_up: int = 0
     test: bool = False
+    after_a_event: bool = False
 
     def __post_init__(self) -> None:
         # A ruling of the week brief step: the limits refuse the two values no
@@ -280,6 +285,8 @@ class BriefLimits:
             raise ValueError("the key sessions given up are a whole number from 0")
         if not isinstance(self.test, bool):
             raise ValueError("whether the week holds a test is true or false")
+        if not isinstance(self.after_a_event, bool):
+            raise ValueError("whether the week comes after an A event is true or false")
 
 
 def _allows(window: Window, sport: Sport) -> bool:
@@ -308,8 +315,9 @@ def limits_of(
     """The limits of a week: its planned days are the first `planned_days` from its Monday,
     each with the planned sports its windows allow (a date `windows` does not hold has
     none), the key sessions the B and C events on its seven days stand for
-    (`keys_given_up`), none by default, and whether it holds a marker goal's test
-    (`test`, False by default)."""
+    (`keys_given_up`), none by default, whether it holds a marker goal's test
+    (`test`, False by default), and whether it comes after an A event among `events`
+    (`after_an_a_event`)."""
     return BriefLimits(
         load_most=load_most,
         sports=sports,
@@ -322,6 +330,7 @@ def limits_of(
         planned_days=planned_days,
         keys_given_up=keys_given_up(events, week.days),
         test=test,
+        after_a_event=after_an_a_event(events, week),
     )
 
 
@@ -375,8 +384,9 @@ def keys_least(limits: BriefLimits) -> int:
     (`per_week.min`) in a week of seven planned days, else 0, since W-KEYS holds no week
     of fewer than seven planned days to its least (spec 11.1), less the key sessions the
     week's B and C events stand for (`BriefLimits.keys_given_up`), never below 0. In a
-    week that holds a test (`BriefLimits.test`) it is 0. `check` reads it."""
-    if limits.test:
+    week that holds a test (`BriefLimits.test`) or comes after an A event
+    (`BriefLimits.after_a_event`) it is 0. `check` reads it."""
+    if limits.test or limits.after_a_event:
         return 0
     least = limits.phase.key_sessions.per_week.min if limits.planned_days == DAYS_IN_A_WEEK else 0
     return max(least - limits.keys_given_up, 0)
@@ -386,9 +396,10 @@ def keys_most(limits: BriefLimits) -> int:
     """The most key sessions a brief of the week may ask: the phase's most a week
     (`per_week.max`) less the key sessions the week's B and C events stand for
     (`BriefLimits.keys_given_up`), never below 0 (step 15 of stage 3); in a week that holds
-    a test (`BriefLimits.test`), 0: the test is the week's (step 16 of stage 3, part 2).
-    `check` reads it."""
-    if limits.test:
+    a test (`BriefLimits.test`), 0: the test is the week's (step 16 of stage 3, part 2);
+    in a week that comes after an A event (`BriefLimits.after_a_event`), 0: it holds no
+    key session (step 17 of stage 3). `check` reads it."""
+    if limits.test or limits.after_a_event:
         return 0
     return max(limits.phase.key_sessions.per_week.max - limits.keys_given_up, 0)
 
