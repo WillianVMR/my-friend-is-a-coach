@@ -67,9 +67,9 @@ load (`OutlineInputs.first_target`): that week aims at it, `set_by` says
 `brief`, and the weeks after follow from it as from any first week's target.
 `first_week` says what the methodology would fill in that week and the most it
 would ask of it; the caller checks a brief against that most before it builds
-the outline. A brief the coach fills may ask no more; a load the athlete types
-above it is taken as typed (`OutlineInputs.first_target_as_typed`; decided by the
-athlete on 2026-12-11), unless the week aims at nothing.
+the outline. A load a brief asks above it, the athlete's or since step C4 of the
+coach the coach's, is taken as typed (`OutlineInputs.first_target_as_typed`;
+decided by the athlete on 2026-12-11), unless the week aims at nothing.
 """
 
 import math
@@ -251,7 +251,7 @@ class OutlineInputs:
     an event, and 0 with one (spec 10.1). `first_target` is the load the first
     week aims at when its brief sets one, None when the methodology fills it
     (the week brief, decided by the athlete on 2026-12-08). `first_target_as_typed`
-    says that `first_target` is a load the athlete typed above the most of
+    says that `first_target` is a load a brief asked above the most of
     `first_week` and is taken as typed (decided by the athlete on 2026-12-11), False by
     default; only with a `first_target`. `events` are the
     events near the outline's weeks, of any priority, read by their day: the
@@ -714,10 +714,9 @@ class FirstWeek:
     would ask of the week (decided by the athlete on 2026-12-08): in a build week
     the lowest of what the ramp and the ceiling allow, None when its phase has
     neither; in a recovery or a taper week its own target; 0.0 in a week of no
-    planned days, or whose days weigh nothing. A brief the coach fills may set no
-    more, so it can only make a recovery or a taper week lighter. Since 2026-12-11
-    (decided by the athlete) a load the athlete types above it is taken as typed and
-    warned, but in a week of no planned days or whose days weigh nothing
+    planned days, or whose days weigh nothing. Since 2026-12-11 (decided by the
+    athlete) a load a brief asks above it is taken as typed and warned, the coach's
+    too since step C4 of the coach, but in a week of no planned days or whose days weigh nothing
     (`app.planner.brief.above_most`).
     """
 
@@ -765,7 +764,7 @@ def build_outline(inputs: OutlineInputs) -> Outline:
     `first_target` above `first_week`'s most by more than `TIED` is a
     `ValueError`, since the caller checks the brief first
     (`app.planner.brief.check`), unless it is taken as typed
-    (`first_target_as_typed`, a load the athlete typed; decided by the athlete on
+    (`first_target_as_typed`, a load a brief asked; decided by the athlete on
     2026-12-11) and the first week aims at something. A first week of no planned
     days, or whose days weigh nothing, aims at 0.0 whatever its `first_target`,
     which that bound holds within `TIED` of it, and is still set by `brief`. A week whose days

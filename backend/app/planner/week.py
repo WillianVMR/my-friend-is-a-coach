@@ -61,7 +61,7 @@ it is tried again with the sport's next template not marked long (`_with_bricks`
 Whether a session is its sport's long one is `app.validation.week.is_long`, which
 W-CROSS reads too. A week whose phase marks no template is built exactly as before.
 
-A week may aim at a load the athlete typed above the most (`WeekInputs.load_as_typed`;
+A week may aim at a load a brief asked above the most (`WeekInputs.load_as_typed`;
 decided by the athlete on 2026-12-11): it is built with W-RAMP not judged, and what
 W-RAMP finds of the week chosen is answered as its warnings (`BuiltWeek.warnings`),
 never as a fault of the engine. Every other rule is judged as for any week. A week not
@@ -296,8 +296,8 @@ class WeekInputs:
     key sessions, its double days and the thresholds it needs. With None, on a
     file whose key templates carry no distance, it is built exactly as before.
 
-    `load_as_typed` says that the week's target is a load the athlete typed in their
-    own brief above the most the methodology would ask (decided by the athlete on
+    `load_as_typed` says that the week's target is a load a brief asked, the
+    athlete's or the coach's, above the most the methodology would ask (decided by the athlete on
     2026-12-11; `app.planner.brief.load_as_typed`), False by default: W-RAMP is then
     not among the checks a week must pass, and what it finds of the week built is its
     warnings (`BuiltWeek.warnings`). Whoever fills it decides; the builder takes it
@@ -457,8 +457,8 @@ class BuiltWeek:
     week planned is the key sessions alone, or with the first state from the
     top up that passes, the target not looked at (`_count_week`).
 
-    `warnings` are the violations of W-RAMP the week holds when its load is the
-    athlete's as typed (`WeekInputs.load_as_typed`; decided by the athlete on
+    `warnings` are the violations of W-RAMP the week holds when its load is its
+    brief's as typed (`WeekInputs.load_as_typed`; decided by the athlete on
     2026-12-11), in the validator's order: a manual choice, stored with the week as
     warnings (spec 11.1, D15). Empty for every other week, which passes W-RAMP.
     """
@@ -2311,7 +2311,7 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     above it, and says so. The refusals are the same, the windows a kept
     session takes left out of those `_no_week` reads.
 
-    A week whose load is the athlete's as typed (`WeekInputs.load_as_typed`; decided
+    A week whose load is its brief's as typed (`WeekInputs.load_as_typed`; decided
     by the athlete on 2026-12-11) is worked out with W-RAMP not judged, and the
     week chosen answers what W-RAMP finds of it as its `warnings`.
     """

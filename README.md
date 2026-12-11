@@ -36,7 +36,8 @@ thresholds over time: one at a time, each value you confirmed from the first to
 today, with a table of them. Step C1 of the coach built its engine: a model that
 reads your data through tools and explains it. Since step C2 it has a screen: the
 header's **Coach** opens its panel on every screen, and Settings has a Coach
-section (see "The coach" below).
+section. Since step C3 it drafts a week's brief, and since step C4 it writes a
+week's sessions for you to use (see "The coach" below).
 
 ## Run it locally
 
@@ -700,7 +701,9 @@ Its exit status says how it ended:
 
 Since step C1 of the coach (spec 15) the application has a coach's engine: a model
 that reads your data through tools of ours and explains it. It changes nothing itself, and
-it is asked to work out no number: it reads the numbers the application shows. A number in its
+it is asked to work out no number: it reads the numbers the application shows, and
+since step C4 it may choose a session's structure while every number derived from it
+is the application's. A number in its
 reply that nothing it was shown supports is marked with a warning.
 
 Since step C2 it has a screen (spec 4.6). **Coach**, in the header of every screen,
@@ -724,6 +727,19 @@ reads the brief from the stored draft, and Planning then says "Set by the coach 
 this week’s brief". The coach never generates a week itself. On Planning, **Ask the
 coach to draft it** opens the panel with a request in the message box, unsent.
 
+Since step C4 it can write the week's sessions itself when you ask (spec 10.2, 15).
+It chooses the sessions, their days and times, sports, steps and intensities as
+shares of your thresholds, with a title and a purpose for each, for the week
+Generate makes now: a whole week, or a change of some of its sessions. The engine
+turns them into watts, paces and beats, works out every load and total, and checks
+the week, storing nothing. Only what cannot exist is refused; every rule the week
+breaks is a warning, listed on the card. The card shows the coach's reason, the
+sessions it takes away, the week it makes with each written session's purpose and
+steps, and the rules it breaks. **Use this week** writes it into the week as one
+change, which the History calls "Used the coach's sessions" and which Undo takes
+back; it is refused if the week changed since the draft. A session the coach wrote
+says "Written by the coach"; to change its length or level, ask the coach.
+
 **Turning it on.** The coach is off until two settings are set:
 
 - `COACH_PROVIDER=anthropic`, the only provider so far.
@@ -741,17 +757,24 @@ each turn, with these settings (`.env.example` has them with their defaults):
 
 | Variable                  | Meaning                                                                                   |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
-| `COACH_MODEL`             | The model asked. Default `claude-opus-5-5`                                                |
-| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`                               |
+| `COACH_MODEL`             | The model asked. Default `claude-fable-5-2`                                               |
+| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `high`                                 |
 | `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true`                      |
 | `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
 | `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 12                                          |
 | `COACH_TURN_SECONDS`      | How long the coach may work on one message before it stops, 10 to 600 seconds. Default 90 |
-| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                                       |
+| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 32000                                       |
 
 A conversation is kept with the model that started it: after `COACH_MODEL` changes,
 an older one can be read but not continued. For a hard limit on what is spent, set a
 spend limit on the key in Anthropic's console as well.
+
+The default model, Claude Fable 5.2, costs twice as much per token as Opus 5.5, and
+high effort thinks more than medium. It needs the Anthropic organization's data
+retention of 30 days: under zero data retention every turn fails, and setting
+`COACH_MODEL=claude-opus-5-5` brings the coach back. The default applies only where
+`COACH_MODEL` and `COACH_EFFORT` are not set: a value typed on Render's Environment
+page wins over it.
 
 **What leaves the application.** Each turn sends Anthropic your message, the
 conversation so far, the coach's instructions with the coach notes of the methodology
@@ -760,7 +783,8 @@ tools read: where you stand (thresholds,
 fitness, fatigue and form, the methodology, your next event), your weeks, planned
 sessions, plan with the brief of its generated week, who filled it and the reason
 given, activities with their names and devices, training load, the methodology's
-file, what a week's brief may set, and the coach's drafts with the week each builds.
+file with its templates' steps, what a week's brief may set, and the coach's drafts
+with the week each builds, the sessions it wrote included.
 Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
 password or your Intervals.icu API key. Sleep, HRV, resting heart rate and the
 heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by

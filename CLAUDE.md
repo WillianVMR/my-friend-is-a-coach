@@ -10,8 +10,13 @@
 
 ## Project rules
 
-- Every training number comes from deterministic, tested code. No LLM-produced
-  numbers anywhere (decisions D1 and D2).
+- Every derived training number comes from deterministic, tested code: targets in
+  watts, paces and beats, lengths, loads, zones, categories, a week's totals, fitness
+  and the checks. The coach may choose a session's structure (sessions, days, times,
+  sports, steps, intensities as shares of the thresholds, titles and purposes) and,
+  inside limits the code checks, a brief's numbers; the model's arithmetic is never
+  trusted, and every number it is given back is the code's (decisions D1 and D2, as
+  rewritten in step C4 of the coach, 2026-12-11).
 - This is a public repository with a zero budget for its infrastructure. Never
   commit secrets, personal data or health data. Do not add paid services. The one
   paid thing is the coach's model API, paid from the athlete's own credits, which
@@ -1099,12 +1104,13 @@ both sides on every push.
   templates and nothing else.
 - A brief's load reaches the outline as `first_target` (`outline.py`), and
   `first_week` says what the methodology would fill in that week and the most
-  it may carry; `set_by` is then `brief`. That most binds a brief the coach fills
-  alone: a load the athlete types above it is taken as typed (decided by the
-  athlete on 2026-12-11, spec 10.2 "A load taken as typed"), refused only in a
-  week that aims at nothing, and of its week only `W-RAMP` becomes a warning
-  (`BuiltWeek.warnings`, stored in the plan's copy); every other rule stays hard.
-  Do not let a draft of the coach's pass the most. The reference load's look-back stops at
+  it may carry; `set_by` is then `brief`. A load the athlete types above it is
+  taken as typed (decided by the athlete on 2026-12-11, spec 10.2 "A load taken as
+  typed"), refused only in a week that aims at nothing, and of its week only
+  `W-RAMP` becomes a warning (`BuiltWeek.warnings`, stored in the plan's copy);
+  every other rule stays hard. Since step C4 of the coach a brief the coach drafts
+  is taken above the most the same way (spec 10.2, "The coach's brief above the
+  most", closing R240). The reference load's look-back stops at
   the nearest build week whose load was set in a brief, that week included
   (`set_in_a_brief` of `reference_load` in `reads.py`, fed by
   `store._set_in_a_brief`). The builder reads each field of the brief in one
@@ -1846,8 +1852,10 @@ both sides on every push.
     is counted, compared exactly. In the day comparison an outdoor ride and
     another sport bring that load. With no weighting nothing is compared, and
     neither the command nor a route ever says which weighting is set.
-- The coach (`app/chat/`, spec 15) reads, explains and drafts a week's brief, and
-  changes nothing itself: the athlete generates a drafted week. Its instructions
+- The coach (`app/chat/`, spec 15) reads, explains, drafts a week's brief and, since
+  step C4 of the coach, writes a week's sessions as a draft, and changes nothing
+  itself: the athlete generates a drafted brief's week, or uses a draft of
+  sessions, from its card. Its instructions
   name Planning's Make again and Apply thresholds (step 14 of stage 3), and the
   coach runs neither. Its
   loop, its tools and its number check are ours; a provider is behind the neutral
@@ -1915,9 +1923,14 @@ both sides on every push.
     `edited_outside` either (step 21 of stage 3, pick 7): `read_planned_session`
     without `now` and `read_generated_week` (`planned_week` without `today`)
     answer it null, and naming it in a tool is a decision of the athlete's. The prompt says what they mean
-    since step C3 of the coach, within its ceiling of 4,000 words (raised from
-    2,900 by the athlete's ruling of 2026-12-10); a test holds the ceiling, and
-    raising it is the athlete's ruling.
+    since step C3 of the coach, within its ceiling of 6,000 words (raised from
+    4,000 by the athlete's pick of 2026-12-11, step C4; from 2,900 on
+    2026-12-10); a test holds the ceiling, and raising it is the athlete's ruling.
+    Since step C4 `get_methodology` gives each template's steps in the shape of a
+    step the coach writes, its first and last level as lists of a name and a
+    value (a name the file gives is never a key of a result), and a fill
+    template's `fill`, a repeated template once; `get_week` and
+    `get_planned_session` name `written`, and `get_planned_session` `purpose`.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
@@ -1941,11 +1954,34 @@ both sides on every push.
     instructions go to the provider and to the number check.
   - The coach is not told which screen is open (decided by the athlete): the panel
     sends what the athlete wrote and nothing else.
-  - A tool of the coach reads; one, `propose_brief`, drafts; none stores. The
-    draft (`app/planner/store.draft_week`) reads and makes the week as Generate
-    does, takes no lock and writes nothing, and a test holds every row of every
-    table the same after each tool. `propose_brief` runs once an answer
-    (`once_an_answer`): the loop answers a second call "One brief at a time".
+  - A tool of the coach reads; two draft, `propose_brief` and, since step C4,
+    `propose_sessions`; none stores. The brief's draft
+    (`app/planner/store.draft_week`) reads and makes the week as Generate does,
+    takes no lock and writes nothing, and a test holds every row of every table
+    the same after each tool. Both run once an answer (`once_an_answer`): the loop
+    answers a second call of `propose_brief` "One brief at a time".
+  - A draft of sessions (`propose_sessions`) previews `WriteSessions` on the week
+    as the editor reads it, or on the week Generate would make when it is not
+    planned yet, and stores nothing. What cannot exist is refused, as a result the
+    coach reads (`refused`: case, fixed sentence, `where`), never an error; every
+    week rule the week breaks is a warning. Do not turn a week rule into a refusal,
+    nor a refusal into a warning: the cases and their sentences are
+    `app/planner/written.py`'s `SENTENCES` (spec 10.2, "A session the coach
+    wrote").
+  - A draft of sessions carries `read`, `reading_of` of the week's listed sessions
+    as `held_to_json` writes them (or `unmade:` and that of the week Generate would
+    make). `use_written` writes the draft only while the week still reads so, else
+    "The week changed since this draft. Ask the coach for a new one.", and the use
+    route answers a draft already used with the plan again, writing nothing. Never
+    show `read` to the athlete, and change what `held_to_json` writes knowing it
+    changes every reading.
+  - Drafts of both kinds are found strictly by their tools' current models
+    (`drafts_of`, `sessions_drafts_of`), and their standings come from one
+    ordering of both: only the newest draft of either kind is offered. Each kind
+    has its example (`coach-conversation.json` for a brief's,
+    `coach-conversation-sessions.json` and
+    `coach-conversation-sessions-change.json` for sessions), and a written session
+    its (`plan-session-written.json`, `plan-weeks-written.json`).
   - A draft is the stored `propose_brief` call and its result, and nothing else is
     stored: no table, no migration. `drafts_of` (`app/chat/drafts.py`) finds them,
     strictly by the tool's current models, for the conversation's read and the
@@ -1956,6 +1992,16 @@ both sides on every push.
     number check's own reading): it is stored with the plan and shown on Planning,
     where no warning stands beside it. The instructions never write a zone as Z and
     a digit: the number check's support reads that digit as a number.
+- A session the coach wrote (`PlannedSession.written`, origin `coach`, migration
+  0033, spec 10.2) has no template and no level: exactly one of `template_id` and
+  `written` is set, and nothing may assume a template. What reads one (the
+  validator's lookups, the week builder's rotation, kept keys and double days, the
+  levels last planned, a test's detection) passes a written session over; a new
+  reader of `template_id` must too. Its category is the highest zone a work step
+  reaches (`category_of`), key is a category above low, and its reason key, else
+  long, else fill; the coach gives only `long`. It is written into a week only by
+  `WriteSessions`, alone in its change, through `use_written`, and the change says
+  `drafted_by` `coach`. Resize and change level refuse it (`written_session`).
 - A brief's shape is judged in one place (`brief_of`, `app/api/plan.py`), and what
   Generate answers for a plan made in one place (`what_generate_answers`,
   `app/planner/store.py`). `POST /plan/generate` and the coach's route both go

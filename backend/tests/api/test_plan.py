@@ -3126,6 +3126,41 @@ def test_generate_week_refuses_as_the_route_refuses(
     assert counts(engine)["plan"] == 1
 
 
+def test_generate_week_takes_the_coachs_load_above_the_most_and_the_week_warns(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # Once refused with load_above_most; since step C4 of the coach (contract section 7,
+    # closing R240) the coach's brief is taken above the most as the athlete's is.
+    first = reading_now(engine, ready).first
+    assert options(api)["load"]["above_most"] == "warned"
+    typed = 1.1 * first.most
+
+    answer = generated_by(api, WeekBrief(load=typed), "coach")
+
+    assert (answer["plan"]["weeks"][0]["target_load"], stored_copy(engine)["brief_by"]) == (
+        typed,
+        "coach",
+    )
+    (planned,) = weeks_of(api, "2027-01-18", "2027-01-18")
+    assert [(one["invariant"], one["case"], one["new"]) for one in planned["warnings"]] == [
+        ("W-RAMP", "above_max", True)
+    ]
+
+
+def test_generate_week_refuses_the_coachs_load_in_a_week_of_no_planned_days(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), MONDAY)
+    assert options(api)["load"]["above_most"] == "refused"
+
+    with pytest.raises(HTTPException) as refused:
+        generated_by(api, WeekBrief(load=1.0), "coach")
+    assert refused.value.status_code == 422
+    assert refused.value.detail == "The load asked is more than this week may carry"
+    assert counts(engine) == NOTHING
+
+
 # --- Generate with a brief -------------------------------------------------------------------
 
 # One brief a field, each what the triathlete's week of the 18th can take, and the

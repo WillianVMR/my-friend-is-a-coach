@@ -438,7 +438,7 @@ def _rebuild(
     a recovery or a taper week), which bind it as the split does (a ruling of the
     checker after R130; double-threshold days, stage 3), and the distance the plan was
     made with (`distance_planned`, never the event as it is now; long distance, stage
-    3), and whether the week's load is the athlete's as typed above the most
+    3), and whether the week's load is its brief's as typed above the most
     (`load_as_typed_planned`; decided by the athlete on 2026-12-11), which keeps
     W-RAMP a warning in the week made again, as it was in the week made. As stored
     now: each day's windows, the limits, the fitness before the week and the week

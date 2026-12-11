@@ -146,18 +146,20 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_brief_options": (
         "When it reads what a week's brief may set: the week Generate makes now with its "
-        "phase, kind, planned days and sports, the load the methodology fills and the most a "
-        "draft may ask, the shares the week aims at with no brief and whether they are your "
-        "own split or the default, and the splits, bricks, sports by day, key sessions and "
-        "long sessions a brief may choose from, with what the week holds in each with no "
-        "brief."
+        "phase, kind, planned days and sports, the load the methodology fills, the most it "
+        "would ask and what becomes of a load above it, the shares the week aims at with no "
+        "brief and whether they are your own split or the default, each planned day's hours "
+        "you can train and the sports each allows, and the splits, bricks, sports by day, key "
+        "sessions and long sessions a brief may choose from, with what the "
+        "week holds in each with no brief."
     ),
     "propose_brief": (
         "When it drafts a week's brief: the parts it chose with its reason, and the week the "
         "engine builds from them, with each session's day, time, title, length and load, "
         "each session's place in a double threshold day and the double threshold days you "
-        "wished that it does not hold, and whether generating it would replace a week "
-        "planned or changed by hand. Nothing is stored until you generate the week."
+        "wished that it does not hold, the rules the week breaks, and whether generating it "
+        "would replace a week planned or changed by hand. Nothing is stored until you "
+        "generate the week."
     ),
     "propose_sessions": (
         "When it writes sessions of a week: the sessions it wrote with their titles, purposes "

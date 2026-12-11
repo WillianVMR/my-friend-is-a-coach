@@ -142,7 +142,7 @@ class PlannedSums(BaseModel):
     edited: bool
     # The rules the week breaks after its newest change by hand, in the order Planning
     # lists them; with no change, those stored with it when Generate made it (W-RAMP of
-    # a load the athlete typed above the most, decided by the athlete on 2026-12-11),
+    # a load a brief asked above the most, decided by the athlete on 2026-12-11),
     # else empty.
     warnings: list[WeekWarning]
 

@@ -56,6 +56,12 @@ def test_the_coach_is_sent_no_template_id() -> None:
                 "category",
                 "distance",
                 "long",
+                # Its steps from the file (step C4 of the coach).
+                "steps",
+                "level_count",
+                "first_level",
+                "last_level",
+                "fill",
             }
 
 

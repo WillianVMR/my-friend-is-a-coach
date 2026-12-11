@@ -21,8 +21,8 @@ _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 # How hard the coach's model thinks, as the provider names its levels.
 type CoachEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
-DEFAULT_COACH_MODEL = "claude-opus-5-5"
-DEFAULT_COACH_EFFORT: CoachEffort = "medium"
+DEFAULT_COACH_MODEL = "claude-fable-5-2"
+DEFAULT_COACH_EFFORT: CoachEffort = "high"
 
 # The coach's numbers and the range each is held to at start-up: the loop does
 # not check its bounds itself.
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     # The bounds of one turn and of a day, each held to the range in _COACH_BOUNDS.
     coach_turn_seconds: int = 90
     coach_tool_rounds: int = 12
-    coach_max_output_tokens: int = 16000
+    coach_max_output_tokens: int = 32000
     coach_turns_per_day: int = 50
 
     @field_validator("coach_provider", mode="before")

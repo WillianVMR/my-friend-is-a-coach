@@ -14,10 +14,11 @@ week (`PlanInputs.brief`): checked against the limits of that week
 the week builder reads (`week_brief`). With no brief a week holds its bricks
 every second week, as decided by the athlete on 2026-12-08.
 
-A load the athlete types in their own brief is taken as typed (decided by the
-athlete on 2026-12-11): above the most the methodology would ask it is the first
-week's target, and the week is built with W-RAMP a warning (`MadePlan.load_as_typed`,
-`BuiltWeek.warnings`). A brief the coach fills is held to that most as before.
+A load a brief asks is taken as typed (decided by the athlete on 2026-12-11):
+above the most the methodology would ask it is the first week's target, and the
+week is built with W-RAMP a warning (`MadePlan.load_as_typed`,
+`BuiltWeek.warnings`). Since step C4 of the coach a brief the coach fills is taken
+the same way.
 """
 
 from collections.abc import Mapping, Sequence
@@ -309,8 +310,8 @@ class MadePlan:
     empty. `bricks_asked` are the bricks the first week was asked to hold (the
     week brief, stage 3): those of its brief (`week_brief`) whose kind's sports
     are all among the plan's sports, in weekday order; empty when the week was
-    built with no brief. `load_as_typed` says that the first week aims at a load the
-    athlete typed in their own brief above the most the methodology would ask
+    built with no brief. `load_as_typed` says that the first week aims at a load its
+    brief asked, the athlete's or the coach's, above the most the methodology would ask
     (`app.planner.brief.load_as_typed`; decided by the athlete on 2026-12-11): its
     week was built with W-RAMP a warning (`BuiltWeek.warnings`). False for every
     other plan.
@@ -533,7 +534,7 @@ def _built(
     split (`shares_of`), which a split of the brief's comes before, the athlete's
     double days as the week's kind wishes them (`wished`), with a marker goal the
     week's focus (`_week_focus`) and, when the week asks it, its test (`_test_asked`),
-    and with W-RAMP a warning when its load is the athlete's as typed (`load_as_typed`)."""
+    and with W-RAMP a warning when its load is its brief's as typed (`load_as_typed`)."""
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -595,11 +596,11 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     day, the reference load, the fitness, those ceilings and `first_position`,
     with no load asked, and what the methodology fills in its first week
     (`first_week`). With a brief (the week brief, stage 3), `brief.check`
-    against the limits of that week (`brief_reading` says them), a brief the
-    athlete filled (`brief_by`) let past the most of its load: the first case
+    against the limits of that week (`brief_reading` says them), whoever filled
+    it (`brief_by`; the coach's too since step C4 of the coach): the first case
     it finds is the answer (`BriefRefusal`) and nothing else is made; a load the
     brief sets is the first week's target, and the outline is built again with
-    it (`first_target`). A load the athlete typed above the most is taken as
+    it (`first_target`). A load the brief asks above the most is taken as
     typed (decided by the athlete on 2026-12-11, `brief.load_as_typed`): the
     outline's first week aims at it (`first_target_as_typed`), the week is built
     with W-RAMP a warning, and the plan says so (`MadePlan.load_as_typed`). Then
@@ -624,11 +625,10 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     outline = held.outline
     typed = False
     if brief is not None:
-        by_athlete = inputs.brief_by == "athlete"
-        case = briefs.check(brief, held.limits, by_athlete=by_athlete)
+        case = briefs.check(brief, held.limits)
         if case is not None:
             return BriefRefusal(case)
-        typed = by_athlete and briefs.load_as_typed(brief, held.limits)
+        typed = briefs.load_as_typed(brief, held.limits)
         if brief.load is not None:
             outline = build_outline(
                 replace(held.outline_inputs, first_target=brief.load, first_target_as_typed=typed)

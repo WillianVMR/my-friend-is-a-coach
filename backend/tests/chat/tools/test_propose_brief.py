@@ -41,7 +41,8 @@ from app.methodology.loader import Installed
 from app.planner.brief import WeekBrief
 from app.planner.ready import MISSING
 from app.planner.store import HOLDS_LOCKED
-from tests.api.test_plan import an_athlete
+from app.validation.violation import case_of
+from tests.api.test_plan import a_ready_athlete, an_athlete
 from tests.api.test_week_marks import preview_and_apply
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, every_row, refusal
 from tests.planner.test_store import lock_one
@@ -170,6 +171,18 @@ def as_the_tool(week: dict[str, Any]) -> dict[str, Any]:
                 }
                 for one in week["sessions"]
             ],
+            # Given only when the week breaks a rule: the ramp rule of a load asked above
+            # the most (step C4 of the coach).
+            **(
+                {
+                    "warnings": [
+                        {"day": one["day"], "start": one["start"], "sentence": one["sentence"]}
+                        for one in week["warnings"]
+                    ]
+                }
+                if week["warnings"]
+                else {}
+            ),
         },
     }
 
@@ -215,6 +228,58 @@ def test_a_draft_is_the_week_generate_then_stores_and_stores_nothing_itself(
     stored = stored_week(engine, installed, rows.athlete_id)
     assert stored["brief"]["by"] == "coach"
     assert as_the_tool(stored) == {"brief": result["brief"], "week": week}
+
+
+def above_the_most(engine: Engine, installed: Installed, athlete_id: uuid.UUID) -> int:
+    """A whole load a tenth above the most get_brief_options gives for the week."""
+    options = call(engine, installed, athlete_id, GET_BRIEF_OPTIONS, {})
+    load = options["load"]
+    assert (options["kind"], load["above_most"]) == ("build", "warned")
+    assert load["most"] is not None
+    return int(1.1 * load["most"]) + 1
+
+
+def test_a_draft_above_the_most_is_built_with_the_ramps_warning_and_generated_as_shown(
+    engine: Engine, installed: Installed
+) -> None:
+    # Once refused with "The load asked is more than this week may carry"; since step C4
+    # of the coach (contract section 7, closing R240) taken as asked, as the athlete's
+    # own brief, and the week carries what the ramp rule finds as its warning. The
+    # reference cyclist with no series: a fitness of 0 in a build week, so a tenth above
+    # its most is past what the ramp allows.
+    with Session(engine) as session, session.begin():
+        athlete_id = a_ready_athlete(session).id
+    load = above_the_most(engine, installed, athlete_id)
+    draft = {**NOTHING, "load": load, "why": WHY}
+
+    result = proposed(engine, installed, athlete_id, draft)
+
+    assert result["refused"] is None
+    week = result["week"]
+    assert (week["target_load"], week["set_by"]) == (load, "brief")
+    assert week["warnings"] == [
+        {"day": None, "start": None, "sentence": case_of("W-RAMP", "above_max").sentence}
+    ]
+    support = Support()
+    support.add_result(json.dumps(result))
+    assert unsupported(", ".join(numbers_of(result)), support) == ()
+
+    assert generated_by_the_coach(installed, engine, draft) == (200, "")
+    stored = stored_week(engine, installed, athlete_id)
+    # The warning stored with the week reads back as the draft showed it.
+    assert [(one["invariant"], one["case"], one["new"]) for one in stored["warnings"]] == [
+        ("W-RAMP", "above_max", True)
+    ]
+    assert as_the_tool(stored) == {"brief": result["brief"], "week": week}
+
+
+def test_a_draft_within_the_most_has_no_warnings_in_its_result(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # Left out of the result, so a draft stored before the field reads as written.
+    result = proposed(engine, installed, rows.athlete_id, A_DRAFT)
+
+    assert "warnings" not in result["week"]
 
 
 def test_a_trimmed_reason_is_the_reason_read(
