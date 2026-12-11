@@ -45,7 +45,7 @@ from app.editing.commands import (
     UnlockSession,
 )
 from app.methodology.schema import Category, Environment, Sport
-from app.planner.model import PlannedSession, Reason
+from app.planner.model import PlannedSession, Reason, Written
 from app.planner.stored import (
     snapshot_from_json,
     snapshot_to_json,
@@ -89,6 +89,11 @@ _VALUE_KEYS = frozenset(
         "brick",
     }
 )
+# A session the coach wrote (step C4 of the coach) holds `written` beside them, and only
+# it: a session of a template is stored as before, so its stored form, and the token
+# that hashes it, are what they were.
+_WRITTEN_KEY = "written"
+_WRITTEN_KEYS = frozenset({"title", "purpose"})
 _VIOLATION_KEYS = frozenset({"invariant", "case", "where", "new"})
 _WHERE_KEYS = frozenset({"week", "day", "start", "step"})
 
@@ -198,9 +203,10 @@ def held_to_json(held: Held) -> dict[str, Any]:
     `title`, `origin`, `locked`, `status`, and `session`, the planner's value in its
     stored form (`sport`, `environment`, `template_id`, `level`, `key`, `reason`,
     `category`, `steps` by `steps_to_json`, `load`, `snapshot` by `snapshot_to_json`,
-    `brick`). The preview's token hashes this form."""
+    `brick`, and for a session the coach wrote, `written`, its title and purpose; its
+    `template_id` is null). The preview's token hashes this form."""
     session = held.session
-    return {
+    stored: dict[str, Any] = {
         "id": None if held.id is None else str(held.id),
         "day": session.day.isoformat(),
         "start": session.start.isoformat(),
@@ -223,12 +229,34 @@ def held_to_json(held: Held) -> dict[str, Any]:
             "brick": session.brick,
         },
     }
+    if session.written is not None:
+        stored["session"][_WRITTEN_KEY] = {
+            "title": session.written.title,
+            "purpose": session.written.purpose,
+        }
+    return stored
+
+
+def _written_from_json(value: Mapping[str, Any]) -> Written | None:
+    if _WRITTEN_KEY not in value:
+        return None
+    written = _shaped(value[_WRITTEN_KEY], _WRITTEN_KEYS, "a written session's text")
+    return Written(
+        title=_text(written["title"], "a title"), purpose=_text(written["purpose"], "a purpose")
+    )
 
 
 def held_from_json(data: Any) -> Held:
     """A held session from what `held_to_json` stored; a ValueError for any other shape."""
     stored = _shaped(data, _SESSION_KEYS, "a held session")
-    value = _shaped(stored["session"], _VALUE_KEYS, "a session's stored form")
+    given = stored["session"]
+    keys = (
+        _VALUE_KEYS | {_WRITTEN_KEY}
+        if isinstance(given, Mapping) and _WRITTEN_KEY in given
+        else _VALUE_KEYS
+    )
+    value = _shaped(given, keys, "a session's stored form")
+    template_id = value["template_id"]
     load = value["load"]
     if not isinstance(load, int | float) or isinstance(load, bool):
         raise ValueError("a session's load is stored as a number")
@@ -244,7 +272,7 @@ def held_from_json(data: Any) -> Held:
             # The constructor refuses what the plan does not know.
             sport=cast(Sport, _text(value["sport"], "a sport")),
             environment=cast(Environment, _text(value["environment"], "an environment")),
-            template_id=_text(value["template_id"], "a template"),
+            template_id=None if template_id is None else _text(template_id, "a template"),
             level=_whole_or_none(value["level"], "a level"),
             key=_flag(value["key"], "a key flag"),
             reason=cast(Reason, _text(value["reason"], "a reason")),
@@ -253,6 +281,7 @@ def held_from_json(data: Any) -> Held:
             load=float(load),
             snapshot=snapshot_from_json(value["snapshot"]),
             brick=_whole_or_none(value["brick"], "a place in a brick"),
+            written=_written_from_json(value),
         ),
         title=_text(stored["title"], "a title"),
         origin=cast(Origin, origin),

@@ -14,7 +14,7 @@ import pytest
 
 from app.ingestion.schemas import EventToSend
 from app.methodology.schema import ENVIRONMENTS, Environment, Sport
-from app.planner.model import Item, PlannedSession, PlannedStep, Snapshot
+from app.planner.model import Item, PlannedSession, PlannedStep, Snapshot, Written
 from app.publishing.events import TYPES, event_for, sent_hash
 from tests.planner.plans import SNAPSHOT, lthr_step, repeat, step
 
@@ -306,3 +306,20 @@ def test_a_swim_with_a_pace_not_above_zero_has_no_event() -> None:
     too_fast = dataclasses.replace(SWIM_STEP, range=(-104.0, -94.0), resolved=(-4, 6), metres=None)
 
     assert event_for(SESSION_ID, TITLE, of_sport("swim", "pool", SWIM_STEP, too_fast)) is None
+
+
+def test_a_session_the_coach_wrote_is_published_from_its_steps_and_title() -> None:
+    # Step C4 of the coach: the workout text needs no template, and the event's name
+    # is the title as stored, the coach's own.
+    written = dataclasses.replace(
+        on_the_trainer(),
+        template_id=None,
+        written=Written(title="Coach's steady hour", purpose="Steady riding."),
+    )
+
+    event = event_for(SESSION_ID, "Coach's steady hour", written)
+
+    assert event is not None
+    assert event.name == "Coach's steady hour"
+    assert event.description == "Warm-up\n- 10m 56-75%\n\n- 1h 56-75%"
+    assert event.indoor is True

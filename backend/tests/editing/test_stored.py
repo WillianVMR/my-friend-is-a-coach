@@ -46,7 +46,7 @@ from app.editing.stored import (
     violation_from_json,
     violation_to_json,
 )
-from app.planner.model import PlannedHrCeiling, PlannedSession, PlannedStep, Snapshot
+from app.planner.model import PlannedHrCeiling, PlannedSession, PlannedStep, Snapshot, Written
 from app.validation.violation import Where, violation
 from tests.strategies import EditCase, PreviewCase, edit_cases, preview_cases
 
@@ -342,6 +342,71 @@ def test_a_held_run_with_a_heart_rate_ceiling_is_stored_with_it_and_read_back() 
     assert stored["session"]["steps"][0]["hr_ceiling"] == {"below_lthr": 5, "beats": 165}
     assert stored["session"]["snapshot"]["run_lthr"] == 170.0
     assert held_from_json(through_json(stored)) == run
+
+
+# Step C4 of the coach: the same swim as the coach would write it, with no template.
+WRITTEN_SWIM = Held(
+    id=ONE,
+    session=replace(
+        SWIM.session,
+        template_id=None,
+        written=Written(title="Easy half hour", purpose="Loose swimming after the long ride."),
+    ),
+    title="Easy half hour",
+    origin="coach",
+    locked=False,
+    status="planned",
+)
+WRITTEN_STORED = {
+    **SWIM_STORED,
+    "title": "Easy half hour",
+    "origin": "coach",
+    "locked": False,
+    "status": "planned",
+    "session": {
+        **SWIM_STORED["session"],  # type: ignore[dict-item]
+        "template_id": None,
+        "written": {"title": "Easy half hour", "purpose": "Loose swimming after the long ride."},
+    },
+}
+
+
+def test_a_written_session_is_stored_with_its_text_and_read_back() -> None:
+    assert held_to_json(WRITTEN_SWIM) == WRITTEN_STORED
+    assert held_from_json(through_json(WRITTEN_STORED)) == WRITTEN_SWIM
+
+
+def test_a_session_of_a_template_is_stored_without_written_as_before() -> None:
+    # Its stored form, which the preview's token hashes, is what it was before step C4.
+    assert "written" not in held_to_json(SWIM)["session"]
+
+
+def test_a_written_session_added_from_the_coachs_draft_has_no_id_and_no_lock() -> None:
+    added = replace(WRITTEN_SWIM, id=None)
+    assert held_from_json(through_json(held_to_json(added))) == added
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # A written session with no text, a text with a key too many, a template with one.
+        {**WRITTEN_STORED, "session": {**SWIM_STORED["session"], "template_id": None}},  # type: ignore[dict-item]
+        {
+            **WRITTEN_STORED,
+            "session": {
+                **WRITTEN_STORED["session"],  # type: ignore[dict-item]
+                "written": {"title": "A", "purpose": "B", "more": 1},
+            },
+        },
+        {**WRITTEN_STORED, "session": {**WRITTEN_STORED["session"], "template_id": "x"}},  # type: ignore[dict-item]
+        # The coach's origin on a session of a template, and the other way round.
+        {**SWIM_STORED, "origin": "coach"},
+        {**WRITTEN_STORED, "origin": "manual"},
+    ],
+)
+def test_a_written_session_of_another_shape_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match=r"."):
+        held_from_json(stored)
 
 
 @pytest.mark.parametrize(

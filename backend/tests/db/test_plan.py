@@ -492,6 +492,57 @@ def test_what_is_not_a_planned_session_is_refused(
         assert_check(refused(session), constraint)
 
 
+# Step C4 of the coach, migration 0033: a session the coach wrote has no template, its
+# origin is the coach's and it holds its purpose.
+WRITTEN = {
+    "template_id": None,
+    "origin": "coach",
+    "title": "Coach's steady ride",
+    "purpose": "Steady riding the athlete asked for.",
+}
+
+
+def test_a_session_the_coach_wrote_is_stored_with_no_template_and_its_purpose(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session), **WRITTEN))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+    assert (stored.template_id, stored.origin, stored.title, stored.purpose) == (
+        None,
+        "coach",
+        "Coach's steady ride",
+        "Steady riding the athlete asked for.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"origin": "chat"}, "ck_planned_session_origin"),
+        # The coach's origin with a template, and no template with another origin.
+        (
+            {**WRITTEN, "template_id": "made_up_endurance"},
+            "ck_planned_session_template_when_not_coach",
+        ),
+        ({**WRITTEN, "origin": "manual"}, "ck_planned_session_template_when_not_coach"),
+        # A purpose only for a session the coach wrote, and always for one.
+        ({**WRITTEN, "purpose": None}, "ck_planned_session_purpose_when_written"),
+        ({"purpose": "A purpose."}, "ck_planned_session_purpose_when_written"),
+    ],
+)
+def test_what_is_not_a_session_the_coach_wrote_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(a_session(a_stored_week(session), **values))
+
+        assert_check(refused(session), constraint)
+
+
 def test_a_session_at_level_zero_with_no_load_is_stored(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         session.add(a_session(a_stored_week(session), level=0, planned_load=0.0))
@@ -724,6 +775,23 @@ def test_a_change_is_stored_and_read_back_as_it_was_written(engine: Engine) -> N
     )
 
 
+def test_a_change_drafted_by_the_coach_says_so_and_one_of_the_athletes_does_not(
+    engine: Engine,
+) -> None:
+    # Migration 0033: the athlete accepted the coach's draft; the actor is the athlete.
+    with Session(engine) as session, session.begin():
+        plan = a_stored_plan(session)
+        session.add(a_change(plan, drafted_by="coach"))
+        session.add(a_change(plan, token="0" * 64))
+
+    with Session(engine) as session:
+        stored = session.execute(
+            select(PlanChange.token, PlanChange.actor, PlanChange.drafted_by)
+        ).all()
+
+    assert sorted(stored) == [("0" * 64, "athlete", None), (TOKEN, "athlete", "coach")]
+
+
 @pytest.mark.parametrize(
     ("values", "constraint"),
     [
@@ -733,6 +801,7 @@ def test_a_change_is_stored_and_read_back_as_it_was_written(engine: Engine) -> N
         ({"token": TOKEN + "0"}, "ck_plan_change_token"),
         ({"token": "g" * 64}, "ck_plan_change_token"),
         ({"token": TOKEN.upper()}, "ck_plan_change_token"),
+        ({"drafted_by": "athlete"}, "ck_plan_change_drafted_by"),
     ],
 )
 def test_what_is_not_a_change_is_refused(

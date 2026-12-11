@@ -1218,7 +1218,9 @@ def read_planned_session(
     )
 
 
-def _session_test(template_id: str, tests: LoadedThresholdTests | None) -> SessionTest | None:
+def _session_test(
+    template_id: str | None, tests: LoadedThresholdTests | None
+) -> SessionTest | None:
     """The threshold test a session's template is, with what to do once it is done
     (`focus.AFTER_TEST`), or None when it is none of `tests` (step 16 of stage 3, part 2)."""
     if tests is None:

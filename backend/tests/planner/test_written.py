@@ -462,7 +462,7 @@ def _held(
         id=session_id,
         session=built,
         title="Easy run",
-        origin="manual" if locked else "engine",
+        origin="coach",
         locked=locked,
         status=status,
     )

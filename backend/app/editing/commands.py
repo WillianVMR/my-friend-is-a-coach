@@ -57,8 +57,11 @@ from app.planner.sessions import can_resolve, can_set, fill_session, key_session
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
 
-# Who made a session as it stands: the week builder, or the athlete by hand.
-Origin = Literal["engine", "manual"]
+# Who made a session as it stands: the week builder, the athlete by hand, or the coach,
+# who wrote it (step C4 of the coach). A session the coach wrote stays the coach's when
+# moved or swapped by hand, since it has no template (the table holds a template null
+# exactly when the origin is the coach's, migration 0033).
+Origin = Literal["engine", "manual", "coach"]
 # A session planned, skipped (kept and marked, adding nothing) or deleted (shown
 # nowhere, its row kept), as `planned_session.status` holds it.
 Status = Literal["planned", "skipped", "deleted"]
@@ -168,8 +171,13 @@ class Held:
     `id` is the row's, or None for a session a command of the list added and no
     table holds yet: such a session is `manual`, locked and planned when added by
     hand, or the engine's, not locked and planned when a week made again added it
-    (a ruling approved with the plan, step 14 of stage 3). `title` is its
-    template's name when it was made.
+    (a ruling approved with the plan, step 14 of stage 3), or the coach's, not
+    locked and planned, when the athlete accepted the coach's draft (step C4 of
+    the coach). `title` is its template's name when it was made, or the coach's
+    title of a session it wrote.
+
+    The origin is `coach` exactly when the session is written (no template), as
+    the table's check holds it.
     """
 
     id: UUID | None
@@ -187,7 +195,9 @@ class Held:
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("a held session has a title")
         if self.origin not in get_args(Origin):
-            raise ValueError("a session's origin is engine or manual")
+            raise ValueError("a session's origin is engine, manual or coach")
+        if (self.origin == "coach") != (self.session.written is not None):
+            raise ValueError("a session's origin is the coach's exactly when the coach wrote it")
         if not isinstance(self.locked, bool):
             raise ValueError("a session is locked or not")
         if self.status not in get_args(Status):
@@ -197,7 +207,7 @@ class Held:
         ):
             raise ValueError(
                 "a session with no id was added: by hand, manual, locked and planned, or by "
-                "a week made again, the engine's, not locked and planned"
+                "a week made again or the coach's draft, not locked and planned"
             )
 
 
@@ -533,7 +543,10 @@ class _Refused(Exception):
 
 
 def _by_hand(held: Held, session: PlannedSession) -> Held:
-    return dataclasses.replace(held, session=session, origin="manual", locked=True)
+    """The session changed by hand: locked, and `manual`, but for a session the coach wrote
+    that stays one (moved or swapped), which stays the coach's (step C4 of the coach)."""
+    origin: Origin = "coach" if session.written is not None else "manual"
+    return dataclasses.replace(held, session=session, origin=origin, locked=True)
 
 
 class _Applying:

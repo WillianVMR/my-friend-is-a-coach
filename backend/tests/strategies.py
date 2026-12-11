@@ -1964,7 +1964,9 @@ def loads_by_sport(draw: st.DrawFn) -> tuple[tuple[Sport, ...], dict[Sport, dict
 NO_SUCH_ID = UUID(int=10_000)
 # A template id that no methodology file has.
 NO_SUCH_TEMPLATE = "no_such_template"
-ORIGINS: tuple[Origin, ...] = get_args(Origin)
+# The origins of a session of a template: `coach` is the origin of a session the coach
+# wrote, and only of one (step C4 of the coach), which these weeks do not draw.
+ORIGINS: tuple[Origin, ...] = tuple(one for one in get_args(Origin) if one != "coach")
 # Planned two times in four, skipped or deleted one each.
 STATUSES: tuple[Status, ...] = ("planned", "planned", "skipped", "deleted")
 # The most sessions `checked_weeks` draws: ten, seven key sessions and a brick's three.
