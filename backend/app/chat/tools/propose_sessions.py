@@ -413,7 +413,7 @@ def _unmade(context: ToolContext, athlete: Athlete) -> _Read:
     held as the editor would hold it once Generate stored it: each session the engine's,
     not locked and planned, titled as Generate titles it, by day and start in the order
     built; applied in on the plan's snapshot and judged against what the editor would
-    judge the stored week against (`app.editing.store._checked`, of a week's row built
+    judge the stored week against (`app.editing.store.checked_of`, of a week's row built
     in memory and never added).
 
     The draft is answered as it will be written once Generate stored the week (the
@@ -477,7 +477,7 @@ def _unmade(context: ToolContext, athlete: Athlete) -> _Read:
             tests=tests,
             distance=distance_planned(copy),
         ),
-        checked=editing._checked(session, athlete, today, row, methodology, sports),
+        checked=editing.checked_of(session, athlete, today, row, methodology, sports),
         target_load=first.target_load,
         phase=methodology.phase(first.phase),
         read=UNMADE + reading_of(held),

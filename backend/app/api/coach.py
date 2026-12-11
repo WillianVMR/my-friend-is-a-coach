@@ -569,7 +569,7 @@ class _Weeks:
 
     def newest_change(self, plan: PlanRow) -> PlanChange | None:
         if plan.id not in self.changes:
-            self.changes[plan.id] = editing._newest_change(self.session, plan)
+            self.changes[plan.id] = editing.newest_change(self.session, plan)
         return self.changes[plan.id]
 
     def generate_makes(self) -> date:
