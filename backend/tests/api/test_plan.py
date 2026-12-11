@@ -1331,6 +1331,7 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 # No change was stored: no warning names it.
                 "warned": False,
                 "edited_outside": None,
+                "written": False,
             }
             for id, one in zip(ids, sessions, strict=True)
         ],
@@ -1533,6 +1534,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "skipped": False,
         "warned": False,
         "edited_outside": None,
+        "written": False,
         "week_start": "2027-01-18",
         "snapshot": {
             "ftp": 250.0,
@@ -1594,6 +1596,8 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "length_agrees": None,
         # A key template of the methodology, no threshold test (step 16 of stage 3, part 2).
         "test": None,
+        # Not written by the coach (step C4 of the coach).
+        "purpose": None,
     }
 
 

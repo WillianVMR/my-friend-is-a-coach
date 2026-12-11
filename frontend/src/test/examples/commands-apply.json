@@ -46,7 +46,8 @@
         "locked": false,
         "skipped": false,
         "warned": false,
-        "edited_outside": null
+        "edited_outside": null,
+        "written": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a004",
@@ -69,7 +70,8 @@
         "locked": true,
         "skipped": false,
         "warned": false,
-        "edited_outside": null
+        "edited_outside": null,
+        "written": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -92,7 +94,8 @@
         "locked": true,
         "skipped": false,
         "warned": true,
-        "edited_outside": null
+        "edited_outside": null,
+        "written": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -115,7 +118,8 @@
         "locked": false,
         "skipped": false,
         "warned": false,
-        "edited_outside": null
+        "edited_outside": null,
+        "written": false
       }
     ],
     "left_out": [],

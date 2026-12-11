@@ -1716,8 +1716,11 @@ export interface SessionDouble {
   sessions: number
 }
 
-/** Who made a planned session as it is: Generate, or the athlete by a command. */
-export type SessionOrigin = 'engine' | 'manual'
+/**
+ * Who made a planned session as it is: Generate, the athlete by a command, or
+ * the coach, whose draft the athlete used.
+ */
+export type SessionOrigin = 'engine' | 'manual' | 'coach'
 
 /** What can differ of an event edited outside, in this order. */
 export type DriftField =
@@ -1772,6 +1775,8 @@ export interface PlanSession {
   warned: boolean
   /** Null unless the check for outside edits found its event changed or missing. */
   edited_outside: SessionOutside | null
+  /** True for a session the coach wrote, which has no template. */
+  written: boolean
 }
 
 /** What one of the plan's sports adds up to in a generated week. */
@@ -2092,6 +2097,8 @@ export interface PlannedSessionDetail extends PlanSession {
    * installed threshold tests; else null.
    */
   test: SessionTest | null
+  /** Why the session, as the coach wrote it; null unless `written`. */
+  purpose: string | null
 }
 
 /** A planned session that is a marker goal's threshold test. */
@@ -2366,6 +2373,13 @@ export type CommandSent =
 /** A command's `type`, as a change of the History lists its kinds. */
 export type CommandKind = CommandSent['type']
 
+/**
+ * The kinds a change of the History lists: the commands' own, and the coach's
+ * sessions the athlete used from a draft (`write_sessions`), which no screen
+ * sends as a command.
+ */
+export type ChangeKind = CommandKind | 'write_sessions'
+
 /** What POST /commands/preview takes: the Monday of the week and the commands, in order. */
 export interface PreviewSent {
   week_start: string
@@ -2409,9 +2423,10 @@ export interface ChangeEntry {
   actor: string
   /**
    * The commands' own `type`s, in the order sent: a week made again
-   * (`regenerate_week`) and thresholds applied (`apply_threshold`) included.
+   * (`regenerate_week`) and thresholds applied (`apply_threshold`) included,
+   * and the coach's sessions used from a draft (`write_sessions`).
    */
-  kinds: CommandKind[]
+  kinds: ChangeKind[]
   /** For a revert, the change it reverts; null for any other change. */
   reverts: RevertedChange | null
   /** A revert of it stands that was not itself reverted. */

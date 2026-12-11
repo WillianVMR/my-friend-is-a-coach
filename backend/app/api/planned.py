@@ -74,8 +74,9 @@ class SessionReason(BaseModel):
     sentence: str
 
 
-# Who made a session as it is: Generate, or the athlete by a command (spec 12.1).
-Origin = Literal["engine", "manual"]
+# Who made a session as it is: Generate, the athlete by a command (spec 12.1), or the
+# coach, whose draft the athlete used (step C4 of the coach).
+Origin = Literal["engine", "manual", "coach"]
 
 
 class SessionBrick(BaseModel):
@@ -162,6 +163,8 @@ class PlanSession(BaseModel):
     warned: bool
     # Null unless the check for outside edits found its event changed or missing.
     edited_outside: SessionOutside | None
+    # True for a session the coach wrote, which has no template (step C4 of the coach).
+    written: bool
 
 
 class EditViolation(BaseModel):
@@ -365,6 +368,8 @@ def session_fields(
         "skipped": row.listed and not row.stands,
         "warned": warned(row, warnings),
         "edited_outside": outside,
+        # No session is written by the coach yet (step C4 of the coach).
+        "written": False,
     }
 
 
@@ -411,6 +416,8 @@ class MadeSession(BaseModel):
     warned: bool
     # Always null: a session not stored was never published.
     edited_outside: SessionOutside | None
+    # Always false: the engine makes a week from templates (step C4 of the coach).
+    written: bool
 
 
 def made_session(
@@ -451,6 +458,7 @@ def made_session(
         skipped=False,
         warned=False,
         edited_outside=None,
+        written=False,
     )
 
 

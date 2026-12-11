@@ -24,6 +24,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": false
       },
       {
@@ -48,6 +49,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": true
       },
       {
@@ -72,6 +74,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": false
       }
     ],
@@ -146,6 +149,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": false
       },
       {
@@ -170,6 +174,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": true
       },
       {
@@ -194,6 +199,7 @@
         "skipped": false,
         "warned": true,
         "edited_outside": null,
+        "written": false,
         "changed": true
       },
       {
@@ -218,6 +224,7 @@
         "skipped": false,
         "warned": false,
         "edited_outside": null,
+        "written": false,
         "changed": false
       }
     ],

@@ -3,7 +3,7 @@ import type {
   PlanEvent,
   PlanEventDay,
   BriefBy,
-  CommandKind,
+  ChangeKind,
   DoubleLeftOut,
   DriftField,
   DriftKind,
@@ -254,7 +254,7 @@ export function outsideSentence({
  * the change it reverts, so it has no word here.
  */
 export const CHANGE_KINDS: Record<
-  Exclude<CommandKind, 'revert_change'>,
+  Exclude<ChangeKind, 'revert_change'>,
   string
 > = {
   move_session: 'Moved',
@@ -270,6 +270,8 @@ export const CHANGE_KINDS: Record<
   // A week made again and thresholds applied (step 14 of stage 3, R16).
   regenerate_week: 'Made again',
   apply_threshold: 'Thresholds applied',
+  // The coach's sessions the athlete used from a draft (step C4 of the coach).
+  write_sessions: "Used the coach's sessions",
 }
 
 /**

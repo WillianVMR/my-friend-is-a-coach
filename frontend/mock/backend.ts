@@ -5528,6 +5528,7 @@ function session(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -5692,6 +5693,7 @@ function sportSession(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -8334,6 +8336,7 @@ function madeOf(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -10226,6 +10229,8 @@ function plannedSession(
             one.title === FTP_TEST_TITLE
               ? { marker: 'ftp', after: AFTER_TEST.ftp }
               : null,
+          // No session of this stand-in is written by the coach yet.
+          purpose: null,
         } satisfies PlannedSessionDetail,
       }
     }

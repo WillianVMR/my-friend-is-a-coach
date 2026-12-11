@@ -20,6 +20,7 @@
   "skipped": false,
   "warned": false,
   "edited_outside": null,
+  "written": false,
   "week_start": "2026-11-23",
   "snapshot": {
     "ftp": 250.0,
@@ -76,5 +77,6 @@
   "published_at": null,
   "remote_seconds": null,
   "length_agrees": null,
-  "test": null
+  "test": null,
+  "purpose": null
 }

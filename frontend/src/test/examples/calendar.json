@@ -101,7 +101,8 @@
               "locked": false,
               "skipped": false,
               "warned": false,
-              "edited_outside": null
+              "edited_outside": null,
+              "written": false
             }
           ],
           "activities": [
@@ -197,7 +198,8 @@
               "locked": false,
               "skipped": false,
               "warned": false,
-              "edited_outside": null
+              "edited_outside": null,
+              "written": false
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000103",
@@ -220,7 +222,8 @@
               "locked": false,
               "skipped": false,
               "warned": false,
-              "edited_outside": null
+              "edited_outside": null,
+              "written": false
             }
           ],
           "activities": []
@@ -250,7 +253,8 @@
               "locked": false,
               "skipped": false,
               "warned": false,
-              "edited_outside": null
+              "edited_outside": null,
+              "written": false
             }
           ],
           "activities": []

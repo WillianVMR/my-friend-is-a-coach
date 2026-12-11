@@ -811,6 +811,8 @@ class PlannedSessionDetail(PlanSession):
     # The threshold test it is, when its template is a test's id among the installed
     # threshold tests; else null (step 16 of stage 3, part 2).
     test: SessionTest | None
+    # Why the session, as the coach wrote it; null unless `written` (step C4 of the coach).
+    purpose: str | None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -1214,6 +1216,8 @@ def read_planned_session(
             if not published or row.remote_seconds is None
             else row.remote_seconds == row.seconds,
             "test": _session_test(row.template_id, tests),
+            # No session is written by the coach yet (step C4 of the coach).
+            "purpose": None,
         }
     )
 
