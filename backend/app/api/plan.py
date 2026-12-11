@@ -1948,7 +1948,7 @@ class _Named(Protocol):
     """Anything that names its template, as a stored or a planned session does."""
 
     @property
-    def template_id(self) -> str: ...
+    def template_id(self) -> str | None: ...
 
 
 def _week_focus(copy: Mapping[str, Any], week: Week, phase: PhaseName) -> Sport | None:

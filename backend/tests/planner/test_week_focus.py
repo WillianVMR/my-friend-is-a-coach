@@ -49,6 +49,7 @@ from app.planner.week import (
 )
 from app.validation.week import easy_least, validate_week
 from tests.planner import reference
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import built, context_of, inputs, polarized, window
 from tests.validation.weeks import BEFORE, DAYS, PACES, SATURDAY, SUNDAY, WEDNESDAY
 
@@ -78,7 +79,7 @@ def keys_of(given: WeekInputs, count: int) -> list[str]:
     answer = weeks_by_count(given, target=None, judge_ramp=False, first=None)
     assert not isinstance(answer, Refusal)
     found: dict[int, CountWeek] = {one.count: one for one in answer}
-    return [one.template_id for one in found[count].keys]
+    return [template_of(one) for one in found[count].keys]
 
 
 def key_before(methodology: LoadedMethodology, template_id: str, at: int) -> PlannedSession:

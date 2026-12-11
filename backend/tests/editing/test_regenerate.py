@@ -54,6 +54,7 @@ from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
 from tests.methodology.documents import three_sports, write
 from tests.planner.plans import SNAPSHOT
+from tests.planner.templates import template_of
 from tests.planner.test_week_kept import BIKE_RUN, SPORTS_WISHES, sports_inputs
 from tests.planner.week_inputs import inputs, polarized
 from tests.validation.weeks import (
@@ -153,7 +154,7 @@ def lines(answer: tuple[Held, ...] | Refusal) -> list[Line]:
             None if one.id is None else one.id.int,
             one.session.day.strftime("%a"),
             one.session.start,
-            one.session.template_id,
+            template_of(one.session),
             one.session.seconds // MINUTE,
             one.session.reason,
             one.origin,

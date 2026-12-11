@@ -14,6 +14,7 @@ from hypothesis import given
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import validate_week
 from tests.planner.reference import PYRAMIDAL_TRIATHLETE, context_of, plan
+from tests.planner.templates import template_of
 from tests.strategies import shown_pyramidal, sports_week_inputs, week_inputs
 
 
@@ -69,7 +70,7 @@ def test_every_week_of_two_key_sessions_holds_one_threshold_and_one_high_session
     # by the order of its key templates.
     categories = {t.id: t.category for t in shown_pyramidal().methodology.key_sessions.templates}
     pairs = [
-        sorted(categories[one.template_id] for one in answer.week.sessions if one.key)
+        sorted(categories[template_of(one)] for one in answer.week.sessions if one.key)
         for _, answer in triathlete_plan()
         if isinstance(answer, BuiltWeek)
     ]

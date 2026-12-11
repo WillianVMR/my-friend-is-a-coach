@@ -102,6 +102,7 @@ _TARGET_BOUNDS: dict[Anchor, _TargetBounds] = {
     "css": _TargetBounds("swim_pace", SWIM_PACE_MIN, SWIM_PACE_MAX),
 }
 
+
 SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
@@ -216,8 +217,9 @@ def _end(session: PlannedSession) -> int:
 
 
 def _session_key(session: PlannedSession) -> tuple[int, int, str]:
-    # Sessions in time order, the same whatever order they were given in.
-    return (_start(session), _end(session), session.template_id)
+    # Sessions in time order, the same whatever order they were given in. A session
+    # the coach wrote has no template id and sorts as the empty one.
+    return (_start(session), _end(session), session.template_id or "")
 
 
 def _at(week: PlannedWeek, session: PlannedSession) -> Where:
@@ -684,8 +686,9 @@ def _lighter_days(
       template of the week's phase with its id, sport and environment.
       Measured is its seconds, the bound that least, whole seconds compared
       exactly. A session of no such template, which neither the builder nor an
-      edit makes (both make every session that is not key from one), is held
-      to nothing here, as S-LENGTH holds it to nothing.
+      edit makes (both make every session that is not key from one), or one the
+      coach wrote (step C4 of the coach), is held to nothing here, as S-LENGTH
+      holds it to nothing.
 
     The first two have no number, as S-BRICK's `key_leg`. A session on a B or a
     C event's own day is S-WINDOW's (its day has no window), never W-EVENT's.
@@ -705,7 +708,7 @@ def _lighter_days(
                 with_a_leg.add(session.day)
                 yield violation("W-EVENT", "brick_on_light_day", _at(week, session))
             continue
-        if session.key:
+        if session.key or session.template_id is None:
             continue
         template = templates.get((session.template_id, session.sport, session.environment))
         if template is None:
@@ -929,13 +932,13 @@ def _length(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
     A session whose `template_id` is the id of a fill template of the week's
     phase lasts at least the template's `duration.min` and at most its
     `duration.max`, whole seconds compared exactly, both ends included (spec
-    9.2, 11.1). Any other session, a key session or one made by hand, is not
-    checked. Measured is the session's length, the bound the least or most,
-    both in minutes.
+    9.2, 11.1). Any other session, a key session, one made by hand or one the
+    coach wrote (no template id), is not checked. Measured is the session's
+    length, the bound the least or most, both in minutes.
     """
     templates = {template.id: template for template in phase.fill_sessions.templates}
     for session in sorted(week.sessions, key=_session_key):
-        template = templates.get(session.template_id)
+        template = None if session.template_id is None else templates.get(session.template_id)
         if template is None:
             continue
         least, most = template.duration.min, template.duration.max

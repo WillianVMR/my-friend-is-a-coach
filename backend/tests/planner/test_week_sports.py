@@ -34,6 +34,7 @@ from app.planner.week import (
     weeks_by_count,
 )
 from tests.methodology.documents import write
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import (
     INDOORS,
     LONG,
@@ -93,7 +94,7 @@ def by_count(given: WeekInputs, *, first: int | None = None) -> dict[int, CountW
 
 def made(one: CountWeek) -> list[str]:
     """The templates of a count's key sessions, in the order made."""
-    return [session.template_id for session in one.keys]
+    return [template_of(session) for session in one.keys]
 
 
 def shipped_changed(tmp_path: Path, change: Any) -> LoadedMethodology:

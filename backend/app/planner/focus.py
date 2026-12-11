@@ -198,10 +198,11 @@ AFTER_TEST: dict[Marker, str] = {
 
 
 class _Named(Protocol):
-    """Anything that names its template, as a planned session does."""
+    """Anything that names its template, as a planned session does: None for a session
+    the coach wrote, which is never a test."""
 
     @property
-    def template_id(self) -> str: ...
+    def template_id(self) -> str | None: ...
 
 
 def test_held(sessions: Iterable[_Named], test: ThresholdTest) -> bool:

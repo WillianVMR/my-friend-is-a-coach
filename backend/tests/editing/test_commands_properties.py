@@ -10,6 +10,7 @@ from hypothesis import given
 from app.editing.commands import SENTENCES, AddSession, Refusal, apply
 from app.planner.model import PlannedHrCeiling, flat_steps
 from app.planner.targets import hr_ceiling_beats
+from tests.planner.templates import template_of
 from tests.strategies import EditCase, edit_cases
 
 
@@ -59,7 +60,7 @@ def test_a_key_session_of_a_template_with_a_heart_rate_ceiling_carries_it_throug
     assert ceilings, "every drawn file has a key template of the bike or the run"
     for held in answer:
         session = held.session
-        ceiling = ceilings.get(session.template_id) if session.key else None
+        ceiling = ceilings.get(template_of(session)) if session.key else None
         if ceiling is None:
             continue
         beats = hr_ceiling_beats(session.sport, ceiling.below_lthr, session.snapshot)

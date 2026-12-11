@@ -34,6 +34,7 @@ from app.planner.schedule import Finding, finding, free_windows, taken_by
 from app.planner.sessions import fill_session, key_session
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import validate_week
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import (
     LONG,
     NO_LIMIT,
@@ -99,7 +100,7 @@ def lines(given: WeekInputs, answer: BuiltWeek) -> list[Line]:
             one.day.strftime("%a"),
             one.start,
             one.sport,
-            one.template_id,
+            template_of(one),
             one.seconds // MINUTE,
             one.reason,
             one.brick,

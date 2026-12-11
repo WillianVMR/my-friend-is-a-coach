@@ -123,6 +123,7 @@ from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
+from tests.planner.templates import template_of
 
 # --- grids ------------------------------------------------------------------------------
 
@@ -2184,7 +2185,7 @@ def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
     )
     ids = [one.id for one in held if one.id is not None]
     templates = [one.id for one in file_templates]
-    others = (*(session.template_id for session in week.sessions), NO_SUCH_TEMPLATE)
+    others = (*(template_of(session) for session in week.sessions), NO_SUCH_TEMPLATE)
     commands = tuple(_command(one, ids, templates, others, week.week) for one in drawn)
     return EditCase(held, commands, editing)
 

@@ -80,6 +80,24 @@ REASONS_BY_SPORT: dict[Sport, dict[Reason, str]] = {
 }
 
 
+# The longest title and purpose of a session the coach writes (step C4 of the coach),
+# each one line of at least one character that is not a space.
+WRITTEN_TITLE_MAX = 60
+WRITTEN_PURPOSE_MAX = 240
+
+
+def one_line(text: object, most: int) -> bool:
+    """Whether `text` is one line of 1 to `most` characters, not only spaces: a written
+    session's title or purpose (`Written`)."""
+    return (
+        isinstance(text, str)
+        and 1 <= len(text) <= most
+        and bool(text.strip())
+        and "\n" not in text
+        and "\r" not in text
+    )
+
+
 def reason_sentence(reason: Reason, sport: Sport) -> str:
     """The fixed sentence of why a session of the sport is in its week (`REASONS_BY_SPORT`):
     for a ride, `REASONS`'s own."""
@@ -245,6 +263,22 @@ class PlannedRepeat:
 Item = PlannedStep | PlannedRepeat
 
 
+@dataclass(frozen=True)
+class Written:
+    """What the coach wrote of a session it wrote itself (step C4 of the coach): the title
+    the session is shown by and the purpose its page shows, each one line
+    (`WRITTEN_TITLE_MAX`, `WRITTEN_PURPOSE_MAX`). Its steps are the session's own."""
+
+    title: str
+    purpose: str
+
+    def __post_init__(self) -> None:
+        if not one_line(self.title, WRITTEN_TITLE_MAX):
+            raise ValueError("a written session's title is one line of 1 to 60 characters")
+        if not one_line(self.purpose, WRITTEN_PURPOSE_MAX):
+            raise ValueError("a written session's purpose is one line of 1 to 240 characters")
+
+
 def flat_steps(items: Iterable[Item]) -> tuple[PlannedStep, ...]:
     """Every step in the order it is ridden, each repeat unrolled."""
     flat: list[PlannedStep] = []
@@ -275,13 +309,19 @@ class PlannedSession:
     or None for a session that is no leg (`app.athlete.bricks`; the athlete,
     2026-12-07, the brick step of stage 3). A brick has at most three legs.
     Whether the legs of a day make a brick is the validator's (`S-BRICK`).
+
+    `template_id` names the methodology's template the session was made from, or
+    is None for a session the coach wrote (step C4 of the coach), whose `written`
+    holds its title and purpose: exactly one of the two is set. A written session
+    has no level; its category, key and reason are worked out from its steps
+    (`app.planner.written`).
     """
 
     day: date
     start: time
     sport: Sport
     environment: Environment
-    template_id: str
+    template_id: str | None
     level: int | None
     key: bool
     reason: Reason
@@ -290,6 +330,7 @@ class PlannedSession:
     load: float
     snapshot: Snapshot
     brick: int | None = None
+    written: Written | None = None
 
     def __post_init__(self) -> None:
         if self.start.tzinfo is not None or self.start.microsecond:
@@ -298,8 +339,15 @@ class PlannedSession:
             raise ValueError("a session's sport is one the plan knows")
         if self.environment not in ENVIRONMENTS[self.sport]:
             raise ValueError("a session's environment is one of its sport's")
-        if not self.template_id.strip():
+        if (self.template_id is None) == (self.written is None):
+            raise ValueError("a session names its template or is written, one of the two")
+        if self.template_id is not None and not self.template_id.strip():
             raise ValueError("a session names its template")
+        if self.written is not None:
+            if not isinstance(self.written, Written):
+                raise ValueError("a written session's text is a Written")
+            if self.level is not None:
+                raise ValueError("a written session has no level")
         if self.level is not None and (not _whole(self.level) or self.level < 0):
             raise ValueError("a session's level is an index from 0, or none")
         if not isinstance(self.key, bool):

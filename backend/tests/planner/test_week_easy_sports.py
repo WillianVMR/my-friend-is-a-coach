@@ -26,6 +26,7 @@ from app.planner.week import (
     build_week,
     limited_by_sentence,
 )
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import built, context_of, inputs, polarized, window
 from tests.validation.weeks import (
     FRIDAY,
@@ -77,7 +78,7 @@ def lines(answer: BuiltWeek) -> list[Line]:
             one.day.strftime("%a"),
             one.start,
             one.sport,
-            one.template_id,
+            template_of(one),
             one.level,
             one.seconds // MINUTE,
             one.reason,
