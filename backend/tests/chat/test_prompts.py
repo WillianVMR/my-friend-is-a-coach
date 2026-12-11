@@ -16,8 +16,9 @@ from app.chat.sentences import ONE_BRIEF
 from app.chat.tools import TOOLS
 from app.chat.tools.athlete_state import AthleteState, EventAimed, MarkerGoalAimed
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
-from app.chat.tools.methodology import KeySessions
+from app.chat.tools.methodology import KeySessions, MethodologyResult
 from app.chat.tools.methodology import Phase as MethodologyPhase
+from app.chat.tools.methodology import Template as MethodologyTemplate
 from app.chat.tools.plan import MadeFrom, PlanOutline
 from app.chat.tools.plan import Phase as PlanPhase
 from app.chat.tools.planned_session import PlannedSessionResult
@@ -149,10 +150,57 @@ def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
     assert "goal_changed" not in MadeFrom.model_fields
     assert (
         "The plan trains the profile's sports whatever the event or goal, and counts back"
-        " from an A event's day alone;"
+        " from the next A event's day alone;"
     ) in COACH
-    assert "a triathlon's format and legs, in get_athlete_state, change nothing" in COACH
+    assert "A triathlon's legs, in get_athlete_state, change nothing in the plan" in COACH
+    assert "a triathlon's format and legs" not in COACH
     assert "counts back from its day" not in COACH
+    assert "plans for the event in force" not in COACH
+
+
+def test_the_prompt_says_what_several_goals_and_the_next_a_event_change() -> None:
+    # Step 17 of stage 3, part 1 (spec 10.2, "A season of several goals, as built (part
+    # 1)"): get_athlete_state's events and marker_goals, event the earliest A event in
+    # force; the plan aims at the next A event (store._own_event) and later ones are
+    # named only by GET /plan's later_events, which get_plan does not send;
+    # read_by_the_plan is read from the field, whose rule part 2 of the step changes.
+    assert "to the week of the next A event" in COACH
+    assert "generating it again plans for the goals as they stand then." in COACH
+    assert "a later A event is planned only once the nearer one has passed" in COACH
+    assert "get_plan does not name it." in COACH
+    assert "later_events" not in PlanOutline.model_fields
+    assert "Several events and marker goals may be in force at once." in COACH
+    assert "event is the A event the plan aims at, the earliest A event in force" in COACH
+    assert "with no A event ahead and no marker goal read, the plan is the eight weeks" in COACH
+    assert "take that from the field, not from a rule of your own." in COACH
+    assert "While one is in force no event is." not in COACH
+    assert "which it does when its sport is practiced" not in COACH
+    assert "event names, a brief's reason" in COACH
+    assert "the event's name" not in COACH
+
+
+def test_the_prompt_says_what_the_week_after_an_a_event_holds() -> None:
+    # app.planner.events.after_an_a_event, asked by the outline, the week builder's
+    # counts and BriefLimits.after_a_event (step 17 of stage 3, part 1).
+    assert "The week after the week of an A event is a recovery week" in COACH
+    assert "unless it is a taper week of the next A event" in COACH
+    assert "whatever its kind it holds easy sessions only" in COACH
+    assert "A brief of that week names no key session" in COACH
+    assert "starts the rotation of key sessions again from its beginning." in COACH
+
+
+def test_the_prompt_says_how_to_read_what_long_distance_added() -> None:
+    # Step 20 of stage 3 (spec 9.6, 10.2, "The plan's distance as built" and "The long
+    # key session as built"; 15.3): get_methodology's meant_for and a template's
+    # distance and long; get_plan sends no distance and no tool the warning.
+    assert "its format changes only which key templates a methodology with templates" in COACH
+    assert "(distance in get_methodology); get_plan does not say which it read." in COACH
+    assert "distance" not in MadeFrom.model_fields
+    assert "the event it counts back from and the triathlon distance read from it" in COACH
+    assert "A key template marked long in get_methodology (long) is its sport's long" in COACH
+    assert "and that sport has no other long session that week." in COACH
+    assert "get_methodology says what a methodology is meant for (meant_for)" in COACH
+    assert "no tool gives you that warning" in COACH
 
 
 def test_the_prompt_says_what_b_and_c_events_change() -> None:
@@ -161,7 +209,7 @@ def test_the_prompt_says_what_b_and_c_events_change() -> None:
     # closed and gives up a key session (keys_given_up); a B event's lighter days hold
     # easy sessions at their least and no long one, and no brick (on_an_events_days).
     assert "or covers eight weeks of base without either" in COACH
-    assert "A B or a C event in force leaves the plan the eight weeks of base." in COACH
+    assert "B and C events are not counted back from" in COACH
     assert "stands for one of its week's key sessions, so that week holds one fewer." in COACH
     assert "their easy sessions last their least" in COACH
     assert "unless every easy session of that sport falls on a lighter day" in COACH
@@ -222,6 +270,12 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("doubles_left_out", [PlanOutline, DraftWeek]),
         ("double_days", [KeySessions, MethodologyPhase]),
         ("double", [PlannedItem, PlannedSessionResult, DraftSession]),
+        ("events", [AthleteState]),
+        ("marker_goals", [AthleteState]),
+        ("event", [AthleteState]),
+        ("distance", [MethodologyTemplate]),
+        ("long", [MethodologyTemplate]),
+        ("meant_for", [MethodologyResult]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
