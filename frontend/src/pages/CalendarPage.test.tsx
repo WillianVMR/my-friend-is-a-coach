@@ -1572,4 +1572,65 @@ describe('what is planned', () => {
       expect(screen.queryByText('Planned')).toBeNull()
     })
   })
+
+  describe('a session the coach wrote (step C4 of the coach)', () => {
+    /** The example with Tuesday's Short intervals written by the coach. */
+    function withWritten(calendar: Calendar): Calendar {
+      const [first, ...rest] = calendar.weeks
+      return {
+        ...calendar,
+        weeks: [
+          {
+            ...first!,
+            days: first!.days.map((one) =>
+              one.day === '2026-11-24'
+                ? {
+                    ...one,
+                    planned: one.planned.map((session) => ({
+                      ...session,
+                      origin: 'coach' as const,
+                      written: true,
+                    })),
+                  }
+                : one,
+            ),
+          },
+          ...rest,
+        ],
+      }
+    }
+
+    it('says so in the month, short enough for its cell', async () => {
+      backend({ [NOVEMBER]: json(withWritten(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await day('Tuesday 24 November 2026')
+      const written = card(tuesday, 'Short intervals')
+      expect(within(written).getByText('By the coach')).toBeInTheDocument()
+      expect(within(written).queryByText('Written by the coach')).toBeNull()
+      // Neither by hand: the coach is not the athlete.
+      expect(within(written).queryByText('By hand')).toBeNull()
+      const thursday = await day('Thursday 26 November 2026')
+      expect(within(thursday).queryByText('By the coach')).toBeNull()
+    })
+
+    it('says so in words on a phone', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withWritten(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const heading = await screen.findByRole('heading', {
+        level: 3,
+        name: 'Tue 24 Nov',
+      })
+      const tuesday = heading.closest<HTMLElement>('[data-day]')!
+      expect(
+        within(card(tuesday, 'Short intervals')).getByText(
+          'Written by the coach',
+        ),
+      ).toBeInTheDocument()
+    })
+  })
 })

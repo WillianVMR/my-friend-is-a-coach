@@ -33,6 +33,14 @@ import { ACTION_NAMES } from './words'
  * nothing has no "Change".
  */
 
+/**
+ * What a session the coach wrote says in place of Resize and Change level,
+ * which have no template to scale from (step C4 of the coach). The server's
+ * options leave both out for it; the screen says why from the session's own
+ * `written`, and offers nothing the options do not list.
+ */
+export const ASK_THE_COACH = 'Ask the coach to change this session.'
+
 /** What the options say the session takes, or nothing outside an editor or a week that takes no edit. */
 function optionsOf(editor: Editor | null, session: PlanSession) {
   return editor?.options?.sessions.find((one) => one.id === session.id)
@@ -101,6 +109,11 @@ export function SessionActions({ session }: { session: PlanSession }) {
           </button>
         ))}
       </div>
+      {session.written &&
+        !options.takes.includes('resize_session') &&
+        !options.takes.includes('change_level') && (
+          <p className={styles.says}>{ASK_THE_COACH}</p>
+        )}
       {action !== null && WITHOUT_FORM.includes(action) && <Refusal />}
       {action !== null && !WITHOUT_FORM.includes(action) && (
         <ActionForm

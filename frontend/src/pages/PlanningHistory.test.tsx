@@ -625,3 +625,22 @@ describe('on a phone', () => {
     ])
   })
 })
+
+describe('the coach’s sessions in the History (step C4 of the coach)', () => {
+  it('names a change that used the coach’s sessions', async () => {
+    const user = userEvent.setup()
+    const used: ChangeEntry = {
+      ...CURRENT.changes[0]!,
+      kinds: ['write_sessions'],
+      reverts: null,
+    }
+    const { region } = await openWeek({
+      [HISTORY]: json(withChanges([used])),
+    })
+
+    const part = await openHistory(user, region)
+    expect(
+      within(part).getByText("Used the coach's sessions"),
+    ).toBeInTheDocument()
+  })
+})

@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PlannedSessionDetail } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
-import { calendarExample, planSessionExample } from '../test/examples'
+import {
+  calendarExample,
+  planSessionExample,
+  planSessionWrittenExample,
+} from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
@@ -1061,5 +1065,46 @@ describe('a marker goal’s threshold test', () => {
     expect(
       screen.queryByRole('link', { name: 'Thresholds in Settings' }),
     ).toBeNull()
+  })
+})
+
+describe('the page of a session the coach wrote (step C4 of the coach)', () => {
+  const WRITTEN = planSessionWrittenExample
+  const WRITTEN_PAGE = `/calendar/planned/${WRITTEN.id}`
+  const PURPOSE =
+    'Time just under and at threshold, to raise what you can hold for an hour.'
+
+  it('says under its title that the coach wrote it, and its purpose, then its steps as any session', async () => {
+    backend({
+      [`GET /api/v1/plan/sessions/${WRITTEN.id}`]: json(WRITTEN),
+    })
+
+    renderApp(WRITTEN_PAGE)
+
+    await heading('Over-unders')
+    expect(screen.getByText('Written by the coach')).toBeInTheDocument()
+    const purpose = screen.getByText(PURPOSE)
+    expect(purpose.tagName).toBe('P')
+    // Under the title and its marks, before the way to change it.
+    expect(
+      purpose.compareDocumentPosition(
+        screen.getByRole('link', { name: 'Change it on Planning' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(lines(screen.getByRole('list', { name: 'Steps' }))).toEqual([
+      'Warm-up · 15 min · 138–188 W · 55–75% of FTP',
+      '3 ×',
+      'Cool-down · 10 min · 125–163 W · 50–65% of FTP',
+    ])
+  })
+
+  it('says neither for a session the engine made', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.queryByText('Written by the coach')).toBeNull()
+    expect(screen.queryByText(PURPOSE)).toBeNull()
   })
 })

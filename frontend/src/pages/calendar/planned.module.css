@@ -28,6 +28,12 @@
   white-space: nowrap;
 }
 
+/* A session the coach wrote: its purpose, the coach's words, under its marks. */
+.purpose {
+  max-width: 40rem;
+  margin: 0 0 0.75rem;
+}
+
 .change {
   margin: 0 0 1rem;
 }

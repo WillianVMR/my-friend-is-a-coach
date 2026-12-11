@@ -1497,3 +1497,84 @@ describe('on a phone', () => {
     ])
   })
 })
+
+describe('a session the coach wrote in the editor (step C4 of the coach)', () => {
+  /** The week with Wednesday's ride written by the coach. */
+  const WRITTEN_WEEK: PlannedWeek = {
+    ...WEEK,
+    sessions: WEEK.sessions.map((one) =>
+      one.id === A002 ? { ...one, origin: 'coach', written: true } : one,
+    ),
+  }
+  /** What the server offers it: no change of length and no change of level. */
+  const WRITTEN_OPTIONS = options({
+    sessions: commandsOptionsExample.sessions.map((one) =>
+      one.id === A002
+        ? {
+            ...one,
+            takes: one.takes.filter(
+              (each) => each !== 'resize_session' && each !== 'change_level',
+            ),
+            lengths: null,
+            levels: null,
+          }
+        : one,
+    ),
+  })
+
+  it('says in their place to ask the coach, and offers what the server lists', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable({
+      [WEEKS]: json({ weeks: [WRITTEN_WEEK] }),
+      [OPTIONS]: json(WRITTEN_OPTIONS),
+    })
+
+    // Its line says the coach wrote it.
+    expect(
+      within(region).getAllByText('Written by the coach').length,
+    ).toBeGreaterThan(0)
+    await user.click(
+      within(region).getByRole('button', { name: CHANGE_WEDNESDAY }),
+    )
+    const actions = within(region).getByRole('group', {
+      name: "Actions for Wednesday's Endurance ride indoors at 17:30",
+    })
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Move',
+      'Swap with…',
+      'Replace',
+      'Skip',
+      'Delete',
+      'Unlock',
+      'Close',
+    ])
+    expect(
+      within(actions).getByText('Ask the coach to change this session.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of the coach for a session the engine made', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable({
+      [WEEKS]: json({ weeks: [WRITTEN_WEEK] }),
+      [OPTIONS]: json(WRITTEN_OPTIONS),
+    })
+
+    await user.click(
+      within(region).getByRole('button', { name: CHANGE_SATURDAY }),
+    )
+    const actions = within(region).getByRole('group', {
+      name: "Actions for Saturday's Endurance ride outdoors at 07:30",
+    })
+    expect(
+      within(actions).getByRole('button', { name: 'Change length' }),
+    ).toBeInTheDocument()
+    expect(
+      within(actions).queryByText('Ask the coach to change this session.'),
+    ).toBeNull()
+  })
+})
