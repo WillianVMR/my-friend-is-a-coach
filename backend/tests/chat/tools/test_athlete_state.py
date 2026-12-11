@@ -492,9 +492,10 @@ def test_an_a_event_a_b_event_and_a_marker_goal_are_each_given(
         # 265 W is above the FTP in force, 250 W.
         "reached": False,
         "not_practiced": False,
-        # An A event is in force: a plan with an A event ahead reads no marker goal
-        # (step 17 of stage 3, part 1), though its sport is practiced.
-        "read_by_the_plan": False,
+        # An A event is in force, and the goal's test week is before the event's week
+        # of 2027-03-22: a plan reads it beside its event (step 17 of stage 3, part 2,
+        # ruling 12), its sport practiced.
+        "read_by_the_plan": True,
     }
     assert (state["marker_goal"], state["marker_goals"]) == (marker_goal, [marker_goal])
     # The same three, in the same order, as the screen reads them.
@@ -504,6 +505,29 @@ def test_an_a_event_a_b_event_and_a_marker_goal_are_each_given(
         ("marker", "2027-02-28"),
         ("event", "2027-03-28"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("day", "read_by_the_plan"),
+    [
+        # The test week of 2027-03-22 to 2027-03-28 is the event's own: not after it.
+        pytest.param(date(2027, 3, 24), True, id="the event's week"),
+        # The test week of 2027-03-29 to 2027-04-04 is after the event's week: it waits.
+        pytest.param(date(2027, 3, 31), False, id="the week after"),
+        pytest.param(date(2027, 5, 30), False, id="weeks after"),
+    ],
+)
+def test_beside_the_a_event_a_marker_goal_is_read_unless_its_test_week_comes_after(
+    engine: Engine, installed: Installed, rows: Rows, day: date, read_by_the_plan: bool
+) -> None:
+    # The world's A event on Sunday 2027-03-28 (step 17 of stage 3, part 2, ruling 12).
+    a_marker_goal_beside(engine, rows.athlete_id, "ftp", day, None)
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    assert state["event"] == THE_WORLDS_EVENT
+    assert state["marker_goal"] is not None
+    assert state["marker_goal"]["read_by_the_plan"] is read_by_the_plan
 
 
 def test_a_marker_goal_beside_a_b_event_alone_is_read_by_the_plan(
