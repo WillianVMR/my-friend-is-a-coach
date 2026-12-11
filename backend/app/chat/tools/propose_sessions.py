@@ -330,10 +330,12 @@ def _refused(refusal: planned_written.WrittenRefusal) -> SessionsRefused:
 
 
 @dataclass(frozen=True)
-class _Read:
+class ReadWeek:
     """The week a draft is written into, as the editor holds it: its sessions, what the
     commands are applied in, what the week is judged against, its target load, the
-    phase of its file a double day is judged by, and what the draft read of it."""
+    phase of its file a double day is judged by, and what the draft read of it. The
+    tool reads it from the database; the real-call check (`app.chat.check`) builds an
+    invented one in memory."""
 
     held: tuple[Held, ...]
     editing: Editing
@@ -345,16 +347,51 @@ class _Read:
     unmade: bool = False
 
 
+def reason_refusal(why: str) -> str | None:
+    """The fixed sentence a draft's reason, trimmed, is refused with; None when it stands."""
+    if not why:
+        return NO_REASON
+    if len(why) > WHY_MOST:
+        return WHY_TOO_LONG
+    if holds_a_number(why):
+        return REASON_HOLDS_A_NUMBER
+    return None
+
+
+@dataclass(frozen=True)
+class Judged:
+    """What the engine made of a draft on its week: why it refuses it, or the week as the
+    draft would leave it, with the ids of the rules that week breaks, in the order of its
+    warnings (for the real-call check, which reports rules and never sentences)."""
+
+    refused: SessionsRefused | None
+    draft: SessionsDraft | None
+    rules: tuple[str, ...] = ()
+
+
+def judged(
+    read: ReadWeek,
+    arguments: ProposeSessionsArguments,
+    add: Sequence[planned_written.WrittenSession],
+) -> Judged:
+    """The draft applied in its week by the editor's one command and previewed: the tool's
+    judgement once the week is read, with no database."""
+    after = apply(read.held, (command_of(arguments, add),), read.editing)
+    if isinstance(after, Refusal):
+        return Judged(_command_refused(after), None)
+    found = preview(read.held, after, read.checked)
+    return Judged(
+        None, _draft(read, found), tuple(one.invariant for one in found.after.violations)
+    )
+
+
 def propose_sessions(
     context: ToolContext, arguments: ProposeSessionsArguments
 ) -> ProposeSessionsResult:
     why = arguments.why.strip()
-    if not why:
-        raise ToolRefusal(NO_REASON)
-    if len(why) > WHY_MOST:
-        raise ToolRefusal(WHY_TOO_LONG)
-    if holds_a_number(why):
-        raise ToolRefusal(REASON_HOLDS_A_NUMBER)
+    refusal = reason_refusal(why)
+    if refusal is not None:
+        raise ToolRefusal(refusal)
     athlete = the_athlete(context)
     session = context.session
     today = today_of(athlete, context.now)
@@ -381,13 +418,11 @@ def propose_sessions(
     except Refused as refused:
         # The sentence as a route writes it, without the last full stop.
         raise ToolRefusal(refused.sentence.removesuffix(".")) from None
-    after = apply(read.held, (command_of(arguments, add),), read.editing)
-    if isinstance(after, Refusal):
-        return answer(_command_refused(after), None)
-    return answer(None, _draft(read, preview(read.held, after, read.checked)))
+    found = judged(read, arguments, add)
+    return answer(found.refused, found.draft)
 
 
-def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> _Read:
+def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> ReadWeek:
     """A planned week as the editor reads it (`app.editing.store.read_week`), what a
     preview of a change reads and judges it against."""
     read = editing.read_week(
@@ -398,7 +433,7 @@ def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> _Read:
         context.now,
         week_start,
     )
-    return _Read(
+    return ReadWeek(
         held=read.held,
         editing=read.editing,
         checked=read.checked,
@@ -408,7 +443,7 @@ def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> _Read:
     )
 
 
-def _unmade(context: ToolContext, athlete: Athlete) -> _Read:
+def _unmade(context: ToolContext, athlete: Athlete) -> ReadWeek:
     """The week Generate would make now with no brief, made in memory (`draft_week`) and
     held as the editor would hold it once Generate stored it: each session the engine's,
     not locked and planned, titled as Generate titles it, by day and start in the order
@@ -465,7 +500,7 @@ def _unmade(context: ToolContext, athlete: Athlete) -> _Read:
     row = PlanWeek(
         week_start=first.week.first_day, phase=first.phase, planned_days=first.planned_days
     )
-    return _Read(
+    return ReadWeek(
         held=named,
         editing=Editing(
             week=first.week,
@@ -496,7 +531,7 @@ def _command_refused(refusal: Refusal) -> SessionsRefused:
     raise RuntimeError(f"the editor refused a draft as {refusal.case}")
 
 
-def _draft(read: _Read, found: Preview) -> SessionsDraft:
+def _draft(read: ReadWeek, found: Preview) -> SessionsDraft:
     after = found.after
     standing = [one for one in after.sessions if one.status == "planned"]
     values = [one.session for one in standing]
