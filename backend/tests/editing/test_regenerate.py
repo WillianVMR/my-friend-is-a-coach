@@ -52,6 +52,7 @@ from app.planner.plan import title_of
 from app.planner.sessions import fill_session, key_session
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
+from app.planner.written import build, parse_session
 from tests.methodology.documents import three_sports, write
 from tests.planner.plans import SNAPSHOT
 from tests.planner.templates import template_of
@@ -219,6 +220,72 @@ def test_a_week_not_begun_is_made_again_around_its_locked_session() -> None:
     )
     assert [one.title for one in answer[5:]] == ["Endurance ride outdoors"] * 2
     assert standing_load(answer) == pytest.approx(477.264, abs=1e-3)
+
+
+def _written_in_place_of(week: tuple[Held, ...], number: int, *, locked: bool) -> tuple[Held, ...]:
+    """The week with the session numbered replaced by one the coach wrote at its slot: an
+    hour outdoors at 70 to 80% of LTHR, standing for 55 to 65% of FTP (step C4)."""
+    given = week[number - 1].session
+    written = build(
+        parse_session(
+            {
+                "day": given.day.isoformat(),
+                "start": given.start.strftime("%H:%M"),
+                "sport": "bike",
+                "environment": "outdoor",
+                "title": "Coach's steady hour",
+                "purpose": "Steady riding the athlete asked for.",
+                "steps": [
+                    {
+                        "kind": "work",
+                        "seconds": 3_600,
+                        "anchor": "lthr",
+                        "range": [0.7, 0.8],
+                        "power_equivalent": [0.55, 0.65],
+                    }
+                ],
+            }
+        ),
+        snapshot=SNAPSHOT,
+    )
+    return tuple(
+        dataclasses.replace(
+            one, session=written, title="Coach's steady hour", origin="coach", locked=locked
+        )
+        if one.id == an_id(number)
+        else one
+        for one in week
+    )
+
+
+def test_a_written_session_not_locked_is_replaced_when_the_week_is_made_again() -> None:
+    # Make again treats a session the coach wrote as an engine one (step C4): not
+    # locked, it is replaced, so the week is the builder's own again, its Tuesday
+    # ride added anew and the coach's session deleted, every field as it was.
+    week = _written_in_place_of(plain(), 2, locked=False)
+
+    answer = apply(week, [RegenerateWeek()], regenerating(MONDAY))
+
+    assert isinstance(answer, tuple)
+    assert answer[:5] == (
+        week[0],
+        dataclasses.replace(week[1], status="deleted"),
+        week[2],
+        week[3],
+        week[4],
+    )
+    assert [one.session for one in answer[5:]] == [plain()[1].session]
+    assert answer[5].origin == "engine"
+
+
+def test_a_written_session_locked_is_kept_when_the_week_is_made_again() -> None:
+    week = _written_in_place_of(plain(), 2, locked=True)
+
+    answer = apply(week, [RegenerateWeek()], regenerating(MONDAY))
+
+    assert isinstance(answer, tuple)
+    assert answer[1] == week[1]
+    assert all(one.session.written is None for one in answer[len(week) :])
 
 
 def test_the_same_week_made_again_twice_changes_nothing_the_second_time() -> None:

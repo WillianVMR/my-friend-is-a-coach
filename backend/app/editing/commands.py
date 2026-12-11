@@ -87,6 +87,7 @@ RefusalCase = Literal[
     "no_such_level",
     "key_length",
     "not_a_length",
+    "written_session",
     "revert_not_alone",
     "no_such_change",
     "already_as_before",
@@ -116,6 +117,9 @@ SENTENCES: dict[RefusalCase, str] = {
     "no_such_level": "That template has no such level",
     "key_length": "A key session's length follows its level",
     "not_a_length": "A session lasts a whole number of minutes, within one day",
+    # Step C4 of the coach: a session the coach wrote has no template to resize or to
+    # set at another level from.
+    "written_session": "Ask the coach to change this session",
     # A revert's refusals (rulings approved with the plan, step 13 of stage 3), in
     # the order they are checked.
     "revert_not_alone": "A change is reverted on its own",
@@ -736,6 +740,8 @@ class _Applying:
         index = self.named(command.session)
         held = self.held[index]
         old = held.session
+        if old.written is not None:
+            raise _Refused("written_session")
         if old.key:
             raise _Refused("key_length")
         seconds = self.a_length(command.seconds)
@@ -758,6 +764,8 @@ class _Applying:
         index = self.named(command.session)
         held = self.held[index]
         old = held.session
+        if old.written is not None:
+            raise _Refused("written_session")
         if not old.key:
             raise _Refused("no_levels")
         template = self.key_template_of(old)

@@ -20,6 +20,7 @@ from app.athlete.week import Week, week_of
 from app.editing.commands import (
     SENTENCES,
     AddSession,
+    ApplyThreshold,
     Change,
     ChangeLevel,
     Command,
@@ -45,6 +46,7 @@ from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapsh
 from app.planner.outline import OutlineWeek
 from app.planner.sessions import fill_session, key_session
 from app.planner.week import WeekInputs
+from app.planner.written import build, parse_session
 from tests.methodology.documents import three_sports, write
 from tests.strategies import distances_laid, family_id
 
@@ -895,7 +897,7 @@ def test_a_list_that_changes_nothing_is_refused(
 
 
 def test_every_case_has_a_fixed_sentence_with_no_number_and_no_full_stop() -> None:
-    assert len(SENTENCES) == 24
+    assert len(SENTENCES) == 25
     for sentence in SENTENCES.values():
         assert sentence.strip()
         assert not sentence.endswith(".")
@@ -1031,6 +1033,7 @@ def test_the_refusals_of_a_revert_are_in_their_place_in_the_order() -> None:
         "no_such_level",
         "key_length",
         "not_a_length",
+        "written_session",
         "revert_not_alone",
         "no_such_change",
         "already_as_before",
@@ -1484,3 +1487,154 @@ def rebuild_of(three: LoadedMethodology) -> WeekInputs:
         fitness_before=0.0,
         sports=SPORTS,  # type: ignore[arg-type]
     )
+
+
+# --- a session the coach wrote (step C4 of the coach) -------------------------------------
+
+WRITTEN = an_id(11)  # Thursday 07:00, an easy run the coach wrote, not locked
+# 30 min at 80 to 90% of threshold speed: 270 / 0.9 = 300 and 270 / 0.8 = 337.5 -> 338 s/km.
+WRITTEN_RUN = build(
+    parse_session(
+        {
+            "day": THURSDAY.isoformat(),
+            "start": "07:00",
+            "sport": "run",
+            "environment": "outdoor",
+            "title": "Coach's easy run",
+            "purpose": "Loose legs the day before the repeats.",
+            "steps": [
+                {"kind": "work", "seconds": 1_800, "anchor": "threshold_pace", "range": [0.8, 0.9]}
+            ],
+        }
+    ),
+    snapshot=SNAPSHOT,
+)
+
+
+@pytest.fixture(scope="module")
+def with_written(week: tuple[Held, ...]) -> tuple[Held, ...]:
+    return (*week, held(11, WRITTEN_RUN, "Coach's easy run", origin="coach"))
+
+
+def test_a_written_session_is_not_resized_nor_set_at_another_level(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    refused(
+        apply(with_written, [ResizeSession(WRITTEN, 2_400)], editing(three)), 0, "written_session"
+    )
+    refused(apply(with_written, [ChangeLevel(WRITTEN, 1)], editing(three)), 0, "written_session")
+    assert SENTENCES["written_session"] == "Ask the coach to change this session"
+    # The session named is checked first, as for any command.
+    refused(
+        apply(with_written, [ResizeSession(NOWHERE, 2_400)], editing(three)), 0, "no_such_session"
+    )
+
+
+def test_a_written_session_moved_is_locked_and_stays_the_coachs(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    answer = apply(with_written, [MoveSession(WRITTEN, SATURDAY, time(7, 0))], editing(three))
+    moved = by_id(answer, 11)
+    assert moved.session == dataclasses.replace(WRITTEN_RUN, day=SATURDAY)
+    assert (moved.origin, moved.locked, moved.title) == ("coach", True, "Coach's easy run")
+    changed_only(answer, with_written, 11)
+
+
+def test_a_written_session_swapped_takes_the_others_slot(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    answer = apply(with_written, [SwapSessions(WRITTEN, EASY_RIDE)], editing(three))
+    written, ride = by_id(answer, 11), by_id(answer, 1)
+    assert (written.session.day, written.session.start) == (THURSDAY, time(18, 0))
+    assert (written.origin, written.locked) == ("coach", True)
+    assert written.session.written == WRITTEN_RUN.written
+    assert (ride.session.start, ride.origin, ride.locked) == (time(7, 0), "manual", True)
+
+
+def test_a_written_session_replaced_takes_the_templates_session(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    answer = apply(
+        with_written, [ReplaceSession(WRITTEN, "run_made_up_easy", None)], editing(three)
+    )
+    replaced = by_id(answer, 11)
+    assert replaced.session == easy(three, "run_made_up_easy", 1_800, THURSDAY, time(7, 0))
+    assert replaced.session.written is None
+    assert (replaced.origin, replaced.locked, replaced.title) == (
+        "manual",
+        True,
+        "Made-up easy run",
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "status", "locked"),
+    [
+        (SkipSession(WRITTEN), "skipped", False),
+        (DeleteSession(WRITTEN), "deleted", False),
+        (LockSession(WRITTEN), "planned", True),
+    ],
+)
+def test_a_written_session_is_skipped_deleted_and_locked_like_any(
+    three: LoadedMethodology,
+    with_written: tuple[Held, ...],
+    command: Command,
+    status: str,
+    locked: bool,
+) -> None:
+    answer = apply(with_written, [command], editing(three))
+    one = by_id(answer, 11)
+    assert (one.session, one.origin, one.status, one.locked) == (
+        WRITTEN_RUN,
+        "coach",
+        status,
+        locked,
+    )
+
+
+def test_a_written_session_unlocked_stays_the_coachs(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    locked = (*with_written[:-1], dataclasses.replace(with_written[-1], locked=True))
+    one = by_id(apply(locked, [UnlockSession(WRITTEN)], editing(three)), 11)
+    assert (one.origin, one.locked, one.session) == ("coach", False, WRITTEN_RUN)
+
+
+def test_a_written_session_moved_and_reverted_is_as_it_was(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    moved = apply(with_written, [MoveSession(WRITTEN, SATURDAY, time(7, 0))], editing(three))
+    assert isinstance(moved, tuple)
+    change = change_of(with_written, moved)
+    back = apply(moved, [RevertChange(an_id(201))], editing(three, changes={an_id(201): change}))
+    assert by_id(back, 11) == with_written[-1]
+
+
+def test_a_written_session_is_set_on_new_thresholds_and_keeps_its_text(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    thresholds = dataclasses.replace(SNAPSHOT, threshold_pace=260.0)
+    applying = dataclasses.replace(editing(three), thresholds=thresholds)
+    one = by_id(apply(with_written, [ApplyThreshold()], applying), 11)
+    (step,) = one.session.steps
+    assert isinstance(step, PlannedStep)
+    # 260 / 0.9 = 288.9 -> 289 and 260 / 0.8 = 325 s/km.
+    assert step.resolved == (289, 325)
+    assert one.session.written == WRITTEN_RUN.written
+    assert (one.origin, one.locked, one.title) == ("coach", False, "Coach's easy run")
+
+
+def test_a_written_session_is_offered_neither_a_resize_nor_a_change_of_level(
+    three: LoadedMethodology, with_written: tuple[Held, ...]
+) -> None:
+    found = options(with_written, editing(three), {})
+    (written,) = [one for one in found.sessions if one.id == WRITTEN]
+    assert written.takes == (
+        "move_session",
+        "swap_sessions",
+        "replace_session",
+        "skip_session",
+        "delete_session",
+        "lock_session",
+    )
+    assert (written.lengths, written.levels) == (None, None)
