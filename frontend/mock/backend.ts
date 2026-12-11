@@ -8324,14 +8324,16 @@ function weekThresholds(scene: PlanScene): SessionSnapshot {
 const loadOf = (seconds: number, key: boolean) =>
   round((seconds / 3600) * (key ? 80 : 50))
 
-/** A session as a command leaves it: changed by hand, so manual and locked. */
+/** A session as a command leaves it: changed by hand, so manual (but for the coach's) and locked. */
 const byHand = (
   one: PlanSession,
   changes: Partial<PlanSession>,
 ): PlanSession => ({
   ...one,
   ...changes,
-  origin: 'manual',
+  // A session the coach wrote stays the coach's, moved or swapped
+  // (`app.editing.commands._by_hand`, step C4 of the coach).
+  origin: one.written ? 'coach' : 'manual',
   locked: true,
 })
 
@@ -10870,14 +10872,15 @@ const SENT_TO_PROVIDER = [
   'Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.',
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
   "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, every event in force with its name, day, discipline, priority, a B event's lighter days, a triathlon's format and legs, distance and duration, and which A event the plan aims at, and every marker goal in force with its threshold and sport, its test week, focus block and target, whether you reached it, whether you practice its sport and whether the plan reads it.",
-  "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, and each planned session's place in a double threshold day.",
-  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
+  "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, each planned session's place in a double threshold day, who made it as it stands and whether the coach wrote it.",
+  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills and the most a draft may ask, the shares the week aims at with no brief and whether they are your own split or the default, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
   "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
+  "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
 ]
@@ -11460,7 +11463,7 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'trainer',
     seconds: 3660,
     reason: 'key',
-    load: 72,
+    load: 66.9,
     category: 'moderate',
     purpose:
       'Made-up: time just under and at threshold, to raise what you can hold for an hour.',
@@ -11484,7 +11487,7 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'outdoor',
     seconds: 3180,
     reason: 'key',
-    load: 48,
+    load: 52.8,
     category: 'high',
     purpose:
       'Made-up: easy aerobic running with short strides to keep your legs quick.',
@@ -11509,8 +11512,8 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'pool',
     seconds: 1617,
     reason: 'key',
-    load: 30,
-    category: 'moderate',
+    load: 37.2,
+    category: 'high',
     purpose:
       'Made-up: repeats at your CSS with short rests, to hold pace when tired.',
     steps: [
@@ -11533,7 +11536,7 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'outdoor',
     seconds: 10800,
     reason: 'long',
-    load: 150,
+    load: 127.9,
     category: 'low',
     purpose:
       "Made-up: the week's long ride, all of it easy, for endurance before the build.",
@@ -11550,7 +11553,7 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'outdoor',
     seconds: 2880,
     reason: 'key',
-    load: 45,
+    load: 47.1,
     category: 'high',
     purpose:
       'Made-up: short climbs run hard, for strength in the legs without a long session.',
@@ -11574,7 +11577,7 @@ const WRITTEN: Record<WrittenKind, WrittenShape> = {
     environment: 'trainer',
     seconds: 2700,
     reason: 'fill',
-    load: 35,
+    load: 27.4,
     category: 'low',
     purpose:
       'Made-up: easy riding with spells of quick pedalling, for a smoother stroke.',
@@ -11723,9 +11726,13 @@ function draftSums(week: PlannedWeek, sessions: PlanSession[]) {
   }
 }
 
-/** The server's sentence of a week changed since a draft of sessions (`app/api/coach.py`). */
+/**
+ * The server's sentence of a week changed since a draft of sessions
+ * (`app.editing.store.WEEK_CHANGED`), sent as every 409 is: without its last
+ * full stop, which the screen adds.
+ */
 const SESSIONS_STALE =
-  'The week changed since this draft. Ask the coach for a new one.'
+  'The week changed since this draft. Ask the coach for a new one'
 
 /** The drafts of sessions a turn can leave, by the word that chose it. */
 type SessionsDraftKind = 'sessions' | 'swap' | 'stale'
@@ -11734,6 +11741,12 @@ type SessionsDraftKind = 'sessions' | 'swap' | 'stale'
 interface SessionsDraftKept {
   /** The ids it takes away, and the sessions it adds, as they would be stored. */
   remove: string[]
+  /**
+   * It takes away every session not locked and not of a day gone by
+   * (`remove_all`), the only way a draft of a week not made yet takes any away:
+   * that week's sessions have no ids to name.
+   */
+  removeAll: boolean
   add: PlanSession[]
   warnings: EditViolation[]
   /** Its use is refused with the sentence of a week changed since it. */
@@ -11741,6 +11754,15 @@ interface SessionsDraftKept {
   /** Its sessions were used; or it was refused as stale, and is past. */
   used: boolean
   past: boolean
+  /** The History's change its use stored; null until it is used. */
+  change: string | null
+  /**
+   * The scene, and its week as the draft read it (undefined for a week not
+   * made yet): an edit replaces the week, so a week no longer the same object
+   * is no longer as the draft read it.
+   */
+  scene: PlanScene
+  read: PlannedWeek | undefined
 }
 
 const sessionsDraftsKept = new Map<string, SessionsDraftKept>()
@@ -11768,13 +11790,15 @@ function sessionsDraftOf(
   scene: PlanScene,
 ): ShownSessionsDraft {
   const monday = nextMondayNow()
-  const week = planStateOf(scene).weeks.get(monday) ?? madeWeekOf(scene, monday)
+  const stored = planStateOf(scene).weeks.get(monday)
+  const week = stored ?? madeWeekOf(scene, monday)
   let remove: PlanSession[]
   let add: PlanSession[]
   let warnings: EditViolation[] = []
   let why: string
+  const today = dayBefore(0)
   if (kind === 'sessions') {
-    remove = week.sessions
+    remove = week.sessions.filter((one) => !one.locked && one.day >= today)
     add = [
       coachWrote('over-unders', monday, 1, '18:00'),
       coachWrote('strides', monday, 2, '07:00'),
@@ -11799,7 +11823,8 @@ function sessionsDraftOf(
       week.sessions.find((one) => !one.key && one.sport === 'run') ??
       week.sessions.find((one) => !one.key) ??
       week.sessions[0]!
-    remove = [out]
+    // A week not made yet has no ids to name: the draft only adds.
+    remove = stored === undefined ? [] : [out]
     const offset = (startOf(out.day) - startOf(monday)) / DAY_MS
     add = [
       coachWrote(
@@ -11825,11 +11850,15 @@ function sessionsDraftOf(
   madeNow(id)
   sessionsDraftsKept.set(id, {
     remove: remove.map((one) => one.id),
+    removeAll: kind === 'sessions',
     add,
     warnings,
     stale: kind === 'stale',
     used: false,
     past: false,
+    change: null,
+    scene,
+    read: stored,
   })
   return {
     id,
@@ -11837,11 +11866,15 @@ function sessionsDraftOf(
     week_end: daysAfter(monday, 6),
     standing: 'offered',
     why,
-    removed: remove.map((one) => ({
-      id: one.id,
-      day: one.day,
-      title: one.title,
-    })),
+    // A week not made yet holds no stored session to list as taken away.
+    removed:
+      stored === undefined
+        ? []
+        : remove.map((one) => ({
+            id: one.id,
+            day: one.day,
+            title: one.title,
+          })),
     sessions: standing.map((one) => {
       // An engine session's steps are not shown on the card; any it has no text for are left out.
       let steps: SessionsDraftSession['steps'] = []
@@ -11851,7 +11884,8 @@ function sessionsDraftOf(
         // The stand-in has no steps for it.
       }
       return {
-        id: added.has(one.id) ? null : one.id,
+        // Nothing of a week not made yet is stored, so nothing has an id.
+        id: added.has(one.id) || stored === undefined ? null : one.id,
         day: one.day,
         start: one.start,
         length_seconds: one.seconds,
@@ -11890,10 +11924,29 @@ function sessionsStanding(
   newest: string | undefined,
 ): ShownSessionsDraft['standing'] {
   const kept = sessionsDraftsKept.get(draft.id)
-  if (kept?.used) return 'used'
+  if (kept !== undefined && usedStill(kept, draft.week_start)) return 'used'
   if (draft.id !== newest) return 'replaced'
-  if (draft.week_start !== nextMondayNow() || kept?.past) return 'past'
+  if (
+    draft.week_start !== nextMondayNow() ||
+    kept === undefined ||
+    kept.past ||
+    planStateOf(kept.scene).weeks.get(draft.week_start) !== kept.read
+  ) {
+    return 'past'
+  }
   return 'offered'
+}
+
+/**
+ * Whether a draft's sessions are used: its change is still the newest of its
+ * week. A later change by hand leaves it not used, as the server reads it.
+ */
+function usedStill(kept: SessionsDraftKept, monday: string): boolean {
+  if (!kept.used) return false
+  const week = planStateOf(kept.scene).weeks.get(monday)
+  const newest =
+    week === undefined ? undefined : currentChanges(kept.scene, week)[0]
+  return newest?.id === kept.change
 }
 
 /** `POST /coach/conversations/{id}/sessions-drafts/{draft_id}/use`, roughly as the server answers it. */
@@ -11919,19 +11972,28 @@ function answerSessionsDraftUse(
   if (found === undefined || kept === undefined) {
     return { status: 404, body: { detail: COACH_SAYS.noSuchDraft } }
   }
-  // Used already: the same request again answers the plan and writes nothing.
+  // The server asks for the newest draft first, before anything else.
+  if (draftId !== newestDraftOf(one)) {
+    return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
+  }
+  // Used already: while its change is still the week's newest, the same
+  // request again answers the plan and writes nothing; after another change,
+  // the week is no longer as the draft read it.
   if (kept.used) {
+    if (!usedStill(kept, found.week_start)) {
+      return { status: 409, body: { detail: SESSIONS_STALE } }
+    }
     return {
       status: 200,
       body: planAnswer(scene, methodology, inputs, history),
     }
   }
-  if (draftId !== newestDraftOf(one)) {
-    return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
-  }
-  if (kept.stale || kept.past) {
+  if (
+    kept.stale ||
+    kept.past ||
+    planStateOf(scene).weeks.get(found.week_start) !== kept.read
+  ) {
     kept.past = true
-    // A sentence that ends with its own full stop, as the server writes it.
     return { status: 409, body: { detail: SESSIONS_STALE } }
   }
   const monday = found.week_start
@@ -11949,13 +12011,14 @@ function answerSessionsDraftUse(
   }
   const week = weeks.get(monday)!
   const removed = new Set(kept.remove)
-  // A draft read from a week not yet made took away every session Generate makes.
-  const takesAll = kept.remove.length > 1
+  const today = dayBefore(0)
   const now = withSessions(
     week,
     [
-      ...week.sessions.filter(
-        (each) => !(takesAll ? !each.locked : removed.has(each.id)),
+      ...week.sessions.filter((each) =>
+        kept.removeAll
+          ? each.locked || each.day < today
+          : !removed.has(each.id),
       ),
       ...kept.add,
     ],
@@ -11965,9 +12028,10 @@ function answerSessionsDraftUse(
   // The History lists it as one change, newest, that takes a revert.
   const changes = currentChanges(scene, week)
   for (const change of changes) change.newest = false
+  kept.change = coachId()
   changes.unshift(
     changeOf(
-      coachId(),
+      kept.change,
       new Date().toISOString(),
       ['write_sessions'],
       [

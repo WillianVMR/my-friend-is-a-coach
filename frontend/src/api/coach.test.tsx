@@ -708,7 +708,7 @@ it.each([
   [404, 'There is no such draft'],
   [409, 'A newer draft replaced this one'],
   [409, 'That week has begun. It is not generated again'],
-  [409, 'The week changed since this draft. Ask the coach for a new one.'],
+  [409, 'The week changed since this draft. Ask the coach for a new one'],
 ])(
   'repeats a refusal of a draft of sessions (%s: %s) and has the plan and the conversation asked for again',
   async (status, detail) => {

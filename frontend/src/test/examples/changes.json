@@ -337,6 +337,101 @@
             }
           ],
           "violations": []
+        },
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000030",
+          "made_at": "2027-03-04T19:45:00Z",
+          "actor": "athlete",
+          "kinds": ["write_sessions"],
+          "reverts": null,
+          "reverted": false,
+          "changed_later": false,
+          "newest": false,
+          "takes_revert": false,
+          "refused": null,
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000031",
+                "day": "2027-03-09",
+                "start": "18:00",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.0,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000031",
+                "day": "2027-03-09",
+                "start": "18:00",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.0,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "deleted": true
+              }
+            },
+            {
+              "before": null,
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000032",
+                "day": "2027-03-09",
+                "start": "18:00",
+                "seconds": 3660,
+                "title": "Over-unders",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": null,
+                "load": 66.9,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "coach",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": true,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
         }
       ]
     }

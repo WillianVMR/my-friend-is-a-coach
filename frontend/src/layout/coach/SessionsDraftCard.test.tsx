@@ -182,22 +182,22 @@ describe('the card of a draft of sessions', () => {
       figures(within(card).getByRole('group', { name: 'The week in numbers' })),
     ).toEqual({
       'Target load': '340.0',
-      'Planned load': '325.0',
+      'Planned load': '309.8',
       Time: '5 h 50 min',
     })
     expect(
       figures(within(card).getByRole('group', { name: 'The week by sport' })),
     ).toEqual({
-      Bike: '4 h 1 min, load 222.0',
-      Run: '1 h 23 min, load 73.0',
-      Swim: '26 min, load 30.0',
+      Bike: '4 h 1 min, load 194.8',
+      Run: '1 h 23 min, load 77.8',
+      Swim: '26 min, load 37.2',
     })
     // The steps of a written session are closed, and say nothing until opened.
     expect(days(card).map(shownLines)).toEqual([
-      'Tue 15 Dec|Over-unders|Ride18:001 h 1 minLoad 72.0|Key sessionWritten by the coach',
-      'Wed 16 Dec|Easy run with strides|Run07:0053 minLoad 48.0|Key sessionWritten by the coach',
-      'Thu 17 Dec|CSS hundreds|Swim12:3026 min 57 sLoad 30.0|Key sessionWritten by the coach',
-      'Sat 19 Dec|Long endurance ride|Ride08:003 hLoad 150.0|Written by the coach',
+      'Tue 15 Dec|Over-unders|Ride18:001 h 1 minLoad 66.9|Key sessionWritten by the coach',
+      'Wed 16 Dec|Easy run with strides|Run07:0053 minLoad 52.8|Key sessionWritten by the coach',
+      'Thu 17 Dec|CSS hundreds|Swim12:3026 min 57 sLoad 37.2|Key sessionWritten by the coach',
+      'Sat 19 Dec|Long endurance ride|Ride08:003 hLoad 127.9|Written by the coach',
       'Sun 20 Dec|Easy run|Run09:0030 minLoad 25.0',
     ])
     expect(
@@ -477,8 +477,9 @@ describe('using a draft of sessions', () => {
         stored = withDraft({ ...WHOLE, standing: 'past' })
         return Response.json(
           {
+            // As the server sends it, without its last full stop.
             detail:
-              'The week changed since this draft. Ask the coach for a new one.',
+              'The week changed since this draft. Ask the coach for a new one',
           },
           { status: 409 },
         )

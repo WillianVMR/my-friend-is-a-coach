@@ -361,7 +361,7 @@ def session_fields(
         "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
         "brick": brick_of(row, rows),
         "double": double_of(row, rows, phase),
-        # The table takes only the two origins.
+        # The table takes only the three origins.
         "origin": cast(Origin, row.origin),
         "locked": row.locked,
         # Skipped: listed and not standing.

@@ -122,9 +122,9 @@ it("repeats Generate's refusal of a draft's brief as the server wrote it", () =>
   expect(explain(new ApiError(422, null, detail))).toBe(`${detail}.`)
 })
 
-it('repeats the refusal of a draft of sessions whose week changed as the server wrote it', () => {
+it('ends the refusal of a draft of sessions whose week changed with its full stop', () => {
   const detail =
-    'The week changed since this draft. Ask the coach for a new one.'
+    'The week changed since this draft. Ask the coach for a new one'
 
-  expect(explain(new ApiError(409, null, detail))).toBe(detail)
+  expect(explain(new ApiError(409, null, detail))).toBe(`${detail}.`)
 })

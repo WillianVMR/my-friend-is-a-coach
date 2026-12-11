@@ -67,7 +67,7 @@
               "environment": "trainer",
               "key": true,
               "level": null,
-              "load": 72.0,
+              "load": 66.9,
               "reason": "One of the week's key sessions.",
               "brick_kind": null,
               "brick_leg": null,
@@ -130,7 +130,7 @@
               "environment": "outdoor",
               "key": true,
               "level": null,
-              "load": 48.0,
+              "load": 52.8,
               "reason": "One of the week's key sessions.",
               "brick_kind": null,
               "brick_leg": null,
@@ -202,7 +202,7 @@
               "environment": "pool",
               "key": true,
               "level": null,
-              "load": 30.0,
+              "load": 37.2,
               "reason": "One of the week's key sessions.",
               "brick_kind": null,
               "brick_leg": null,
@@ -210,7 +210,7 @@
               "double": null,
               "written": true,
               "purpose": "Repeats at your CSS with short rests, to hold pace when tired.",
-              "category": "moderate",
+              "category": "high",
               "steps": [
                 {
                   "kind": "warmup",
@@ -265,7 +265,7 @@
               "environment": "outdoor",
               "key": false,
               "level": null,
-              "load": 150.0,
+              "load": 127.9,
               "reason": "The week's long ride.",
               "brick_kind": null,
               "brick_leg": null,
@@ -335,25 +335,25 @@
             }
           ],
           "target_load": 340.0,
-          "load": 325.0,
+          "load": 309.8,
           "planned_seconds": 21057,
           "by_sport": [
             {
               "sport": "bike",
               "planned_seconds": 14460,
-              "load": 222.0,
+              "load": 194.8,
               "share": 0.6867075081920502
             },
             {
               "sport": "run",
               "planned_seconds": 4980,
-              "load": 73.0,
+              "load": 77.8,
               "share": 0.236500926057843
             },
             {
               "sport": "swim",
               "planned_seconds": 1617,
-              "load": 30.0,
+              "load": 37.2,
               "share": 0.07679156575010686
             }
           ]

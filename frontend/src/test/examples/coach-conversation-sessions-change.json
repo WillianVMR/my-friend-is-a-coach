@@ -130,7 +130,7 @@
               "environment": "outdoor",
               "key": true,
               "level": null,
-              "load": 52.0,
+              "load": 66.8,
               "reason": "One of the week's key sessions.",
               "brick_kind": null,
               "brick_leg": null,
@@ -226,7 +226,7 @@
           ],
           "warnings": [],
           "target_load": 300.0,
-          "load": 282.5,
+          "load": 297.3,
           "planned_seconds": 18120,
           "by_sport": [
             {
@@ -238,7 +238,7 @@
             {
               "sport": "run",
               "planned_seconds": 3660,
-              "load": 52.0,
+              "load": 66.8,
               "share": 0.20198675496688742
             }
           ]
