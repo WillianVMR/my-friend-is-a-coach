@@ -54,6 +54,7 @@ import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
 import changes from './examples/changes.json'
+import coachConversationBriefWarned from './examples/coach-conversation-brief-warned.json'
 import coachConversation from './examples/coach-conversation.json'
 import coachConversationSessionsChange from './examples/coach-conversation-sessions-change.json'
 import coachConversationSessions from './examples/coach-conversation-sessions.json'
@@ -158,6 +159,8 @@ const checkedChanges: AsJson<WeekHistory> = changes
 const checkedCoach: AsJson<CoachStatus> = coach
 const checkedCoachConversations: AsJson<Conversations> = coachConversations
 const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
+const checkedCoachConversationBriefWarned: AsJson<ConversationDetail> =
+  coachConversationBriefWarned
 const checkedCoachConversationSessions: AsJson<ConversationDetail> =
   coachConversationSessions
 const checkedCoachConversationSessionsChange: AsJson<ConversationDetail> =
@@ -217,6 +220,9 @@ export const coachConversationsExample =
   checkedCoachConversations as Conversations
 export const coachConversationExample =
   checkedCoachConversation as ConversationDetail
+/** The same conversation, its draft's week breaking the ramp rule (a load above the most). */
+export const coachConversationBriefWarnedExample =
+  checkedCoachConversationBriefWarned as ConversationDetail
 /** A conversation whose last message holds a draft of a whole week's sessions. */
 export const coachConversationSessionsExample =
   checkedCoachConversationSessions as ConversationDetail

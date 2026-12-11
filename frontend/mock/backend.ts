@@ -10808,6 +10808,9 @@ function withOutside<T>(
  *     hand, so the card asks the question with all three sentences first.
  *   - "refused": a draft whose Generate is refused with the sentence of a
  *     load above what the week may carry (a 422, as the server answers it).
+ *   - "above": a draft whose load is above the most: its week, as Generate
+ *     takes it as typed, carries the ramp rule's warning, which the card
+ *     shows under "Rules this week breaks".
  *   - "older": two drafts in one turn over two answers; the first is shown
  *     as replaced by the second.
  *   Of the coach's sessions (step C4 of the coach), looked for before the
@@ -11124,7 +11127,7 @@ function conversationsListed(): Conversations {
 
 /** The drafts a turn can leave, by the word that chose it. */
 type DraftKind =
-  'draft' | 'replace' | 'refused' | 'older-first' | 'older-second'
+  'draft' | 'replace' | 'refused' | 'above' | 'older-first' | 'older-second'
 
 /** What the stand-in keeps of a draft beside what the screen is shown. */
 interface DraftKept {
@@ -11186,6 +11189,12 @@ function briefOfDraft(
         load: several ? 470 : 400,
         ...longRide,
         why: 'Made-up: a heavier week for the group ride, the long ride kept as it stands.',
+      }
+    case 'above':
+      // Above the most (540 and 412.5), taken as typed with the ramp rule's warning.
+      return {
+        load: several ? 600 : 450,
+        why: 'Made-up: a bigger week while there is time for it, above what the ramp allows.',
       }
     case 'refused':
       return {
@@ -11274,6 +11283,16 @@ function draftOf(kind: DraftKind, scene: PlanScene): ShownDraft {
         brick_leg: one.brick?.leg ?? null,
         brick_legs: one.brick?.legs ?? null,
       })),
+      // The rules the week breaks, left out when it breaks none, as the server sends them.
+      ...(week.warnings.length > 0
+        ? {
+            warnings: week.warnings.map(({ day, start, sentence }) => ({
+              day,
+              start,
+              sentence,
+            })),
+          }
+        : {}),
     },
     standing: 'offered',
     planned: false,
@@ -12196,6 +12215,16 @@ const REFUSED: Beat[] = [
   { end: { how: 'done', unsupported: [], drafts: ['refused'] } },
 ]
 
+const ABOVE: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write:
+      'Here is a bigger week, as you asked. Its load is above what the ramp allows, so the engine warns about it; generate it from the card if you accept that.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], drafts: ['above'] } },
+]
+
 const OLDER: Beat[] = [
   ...DRAFT_READS,
   {
@@ -12281,6 +12310,7 @@ const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['sessions', SESSIONS],
   ['replace', REPLACE],
   ['refused', REFUSED],
+  ['above', ABOVE],
   ['older', OLDER],
   ['draft', DRAFT],
   ['cut', CUT],

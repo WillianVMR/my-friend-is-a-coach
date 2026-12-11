@@ -2585,6 +2585,12 @@ export interface DraftWeek {
   left_out: LeftOut[]
   /** By day, then start. */
   sessions: DraftSession[]
+  /**
+   * The rules the drafted week breaks, each with its fixed sentence: a load
+   * the coach asked above the most breaks the ramp rule and is kept. Left out
+   * when it breaks none.
+   */
+  warnings?: SessionsDraftWarning[]
 }
 
 /**

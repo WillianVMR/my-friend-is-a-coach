@@ -3,18 +3,13 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { applySessionsDraft } from '../../api/coach'
 import { explain } from '../../api/explain'
-import type {
-  SessionsDraftSession,
-  SessionsDraftWarning,
-  ShownSessionsDraft,
-} from '../../api/types'
+import type { SessionsDraftSession, ShownSessionsDraft } from '../../api/types'
 import {
   formatDay,
   formatDayOfWeek,
   formatDuration,
   formatHours,
   formatNumber,
-  formatWeekdayAndDay,
 } from '../../format'
 import { StepList } from '../../pages/calendar/Steps'
 import {
@@ -24,6 +19,7 @@ import {
   SPORT_NAMES,
 } from '../../pages/planning/words'
 import { byDay } from './byDay'
+import { DraftWarnings } from './DraftWarnings'
 import styles from './coach.module.css'
 
 type State =
@@ -35,9 +31,6 @@ const SESSIONS_DRAFT_SAYS = {
   replaced: 'A newer draft replaced this one.',
   past: 'The week changed since this draft.',
 } as const
-
-/** The heading of the rules the week would break, in Planning's words for a week's. */
-const RULES_HEADING = 'Rules this week breaks'
 
 /**
  * A draft of a week's sessions by the coach (step C4 of the coach), under the
@@ -198,7 +191,7 @@ function WrittenWeek({ draft }: { draft: ShownSessionsDraft }) {
           </li>
         ))}
       </ol>
-      {draft.warnings.length > 0 && <Warnings warnings={draft.warnings} />}
+      <DraftWarnings warnings={draft.warnings} />
     </section>
   )
 }
@@ -258,31 +251,5 @@ function WrittenSession({
         </>
       )}
     </li>
-  )
-}
-
-/** Where a rule is broken, before its sentence, as Planning says it. */
-function whereOf({ day, start }: SessionsDraftWarning): string {
-  if (day === null) return ''
-  return start === null
-    ? `${formatWeekdayAndDay(day)}: `
-    : `${formatWeekdayAndDay(day)}, ${start}: `
-}
-
-/** The rules the week would break: where, then the server's sentence, one line a rule. */
-function Warnings({ warnings }: { warnings: SessionsDraftWarning[] }) {
-  const headingId = useId()
-  return (
-    <>
-      <h4 id={headingId}>{RULES_HEADING}</h4>
-      <ul aria-labelledby={headingId} className={styles.draftList}>
-        {warnings.map((one, index) => (
-          <li key={index}>
-            {whereOf(one)}
-            {one.sentence}
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }

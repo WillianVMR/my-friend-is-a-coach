@@ -24,6 +24,7 @@ import {
   leftOutSentence,
 } from '../../pages/planning/words'
 import { byDay } from './byDay'
+import { DraftWarnings } from './DraftWarnings'
 import styles from './coach.module.css'
 
 type State =
@@ -221,6 +222,8 @@ function DraftedWeek({ week }: { week: DraftWeek }) {
       {week.left_out.map((one) => (
         <p key={one.day}>{leftOutSentence(one)}</p>
       ))}
+      {/* A load asked above the most is kept with the ramp rule's warning (step C4 of the coach). */}
+      <DraftWarnings warnings={week.warnings} />
     </section>
   )
 }
