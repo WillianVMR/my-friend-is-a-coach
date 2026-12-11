@@ -380,9 +380,7 @@ def judged(
     if isinstance(after, Refusal):
         return Judged(_command_refused(after), None)
     found = preview(read.held, after, read.checked)
-    return Judged(
-        None, _draft(read, found), tuple(one.invariant for one in found.after.violations)
-    )
+    return Judged(None, _draft(read, found), tuple(one.invariant for one in found.after.violations))
 
 
 def propose_sessions(
