@@ -171,6 +171,46 @@ export async function generateFromDraft(
   }
 }
 
+/**
+ * Use the coach's draft of a week's sessions `draftId` in a conversation
+ * (step C4 of the coach). No body: the server reads the sessions to take away
+ * and to add from the stored draft, applies them as one change of the week,
+ * which Undo and the History know, generating the week first when it is not
+ * made, and answers the plan as it then stands, as Generate does.
+ *
+ * Sent once, unlike a brief's Generate: nothing says the same request again
+ * answers what the first stored, and a second one could be refused with the
+ * sentence of a week changed since the draft. So a sleeping server is not
+ * waited for, as for any write that is not safe to send twice.
+ *
+ * Answered, the plan is shown as Generate shows it (`showGenerated`), so the
+ * week, the Calendar, the sessions' pages, the History and every conversation
+ * read are asked for again. Refused, the plan and the conversation are asked
+ * for again, since the refusal may say the week or the draft has moved on.
+ * The error is thrown for `explain`.
+ */
+export async function applySessionsDraft(
+  client: QueryClient,
+  conversationId: string,
+  draftId: string,
+): Promise<Plan> {
+  const path = `${conversationPath(conversationId)}/sessions-drafts/${encodeURIComponent(draftId)}/use`
+  try {
+    const now = await postJson<Plan>(path)
+    showGenerated(client, now)
+    return now
+  } catch (error) {
+    if (error instanceof ApiError) {
+      askPlanAgain(client)
+      void client.invalidateQueries({
+        queryKey: conversationKey(conversationId),
+        exact: true,
+      })
+    }
+    throw error
+  }
+}
+
 /** The `client_id` of a new turn. Tests replace `make`. */
 export const clientIds = {
   make: (): string => crypto.randomUUID(),
