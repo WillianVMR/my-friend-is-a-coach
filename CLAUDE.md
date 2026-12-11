@@ -437,7 +437,14 @@ both sides on every push.
   do not read it. `not_practiced` (`app/api/goals.py`), the goal's sports the
   profile does not name, is worked out when read and stored nowhere; an event or
   a marker goal of a sport not practiced is allowed, and Generate is not refused
-  for it.
+  for it. Since piece 8 of step 17 of stage 3, part 1, each goal of `in_force`
+  answers `not_planned_yet` (null for an earlier goal and the base): why a plan of
+  the week Generate makes now does not plan it yet, one of three fixed sentences
+  with their full stop (`WAITS_FOR_AN_A_EVENT`, `NOT_READ_BESIDE_AN_A_EVENT`, which
+  part 2 changes, `WAITS_FOR_A_MARKER_GOAL`), decided by `store.not_planned_yet`
+  alone, which asks `_own_event` and `goal_read` and nothing else; `read_goals`
+  takes the threshold tests by keyword, and without them (the coach's read) every
+  goal answers null.
 - A marker goal (`app/athlete/goals.py`, spec 3.2, "Marker goals as built"; step
   16 of stage 3, parts 1 and 2) is a row of `goal` with `type` `marker` (migration 0030:
   `marker`, `target_value`, `focus_weeks`, and five checks the table holds; its
@@ -1179,9 +1186,12 @@ both sides on every push.
   part 1, the plan's own A event is `store._own_event` alone: of the A events not
   set aside whose day is not before the week's Monday, the earliest, read by its
   day and not by today (an A event passed inside the plan's own week is still its
-  event, R202); `event_and_closed`, `goal_read`, `distance_read` and
-  `not_meant_for_goal` ask it, and no reader of the planner asks the goals in
-  force today. The copy writes
+  event, R202); `event_and_closed`, `goal_read`, `distance_read`,
+  `not_meant_for_goal` and `not_planned_yet` ask it, and no reader of the planner
+  asks the goals in force today. The plan's answer names the A events after its
+  own whose day has not passed (`later_events`, `store.later_events`, beside
+  `events_near`), worked out when read and stored nowhere, empty for a plan with
+  no A event of its own. The copy writes
   `"events"`, `[day, priority, light_days]` sorted, its own A event left out,
   only when there is one, read back by `events_planned` (`events_built` adds the
   A event back), and `event_changed` compares the events near the generated week
@@ -1793,7 +1803,8 @@ both sides on every push.
     `get_methodology` names `meant_for` (null, or `discipline`, `formats`,
     `sentence`), each template's `distance` and `long`, and each phase's own
     `key_templates`; no tool names a plan's `distance`, the brief options'
-    `long` or `not_meant_for_goal` (R198). Since step 17 of stage 3, part 1,
+    `long` or `not_meant_for_goal` (R198), nor a goal's `not_planned_yet` or the
+    plan's `later_events` (piece 8 of step 17). Since step 17 of stage 3, part 1,
     `get_athlete_state` sends every goal in force (the athlete's pick 6), from
     `read_goals`' list alone: `events` and `marker_goals`, earliest first, each
     with the fields sent for the one; `event` is the first A event, null without
@@ -2033,7 +2044,9 @@ both sides on every push.
   and the base's sentence only when the server answers `base`; one form is open
   at a time for the whole section, and when one closes the focus goes to the
   Change of the goal concerned, else the button of its kind, else the heading. It
-  orders nothing and decides no Take back (the server's `can_take_back`). It says a
+  orders nothing and decides no Take back (the server's `can_take_back`). Under a
+  goal in force it says the server's `not_planned_yet` as given, after the
+  sentence of the sports not practiced, comparing nothing. It says a
   marker goal in force from the server's fields alone: its test week, block, target, value now
   and "Reached." only on the server's `reached`, never compared on the screen. Its
   words live in `goalWords.ts` (`markerName`, `markerChoice`, `TEST_WEEK_HINT`,
@@ -2074,7 +2087,9 @@ both sides on every push.
   `own_split`, and the newest plan's week warns from `made_from.event_changed`,
   after the thresholds' warning. A generated week says each of its `events` in
   one line (`weekEventSentence`, `src/pages/planning/words.ts`), and the outline
-  the plan's other `events` (`planEventInWords`), from the server's fields alone;
+  the plan's other `events` (`planEventInWords`) and then, one line each, its
+  `later_events` (`laterEventInWords`: "Later: <name>, <day>, not planned yet."),
+  from the server's fields alone;
   the Calendar says no event yet. Since part 2 of step 16 the outline says the
   plan's `marker` (`planMarkerSentence`) and a phase with its `focus`
   (`phaseInWords`), a generated week its `focus` (`weekFocusSentence`) and, for
@@ -2157,7 +2172,9 @@ both sides on every push.
   the server would, and `season` (best as `/settings?inputs=season#goal`) a B
   event, an A event after it, a later A event and a marker goal for the CSS, all
   in force, with an event set aside on the first A event's day, which cannot be
-  taken back while that one is in force, and a past event; the mock holds several
+  taken back while that one is in force, and a past event, the later A event
+  saying `not_planned_yet`'s first sentence and, under `sports=all`, the CSS goal
+  its second (the mock's `notPlannedYet`, roughly the server's rule); the mock holds several
   goals in force as the server does, its one refusal an event on a day an event
   in force holds. The methodology goes by
   `/settings?methodology=none|chosen|gone|not-meant`, which combines with all of
@@ -2167,7 +2184,8 @@ both sides on every push.
   `/settings?methodology=not-meant` and `/planning?methodology=not-meant`).
   The plan goes by `?plan=...` on Planning,
   on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned
-  session's page; `?plan=triathlon` is a plan of rides, runs and swims made with
+  session's page; the default scene (`planned`) names a later A event on its
+  outline, every other none; `?plan=triathlon` is a plan of rides, runs and swims made with
   the athlete's own split, its brief starting from it, `?plan=marked` shows the
   changed event beside the changed thresholds, and
   `?plan=brick` the same plan with a ride then run brick on Saturday and a swim

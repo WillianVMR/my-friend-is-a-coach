@@ -691,6 +691,33 @@ be in force at once ("Seasons of several goals, as built (part 1)", below).
     read of events alone, the planner's and the day rule's.
   - **Taken back** (`can_take_back`, ruling 3): a goal set aside whose day is still
     to come, today included; an event only while no event in force is on its day.
+  - **What the plan does not plan yet is said** (picks 1, 2 and 5: what clashes is
+    planned by a fixed rule and said, on Settings under the goal it concerns;
+    piece 8 of the step, added after the documents' writer found these picks
+    unbuilt). Each goal in force on `GET /goals` (and in the answers of `POST` and
+    `PUT /goals`) has `not_planned_yet`, a fixed sentence or null, worked out when
+    read for the week Generate makes now (`next_week`, the week
+    `not_meant_for_goal` reads) by one function, `store.not_planned_yet`, which
+    asks the plan's own readers, `_own_event` and `goal_read` (with the profile's
+    sports and the installed threshold tests, as Generate asks it):
+    - an A event in force whose day is after the plan's own A event's:
+      "The plan aims at the A event before this one first."
+      (`WAITS_FOR_AN_A_EVENT`);
+    - a marker goal of a practiced sport while the plan has an A event: "The plan
+      reads no marker goal while an A event is ahead." (`NOT_READ_BESIDE_AN_A_EVENT`;
+      part 2 of step 17, a marker goal beside an A event, changes it);
+    - with no such event, a marker goal of a practiced sport that `focus.read_for`
+      reads for the week and `goal_read` does not choose: "The plan reads the
+      marker goal with the earlier test week first." (`WAITS_FOR_A_MARKER_GOAL`).
+    Null for the goal the plan reads, a B or a C event, a marker goal of a sport
+    not practiced (`not_practiced` says it), an A event in force whose day is
+    before the week Generate makes now (no plan of that week aims at it, and none
+    before it waits), every earlier goal and the base. Each sentence holds no
+    number and nothing of the athlete's, and ends with its full stop, as
+    `NOT_MEANT_FOR_GOAL` does; the screen shows it as given. A read with no
+    threshold tests, the coach's, answers null for every goal. Of two marker
+    goals with one test week the one not chosen says the third sentence too,
+    though its test week is not earlier (R203).
 
 ### 3.3 Availability
 
@@ -1532,6 +1559,13 @@ history as built", below).
   event", and a line "Also read:" lists the events the plan read besides its own,
   each "B event on 20 Mar 2027 (3 lighter days)" or "C event on 17 Mar 2027", from
   the server's `events` (16; "B and C events", below).
+  Since step 17 of stage 3, part 1 (piece 8, by the athlete's pick 2: "Later A
+  events are named on the outline and not planned yet"), each A event after the
+  plan's own whose day has not passed is said in one line after those, earliest
+  first, "Later: Made-up Autumn Classic, 27 Mar 2027, not planned yet.", from the
+  server's `later_events` (16) alone; the screen compares nothing and works out no
+  day (`laterEventInWords`). The mock's default plan scene `planned` names one;
+  every other scene none.
 - **Made from.** The day the plan was made; the methodology by its name, with a
   sentence when its file has changed since, or by its id once it is no longer
   installed; the FTP and the LTHR it used, or None for no LTHR; the reference load;
@@ -2545,6 +2579,15 @@ thresholds.
     A event and a marker goal for the CSS, all in force, and under them an event
     set aside on the day of the first A event, which cannot be taken back while
     that one is in force, and a past event.
+    Under a goal in force the plan does not plan yet, the section says the
+    server's `not_planned_yet` (3.2, "What the plan does not plan yet is said";
+    16) as given, its full stop its own, in the quiet note under the figures, after
+    the sentence of the sports the profile does not name; it compares nothing.
+    In the mock's `season` scene the later A event says that the plan aims at the
+    A event before it first, and under `sports=all`
+    (`/settings?inputs=season&sports=all#goal`) the CSS marker goal says that no
+    marker goal is read while an A event is ahead; under the bike alone the swim
+    is not practiced and it says only that.
 - **Availability.** Each day of the week, Monday first, with its windows and the
   sports that fit in each, or that it has none; the time zone whose clock they are
   on; the limits; and what the windows add up to in a week. Change the week opens
@@ -9096,7 +9139,11 @@ A marker goal beside an A event is part 2 of the step, not built (R204).
   come in the order they were made. The outline counts back from it and ends with
   it, as it did from the one event in force. A later A event is not planned until
   the nearer one has passed: the week after it, a new plan aims at the next A
-  event, or is the base (R203).
+  event, or is the base (R203). The later A events are named, not planned: `GET
+  /plan` answers them as `later_events` (`store.later_events`, worked out when
+  read), and Planning's outline says each (4.2); a marker goal or a later A event
+  the plan does not read says why on Settings (3.2, "What the plan does not plan
+  yet is said").
 - **Read by its day, not by today.** The event is read as `events_near` reads every
   event, whether its day has passed or not; `today` is not read. One case changes on
   purpose: an A event earlier in the plan's own week whose day has passed today is
@@ -9109,7 +9156,8 @@ A marker goal beside an A event is part 2 of the step, not built (R204).
   `goal_read` (whether a marker goal is read), `distance_read` (the plan's
   distance, "The plan's distance as built", above) and `not_meant_for_goal` (what
   the file is meant for, 9.6) all ask it, so a plan's distance and the warning
-  follow the next A event, as its outline does; `goals.in_force` is gone and no
+  follow the next A event, as its outline does, and `not_planned_yet` (3.2) asks it
+  too; `goals.in_force` is gone and no
   reader of the planner asks the goals in force today. Tests on the test database hold that of two
   A events the nearer one gives the distance and the warning.
 - **A marker goal** (ruling 6). `goal_read` reads none when the plan has an A event
@@ -12773,6 +12821,10 @@ first:
   example `coach.json` and the mock's `SENT_TO_PROVIDER` changed together; the
   tool's description was rewritten to say the lists, the earliest A event on its
   own and when the plan reads a marker goal. `coach.md` was not changed (15.4).
+- Neither field of piece 8 is sent to the provider: a goal's `not_planned_yet` (the
+  tool reads the goals without the threshold tests, so it is null there, and the
+  tool's models name no such field) and the plan's `later_events` (`get_plan`
+  builds its models field by field and names none). `SENT_BY_TOOL` is unchanged.
 
 **Refusals.** Before the first sync every tool refuses with "There is no athlete yet.
 Sync with Intervals.icu first". Of their own: `get_planned_session` "There is no such
@@ -14017,6 +14069,11 @@ the plan follows a base from the server. `earlier` never lists a goal in force. 
 goal's `can_take_back` is true for one set aside whose day is still to come, and for
 an event only while no event in force is on its day. `POST` and `PUT /goals` answer
 the same model.
+Since piece 8 of that step, each goal also answers `not_planned_yet`: for a goal in
+force, the fixed sentence of why a plan of the week Generate makes now does not plan
+it yet (`store.not_planned_yet`, 3.2, "What the plan does not plan yet is said"),
+else null; null for every earlier goal and the base. `POST` and `PUT /goals` answer
+it as `GET /goals` does. The coach's read of the goals answers it null.
 
 **`POST /goals`** takes `{"type": "event", "name": ..., "discipline": "cycling",
 "date": ..., "distance_km": ..., "duration": ..., "priority": "A" | "B" | "C"}`.
@@ -14341,6 +14398,12 @@ writes nothing.
   plan's file as installed, an event whose day has passed being no change (10.2,
   "The plan's distance as built"). `POST /plan/generate` answers all three as
   `GET /plan` does.
+- Since step 17 of stage 3, part 1 (piece 8), `plan` holds `later_events`: the
+  athlete's events not set aside of priority A whose day is after the plan's own A
+  event's (the copy's `event`) and has not passed on the athlete's today, earliest
+  first, each `{name, day}` (`store.later_events`); empty for a plan with no A event
+  of its own and when there is none. Worked out when read; nothing is stored and
+  the copy is not changed. `POST /plan/generate` answers it as `GET /plan` does.
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -18988,7 +19051,13 @@ athlete on 2026-12-08).
     week after an A event with no key session (`6e09c07`) and its properties
     (`d520ccd`); a test of Generate reading the goals as a list (`996433f`); the
     coach's read (`0e87bbe`); `goals.in_force` gone (`66096d7`); stale words
-    corrected (`84be9c3`); and these documents.
+    corrected (`84be9c3`); and these documents (`2eeb768`). Then piece 8, added
+    after the documents' writer found two things of the approved plan unbuilt,
+    pick 2's "Later A events are named on the outline and not planned yet" and
+    picks 1 and 5's "planned by a fixed rule and said", on Settings under the goal
+    it concerns: a goal's `not_planned_yet` and the plan's `later_events`, worked
+    out when read, with Settings, Planning's outline, the examples, the types and
+    the mock (`a578975`), and these lines.
   - **What it changed** for a plan with one goal in force, as the rules of before
     stored it, and no A event in the week before its week: nothing. The thirteen
     reference fixtures of before came out of `--write` byte for byte; the season
@@ -19002,8 +19071,9 @@ athlete on 2026-12-08).
     - The pull request, its merge and its deploy: to be recorded. The branch is not
       pushed yet.
     - The coach's prompt (lane A's) is silent on several goals (15.4).
-    - Settings says no clash under a goal in part 1 (pick 5); Planning says what
-      it said before, a test left out, a brick left out and a week's events.
+    - Of pick 5, Settings says under a goal in force why the plan does not plan it
+      yet and Planning's outline names the later A events (piece 8); part 2 owes
+      the sentence of a test week beside an A event's plan (R203).
     - Open: R201 to R212, and R43.
 
 ### Stage 4 — Adaptation and conversation
@@ -19231,7 +19301,7 @@ of it: it is stage 2.
 | R200 | Two comments of `long_distance.yaml` said more than their sources when the athlete accepted the numbers on 2026-12-10: that the long-distance studies report 3 to 4% of the time high over a whole programme (they report 3 to 6%: Neal 2011 6%, Esteve-Lanao 2017 4.3%, the pyramidal group of Selles-Perez 2019, JSSM, 3.3%), and the late block of `bike_full_durability` as from Mosley 2019 and Barrero 2014 up to 84% of LTHR (both stop at 83%; the upper end has no published source). Corrected the same day with no number changed, the file's SHA-256 pinned anew (`c1493bc`); the first was told to the athlete that day. Found in step 20 of stage 3 (9.6) | None for a plan: no number changed. The athlete accepted the peak's aim of no high work on a comment that put the studies lower than they are | Closed on 2026-12-10: the athlete accepted the coach notes as drafted that day ("Accept as drafted"), which say the studies' high time as 3 to 6%, after being told of the correction and that accepting them is taken as confirming decision 1 on the corrected text; the athlete said nothing otherwise (9.6, "Its coach notes") |
 | R201 | The week after the week of an A event is one recovery week whatever the event's size, a sprint or a full distance alike (the athlete's pick 3 of step 17 of stage 3, 10.2). Found in step 17 of stage 3, part 1 | After a long race one light week may be too few, after a short one too many | Open: a default no source backs (R9) |
 | R202 | The plan's A event is read by its day, not by today (ruling 5 of step 17 of stage 3): an A event earlier in the plan's own week whose day has passed is still the plan's event, where before it counted as none (10.2, "A season of several goals, as built (part 1)"). Found in step 17 of stage 3, part 1 | On the days after an A event inside the week a plan is read for (Make again, an edit, `event_changed`), the plan still counts back from that event, not from the next | Open: a change made on purpose, recorded in 17 |
-| R203 | A later A event is not planned until the nearer one has passed: the outline counts back from the next A event alone and ends with it, and the plan's events reach only to the Sunday after its outline's last week (10.2). Pick 2 of step 17 of stage 3 had later A events named on the outline; part 1 does not name an A event beyond the plan's events. Found in step 17 of stage 3, part 1 | Two A events close together are planned one at a time, and the second's needs are not seen while the first is planned (spec 3.2's conflicts, such as two A events closer than a taper and a rebuild, are not reported) | Open |
+| R203 | A later A event is not planned until the nearer one has passed: the outline counts back from the next A event alone and ends with it, and the plan's events reach only to the Sunday after its outline's last week (10.2). Found in step 17 of stage 3, part 1 | Two A events close together are planned one at a time, and the second's needs are not seen while the first is planned (spec 3.2's conflicts, such as two A events closer than a taper and a rebuild, are not judged) | Open. Since piece 8 of step 17 of stage 3, part 1 (added after the documents' writer found picks 2 and 5 unbuilt), what is not planned is said: Planning's outline names each later A event as not planned yet (`later_events`, 4.2, 16), and Settings says under a goal in force why the plan does not plan it yet, a later A event waiting for the one before it or a marker goal not read (`not_planned_yet`, 3.2). Nothing judges whether two A events fit together. Of two marker goals with one test week the one not read says "the earlier test week" though its test week is the same. What part 2 still owes of pick 5: the sentence of a test week beside an A event's plan, said on Settings and on Planning |
 | R204 | A marker goal is not read by a plan with an A event ahead until part 2 of step 17, though both may be in force since part 1; `PlanInputs` and `OutlineInputs` refuse a goal beside an A event (10.2). Found in step 17 of stage 3, part 1 | An athlete with a race and a threshold to raise sees the goal on Settings and no focus and no test in the weeks generated before the race; the coach is told the goal is not read (`read_by_the_plan` false) | Open: part 2 of step 17 (R166, R178) |
 | R205 | A marker goal's test week that holds B or C events leaves its test out only when the events fill the week's most key sessions; with room the test is held beside them, one C event on Polarized included (ruling 7 of step 17 of stage 3, as found, 10.2). Found in step 17 of stage 3, part 1 | A test planned in the same week as a race, which some athletes would not want | Open: the builder's rule of before, no new rule (ruling 7, approved with the plan) |
 | R206 | Two properties of the outline's events (`tests/planner/test_outline_events_properties.py`) leave out by `assume` the examples whose first week comes after an A event, which the rule's own properties and tests hold instead (`test_outline_after_event.py`). Found in step 17 of stage 3, part 1 | Those two properties are checked on fewer examples than they draw | Open, harmless |
