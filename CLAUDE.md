@@ -1046,7 +1046,12 @@ both sides on every push.
   templates and nothing else.
 - A brief's load reaches the outline as `first_target` (`outline.py`), and
   `first_week` says what the methodology would fill in that week and the most
-  it may carry; `set_by` is then `brief`. The reference load's look-back stops at
+  it may carry; `set_by` is then `brief`. That most binds a brief the coach fills
+  alone: a load the athlete types above it is taken as typed (decided by the
+  athlete on 2026-12-11, spec 10.2 "A load taken as typed"), refused only in a
+  week that aims at nothing, and of its week only `W-RAMP` becomes a warning
+  (`BuiltWeek.warnings`, stored in the plan's copy); every other rule stays hard.
+  Do not let a draft of the coach's pass the most. The reference load's look-back stops at
   the nearest build week whose load was set in a brief, that week included
   (`set_in_a_brief` of `reference_load` in `reads.py`, fed by
   `store._set_in_a_brief`). The builder reads each field of the brief in one
@@ -1458,7 +1463,9 @@ both sides on every push.
   in the token. A generated week's `warnings` are the violations stored with its
   plan's newest change, read by `store.warnings_of` (`app/planner/store.py`, which
   the editing store imports, so it stands there) in one query for a period, into
-  `GeneratedWeek.warnings`; they are never judged again at a read (spec R80). A
+  `GeneratedWeek.warnings`, or for a plan with no change the warnings Generate
+  stored in its copy (a load taken as typed); they are never judged again at a
+  read (spec R80). A
   session's `warned` is matched by the server, a warning naming its day and start
   (`warned` in `app/api/planned.py`); a preview's side is warned by its own
   violations. `edited` is `GeneratedWeek.edited`, on a week of `GET /plan/weeks`,
@@ -2191,7 +2198,9 @@ both sides on every push.
   `?plan=brick` the same plan with a ride then run brick on Saturday and a swim
   then run brick left out, `?plan=brief` the brick scene's week made with a brief
   that sets every field, `?plan=brief-refused` the triathlon scene whose
-  Generate with a brief is refused, `?plan=edited` the triathlon week changed by
+  week aims at nothing, so Generate with a load above 0 is refused,
+  `?plan=brief-typed` its week made from a load typed above the most, with the
+  `W-RAMP` warning and no change, `?plan=edited` the triathlon week changed by
   hand with warnings, `?plan=two-weeks` this week under way beside next week,
   `?plan=file-changed` the edited week whose file is no longer installed,
   `?plan=removed` a week after "Remove this week", `?plan=history` a week

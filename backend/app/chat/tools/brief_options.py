@@ -25,8 +25,9 @@ class OptionsLoad(BaseModel):
     # ramp or ceiling.
     methodology: float
     set_by: str
-    # The most a brief may ask; null for no bound. A brief may ask any load from 0 up
-    # to it.
+    # The most a brief the coach drafts may ask; null for no bound. Such a brief may ask
+    # any load from 0 up to it. The athlete may type more in their own brief, which is
+    # taken as typed and warned (decided by the athlete on 2026-12-11); a draft may not.
     most: float | None
 
 
@@ -237,7 +238,7 @@ GET_BRIEF_OPTIONS = Tool(
     description=(
         "What a brief of the week Generate makes now may set, and what the week holds with"
         " none: the week, its phase and kind, its planned days and sports; the load the"
-        " methodology fills, what set it and the most a brief may ask; the split's step and"
+        " methodology fills, what set it and the most a draft may ask; the split's step and"
         " least percent, the shares the week aims at with no brief and whose they are (the"
         " athlete's own split, or the application's default when the plan reads none), and"
         " the split suggested; each brick day"

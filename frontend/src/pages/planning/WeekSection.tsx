@@ -461,7 +461,8 @@ function NoSession({ generatesIt }: { generatesIt: boolean }) {
 
 /**
  * The rules the week breaks, as its newest change stored them (a ruling
- * approved with the plan): one line a warning, the server's sentence, which
+ * approved with the plan), or, with no change, as Generate stored them for a
+ * load the athlete typed above the most (2026-12-11): one line a warning, the server's sentence, which
  * ends with its own full stop, after where it is. A broken rule warns and
  * never blocks (decided in step 11 of stage 3), and the screen says so.
  */
@@ -474,7 +475,7 @@ function Warnings({ warnings }: { warnings: EditViolation[] }) {
         violations={warnings}
       />
       <p className={styles.says}>
-        A broken rule is a warning: the week stays as you changed it.
+        A broken rule is a warning: the week stays as you made it.
       </p>
     </div>
   )

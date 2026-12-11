@@ -9,7 +9,8 @@
   "load": {
     "methodology": 477.0,
     "set_by": "progression",
-    "most": 520.5
+    "most": 520.5,
+    "above_most": "warned"
   },
   "split": {
     "step": 5,

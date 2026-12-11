@@ -790,3 +790,73 @@ def test_a_week_of_no_planned_days_aims_at_nothing_when_its_brief_asks_within_ti
     assert [(one.planned_days, one.target_load, one.set_by) for one in built.weeks] == [
         (0, 0.0, "brief")
     ]
+
+
+# --- a load the athlete typed, taken as typed (decided by the athlete on 2026-12-11) -------
+
+
+def test_a_first_target_over_the_most_taken_as_typed_is_the_first_weeks(tmp_path: Path) -> None:
+    # The most is the ramp's cut, 280 + 28 / c; the athlete typed twice it. Week 0
+    # aims at it, set by the brief; week 1 is cut by the ramp from the fitness week 0
+    # leaves, 40 + c x (2 x most - 40) after a full week of it, and the progression
+    # (1.05 x 2 x most) is far above that.
+    methodology = loaded(tmp_path)
+    most = 280 + 28 / C
+    built = build_outline(
+        replace(inputs(methodology), first_target=2 * most, first_target_as_typed=True)
+    )
+
+    assert [one.set_by for one in built.weeks[:2]] == ["brief", "ramp"]
+    after = 40.0 + C * (2 * most / 7 - 40.0)
+    assert targets(built)[:2] == pytest.approx([2 * most, most_under(4.0, after)])
+    # W-RAMP finds the week the athlete asked, and only it.
+    found = validate_outline(built, methodology, 40.0)
+    assert [(one.invariant, one.where.week_first_day) for one in found] == [("W-RAMP", FIRST)]
+
+
+def test_a_first_target_over_the_most_is_refused_unless_taken_as_typed(tmp_path: Path) -> None:
+    given = replace(inputs(loaded(tmp_path)), first_target=280 + 28 / C + 1e-6)
+
+    with pytest.raises(ValueError, match="above the most"):
+        build_outline(given)
+    assert build_outline(replace(given, first_target_as_typed=True)).weeks[0].target_load == (
+        given.first_target
+    )
+
+
+def test_a_first_target_under_the_most_is_the_same_taken_as_typed_or_not(tmp_path: Path) -> None:
+    given = replace(inputs(loaded(tmp_path)), first_target=200.0)
+
+    assert build_outline(replace(given, first_target_as_typed=True)) == build_outline(given)
+
+
+def test_a_taper_week_taken_as_typed_may_be_made_heavier(tmp_path: Path) -> None:
+    # Above its own 75; the next taper week falls from it: 76 x 0.5 / 0.75 x 6 / 7.
+    given = replace(
+        inputs(loaded(tmp_path, four_phases), event_day=sunday(1)),
+        first_target=76.0,
+        first_target_as_typed=True,
+    )
+
+    built = build_outline(given)
+
+    assert [one.set_by for one in built.weeks] == ["brief", "progression"]
+    assert targets(built) == pytest.approx([76.0, 76 * 4 / 7])
+
+
+def test_a_week_of_no_planned_days_refuses_more_than_nothing_even_taken_as_typed(
+    tmp_path: Path,
+) -> None:
+    given = replace(
+        inputs(loaded(tmp_path, four_phases), event_day=FIRST),
+        first_target=1.0,
+        first_target_as_typed=True,
+    )
+
+    with pytest.raises(ValueError, match="above the most"):
+        build_outline(given)
+
+
+def test_only_a_first_target_is_taken_as_typed(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="only a first week's target"):
+        replace(inputs(loaded(tmp_path)), first_target_as_typed=True)

@@ -1064,6 +1064,44 @@ describe('what is planned', () => {
       expect(within(other!).getByRole('link').firstElementChild).toBeNull()
     })
 
+    it('says in a week with no change that it breaks the ramp rule a load typed above the most broke', async () => {
+      const [first, ...rest] = calendarExample.weeks
+      backend({
+        [NOVEMBER]: json({
+          ...calendarExample,
+          weeks: [
+            {
+              ...first!,
+              planned: {
+                ...first!.planned!,
+                edited: false,
+                warnings: [
+                  {
+                    invariant: 'W-RAMP',
+                    case: 'above_max',
+                    sentence:
+                      "The week's planned load raises fitness by more than the methodology allows.",
+                    day: null,
+                    start: null,
+                    new: true,
+                  },
+                ],
+              },
+            },
+            ...rest,
+          ],
+        }),
+      })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(week).toHaveTextContent('This week breaks a rule.')
+      expect(
+        within(week).getByRole('link', { name: 'See it on Planning' }),
+      ).toHaveAttribute('href', '/planning')
+    })
+
     it('says in the week that it breaks a rule, with the way to Planning, and counts nothing', async () => {
       backend({ [NOVEMBER]: json(withEdits(calendarExample)) })
 

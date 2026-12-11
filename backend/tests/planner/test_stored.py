@@ -20,7 +20,7 @@ from app.athlete.week import week_of
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import EventDay, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
-from app.planner.plan import Before, BriefBy, MadePlan, make_plan
+from app.planner.plan import Before, BriefBy, MadePlan, brief_reading, make_plan
 from app.planner.stored import (
     NOT_COMPARED,
     bricks_asked,
@@ -31,6 +31,7 @@ from app.planner.stored import (
     brief_to_json,
     events_built,
     events_planned,
+    load_as_typed_planned,
     parameters,
     same_inputs,
     snapshot_from_json,
@@ -54,8 +55,11 @@ from tests.planner.test_plan import (
     SUNDAY_BRICK,
     a_week_before,
     brick_inputs,
+    made,
+    ramped_inputs,
     reference_inputs,
     sports_inputs,
+    with_brief,
     with_events,
 )
 from tests.strategies import (
@@ -1081,6 +1085,51 @@ def test_who_filled_a_brief_and_why_are_not_compared() -> None:
     assert other["brief_why"] != one["brief_why"]
     assert same_inputs(one, other)
     assert same_inputs(one, by_hand)
+
+
+# --- a load taken as typed (decided by the athlete on 2026-12-11) ----------------------------
+
+
+def typed_plan() -> MadePlan:
+    inputs = ramped_inputs()
+    most = brief_reading(inputs).first.most
+    assert most is not None
+    answer = make_plan(replace(inputs, brief=WeekBrief(load=1.1 * most)))
+    assert isinstance(answer, MadePlan)
+    return answer
+
+
+def test_a_load_taken_as_typed_is_written_and_read_back() -> None:
+    copy = through_json(parameters(typed_plan()))
+
+    assert copy["load_as_typed"] is True
+    assert load_as_typed_planned(copy)
+    # The warnings are the store's to write beside the copy, not the copy's.
+    assert "warnings" not in copy
+
+
+def test_a_plan_whose_load_is_not_taken_as_typed_writes_no_key() -> None:
+    copy = parameters(made(with_brief(sports_inputs(), A_BRIEF)))
+
+    assert "load_as_typed" not in copy
+    assert not load_as_typed_planned(copy)
+
+
+def test_whether_a_load_is_taken_as_typed_is_compared_and_the_warnings_are_not() -> None:
+    one = through_json(parameters(typed_plan()))
+    without = {key: value for key, value in one.items() if key != "load_as_typed"}
+    warned = dict(one, warnings=[{"invariant": "W-RAMP"}])
+
+    assert "load_as_typed" not in NOT_COMPARED
+    assert "warnings" in NOT_COMPARED
+    assert not same_inputs(one, without)
+    assert same_inputs(one, warned)
+
+
+@pytest.mark.parametrize("value", [False, 1, "true", None])
+def test_a_load_taken_as_typed_is_stored_as_true_alone(value: Any) -> None:
+    with pytest.raises(ValueError, match="stored as true"):
+        load_as_typed_planned({"load_as_typed": value})
 
 
 @pytest.mark.parametrize(

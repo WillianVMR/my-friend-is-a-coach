@@ -47,6 +47,7 @@ from app.editing.commands import (
     UnlockSession,
 )
 from app.editing.store import apply_change, preview_change
+from app.editing.stored import violation_to_json
 from app.methodology.loader import Installed, LoadedMethodology
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
@@ -74,6 +75,7 @@ from app.planner.store import (
     fitness_before,
     fitness_by_sport,
     generate,
+    generated_week,
     generated_weeks,
     last_sync_day,
     loads_by_sport,
@@ -85,6 +87,7 @@ from app.planner.store import (
     series_last_day,
     session_values,
     sessions_to_publish,
+    warnings_of,
     what_generate_reads,
 )
 from app.planner.stored import brief_filled, parameters, snapshot_to_json, steps_to_json
@@ -2747,6 +2750,108 @@ def test_the_same_brief_filled_by_the_other_stores_nothing_and_stays_whose_it_wa
     assert again == plan_id
     assert counts(engine) == stored
     assert filled(engine, plan_id) == (first, WHY)
+
+
+# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) ---------------
+
+
+def typed_load(engine: Engine, athlete_id: uuid.UUID) -> float:
+    """A tenth above the most of the cyclist's week: with no series its fitness is 0, and the
+    ramp of the Polarized file sets that most, under the ceiling, the progression's target
+    under both."""
+    reading = brief_reading(inputs_of(engine, athlete_id))
+    first = reading.first
+    assert first.kind == "build"
+    assert first.most is not None
+    assert first.most < reading.ceilings[reading.outline.weeks[0].phase]
+    return 1.1 * first.most
+
+
+def test_the_athletes_load_above_the_most_is_stored_with_the_ramps_warning(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    typed = typed_load(engine, athlete_id)
+    brief = WeekBrief(load=typed)
+    made = made_from(dataclasses.replace(inputs_of(engine, athlete_id), brief=brief))
+    assert made.load_as_typed
+    assert [one.invariant for one in made.built.warnings] == ["W-RAMP"]
+
+    plan_id = generated(engine, athlete_id, brief=brief)
+
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        # The copy, and beside it the warning the week brought, as a change stores one.
+        assert plan.parameters["load_as_typed"] is True
+        assert plan.parameters["warnings"] == [
+            violation_to_json(one, True) for one in made.built.warnings
+        ]
+        assert {key: one for key, one in plan.parameters.items() if key != "warnings"} == (
+            parameters(made)
+        )
+        first = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan_id, PlanWeek.week_start == MONDAY)
+        ).one()
+        assert (first.set_by, first.target_load) == ("brief", typed)
+        # The week with no change reads back with it, where a week's warnings are read.
+        (found,) = generated_week(session, plan).warnings
+        assert (found.invariant, found.case, found.where.week_first_day, found.new) == (
+            "W-RAMP",
+            "above_max",
+            MONDAY,
+            True,
+        )
+        assert warnings_of(session, [plan_id]) == {plan_id: (found,)}
+
+
+def test_the_same_load_taken_as_typed_twice_stores_one_plan(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    brief = WeekBrief(load=typed_load(engine, athlete_id))
+    first = generated(engine, athlete_id, brief=brief)
+    stored = counts(engine)
+
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1), brief=brief)
+
+    assert again == first
+    assert counts(engine) == stored
+
+
+def test_the_coachs_load_above_the_most_is_refused_and_nothing_is_stored(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    brief = WeekBrief(load=typed_load(engine, athlete_id))
+
+    with pytest.raises(BriefRefused) as caught:
+        generated(engine, athlete_id, brief=brief, by="coach")
+
+    assert caught.value.case == "load_above_most"
+    assert caught.value.sentence == "The load asked is more than this week may carry"
+    assert nothing_stored(engine)
+
+
+def test_a_load_within_the_most_stores_no_warning(engine: Engine, athlete_id: uuid.UUID) -> None:
+    plan_id = generated(engine, athlete_id, brief=A_BRIEF, why=WHY)
+
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert "warnings" not in plan.parameters
+        assert "load_as_typed" not in plan.parameters
+        assert generated_week(session, plan).warnings == ()
+        assert warnings_of(session, [plan_id]) == {}
+
+
+def test_after_a_change_the_warnings_are_the_changes(engine: Engine, athlete_id: uuid.UUID) -> None:
+    # A lock changes no load. The change judges the whole week again: W-RAMP is still
+    # there, found before the change too, so not new, and it is the change's warning
+    # that is read now, not the one stored with the plan.
+    plan_id = generated(engine, athlete_id, brief=WeekBrief(load=typed_load(engine, athlete_id)))
+    first = listed_rows(engine, athlete_id)[0]
+
+    changed_by_hand(engine, athlete_id, [LockSession(session=first.id)])
+
+    with Session(engine) as session:
+        warnings = generated_week(session, session.get_one(Plan, plan_id)).warnings
+    assert [(one.invariant, one.new) for one in warnings] == [("W-RAMP", False)]
 
 
 def test_another_brief_stores_a_second_plan_when_asked_to_replace(

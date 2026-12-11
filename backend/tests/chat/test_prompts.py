@@ -30,7 +30,7 @@ from app.chat.tools.propose_brief import (
     DraftSession,
     DraftWeek,
 )
-from app.chat.tools.week import PlannedItem
+from app.chat.tools.week import PlannedItem, PlannedSums
 from app.editing.options import SESSION_COMMANDS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
@@ -132,6 +132,25 @@ def test_the_prompt_says_where_a_weeks_split_comes_from() -> None:
     ) in COACH
     assert "one you set overrides the athlete's own for this week only." in COACH
     assert "a wish that holds every week" in COACH
+
+
+def test_the_prompt_says_the_most_binds_a_draft_and_the_athletes_own_load_is_typed() -> None:
+    # A load the athlete types in their own brief is taken as typed (decided by the
+    # athlete on 2026-12-11; app.planner.brief.check, by_athlete): the most of
+    # get_brief_options binds a draft of the coach's alone, and such a week carries
+    # W-RAMP as a warning that get_week shows with no change (app.planner.store,
+    # warnings_of).
+    assert "A brief may set the week's load (a draft of yours within the engine's range)" in COACH
+    assert "up to the most get_brief_options gives, if any: that most binds your draft." in COACH
+    assert (
+        "The athlete may type more in their own brief on Planning: such a week is planned as"
+        " typed and carries the ramp rule's warning, which get_week shows among its warnings"
+        " even with no change."
+    ) in COACH
+    assert (
+        "If the athlete wants more than the most, say so plainly and point them to Planning"
+        " rather than drafting above it."
+    ) in COACH
 
 
 def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
@@ -280,6 +299,7 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("meant_for", [MethodologyResult]),
         ("event_name", [PlanOutline]),
         ("event_day", [PlanOutline]),
+        ("warnings", [PlannedSums]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(

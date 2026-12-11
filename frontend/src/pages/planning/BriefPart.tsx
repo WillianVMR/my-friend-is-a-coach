@@ -308,7 +308,7 @@ function Group({
 function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   const id = useId()
   const hintId = useId()
-  const { methodology, set_by, most } = draft.options.load
+  const { methodology, set_by, most, above_most } = draft.options.load
   return (
     <Group
       legend="Load"
@@ -337,7 +337,12 @@ function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
         />
         {most !== null && (
           <p id={hintId} className={styles.briefHint}>
-            At most {formatNumber(most)}.
+            {/* The server says what becomes of a load above the most (decided by
+                the athlete on 2026-12-11): taken as typed and warned, or refused
+                in a week that aims at nothing. */}
+            {above_most === 'warned'
+              ? `The methodology would ask at most ${formatNumber(most)}. A higher load is planned as typed, and the week is marked with a warning.`
+              : `At most ${formatNumber(most)}.`}
           </p>
         )}
       </div>
