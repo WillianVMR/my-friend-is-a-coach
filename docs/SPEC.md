@@ -18579,8 +18579,12 @@ athlete on 2026-12-08).
     the prompt now says what the field is and that the plan's own event is
     `get_plan`'s (`event_name` and `event_day`), 3,782 words. Its tests after that
     change are the writer's run of `tests/chat/test_prompts.py`, 62 passed, unpiped,
-    with `ruff check` and `ruff format --check` clean, the checker's own run of the
-    same to follow before the push.
+    with `ruff check` and `ruff format --check` clean, and the checker's own run on
+    2026-12-11 on `6813ec1`, the head of the code: `tests/chat`,
+    `tests/api/test_examples.py`, `tests/methodology` and `tests/api/test_coach.py`,
+    1,685 passed, on the local test database, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean; the branch merges with `main` at
+    `6d55648` without conflict.
   - **The second piece** (2026-12-11). `main` at `6d55648` (step 20 of stage 3,
     Long distance, pull request 70, and step 17 of stage 3, part 1, seasons of
     several goals, pull request 71) was merged in (`db66c7b`), its one conflict, in
