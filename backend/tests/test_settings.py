@@ -355,8 +355,8 @@ def test_the_coach_is_off_by_default_with_its_defaults() -> None:
 
     assert settings.coach_provider is None
     assert settings.anthropic_api_key is None
-    assert settings.coach_model == "claude-opus-5-5"
-    assert settings.coach_effort == "medium"
+    assert settings.coach_model == "claude-fable-5-2"
+    assert settings.coach_effort == "high"
     assert settings.coach_fallbacks is True
     assert settings.coach_turn_seconds == 90
     assert settings.coach_tool_rounds == 12
@@ -383,7 +383,7 @@ def test_the_coach_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -
         "COACH_PROVIDER": "anthropic",
         "ANTHROPIC_API_KEY": MADE_UP_KEY,
         "COACH_MODEL": "claude-made-up-model",
-        "COACH_EFFORT": "high",
+        "COACH_EFFORT": "medium",
         "COACH_FALLBACKS": "false",
         "COACH_TURN_SECONDS": "120",
         "COACH_TOOL_ROUNDS": "4",
@@ -398,7 +398,7 @@ def test_the_coach_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -
     assert settings.anthropic_api_key is not None
     assert settings.anthropic_api_key.get_secret_value() == MADE_UP_KEY
     assert settings.coach_model == "claude-made-up-model"
-    assert settings.coach_effort == "high"
+    assert settings.coach_effort == "medium"
     assert settings.coach_fallbacks is False
     assert settings.coach_turn_seconds == 120
     assert settings.coach_tool_rounds == 4
@@ -413,8 +413,8 @@ def test_an_empty_coach_value_means_not_set() -> None:
 
     assert settings.coach_provider is None
     assert settings.anthropic_api_key is None
-    assert settings.coach_model == "claude-opus-5-5"
-    assert settings.coach_effort == "medium"
+    assert settings.coach_model == "claude-fable-5-2"
+    assert settings.coach_effort == "high"
 
 
 def test_the_anthropic_key_is_secret() -> None:

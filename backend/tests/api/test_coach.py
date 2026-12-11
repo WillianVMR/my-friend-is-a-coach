@@ -249,7 +249,7 @@ def test_the_coach_is_connected_with_a_provider_and_a_key(
     assert (answer["connected"], answer["provider"], answer["model"]) == (
         True,
         "anthropic",
-        "claude-opus-5-5",
+        "claude-fable-5-2",
     )
 
 

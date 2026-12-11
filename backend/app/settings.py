@@ -21,8 +21,8 @@ _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 # How hard the coach's model thinks, as the provider names its levels.
 type CoachEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
-DEFAULT_COACH_MODEL = "claude-opus-5-5"
-DEFAULT_COACH_EFFORT: CoachEffort = "medium"
+DEFAULT_COACH_MODEL = "claude-fable-5-2"
+DEFAULT_COACH_EFFORT: CoachEffort = "high"
 
 # The coach's numbers and the range each is held to at start-up: the loop does
 # not check its bounds itself.

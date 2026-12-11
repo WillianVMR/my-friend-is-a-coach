@@ -741,8 +741,8 @@ each turn, with these settings (`.env.example` has them with their defaults):
 
 | Variable                  | Meaning                                                                                   |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
-| `COACH_MODEL`             | The model asked. Default `claude-opus-5-5`                                                |
-| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`                               |
+| `COACH_MODEL`             | The model asked. Default `claude-fable-5-2`                                               |
+| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `high`                                 |
 | `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true`                      |
 | `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
 | `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 12                                          |
@@ -752,6 +752,13 @@ each turn, with these settings (`.env.example` has them with their defaults):
 A conversation is kept with the model that started it: after `COACH_MODEL` changes,
 an older one can be read but not continued. For a hard limit on what is spent, set a
 spend limit on the key in Anthropic's console as well.
+
+The default model, Claude Fable 5.2, costs twice as much per token as Opus 5.5, and
+high effort thinks more than medium. It needs the Anthropic organization's data
+retention of 30 days: under zero data retention every turn fails, and setting
+`COACH_MODEL=claude-opus-5-5` brings the coach back. The default applies only where
+`COACH_MODEL` and `COACH_EFFORT` are not set: a value typed on Render's Environment
+page wins over it.
 
 **What leaves the application.** Each turn sends Anthropic your message, the
 conversation so far, the coach's instructions with the coach notes of the methodology
