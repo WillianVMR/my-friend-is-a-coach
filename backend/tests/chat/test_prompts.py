@@ -418,7 +418,14 @@ def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
     assert "With no plan for the week yet, the engine's week is built first" in COACH
     assert "Draft only when the athlete asks you to plan, draft or change the coming week" in COACH
     # Both tools' why is refused with a number, as propose_brief's (contract section 4).
-    assert "Each draft takes a reason, why, stored with the week or the change" in COACH
+    assert "Each draft takes a reason, why, so keep it short and plain, without numbers" in COACH
+    # Step C4, a correction of the checker's: only a brief's reason is stored with the
+    # week; a draft of sessions' reason is read on its card.
+    assert (
+        "The reason of a brief is stored with the week and shown on Planning as yours; the"
+        " reason of a draft of sessions is read on its card and is not stored with the change."
+    ) in COACH
+    assert "stored with the week or the change" not in COACH
     assert "The tools refuse a number written in digits" in COACH
 
 
@@ -471,7 +478,24 @@ def test_the_prompt_says_how_to_build_a_good_week() -> None:
     assert (
         "the athlete's words win: write what they ask, and say plainly what the trade is" in COACH
     )
-    assert "No tool gives the windows' hours" in COACH
+    # get_brief_options gives each planned day's windows since step C4 of the coach.
+    assert (
+        "The days of get_brief_options give each planned day's windows with their hours and"
+        " the sports each allows; place a session you write inside a window of its sport, since"
+        " a session outside one is a warning, and name that warning when the athlete asked for"
+        " the session there."
+    ) in COACH
+    assert "No tool gives the windows' hours" not in COACH
+
+
+def test_the_prompt_says_only_the_plans_sports_can_be_written() -> None:
+    # A session of a sport the plan does not plan has no threshold and is refused
+    # (no_threshold); the coach points the athlete to Settings rather than retrying.
+    assert (
+        "only a sport the plan plans, which get_brief_options gives (sports): a session of"
+        " another sport is refused, since the plan holds no threshold for it, so say so and"
+        " point the athlete to their goal and preferences on Settings rather than trying again."
+    ) in COACH
 
 
 def test_the_prompt_says_how_to_read_a_drafts_warnings_and_a_refusal() -> None:
