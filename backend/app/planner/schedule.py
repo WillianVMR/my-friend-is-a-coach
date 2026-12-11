@@ -45,6 +45,13 @@ or kept (`_Search.run`): W-SPACING makes room for a double day there, so it no
 longer keeps two key sessions off one day, and the builder plans a double day
 only where the athlete named one (`app.planner.doubles`), placing it before the
 search as a kept session is. On any other phase the search is as before.
+
+A key session of a template marked `long` (long distance, stage 3) wishes its
+sport's long day, the long ride's or the long run's (`_long_days`): before the
+passes, one more pass puts it on that day alone and every other session on the
+days the first pass allows (`_Search`'s `pinned`). When that places nothing, the
+passes run as for any key session. A week with no such session has no such pass,
+and is searched as before.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -68,8 +75,9 @@ from app.validation.week import (
 # The invariants about where sessions go (spec 11.1), the judge of a placement.
 # The others, the week's shares, its count of key sessions, its hours and its
 # ramp, are of the whole week, which the caller judges once it is built. W-EVENT
-# keeps a key session off the lighter days before a B event (step 15 of stage 3):
-# of a key session it finds only that, which only grows as sessions are added.
+# keeps a key session off the lighter days before a B event (step 15 of stage 3)
+# and out of the week after an A event (step 17 of stage 3): of a key session it
+# finds only that, which only grows as sessions are added.
 JUDGED = frozenset(
     {"W-SPACING", "W-DOUBLE", "W-HARDROW", "W-CROSS", "W-EVENT", "S-WINDOW", "S-DAYMAX"}
 )
@@ -234,8 +242,14 @@ class _Search:
         context: WeekContext,
         kept: Sequence[PlannedSession] = (),
         baseline: Collection[Finding] = frozenset(),
+        pinned: Mapping[int, date] | None = None,
     ) -> None:
         self.ordered = ordered
+        # The long key sessions' days, by the session's index in `ordered` (long
+        # distance, stage 3): a session pinned goes only to its day, and no other
+        # session goes to a day pinned. None: no session is pinned.
+        self.pinned = pinned or {}
+        self.pinned_days = frozenset(self.pinned.values())
         self.places = places
         self.week = week
         self.phase = phase
@@ -283,6 +297,13 @@ class _Search:
         apart = NEVER_ON_ONE_DAY - {session.sport}
         return not any(one.sport in apart for one in (*of_day, *self.placed) if one.day == day)
 
+    def on_its_day(self, index: int, day: date) -> bool:
+        """Whether the session at `index` may go to `day`: a pinned one only to its own day,
+        any other only to a day no session is pinned to."""
+        if index in self.pinned:
+            return day == self.pinned[index]
+        return day not in self.pinned_days
+
     def run(self, index: int = 0) -> bool:
         """Place the sessions from `index` on; True once every session stands."""
         if index == len(self.ordered):
@@ -295,6 +316,8 @@ class _Search:
             place = self.places[at]
             # A window holds one session (spec 3.3).
             if at in self.used or not place.holds(session):
+                continue
+            if self.pinned and not self.on_its_day(index, place.day):
                 continue
             if self.kept and not self.room_beside_kept(place.day, session):
                 continue
@@ -311,6 +334,34 @@ class _Search:
         return False
 
 
+def _long_days(
+    ordered: Sequence[PlannedSession],
+    week: Week,
+    context: WeekContext,
+    preferences: Preferences,
+    sports: Sequence[Sport],
+    long_ids: Collection[str],
+) -> dict[int, date]:
+    """The day each long key session wishes, by its index in `ordered` (long distance,
+    stage 3): a key session of a template marked long (`long_ids`) of the bike, the long
+    ride's day, of the run, the long run's day, where the bike or the run is planned,
+    the athlete names that day and it is one of the week's planned days. Every other
+    session wishes none."""
+    planned = {WEEKDAYS[day.weekday()]: day for day in week.days[: context.planned_days]}
+    wished: dict[str, Weekday | None] = {
+        "bike": preferences.long_ride_day if "bike" in sports else None,
+        "run": preferences.long_run_day if "run" in sports else None,
+    }
+    found: dict[int, date] = {}
+    for index, session in enumerate(ordered):
+        if not session.key or session.template_id not in long_ids:
+            continue
+        weekday = wished.get(session.sport)
+        if weekday is not None and weekday in planned:
+            found[index] = planned[weekday]
+    return found
+
+
 def place_keys(
     keys: Sequence[PlannedSession],
     *,
@@ -323,6 +374,7 @@ def place_keys(
     kept: Sequence[PlannedSession] = (),
     baseline: Collection[Finding] = frozenset(),
     latest_first: bool = False,
+    long_ids: Collection[str] = frozenset(),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
     cannot all be placed.
@@ -367,13 +419,28 @@ def place_keys(
     still by start: the week builder asks it for a test week, whose test goes as
     late in the week as the rules allow. Nothing else of the search changes, and
     with False it is exactly as before.
+
+    `long_ids` are the ids of the key templates marked `long` (long distance, stage
+    3), none by default. A key session of one wishes its sport's long day
+    (`_long_days`): when one does, a pass runs before the others in which it may go
+    only to that day and every other session only to the days of the first pass
+    (`_passes`). When that pass places nothing, the passes run as they do for any
+    key session. Every placement is judged as any other.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
     hours = spacing.value if spacing is not None else None
     free = replace(context, windows=free_windows(context.windows, kept)) if kept else context
     closed = kept_brick_days(kept)
-    for days in _passes(week, context, preferences, sports, brick_days):
+    passes = _passes(week, context, preferences, sports, brick_days)
+    tries: list[tuple[list[date], dict[int, date]]] = [(days, {}) for days in passes]
+    pinned = _long_days(ordered, week, context, preferences, sports, long_ids) if long_ids else {}
+    if pinned:
+        # The long days' pass: the first pass's days and the long days, in the week's order.
+        wished = set(pinned.values())
+        first = [day for day in week.days if day in wished or day in passes[0]]
+        tries.insert(0, (first, pinned))
+    for days, pins in tries:
         ordered_days = list(reversed(days)) if latest_first else days
         places = [one for one in _places(ordered_days, free) if one.day not in closed]
         if _too_close_to_space(ordered, places, hours):
@@ -386,6 +453,7 @@ def place_keys(
             context=context,
             kept=kept,
             baseline=baseline,
+            pinned=pins,
         )
         if search.run():
             return tuple(sorted(search.placed, key=lambda one: (one.day, _seconds(one.start))))

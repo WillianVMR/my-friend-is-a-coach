@@ -130,15 +130,59 @@ def test_a_goal_set_aside_is_not_read(engine: Engine, cyclist: uuid.UUID) -> Non
     assert read_now(engine, cyclist) is None
 
 
-def test_with_an_event_in_force_no_marker_goal_is_read(engine: Engine, cyclist: uuid.UUID) -> None:
-    # The table holds both, though the goals' rules never let two stand in force: the event
-    # is the plan's.
+def test_with_an_a_event_ahead_no_marker_goal_is_read(engine: Engine, cyclist: uuid.UUID) -> None:
+    # Both in force (step 17 of stage 3, part 1): the A event of 28 March is the plan's,
+    # and a marker goal beside an A event is part 2's (ruling 6).
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, cyclist)
         an_event(session, athlete, date(2027, 3, 28))
         a_marker_goal(session, cyclist, date(2027, 2, 24))
 
     assert read_now(engine, cyclist) is None
+
+
+@pytest.mark.parametrize("priority", ["B", "C"])
+def test_with_a_b_or_c_event_in_force_the_marker_goal_is_read(
+    engine: Engine, cyclist: uuid.UUID, priority: str
+) -> None:
+    # A B or a C event does not stop it (ruling 6), wherever its day: here in the goal's
+    # block, on Sunday 7 February.
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, cyclist)
+        an_event(session, athlete, date(2027, 2, 7), priority)
+        a_marker_goal(session, cyclist, date(2027, 2, 24))
+
+    assert read_now(engine, cyclist) == (
+        MarkerGoalRead("ftp", "bike", date(2027, 2, 24), 8),
+        FTP_TEST.id,
+    )
+
+
+def test_an_a_event_before_the_weeks_monday_does_not_stop_the_marker_goal(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # An A event on Sunday 17 January, the day before the week of the 18th: no plan from
+    # that week aims at it, so the goal is read.
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, cyclist)
+        an_event(session, athlete, date(2027, 1, 17))
+        a_marker_goal(session, cyclist, date(2027, 2, 24))
+
+    found = read_now(engine, cyclist)
+    assert found is not None
+    assert found[0].day == date(2027, 2, 24)
+
+
+def test_an_a_event_set_aside_does_not_stop_the_marker_goal(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, cyclist)
+        an_event(session, athlete, date(2027, 3, 28))
+        session.scalars(select(Goal).where(Goal.type == "event")).one().status = "set_aside"
+        a_marker_goal(session, cyclist, date(2027, 2, 24))
+
+    assert read_now(engine, cyclist) is not None
 
 
 def test_a_goal_whose_day_passed_is_read_for_its_own_test_week(
@@ -171,19 +215,29 @@ def test_of_two_goals_read_the_earliest_test_week_is_the_one(
     assert found[0].day == date(2027, 2, 10)
 
 
-def test_of_two_goals_with_one_test_week_the_one_in_force_is_read(
+def test_of_two_goals_in_force_with_one_test_week_the_newest_stored_is_read(
     engine: Engine, cyclist: uuid.UUID
 ) -> None:
-    # Both in the week of 22 February, both in force (the table holds it, though the
-    # goals' rules never let two stand). The goal in force is the last of the goals, latest
-    # day first (`goals.in_force`): the one of Monday the 22nd, stored first, so it is read
-    # and not the newest stored, of Sunday the 28th.
+    # Both in the week of 22 February, both in force (step 17 of stage 3, part 1: several
+    # goals may be). The tie goes to the newest stored, of Sunday the 28th, stored second
+    # (ruling 6); before step 17 it went to "the goal in force", the one of Monday the
+    # 22nd. Stored the other way round, the one of the 22nd is read.
     add_goal(engine, cyclist, date(2027, 2, 22), focus_weeks=6)
     add_goal(engine, cyclist, date(2027, 2, 28), focus_weeks=7)
     with Session(engine) as session:
-        in_force = goals.in_force(goals.goals(session, cyclist), TODAY)
-    assert in_force is not None
-    assert in_force.event_date == date(2027, 2, 22)
+        assert len(goals.all_in_force(goals.goals(session, cyclist), TODAY)) == 2
+
+    assert read_now(engine, cyclist) == (
+        MarkerGoalRead("ftp", "bike", date(2027, 2, 28), 7),
+        FTP_TEST.id,
+    )
+
+
+def test_of_two_goals_in_force_with_one_test_week_stored_the_other_way_the_newest_is_read(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    add_goal(engine, cyclist, date(2027, 2, 28), focus_weeks=7)
+    add_goal(engine, cyclist, date(2027, 2, 22), focus_weeks=6)
 
     assert read_now(engine, cyclist) == (
         MarkerGoalRead("ftp", "bike", date(2027, 2, 22), 6),

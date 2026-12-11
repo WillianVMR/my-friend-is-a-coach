@@ -10,7 +10,9 @@ athlete's own split when there is one (`shares`, as `WeekInputs.shares`; events,
 stage 3), never a week brief's: a brief is of one week, and the ceilings are of
 every week of a phase. They read no double threshold day either
 (`WeekInputs.doubles` stays empty here), as they read no brick and no brief
-(double-threshold days, stage 3).
+(double-threshold days, stage 3). They read the plan's distance (`distance`, as
+`WeekInputs.distance`; long distance, stage 3): a phase's ceiling is of the key
+templates a plan of that distance takes.
 """
 
 from collections.abc import Mapping, Sequence
@@ -21,7 +23,8 @@ from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK, week_of
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, PhaseName, Sport
+from app.methodology.schema import PHASE_NAMES, NamedFormat, PhaseName, Sport
+from app.planner.distance import planned_phase
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.week import BIKE, Refusal, WeekInputs, build_week, key_cycle, weeks_by_count
@@ -46,6 +49,7 @@ def ceiling_inputs(
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
     shares: Mapping[Sport, Fraction] | None = None,
+    distance: NamedFormat | None = None,
 ) -> WeekInputs:
     """The week the ceiling of `phase` is built on: the whole week from `monday`.
 
@@ -84,6 +88,7 @@ def ceiling_inputs(
         fitness_before=0.0,
         sports=sports,
         shares=shares,
+        distance=distance,
     )
 
 
@@ -96,7 +101,7 @@ def heaviest(inputs: WeekInputs) -> float:
     each the week of every count of key sessions the builder tries. A refusal
     (a threshold missing) or no count with a week gives 0.0.
     """
-    phase = inputs.methodology.phase(inputs.week.phase)
+    phase = planned_phase(inputs.methodology, inputs.week.phase, inputs.distance)
     starts = len(key_cycle(phase, inputs.sports))
     most = 0.0
     for first in range(starts):
@@ -121,6 +126,7 @@ def ceilings_on(
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
     shares: Mapping[Sport, Fraction] | None = None,
+    distance: NamedFormat | None = None,
 ) -> dict[PhaseName, float]:
     """`ceilings` with its week starting on `monday`."""
     return {
@@ -136,6 +142,7 @@ def ceilings_on(
                 levels=levels,
                 sports=sports,
                 shares=shares,
+                distance=distance,
             )
         )
         for phase in PHASE_NAMES
@@ -153,6 +160,7 @@ def why_empty(
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
     shares: Mapping[Sport, Fraction] | None = None,
+    distance: NamedFormat | None = None,
 ) -> Refusal | None:
     """Why the ceiling of `phase` is 0.0 (R39): the refusal of its own week, or None.
 
@@ -185,6 +193,7 @@ def why_empty(
             levels=levels,
             sports=sports,
             shares=shares,
+            distance=distance,
         )
     )
     return answer if isinstance(answer, Refusal) else None
@@ -200,6 +209,7 @@ def ceilings(
     levels: Mapping[str, int],
     sports: tuple[Sport, ...] = (BIKE,),
     shares: Mapping[Sport, Fraction] | None = None,
+    distance: NamedFormat | None = None,
 ) -> dict[PhaseName, float]:
     """One ceiling for each phase of `PHASE_NAMES`, in that order (spec 10.2).
 
@@ -234,4 +244,5 @@ def ceilings(
         levels=levels,
         sports=sports,
         shares=shares,
+        distance=distance,
     )

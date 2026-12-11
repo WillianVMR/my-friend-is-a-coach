@@ -430,6 +430,13 @@
   margin-top: 0.75rem;
 }
 
+/* Several goals in force, and the way to set another under them: each set apart. */
+.goal + .goal {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
 .goalSays {
   margin: 0;
 }

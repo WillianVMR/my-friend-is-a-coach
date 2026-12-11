@@ -72,6 +72,7 @@ from app.planner.stored import (
     MarkerPlanned,
     bricks_asked,
     brief_planned,
+    distance_planned,
     doubles_planned,
     marker_planned,
     snapshot_from_json,
@@ -274,8 +275,9 @@ def _editing(
     tests: LoadedThresholdTests | None = None,
 ) -> Editing:
     """What the commands are applied in, for the plan's generated week, its changes given
-    oldest first: their snapshot is the week's thresholds (`_week_thresholds`), and a test
-    a command makes is titled from `tests` (step 16 of stage 3, part 2)."""
+    oldest first: their snapshot is the week's thresholds (`_week_thresholds`), a test a
+    command makes is titled from `tests` (step 16 of stage 3, part 2), and their distance
+    is the plan's as made (`distance_planned`; long distance, stage 3)."""
     return Editing(
         week=week_of(week_row.week_start),
         today=today,
@@ -288,6 +290,7 @@ def _editing(
         rebuild=rebuild,
         thresholds=thresholds,
         tests=tests,
+        distance=distance_planned(plan.parameters),
     )
 
 
@@ -419,7 +422,9 @@ def _rebuild(
     ruling of step 14 of stage 3, after pick 2), and the double threshold days the plan
     read (`doubles_planned`) as the week's stored kind wishes them (`wished`: none for
     a recovery or a taper week), which bind it as the split does (a ruling of the
-    checker after R130; double-threshold days, stage 3). As stored now: each day's windows,
+    checker after R130; double-threshold days, stage 3), and the distance the plan was
+    made with (`distance_planned`, never the event as it is now; long distance, stage
+    3). As stored now: each day's windows,
     the limits, the fitness before the week and the week before's sessions exactly as
     the week is judged against (`checked`, read once for both), and the preferences.
 
@@ -473,6 +478,7 @@ def _rebuild(
         doubles=wished(doubles_planned(copy), kind),
         focus=None if planned is None else focus.focus_of(planned.goal, week),
         test=None if planned is None else _test_rebuilt(planned, week, tests, rows),
+        distance=distance_planned(copy),
     )
 
 
@@ -552,7 +558,9 @@ def read_week(
         rebuild=_rebuild(
             session, athlete, plan, week_row, methodology, checked, snapshot, tests, rows
         ),
-        thresholds=store.snapshot_in_force(session, athlete.id, sports, today, methodology),
+        thresholds=store.snapshot_in_force(
+            session, athlete.id, sports, today, methodology, distance_planned(plan.parameters)
+        ),
         tests=tests,
     )
     return WeekToEdit(

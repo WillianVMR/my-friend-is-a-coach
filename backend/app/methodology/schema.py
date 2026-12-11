@@ -122,6 +122,12 @@ LevelValue = Annotated[int | str, BeforeValidator(_level_value)]
 Sport = Literal["bike", "run", "swim"]
 Environment = Literal["trainer", "outdoor", "treadmill", "pool", "open_water"]
 Category = Literal["low", "moderate", "high"]
+# The application's disciplines of an event and the named formats of a
+# triathlon, written here because this package does not import the athlete's:
+# a test holds them equal to `app.athlete.goals`' `Discipline` and `FORMATS`.
+Discipline = Literal["cycling", "running", "swimming", "triathlon"]
+NamedFormat = Literal["sprint", "olympic", "half", "full"]
+NAMED_FORMATS: tuple[NamedFormat, ...] = ("sprint", "olympic", "half", "full")
 
 
 class _Model(BaseModel):
@@ -396,11 +402,20 @@ class HrCeiling(_Model):
         return f"A heart rate ceiling on every work step: {self.below_lthr} {beats} below LTHR."
 
 
+LONG_IS_TRUE = "long is written true, or left out"
+
+
 class KeyTemplate(_Model):
     """A quality session: the steps, and the levels it climbs through, if any.
 
     Of any of the three sports; its environment and its targets are its sport's
     own, which `cross_checks` makes sure of.
+
+    `distance` names the triathlon format a template is for: a plan of that
+    distance takes the templates of that distance in place of those with
+    none (`key_templates_for`), and a file has one only for a format its
+    `meant_for` names. `long` marks a bike or a run template as its sport's
+    long session in a week that takes it; only `true` is written.
     """
 
     id: Id
@@ -413,13 +428,26 @@ class KeyTemplate(_Model):
     levels: tuple[dict[str, LevelValue], ...] | None = None
     progression: TemplateProgression | None = None
     hr_ceiling: HrCeiling | None = None
+    distance: NamedFormat | None = None
+    long: Literal[True] | None = None
 
-    @field_validator("hr_ceiling", mode="before")
+    @field_validator("hr_ceiling", "distance", mode="before")
     @classmethod
     def _written_with_a_value(cls, value: object) -> object:
-        # Absent is how a template leaves the ceiling out; `null` says nothing.
+        # Absent is how a template leaves one of these out; `null` says nothing.
         if value is None:
             raise _refuse("blank", "is empty")
+        return value
+
+    @field_validator("long", mode="before")
+    @classmethod
+    def _only_true(cls, value: object) -> object:
+        # Absent is how a template is not long: `null` says nothing, and
+        # `false`, or a 1 that Pydantic would take for true, is refused.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        if value is not True:
+            raise _refuse("long", LONG_IS_TRUE)
         return value
 
     def level_values(self, index: int) -> dict[str, int]:
@@ -572,6 +600,74 @@ class PhaseOverride(_Model):
     constraints: list[Any] | None = None
 
 
+FORMATS_ONLY_FOR_A_TRIATHLON = "only a triathlon has formats"
+A_FORMAT_TWICE = "a format is named twice"
+
+_DISCIPLINE_WORDS: dict[Discipline, str] = {
+    "cycling": "a cycling event",
+    "running": "a running event",
+    "swimming": "a swimming event",
+    "triathlon": "a triathlon",
+}
+_FORMAT_WORDS: dict[NamedFormat, str] = {
+    "sprint": "a sprint",
+    "olympic": "an Olympic",
+    "half": "a half",
+    "full": "a full",
+}
+
+
+def _either(words: Sequence[str]) -> str:
+    if len(words) == 1:
+        return words[0]
+    return f"{', '.join(words[:-1])} or {words[-1]}"
+
+
+class MeantFor(_Model):
+    """What a file is meant for: one discipline, and for a triathlon, which formats.
+
+    Absent from a file, the file is meant for anything. `formats` names
+    triathlon formats, at least one and each once, and only with the
+    discipline `triathlon`; a format named here is one a key template's
+    `distance` may name (`cross_checks`).
+    """
+
+    discipline: Discipline
+    formats: Annotated[tuple[NamedFormat, ...], Field(min_length=1)] | None = None
+
+    @field_validator("formats", mode="before")
+    @classmethod
+    def _written_with_a_value(cls, value: object) -> object:
+        # Absent is how a file leaves the formats out; `null` says nothing.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        return value
+
+    @field_validator("formats")
+    @classmethod
+    def _each_once(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise _refuse("formats", A_FORMAT_TWICE)
+        return value
+
+    @model_validator(mode="after")
+    def _formats_of_a_triathlon(self) -> MeantFor:
+        if self.formats is not None and self.discipline != "triathlon":
+            raise _refuse("meant_for", FORMATS_ONLY_FOR_A_TRIATHLON)
+        return self
+
+    def describe(self) -> str:
+        """What the file is meant for, in one English sentence.
+
+        The formats are said in the order sprint, olympic, half, full, however
+        the file lists them.
+        """
+        if self.formats is None:
+            return f"Meant for {_DISCIPLINE_WORDS[self.discipline]}."
+        named = [_FORMAT_WORDS[one] for one in NAMED_FORMATS if one in self.formats]
+        return f"Meant for {_either(named)} distance triathlon."
+
+
 class Progression(_Model):
     """How the load changes from week to week: a load progression primitive."""
 
@@ -590,6 +686,8 @@ class Methodology(_Model):
     version: Annotated[int, Field(strict=True, ge=1)]
     summary: Text
     sports: Annotated[tuple[Sport, ...], Field(min_length=1)]
+    # Absent where the file is meant for anything; a phase does not change it.
+    meant_for: MeantFor | None = None
     sources: Annotated[tuple[Source, ...], Field(min_length=1)]
     intensity_distribution: Distribution
     key_sessions: KeySessions
@@ -607,6 +705,14 @@ class Methodology(_Model):
                 return constraint
         return None
 
+    @field_validator("meant_for", mode="before")
+    @classmethod
+    def _written_with_a_value(cls, value: object) -> object:
+        # Absent is how a file is meant for anything; `null` says nothing.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        return value
+
     @field_validator("id")
     @classmethod
     def _not_reserved(cls, value: str) -> str:
@@ -620,6 +726,47 @@ class Methodology(_Model):
         if len(set(value)) != len(value):
             raise _refuse("sports", "a sport is named twice")
         return value
+
+
+# --- which key templates a plan takes ---------------------------------------------------
+
+
+def _taken(templates: Sequence[KeyTemplate], distance: NamedFormat | None) -> list[int]:
+    if distance is not None:
+        family = [index for index, one in enumerate(templates) if one.distance == distance]
+        if family:
+            return family
+    return [index for index, one in enumerate(templates) if one.distance is None]
+
+
+def key_templates_for(
+    templates: Sequence[KeyTemplate], distance: NamedFormat | None
+) -> tuple[KeyTemplate, ...]:
+    """The key templates a plan of `distance` takes from a phase's list, in its order.
+
+    The one place that decides it. When the plan has a distance and the list
+    holds a template of that distance, the templates of that distance and no
+    other; otherwise, a plan with no distance included, the templates with no
+    distance. A plan takes exactly one group.
+    """
+    return tuple(templates[index] for index in _taken(templates, distance))
+
+
+def _groups(methodology: Methodology) -> Iterator[tuple[NamedFormat | None, list[int]]]:
+    # Every group of key templates a plan can take from this list, each once,
+    # by the indices of its templates: no distance, then each format the file
+    # is meant for that has templates of its own here. A format with none
+    # takes the group with no distance, already given.
+    templates = methodology.key_sessions.templates
+    meant_for = methodology.meant_for
+    formats = meant_for.formats if meant_for is not None and meant_for.formats else ()
+    given: list[list[int]] = []
+    for distance in (None, *formats):
+        taken = _taken(templates, distance)
+        if taken in given:
+            continue
+        given.append(taken)
+        yield distance, taken
 
 
 # --- Pydantic's errors as problems ------------------------------------------------------
@@ -866,6 +1013,72 @@ def _check_hr_ceiling(
         yield Problem(where, NO_WORK_FOR_THE_HR_CEILING)
 
 
+DISTANCE_NOT_MEANT_FOR = (
+    "a key template has a distance only in a file meant for a triathlon of that format "
+    "(meant_for.formats)"
+)
+SWIM_IS_NEVER_LONG = "a swim is never called long: only a bike or a run key template is"
+NO_TEMPLATE_WITHOUT_A_DISTANCE = (
+    "a plan with no distance takes the key templates with no distance, and this list has none"
+)
+LONG_BESIDE_DOUBLE_DAYS = (
+    "a double day takes threshold templates by its own rule, so in a file with double "
+    "days (key_sessions.double_days) a key template of category moderate is not marked long"
+)
+LONG_TWICE: dict[Sport, str] = {
+    sport: (
+        f"a plan takes at most one {sport} key template marked long, "
+        f"and an earlier {sport} template it takes with this one is marked long"
+    )
+    for sport in ("bike", "run", "swim")
+}
+
+
+def _check_distance_meant_for(
+    template: KeyTemplate, at: Path, meant_for: MeantFor | None
+) -> Iterator[Problem]:
+    if template.distance is None:
+        return
+    formats = meant_for.formats if meant_for is not None else None
+    if formats is None or template.distance not in formats:
+        yield Problem(dotted((*at, "distance")), DISTANCE_NOT_MEANT_FOR)
+
+
+def _check_long(
+    template: KeyTemplate, at: Path, double_days: DoubleDays | None
+) -> Iterator[Problem]:
+    if template.long and template.sport == "swim":
+        yield Problem(dotted((*at, "long")), SWIM_IS_NEVER_LONG)
+    # A double day takes its two threshold templates by its own rule (R2 of the
+    # double-threshold days), so one marked long could stand on two double days
+    # of one week: with the block, no template of category moderate is long
+    # (a ruling of the checker, long distance, stage 3).
+    if template.long and double_days is not None and template.category == "moderate":
+        yield Problem(dotted((*at, "long")), LONG_BESIDE_DOUBLE_DAYS)
+
+
+def _check_groups(methodology: Methodology) -> Iterator[Problem]:
+    # Each group of key templates a plan can take holds at least one, and at
+    # most one a sport marked long. Only the group with no distance can be
+    # empty: a format's group is its own templates, or that one. The groups
+    # share no template, so a template is reported once.
+    templates = methodology.key_sessions.templates
+    for _, taken in _groups(methodology):
+        if not taken:
+            yield Problem(dotted(("key_sessions", "templates")), NO_TEMPLATE_WITHOUT_A_DISTANCE)
+        marked: set[Sport] = set()
+        for index in taken:
+            template = templates[index]
+            if not template.long or template.sport == "swim":
+                continue
+            if template.sport in marked:
+                yield Problem(
+                    dotted(("key_sessions", "templates", index, "long")),
+                    LONG_TWICE[template.sport],
+                )
+            marked.add(template.sport)
+
+
 def _check_recovery(methodology: Methodology) -> Iterator[Problem]:
     # Named with a step cycle, recovery_week_every (B-RECOVERY) bounds the
     # build weeks: a cycle of as many build weeks as the bound would put a
@@ -929,6 +1142,17 @@ FEWER_THAN_TWO_THRESHOLD_TEMPLATES: dict[Sport, str] = {
     )
     for sport in ("bike", "run", "swim")
 }
+FEWER_THAN_TWO_THRESHOLD_TEMPLATES_OF: dict[NamedFormat, dict[Sport, str]] = {
+    distance: {
+        sport: (
+            f"a double day of one sport holds that sport's two threshold templates, "
+            f"and the key templates a plan of the distance {distance} takes hold fewer "
+            f"than two {sport} templates of category moderate"
+        )
+        for sport in ("bike", "run", "swim")
+    }
+    for distance in NAMED_FORMATS
+}
 ONE_SESSION_A_DAY_NO_DOUBLE_DAYS = (
     "allows one session a day, and a double day needs two (key_sessions.double_days)"
 )
@@ -954,16 +1178,23 @@ def _check_double_days(methodology: Methodology) -> Iterator[Problem]:
             dotted(("key_sessions", "double_days", "per_week_max")),
             MORE_DOUBLE_DAYS_THAN_KEY_SESSIONS,
         )
-    for sport in methodology.sports:
-        threshold = [
-            template
-            for template in key_sessions.templates
-            if template.sport == sport and template.category == "moderate"
-        ]
-        if len(threshold) < 2:
-            yield Problem(
-                dotted(("key_sessions", "double_days")), FEWER_THAN_TWO_THRESHOLD_TEMPLATES[sport]
-            )
+    # In every group of key templates a plan can take; a file with no distance
+    # has one group, the whole list.
+    for distance, taken in _groups(methodology):
+        for sport in methodology.sports:
+            threshold = [
+                index
+                for index in taken
+                if key_sessions.templates[index].sport == sport
+                and key_sessions.templates[index].category == "moderate"
+            ]
+            if len(threshold) < 2:
+                yield Problem(
+                    dotted(("key_sessions", "double_days")),
+                    FEWER_THAN_TWO_THRESHOLD_TEMPLATES[sport]
+                    if distance is None
+                    else FEWER_THAN_TWO_THRESHOLD_TEMPLATES_OF[distance][sport],
+                )
     for index, constraint in enumerate(methodology.constraints):
         if isinstance(constraint, MaxSessionsPerDay) and constraint.value == 1:
             yield Problem(dotted(("constraints", index, "value")), ONE_SESSION_A_DAY_NO_DOUBLE_DAYS)
@@ -1020,10 +1251,17 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
       phase does not.
     - The load progression is a `step_cycle`, but in the taper phase: a
       `taper` belongs to the taper phase only.
+    - A key template has a `distance` only for a format the file's
+      `meant_for` names, and is marked `long` only on a ride or a run, and
+      not on a template of category `moderate` where `double_days` is named.
+    - Each group of key templates a plan can take (`key_templates_for`: no
+      distance, and each format `meant_for` names) holds at least one
+      template, and at most one a sport marked long. A file with no distance
+      has one group, the whole list.
     - With `double_days`, its `per_week_max` is no more than `per_week.max`,
       every sport of the file has at least two key templates of category
-      `moderate`, `max_sessions_per_day` is not 1, and
-      `min_hours_between_key_sessions` is named, at least 24.
+      `moderate` in each group a plan can take, `max_sessions_per_day` is not
+      1, and `min_hours_between_key_sessions` is named, at least 24.
 
     That base, build and peak keep the file's cycle compares a phase with the
     file, and is checked with the phases (`app.methodology.phases`).
@@ -1076,7 +1314,10 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
         problems.extend(_check_one_target_kind(at, targets))
         if isinstance(template, KeyTemplate):
             problems.extend(_check_hr_ceiling(template, at, targets))
+            problems.extend(_check_distance_meant_for(template, at, methodology.meant_for))
+            problems.extend(_check_long(template, at, key_sessions.double_days))
 
+    problems.extend(_check_groups(methodology))
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
     problems.extend(_check_double_days(methodology))

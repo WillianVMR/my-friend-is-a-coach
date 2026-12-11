@@ -19,7 +19,7 @@ from hypothesis import strategies as st
 
 from app.methodology.primitives import MaxHardDaysInRow
 from app.methodology.schema import Methodology, Sport
-from app.planner.events import keys_given_up, light_days
+from app.planner.events import after_an_a_event, keys_given_up, light_days
 from app.planner.model import PlannedSession, PlannedWeek
 from app.planner.zones import time_in_zones
 from app.validation.week import WeekContext, validate_week
@@ -134,16 +134,25 @@ def test_the_checks_never_raise_on_weeks_and_events_the_constructors_accepted(
 def test_every_violation_of_w_event_names_a_session_of_the_week_on_a_lighter_day(
     checked: CheckedWeek,
 ) -> None:
+    # Or, for `key_after_a_event` (step 17 of stage 3), a key session of a week that
+    # comes after an A event, whatever its day.
     lighter = light_days(checked.context.events)
+    after = after_an_a_event(checked.context.events, checked.week.week)
 
     for one in validate_week(checked.week, checked.context):
         if one.invariant != "W-EVENT":
             continue
-        assert one.where.day in lighter
-        assert any(
-            session.day == one.where.day and session.start == one.where.start
+        at = [
+            session
             for session in checked.week.sessions
-        )
+            if session.day == one.where.day and session.start == one.where.start
+        ]
+        assert at
+        if one.case == "key_after_a_event":
+            assert after
+            assert any(session.key for session in at)
+        else:
+            assert one.where.day in lighter
 
 
 @given(checked_weeks(bricks=True, events=True))

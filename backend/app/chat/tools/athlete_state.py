@@ -2,8 +2,9 @@
 
 Read from what the screens read: the profile and the thresholds
 (`app.api.athlete`), the last day of each daily series (`app.api.stats`), the
-methodology chosen (`app.api.methodologies`) and the event or marker goal in
-force (`app.api.goals`).
+methodology chosen (`app.api.methodologies`) and the goals in force
+(`app.api.goals`): every event and marker goal in force, in the goals' order
+(step 17 of stage 3, the athlete's pick 6).
 """
 
 from datetime import date
@@ -12,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.api.athlete import NO_ATHLETE, read_profile, read_thresholds
-from app.api.goals import read_goals
+from app.api.goals import Goal, read_goals
 from app.api.methodologies import read_methodologies
 from app.api.stats import LoadSeries, Series, read_load
 from app.athlete.goals import Discipline, Format, Marker
@@ -61,7 +62,7 @@ class EventLegs(BaseModel):
 
 
 class EventAimed(BaseModel):
-    """The event in force: what the plan counts back from."""
+    """An event in force: the A event the plan aims at, or any other in `events`."""
 
     name: str
     day: date
@@ -86,7 +87,7 @@ class EventAimed(BaseModel):
 
 
 class MarkerGoalAimed(BaseModel):
-    """The marker goal in force: a threshold the athlete wants to raise, with a test week."""
+    """A marker goal in force: a threshold the athlete wants to raise, with a test week."""
 
     # The threshold it raises: the bike's FTP, the run's threshold pace or the
     # swim's CSS.
@@ -111,8 +112,11 @@ class MarkerGoalAimed(BaseModel):
     reached: bool | None
     # True when the athlete's profile does not name its sport.
     not_practiced: bool
-    # Whether a plan reads it: its sport is among the sports the athlete practices,
-    # which a plan plans (step 16 of stage 3, part 2); the opposite of `not_practiced`.
+    # Whether a plan reads it: it is the first marker goal in force, its sport is
+    # among the sports the athlete practices, which a plan plans (step 16 of stage 3,
+    # part 2), and no event of priority A is in force, since a plan with an A event
+    # ahead reads no marker goal (step 17 of stage 3, part 1; its part 2 changes
+    # that). False for every marker goal in force but the first.
     read_by_the_plan: bool
 
 
@@ -128,11 +132,19 @@ class AthleteState(BaseModel):
     standing: list[StandingOn]
     # The name of the methodology chosen; null while no installed one is.
     methodology: str | None
-    # Null when the athlete trains for a base, with no event in force, and while
-    # a marker goal is in force.
+    # The A event the plan aims at: the first event of priority A in force, the
+    # earliest. Null when no A event is in force: since step 17 of stage 3 a B or a
+    # C event alone is not here (it was while one goal was in force) but in `events`.
     event: EventAimed | None
-    # Null unless a marker goal is in force (step 16 of stage 3).
+    # Every event in force, earliest day first, the A event the plan aims at among
+    # them; empty with none (step 17 of stage 3).
+    events: list[EventAimed]
+    # The first marker goal in force, the earliest; null with none (step 16 of
+    # stage 3).
     marker_goal: MarkerGoalAimed | None
+    # Every marker goal in force, earliest day first, the first being
+    # `marker_goal`; empty with none (step 17 of stage 3).
+    marker_goals: list[MarkerGoalAimed]
 
 
 def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteState:
@@ -145,12 +157,22 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
     chosen = read_methodologies(session, athlete, context.methodologies)
     names = {one.id: one.name for one in chosen.installed}
     goals = read_goals(session, athlete, context.now)
-    event = (
-        goals.in_force if goals.in_force is not None and goals.in_force.type == "event" else None
-    )
-    marker = (
-        goals.in_force if goals.in_force is not None and goals.in_force.type == "marker" else None
-    )
+    # The goals in force come earliest day first (`read_goals`), so the first of a
+    # kind is the earliest; every value below is a field of that read.
+    events = [aimed for aimed in map(_event_of, goals.in_force) if aimed is not None]
+    a_event = any(one.type == "event" and one.priority == "A" for one in goals.in_force)
+    markers = [one for one in goals.in_force if one.type == "marker"]
+    marker_goals = [
+        aimed
+        for aimed in (
+            # The plan reads one marker goal, the earliest test week; two that share
+            # a test week are decided by the plan's own tie rule (`store.goal_read`),
+            # which this tool does not ask: the list's first is taken.
+            _marker_of(one, read_by_a_plan=index == 0 and not a_event)
+            for index, one in enumerate(markers)
+        )
+        if aimed is not None
+    ]
     if thresholds.today is None:
         # Today is known whenever there is an athlete.
         raise ToolRefusal(NO_ATHLETE)
@@ -172,52 +194,75 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
         ],
         standing=[last for last in map(_last_day, series) if last is not None],
         methodology=None if chosen.chosen is None else names[chosen.chosen],
-        event=None
-        if event is None or event.name is None or event.date is None or event.discipline is None
-        else EventAimed(
-            name=event.name,
-            day=event.date,
-            discipline=event.discipline,
-            sports=event.sports,
-            format=event.format,
-            legs=None
-            if event.legs is None
-            else EventLegs(
-                swim_km=event.legs.swim_km, bike_km=event.legs.bike_km, run_km=event.legs.run_km
-            ),
-            distance_km=event.distance_km,
-            duration_h_mm=event.duration,
-            priority=event.priority,
-            light_days=event.light_days,
+        event=next((one for one in events if one.priority == "A"), None),
+        events=events,
+        marker_goal=marker_goals[0] if marker_goals else None,
+        marker_goals=marker_goals,
+    )
+
+
+def _event_of(event: Goal) -> EventAimed | None:
+    """An event of the goals' read as the coach is given it; None for a marker goal."""
+    if (
+        event.type != "event"
+        or event.name is None
+        or event.date is None
+        or event.discipline is None
+    ):
+        return None
+    return EventAimed(
+        name=event.name,
+        day=event.date,
+        discipline=event.discipline,
+        sports=event.sports,
+        format=event.format,
+        legs=None
+        if event.legs is None
+        else EventLegs(
+            swim_km=event.legs.swim_km, bike_km=event.legs.bike_km, run_km=event.legs.run_km
         ),
-        marker_goal=None
-        if marker is None
-        or marker.marker is None
+        distance_km=event.distance_km,
+        duration_h_mm=event.duration,
+        priority=event.priority,
+        light_days=event.light_days,
+    )
+
+
+def _marker_of(marker: Goal, *, read_by_a_plan: bool) -> MarkerGoalAimed | None:
+    """A marker goal of the goals' read as the coach is given it.
+
+    `read_by_a_plan` says whether a plan may read it at all (the first marker goal in
+    force with no A event in force); it is then read when its sport is practiced.
+    """
+    if (
+        marker.marker is None
         or len(marker.sports) != 1
         or marker.focus_weeks is None
         or marker.block_first_day is None
         or marker.test_week_first_day is None
         or marker.test_week_last_day is None
-        else MarkerGoalAimed.model_validate(
-            {
-                "marker": marker.marker,
-                "sport": marker.sports[0],
-                "test_week_first_day": marker.test_week_first_day,
-                "test_week_last_day": marker.test_week_last_day,
-                "focus_weeks": marker.focus_weeks,
-                "block_first_day": marker.block_first_day,
-                **{
-                    key: value
-                    for key, value in by_unit(marker.marker, marker.target, "target").items()
-                    if key != "target_bpm"
-                },
-                "reached": marker.reached,
-                "not_practiced": marker.sports[0] in marker.not_practiced,
-                # A plan plans the profile's sports, so it reads the goal exactly when
-                # its sport is practiced (`store.goal_read`, step 16 of stage 3, part 2).
-                "read_by_the_plan": marker.sports[0] not in marker.not_practiced,
-            }
-        ),
+    ):
+        return None
+    practiced = marker.sports[0] not in marker.not_practiced
+    return MarkerGoalAimed.model_validate(
+        {
+            "marker": marker.marker,
+            "sport": marker.sports[0],
+            "test_week_first_day": marker.test_week_first_day,
+            "test_week_last_day": marker.test_week_last_day,
+            "focus_weeks": marker.focus_weeks,
+            "block_first_day": marker.block_first_day,
+            **{
+                key: value
+                for key, value in by_unit(marker.marker, marker.target, "target").items()
+                if key != "target_bpm"
+            },
+            "reached": marker.reached,
+            "not_practiced": not practiced,
+            # A plan plans the profile's sports, so it reads the goal only when its
+            # sport is practiced (`store.goal_read`, step 16 of stage 3, part 2).
+            "read_by_the_plan": read_by_a_plan and practiced,
+        }
     )
 
 
@@ -243,11 +288,13 @@ GET_ATHLETE_STATE = Tool(
         " where it came from (a threshold's value is in the field of its unit: watts, beats"
         " per minute, seconds per kilometre or seconds per 100 m), fitness, fatigue, form and"
         " ramp on the last day of the daily series for all sports together and for each"
-        " sport, the methodology chosen, and the event in force if there is one, with its"
+        " sport, the methodology chosen, every event in force, earliest first, with its"
         " discipline, priority (A, B or C), a B event's lighter days before it and, for a"
-        " triathlon, its format and legs, or else the marker goal in force if there is one,"
-        " a threshold the athlete wants to raise with a test week, and whether the plan"
-        " reads it (it does when its sport is practiced). Call it"
+        " triathlon, its format and legs, the A event the plan aims at (the earliest A"
+        " event) on its own, and every marker goal in force, earliest first, a threshold"
+        " the athlete wants to raise with a test week, the earliest on its own, and"
+        " whether the plan reads it (it does when its sport is practiced and no A event"
+        " is in force; only the earliest is read). Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

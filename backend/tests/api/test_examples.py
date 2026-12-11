@@ -939,12 +939,14 @@ def test_the_coach_draft_example_is_what_propose_brief_gives() -> None:
 
 
 def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
-    """The named formats and the Olympic event in force are the rules' own legs."""
+    """The named formats and the Olympic event in force, the one goal in force, are the rules'
+    own legs."""
     example = json.loads((_examples() / "goals.json").read_text())
 
     assert example["formats"] == [one.model_dump(mode="json") for one in goals.FORMATS]
     # The table's Olympic legs, 1,500 m, 40,000 m and 10,000 m, in kilometres.
-    in_force = example["in_force"]
+    (in_force,) = example["in_force"]
+    assert example["base"] is None
     assert (in_force["discipline"], in_force["format"]) == ("triathlon", "olympic")
     assert in_force["legs"] == {"swim_km": 1.5, "bike_km": 40, "run_km": 10}
     # 1.5 + 40 + 10 = 51.5 km.

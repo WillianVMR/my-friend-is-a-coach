@@ -89,11 +89,11 @@ SENT_BY_TOOL: dict[str, str] = {
     "get_athlete_state": (
         "When the coach reads where you stand: today's date, the sports you practice, "
         "your thresholds in force with their first day and source, your fitness, fatigue, "
-        "form and ramp, the methodology you chose, and your next event with its name, day, "
+        "form and ramp, the methodology you chose, every event in force with its name, day, "
         "discipline, priority, a B event's lighter days, a triathlon's format and legs, "
-        "distance and duration, or your marker goal with its threshold and sport, its test "
-        "week, focus block and target, whether you reached it, whether you practice its "
-        "sport and whether the plan reads it."
+        "distance and duration, and which A event the plan aims at, and every marker goal "
+        "in force with its threshold and sport, its test week, focus block and target, "
+        "whether you reached it, whether you practice its sport and whether the plan reads it."
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
@@ -127,8 +127,9 @@ SENT_BY_TOOL: dict[str, str] = {
         "ramp of a period of at most 180 days."
     ),
     "get_methodology": (
-        "When it reads the methodology: the chosen methodology's file, with its phases, "
-        "distribution, templates, double threshold days, rules and sources."
+        "When it reads the methodology: the chosen methodology's file, with what it is "
+        "meant for, its phases, distribution, templates with the distance each is for and "
+        "whether it is its sport's long session, double threshold days, rules and sources."
     ),
     "get_brief_options": (
         "When it reads what a week's brief may set: the week Generate makes now with its "

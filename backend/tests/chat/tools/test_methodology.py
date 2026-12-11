@@ -51,6 +51,8 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
             "sport": "bike",
             "environment": place,
             "category": category,
+            "distance": None,
+            "long": False,
         }
 
     assert call(engine, installed, athlete_id, GET_METHODOLOGY, {}) == {
@@ -58,6 +60,7 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
         "version": 1,
         "summary": "An invented methodology, for tests only.",
         "sports": ["bike"],
+        "meant_for": None,
         "sources": [
             {
                 "id": "a-2001",
@@ -153,6 +156,7 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "progression": cycle,
                 "double_days": None,
                 "weeks": None,
+                "key_templates": None,
             }
         ],
     }
@@ -165,9 +169,14 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
     def shares(zone: dict[str, float]) -> dict[str, float]:
         return {"target_share": zone["target"], "min_share": zone["min"], "max_share": zone["max"]}
 
+    def template(one: dict[str, Any]) -> dict[str, Any]:
+        # The heart rate ceiling's sentence is the page's and not the tool's.
+        return {key: value for key, value in one.items() if key not in ("id", "hr_ceiling")}
+
     distribution = page["distribution"]
     return {
         **{key: page[key] for key in ("name", "version", "summary", "sports")},
+        "meant_for": page["meant_for"],
         "sources": [
             {"id": source_id, **source}
             for source_id, source in zip(source_ids, page["sources"], strict=True)
@@ -188,11 +197,7 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
             ],
             "double_days": page["key_sessions"]["double_days"],
         },
-        "templates": [
-            # The heart rate ceiling's sentence is the page's and not the tool's.
-            {key: value for key, value in one.items() if key not in ("id", "hr_ceiling")}
-            for one in page["templates"]
-        ],
+        "templates": [template(one) for one in page["templates"]],
         "long_session": [
             {
                 "sport": one["sport"],
@@ -213,6 +218,11 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
                 "progression": one["progression"],
                 "double_days": one["double_days"],
                 "weeks": one["weeks"],
+                "key_templates": (
+                    None
+                    if one["key_templates"] is None
+                    else [template(each) for each in one["key_templates"]]
+                ),
             }
             for one in page["phases"]
         ],

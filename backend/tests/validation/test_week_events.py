@@ -443,3 +443,95 @@ def test_an_a_or_a_c_event_has_no_lighter_days(tmp_path: Path, priority: str) ->
     ctx = context(methodology(tmp_path), events=(an(THURSDAY, priority),))
 
     assert check(week, ctx, "W-EVENT") == []
+
+
+# --- the week after an A event (step 17 of stage 3) ----------------------------------------
+# The athlete's answer of 2026-12-10, "No key session that week": a week that comes
+# after an A event, one in the seven days before its Monday, needs no key session
+# (W-KEYS) and holds none (W-EVENT's `key_after_a_event`).
+
+# An A event on the Sunday before the week, and on the Saturday before it.
+A_LAST_SUNDAY = (an(BEFORE[6], "A"),)
+A_LAST_MONDAY = (an(BEFORE[0], "A"),)
+
+
+@pytest.mark.parametrize("events", [A_LAST_SUNDAY, A_LAST_MONDAY])
+def test_after_an_a_event_a_week_of_no_key_session_passes_both(
+    tmp_path: Path, events: tuple[EventDay, ...]
+) -> None:
+    # 0 key sessions, under the least of 1, and not reported: the week needs none.
+    week = planned(easy_ride(TUESDAY, 3_600))
+    ctx = context(methodology(tmp_path), events=events)
+
+    assert check(week, ctx, "W-KEYS") == []
+    assert check(week, ctx, "W-EVENT") == []
+
+
+def test_after_an_a_event_each_key_session_is_reported_at_it(tmp_path: Path) -> None:
+    # Two key rides: one case at each, in time order, and no below_min.
+    week = planned(key_ride(FRIDAY), key_ride(TUESDAY))
+    ctx = context(methodology(tmp_path), events=A_LAST_SUNDAY)
+
+    assert check(week, ctx, "W-EVENT") == [
+        ("key_after_a_event", TUESDAY, time(6, 0), None, None),
+        ("key_after_a_event", FRIDAY, time(6, 0), None, None),
+    ]
+    assert check(week, ctx, "W-KEYS") == []
+
+
+def test_after_an_a_event_the_most_still_holds(tmp_path: Path) -> None:
+    # Three key rides: 3, over the most of 2, and the bike's most of 2.
+    week = planned(key_ride(MONDAY), key_ride(WEDNESDAY), key_ride(FRIDAY))
+    ctx = context(methodology(tmp_path), events=A_LAST_SUNDAY)
+
+    assert check(week, ctx, "W-KEYS") == [
+        ("above_max", None, None, 3, 2),
+        ("bike_above_max", None, None, 3, 2),
+    ]
+    assert [one[0] for one in check(week, ctx, "W-EVENT")] == ["key_after_a_event"] * 3
+
+
+def test_after_an_a_event_a_key_session_on_a_lighter_day_is_reported_both_ways(
+    tmp_path: Path,
+) -> None:
+    week = planned(key_ride(TUESDAY))
+    ctx = context(methodology(tmp_path), events=(*A_LAST_SUNDAY, *B_ON_THURSDAY))
+
+    assert check(week, ctx, "W-EVENT") == [
+        ("key_on_light_day", TUESDAY, time(6, 0), None, None),
+        ("key_after_a_event", TUESDAY, time(6, 0), None, None),
+    ]
+
+
+def test_an_a_event_two_weeks_before_changes_nothing(tmp_path: Path) -> None:
+    # The Sunday of the week before the week before: not in the seven days before Monday.
+    events = (an(BEFORE[6] - timedelta(days=7), "A"),)
+    ctx = context(methodology(tmp_path), events=events)
+
+    assert check(planned(), ctx, "W-KEYS") == [("below_min", None, None, 0, 1)]
+    assert check(planned(key_ride(TUESDAY)), ctx, "W-EVENT") == []
+
+
+@pytest.mark.parametrize("priority", ["B", "C"])
+def test_a_b_or_c_event_in_the_week_before_changes_nothing(tmp_path: Path, priority: str) -> None:
+    ctx = context(methodology(tmp_path), events=(an(BEFORE[6], priority),))
+
+    assert check(planned(), ctx, "W-KEYS") == [("below_min", None, None, 0, 1)]
+    assert check(planned(key_ride(TUESDAY)), ctx, "W-EVENT") == []
+
+
+def test_a_weeks_own_a_event_on_sunday_is_as_before(tmp_path: Path) -> None:
+    # Its own A event on Sunday, none before: a key session is no fault, and a
+    # week of none is under the least as before.
+    ctx = context(methodology(tmp_path), events=(an(SUNDAY, "A"),))
+
+    assert check(planned(key_ride(TUESDAY)), ctx, "W-EVENT") == []
+    assert check(planned(key_ride(TUESDAY)), ctx, "W-KEYS") == []
+    assert check(planned(), ctx, "W-KEYS") == [("below_min", None, None, 0, 1)]
+
+
+def test_after_an_a_event_a_taper_week_holds_no_key_session_either(tmp_path: Path) -> None:
+    week = planned(key_ride(TUESDAY), phase="taper")
+    ctx = context(methodology(tmp_path), events=A_LAST_SUNDAY)
+
+    assert check(week, ctx, "W-EVENT") == [("key_after_a_event", TUESDAY, time(6, 0), None, None)]

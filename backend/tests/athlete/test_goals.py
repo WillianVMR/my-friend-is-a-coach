@@ -32,10 +32,10 @@ from app.athlete.goals import (
     LegsSent,
     Refused,
     StoredEvent,
+    all_in_force,
     can_take_back,
     check,
     duration_text,
-    in_force,
     last_day,
     light_days_of,
     metres,
@@ -75,6 +75,10 @@ def an_event(day: date, status: str = "active") -> StoredEvent:
     return StoredEvent(status=status, event_date=day)
 
 
+def a_marker_goal(day: date, status: str = "active") -> StoredEvent:
+    return StoredEvent(status=status, event_date=day, type="marker")
+
+
 # --- the state of an event --------------------------------------------------------------------
 
 
@@ -94,27 +98,51 @@ def test_a_set_aside_event_is_set_aside_whatever_its_day() -> None:
         assert state_of("set_aside", day, today=today) == "set_aside"
 
 
-def test_no_event_is_in_force_among_none() -> None:
-    assert in_force([], TODAY) is None
-
-
-def test_the_event_in_force_is_the_active_one_whose_day_has_not_passed() -> None:
+def test_the_goals_in_force_are_the_active_ones_whose_day_has_not_passed() -> None:
     past = an_event(date(2026, 11, 30))
     aside = an_event(date(2027, 3, 1), "set_aside")
     coming = an_event(date(2027, 5, 16))
 
-    assert in_force([past, aside, coming], TODAY) == coming
-    assert in_force([past, aside], TODAY) is None
-    # On the event's day it is still the one in force; the day after, none is.
-    assert in_force([coming], date(2027, 5, 16)) == coming
-    assert in_force([coming], date(2027, 5, 17)) is None
+    assert all_in_force([past, aside, coming], TODAY) == [coming]
+    assert all_in_force([past, aside], TODAY) == []
+    # On the event's day it is still in force; the day after, it is not.
+    assert all_in_force([coming], date(2027, 5, 16)) == [coming]
+    assert all_in_force([coming], date(2027, 5, 17)) == []
 
 
-def test_of_several_in_force_the_last_given_is_the_one() -> None:
-    # The application never stores two, but a read must still pick one.
-    first, second = an_event(date(2027, 5, 16)), an_event(date(2027, 6, 1))
+def test_no_goal_is_in_force_among_none() -> None:
+    assert all_in_force([], TODAY) == []
 
-    assert in_force([first, second], TODAY) == second
+
+def test_every_goal_in_force_is_said_earliest_day_first() -> None:
+    past = an_event(date(2026, 11, 30))
+    aside = an_event(date(2027, 3, 1), "set_aside")
+    may = an_event(date(2027, 5, 16))
+    february = a_marker_goal(date(2027, 2, 28))
+    today = an_event(TODAY)
+
+    # Given latest day first, as the stored read gives them; the past and the
+    # set-aside ones are left out, and 1 December comes before 28 February
+    # before 16 May.
+    assert all_in_force([may, aside, february, past, today], TODAY) == [today, february, may]
+    # The day after 1 December the event of that day is past.
+    assert all_in_force([may, february, today], date(2026, 12, 2)) == [february, may]
+
+
+def test_goals_of_one_day_come_out_in_the_reverse_of_the_order_given() -> None:
+    # The stored read gives one day's goals latest created first; reversed,
+    # they come out earliest created first.
+    newest, middle, oldest = (
+        an_event(date(2027, 5, 16)),
+        a_marker_goal(date(2027, 5, 16)),
+        a_marker_goal(date(2027, 5, 16)),
+    )
+    later = an_event(date(2027, 6, 1))
+
+    found = all_in_force([later, newest, middle, oldest], TODAY)
+    assert [id(one) for one in found] == [id(oldest), id(middle), id(newest), id(later)]
+    found = all_in_force([oldest, middle, newest, later], TODAY)
+    assert [id(one) for one in found] == [id(newest), id(middle), id(oldest), id(later)]
 
 
 def test_a_set_aside_event_may_be_taken_back_while_its_day_is_to_come_and_none_is_in_force() -> (
@@ -133,13 +161,40 @@ def test_a_set_aside_event_whose_day_has_passed_cannot_be_taken_back() -> None:
     assert not can_take_back(aside, [aside], date(2027, 3, 2))
 
 
-def test_a_set_aside_event_cannot_be_taken_back_while_another_is_in_force() -> None:
+def test_a_set_aside_event_cannot_be_taken_back_while_another_event_in_force_is_on_its_day() -> (
+    None
+):
     aside = an_event(date(2027, 3, 1), "set_aside")
-    other = an_event(date(2027, 5, 16))
+    same_day = an_event(date(2027, 3, 1))
 
-    assert not can_take_back(aside, [aside, other], TODAY)
-    # A past one is in nobody's way.
+    assert not can_take_back(aside, [aside, same_day], TODAY)
+    # One set aside on that day is in nobody's way.
+    assert can_take_back(aside, [aside, an_event(date(2027, 3, 1), "set_aside")], TODAY)
+    # A past one is in nobody's way: a day that has passed cannot be sent, so
+    # no event in force and no set-aside event taken back is ever on it.
     assert can_take_back(aside, [aside, an_event(date(2026, 11, 1))], TODAY)
+
+
+def test_a_set_aside_event_is_taken_back_beside_goals_in_force_on_other_days() -> None:
+    # Step 17 of stage 3: several goals may be in force.
+    aside = an_event(date(2027, 3, 1), "set_aside")
+    others = [an_event(date(2027, 5, 16)), a_marker_goal(date(2027, 2, 28))]
+
+    assert can_take_back(aside, [aside, *others], TODAY)
+
+
+def test_a_marker_goal_holds_no_day_and_is_held_by_none() -> None:
+    aside_event = an_event(date(2027, 3, 1), "set_aside")
+    aside_marker = a_marker_goal(date(2027, 3, 1), "set_aside")
+    marker = a_marker_goal(date(2027, 3, 1))
+    event = an_event(date(2027, 3, 1))
+
+    # A marker goal in force on the event's day is not in its way.
+    assert can_take_back(aside_event, [aside_event, marker], TODAY)
+    # A set-aside marker goal comes back beside an event or a marker goal of its day.
+    assert can_take_back(aside_marker, [aside_marker, event, marker], TODAY)
+    # And while its day is to come only.
+    assert not can_take_back(aside_marker, [aside_marker], date(2027, 3, 2))
 
 
 def test_only_a_set_aside_event_is_taken_back() -> None:

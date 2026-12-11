@@ -110,7 +110,9 @@ def test_a_double_threshold_day_fails_five_ways() -> None:
     ]
 
 
-def test_the_lighter_days_fail_three_ways() -> None:
+def test_the_events_fail_four_ways() -> None:
+    # The lighter days before a B event three ways (step 15 of stage 3), then the
+    # week after an A event (step 17 of stage 3).
     assert [(one.name, one.unit, one.sentence) for one in CASES if one.invariant == "W-EVENT"] == [
         (
             "key_on_light_day",
@@ -128,6 +130,11 @@ def test_the_lighter_days_fail_three_ways() -> None:
             "seconds",
             "A session on a lighter day before a B event lasts longer than its easy "
             "template's shortest.",
+        ),
+        (
+            "key_after_a_event",
+            None,
+            "A key session in the week after an A event: that week holds no key session.",
         ),
     ]
 

@@ -946,6 +946,12 @@ export interface Goal {
   threshold_now: number | null
   /** The server's verdict: the threshold now at or past the target; null without either. */
   reached: boolean | null
+  /**
+   * For a goal in force, why the plan of the week Generate makes now does not
+   * plan it yet: the server's fixed sentence, with its full stop. Null when it
+   * is planned or there is nothing to say, for an earlier goal and the base.
+   */
+  not_planned_yet: string | null
 }
 
 export interface GoalRange<T> {
@@ -989,9 +995,17 @@ export interface Goals {
   bounds: GoalBounds
   /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
   formats: TriathlonFormatLegs[]
-  /** The goal in force, an event or a marker goal, else the base. Null before there is an athlete. */
-  in_force: Goal | null
-  /** Past and set-aside goals of both kinds, latest day first, then latest created first. */
+  /**
+   * Every goal in force, events and marker goals together, earliest day first
+   * (step 17 of stage 3). Empty when none is, and before there is an athlete.
+   */
+  in_force: Goal[]
+  /** The base when no goal is in force; null while one is, and before there is an athlete. */
+  base: Goal | null
+  /**
+   * Past and set-aside goals of both kinds, latest day first, then latest
+   * created first. A goal in force is never listed here.
+   */
   earlier: Goal[]
   /** For each length of a marker goal's block, shortest first, the day its form starts from. */
   test_days: GoalTestDay[]
@@ -1238,6 +1252,8 @@ export interface MethodologySummary {
   version: number
   summary: string
   sports: MethodologySport[]
+  /** What the file is meant for; null for a file meant for anything. */
+  meant_for: MethodologyMeantFor | null
 }
 
 /** The methodologies installed and the athlete's choice (GET /methodologies). */
@@ -1250,6 +1266,11 @@ export interface Methodologies {
   gone: string | null
   /** By name, then by id. */
   installed: MethodologySummary[]
+  /**
+   * The server's warning when the methodology chosen is not meant for the goal
+   * of the week Generate makes now; null when there is nothing to say.
+   */
+  not_meant_for_goal: string | null
 }
 
 /** The choice as sent (PUT /methodologies/chosen). The server checks it. */
@@ -1308,6 +1329,15 @@ export interface MethodologyKeySessions {
   double_days: MethodologyDoubleDays | null
 }
 
+/** What a methodology file is meant for (long distance, stage 3). */
+export interface MethodologyMeantFor {
+  discipline: GoalDiscipline
+  /** In the order sprint, olympic, half, full; null when it names none. */
+  formats: NamedTriathlonFormat[] | null
+  /** The server's sentence. */
+  sentence: string
+}
+
 export interface MethodologyTemplate {
   id: string
   name: string
@@ -1322,6 +1352,13 @@ export interface MethodologyTemplate {
    * without one and for every fill template.
    */
   hr_ceiling: string | null
+  /**
+   * The triathlon format a key template is for; null for one of every distance
+   * and for every fill template.
+   */
+  distance: NamedTriathlonFormat | null
+  /** A key template that is its sport's long session in a week that takes it. */
+  long: boolean
 }
 
 export interface LongSessionShare {
@@ -1355,6 +1392,11 @@ export interface MethodologyPhase {
    * its own: the base takes what remains, and the taper lasts its progression.
    */
   weeks: number | null
+  /**
+   * The phase's own key templates, in the file's order, when they are not the
+   * base's; null when it takes the base's.
+   */
+  key_templates: MethodologyTemplate[] | null
 }
 
 /** What an installed methodology holds (GET /methodologies/{id}). */
@@ -1364,6 +1406,8 @@ export interface MethodologyDetail {
   version: number
   summary: string
   sports: MethodologySport[]
+  /** What the file is meant for; null for a file meant for anything. */
+  meant_for: MethodologyMeantFor | null
   /** SHA-256, in hex, of the file's bytes. */
   sha256: string
   sources: MethodologySource[]
@@ -1418,7 +1462,7 @@ export interface PlanMethodology {
   changed: boolean
 }
 
-/** The A event the plan's outline counts back from. */
+/** An A event: the one the plan's outline counts back from, or a later one it does not plan yet. */
 export interface PlanEvent {
   name: string
   day: string
@@ -1527,6 +1571,11 @@ export interface MadeFrom {
    * test week has passed is not a change.
    */
   goal_changed: boolean
+  /**
+   * The triathlon format the plan was made for, whose key templates it took;
+   * null for a plan of no distance.
+   */
+  distance: NamedTriathlonFormat | null
 }
 
 /** The athlete's newest plan. */
@@ -1546,6 +1595,11 @@ export interface StoredPlan {
   events: PlanEventDay[]
   /** The marker goal the plan read; null when it read none. */
   marker: PlanMarkerGoal | null
+  /**
+   * The A events after the plan's own whose day has not passed, earliest first,
+   * which the plan does not plan yet; empty for a plan with no A event of its own.
+   */
+  later_events: PlanEvent[]
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */
@@ -1561,6 +1615,12 @@ export interface Plan {
   next: NextWeek | null
   /** In the order the planner checks them. */
   missing: Missing[]
+  /**
+   * The server's warning when the methodology chosen is not meant for the goal
+   * of the week Generate makes now; null when there is nothing to say. It
+   * refuses nothing.
+   */
+  not_meant_for_goal: string | null
   /** Null while no plan has been generated. */
   plan: StoredPlan | null
 }
@@ -1862,6 +1922,8 @@ export interface BriefKeyTemplate {
   id: string
   name: string
   sport: PlannedSport
+  /** It is its sport's long session in a week that takes it. */
+  long: boolean
   /** How many levels it has; null for a template without levels. */
   levels: number | null
   /** The index of the level it would be planned at now; null without levels. */

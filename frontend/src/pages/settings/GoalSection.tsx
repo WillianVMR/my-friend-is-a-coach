@@ -5,9 +5,11 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type RefCallback,
   type RefObject,
 } from 'react'
 import { explain } from '../../api/explain'
+import { methodologiesKey } from '../../api/methodologies'
 import {
   changeEvent,
   changeMarker,
@@ -70,13 +72,14 @@ const STATES: Record<GoalState, string> = {
 type Done = 'Saved.' | 'Set aside.' | 'Taken back.'
 
 /**
- * The athlete's goal: the event they train for or the threshold they raise
- * (a marker goal), or a base when there is neither, and the goals before it
- * (spec 3.2 and 4.4).
+ * The athlete's goals: the events they train for and the thresholds they
+ * raise (marker goals), several at once since step 17 of stage 3, or a base
+ * when there is none, and the goals before them (spec 3.2 and 4.4).
  *
- * The server says everything that is worked out here: whether a goal is in
- * force, past or may be taken back, a marker goal's block, test week and
- * whether its target is reached, and whether what was typed can be a goal.
+ * The server says everything that is worked out here: which goals are in
+ * force and in what order, whether one is past or may be taken back, a marker
+ * goal's block, test week and whether its target is reached, and whether what
+ * was typed can be a goal. The screen reads the lists in the order given.
  */
 export function GoalSection() {
   const headingId = useId()
@@ -93,11 +96,11 @@ export function GoalSection() {
         Goal
       </h2>
       <p className={styles.lede}>
-        What you train for: one event or one marker goal at a time, or a base
-        when there is neither.
+        What you train for: the events and marker goals you set, or a base when
+        there is none.
       </p>
       <p className={styles.ledeNote}>
-        The plan generated on Planning reads the goal.
+        The plan generated on Planning reads the goals.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -107,7 +110,7 @@ export function GoalSection() {
           retrying={asked.isFetching}
           onRetry={() => void asked.refetch()}
         />
-      ) : asked.data.today === null || asked.data.in_force === null ? (
+      ) : asked.data.today === null ? (
         <p className={styles.note}>
           Import the history first, under Intervals.icu above: a goal belongs to
           an athlete, and there is none before anything has come in.
@@ -116,7 +119,6 @@ export function GoalSection() {
         <Standing
           goals={asked.data}
           today={asked.data.today}
-          inForce={asked.data.in_force}
           heading={heading}
         />
       )}
@@ -124,7 +126,10 @@ export function GoalSection() {
   )
 }
 
-/** The form that is open, of one kind or the other: never both. */
+/**
+ * The form that is open, of one kind or the other: one for the whole section,
+ * a new goal (its draft's id null) or the change of one goal in force.
+ */
 type Open =
   { kind: 'event'; draft: EventDraft } | { kind: 'marker'; draft: MarkerDraft }
 
@@ -137,33 +142,32 @@ interface Refusal {
 function Standing({
   goals,
   today,
-  inForce,
   heading,
 }: {
   goals: Goals
   /** Today on the athlete's calendar, as the server says. */
   today: string
-  /** The event or the marker goal in force, or the base. */
-  inForce: Goal
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
   const client = useQueryClient()
-  // The button that opens the form: Set an event, or Change once there is a goal.
-  const opener = useRef<HTMLButtonElement>(null)
-  // Set a marker goal, beside Set an event while the base is in force.
+  // Set an event and Set a marker goal, under the goals in force.
+  const eventOpener = useRef<HTMLButtonElement>(null)
   const markerOpener = useRef<HTMLButtonElement>(null)
+  // Each goal in force's Change, by the goal's id.
+  const changers = useRef(new Map<string, HTMLButtonElement>())
   const returnFocus = useReturnFocus(goalsKey, goals)
+  const openerOf = (kind: 'event' | 'marker') =>
+    kind === 'marker' ? markerOpener : eventOpener
+  /** The Change of a goal in force, when it is on the page. */
+  const changer = (id: string | null) => () =>
+    id === null ? null : (changers.current.get(id) ?? null)
   /**
    * The form closes, or the button pressed is gone: the focus goes to the
-   * button that opens a form now, `first` when it is there.
+   * first of `places` that is on the page, else to the heading.
    */
-  const closed = (first?: RefObject<HTMLButtonElement | null>) =>
-    returnFocus(
-      () => first?.current ?? null,
-      () => opener.current,
-      () => heading.current,
-    )
+  const closed = (...places: (() => HTMLElement | null)[]) =>
+    returnFocus(...places, () => heading.current)
   const [draft, setDraft] = useState<Open | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -171,6 +175,7 @@ function Standing({
   const [done, setDone] = useState<Done | null>(null)
   const earlierId = useId()
 
+  /** Open a form: the one open before, if any, closes. */
   const open = (next: (opened: number) => Open) => {
     setDraft((before) => next((before?.draft.opened ?? 0) + 1))
     setFailure(null)
@@ -179,21 +184,27 @@ function Standing({
   }
 
   const cancel = () => {
-    const kind = draft?.kind
+    if (draft === null) return
+    const { kind } = draft
+    const { id } = draft.draft
     setDraft(null)
     setFailure(null)
-    closed(kind === 'marker' ? markerOpener : undefined)
+    closed(changer(id), () => openerOf(kind).current)
   }
 
   /** Show what the server answers: the goals as they then stand. */
   const took = (now: Goals, said: Done) => {
     client.setQueryData<Goals>(goalsKey, now)
+    // Whether the methodology chosen is meant for the goal is the server's,
+    // and the goals have changed.
+    void client.invalidateQueries({ queryKey: methodologiesKey })
     setDone(said)
   }
 
   async function save(event: FormEvent) {
     event.preventDefault()
     if (draft === null) return
+    const { kind } = draft
     setSending(true)
     setFailure(null)
     try {
@@ -211,9 +222,16 @@ function Standing({
             ? await setEvent(said)
             : await changeEvent(draft.draft.id, { ...said, status: 'active' })
       }
+      // The goal saved: the one changed, or a new one, the goal in force the
+      // answer holds that was not in force before. Only its id is read.
+      const before = new Set(goals.in_force.map((one) => one.id))
+      const saved =
+        draft.draft.id ??
+        now.in_force.find((one) => !before.has(one.id))?.id ??
+        null
       took(now, 'Saved.')
       setDraft(null)
-      closed()
+      closed(changer(saved), () => openerOf(kind).current)
     } catch (error) {
       setFailure(error)
     } finally {
@@ -224,18 +242,22 @@ function Standing({
   /** Set a goal aside, or take one back: the goal as the server gave it, with its new status. */
   async function move(goal: Goal, status: 'active' | 'set_aside') {
     if (goal.id === null) return
+    const kind = goal.type === 'marker' ? 'marker' : 'event'
     setSending(true)
     setRefusal(null)
     setDone(null)
     try {
-      const marker = goal.type === 'marker'
-      const now = marker
-        ? await changeMarker(goal.id, { ...markerGivenBack(goal), status })
-        : await changeEvent(goal.id, { ...givenBack(goal), status })
+      const now =
+        kind === 'marker'
+          ? await changeMarker(goal.id, { ...markerGivenBack(goal), status })
+          : await changeEvent(goal.id, { ...givenBack(goal), status })
       took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
-      // The button pressed is gone: the one that sets a goal of its kind, or
-      // Change, stands in its place.
-      closed(marker ? markerOpener : undefined)
+      // The button pressed is gone: a goal taken back has its Change, and the
+      // button that sets a goal of its kind stands under the goals.
+      closed(
+        status === 'active' ? changer(goal.id) : () => null,
+        () => openerOf(kind).current,
+      )
     } catch (error) {
       setRefusal({ id: goal.id, error })
     } finally {
@@ -295,6 +317,9 @@ function Standing({
         onCancel={cancel}
       />
     )
+  /** The form, when it is open for the goal of `id` (null: a new goal). */
+  const formFor = (id: string | null) =>
+    draft !== null && draft.draft.id === id ? form : null
   const refused = (id: string | null) =>
     refusal !== null && refusal.id === id ? (
       <p role="alert" className={styles.failure}>
@@ -304,77 +329,85 @@ function Standing({
 
   return (
     <>
-      {inForce.type === 'base' ? (
-        <div className={styles.goal}>
-          <p className={styles.goalSays}>
-            No event or marker goal is set. The plan follows a base: structured
-            training with no event in sight.
-          </p>
-          {form ?? (
-            <div className={styles.goalButtons}>
-              <button
-                ref={opener}
-                type="button"
-                className="button"
-                onClick={() =>
-                  open((opened) => ({
-                    kind: 'event',
-                    draft: newEvent(opened, goals.bounds.light_days.default),
-                  }))
-                }
-              >
-                Set an event
-              </button>
-              <button
-                ref={markerOpener}
-                type="button"
-                className="button"
-                onClick={() =>
-                  open((opened) => ({
-                    kind: 'marker',
-                    draft: newMarker(opened, goals.bounds, goals.test_days),
-                  }))
-                }
-              >
-                Set a marker goal
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
+      {goals.in_force.map((goal) => (
         <InForce
-          name={goalName(inForce)}
+          key={goal.id}
+          name={goalName(goal)}
           details={
-            inForce.type === 'marker' ? (
-              <MarkerDetails goal={inForce} />
+            goal.type === 'marker' ? (
+              <MarkerDetails goal={goal} />
             ) : (
-              <EventDetails event={inForce} />
+              <EventDetails event={goal} />
             )
           }
-          form={form}
+          form={formFor(goal.id)}
           sending={sending}
-          refusal={refused(inForce.id)}
-          opener={opener}
+          refusal={refused(goal.id)}
+          opener={(button) => {
+            if (goal.id === null) return
+            if (button === null) changers.current.delete(goal.id)
+            else changers.current.set(goal.id, button)
+          }}
           onChange={() =>
             open((opened) =>
-              inForce.type === 'marker'
+              goal.type === 'marker'
                 ? {
                     kind: 'marker',
-                    draft: storedMarker(inForce, opened, goals.bounds),
+                    draft: storedMarker(goal, opened, goals.bounds),
                   }
                 : {
                     kind: 'event',
                     draft: storedEvent(
-                      inForce,
+                      goal,
                       opened,
                       goals.bounds.light_days.default,
                     ),
                   },
             )
           }
-          onSetAside={() => void move(inForce, 'set_aside')}
+          onSetAside={() => void move(goal, 'set_aside')}
         />
-      )}
+      ))}
+      <div className={styles.goal}>
+        {goals.base !== null && (
+          <p className={styles.goalSays}>
+            No event or marker goal is set. The plan follows a base: structured
+            training with no event in sight.
+          </p>
+        )}
+        {formFor(null) ?? (
+          <div className={styles.goalButtons}>
+            <button
+              ref={eventOpener}
+              type="button"
+              className="button"
+              disabled={sending}
+              onClick={() =>
+                open((opened) => ({
+                  kind: 'event',
+                  draft: newEvent(opened, goals.bounds.light_days.default),
+                }))
+              }
+            >
+              Set an event
+            </button>
+            <button
+              ref={markerOpener}
+              type="button"
+              className="button"
+              disabled={sending}
+              onClick={() =>
+                open((opened) => ({
+                  kind: 'marker',
+                  draft: newMarker(opened, goals.bounds, goals.test_days),
+                }))
+              }
+            >
+              Set a marker goal
+            </button>
+          </div>
+        )}
+      </div>
 
       <p role="status" className={styles.confirmed}>
         {done}
@@ -431,7 +464,7 @@ function goalName(goal: Goal): string {
   return goal.name ?? ''
 }
 
-/** The goal in force: what it is, and the ways to change it or set it aside. */
+/** A goal in force: what it is, and the ways to change it or set it aside. */
 function InForce({
   name,
   details,
@@ -450,8 +483,8 @@ function InForce({
   sending: boolean
   /** The server's sentence, when setting it aside was refused. */
   refusal: ReactNode
-  /** Held by Change, which opens the form. */
-  opener: RefObject<HTMLButtonElement | null>
+  /** Given Change, which opens the form, as it comes and goes. */
+  opener: RefCallback<HTMLButtonElement>
   onChange: () => void
   onSetAside: () => void
 }) {
@@ -489,7 +522,11 @@ function InForce({
   )
 }
 
-/** The event in force: its figures, and the sports the profile does not name. */
+/**
+ * An event in force: its figures, the sports the profile does not name, and
+ * the server's sentence when the plan does not plan it yet (step 17 of stage
+ * 3, part 1), as given, with its own full stop.
+ */
 function EventDetails({ event }: { event: Goal }) {
   const figures: Figure[] = []
   if (event.date !== null) {
@@ -538,6 +575,9 @@ function EventDetails({ event }: { event: Goal }) {
       {notPracticed !== null && (
         <p className={styles.notPracticed}>{notPracticed}</p>
       )}
+      {event.not_planned_yet !== null && (
+        <p className={styles.notPracticed}>{event.not_planned_yet}</p>
+      )}
     </>
   )
 }
@@ -546,8 +586,10 @@ function EventDetails({ event }: { event: Goal }) {
  * The marker goal in force: its sport, its test week, its block, its target
  * beside the threshold now and the server's verdict, and the sports the
  * profile does not name, which is what says the plan does not read it (step
- * 16 of stage 3, part 2: a marker goal of a sport planned is planned). Every
- * day, number and verdict is the server's.
+ * 16 of stage 3, part 2: a marker goal of a sport planned is planned), and
+ * the server's sentence when the plan does not read it yet (step 17 of stage
+ * 3, part 1), as given. Every day, number, verdict and sentence is the
+ * server's.
  */
 function MarkerDetails({ goal }: { goal: Goal }) {
   const sport = goal.sports[0]
@@ -587,6 +629,9 @@ function MarkerDetails({ goal }: { goal: Goal }) {
         {target !== null && <p>{target}</p>}
         {notPracticed !== null && (
           <p className={styles.notPracticed}>{notPracticed}</p>
+        )}
+        {goal.not_planned_yet !== null && (
+          <p className={styles.notPracticed}>{goal.not_planned_yet}</p>
         )}
       </div>
     </>

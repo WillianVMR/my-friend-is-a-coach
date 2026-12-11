@@ -13,7 +13,7 @@ from app.methodology.duration import NOT_A_DURATION, WRITTEN_WITH_UNITS
 from app.methodology.errors import Problem
 from app.methodology.loader import load_file
 from app.methodology.primitives import RecoveryWeekEvery
-from app.methodology.schema import cross_checks
+from app.methodology.schema import Step, cross_checks
 from tests.methodology.documents import FILE_NAME, document, ftp, lthr, refusal, write
 from tests.methodology.test_schema import Change, a_taper, changed, fill, key, weekly
 
@@ -331,6 +331,18 @@ def test_a_low_key_template_by_heart_rate_on_the_trainer_is_allowed_with_the_rul
     by_heart_rate(key(data, 1), work=lthr(0.6, 0.7, 0.5, 0.6))
 
     load_file(write(tmp_path, data))
+
+
+def test_a_low_key_ride_outdoors_by_heart_rate_is_allowed_with_the_rule(tmp_path: Path) -> None:
+    # Decision 3 of the long distance step's numbers: no rule changes. A key
+    # ride above low outdoors stays refused (CROSS, above).
+    data = document()
+    outdoors(key(data, 1))
+
+    tempo = load_file(write(tmp_path, data)).methodology.key_sessions.templates[1]
+
+    assert (tempo.environment, tempo.category) == ("outdoor", "low")
+    assert [step.target.anchor for step in tempo.steps if isinstance(step, Step)] == ["lthr"] * 3
 
 
 def by_heart_rate(template: dict[str, Any], work: dict[str, Any]) -> None:

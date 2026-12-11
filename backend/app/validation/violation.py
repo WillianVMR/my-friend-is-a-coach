@@ -102,7 +102,8 @@ INVARIANTS: tuple[Invariant, ...] = (
         "W-EVENT",
         "week",
         "The lighter days before a B event hold no key session, no brick and no session "
-        "longer than its easy template's least",
+        "longer than its easy template's least, and the week after an A event holds no key "
+        "session",
     ),
     Invariant(
         "S-WINDOW",
@@ -337,6 +338,14 @@ CASES: tuple[Case, ...] = (
         "seconds",
         "A session on a lighter day before a B event lasts longer than its easy template's "
         "shortest.",
+    ),
+    # W-EVENT (step 17 of stage 3): a key session in the week after an A event has no
+    # number, as a key session on a lighter day.
+    Case(
+        "W-EVENT",
+        "key_after_a_event",
+        None,
+        "A key session in the week after an A event: that week holds no key session.",
     ),
     # S-WINDOW: no number.
     Case(
