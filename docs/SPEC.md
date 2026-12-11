@@ -19418,9 +19418,24 @@ athlete on 2026-12-08).
     `tests/api/test_examples.py` and `tests/api/test_coach.py` on the local test
     database, unpiped; the backend's `ruff check`, `ruff format --check` and
     `mypy`; the frontend's `pnpm test`, `lint`, `format:check` and `typecheck`
-    (the hand-back gives each count and status). The checker's runs at review: to
-    be recorded at review (the whole backend suite, the frontend's checks, and the
-    mock looked at on a wide screen and at phone width).
+    (the hand-back gives each count and status). The checker's runs on 2026-12-11
+    on `6351c3e`: the whole backend suite, 8,933 passed, on the local test
+    database, unpiped; the backend's `ruff check`, `ruff format --check` and
+    `mypy` clean; the frontend's `pnpm test` (1,255 passed), `pnpm lint`,
+    `pnpm format:check` and `pnpm typecheck` clean. The branch merges with `main`
+    at `a6bb3b9` without conflict. The checker looked at the mock on a wide screen
+    and at phone width: Planning's `?plan=brief-typed` (the typed load, "Set by
+    you in this week's brief", the rule the week breaks and "the week stays as you
+    made it") and `?plan=brief-refused` (the hint "At most 0.0."); on a wide
+    screen, the ordinary scene with a load of 550 typed above the most of 412.5
+    and generated (the hint in its `warned` words, the week's target 550.0 set by
+    the week's brief, the warning shown) and the Calendar's `?plan=brief-typed`
+    ("This week breaks a rule."). Not looked at: the Calendar's typed week at
+    phone width, whose part is unchanged and tested. The checker read against the
+    code: who fills the brief (`brief_by` in `make_plan`, `check`'s
+    `by_athlete`), the outline's guard, the week built with `W-RAMP` not judged
+    and its warnings, the copy's `"warnings"` and `warnings_of`, the week made
+    again (`_rebuild`), and that publishing reads no warnings.
   - **Risks:** R240 to R244 (R213 to R239 are held by another lane); R80 and R103
     narrowed: a week never changed shows the warning Generate stored for a load
     the athlete typed.
