@@ -1818,3 +1818,127 @@ def test_downgrade_from_0031_removes_the_focus_and_upgrade_works_again(
     command.upgrade(alembic_config(migrated_database), "0031")
 
     assert "focus" in {column["name"] for column in inspect(engine).get_columns("plan_phase")}
+
+
+# --- migration 0032: a focus on a build phase too ---------------------------------------------
+
+PLAN_PHASE_CHECKS_0032 = {"ck_plan_phase_focus", "ck_plan_phase_focus_phase"}
+
+
+def _plan_phase_rows_0031(engine: Engine) -> list[tuple[object, ...]]:
+    """Every column of `plan_phase` as revisions 0031 and 0032 have them."""
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, plan_id, name, first_day, last_day, no_week_case, "
+                    "no_week_broken, focus, created_at from plan_phase order by id"
+                )
+            )
+        ]
+
+
+def _a_plan_at_0031_with_a_base_focus(migrated_database: str, engine: Engine) -> uuid.UUID:
+    """A plan at revision 0031 with a plain base phase and a base phase with the bike's
+    focus: made up. Its id."""
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    command.upgrade(alembic_config(migrated_database), "0031")
+    _add_phase(engine, plan_id, "base", "bike")
+    return plan_id
+
+
+def test_migration_0032_swaps_the_check_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    _a_plan_at_0031_with_a_base_focus(migrated_database, engine)
+    before = _plan_phase_rows_0031(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0032")
+
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    assert checks >= PLAN_PHASE_CHECKS_0032
+    assert "ck_plan_phase_focus_base" not in checks
+    assert _plan_phase_rows_0031(engine) == before
+
+
+@pytest.mark.parametrize(("name", "focus"), [("base", "run"), ("build", "bike"), ("build", "swim")])
+def test_since_0032_a_base_or_a_build_phase_holds_a_sports_focus(
+    migrated_database: str, engine: Engine, name: str, focus: str
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    command.upgrade(alembic_config(migrated_database), "0032")
+
+    _add_phase(engine, plan_id, name, focus)
+
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select name, focus from plan_phase where focus is not null")
+        ).all() == [(name, focus)]
+
+
+@pytest.mark.parametrize(
+    ("name", "focus", "check"),
+    [
+        ("peak", "bike", "ck_plan_phase_focus_phase"),
+        ("taper", "run", "ck_plan_phase_focus_phase"),
+        ("build", "ski", "ck_plan_phase_focus"),
+        ("base", "Bike", "ck_plan_phase_focus"),
+    ],
+)
+def test_since_0032_a_focus_on_a_peak_or_a_taper_or_that_is_no_sport_is_refused(
+    migrated_database: str, engine: Engine, name: str, focus: str, check: str
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0030")
+    plan_id = _store_a_plan_with_a_base_phase_at_0030(engine)
+    command.upgrade(alembic_config(migrated_database), "0032")
+
+    with pytest.raises(IntegrityError, match=check):
+        _add_phase(engine, plan_id, name, focus)
+
+
+def test_downgrade_from_0032_puts_the_old_check_back_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    _a_plan_at_0031_with_a_base_focus(migrated_database, engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    command.upgrade(alembic_config(migrated_database), "0032")
+    before = _plan_phase_rows_0031(engine)
+
+    # A focus on a base phase holds under the old check too.
+    command.downgrade(alembic_config(migrated_database), "0031")
+
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    assert checks == checks_before
+    assert _plan_phase_rows_0031(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0032")
+
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    assert checks >= PLAN_PHASE_CHECKS_0032
+
+
+def test_downgrade_from_0032_is_refused_while_a_build_phase_holds_a_focus(
+    migrated_database: str, engine: Engine
+) -> None:
+    plan_id = _a_plan_at_0031_with_a_base_focus(migrated_database, engine)
+    command.upgrade(alembic_config(migrated_database), "0032")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into plan_phase (id, plan_id, name, first_day, last_day, focus) values "
+                "(:id, :plan, 'build', '2027-04-26', '2027-05-23', 'bike')"
+            ),
+            {"id": uuid.uuid7(), "plan": plan_id},
+        )
+    before = _plan_phase_rows_0031(engine)
+
+    # A stored plan is never altered to make room for the old schema.
+    with pytest.raises(IntegrityError, match="ck_plan_phase_focus_base"):
+        command.downgrade(alembic_config(migrated_database), "0031")
+
+    assert _plan_phase_rows_0031(engine) == before
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
+    assert checks >= PLAN_PHASE_CHECKS_0032
