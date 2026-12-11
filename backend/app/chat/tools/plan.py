@@ -44,8 +44,8 @@ class Phase(BaseModel):
     last_day: date
     # Why no week can be built in it; null when weeks can be.
     no_week: str | None
-    # The sport of the marker goal's focus block on it (only ever a base); null for
-    # none (step 16 of stage 3, part 2).
+    # The sport of the marker goal's focus block on it (a base, or beside an A event a
+    # build too, step 17 of stage 3, part 2); null for none (step 16 of stage 3, part 2).
     focus: Literal["bike", "run", "swim"] | None
 
 
@@ -212,8 +212,9 @@ class PlanOutline(BaseModel):
     # does not hold, by weekday; empty when it holds every one, for a week changed by
     # hand, and when the plan's file is not installed as it was.
     doubles_left_out: list[DoubleDayLeftOut]
-    # The sport of the marker goal's focus block when its generated week is in it;
-    # else null (step 16 of stage 3, part 2).
+    # The sport of the marker goal's focus block when its generated week is in it and,
+    # beside an A event, a base or a build week before the event's week (step 17 of
+    # stage 3, part 2); else null (step 16 of stage 3, part 2).
     week_focus: Literal["bike", "run", "swim"] | None
     # Its generated week is the marker goal's test week; else null.
     week_test: GeneratedWeekTest | None
@@ -369,7 +370,8 @@ GET_PLAN = Tool(
         " that week that are lighter days before a B event, and the double threshold days"
         " wished of that week that it does not hold (`doubles_left_out`). A phase names the"
         " sport of a marker goal's focus block on it, and the generated week names that sport"
-        " when it is in the block (`week_focus`) and whether it is the goal's test week, with"
+        " when it is in the block, beside an A event only in a base or build week before the"
+        " event's week (`week_focus`), and whether it is the goal's test week, with"
         " whether the test is planned or why it was left out (`week_test`). Also the week"
         " Generate would make now, whether it is"
         " planned and changed by hand, and what still stands in its way. Call it when the"
