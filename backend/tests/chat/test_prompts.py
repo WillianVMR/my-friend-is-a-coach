@@ -170,7 +170,9 @@ def test_the_prompt_says_what_several_goals_and_the_next_a_event_change() -> Non
     assert "get_plan does not name it." in COACH
     assert "later_events" not in PlanOutline.model_fields
     assert "Several events and marker goals may be in force at once." in COACH
-    assert "event is the A event the plan aims at, the earliest A event in force" in COACH
+    assert "event is the earliest A event in force, null without one" in COACH
+    assert "the event a plan counts back from is in get_plan (event_name and event_day)." in COACH
+    assert "the A event the plan aims at" not in COACH
     assert "with no A event ahead and no marker goal read, the plan is the eight weeks" in COACH
     assert "take that from the field, not from a rule of your own." in COACH
     assert "While one is in force no event is." not in COACH
@@ -276,6 +278,8 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("distance", [MethodologyTemplate]),
         ("long", [MethodologyTemplate]),
         ("meant_for", [MethodologyResult]),
+        ("event_name", [PlanOutline]),
+        ("event_day", [PlanOutline]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
