@@ -16458,7 +16458,8 @@ Goals:
 17. Multi-event seasons (3.2; R42, R43). Part 1, several goals in force and the
     plan reading the season's events, built on 2026-12-10 ("Built so far", below,
     "Seasons of several goals, part 1"); part 2, a marker goal beside an A event,
-    follows.
+    built on 2026-12-11 ("Built so far", below, "Seasons of several goals, part
+    2").
 
 More methodologies, each with its numbers reviewed by the athlete (R9):
 
@@ -19710,7 +19711,10 @@ athlete on 2026-12-08).
   change to a methodology file or to the threshold tests' file, nothing sent to
   Intervals.icu, no model called. It takes the risk numbers R201 to R212. Part 2, a
   marker goal beside an A event, follows in its own pull request, its plan put to
-  the athlete before it is built.
+  the athlete before it is built. Pushed on the athlete's word on 2026-12-11,
+  merged by the athlete as PR 71 (`6d55648`) on 2026-12-11 at 15:10 UTC, and seen
+  live on 2026-12-11 at 15:41 UTC, the public description of the API naming
+  `not_planned_yet` and `later_events`, `/health` answering 200.
   - **Decided by the athlete** with the step's plan, approved on 2026-12-10
     ("Approve as written"), six picks, each as recommended: (1) any number of events
     and marker goals in force, the only new refusal a second event on a day that
@@ -19817,13 +19821,17 @@ athlete on 2026-12-08).
     moved to part 2; R199 brought up to date.
   - **What is left:**
     - Part 2: a marker goal beside an A event (picks 4 and 5; R166, R178, R204),
-      its plan put to the athlete before it is built.
-    - The pull request, its merge and its deploy: to be recorded. The branch is not
-      pushed yet.
-    - The coach's prompt (lane A's) is silent on several goals (15.4).
+      its plan put to the athlete before it is built. Its plan was approved on
+      2026-12-11 and it is built ("Seasons of several goals, part 2", below).
+    - The pull request, its merge and its deploy: recorded above (PR 71).
+    - The coach's prompt (lane A's) is silent on several goals (15.4). Brought in
+      line with part 1 by lane A's follow-up to the coach's instructions, PR 72
+      (`a6bb3b9`), merged on 2026-12-11 at 15:41 UTC (15.4, "Changed again in the
+      follow-up to the coach's instructions").
     - Of pick 5, Settings says under a goal in force why the plan does not plan it
       yet and Planning's outline names the later A events (piece 8); part 2 owes
-      the sentence of a test week beside an A event's plan (R203).
+      the sentence of a test week beside an A event's plan (R203), built in part 2
+      (`test_week_note` on Settings, `TEST_IN_LAST_WEEKS` on Planning).
     - Open: R201 to R212, and R43.
 
 - A load taken as typed (a follow-up of the week brief, with no step number; 4.1,
@@ -19884,6 +19892,131 @@ athlete on 2026-12-08).
     narrowed: a week never changed shows the warning Generate stored for a load
     the athlete typed.
   - **What is left:** the review, the pull request, its merge and its deploy.
+
+- Seasons of several goals, part 2 (step 17, part 2; 3.2, 4.2, 4.4, 6, 10.1, 10.2,
+  11.1, 11.2, 11.3, 12.3, 15.3, 15.4, 16, 17, 18), on 2026-12-11. A plan with an A
+  event reads a marker goal whose test week is not after the event's week, a later
+  one waiting for the event; the focus holds in the event's base and build weeks
+  within the goal's block, the cycle staying the event's; the test is asked in its
+  week only when that week has the focus, and a test week in the last weeks before
+  the event says so; the phases are split by the focus; Settings says under the goal
+  read what its test week is in the plan towards the event; the coach is told the
+  goal is read (3.2 and 10.2, "A marker goal beside an A event, as built (part
+  2)"). Planned and checked by a checker session, written by subagents, one writer
+  at a time, each piece's diff read by the checker before the next. Branch
+  `stage-3/seasons-2`, cut from `main` at `6d55648`, with `main` merged in twice: at
+  `a6bb3b9` (PR 72, lane A's follow-up to the coach's instructions; `c8950b7`) and at
+  `2abf203` (PR 73, lane A's load taken as typed; `ed85745`), where two files
+  conflicted and both sides were kept whole: in `backend/app/editing/store.py` the
+  import of `app.planner.stored` holds both `focus_read` and
+  `load_as_typed_planned`, and `_rebuild` keeps this part's focus and test from
+  `focus_read` with `main`'s `load_as_typed` beside them; in
+  `backend/app/planner/plan.py` `_held`'s brief limits take this part's test
+  (`_test_asked`) with `main`'s `aims_at_nothing`, `_built`'s docstring says both,
+  `main`'s local `goal`, which this part no longer reads, is left out, and the call
+  keeps this part's focus and test with `main`'s `load_as_typed`; every other file
+  merged without conflict, the documents as `main` wrote them. Migration 0032 (the
+  next free number is 0033); no new dependency, no new route, no change to a
+  methodology file or to the threshold tests' file, nothing sent to Intervals.icu,
+  no model called. It takes the risk numbers R213 to R239, R240 to R244 being lane
+  A's.
+  - **Decided by the athlete** with the part's plan, approved on 2026-12-11
+    ("Approve as written"), two picks, both (a), as recommended: (1) a marker goal
+    whose test week comes after the A event the plan aims at waits for the event,
+    and Settings says so; (2) the sentences Settings says of a test week are the
+    server's fixed sentences, as part 1 built `not_planned_yet`. The fifteen rulings
+    put with the plan were approved with it: (1) which goal, as without an event,
+    but beside an A event only a goal whose test week is not after the event's week;
+    (2) the focus in the weeks of the goal's block that are base or build weeks of
+    the outline, never a peak or a taper week, never the event's own week, one pure
+    function asked by the outline, the plan and the store; (3) the cycle the
+    event's, the goal moving no recovery week, a test week that is a build week of
+    the cycle still planned; (4) the test asked only in the goal's test week when
+    that week has the focus, step 16's tries, no check loosened, `TEST_LEFT_OUT`
+    where it has no week and in the week after an A event; (5) in a peak or a taper
+    week or the event's week no test asked and a second fixed sentence said; (6)
+    the phases split where the focus begins and ends, `P-PHASES` letting exactly
+    that by, `B-FOCUS` keeping its two cases with no event and one new case with
+    one, migration 0032, the focus changing no load; (7) the copy's `"marker"`
+    beside its event with `place` null, read strictly, `week_before` asking the
+    event first, `PARAMETERS_VERSION` still 1, the distance the event's; (8) the
+    brief's key sessions 0 only where the test is asked; (9) `not_planned_yet`
+    without `NOT_READ_BESIDE_AN_A_EVENT`; (10) Settings' new field, a fixed
+    sentence or null, from the A event the plan aims at and the methodology chosen
+    as installed, by the outline's own counting; (11) Planning: no new part, the
+    test week saying its test, the second sentence or `TEST_LEFT_OUT`, a plan made
+    before warning by `goal_changed`; (12) the coach's `read_by_the_plan` by rule 1
+    without the tests, the field of rule 10 not sent, lane A told; (13) the editor
+    and "Make again" as step 16 part 2; (14) a fifteenth reference athlete, read by
+    the athlete before the pieces after; (15) a plan with an A event and no goal,
+    and a plan with a goal and no event, byte for byte.
+  - **Rulings of the checker** made while building; they remain rulings, not the
+    athlete's decisions, and are told to the athlete in the review report: R-a,
+    before piece 1, `B-FOCUS` beside an event checks that no phase with a focus
+    holds the event's day (`holds_event`) in place of ruling 6's "a phase with a
+    focus is a base or a build phase", which `PlanPhase`'s constructor already
+    refuses, the same intent with a case a plan can have (11.1, R213); R-b, after
+    piece 5, Planning's outline with both the plan's event and its marker goal says
+    the event's line and then a line of its own for the goal, "Marker goal: raise
+    your FTP. Focus block from ... to ..., test in the week of ....", where the
+    screen as first built said only the event's, against ruling 11; the words are
+    the checker's (4.2, R222). A writer's choice the checker kept: the sentence of a
+    test week in the last weeks is said for a week whose plan's file is no longer
+    installed as it was (R218).
+  - **Deliberate changes of behaviour**, in one place: a plan with an A event reads
+    a marker goal; `NOT_READ_BESIDE_AN_A_EVENT` is gone; a stored plan with an A
+    event made before this part, beside a marker goal now read, says the goal
+    changed (ruling 11); the coach's `read_by_the_plan` may be true beside an A
+    event, and the text of `get_athlete_state`'s description, which the provider
+    reads, says the new rule (changed by the writer of piece 3; lane A told); the
+    tests of part 1 that held a goal unread beside an A event were changed on
+    purpose, and those that counted fourteen reference athletes changed to fifteen.
+  - **The pieces**, in the order of their commits: the rules in `focus.py`
+    (`83c5ea3`); the outline's checks, `P-PHASES` and `B-FOCUS` (`a71fb33`); the
+    outline beside an A event and `cycle_week` (`f7198b6`); `main` at `a6bb3b9`
+    merged in (`c8950b7`); migration 0032 (`f5d8365`); the plan and the copy
+    (`7900f77`); Generate, `goal_read`, `week_before` and `not_planned_yet`
+    (`5aec3b2`); the fifteenth reference athlete (`a401417`); a stored week's
+    reading, `focus_read` and `test_sentence` (`a189589`); `test_week_note` on the
+    goals' routes, with its example and type (`57c175f`); the coach's
+    `read_by_the_plan` (`efdd806`); Settings' note (`3a77c96`); the mock's scenes
+    (`7037ad2`); Planning's test of the second sentence (`10fd2e4`); the outline's
+    line of the goal beside the event, by R-b (`221414e`); `main` at `2abf203`
+    merged in (`ed85745`); and these documents.
+  - **What it changed** for a plan with an A event and no marker goal read, and for
+    a plan with a marker goal and no A event: nothing. The fourteen reference
+    fixtures of before came out of `--write` byte for byte; the fifteenth is new.
+    The writers' drawn comparisons against `main`, inputs pickled and built by the
+    old code taken out of `origin/main` with `git archive`: 12,500 outlines with no
+    goal beside an event (piece 1), 2,000 plans with no goal beside an event (piece
+    2) and 101,556 readings of stored weeks (piece 3) equal to `main`'s; each is a
+    writer's claim, not a run of the checker.
+  - **The fifteenth reference athlete** (11.3): the triathlete on Polarized with her
+    A event and an FTP goal on 2027-02-21 with a block of 6 weeks, her reference
+    weeks `build`, `recovery` (her test week), `after_block` and `event`. Her weeks
+    were put to the athlete on 2026-12-11 with three things said (January's focus
+    weeks hold one key ride; the rotation starts again after the test week and the
+    key ride moves to Thursday; her week of 8 March ends short of its target,
+    limited by hours). Her weeks wait for the athlete's reading.
+  - **Admissions** (the athlete is told each): the writer of piece 1 piped one early
+    test run into `tail`, and the writer of piece 3 one; both ran those tests again
+    unpiped.
+  - **The checker's look at the mock** (2026-12-11, at 1280 and at 375 pixels):
+    Settings' Goal section under `marker-event` with `sports=all` (the note under
+    the FTP goal, the CSS goal's sentence) and under `season` with `sports=all` (the
+    shorter note), and Planning under `test-last-weeks` (the week's sentence of the
+    test left out, the outline's two goal lines); no sideways scroll at 375, no
+    console error.
+  - **The checker's whole run:** to be recorded.
+  - **Risks:** R213 to R223; R166, R178 and R204 closed; R203 brought up to date.
+  - **What is left:**
+    - The athlete's reading of the fifteenth reference athlete's weeks.
+    - The checker's whole run, the review report, and the athlete's push word.
+    - The pull request, its merge and its deploy: to be recorded. The branch is not
+      pushed yet.
+    - The coach's prompt (lane A's) has four phrases only partly true beside an A
+      event, sent to lane A as facts (15.4, R223).
+    - Open: R213 to R223, and R203.
 
 ### Stage 4 — Adaptation and conversation
 
