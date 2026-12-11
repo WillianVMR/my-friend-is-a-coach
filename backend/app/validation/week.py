@@ -103,6 +103,15 @@ _TARGET_BOUNDS: dict[Anchor, _TargetBounds] = {
 }
 
 
+def target_bounds(anchor: Anchor) -> tuple[int, int]:
+    """The sane bounds of a resolved target against `anchor`, both ends included: the least
+    and the most S-TARGET holds a resolved number to (`_TARGET_BOUNDS`). The coach's
+    written sessions are refused outside them (`app.planner.written`), from this one
+    table."""
+    bounds = _TARGET_BOUNDS[anchor]
+    return bounds.least, bounds.most
+
+
 SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
