@@ -33,6 +33,16 @@ def check(reply: str, *results: object, texts: tuple[str, ...] = ()) -> tuple[st
 # --- found and not found -------------------------------------------------------------------
 
 
+def test_a_number_found_only_in_a_drafts_reading_of_its_week_is_not_supported() -> None:
+    # A draft of sessions keeps the reading of its week, hexadecimal digits of the
+    # server's (step C4 of the coach); the same digits elsewhere support as before.
+    reading = "unmade:" + "4821" + "ab" * 30
+    result = {"draft": {"load": 150, "read": reading}}
+
+    assert check("Load 150, then 4821.", result) == ("4821",)
+    assert check("Load 150, then 4821.", {"draft": {"load": 150, "note": reading}}) == ()
+
+
 def test_a_number_a_result_gave_is_supported() -> None:
     assert check("Your load this week was 342.", {"load": 342}) == ()
 
