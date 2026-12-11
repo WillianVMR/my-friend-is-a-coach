@@ -3921,6 +3921,38 @@ def test_a_marker_goal_added_after_the_plans_a_event_changes_nothing(
     assert made_from["event_changed"] is False
 
 
+def test_a_plan_made_beside_its_a_event_with_a_marker_goal_unchanged_says_no_change(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # The marker goal of the week of 22 February, before the A event's week, set before
+    # Generate: the plan read it beside its event (step 17 of stage 3, part 2), and the
+    # goal Generate would read now is the same.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 2, 24))
+    generate(api)
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["goal_changed"] is False
+    assert made_from["event_changed"] is False
+
+
+def test_a_plan_made_beside_its_a_event_whose_marker_goal_changed_says_it(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # A second marker goal of the bike, its test week that of 15 February, earlier than
+    # the first's: Generate would now read it (the earliest test week), so the goal the
+    # plan read beside its event changed; its event has not.
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 2, 24))
+    generate(api)
+    with Session(engine) as session, session.begin():
+        a_marker_goal(session, with_an_event, date(2027, 2, 17))
+
+    made_from = the_plan(api)["plan"]["made_from"]
+    assert made_from["goal_changed"] is True
+    assert made_from["event_changed"] is False
+
+
 def test_an_a_event_set_in_a_base_plans_week_stays_a_change_once_its_day_passed(
     api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
 ) -> None:

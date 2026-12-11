@@ -435,8 +435,10 @@ def test_left_out_of(generated: GeneratedWeek, installed: Mapping[str, LoadedMet
     no standing session of the test (step 16 of stage 3, part 2), for the routes to answer
     with `focus.TEST_LEFT_OUT`.
 
-    `app.planner.stored.test_left_out` of the plan's copy, the week's Monday and its
-    sessions that stand. False for an edited week (`GeneratedWeek.edited`) and when the
+    `app.planner.stored.test_left_out` of the plan's copy, the week's Monday, its phase
+    as stored and its sessions that stand, so a test week in the last weeks before the
+    plan's A event, which asked no test, left none out (step 17 of stage 3, part 2).
+    False for an edited week (`GeneratedWeek.edited`) and when the
     plan's file is not installed with the same hash, as for the double days left out
     (`doubles_left_out_of`): a test skipped, deleted or replaced by hand is the
     athlete's, and a week is not judged against another file. Worked out when read and
@@ -448,7 +450,13 @@ def test_left_out_of(generated: GeneratedWeek, installed: Mapping[str, LoadedMet
     loaded = installed.get(plan.methodology_id)
     if loaded is None or loaded.sha256 != plan.methodology_hash:
         return False
-    return test_left_out(plan.parameters, generated.week.week_start, generated.standing)
+    return test_left_out(
+        plan.parameters,
+        generated.week.week_start,
+        # The table takes only the outline's names.
+        cast(PhaseName, generated.week.phase),
+        generated.standing,
+    )
 
 
 # A name that starts with `test_` is collected by pytest wherever it is imported.

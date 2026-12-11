@@ -109,12 +109,14 @@ from app.planner.stored import (
     doubles_left_out,
     events_built,
     events_planned,
+    focus_read,
     marker_planned,
     parameters,
     reads_run_lthr,
     split_planned,
     sports_planned,
     test_left_out,
+    test_sentence,
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
@@ -459,6 +461,8 @@ class WeekTest(BaseModel):
     planned: bool
     # `focus.TEST_LEFT_OUT` when the builder left the test out; null otherwise, and
     # for an edited week or a plan's file not installed as it was.
+    # `focus.TEST_IN_LAST_WEEKS` when the test was not asked, its week being in the
+    # last weeks before the plan's A event, edited or not (step 17 of stage 3, part 2).
     sentence: str | None
 
 
@@ -1826,10 +1830,13 @@ def planned_week(
         ),
         own_split=_own_split(generated.plan.parameters),
         events=week_events(events_built(generated.plan.parameters), week_of(week.week_start)),
-        focus=_week_focus(copy, week_of(week.week_start)),
+        # The table takes only the outline's names.
+        focus=_week_focus(copy, week_of(week.week_start), cast(PhaseName, week.phase)),
         test=_week_test(
             copy,
             week_of(week.week_start),
+            # The table takes only the outline's names.
+            cast(PhaseName, week.phase),
             standing,
             store.test_left_out_of(generated, installed),
         ),
@@ -1912,11 +1919,15 @@ def made_week(
         ),
         own_split=_own_split(copy),
         events=week_events(events_of(made.inputs), first.week),
-        focus=_week_focus(copy, first.week),
+        focus=_week_focus(copy, first.week, first.phase),
         # Every session of a week made stands, and it is neither edited nor of
         # another file, so the copy alone says the test left out.
         test=_week_test(
-            copy, first.week, sessions, test_left_out(copy, first.week.first_day, sessions)
+            copy,
+            first.week,
+            first.phase,
+            sessions,
+            test_left_out(copy, first.week.first_day, first.phase, sessions),
         ),
     )
 
@@ -1928,28 +1939,38 @@ class _Named(Protocol):
     def template_id(self) -> str: ...
 
 
-def _week_focus(copy: Mapping[str, Any], week: Week) -> Sport | None:
-    """The week's focus by the marker goal its plan's copy holds (`focus.focus_of`), or
-    None when the copy holds none (step 16 of stage 3, part 2)."""
-    planned = marker_planned(copy)
-    return None if planned is None else focus.focus_of(planned.goal, week)
+def _week_focus(copy: Mapping[str, Any], week: Week, phase: PhaseName) -> Sport | None:
+    """The week's focus by the marker goal its plan's copy holds, or None when the copy
+    holds none (step 16 of stage 3, part 2): `focus_read`'s, with the week's phase, so a
+    plan with an A event has it only in a base or a build week (step 17 of stage 3, part
+    2, ruling 2)."""
+    read = focus_read(copy, week, phase)
+    return None if read is None else read.focus
 
 
 def _week_test(
-    copy: Mapping[str, Any], week: Week, standing: Iterable[_Named], left_out: bool
+    copy: Mapping[str, Any],
+    week: Week,
+    phase: PhaseName,
+    standing: Iterable[_Named],
+    left_out: bool,
 ) -> WeekTest | None:
     """The week's test, when it is the test week of the marker goal its plan's copy holds
-    (`focus.holds_test`), else None (step 16 of stage 3, part 2). `standing` are the
-    week's sessions that stand, `left_out` whether the planner says the test was left out
-    (`store.test_left_out_of` for a stored week, `stored.test_left_out` for one made),
-    which alone gives the sentence, as a brick or a double day left out is said."""
-    planned = marker_planned(copy)
-    if planned is None or not focus.holds_test(planned.goal, week):
+    (`focus_read`'s `test_week`), else None (step 16 of stage 3, part 2). `standing` are
+    the week's sessions that stand, `left_out` whether the planner says the test was left
+    out (`store.test_left_out_of` for a stored week, `stored.test_left_out` for one
+    made). The sentence is `test_sentence`'s: a test week whose test was not asked, in
+    the last weeks before the plan's A event, says `focus.TEST_IN_LAST_WEEKS` whatever
+    its sessions, edited or not (step 17 of stage 3, part 2, ruling 5); one that asked
+    it says `focus.TEST_LEFT_OUT` only when `left_out`, as a brick or a double day left
+    out is said."""
+    read = focus_read(copy, week, phase)
+    if read is None or not read.test_week:
         return None
     return WeekTest(
-        marker=planned.goal.marker,
-        planned=any(one.template_id == planned.test for one in standing),
-        sentence=focus.TEST_LEFT_OUT if left_out else None,
+        marker=read.planned.goal.marker,
+        planned=any(one.template_id == read.planned.test for one in standing),
+        sentence=test_sentence(read, left_out),
     )
 
 
