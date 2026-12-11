@@ -11,6 +11,7 @@ answer, and every value expected of that is worked out by hand beside its test.
 """
 
 import dataclasses
+import math
 from datetime import UTC, date, datetime, time
 from fractions import Fraction
 from typing import Any
@@ -480,6 +481,71 @@ def test_the_brief_of_the_plans_copy_binds_the_week_made_again(engine: Engine) -
     # The one long ride added lasts the 6,000 s the brief asked.
     (long_ride,) = [one for one in added_rows(engine, week) if one.reason == "long"]
     assert long_ride.seconds == 6_000
+
+
+# The copy of a week made with a load the athlete typed above the most (decided by the
+# athlete on 2026-12-11): its brief's load, the week's 300, and `"load_as_typed"`.
+TYPED = {
+    **PARAMETERS,
+    "brief": {"load": 300.0},
+    "brief_by": "athlete",
+    "brief_why": None,
+    "load_as_typed": True,
+}
+
+
+def typed_week(engine: Engine, parameters: dict[str, Any]) -> StoredWeek:
+    athlete_id = an_athlete(engine)
+    ids = store_planned(
+        engine, athlete_id, MONDAY, sessions(), polarized(), made_at=MADE_AT, parameters=parameters
+    )
+    return StoredWeek(athlete_id, *ids)
+
+
+def standing_load(engine: Engine) -> float:
+    return sum(one.planned_load for one in every_row(engine) if one.stands)
+
+
+def test_whether_the_load_is_taken_as_typed_is_read_from_the_copy(engine: Engine) -> None:
+    typed = typed_week(engine, dict(TYPED))
+    rebuild = read(engine, typed).editing.rebuild
+    assert rebuild is not None
+    assert rebuild.load_as_typed
+
+
+def test_a_copy_without_a_load_taken_as_typed_reads_as_none(
+    engine: Engine, week: StoredWeek
+) -> None:
+    rebuild = read(engine, week).editing.rebuild
+    assert rebuild is not None
+    assert not rebuild.load_as_typed
+
+
+@pytest.mark.parametrize("as_typed", [True, False])
+def test_a_week_made_again_keeps_a_load_taken_as_typed_and_its_warning(
+    engine: Engine, as_typed: bool
+) -> None:
+    # No series: a fitness of 0 before the week, whose ramp of 5 lets it carry about
+    # 7 x 5 / c = 228 spread evenly, under the week's 300. Made again with the load
+    # taken as typed, the week is built toward its 300 and W-RAMP stays a warning of
+    # the change; with the same copy not taken as typed, W-RAMP holds the week.
+    parameters = dict(TYPED)
+    if not as_typed:
+        del parameters["load_as_typed"]
+    week = typed_week(engine, parameters)
+
+    preview_and_apply(engine, week, [RegenerateWeek()])
+
+    after = [one["invariant"] for one in changes(engine)[-1].violations]
+    load = standing_load(engine)
+    if as_typed:
+        assert "W-RAMP" in after
+        assert load > 7 * 5 / (1 - math.exp(-1 / 6))
+    else:
+        # The ramp is judged on the fitness stepped day by day, so the week may carry a
+        # little more or less than an even week would: it is the rule that holds.
+        assert "W-RAMP" not in after
+        assert load < 300.0
 
 
 def test_the_preferences_as_stored_now_are_read(engine: Engine, week: StoredWeek) -> None:

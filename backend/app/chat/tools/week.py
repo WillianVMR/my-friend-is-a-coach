@@ -138,7 +138,9 @@ class PlannedSums(BaseModel):
     # A session of it was changed by hand, skipped or deleted since Generate made it.
     edited: bool
     # The rules the week breaks after its newest change by hand, in the order Planning
-    # lists them; empty when it has no change.
+    # lists them; with no change, those stored with it when Generate made it (W-RAMP of
+    # a load the athlete typed above the most, decided by the athlete on 2026-12-11),
+    # else empty.
     warnings: list[WeekWarning]
 
 
@@ -277,7 +279,8 @@ GET_WEEK = Tool(
         " activities that count add up to with fitness, fatigue and form at the week's end,"
         " and, for a week a plan generated, what its planned sessions add up to with the"
         " planned time in each zone beside the target of the week's phase, whether it was"
-        " changed by hand since it was generated and the rules it breaks after that change."
+        " changed by hand since it was generated and the rules it breaks after that change"
+        " or, with no change, as Generate stored them."
         " A planned session's `double`, null for none, is its place among the two threshold"
         " key sessions of a double threshold day."
         " Call it when the"

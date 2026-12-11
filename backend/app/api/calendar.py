@@ -182,7 +182,8 @@ class WeekPlanned(BaseModel):
     intensity: PlannedIntensity | None
     # As GET /plan/weeks says them of the same week (step 12 of stage 3): whether a
     # session of it was changed by a command, skipped or deleted, and the rules it
-    # broke after its newest change, as that change stored them.
+    # broke after its newest change, as that change stored them, or with no change
+    # those stored with it when it was made (a load taken as typed, 2026-12-11).
     edited: bool
     warnings: list[EditViolation]
 
