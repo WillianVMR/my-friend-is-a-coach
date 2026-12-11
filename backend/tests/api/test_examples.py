@@ -132,6 +132,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "coach.json": coach.CoachStatus,
     "coach-conversations.json": coach.Conversations,
     "coach-conversation.json": coach.ConversationDetail,
+    # A conversation whose draft of a brief builds a week that breaks a rule.
+    "coach-conversation-brief-warned.json": coach.ConversationDetail,
     # Conversations whose last message holds a draft of sessions: a whole week, and a
     # single change (step C4 of the coach).
     "coach-conversation-sessions.json": coach.ConversationDetail,
