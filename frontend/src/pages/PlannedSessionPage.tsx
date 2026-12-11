@@ -4,34 +4,27 @@ import {
   plannedSessionKey,
   usePlannedSession,
   type PlannedSessionDetail,
-  type SessionRepeat,
-  type SessionStep,
 } from '../api/plan'
 import type {
-  Anchor,
   PlannedEnvironment,
-  PlannedSport,
   SessionBrick,
-  SessionHrCeiling,
   SessionSnapshot,
-  StepKind,
 } from '../api/types'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
   formatDateTime,
   formatDay,
-  formatDistance,
   formatDuration,
   formatHeartRate,
   formatNumber,
   formatPace,
-  formatRange,
   formatWatts,
   formatWeekday,
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
+import { StepList } from './calendar/Steps'
 import { useAnswerFocus } from './planning/answerFocus'
 import { OutsideAnswers } from './planning/OutsideAnswers'
 import {
@@ -107,26 +100,6 @@ const WHERE: Record<PlannedEnvironment, string> = {
   open_water: 'In open water',
 }
 
-/** What a step is for, in words: the screen's, not the server's. */
-const KIND_WORDS: Record<StepKind, string> = {
-  warmup: 'Warm-up',
-  work: 'Work',
-  recovery: 'Recovery',
-  cooldown: 'Cool-down',
-}
-
-/**
- * The unit of a target, the threshold its percentage is of, and whether it is
- * a pace (seconds written as minutes and seconds), by its anchor. A step
- * against CSS has no percentage.
- */
-const ANCHORS: Record<Anchor, { unit: string; of: string; pace: boolean }> = {
-  ftp: { unit: ' W', of: 'FTP', pace: false },
-  lthr: { unit: ' bpm', of: 'LTHR', pace: false },
-  threshold_pace: { unit: '/km', of: 'threshold speed', pace: true },
-  css: { unit: '/100 m', of: 'CSS', pace: true },
-}
-
 /**
  * What is said in place of the text when the server wrote none: a session
  * whose steps are against both FTP and LTHR (spec 14.3). A ruling of step 12:
@@ -138,50 +111,6 @@ const NO_TEXT =
 /** What the page says of a leg of a brick: its place and the brick's kind, the server's. */
 const legSentence = ({ kind, leg, legs }: SessionBrick) =>
   `Leg ${leg} of ${legs} of a brick: ${BRICK_NAMES[kind].toLowerCase()}. Each leg starts when the one before it ends.`
-
-/** Whose LTHR a heart rate ceiling is below, by the session's sport, inside a sentence. */
-const WHOSE_LTHR: Record<PlannedSport, string> = {
-  bike: "the bike's",
-  run: "the run's",
-  swim: "the swim's",
-}
-
-/** "5 beats", or "1 beat". */
-const beatsInWords = (beats: number) =>
-  `${beats} ${beats === 1 ? 'beat' : 'beats'}`
-
-/**
- * A heart rate ceiling in words (the Norwegian step of stage 3): its beats
- * per minute and how far below LTHR, both the server's; without the beats,
- * how far below LTHR and where the LTHR is confirmed to see them.
- */
-function HrCeilingLine({
-  ceiling,
-  sport,
-}: {
-  ceiling: SessionHrCeiling
-  sport: PlannedSport
-}) {
-  const below = beatsInWords(ceiling.below_lthr)
-  return ceiling.beats === null ? (
-    <p className={own.ceiling}>
-      Heart rate at least {below} below your LTHR.{' '}
-      <Link to="/settings#thresholds">
-        Confirm {WHOSE_LTHR[sport]} LTHR in Settings
-      </Link>{' '}
-      to see it in beats.
-    </p>
-  ) : (
-    <p className={own.ceiling}>
-      Heart rate at or below {formatHeartRate(ceiling.beats)} ({below} below
-      LTHR).
-    </p>
-  )
-}
-
-/** Whether two ceilings say the same, so a repeat says its ceiling once. */
-const sameCeiling = (one: SessionHrCeiling, other: SessionHrCeiling) =>
-  one.below_lthr === other.below_lthr && one.beats === other.beats
 
 function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
@@ -214,6 +143,14 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
             <span key={mark}>{mark}</span>
           ))}
         </p>
+      )}
+      {/*
+       * A session the coach wrote (step C4 of the coach): "Written by the
+       * coach" is among its marks, and its purpose, the coach's words as
+       * stored, is said under them.
+       */}
+      {session.purpose !== null && (
+        <p className={own.purpose}>{session.purpose}</p>
       )}
       {/* Editing lives on Planning (spec 4.1): every planned session leads there. */}
       <p className={own.change}>
@@ -265,21 +202,7 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
             ))}
           </dl>
         </div>
-        {/*
-         * A list, not a table: a screen reader says how many steps there are
-         * and where it is among them, and a repeat is an item that holds its
-         * own list, so its steps are heard as inside it. A table has no
-         * way to hold rows under a row.
-         */}
-        <ol aria-label="Steps" className={own.steps}>
-          {session.steps.map((item, index) =>
-            'count' in item ? (
-              <Repeat key={index} repeat={item} sport={session.sport} />
-            ) : (
-              <Step key={index} step={item} sport={session.sport} />
-            ),
-          )}
-        </ol>
+        <StepList steps={session.steps} sport={session.sport} />
       </section>
 
       <section aria-labelledby={sentId} className={styles.section}>
@@ -372,94 +295,4 @@ function thresholdsOf(session: PlannedSessionDetail) {
         },
       ]
   }
-}
-
-/**
- * One step: its kind in words, its length, its target and the share of its
- * threshold, and under it its heart rate ceiling unless its repeat says it.
- */
-function Step({
-  step,
-  sport,
-  ceiling = true,
-}: {
-  step: SessionStep
-  sport: PlannedSport
-  ceiling?: boolean
-}) {
-  const { unit, of, pace } = ANCHORS[step.anchor]
-  const [low, high] = step.target
-  // A pace's ends come from the server, the faster first.
-  const target = pace
-    ? low === high
-      ? `${formatPace(low)}${unit}`
-      : `${formatPace(low)}–${formatPace(high)}${unit}`
-    : formatRange(low, high, unit)
-  return (
-    <li className={own.step}>
-      <span className={own.kind}>{KIND_WORDS[step.kind]}</span>
-      {' · '}
-      {step.metres === null
-        ? formatDuration(step.seconds)
-        : // Only a swim's step is by distance.
-          formatDistance(step.metres, 'swim')}
-      {' · '}
-      {target}
-      {step.percent !== null && (
-        <>
-          {' · '}
-          <span className={own.share}>
-            {formatRange(step.percent[0], step.percent[1], '%')} of {of}
-          </span>
-        </>
-      )}
-      {ceiling && step.hr_ceiling !== null && (
-        <HrCeilingLine ceiling={step.hr_ceiling} sport={sport} />
-      )}
-    </li>
-  )
-}
-
-/**
- * Steps done a number of times over: the count, and the steps under it. When
- * more than one of its steps has a heart rate ceiling and all have the same,
- * it is said once, under the steps; otherwise each step says its own, so a
- * repeat with one work step says it under that step.
- */
-function Repeat({
-  repeat,
-  sport,
-}: {
-  repeat: SessionRepeat
-  sport: PlannedSport
-}) {
-  const countId = useId()
-  const ceilings = repeat.steps.flatMap((step) =>
-    step.hr_ceiling === null ? [] : [step.hr_ceiling],
-  )
-  const [first] = ceilings
-  const shared =
-    first !== undefined &&
-    ceilings.length > 1 &&
-    ceilings.every((one) => sameCeiling(one, first))
-      ? first
-      : null
-  return (
-    <li className={own.repeat}>
-      <p id={countId} className={own.count}>
-        {repeat.count} ×
-      </p>
-      <ol aria-labelledby={countId} className={own.steps}>
-        {repeat.steps.map((step, index) => (
-          <Step
-            key={index}
-            step={step}
-            sport={sport}
-            ceiling={shared === null}
-          />
-        ))}
-      </ol>
-      {shared !== null && <HrCeilingLine ceiling={shared} sport={sport} />}
-    </li>
-  )
 }
