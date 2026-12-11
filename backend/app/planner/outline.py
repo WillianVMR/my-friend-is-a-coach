@@ -95,6 +95,9 @@ SetBy = Literal["progression", "ramp", "ceiling", "brief"]
 
 # The phases a step cycle runs through: every one but the taper (spec 9.4).
 _CYCLED: tuple[PhaseName, ...] = ("base", "build", "peak")
+# The phases that may have a marker goal's focus: a base, or beside an A event a build
+# (step 17 of stage 3, part 2, ruling 6 and the checker's ruling R-a).
+_FOCUSED: tuple[PhaseName, ...] = ("base", "build")
 
 
 def _number(value: object) -> bool:
@@ -305,8 +308,9 @@ class OutlineInputs:
 class PlanPhase:
     """A phase of the outline, from its first day to its last, both included.
 
-    `focus` is the sport of a marker goal's focus block, on a base phase alone,
-    None otherwise and by default (step 16 of stage 3, part 2).
+    `focus` is the sport of a marker goal's focus block, on a base phase (step
+    16 of stage 3, part 2) or, beside an A event, a build phase (step 17 of
+    stage 3, part 2), never a peak or a taper; None otherwise and by default.
     """
 
     name: PhaseName
@@ -322,8 +326,8 @@ class PlanPhase:
         if self.focus is not None:
             if self.focus not in get_args(Sport):
                 raise ValueError("a phase's focus is a sport: bike, run or swim")
-            if self.name != "base":
-                raise ValueError("only a base phase has a focus")
+            if self.name not in _FOCUSED:
+                raise ValueError("only a base or a build phase has a focus")
 
 
 @dataclass(frozen=True)

@@ -149,19 +149,29 @@ def _taper(outline: Outline) -> Iterator[Violation]:
 
 
 def _focus(outline: Outline) -> Iterator[Violation]:
-    """B-FOCUS: a phase with a focus is the outline's last phase, and its last week is a
-    recovery week (step 16 of stage 3, part 2): the test week ends the plan, and the
-    cycle is counted back so that it is a recovery week.
+    """B-FOCUS: with no event, a phase with a focus is the outline's last phase, and its
+    last week is a recovery week (step 16 of stage 3, part 2): the test week ends the
+    plan, and the cycle is counted back so that it is a recovery week. With an event
+    (step 17 of stage 3, part 2), no phase with a focus holds the event's day: the
+    event's own week has no focus, and the cycle is the event's.
 
-    Two cases, neither with a number: a phase with a focus that is not the last
-    phase, at its first day; and a phase with a focus whose last week is not a
-    recovery week, at that week's Monday. The last week of a phase is the week
-    whose Monday is the latest of the outline's within the phase; a phase that
-    holds no Monday of the outline has no week to judge.
+    With no event, two cases, neither with a number: a phase with a focus that is
+    not the last phase, at its first day; and a phase with a focus whose last week
+    is not a recovery week, at that week's Monday. The last week of a phase is the
+    week whose Monday is the latest of the outline's within the phase; a phase that
+    holds no Monday of the outline has no week to judge. With an event, neither of
+    those is checked, and one case is, with no number: a phase with a focus whose
+    days hold the event's day, at its first day (the checker's ruling R-a: that a
+    focus stands on a base or a build is the constructor's of `PlanPhase`).
     """
     phases = outline.phases
+    event = outline.event_day
     for index, phase in enumerate(phases):
         if phase.focus is None:
+            continue
+        if event is not None:
+            if phase.first_day <= event <= phase.last_day:
+                yield violation("B-FOCUS", "holds_event", _on(phase.first_day))
             continue
         if index != len(phases) - 1:
             yield violation("B-FOCUS", "not_last_phase", _on(phase.first_day))
@@ -179,14 +189,10 @@ def _holding(phases: tuple[PlanPhase, ...], day: date) -> PlanPhase | None:
     return next((one for one in phases if one.first_day <= day <= one.last_day), None)
 
 
-def _focus_after_base(before: PlanPhase, phase: PlanPhase) -> bool:
-    # The one name twice P-PHASES lets by: a base with a focus after a base without one.
-    return (
-        before.name == "base"
-        and before.focus is None
-        and phase.name == "base"
-        and phase.focus is not None
-    )
+def _split_by_focus(before: PlanPhase, phase: PlanPhase) -> bool:
+    # The one name twice P-PHASES lets by: a phase split where a focus begins or ends,
+    # one of the two with a focus and the other without (step 17 of stage 3, part 2).
+    return before.name == phase.name and (before.focus is None) != (phase.focus is None)
 
 
 def _phases(outline: Outline) -> Iterator[Violation]:
@@ -198,10 +204,11 @@ def _phases(outline: Outline) -> Iterator[Violation]:
     first that does not start on a Monday, since phases change on Mondays
     (the first is held to the first week's Monday already), at its first day;
     a phase that does not come after the one before in the order base, build,
-    peak, taper (a name twice included, but for a base with a marker goal's
-    focus right after a base without one, step 16 of stage 3, part 2), at the
-    later; a last phase that does not end on the event day, or without an
-    event on the last week's Sunday;
+    peak, taper (a name twice included, but for two phases of one name of which
+    one has a marker goal's focus and the other none, where a phase is split as
+    the focus begins or ends, step 17 of stage 3, part 2), at the later; a
+    last phase that does not end on the event day, or without an event on the
+    last week's Sunday;
     and a week whose phase is not that of the first phase holding its Monday,
     or whose Monday no phase holds. A phase is placed by its first day, or by
     its last for the end; no case has a number.
@@ -219,7 +226,7 @@ def _phases(outline: Outline) -> Iterator[Violation]:
                 yield violation("P-PHASES", "not_contiguous", _on(phase.first_day))
             if phase.first_day.weekday() != FIRST_WEEKDAY:
                 yield violation("P-PHASES", "not_on_monday", _on(phase.first_day))
-            if _RANK[phase.name] <= _RANK[before.name] and not _focus_after_base(before, phase):
+            if _RANK[phase.name] <= _RANK[before.name] and not _split_by_focus(before, phase):
                 yield violation("P-PHASES", "out_of_order", _on(phase.first_day))
         if phases[-1].last_day != end:
             yield violation("P-PHASES", "last_not_at_end", _on(phases[-1].last_day))

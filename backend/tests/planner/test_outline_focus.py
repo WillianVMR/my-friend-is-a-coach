@@ -320,7 +320,12 @@ def test_a_focus_that_is_not_a_sport_is_refused(focus: object) -> None:
         PlanPhase("base", monday(0), sunday(0), focus)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("name", ["build", "peak", "taper"])
-def test_a_focus_on_a_phase_that_is_not_base_is_refused(name: str) -> None:
-    with pytest.raises(ValueError, match="only a base phase has a focus"):
+def test_a_build_phase_may_have_a_focus() -> None:
+    # Step 17 of stage 3, part 2, ruling 6: beside an A event a build week may have it.
+    assert PlanPhase("build", monday(0), sunday(0), "run").focus == "run"
+
+
+@pytest.mark.parametrize("name", ["peak", "taper"])
+def test_a_focus_on_a_peak_or_a_taper_phase_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="only a base or a build phase has a focus"):
         PlanPhase(name, monday(0), sunday(0), "bike")  # type: ignore[arg-type]
