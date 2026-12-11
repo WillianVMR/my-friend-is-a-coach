@@ -13779,8 +13779,12 @@ step C1 every turn was sent `coach.md` alone.
   The sentences on who is read (`read_by_the_plan`, taken from the field), the
   plan with no A event ahead and no marker goal read, and the week after an A
   event stay true and are unchanged. Tests pin each new sentence and that each
-  replaced one is gone; no field is named anew. 3,928 words. No tool, no
-  `SENT_BY_TOOL`, no coach notes, no frontend and no mock changed.
+  replaced one is gone; no field is named anew. 3,928 words. `get_plan`'s
+  description, which the provider reads, was corrected too: the generated week
+  names the focus's sport "when it is in the block, beside an A event only in a
+  base or build week before the event's week", and the comments of `Phase.focus`
+  and `PlanOutline.week_focus` say the same; no field and no behaviour changed. No
+  other tool, no `SENT_BY_TOOL`, no coach notes, no frontend and no mock changed.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
@@ -19191,8 +19195,13 @@ athlete on 2026-12-08).
     (`app/planner/plan.py`), `BriefLimits.test` (`app/planner/brief.py`),
     `focus_read` and `test_sentence` (`app/planner/stored.py`), `get_plan`'s
     `week_focus` and `week_test` (`app/chat/tools/plan.py`) and `_beside`
-    (`app/chat/tools/athlete_state.py`). No tool, no coach notes, no frontend and
-    no mock changed. The writer's runs after the last code edit: `tests/chat`,
+    (`app/chat/tools/athlete_state.py`). `get_plan`'s description and the
+    comments of `Phase.focus` and `PlanOutline.week_focus` in
+    `app/chat/tools/plan.py` were brought to the same rule (`ab981fd`): the
+    generated week names the focus's sport when it is in the block, beside an A
+    event only in a base or build week before the event's week; no field and no
+    behaviour changed. No other tool, no coach notes, no frontend and no mock
+    changed. The writer's runs after the last code edit (`ab981fd`): `tests/chat`,
     `tests/api/test_examples.py`, `tests/methodology` and
     `tests/api/test_coach.py` on the local test database, 1,691 passed, unpiped;
     the backend's `ruff check`, `ruff format --check` and `mypy` clean. Not run,
