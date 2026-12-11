@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
 from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
@@ -13,13 +14,23 @@ from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
 from app.chat.sentences import ONE_BRIEF
 from app.chat.tools import TOOLS
+from app.chat.tools.athlete_state import AthleteState, EventAimed, MarkerGoalAimed
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
+from app.chat.tools.methodology import KeySessions, MethodologyResult
+from app.chat.tools.methodology import Phase as MethodologyPhase
+from app.chat.tools.methodology import Template as MethodologyTemplate
+from app.chat.tools.plan import MadeFrom, PlanOutline
+from app.chat.tools.plan import Phase as PlanPhase
+from app.chat.tools.planned_session import PlannedSessionResult
 from app.chat.tools.propose_brief import (
     NO_REASON,
     PROPOSE_BRIEF,
     REASON_HOLDS_A_NUMBER,
     SETS_NOTHING,
+    DraftSession,
+    DraftWeek,
 )
+from app.chat.tools.week import PlannedItem
 from app.editing.options import SESSION_COMMANDS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
@@ -29,7 +40,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2900
+MOST_WORDS = 4000
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -125,12 +136,160 @@ def test_the_prompt_says_where_a_weeks_split_comes_from() -> None:
 
 def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
     # get_athlete_state's discipline, format and legs, and get_plan's event_changed
-    # (events, stage 3): a format changes no split, and the plan trains the profile's
-    # sports whatever the event.
-    assert "says whether a threshold or the event has changed since" in COACH
-    assert "an event whose day has passed is not a change." in COACH
-    assert "The plan trains the profile's sports whatever the event" in COACH
-    assert "a triathlon's format and legs, in get_athlete_state, change nothing" in COACH
+    # (events, stage 3; app.api.plan.event_changed, step 15 of stage 3, part 2): a
+    # format changes no split, the plan trains the profile's sports whatever the event
+    # and counts back from an A event alone, and the events near the generated week are
+    # compared even once the plan's own event has passed. get_plan sends no goal_changed.
+    assert "says whether a threshold has changed since, and whether the events have" in COACH
+    assert "where an event whose day has passed is not a change" in COACH
+    assert (
+        "or the events from the Monday before its generated week to the Sunday after it,"
+        " compared even once its own event has passed."
+    ) in COACH
+    assert "It does not say whether a marker goal has changed." in COACH
+    assert "goal_changed" not in MadeFrom.model_fields
+    assert (
+        "The plan trains the profile's sports whatever the event or goal, and counts back"
+        " from the next A event's day alone;"
+    ) in COACH
+    assert "A triathlon's legs, in get_athlete_state, change nothing in the plan" in COACH
+    assert "a triathlon's format and legs" not in COACH
+    assert "counts back from its day" not in COACH
+    assert "plans for the event in force" not in COACH
+
+
+def test_the_prompt_says_what_several_goals_and_the_next_a_event_change() -> None:
+    # Step 17 of stage 3, part 1 (spec 10.2, "A season of several goals, as built (part
+    # 1)"): get_athlete_state's events and marker_goals, event the earliest A event in
+    # force; the plan aims at the next A event (store._own_event) and later ones are
+    # named only by GET /plan's later_events, which get_plan does not send;
+    # read_by_the_plan is read from the field, whose rule part 2 of the step changes.
+    assert "to the week of the next A event" in COACH
+    assert "generating it again plans for the goals as they stand then." in COACH
+    assert "a later A event is planned only once the nearer one has passed" in COACH
+    assert "get_plan does not name it." in COACH
+    assert "later_events" not in PlanOutline.model_fields
+    assert "Several events and marker goals may be in force at once." in COACH
+    assert "event is the earliest A event in force, null without one" in COACH
+    assert "the event a plan counts back from is in get_plan (event_name and event_day)." in COACH
+    assert "the A event the plan aims at" not in COACH
+    assert "with no A event ahead and no marker goal read, the plan is the eight weeks" in COACH
+    assert "take that from the field, not from a rule of your own." in COACH
+    assert "While one is in force no event is." not in COACH
+    assert "which it does when its sport is practiced" not in COACH
+    assert "event names, a brief's reason" in COACH
+    assert "the event's name" not in COACH
+
+
+def test_the_prompt_says_what_the_week_after_an_a_event_holds() -> None:
+    # app.planner.events.after_an_a_event, asked by the outline, the week builder's
+    # counts and BriefLimits.after_a_event (step 17 of stage 3, part 1).
+    assert "The week after the week of an A event is a recovery week" in COACH
+    assert "unless it is a taper week of the next A event" in COACH
+    assert "whatever its kind it holds easy sessions only" in COACH
+    assert "A brief of that week names no key session" in COACH
+    assert "starts the rotation of key sessions again from its beginning." in COACH
+
+
+def test_the_prompt_says_how_to_read_what_long_distance_added() -> None:
+    # Step 20 of stage 3 (spec 9.6, 10.2, "The plan's distance as built" and "The long
+    # key session as built"; 15.3): get_methodology's meant_for and a template's
+    # distance and long; get_plan sends no distance and no tool the warning.
+    assert "its format changes only which key templates a methodology with templates" in COACH
+    assert "(distance in get_methodology); get_plan does not say which it read." in COACH
+    assert "distance" not in MadeFrom.model_fields
+    assert "the event it counts back from and the triathlon distance read from it" in COACH
+    assert "A key template marked long in get_methodology (long) is its sport's long" in COACH
+    assert "and that sport has no other long session that week." in COACH
+    assert "get_methodology says what a methodology is meant for (meant_for)" in COACH
+    assert "no tool gives you that warning" in COACH
+
+
+def test_the_prompt_says_what_b_and_c_events_change() -> None:
+    # Spec 10.2, "B and C events as built" (app.planner.events, bricks, week): no A
+    # event is eight weeks of base (WEEKS_WITHOUT_EVENT); a B or a C event's day is
+    # closed and gives up a key session (keys_given_up); a B event's lighter days hold
+    # easy sessions at their least and no long one, and no brick (on_an_events_days).
+    assert "or covers eight weeks of base without either" in COACH
+    assert "B and C events are not counted back from" in COACH
+    assert "stands for one of its week's key sessions, so that week holds one fewer." in COACH
+    assert "their easy sessions last their least" in COACH
+    assert "unless every easy session of that sport falls on a lighter day" in COACH
+    assert "a brick on an event's day or a lighter day is left out that week;" in COACH
+    assert "light_days in get_athlete_state" in COACH
+    assert "(events)" in COACH
+    assert "(week_events)" in COACH
+
+
+def test_the_prompt_says_how_a_plan_reads_a_marker_goal() -> None:
+    # Spec 3.2, "Marker goals as built", and 10.2, "A plan with a marker goal, as built"
+    # (app.planner.outline.weeks_counted, focus.focus_counts, plan.title_of, the light
+    # eve of app.planner.week, BriefLimits.test, focus.AFTER_TEST).
+    assert "or to the test week of a marker goal it reads" in COACH
+    assert "With a goal it reads, the plan is all base" in COACH
+    assert "In a focus week the focus sport takes half the key sessions, rounded up" in COACH
+    assert "unless the week's brief names the key sessions" in COACH
+    assert (
+        "a marker goal's test comes from the threshold tests' file instead, with the test's"
+        " name as its title and no level."
+    ) in COACH
+    assert "or for a test the threshold tests' file" in COACH
+    assert "the engine makes the day before it a lighter day" in COACH
+    assert "In a test week a brief names no key session" in COACH
+    assert "After a test the application changes no threshold by itself" in COACH
+    assert "a threshold changes only when the athlete confirms it on Settings" in COACH
+    assert "Until then, speak of the thresholds in force." in COACH
+
+
+def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
+    # The double-threshold-days step of stage 3 (spec 10.2, "Double threshold days as
+    # built"; 15.3): a draft's session in no double day carries no double field.
+    assert "double threshold days, and the athlete's own split by sport" in COACH
+    assert (
+        "a week whose kind is build, in any phase, may hold a double threshold day on a day"
+        " the athlete named"
+    ) in COACH
+    assert "a build week" not in COACH
+    assert "it is null, and absent in a draft, for a session in none." in COACH
+    assert DraftSession.model_fields["double"].exclude_if is not None
+    assert "a brief that names key sessions plans none." in COACH
+
+
+@pytest.mark.parametrize(
+    ("field", "models"),
+    [
+        ("light_days", [EventAimed]),
+        ("marker_goal", [AthleteState]),
+        ("reached", [MarkerGoalAimed]),
+        ("not_practiced", [MarkerGoalAimed]),
+        ("read_by_the_plan", [MarkerGoalAimed]),
+        ("event_changed", [MadeFrom]),
+        ("events", [PlanOutline]),
+        ("week_events", [PlanOutline]),
+        ("focus", [PlanPhase]),
+        ("week_focus", [PlanOutline]),
+        ("week_test", [PlanOutline]),
+        ("doubles_left_out", [PlanOutline, DraftWeek]),
+        ("double_days", [KeySessions, MethodologyPhase]),
+        ("double", [PlannedItem, PlannedSessionResult, DraftSession]),
+        ("events", [AthleteState]),
+        ("marker_goals", [AthleteState]),
+        ("event", [AthleteState]),
+        ("distance", [MethodologyTemplate]),
+        ("long", [MethodologyTemplate]),
+        ("meant_for", [MethodologyResult]),
+        ("event_name", [PlanOutline]),
+        ("event_day", [PlanOutline]),
+    ],
+)
+def test_a_field_the_prompt_names_is_one_its_tool_sends(
+    field: str, models: list[type[BaseModel]]
+) -> None:
+    # The prompt names these fields of the tools' results; each is a field of the model
+    # it is said to be in.
+    assert re.search(rf"\b{field}\b", COACH), field
+    for model in models:
+        assert field in model.model_fields, (field, model.__name__)
 
 
 def test_the_prompt_ends_with_one_line_break() -> None:
