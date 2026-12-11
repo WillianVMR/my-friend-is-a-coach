@@ -1686,7 +1686,9 @@ def test_a_single_written_change_deletes_what_it_removes_and_appends_the_coachs_
         locked=False,
         status="planned",
     )
-    assert added.session.steps[0].resolved == (300, 338)
+    step = added.session.steps[0]
+    assert isinstance(step, PlannedStep)
+    assert step.resolved == (300, 338)
 
 
 def test_a_whole_week_written_removes_every_session_unlocked_from_today(
