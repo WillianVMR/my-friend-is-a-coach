@@ -2697,6 +2697,26 @@ describe('a marker goal the plan read', () => {
     expect(within(region).queryByText(/^Test week/)).toBeNull()
   })
 
+  it('says a test left out in the last weeks before the event in the server’s sentence, as given, once, and offers nothing new', async () => {
+    const lastWeeks =
+      'The test was left out: its week is in the last weeks before your event.'
+    await open({
+      [WEEKS]: json(
+        weeks({
+          focus: null,
+          test: { marker: 'ftp', planned: false, sentence: lastWeeks },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(within(region).getAllByText(lastWeeks)).toHaveLength(1)
+    expect(within(region).queryByText(/^Test week/)).toBeNull()
+    expect(within(region).queryByText(/^Focus/)).toBeNull()
+    expect(within(region).queryByRole('button', { name: /test/i })).toBeNull()
+    expect(within(region).queryByRole('link', { name: /test/i })).toBeNull()
+  })
+
   it('says nothing of a focus or a test when the server gives none', async () => {
     await open()
 
