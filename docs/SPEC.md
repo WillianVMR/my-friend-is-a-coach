@@ -19057,12 +19057,22 @@ athlete on 2026-12-08).
     picks 1 and 5's "planned by a fixed rule and said", on Settings under the goal
     it concerns: a goal's `not_planned_yet` and the plan's `later_events`, worked
     out when read, with Settings, Planning's outline, the examples, the types and
-    the mock (`a578975`), and these lines.
+    the mock (`a578975`), and these lines (`f20f784`).
   - **What it changed** for a plan with one goal in force, as the rules of before
     stored it, and no A event in the week before its week: nothing. The thirteen
     reference fixtures of before came out of `--write` byte for byte; the season
     triathlete's is new.
-  - **The checker's whole run:** to be recorded.
+  - **The checker's whole run:** on 2026-12-11, on `f20f784`, with `main` at
+    `f4f5cc4` merged in, on the local Compose PostgreSQL: the backend's `ruff
+    check`, `ruff format --check` and `mypy` clean, `python -m
+    tests.planner.reference --write` leaving all fourteen fixtures unchanged, and
+    its whole suite, 8,865 passed; the frontend's `pnpm lint`, `format:check`,
+    `typecheck` and `build` clean and its tests, 1,251 passed. The checker looked
+    at the mock at 1280 and at 375 pixels: Settings' Goal section under the scene
+    `season` (the goals in day order, one form at a time, the focus back on the
+    button that opened a form, the refusal of a second event on a held day, the
+    two sentences of a goal not planned yet) and Planning's outline (the later A
+    event).
   - **Risks:** R201 to R212; R95 and R42 closed; R43 looked at again; R166 and R178
     moved to part 2; R199 brought up to date.
   - **What is left:**
