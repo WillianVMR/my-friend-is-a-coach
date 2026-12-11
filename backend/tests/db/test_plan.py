@@ -525,7 +525,8 @@ def test_a_session_the_coach_wrote_is_stored_with_no_template_and_its_purpose(
         ({"origin": "chat"}, "ck_planned_session_origin"),
         # The coach's origin with a template, and no template with another origin.
         (
-            {**WRITTEN, "template_id": "made_up_endurance"},
+            # No purpose, so that only this check is broken.
+            {**WRITTEN, "template_id": "made_up_endurance", "purpose": None},
             "ck_planned_session_template_when_not_coach",
         ),
         ({**WRITTEN, "origin": "manual"}, "ck_planned_session_template_when_not_coach"),
