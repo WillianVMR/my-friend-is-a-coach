@@ -351,7 +351,7 @@ def says(*pieces: str) -> list[Event]:
 WORDS = f"{len(COACH.split()):,}"
 
 FIRST_OUTPUT = [
-    "Provider: standin, configured model claude-opus-5-5",
+    "Provider: standin, configured model claude-fable-5-2",
     "Call 1: answered by standin-model, stop reason tool_use",
     "  tokens: input 1500, output 60, read from cache 0, written to cache 1400",
     "  text pieces: 0; tool call arrived: yes; its name matched: yes",
@@ -524,7 +524,7 @@ def test_the_tool_not_called_is_one_call_and_says_so() -> None:
 
     assert len(provider.calls) == 1
     assert lines == [
-        "Provider: standin, configured model claude-opus-5-5",
+        "Provider: standin, configured model claude-fable-5-2",
         "Call 1: answered by standin-model, stop reason end",
         "  tokens: input 1500, output 60, read from cache 0, written to cache 1400",
         "  text pieces: 1; tool call arrived: no",
@@ -1495,7 +1495,7 @@ def test_a_provider_error_on_the_first_call(error: ProviderFailure, said: str) -
 
     assert len(provider.calls) == 1
     assert lines == [
-        "Provider: standin, configured model claude-opus-5-5",
+        "Provider: standin, configured model claude-fable-5-2",
         f"Call 1: failed, {said}",
         "Final text holds 42: no",
         "Wall time: 8 s",
@@ -1688,7 +1688,7 @@ def every_answer(*last: str) -> StandInServer:
 
 
 ADAPTER_OUTPUT = [
-    "Provider: anthropic, configured model claude-opus-5-5",
+    "Provider: anthropic, configured model claude-fable-5-2",
     "Call 1: answered by claude-opus-5-5, stop reason tool_use",
     "  tokens: input 1500, output 60, read from cache 0, written to cache 1400",
     "  text pieces: 0; tool call arrived: yes; its name matched: yes",
@@ -1738,9 +1738,9 @@ def test_the_requests_the_real_adapter_sends() -> None:
     first, second, third, fourth, fifth, sixth, seventh = (
         json.loads(request.content) for request in server.requests
     )
-    assert first["model"] == "claude-opus-5-5"
+    assert first["model"] == "claude-fable-5-2"
     assert first["max_tokens"] == 2000
-    assert first["output_config"] == {"effort": "medium"}
+    assert first["output_config"] == {"effort": "high"}
     assert first["fallbacks"] == "default"
     assert first["thinking"] == {
         "type": "adaptive",
@@ -1790,7 +1790,7 @@ def test_the_requests_the_real_adapter_sends() -> None:
     ]
     assert [tool["name"] for tool in third["tools"]] == ["get_made_up_week", *TOOLS]
     assert third["thinking"] == first["thinking"]
-    assert third["output_config"] == {"effort": "medium"}
+    assert third["output_config"] == {"effort": "high"}
     assert third["messages"] == [
         {
             "role": "user",
@@ -1812,7 +1812,7 @@ def test_the_requests_the_real_adapter_sends() -> None:
         assert [tool["name"] for tool in request["tools"]] == [*TOOLS]
         assert request["max_tokens"] == 16000
         assert request["thinking"] == first["thinking"]
-        assert request["output_config"] == {"effort": "medium"}
+        assert request["output_config"] == {"effort": "high"}
     assert fifth["messages"] == [
         {
             "role": "user",
@@ -1917,7 +1917,7 @@ def test_a_refused_request_prints_the_class_its_sentence_and_the_adapters_warnin
 
     out, err = capsys.readouterr()
     assert out.splitlines() == [
-        "Provider: anthropic, configured model claude-opus-5-5",
+        "Provider: anthropic, configured model claude-fable-5-2",
         "Call 1: failed, ProviderError: The model provider could not be reached.",
         "Final text holds 42: no",
         "Wall time: 8 s",

@@ -22,7 +22,7 @@ def test_the_anthropic_provider_is_built_from_the_settings() -> None:
         coach_provider="anthropic",
         anthropic_api_key=MADE_UP_KEY,
         coach_model="claude-made-up-model",
-        coach_effort="high",
+        coach_effort="medium",
         coach_fallbacks=False,
         coach_turn_seconds=120,
     )
@@ -32,7 +32,7 @@ def test_the_anthropic_provider_is_built_from_the_settings() -> None:
     assert isinstance(provider, AnthropicProvider)
     assert provider.name == "anthropic"
     assert provider.model == "claude-made-up-model"
-    assert provider.effort == "high"
+    assert provider.effort == "medium"
     assert provider.fallbacks is False
     client = provider.client
     assert client.api_key == MADE_UP_KEY
@@ -51,8 +51,8 @@ def test_the_defaults_give_the_default_model_effort_and_fallback() -> None:
     )
 
     assert isinstance(provider, AnthropicProvider)
-    assert provider.model == "claude-opus-5-5"
-    assert provider.effort == "medium"
+    assert provider.model == "claude-fable-5-2"
+    assert provider.effort == "high"
     assert provider.fallbacks is True
 
 
