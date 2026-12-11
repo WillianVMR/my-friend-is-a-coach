@@ -20137,9 +20137,10 @@ athlete on 2026-12-08).
   - **Risks:** R213 to R223; R166, R178 and R204 closed; R203 brought up to date.
   - **What is left:**
     - The pull request, its merge and its deploy: recorded above (PR 74).
-    - The coach's prompt (lane A's) has four phrases only partly true beside an A
-      event, sent to lane A as facts (15.4, R223).
-    - Open: R213 to R223, and R203.
+    - The coach's prompt (lane A's): its four phrases only partly true beside an A
+      event were brought in line by the third piece of the follow-up to the
+      coach's instructions (pull request 75, `ed2c724`), and R223 closed (15.4).
+    - Open: R213 to R222, and R203.
 
 - The coach's default model (a follow-up of the coach, with no step number; 2,
   5.6, 15.5, 18), on 2026-12-11. The default of `COACH_MODEL` is Claude Fable 5.2
