@@ -161,7 +161,9 @@ def test_the_prompt_says_a_load_above_the_most_is_taken_with_the_ramp_rules_warn
     assert (
         "A load above the most get_brief_options gives, if any, is taken as asked and the week"
         " carries the ramp rule's warning, as a load the athlete types in their own brief on"
-        " Planning does; get_week shows it among its warnings even with no change."
+        " Planning does, unless its above_most is refused, in a week that aims at nothing; the"
+        " week propose_brief builds lists it among its warnings, and get_week shows it among"
+        " its warnings even with no change."
     ) in COACH
     assert "say plainly that the week goes past the ramp the methodology allows." in COACH
     assert "a draft of yours within the engine's range" not in COACH
@@ -514,7 +516,12 @@ def test_the_prompt_says_the_athlete_uses_a_draft_and_what_follows() -> None:
     # and its size is the coach's to change.
     assert "# Using a draft" in COACH
     assert "Nothing changes until the athlete presses the button on the card" in COACH
-    assert '"Use this week", which asks first when the week already holds sessions.' in COACH
+    # No question is asked before the sessions are used: the "Takes away:" list is the
+    # confirmation (a ruling of the checker; frontend SessionsDraftCard).
+    assert (
+        '"Use this week", which asks no question: the sessions it takes away are listed above it.'
+    ) in COACH
+    assert "asks first when the week already holds sessions" not in COACH
     assert "Only your newest draft, of either kind, can be used." in COACH
     assert "Never say a week is planned because you drafted it" in COACH
     assert (
