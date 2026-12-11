@@ -240,7 +240,7 @@ MADE_UP_OPTIONS = BriefOptionsResult(
     planned_days=3,
     sports=["bike"],
     refused=None,
-    load=OptionsLoad(methodology=300.0, set_by="progression", most=345.0),
+    load=OptionsLoad(methodology=300.0, set_by="progression", most=345.0, above_most="warned"),
     split=OptionsSplit(
         step_percent=5,
         least_percent=10,

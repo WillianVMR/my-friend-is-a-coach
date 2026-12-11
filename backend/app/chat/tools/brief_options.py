@@ -25,10 +25,13 @@ class OptionsLoad(BaseModel):
     # ramp or ceiling.
     methodology: float
     set_by: str
-    # The most a brief the coach drafts may ask; null for no bound. Such a brief may ask
-    # any load from 0 up to it. The athlete may type more in their own brief, which is
-    # taken as typed and warned (decided by the athlete on 2026-12-11); a draft may not.
+    # The most the methodology would ask of the week; null for no bound.
     most: float | None
+    # What becomes of a load a draft asks above `most`, as of the athlete's own brief
+    # (decided by the athlete on 2026-12-11; the coach's too since step C4 of the coach):
+    # warned, taken as asked and the ramp rule's finding a warning of the week; refused,
+    # in a week that aims at nothing; null when `most` is null.
+    above_most: str | None
 
 
 class OptionsShare(BaseModel):
@@ -180,6 +183,7 @@ def _result(options: WeekBriefOptions) -> BriefOptionsResult:
             methodology=options.load.methodology,
             set_by=options.load.set_by,
             most=options.load.most,
+            above_most=options.load.above_most,
         ),
         split=OptionsSplit(
             step_percent=split.step,
@@ -238,7 +242,8 @@ GET_BRIEF_OPTIONS = Tool(
     description=(
         "What a brief of the week Generate makes now may set, and what the week holds with"
         " none: the week, its phase and kind, its planned days and sports; the load the"
-        " methodology fills, what set it and the most a draft may ask; the split's step and"
+        " methodology fills, what set it, the most it would ask and what becomes of a load"
+        " asked above it (above_most); the split's step and"
         " least percent, the shares the week aims at with no brief and whose they are (the"
         " athlete's own split, or the application's default when the plan reads none), and"
         " the split suggested; each brick day"

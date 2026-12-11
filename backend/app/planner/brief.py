@@ -8,16 +8,16 @@ sessions and at which level, and how long the long sessions are. The engine
 keeps every target, each session's steps and every rule check. Every field of a
 brief is optional: one left out (None) is filled as the engine fills it today.
 
-The load of a brief the athlete fills is taken as typed (decided by the athlete on
-2026-12-11): above the most the week's methodology would ask it is not refused
-but warned, unless the week aims at nothing (`above_most`, `load_as_typed`). A
-brief the coach fills is still held to that most (the checker's ruling of the same
-day): the coach picks numbers inside the limits the engine sets.
+The load of a brief is taken as typed (decided by the athlete on 2026-12-11):
+above the most the week's methodology would ask it is not refused but warned,
+unless the week aims at nothing (`above_most`, `load_as_typed`). A brief the coach
+fills is taken the same way since step C4 of the coach (contract section 7): the
+same rule for whoever fills it.
 
 `WeekBrief` holds what is asked, `BriefLimits` what it is checked against, built
 by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
-or None, a brief of the athlete's own (`by_athlete`) let past the most of its
-load. `shares`, `allowed` and `narrowed` are what the week builder reads of a
+or None, a brief let past the most of its load unless the week aims at nothing.
+`shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
 `keys_least`, `keys_most`, `long_bounds`, `long_lengths`, `long_key_sports` and `on_the_steps`
@@ -248,9 +248,10 @@ class BriefLimits:
     """What a brief is checked against.
 
     `load_most` is the most load the week's methodology would ask (`FirstWeek.most`),
-    None for no bound: a brief the coach fills may ask no more, and a load the athlete
-    types above it is taken as typed and warned (decided by the athlete on 2026-12-11;
-    `above_most`). `aims_at_nothing` says that the week has no planned day, or that
+    None for no bound: a load a brief asks above it, the athlete's or the coach's, is
+    taken as typed and warned (decided by the athlete on 2026-12-11, for the coach since
+    step C4 of the coach; `above_most`). `aims_at_nothing` says that the week has no
+    planned day, or that
     its days weigh nothing (`OutlineWeek.aims_at_nothing`), False by default: such a
     week aims at nothing whatever is asked, so its `load_most` is 0.0 and no brief may
     ask more. `sports` is the plan's sports, in order. `days` holds each planned
@@ -352,19 +353,21 @@ def limits_of(
     )
 
 
-# What becomes of a load the athlete types above the most (decided by the athlete on
-# 2026-12-11): taken as typed and warned, or refused.
+# What becomes of a load a brief asks above the most (decided by the athlete on
+# 2026-12-11, for the coach's brief too since step C4 of the coach): taken as typed and
+# warned, or refused.
 AboveMost = Literal["warned", "refused"]
 
 
 def above_most(limits: BriefLimits) -> AboveMost | None:
-    """What becomes of a load the athlete types in their own brief above `load_most`
-    (decided by the athlete on 2026-12-11): None when the week has no most; `refused` in
-    a week that aims at nothing (`aims_at_nothing`), whatever is asked; else `warned`:
+    """What becomes of a load a brief asks above `load_most`, whoever fills it (decided
+    by the athlete on 2026-12-11; the coach's brief too since step C4 of the coach):
+    None when the week has no most; `refused` in a week that aims at nothing
+    (`aims_at_nothing`), whatever is asked; else `warned`:
     the week aims at the load as typed, and what the ramp rule finds of it (W-RAMP) is a
     warning stored with the week, not a fault of the engine. The one place that decides
-    it, for `check` and for what `GET /plan/brief` says. A brief the coach fills is
-    refused above the most in every case (`check`)."""
+    it, for `check` and for what `GET /plan/brief` and the coach's `get_brief_options`
+    say."""
     if limits.load_most is None:
         return None
     return "refused" if limits.aims_at_nothing else "warned"
@@ -380,11 +383,11 @@ def _above(brief: WeekBrief, limits: BriefLimits) -> bool:
 
 
 def load_as_typed(brief: WeekBrief, limits: BriefLimits) -> bool:
-    """Whether a brief the athlete filled asks a load above the week's most that is taken
-    as typed (`above_most` says `warned`; decided by the athlete on 2026-12-11). The week
+    """Whether a brief asks a load above the week's most that is taken as typed
+    (`above_most` says `warned`; decided by the athlete on 2026-12-11). The week
     is then built with W-RAMP a warning (`app.planner.week.WeekInputs.load_as_typed`);
-    a load within the most is built exactly as before. Only for a brief `check` passed
-    with `by_athlete`."""
+    a load within the most is built exactly as before. Only for a brief `check`
+    passed."""
     return _above(brief, limits) and above_most(limits) == "warned"
 
 
@@ -592,14 +595,14 @@ def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | N
     return None
 
 
-def check(brief: WeekBrief, limits: BriefLimits, *, by_athlete: bool = False) -> BriefCase | None:
+def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
     """The first case of `SENTENCES` that applies to the brief, in that order, or None.
 
     `load_above_most` when the load is above the week's most (`load_most`) by more
-    than `ON_THE_BOUND`: for a brief the coach fills, the default, in every case; for
-    one the athlete fills (`by_athlete`), only when `above_most` says `refused`, in a
-    week that aims at nothing. Otherwise the athlete's load is taken as typed and
-    warned (decided by the athlete on 2026-12-11; `load_as_typed`).
+    than `ON_THE_BOUND` and `above_most` says `refused`, in a week that aims at
+    nothing. Otherwise the load is taken as typed and warned (decided by the athlete
+    on 2026-12-11; `load_as_typed`), whoever filled the brief: the coach's too since
+    step C4 of the coach, which removed the parameter that held it to the most.
 
     A field that is None is not checked. Within one field, a rule is checked on
     every item before the next rule is. It never raises on values the
@@ -613,7 +616,7 @@ def check(brief: WeekBrief, limits: BriefLimits, *, by_athlete: bool = False) ->
     fields: key sessions that name a template marked `long` beside a length of the
     same sport's long session (`long_key_sports`).
     """
-    if _above(brief, limits) and (not by_athlete or above_most(limits) == "refused"):
+    if _above(brief, limits) and above_most(limits) == "refused":
         return "load_above_most"
     found: BriefCase | None = None
     if brief.split is not None:

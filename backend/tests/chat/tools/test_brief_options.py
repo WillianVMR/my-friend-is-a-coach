@@ -33,10 +33,9 @@ def as_the_tool(screen: dict[str, Any]) -> dict[str, Any]:
         "planned_days": screen["planned_days"],
         "sports": screen["sports"],
         "refused": screen["refused"],
-        # What becomes of a load the athlete types above the most is the screen's: a draft
-        # is held to the most (decided by the athlete on 2026-12-11), so the tool does not
-        # send it.
-        "load": {key: value for key, value in screen["load"].items() if key != "above_most"},
+        # What becomes of a load above the most, the screen's own: since step C4 of the coach
+        # a draft is taken above it as the athlete's brief is, so the tool sends it too.
+        "load": screen["load"],
         "split": {
             "step_percent": split["step"],
             "least_percent": split["least"],

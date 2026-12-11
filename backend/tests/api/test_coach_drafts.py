@@ -50,7 +50,7 @@ from tests.api.test_plan import (
 )
 from tests.api.test_week_marks import one_of, preview_and_apply
 from tests.chat.standin import MODEL
-from tests.chat.tools.test_propose_brief import as_route_brief, as_the_tool
+from tests.chat.tools.test_propose_brief import above_the_most, as_route_brief, as_the_tool
 from tests.chat.tools.world import every_row
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
@@ -89,8 +89,14 @@ OTHER_DRAFT: dict[str, Any] = {
     "keys": [{"template": "bike_short_intervals", "level": 0}],
     "why": OTHER_WHY,
 }
-# One the engine refuses: a load far above what the week may carry.
-REFUSED_DRAFT: dict[str, Any] = {**NOTHING, "load": 100_000, "why": WHY}
+# One the engine refuses: a split of two sports for a plan of the bike alone. (A load far
+# above what the week may carry was refused until step C4 of the coach, which takes it as
+# asked, with the ramp rule's warning.)
+REFUSED_DRAFT: dict[str, Any] = {
+    **NOTHING,
+    "split": [{"sport": "bike", "percent": 50}, {"sport": "run", "percent": 50}],
+    "why": WHY,
+}
 # One that asks the bike on Tuesday, which its window allows.
 TUESDAY_DRAFT: dict[str, Any] = {
     **NOTHING,
@@ -586,6 +592,32 @@ def test_the_route_generates_exactly_the_stored_brief_filled_by_the_coach(
     assert brief_filled(copy) == ("coach", WHY)
     # The week stored is the week the card showed, session by session.
     assert as_the_tool(stored_week(api)) == {"brief": stored["brief"], "week": stored["week"]}
+    assert standings(api, conversation) == [("generated", False, False)]
+
+
+def test_a_draft_above_the_most_is_generated_with_the_ramps_warning_shown_and_stored(
+    api: TestClient, drafting: Drafting, engine: Engine
+) -> None:
+    # Since step C4 of the coach (contract section 7, closing R240) a draft's load above
+    # the most is taken as asked, as the athlete's own brief; once it was refused.
+    load = above_the_most(engine, drafting.installed, drafting.athlete_id)
+    arguments = {**A_DRAFT, "keys": None, "load": load}
+    conversation = drafting.conversation()
+    draft = drafting.draft(conversation, arguments)
+    stored = json.loads(drafting.result(arguments).content)
+    (warning,) = stored["week"]["warnings"]
+    # The card's week is the tool's, its warning with it.
+    assert drafts_shown(api, conversation)[0]["week"] == stored["week"]
+
+    response = from_the_card(api, conversation, draft)
+
+    assert response.status_code == 200, response.text
+    assert newest_copy(engine)["load_as_typed"] is True
+    week = stored_week(api)
+    assert [(one["invariant"], one["case"], one["sentence"]) for one in week["warnings"]] == [
+        ("W-RAMP", "above_max", warning["sentence"])
+    ]
+    assert as_the_tool(week) == {"brief": stored["brief"], "week": stored["week"]}
     assert standings(api, conversation) == [("generated", False, False)]
 
 

@@ -2752,7 +2752,8 @@ def test_the_same_brief_filled_by_the_other_stores_nothing_and_stays_whose_it_wa
     assert filled(engine, plan_id) == (first, WHY)
 
 
-# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) ---------------
+# --- a load taken as typed (decided by the athlete on 2026-12-11; the coach's brief too since
+# step C4 of the coach) ---------------------------------------------------------------------
 
 
 def typed_load(engine: Engine, athlete_id: uuid.UUID) -> float:
@@ -2816,17 +2817,30 @@ def test_the_same_load_taken_as_typed_twice_stores_one_plan(
     assert counts(engine) == stored
 
 
-def test_the_coachs_load_above_the_most_is_refused_and_nothing_is_stored(
+def test_the_coachs_load_above_the_most_is_stored_with_the_ramps_warning(
     engine: Engine, athlete_id: uuid.UUID
 ) -> None:
-    brief = WeekBrief(load=typed_load(engine, athlete_id))
+    # Once refused with load_above_most and nothing stored; since step C4 of the coach
+    # (contract section 7, closing R240) the coach's brief is taken as the athlete's.
+    typed = typed_load(engine, athlete_id)
+    brief = WeekBrief(load=typed)
+    made = made_from(
+        dataclasses.replace(inputs_of(engine, athlete_id), brief=brief, brief_by="coach")
+    )
+    assert made.load_as_typed
 
-    with pytest.raises(BriefRefused) as caught:
-        generated(engine, athlete_id, brief=brief, by="coach")
+    plan_id = generated(engine, athlete_id, brief=brief, why=WHY, by="coach")
 
-    assert caught.value.case == "load_above_most"
-    assert caught.value.sentence == "The load asked is more than this week may carry"
-    assert nothing_stored(engine)
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert plan.parameters["load_as_typed"] is True
+        assert plan.parameters["brief_by"] == "coach"
+        assert plan.parameters["warnings"] == [
+            violation_to_json(one, True) for one in made.built.warnings
+        ]
+        (found,) = generated_week(session, plan).warnings
+        assert (found.invariant, found.case, found.new) == ("W-RAMP", "above_max", True)
+        assert warnings_of(session, [plan_id]) == {plan_id: (found,)}
 
 
 def test_a_load_within_the_most_stores_no_warning(engine: Engine, athlete_id: uuid.UUID) -> None:

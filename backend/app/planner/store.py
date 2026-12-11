@@ -313,7 +313,7 @@ def warnings_of(
     """The violations stored with the newest change of each of the plans, by plan id, in
     their stored order, read back by `app.editing.stored.violation_from_json`. A plan with
     no change is named with the warnings stored with it when it was made (its copy's
-    `"warnings"`, written by `_store` for a week whose load the athlete typed above the
+    `"warnings"`, written by `_store` for a week whose load a brief asked above the
     most; decided by the athlete on 2026-12-11), and not named when it has none. Two
     queries, whatever the number of plans; the second only for plans with no change.
 
@@ -1781,7 +1781,7 @@ def _store(
     test's titled with its name among `tests`.
 
     The warnings of the week built (`BuiltWeek.warnings`: what W-RAMP finds of a week
-    whose load the athlete typed above the most; decided by the athlete on 2026-12-11)
+    whose load a brief asked above the most; decided by the athlete on 2026-12-11)
     are stored in the copy under `"warnings"`, each as a change stores a violation
     (`violation_to_json`) and marked new, since the week brought it, and only when
     there is one, so a copy is otherwise what `parameters` wrote. They are read back

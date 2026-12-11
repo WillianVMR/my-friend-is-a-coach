@@ -41,18 +41,20 @@ from app.api.plan import (
     read_brief_options,
 )
 from app.api.planned import MadeSession
-from app.athlete.availability import WEEKDAYS, Weekday
+from app.athlete.availability import WEEKDAYS, Weekday, clock_text
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused
 from app.chat.numbers import holds_a_number
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import DoubleDayLeftOut, DoublePlace, double_place, the_athlete
+from app.chat.tools.week import WeekWarning
 from app.db.models import Athlete
 from app.methodology.schema import Sport
 from app.planner.brief import WeekBrief
 from app.planner.fill import SPORTS
 from app.planner.plan import BriefRefusal, MadePlan, refusal_text
 from app.planner.store import draft_week
+from app.validation.violation import Violation
 
 # The fixed sentences the draft is refused with, besides Generate's own.
 NO_REASON = "A brief needs its reason"
@@ -106,8 +108,9 @@ class LongPart(_Closed):
 class ProposeArguments(_Closed):
     load: int | None = Field(
         description=(
-            "The load the week aims at, a whole number from 0 up to the most get_brief_options"
-            " allows. Null leaves it to the methodology."
+            "The load the week aims at, a whole number from 0. Above the most get_brief_options"
+            " gives, it is taken as asked and the ramp rule's finding is a warning of the week,"
+            " unless above_most is refused. Null leaves it to the methodology."
         )
     )
     split: list[SplitPart] | None = Field(
@@ -270,6 +273,11 @@ class DraftWeek(BaseModel):
     )
     # By day, then start.
     sessions: list[DraftSession]
+    # The rules the week breaks, as Planning lists them: what the ramp rule finds of a
+    # load asked above the most, taken as asked (step C4 of the coach, as the athlete's
+    # own brief since 2026-12-11). Left out of the result when there is none, so a draft
+    # stored before this field reads as it was written (`app.chat.drafts`).
+    warnings: list[WeekWarning] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class ProposeResult(BaseModel):
@@ -332,6 +340,7 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
             # A plan made is always judged (`draft_week`).
             raise RuntimeError("a draft's plan made has no judgement")
         week = made_week(made, context.methodologies, context.threshold_tests)
+        warnings = made.built.warnings
         return ProposeResult(
             week_start=draft.week.first_day,
             week_end=draft.week.last_day,
@@ -343,7 +352,7 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
             replaces=answer.planned,
             edited=answer.edited,
             same_as_planned=answer.stored is not None,
-            week=_week(week),
+            week=_week(week, warnings),
         )
     return ProposeResult(
         week_start=draft.week.first_day,
@@ -507,7 +516,7 @@ def _template_names(context: ToolContext, athlete: Athlete) -> dict[str, str]:
     return {one.id: one.name for one in options.keys.templates}
 
 
-def _week(week: MadeWeek) -> DraftWeek:
+def _week(week: MadeWeek, warnings: Sequence[Violation] = ()) -> DraftWeek:
     return DraftWeek(
         target_load=week.target_load,
         set_by=week.set_by,
@@ -527,6 +536,18 @@ def _week(week: MadeWeek) -> DraftWeek:
             DoubleDayLeftOut(day=one.day, sentence=one.sentence) for one in week.doubles_left_out
         ],
         sessions=[_session(one) for one in week.sessions],
+        warnings=[_warning(one) for one in warnings],
+    )
+
+
+def _warning(one: Violation) -> WeekWarning:
+    """A rule the week built breaks, where it is and its fixed sentence, as `get_week`
+    gives a stored week's."""
+    start = one.where.start
+    return WeekWarning(
+        day=one.where.day,
+        start=None if start is None else clock_text(start),
+        sentence=one.sentence,
     )
 
 
@@ -561,7 +582,8 @@ PROPOSE_BRIEF = Tool(
         " numbers; `refused`, the engine's sentence when it refuses the brief or the week,"
         " so you change the brief and draft again; what Generate would answer now"
         " (`in_the_way`, `replaces`, `edited`, `same_as_planned`); and the week built, with"
-        " its sessions. A session's `double`, given only for one, is its place in a double"
+        " its sessions and, given only when there are some, the rules it breaks (`warnings`)."
+        " A session's `double`, given only for one, is its place in a double"
         " threshold day; `doubles_left_out`, given only when there is one, the double threshold"
         " days the athlete wished that the week does not hold."
     ),
