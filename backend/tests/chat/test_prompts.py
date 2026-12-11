@@ -32,6 +32,7 @@ from app.chat.tools.propose_brief import (
 )
 from app.chat.tools.week import PlannedItem, PlannedSums
 from app.editing.options import SESSION_COMMANDS
+from app.planner.focus import TEST_IN_LAST_WEEKS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -244,8 +245,8 @@ def test_the_prompt_says_how_a_plan_reads_a_marker_goal() -> None:
     # Spec 3.2, "Marker goals as built", and 10.2, "A plan with a marker goal, as built"
     # (app.planner.outline.weeks_counted, focus.focus_counts, plan.title_of, the light
     # eve of app.planner.week, BriefLimits.test, focus.AFTER_TEST).
-    assert "or to the test week of a marker goal it reads" in COACH
-    assert "With a goal it reads, the plan is all base" in COACH
+    assert "else to the test week of a marker goal it reads" in COACH
+    assert "With a goal it reads and no A event, the plan is all base" in COACH
     assert "In a focus week the focus sport takes half the key sessions, rounded up" in COACH
     assert "unless the week's brief names the key sessions" in COACH
     assert (
@@ -254,10 +255,35 @@ def test_the_prompt_says_how_a_plan_reads_a_marker_goal() -> None:
     ) in COACH
     assert "or for a test the threshold tests' file" in COACH
     assert "the engine makes the day before it a lighter day" in COACH
-    assert "In a test week a brief names no key session" in COACH
+    assert "In a test week that asks its test a brief names no key session" in COACH
     assert "After a test the application changes no threshold by itself" in COACH
     assert "a threshold changes only when the athlete confirms it on Settings" in COACH
     assert "Until then, speak of the thresholds in force." in COACH
+
+
+def test_the_prompt_says_how_a_plan_reads_a_marker_goal_beside_an_a_event() -> None:
+    # Spec 10.2, "A marker goal beside an A event, as built (part 2)": the outline runs
+    # to the event's week (outline.weeks_counted), its kinds and targets the event's;
+    # the focus only in a base or a build week before the event's week
+    # (focus.focus_beside_event); the test asked only there (focus.asks_test), else
+    # get_plan's week_test says TEST_IN_LAST_WEEKS (stored.test_sentence); the brief's
+    # limits hold no key session only where the test is asked (plan._test_asked).
+    assert "or to the test week of a marker goal it reads" not in COACH
+    assert "With a goal it reads, the plan is all base" not in COACH
+    assert "The test week holds the test as its one key session" not in COACH
+    assert "In a test week a brief names no key session" not in COACH
+    assert (
+        "Beside an A event the outline is the event's, every week's kind and target too,"
+        " so a test week may be at full target, and the focus holds only in the block's base"
+        " and build weeks before the event's week."
+    ) in COACH
+    assert "A test week with the focus holds the test as its one key session" in COACH
+    assert (
+        "A test week without the focus, in a peak or taper week or the event's own week,"
+        " asks no test."
+    ) in COACH
+    assert "in one that asks none, a brief may name key sessions." in COACH
+    assert TEST_IN_LAST_WEEKS.lower() not in COACH.lower()
 
 
 def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
