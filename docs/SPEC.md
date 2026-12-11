@@ -20712,8 +20712,8 @@ athlete on 2026-12-08).
     - **Frontend**, `stage-3/c4-front`: the marks and the session's page
       (`d786f0c`), the editor's sentence (`cea92f1`), the card (`080209d`), the
       mock's scenes (`85cac41`) and "Use this week" through `whenAwake` (`a840486`).
-      Looked at by the checker at desktop and phone width: to be recorded at
-      review.
+      Looked at by the checker at desktop and phone width on the merged head
+      (below, "The checker's look at the mock").
     - **Prompt**, `stage-3/c4-prompt`: `COACH_MAX_OUTPUT_TOKENS` 32000 by default
       (`e8b0c08`); `get_methodology`'s steps (`00ba6cf`); the prompt rewritten, 5,490
       words (`acc8662`); `main` at `a85bd70` merged in (`45eaf8c`); these documents.
@@ -20756,10 +20756,33 @@ athlete on 2026-12-08).
     in, the two lists of sentences sent to the provider resolved to the server's
     word for word; the brief's warned example held to its model (`ee0ffcd`); and the
     real-call check's sessions question (`585b980`, 15.5), with the tool's judgement
-    split from its read of the database so both use one code. The checker's whole
-    run (backend suite and frontend), the review report, the pull request, its merge
-    and its deploy: to be recorded at review.
-  - **Risks:** R240 closed; R246 to R260 opened, R257 closed.
+    split from its read of the database so both use one code. The streams were
+    merged on `stage-3/c4-tool`, and the step's branch
+    `stage-3/coach-writes-sessions` was brought to the same head, `938c44a`, which
+    holds `main` at `a85bd70`.
+  - **The checker's whole run:** on 2026-12-11, on `938c44a`, on the local test
+    database: the backend's whole suite, 9,454 passed (exit 0, 29 minutes); `ruff
+    check`, `ruff format --check` and `mypy` (539 source files) exit 0; the
+    frontend's tests, 1,299 passed in 40 files, and its `pnpm lint`, `format:check`,
+    `typecheck` and `build` exit 0. No run was piped. No real model, no Intervals.icu
+    and no remote database was reached by anyone; the real-call check was not run.
+  - **The checker's look at the mock** (2026-12-11, on `938c44a`, at 1280 and at 375
+    pixels): the `sessions` scene's card (the reason, "Takes away:", the sums, a
+    session's purpose and steps opened, the rule the week breaks); "Use this week"
+    and Planning afterwards (the marks, the warning carried over, the sums); the
+    Calendar's week and a written session's page at 375 (`?plan=written`); the
+    `stale` scene's refusal ("The week changed since this draft. Ask the coach for a
+    new one.", the button gone); and the `above` scene's brief card with "Rules this
+    week breaks" above "Generate this week". Nothing scrolled sideways at 375 (the
+    document's width was 375 on each).
+  - **The checker's reading:** `category_of` and `build` in
+    `app/planner/written.py`, the use route and `_made_as_read` in
+    `app/api/coach.py`, `judged` in `app/chat/tools/propose_sessions.py` (the
+    editor's one `apply` and `preview`), and the prompt's parts on writing a session
+    and building a week. Two findings of the look: R261 and R262.
+  - **The review report, the pull request, its merge and its deploy:** to be recorded
+    at review.
+  - **Risks:** R240 closed; R246 to R262 opened, R257 closed.
   - **What is left:**
     - The real-call check's sessions question, built (`--sessions`, 15.5), run by the
       checker only on the athlete's yes for that run (R248), and the token cost of a
@@ -21036,6 +21059,8 @@ of it: it is stage 2.
 | R258 | Since step C4 of the coach `get_brief_options` sends each planned day's windows with their hours and the sports each allows (15.3): the athlete's training schedule for the coming week, a new kind of thing sent to the provider. It is not health data: no heart rate, sleep or measurement, only when the athlete can train, as Settings holds it. Found in step C4 of the coach | The provider learns at what hours of which days the athlete trains | Open, accepted with the step: a coach that writes sessions needs the hours to place them inside the windows (S-WINDOW); `SENT_BY_TOOL` says so, and `GET /coach` and Settings with it |
 | R259 | A pace the coach states from a draft's steps may be flagged unsupported: the number check reads a field's unit from its name, and a step's `target` of a run or a swim, seconds per kilometre or per 100 m, says no unit in its name, so "4:30/km" written from a target of 270 is not read as given (15.2). Found in step C4 of the coach | A reply that says a written run's pace shows a warning of a number nothing supports | Open: the prompt tells the coach to state the numbers the draft gives; renaming the field changes the wire shapes of the session page and the drafts |
 | R260 | A skipped session that stays is not listed in a draft of sessions: the draft lists the sessions that stand (`status` planned), so a week with a skipped session shows the coach and the athlete a week without it, though it stays skipped in the week after "Use this week" (12.4). Found in step C4 of the coach | The athlete may not see on the card a skipped session that is still in the week | Open |
+| R261 | A short burst of hard work makes a written session a key session: the category is the highest zone a work step reaches (`category_of`, 10.2), so an easy run with a few strides written as work steps reaches the high zone, is called key, and the week's key-session rules warn. Found by the checker's look at the mock in step C4 of the coach | An easy session with strides counts as a key session, and the week may warn of too many key sessions or of hard days in a row | Open: a least time above low before a session counts as key would settle it, and that number is the athlete's to decide |
+| R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
 
 ---
 
