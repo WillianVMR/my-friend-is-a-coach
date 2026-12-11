@@ -20007,11 +20007,17 @@ athlete on 2026-12-08).
     shorter note), and Planning under `test-last-weeks` (the week's sentence of the
     test left out, the outline's two goal lines); no sideways scroll at 375, no
     console error.
-  - **The checker's whole run:** to be recorded.
+  - **The checker's whole run:** on 2026-12-11, on `ed85745`, the merge of `main`
+    at `2abf203` (the commits after it change the documents alone), on the local
+    Compose PostgreSQL: the backend's `ruff check`, `ruff format --check` and
+    `mypy` clean, `python -m tests.planner.reference --write` leaving all fifteen
+    fixtures unchanged, and its whole suite, 9,167 passed; the frontend's `pnpm
+    lint`, `format:check`, `typecheck` and `build` clean and its tests, 1,263
+    passed.
   - **Risks:** R213 to R223; R166, R178 and R204 closed; R203 brought up to date.
   - **What is left:**
     - The athlete's reading of the fifteenth reference athlete's weeks.
-    - The checker's whole run, the review report, and the athlete's push word.
+    - The review report and the athlete's push word.
     - The pull request, its merge and its deploy: to be recorded. The branch is not
       pushed yet.
     - The coach's prompt (lane A's) has four phrases only partly true beside an A
