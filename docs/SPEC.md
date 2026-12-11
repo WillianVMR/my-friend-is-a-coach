@@ -1160,9 +1160,11 @@ ruling of step 12" is the planner's.
   looking at it at 60rem). The words are one list, `SESSION_MARKS` in
   `src/pages/planning/words.ts`, which Planning and the page of a planned session
   read too. A generated week whose newest change left rules broken (`warnings`,
-  16) says "This week breaks a rule." under its planned intensity, with a link,
-  "See it on Planning", where the rules are listed (4.2); it counts and lists
-  nothing itself. A week never changed shows no warning (R80).
+  16), or with no change the warning Generate stored for a load the athlete typed
+  above the most (10.2, "A load taken as typed"), says "This week breaks a rule."
+  under its planned intensity, with a link, "See it on Planning", where the rules
+  are listed (4.2); it counts and lists nothing itself. Any other week never
+  changed shows no warning (R80).
 - **Edited outside** (step 21 of stage 3, 2026-12-09; 14.4, "The drift check as
   built"). A fifth mark, "Edited outside", follows the four, in the month and in
   the week, read from the server's `edited_outside` not being null (16): the check
@@ -1705,8 +1707,12 @@ history as built", below).
   - A group a thing a brief may set, each a fieldset with a box that turns it on,
     off at first and then showing what the methodology fills: **Load** ("Set the
     load"; off, the target and what set it in the Outline's words; on, a field
-    starting from the server's figure as it is, with "At most" and the most when
-    there is one); **Split**, only for a plan of two sports or more ("Set the
+    starting from the server's figure as it is, and under it, when there is a
+    most, a hint that follows the server's `above_most` (16), the screen comparing
+    nothing: `warned`, "The methodology would ask at most" and the most, then "A
+    higher load is planned as typed, and the week is marked with a warning.";
+    `refused`, "At most" and the most; since 2026-12-11, 10.2, "A load taken as
+    typed"); **Split**, only for a plan of two sports or more ("Set the
     split"; off, the shares the week aims at; on, a field a sport in whole
     percents, starting from `suggested`, with "Each share in steps of 5%, at
     least 10%, all adding up to 100%." in the server's figures); **Bricks**, only
@@ -1772,9 +1778,14 @@ history as built", below).
     `src/api/plan.ts`), so where a draft stands follows what Planning did (4.6).
   - Settings says what a brick day is now (4.4). The mock's plan scenes `brief`,
     the brick scene's plan with its week generated with a brief that sets every
-    field and gives a reason, and `brief-refused`, the triathlon scene, whose
-    Generate with any brief is refused with the sentence of `load_above_most`
-    (10.2), show the part; `GET /plan/brief` answers in every scene where
+    field and gives a reason, `brief-refused`, the triathlon scene with its next
+    week one that aims at nothing (most 0, `above_most` `refused`), whose Generate
+    with a load above 0 is refused with the sentence of `load_above_most` (10.2),
+    and since 2026-12-11 `brief-typed`, the triathlon scene's week generated from
+    the athlete's brief with a load above the most, holding the `W-RAMP` warning
+    Generate stored and no change (`?plan=brief-typed`), show the part; in every
+    scene whose brief warns, a load typed above the most is generated as typed
+    and the week warns; `GET /plan/brief` answers in every scene where
     Generate can run.
 - **The athlete's own split and the event** (step 15 of stage 3, part 1,
   2026-12-08; the words and where they stand are rulings of the step). Planning
@@ -1860,11 +1871,13 @@ history as built", below).
     "Locked", "Skipped" and "Breaks a rule", a skipped one with its title struck
     through. A week that was changed by hand (`edited`, 16) says "This week was
     changed by hand." A week with warnings, the rules its newest change left
-    broken as that change stored them (`warnings`, 16, not judged again when read;
-    R80), lists them under "Rules this week breaks", one line a rule: where it is,
+    broken as that change stored them, or with no change the rule Generate stored
+    for a load the athlete typed above the most (`warnings`, 16, not judged again
+    when read; R80), lists them under "Rules this week breaks", one line a rule: where it is,
     the day and the start, the day alone, or nothing for a rule of the whole week,
     then the server's sentence, which ends with its own full stop. Under the list:
-    "A broken rule is a warning: the week stays as you changed it." A broken rule
+    "A broken rule is a warning: the week stays as you made it." (since
+    2026-12-11, a week may warn with no change by hand) A broken rule
     warns and never blocks (decided in step 11 of stage 3).
   - **Change.** Each session that takes a command (`takes`, 16) has a button
     "Change", named for a screen reader with the session's weekday, title and
@@ -3030,7 +3043,8 @@ it, and the section works nothing out.
   whether the week Generate makes now is planned and changed by hand"; and the two
   new tools say "When it reads what a week's brief may set: the week Generate makes
   now with its phase, kind, planned days and sports, the load the methodology fills
-  and the most a brief may ask, the shares the week aims at with no brief and
+  and the most a brief may ask (since 2026-12-11 "the most a draft may ask", 10.2,
+  "A load taken as typed"), the shares the week aims at with no brief and
   whether they are your own split or the default, and the splits, bricks, sports by
   day, key sessions and long sessions a brief may choose from, with what the week
   holds in each with no brief." and "When it drafts a week's brief: the parts it
@@ -8026,7 +8040,8 @@ exceptions, 11.1).
 
 **The week brief as built** (the week brief of stage 3, 2026-12-08). The athlete
 decided on 2026-12-08 that a week has a brief; that a brief may decide the week's
-load inside the engine's range, the split between the sports, a brick or not and
+load inside the engine's range (since 2026-12-11 a draft of the coach's alone; the
+athlete's own load is taken as typed, "A load taken as typed" below), the split between the sports, a brick or not and
 which kind, which sport on which day, which key sessions and their level, and how
 long the long sessions are; that the engine keeps every watt, pace and heart-rate
 target, each session's steps and every rule check; that the methodology fills
@@ -8071,7 +8086,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
   accepted. Each case has one fixed sentence with no number, nothing of the
   athlete's and no full stop (`SENTENCES`):
   1. `load_above_most`: "The load asked is more than this week may carry", a load
-     above `load_most` by more than 1e-9;
+     above `load_most` by more than 1e-9; since 2026-12-11 only for a brief the
+     coach fills, or in a week that aims at nothing (`check(..., by_athlete=...)`,
+     "A load taken as typed" below);
   2. `split_not_the_sports`: "The split names every sport of this week's plan,
      and no other";
   3. `split_not_in_steps`: "A sport's share is not on the split's steps", a share
@@ -8153,13 +8170,15 @@ validator judges the result as any week (11.1, whose invariants did not change).
   load set in a brief is the first week's target, `set_by` `brief`, and the weeks
   after follow from it as from any first week's target. `first_week` answers what
   the methodology fills in that week, its kind, planned days, target and what set
-  it, as `build_outline` gives it with no load asked, and the most a brief may
-  ask (decided by the athlete on 2026-12-08): in a build week the lowest of what
+  it, as `build_outline` gives it with no load asked, and the most the
+  methodology would ask, which since 2026-12-11 binds a brief the coach fills
+  alone ("A load taken as typed" below; decided by the athlete on 2026-12-08): in a build week the lowest of what
   the ramp and the ceiling allow, none when its phase has neither; in a recovery
   or a taper week its own target, so a brief can only make it lighter; 0.0 in a
   week of no planned days. It refuses nothing (a ruling of the week brief step).
   `build_outline` refuses with a `ValueError` a `first_target` above that most by
-  more than 1e-9, since its caller checks the brief first; a first week of no
+  more than 1e-9, since its caller checks the brief first, unless the target is
+  taken as typed (`first_target_as_typed`) in a week that aims at something; a first week of no
   planned days aims at 0.0 whatever is asked, still set by `brief` (a ruling of
   the week brief step). With no load asked every outline is as before, which a
   property holds.
@@ -8298,6 +8317,52 @@ validator judges the result as any week (11.1, whose invariants did not change).
 - **The routes** (16): `POST /plan/generate` takes `brief`, `GET /plan/brief`
   says what a brief may hold and what the methodology fills, and a generated week
   answers `set_by` and the brief it was made with.
+
+**A load taken as typed** (2026-12-11). The athlete, who had asked for a load set
+by hand and found it refused above the ramp, was asked "Do you want me to plan
+lifting that ceiling, so a load you type is taken as typed and the app only
+warns?" and answered "do the fix with opus please" (decided by the athlete on
+2026-12-11). It changes the pick of 2026-12-08 that the most load a brief may ask
+is, in a recovery or taper week, the methodology's own figure and, in a build
+week, the lowest of the ramp and the ceiling (17, "The week brief"): that most now
+binds a brief the coach fills alone. The points below are rulings of the checker
+of this step, not the athlete's.
+
+- **Whose brief.** Only the athlete's own (`brief_by` `athlete`, `POST
+  /plan/generate`). A brief the coach fills (`generate_from_draft`, `draft_week`)
+  is still refused above the most with `load_above_most` (`check(...,
+  by_athlete=False)`), so a draft never passes it (R240).
+- **Which bound.** Every upper bound goes, but in a week that aims at nothing (a
+  first week of no planned days that count, `OutlineWeek.aims_at_nothing`,
+  `BriefLimits.aims_at_nothing`), where a load above 0 is still refused.
+  `above_most` (`app/planner/brief.py`) says which: null with no most, `refused`
+  in a week that aims at nothing, `warned` otherwise. A load at or under the most
+  is built as before, byte for byte.
+- **The first week.** A load above the most is the outline's first target as
+  typed (`OutlineInputs.first_target_as_typed`), `set_by` `brief`; the guard of
+  `build_outline` holds for every other case.
+- **The weeks after** follow from it as from any first week's target, unchanged:
+  the ramp and the ceiling of each later week are worked out from the fitness the
+  typed week leaves, so the outline may step down after it (R242).
+- **The warning.** The week is built with `W-RAMP` not judged
+  (`WeekInputs.load_as_typed`, `weeks_by_count(judge_ramp=False)`), and what
+  `W-RAMP` finds of the week built is answered as its warnings
+  (`BuiltWeek.warnings`, `MadePlan.load_as_typed`). Every other invariant stays
+  hard (11.1). The application plans above the ramp on the athlete's word and only
+  warns (R241).
+- **Stored with no migration.** The plan's copy (`plan.parameters`) holds
+  `"load_as_typed": true` for such a plan (`load_as_typed_planned`), so "Make
+  again" builds the week the same way (`editing.store._rebuild`), and Generate
+  stores the week's `W-RAMP` under `"warnings"`, as a change stores a violation
+  (`violation_to_json`, `new` true). Neither is compared (`NOT_COMPARED`), and
+  `PARAMETERS_VERSION` stays 1. `warnings_of` reads them for a plan with no change;
+  after a change the change's own violations are the week's warnings, as before
+  (R244). No migration.
+- **What the athlete is told.** `GET /plan/brief` answers `above_most` (16) and
+  Planning's hint follows it (4.2); the week's warning shows on Planning and on the
+  Calendar where a week's warnings show (4.1, 4.2), and `get_week` gives it to the
+  coach. The sentence of `load_above_most` is unchanged. The history's understated
+  fitness, which makes the ramp low, is not corrected by this (R243).
 
 **The coach's draft** (step C3 of the coach, 2026-12-08 and 2026-12-09). The
 athlete decided with the step's plan, approved on 2026-12-08, that the coach may
@@ -9466,7 +9531,10 @@ seen from the athlete's inputs.
 
 An invariant is a named check with a scope and a severity. For **engine output** every
 invariant below is hard: a violation is a bug and the plan is rejected. For **manual
-and chat edits** the same checks produce warnings (D15).
+and chat edits** the same checks produce warnings (D15). Since 2026-12-11 a load
+the athlete typed in their own brief above the most is such a manual choice:
+the week built from it is judged with `W-RAMP` as a warning, and every other
+invariant stays hard for the engine (10.2, "A load taken as typed").
 
 | ID | Scope | Check |
 |---|---|---|
@@ -11660,7 +11728,9 @@ migration.
   stays stored after its revert, deleted and `manual`, so that week still counts as
   changed by hand (a test holds it, `tests/editing/test_store.py`), and Generate
   again makes it anew (R103). Its warnings are those stored with its newest change,
-  the last revert, where a week never changed shows none (R80, R103).
+  the last revert, where a week never changed shows none, but the warning
+  Generate stored for a load the athlete typed above the most (R80, R103; 10.2,
+  "A load taken as typed").
 - **What was left.** No "why" is stored for a change made by hand, so the history
   gives none (R105). Only this week's and next week's history is on a screen,
   since it is on Planning alone; the route answers any generated week (R104).
@@ -12653,13 +12723,13 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | Tool | Arguments | Returns | Shares the read of | Label |
 |---|---|---|---|---|
 | `get_athlete_state` | none | Today on the athlete's calendar; the sports practiced; each threshold that holds today, with its first day and its source (manual, imported, estimated); fitness, fatigue, form and ramp on the last stored day of the series of all sports and of each sport with a series, with that day; the methodology chosen, by name; the event in force (name, day, discipline, sports, a triathlon's format and its legs in kilometres, null for any other discipline, distance, duration as `h:mm`, priority) or null; since step 16 of stage 3 the marker goal in force (`marker_goal`, below) or null, `event` being null while one is; since step 17 of stage 3 every event in force (`events`) and every marker goal in force (`marker_goals`), `event` the first A event and `marker_goal` the first marker goal (below) | `GET /athlete`, `GET /athlete/thresholds`, `GET /stats/load`, `GET /methodologies`, `GET /goals` | Reading where you stand |
-| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`, empty when it has no change) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
+| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`; with no change, since 2026-12-11, the `W-RAMP` warning Generate stored for a load the athlete typed above the most, else empty) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
 | `get_planned_session` | `session_id`, from `get_week` | One session as its page shows it: day, its week's Monday, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped, published, the thresholds it was made with, and its steps in order, repeats with their count, each step with its kind, length, anchor, target in the field of its unit, the target as whole percentages of the anchor, and a swim step's distance; since step 19 of stage 3 a work step's heart rate ceiling in beats per minute (`hr_ceiling_bpm`, null too when the LTHR of its sport was not confirmed) and in beats below LTHR (`hr_ceiling_beats_below_lthr`), both null for a step without one, and the run's LTHR among the thresholds (`run_lthr_bpm`), null unless the plan read one | `GET /plan/sessions/{id}` | Reading a planned session |
 | `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it (`athlete`, or since step C3 of the coach `coach`, for a week the athlete generated from the coach's draft), the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null; since step C3, whether the week Generate makes now is planned and changed by hand (`next.edited`); since step 16 of stage 3, part 2, each phase's marker goal focus (`focus`) and the generated week's (`week_focus`) and test (`week_test`) | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
 | `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches | `GET /activities/{id}` | Reading an activity |
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below) | `GET /methodologies/{id}`, and the loaded file for the ids | Reading the methodology |
-| `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound; `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow; the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options` | Reading what the week's brief may set |
+| `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound (since 2026-12-11 the most a draft may ask: the athlete may type more in their own brief, 10.2, "A load taken as typed"; `above_most` is not sent); `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow; the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options` | Reading what the week's brief may set |
 | `propose_brief` | `load`, `split`, `bricks`, `days`, `keys`, `long`, `why` (below) | Since step C3 of the coach. The week's Monday and Sunday; the brief as the engine read it, its reason trimmed and each part null when the draft left it unset; `refused`, the sentence of a brief or a week the engine refuses, else null; `in_the_way`, `replaces`, `edited` and `same_as_planned`, what Generate would answer now (below), each null when refused; and the week built, null when refused: its target load and what set it, its load and planned seconds, each of the plan's sports with its seconds, load and share, what stopped the easy training from being longer, the bricks asked that it does not hold with their sentences, and each session with its day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence and its brick (kind, leg, legs) | Generate's reading and plan, made in memory (`draft_week`, 10.2), and `made_week`, the functions `GET /plan/weeks` builds a stored week with | Drafting the week's brief |
 
 Since step 15 of stage 3 (part 1, 2026-12-08, approved by the athlete with the
@@ -13248,6 +13318,17 @@ step C1 every turn was sent `coach.md` alone.
   the fields named takes `events`, `marker_goals`, `event`, `distance`, `long` and
   `meant_for`. No tool, no `SENT_BY_TOOL`, no coach notes, no frontend and no mock
   changed.
+- **Changed for a load taken as typed** (2026-12-11; 10.2, "A load taken as
+  typed"). "A brief may set the week's load (a draft of yours within the engine's
+  range)", in place of "within the engine's range"; "up to the most
+  get_brief_options gives, if any: that most binds your draft."; and "The athlete
+  may type more in their own brief on Planning: such a week is planned as typed
+  and carries the ramp rule's warning, which get_week shows among its warnings
+  even with no change. If the athlete wants more than the most, say so plainly and
+  point them to Planning rather than drafting above it." Tests pin each, and the
+  test of the fields named takes `warnings`. The label of `get_brief_options`
+  says "the most a draft may ask". 3,846 words. No tool's fields and no coach
+  notes changed.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
@@ -13298,7 +13379,7 @@ against the code.
   words, that will give us room", for what B and C events, the marker goal and
   double threshold days added, above; 3,506 as built, and 3,782 since `main` at
   `6d55648`, with several goals and Long distance, was merged in on 2026-12-11,
-  room left for steps still to come). The notes are held apart,
+  room left for steps still to come; 3,846 since a load taken as typed, above). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -14613,7 +14694,11 @@ first"; "Generate does not make that week now"; the sentences of what is missing
 - `refused`: the sentence of the week built with no brief, as `refusal_text`
   writes it without its last full stop, when that week is refused; else null;
 - `load`: `methodology`, the week's target with no brief, `set_by`, what set it,
-  and `most`, the most a brief may ask, null for no bound (`first_week`);
+  `most`, the most the methodology would ask, null for no bound (`first_week`),
+  which a brief the coach fills may not pass; and since 2026-12-11 `above_most`,
+  what becomes of a load the athlete types above it (`above_most`): `warned`,
+  planned as typed with the week marked with `W-RAMP`, `refused` in a week that
+  aims at nothing, null with no most (10.2, "A load taken as typed");
 - `split`: `step` (5) and `least` (10); `methodology`, the shares the week aims at
   with no brief, each `sport` with its `share`, a fraction (`planned_shares`;
   since step 15 of stage 3 the planner's reading's `shares`, the athlete's own
@@ -14777,8 +14862,10 @@ session, titled with its test's name; `PlanSession` gains no field.
 Since step 12 of stage 3 a week also answers `edited`, whether a session of it was
 changed by a command, skipped or deleted, a lock alone being no edit
 (`GeneratedWeek.edited`), and `warnings`, the rules it broke after its newest
-change as that change stored them, in their stored order, empty when it has no
-change; they are not judged again when read (a ruling approved with the plan,
+change as that change stored them, in their stored order; with no change, since
+2026-12-11, the `W-RAMP` warning Generate stored with a week whose load the athlete
+typed above the most (`warnings_of`, 10.2, "A load taken as typed"), else empty;
+they are not judged again when read (a ruling approved with the plan,
 R80). Each is an `EditViolation`: `invariant`, `case`, the case's fixed
 `sentence` (11.1), which keeps its full stop, `day` and `start` (`HH:MM`), each
 null for a violation of the whole week or of the day, and `new`, whether it was
@@ -16777,7 +16864,9 @@ athlete on 2026-12-08).
     the step's plan, approved as written that day ("Approve as written"), four
     picks: in a recovery or taper week the most load a brief may ask is the
     methodology's own figure, in a build week the lowest of the ramp and the
-    ceiling; a load set in a brief carries the progression on, the reference load
+    ceiling (since the athlete's decision of 2026-12-11 that most binds a brief
+    the coach fills alone, and a load the athlete types is taken as typed; 10.2,
+    "A load taken as typed", and "A load taken as typed" below); a load set in a brief carries the progression on, the reference load
     looking back no further than the last build week whose load was set in a
     brief; with no brief a week holds its bricks every second week, and none in a
     week with no generated week before it; and a key session's level, when the
@@ -19293,6 +19382,50 @@ athlete on 2026-12-08).
       the sentence of a test week beside an A event's plan (R203).
     - Open: R201 to R212, and R43.
 
+- A load taken as typed (a follow-up of the week brief, with no step number; 4.1,
+  4.2, 4.4, 10.2, 11.1, 12.4, 15.3, 15.4, 16, 18), on 2026-12-11. A load the
+  athlete types in their own week brief above the most the methodology would ask
+  is planned as typed, and the week carries the ramp rule's warning, in place of
+  the refusal `load_above_most` (10.2, "A load taken as typed"). Built on the
+  branch `stage-3/brief-load-as-typed`, cut from `origin/main` at `a6bb3b9`, by a
+  subagent on Opus, in two pieces. No migration and no dependency.
+  - **Decided by the athlete** on 2026-12-11: asked "Do you want me to plan
+    lifting that ceiling, so a load you type is taken as typed and the app only
+    warns?", the athlete answered "do the fix with opus please". It changes the
+    pick of 2026-12-08 on the most a brief may ask (the week brief, above), which
+    now binds a brief the coach fills alone.
+  - **Rulings of the checker**, not the athlete's: only the athlete's own brief;
+    every upper bound goes but in a week that aims at nothing; the weeks after are
+    unchanged; `W-RAMP` alone becomes a warning, every other rule staying hard;
+    the warning stored in the plan's copy so that no migration is needed, and read
+    back while the plan has no change; no migration.
+  - **What was built.** Piece 1, the backend: the engine (`2185882`;
+    `brief.check(..., by_athlete=...)`, `above_most`, `aims_at_nothing`,
+    `first_target_as_typed`, `WeekInputs.load_as_typed`, `BuiltWeek.warnings`);
+    the plan's copy and "Make again" (`361e77f`; `"load_as_typed"`, `"warnings"`,
+    `warnings_of`); `GET /plan/brief`'s `above_most`, with its example, type and
+    the mock's answers (`7d0e556`). Piece 2: Planning's hint and the words of a
+    week's warnings, with tests (`7a9c07e`); the mock's scenes `brief-refused`, a
+    week that aims at nothing, and `brief-typed`, and a load typed above the most
+    generated as typed in every scene whose brief warns (`af636b1`); the coach's
+    instructions and the label of `get_brief_options` (`07da565`); this spec and
+    `CLAUDE.md`.
+  - **How it was checked:** the checker's run of piece 1 on `7d0e556`:
+    `tests/planner`, `tests/validation`, `tests/editing`, `tests/api` and
+    `tests/chat`, 5,573 passed, unpiped, on the local test database; the
+    backend's `ruff check`, `ruff format --check` and `mypy` clean. The writer's
+    runs of piece 2 after its last edit: `tests/chat`,
+    `tests/api/test_examples.py` and `tests/api/test_coach.py` on the local test
+    database, unpiped; the backend's `ruff check`, `ruff format --check` and
+    `mypy`; the frontend's `pnpm test`, `lint`, `format:check` and `typecheck`
+    (the hand-back gives each count and status). The checker's runs at review: to
+    be recorded at review (the whole backend suite, the frontend's checks, and the
+    mock looked at on a wide screen and at phone width).
+  - **Risks:** R240 to R244 (R213 to R239 are held by another lane); R80 and R103
+    narrowed: a week never changed shows the warning Generate stored for a load
+    the athlete typed.
+  - **What is left:** the review, the pull request, its merge and its deploy.
+
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
@@ -19410,7 +19543,7 @@ of it: it is stage 2.
 | R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
 | R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). Stage 4 holds a template's level when a key session went over it (13.2) |
 | R79 | What the Norwegian weeks hold that a coach might question (9.5). Found in step 19 of stage 3 | A recovery week keeps as many key sessions as its load allows, up to the file's three, a high one included (the builder's rule for every file, but the other two stop at two); the event week may hold a high session three days before the event; the 44 hours between key sessions rest on no source that states them and let Tuesday's session start 47 hours after Sunday's | Open, for the athlete. The 44 hours were the athlete's decision of 2026-12-08, against Stanley 2013's at least 48 hours after high-intensity work |
-| R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now. The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
+| R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now, but the `W-RAMP` warning Generate stored since 2026-12-11 for a load the athlete typed above the most (10.2, "A load taken as typed"; R244). The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
 | R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week"). Since step 14 of stage 3 "Make again" makes the rest of such a week again, from today on, aiming at the week's target less what the days gone by were planned to carry (decided by the athlete on 2026-12-09, step 14 of stage 3; 12.1) |
 | R82 | An edited week whose inputs are unchanged and that holds a locked session now answers `HOLDS_LOCKED` to Generate again, where before step 12 of stage 3 it answered its stored plan (10.2, "An edited week"). Found in step 12 of stage 3 | Generate again of such a week, with or without `replace`, is refused with "That week holds a locked session. Unlock it before the week is generated again" where it answered the week as it stood and wrote nothing | Open, with step 14: unlock every locked session first, or wait for `RegenerateWeek`, which keeps locked sessions (R57). The answer that writes nothing stays for a week not edited, a lock alone included. Since step 14 of stage 3 the refusal names "Make again", which keeps locked sessions (R8, R57) |
 | R83 | The editor offers an easy session's lengths five minutes apart, from its template's least rounded up to its most rounded down on the week builder's step (`lengths_of`, 12.3), and types none, though a command takes any whole number of minutes (12.1). Found in step 12 of stage 3 | A length between two steps, or outside the template's bounds, cannot be set from the screen, though the server would take it | Open, a default no source backs (R9): the step of five minutes is the week builder's own (`STEP`), and offering the lengths with none typed is a ruling approved with the plan of step 12 of stage 3 |
@@ -19433,7 +19566,7 @@ of it: it is stage 2.
 | R100 | Few drawn weeks hold a session on a lighter day: about 7 in 300 of the weeks the properties draw with events, so the lighter days' rules (no key session, no brick, every session at its least, no long session there) are held mostly by tests worked out by hand and by the eighth reference athlete. Found in part 2 of step 15 of stage 3 | A fault of the lighter days in a shape no hand test has could pass the properties | Open: a strategy that draws a B event inside the week more often would hold them better |
 | R101 | Reverting an older change sets every session of it back to how it was before that change, so what later changes did to those same sessions is lost with it (decided by the athlete on 2026-12-08, step 13 of stage 3; 12.4). Found in step 13 of stage 3 | A revert of an older change can undo more than that change: the later work on its sessions | Open, accepted: the entry says so beside its Revert, "A later change also changed these sessions. Reverting this one sets them back to how they were before it, so that later change to them is lost too." (`changed_later`, 4.2), and the preview shows the week now and after like any change before anything is applied |
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
-| R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none (R80); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |
+| R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none but the warning Generate stored for a load the athlete typed above the most (R80, R244); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |
 | R104 | The history is on Planning alone, so only this week's and next week's is shown; an older week's stays stored and unshown, though `GET /changes` answers any generated week (4.2, 16). Found in step 13 of stage 3 | The changes of an older week cannot be read on a screen, nor reverted, which their days having passed would refuse anyway (R102) | Open: a place for an older week's history, the Calendar's week or a planned session's page, is for a later step |
 | R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules, where the plan said "as the impact panel shows a session" (12.4); the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change; the history's instants are written in the viewer's own time zone, not the athlete's calendar's as the plan said (12.4) | Open, harmless: the focus goes to the impact panel, which brings it into view; both statements are true; the rules broken are listed on the entry; the server's own states are held by tests; the two zones are the same unless the athlete looks from a device set to another. A reason comes with the engine's and the chat's changes, or when the athlete asks for one |
 | R121 | The baseline of a week built around kept sessions (R5 of step 14 of stage 3; 10.2, "A week built around kept sessions, as built") counts a violation only when its invariant, case and where are not among those the kept sessions break alone. Found in step 14 of stage 3 | A fault the builder adds where the kept sessions alone already break the same rule at the same place is hidden: a run of hard days already too long may be lengthened (`W-HARDROW` is reported once, at the first day beyond the most); a key ride added between a kept key run and a kept key ride already too close (`W-CROSS` is reported once a run; `W-SPACING` still catches it where spacing is checked); a rule of the whole week the kept sessions break alone may be made worse. A day's count and its sports are checked explicitly beside kept sessions (`room_beside_kept`), so those two cannot be hidden | Open: whether to tighten. The week is stored with every violation it has and shows them as warnings (12.3, R80) |
@@ -19528,6 +19661,11 @@ of it: it is stage 2.
 | R210 | A marker goal's test week right after an A event leaves its test out, since the week holds no key session (10.2) and the test is a key session. Found in step 17 of stage 3, part 1 | A test set for the week after a race is never planned; Planning says it was left out (`TEST_LEFT_OUT`) | Open |
 | R211 | The coach's `get_athlete_state` takes the first marker goal in force as the one the plan may read, not the plan's own tie rule (`store.goal_read`), so of two marker goals with one test week it may name the other as read (15.3). Found in step 17 of stage 3, part 1 | The coach may say the plan reads a goal it does not | Open |
 | R212 | The coach reads "in force" by the athlete's today, while the plan reads its A event by its week's Monday (R202), so on the days after an A event inside the plan's own week the coach's `event` and the plan's event can differ (15.3). Found in step 17 of stage 3, part 1 | The coach may name the next A event while the plan still counts back from the one just run | Open |
+| R240 | The coach's draft is still held to the most the methodology would ask (10.2, "A load taken as typed", a ruling of the checker), so the chat alone cannot give the athlete a week above it; only the athlete's own brief on Planning can. Found on 2026-12-11 | An athlete who asks the coach for a bigger week is told to type it on Planning | Open: the athlete has not made this pick; the prompt says so plainly and points to Planning (15.4) |
+| R241 | The application plans above the ramp on the athlete's word and only warns (`W-RAMP` a warning for a load the athlete typed, 10.2, 11.1; decided by the athlete on 2026-12-11) | A week whose load raises fitness by more than the methodology allows is planned and published, with a warning on Planning and the Calendar | Accepted with the athlete's decision; every other rule stays hard for the engine, and a week that aims at nothing still refuses a load above 0 |
+| R242 | A week typed above the most leaves more fitness, from which the weeks after it are cut by the ramp and the ceiling as from any first week (10.2, "A load taken as typed", a ruling of the checker) | The outline may step down after a typed week, or hold a recovery week's target where the athlete expected more | Open: the weeks after are unchanged by the ruling; the athlete sees them in the outline before generating them |
+| R243 | The history's understated fitness, which keeps the ramp low and led to this decision, is not corrected by a load taken as typed: there is no starting level of the athlete's own (10.2) | Weeks the athlete does not type are still held to a ramp worked out from that fitness | Open |
+| R244 | A typed week's warning lives in the plan's copy (`plan.parameters["warnings"]`) while its plan has no change, and in the change's own violations after one, so it is stored in two places by when, with no migration (10.2, "A load taken as typed", a ruling of the checker) | A reader of warnings that reads only the changes misses it; `warnings_of` reads both, and a change re-finds `W-RAMP` as not new | Open, held by tests (`tests/planner/test_store.py`, `tests/editing/test_store_redo.py`) |
 
 ---
 
