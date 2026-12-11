@@ -48,10 +48,11 @@ from app.editing.commands import (
     Refusal,
     RefusalCase,
     Status,
+    WriteSessions,
     apply,
     change_of,
 )
-from app.editing.preview import Checked, Preview, preview, token
+from app.editing.preview import Checked, Preview, preview, reading_of, token
 from app.editing.stored import (
     change_from_json,
     command_from_json,
@@ -82,6 +83,7 @@ from app.planner.stored import (
     sports_planned,
 )
 from app.planner.week import WeekInputs
+from app.planner.written import WrittenSession
 from app.validation.week import WeekContext
 
 # The fixed sentence of a change to a week no plan generated, or to a day that is no Monday.
@@ -97,6 +99,13 @@ NOT_AS_PREVIEWED = "The week is no longer as it was previewed. Preview the chang
 
 # Who a change is made by. The table takes only the athlete for now (spec 6).
 ATHLETE = "athlete"
+
+# Who drafted a change the athlete accepted: the coach (step C4 of the coach).
+COACH = "coach"
+
+# The fixed sentence of a coach's draft used on a week whose sessions are no longer as
+# the draft read them (step C4 of the coach).
+WEEK_CHANGED = "The week changed since this draft. Ask the coach for a new one."
 
 
 class CommandsRefused(Exception):
@@ -652,6 +661,69 @@ def apply_change(
     found = _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
+    return _stored(session, athlete, plan, now, found, stored, drafted_by=None)
+
+
+def use_written(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+    week_start: date,
+    *,
+    remove: Sequence[uuid.UUID],
+    add: Sequence[WrittenSession],
+    remove_all: bool,
+    read: str,
+) -> PlanChange:
+    """Write the coach's draft into the week from `week_start`, as the athlete accepted it,
+    and store the change; the change (step C4 of the coach, contract section 5).
+
+    The caller opens the transaction; this works inside it, previewing and applying in
+    one go under the lock an apply takes (the athlete's row). `read` is what the draft
+    read of the week (`app.editing.preview.reading_of` of its sessions when it was made):
+    when the week's sessions now read otherwise, it is refused with `WEEK_CHANGED`, and
+    nothing is written. The same draft used twice stores one change: when the plan's
+    newest change is the coach's with the same command, it is the answer.
+
+    Refused, having written nothing, with `NOT_GENERATED` or `FILE_CHANGED`
+    (`read_week`; a week not yet made is the caller's to generate first), `WEEK_CHANGED`,
+    or `CommandsRefused` carrying the written refusal (`draft_not_written`). Written as
+    an apply writes (`apply_change`): the sessions removed set `deleted` in place, the
+    sessions added as new rows, the coach's, and one `plan_change` whose actor is the
+    athlete, `drafted_by` the coach, with the violations after it, the week's warnings.
+    """
+    lock_athlete(session, athlete)
+    plan = _plan_of(session, athlete, week_start)
+    commands: list[Command] = [
+        WriteSessions(remove=tuple(remove), add=tuple(add), remove_all=remove_all)
+    ]
+    stored = [command_to_json(one) for one in commands]
+    newest = _newest_change(session, plan)
+    if newest is not None and newest.drafted_by == COACH and newest.commands == stored:
+        return newest
+    week = read_week(session, athlete, installed, tests, now, week_start)
+    if reading_of(week.held) != read:
+        raise Refused(WEEK_CHANGED)
+    return _stored(
+        session, athlete, plan, now, _previewed(week, commands), stored, drafted_by=COACH
+    )
+
+
+def _stored(
+    session: Session,
+    athlete: Athlete,
+    plan: Plan,
+    now: datetime,
+    found: Previewed,
+    stored: list[dict[str, Any]],
+    *,
+    drafted_by: str | None,
+) -> PlanChange:
+    """Write the change previewed: every session changed in place, every one added as a
+    new row, and its `plan_change`; the one writer of both `apply_change` and
+    `use_written`."""
     read = found.read
     given = len(read.held)
     added: list[Held] = []
@@ -681,6 +753,7 @@ def apply_change(
             for one, new in zip(found.preview.after.violations, found.preview.new, strict=True)
         ],
         token=found.token,
+        drafted_by=drafted_by,
     )
     session.add(change)
     session.flush()
