@@ -8,9 +8,16 @@ sessions and at which level, and how long the long sessions are. The engine
 keeps every target, each session's steps and every rule check. Every field of a
 brief is optional: one left out (None) is filled as the engine fills it today.
 
+The load of a brief the athlete fills is taken as typed (decided by the athlete on
+2026-12-11): above the most the week's methodology would ask it is not refused
+but warned, unless the week aims at nothing (`above_most`, `load_as_typed`). A
+brief the coach fills is still held to that most (the checker's ruling of the same
+day): the coach picks numbers inside the limits the engine sets.
+
 `WeekBrief` holds what is asked, `BriefLimits` what it is checked against, built
 by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
-or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
+or None, a brief of the athlete's own (`by_athlete`) let past the most of its
+load. `shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
 `keys_least`, `keys_most`, `long_bounds`, `long_lengths`, `long_key_sports` and `on_the_steps`
@@ -240,8 +247,13 @@ class WeekBrief:
 class BriefLimits:
     """What a brief is checked against.
 
-    `load_most` is the most load the week may be asked to carry, None for no
-    bound. `sports` is the plan's sports, in order. `days` holds each planned
+    `load_most` is the most load the week's methodology would ask (`FirstWeek.most`),
+    None for no bound: a brief the coach fills may ask no more, and a load the athlete
+    types above it is taken as typed and warned (decided by the athlete on 2026-12-11;
+    `above_most`). `aims_at_nothing` says that the week has no planned day, or that
+    its days weigh nothing (`OutlineWeek.aims_at_nothing`), False by default: such a
+    week aims at nothing whatever is asked, so its `load_most` is 0.0 and no brief may
+    ask more. `sports` is the plan's sports, in order. `days` holds each planned
     weekday of the week with the planned sports its windows allow, in order (the
     empty tuple for a planned day with no window that allows one); a weekday it
     does not hold is not a planned day. `preferences` gives the brick days and
@@ -271,6 +283,7 @@ class BriefLimits:
     keys_given_up: int = 0
     test: bool = False
     after_a_event: bool = False
+    aims_at_nothing: bool = False
 
     def __post_init__(self) -> None:
         # A ruling of the week brief step: the limits refuse the two values no
@@ -287,6 +300,8 @@ class BriefLimits:
             raise ValueError("whether the week holds a test is true or false")
         if not isinstance(self.after_a_event, bool):
             raise ValueError("whether the week comes after an A event is true or false")
+        if not isinstance(self.aims_at_nothing, bool):
+            raise ValueError("whether the week aims at nothing is true or false")
 
 
 def _allows(window: Window, sport: Sport) -> bool:
@@ -311,13 +326,15 @@ def limits_of(
     load_most: float | None,
     events: Sequence[EventDay] = (),
     test: bool = False,
+    aims_at_nothing: bool = False,
 ) -> BriefLimits:
     """The limits of a week: its planned days are the first `planned_days` from its Monday,
     each with the planned sports its windows allow (a date `windows` does not hold has
     none), the key sessions the B and C events on its seven days stand for
     (`keys_given_up`), none by default, whether it holds a marker goal's test
-    (`test`, False by default), and whether it comes after an A event among `events`
-    (`after_an_a_event`)."""
+    (`test`, False by default), whether it comes after an A event among `events`
+    (`after_an_a_event`), and whether it aims at nothing (`aims_at_nothing`, False by
+    default)."""
     return BriefLimits(
         load_most=load_most,
         sports=sports,
@@ -331,7 +348,44 @@ def limits_of(
         keys_given_up=keys_given_up(events, week.days),
         test=test,
         after_a_event=after_an_a_event(events, week),
+        aims_at_nothing=aims_at_nothing,
     )
+
+
+# What becomes of a load the athlete types above the most (decided by the athlete on
+# 2026-12-11): taken as typed and warned, or refused.
+AboveMost = Literal["warned", "refused"]
+
+
+def above_most(limits: BriefLimits) -> AboveMost | None:
+    """What becomes of a load the athlete types in their own brief above `load_most`
+    (decided by the athlete on 2026-12-11): None when the week has no most; `refused` in
+    a week that aims at nothing (`aims_at_nothing`), whatever is asked; else `warned`:
+    the week aims at the load as typed, and what the ramp rule finds of it (W-RAMP) is a
+    warning stored with the week, not a fault of the engine. The one place that decides
+    it, for `check` and for what `GET /plan/brief` says. A brief the coach fills is
+    refused above the most in every case (`check`)."""
+    if limits.load_most is None:
+        return None
+    return "refused" if limits.aims_at_nothing else "warned"
+
+
+def _above(brief: WeekBrief, limits: BriefLimits) -> bool:
+    """Whether the brief's load is above the week's most by more than `ON_THE_BOUND`."""
+    return (
+        brief.load is not None
+        and limits.load_most is not None
+        and brief.load > limits.load_most + ON_THE_BOUND
+    )
+
+
+def load_as_typed(brief: WeekBrief, limits: BriefLimits) -> bool:
+    """Whether a brief the athlete filled asks a load above the week's most that is taken
+    as typed (`above_most` says `warned`; decided by the athlete on 2026-12-11). The week
+    is then built with W-RAMP a warning (`app.planner.week.WeekInputs.load_as_typed`);
+    a load within the most is built exactly as before. Only for a brief `check` passed
+    with `by_athlete`."""
+    return _above(brief, limits) and above_most(limits) == "warned"
 
 
 # The brief's case of each fault of the shared rule.
@@ -538,8 +592,14 @@ def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | N
     return None
 
 
-def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
+def check(brief: WeekBrief, limits: BriefLimits, *, by_athlete: bool = False) -> BriefCase | None:
     """The first case of `SENTENCES` that applies to the brief, in that order, or None.
+
+    `load_above_most` when the load is above the week's most (`load_most`) by more
+    than `ON_THE_BOUND`: for a brief the coach fills, the default, in every case; for
+    one the athlete fills (`by_athlete`), only when `above_most` says `refused`, in a
+    week that aims at nothing. Otherwise the athlete's load is taken as typed and
+    warned (decided by the athlete on 2026-12-11; `load_as_typed`).
 
     A field that is None is not checked. Within one field, a rule is checked on
     every item before the next rule is. It never raises on values the
@@ -553,11 +613,7 @@ def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
     fields: key sessions that name a template marked `long` beside a length of the
     same sport's long session (`long_key_sports`).
     """
-    if (
-        brief.load is not None
-        and limits.load_most is not None
-        and brief.load > limits.load_most + ON_THE_BOUND
-    ):
+    if _above(brief, limits) and (not by_athlete or above_most(limits) == "refused"):
         return "load_above_most"
     found: BriefCase | None = None
     if brief.split is not None:

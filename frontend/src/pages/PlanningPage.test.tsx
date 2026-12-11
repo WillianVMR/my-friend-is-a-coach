@@ -2385,9 +2385,46 @@ describe('a week changed by hand (step 12 of stage 3)', () => {
     ])
     expect(
       within(region).getByText(
-        'A broken rule is a warning: the week stays as you changed it.',
+        'A broken rule is a warning: the week stays as you made it.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('lists the ramp rule a load typed above the most breaks, in a week with no change', async () => {
+    // Generate stored the warning with the week (decided by the athlete on
+    // 2026-12-11): no change made it, so the week does not say it was changed.
+    await open({
+      [WEEKS]: json(
+        weeks({
+          edited: false,
+          set_by: 'brief',
+          warnings: [
+            {
+              invariant: 'W-RAMP',
+              case: 'above_max',
+              sentence:
+                "The week's planned load raises fitness by more than the methodology allows.",
+              day: null,
+              start: null,
+              new: true,
+            },
+          ],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    const list = within(region).getByRole('list', {
+      name: 'Rules this week breaks',
+    })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      "The week's planned load raises fitness by more than the methodology allows.",
+    ])
+    expect(within(region).queryByText(/changed by hand/i)).toBeNull()
   })
 
   it('says nothing of a change by hand or a broken rule in a week as the engine made it', async () => {

@@ -50,7 +50,7 @@ from app.db.models import (
     SyncState,
 )
 from app.db.models import PlannedSession as PlannedSessionRow
-from app.editing.stored import StoredViolation, violation_from_json
+from app.editing.stored import StoredViolation, violation_from_json, violation_to_json
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import (
     NAMED_FORMATS,
@@ -257,10 +257,11 @@ class GeneratedWeek:
     and start, a skipped one included (what the screens list); `edited` whether
     any of its sessions, listed or not, was changed by hand or is not planned
     (step 11 of stage 3); `warnings` the violations stored with the plan's newest
-    change, in their stored order, none when the plan has no change (a ruling
-    approved with the plan of step 12 of stage 3: the warnings are the stored
-    ones, not judged again at each read); `outside` what the check for outside
-    edits found of its sessions, by session id, read for a period in one query
+    change, in their stored order, and when the plan has no change those stored
+    with the plan when it was made (a load taken as typed, 2026-12-11; `_store`),
+    none otherwise (a ruling approved with the plan of step 12 of stage 3: the
+    warnings are the stored ones, not judged again at each read); `outside` what
+    the check for outside edits found of its sessions, by session id, read for a period in one query
     like the warnings (`drifts_of`, step 21 of stage 3).
     """
 
@@ -310,8 +311,11 @@ def warnings_of(
     session: Session, plan_ids: Collection[uuid.UUID]
 ) -> dict[uuid.UUID, tuple[StoredViolation, ...]]:
     """The violations stored with the newest change of each of the plans, by plan id, in
-    their stored order, read back by `app.editing.stored.violation_from_json`; a plan with
-    no change is not named. One query, whatever the number of plans.
+    their stored order, read back by `app.editing.stored.violation_from_json`. A plan with
+    no change is named with the warnings stored with it when it was made (its copy's
+    `"warnings"`, written by `_store` for a week whose load the athlete typed above the
+    most; decided by the athlete on 2026-12-11), and not named when it has none. Two
+    queries, whatever the number of plans; the second only for plans with no change.
 
     The newest change is the latest `made_at`, then the greater id, as the editing store
     reads it. The query is here, not in `app.editing.store`, because that store imports
@@ -326,10 +330,20 @@ def warnings_of(
         .ext(distinct_on(PlanChange.plan_id))
         .order_by(PlanChange.plan_id, PlanChange.made_at.desc(), PlanChange.id.desc())
     )
-    return {
+    found = {
         change.plan_id: tuple(violation_from_json(one) for one in change.violations)
         for change in newest
     }
+    unchanged = [one for one in plan_ids if one not in found]
+    if unchanged:
+        made = session.execute(
+            select(Plan.id, Plan.parameters["warnings"]).where(
+                Plan.id.in_(unchanged), Plan.parameters.has_key("warnings")
+            )
+        )
+        for plan_id, stored in made:
+            found[plan_id] = tuple(violation_from_json(one) for one in stored)
+    return found
 
 
 def drifts_of(
@@ -1563,7 +1577,10 @@ def generate(
     draft the athlete generated from (step C3 of the coach). With no brief the
     week is made as the methodology fills it. Who filled a brief and why are
     not compared (`NOT_COMPARED`): the same brief filled by the other answers
-    the plan stored, which stays whose it was.
+    the plan stored, which stays whose it was. Who filled it decides only a load
+    above the most the methodology would ask: refused for the coach, taken as
+    typed for the athlete (decided by the athlete on 2026-12-11), so a plan the
+    coach's brief cannot make is never answered for it.
 
     The caller opens the transaction; this works inside it. Raises `Refused`,
     or `BriefRefused` for the brief, having stored nothing, with one fixed
@@ -1761,15 +1778,25 @@ def _store(
     tests: LoadedThresholdTests,
 ) -> Plan:
     """Add the plan, its phases, its weeks and the sessions of its first week, a threshold
-    test's titled with its name among `tests`."""
+    test's titled with its name among `tests`.
+
+    The warnings of the week built (`BuiltWeek.warnings`: what W-RAMP finds of a week
+    whose load the athlete typed above the most; decided by the athlete on 2026-12-11)
+    are stored in the copy under `"warnings"`, each as a change stores a violation
+    (`violation_to_json`) and marked new, since the week brought it, and only when
+    there is one, so a copy is otherwise what `parameters` wrote. They are read back
+    with a change's (`warnings_of`) and not compared (`NOT_COMPARED`)."""
     methodology = made.inputs.methodology
+    stored = dict(copy)
+    if made.built.warnings:
+        stored["warnings"] = [violation_to_json(one, True) for one in made.built.warnings]
     plan = Plan(
         athlete_id=athlete.id,
         made_at=now,
         week_start=made.inputs.week.first_day,
         methodology_id=methodology.methodology.id,
         methodology_hash=methodology.sha256,
-        parameters=dict(copy),
+        parameters=stored,
     )
     session.add(plan)
     session.flush()

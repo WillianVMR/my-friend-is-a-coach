@@ -102,13 +102,21 @@ from app.planner.zones import ZONES, TimeInZones
 # for a plan that read one.
 # Still 1 after the plan's distance (long distance, stage 3): `"distance"` is written
 # only for a plan made with one.
+# Still 1 after the load taken as typed (decided by the athlete on 2026-12-11):
+# `"load_as_typed"` is written only for a plan whose first week aims at a load the
+# athlete typed above the most, and `"warnings"` (written by `app.planner.store`)
+# only for a plan whose week holds one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
 # the plan follows from them once the others are read (a ruling of the planner
 # of step 11). Who filled a brief and why change no number of the plan either
-# (a ruling approved with the plan of the week brief, stage 3).
-NOT_COMPARED = frozenset({"today", "series_last_day", "brief_by", "brief_why"})
+# (a ruling approved with the plan of the week brief, stage 3): a load above the most,
+# the one thing whose brief it is decides, is refused for the coach and so never
+# stored with "coach". The warnings of the week made (`"warnings"`, the load taken as
+# typed, 2026-12-11) are not inputs but what the week built found, which follows
+# from the other fields; the copy `parameters` writes holds none.
+NOT_COMPARED = frozenset({"today", "series_last_day", "brief_by", "brief_why", "warnings"})
 
 # The fields of a brief as stored, in the order they are written.
 _BRIEF_KEYS = ("load", "split", "bricks", "days", "keys", "long")
@@ -442,6 +450,11 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     named triathlon format, only for a plan made with one (`PlanInputs.distance`).
     It is compared, so two plans that differ by it never compare equal. Read back
     by `distance_planned`.
+    `"load_as_typed": true` only for a plan whose first week aims at a load the
+    athlete typed above the most the methodology would ask (`MadePlan.load_as_typed`;
+    decided by the athlete on 2026-12-11), by the same rule. It follows from the
+    brief and the other inputs, so it is compared like them. Read back by
+    `load_as_typed_planned`, which a week made again reads.
     `"reads_run_lthr": true` only for a plan that read the run's LTHR (the
     Norwegian step of stage 3, `app.planner.reads.reads_run_lthr`: the run is
     planned and a run key template of the methodology has a heart rate
@@ -523,6 +536,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["split"] = dict(inputs.split)
     if inputs.distance is not None:
         copy["distance"] = inputs.distance
+    if made.load_as_typed:
+        copy["load_as_typed"] = True
     if plan_reads_run_lthr(inputs.methodology, inputs.sports, inputs.distance):
         copy["reads_run_lthr"] = True
     own = with_own_event((), None if event is None else event.day)
@@ -819,6 +834,18 @@ def split_planned(copy: Mapping[str, Any]) -> tuple[tuple[Sport, int], ...] | No
     return tuple((sport, found[sport]) for sport in SPORTS if sport in found)
 
 
+def load_as_typed_planned(copy: Mapping[str, Any]) -> bool:
+    """Whether a stored plan's first week aims at a load the athlete typed above the most
+    (`parameters`' `"load_as_typed"`; decided by the athlete on 2026-12-11): False for a
+    copy without the key, every plan stored before it among them. A ValueError for a
+    value other than true."""
+    if "load_as_typed" not in copy:
+        return False
+    if copy["load_as_typed"] is not True:
+        raise ValueError("a load taken as typed is stored as true, and only then")
+    return True
+
+
 def distance_planned(copy: Mapping[str, Any]) -> NamedFormat | None:
     """The distance a stored plan was made with, from its copy of the inputs, as
     `PlanInputs.distance` holds it: a named triathlon format, or None when it was made
@@ -1042,13 +1069,16 @@ test_left_out.__test__ = False  # type: ignore[attr-defined]
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether two copies of `parameters` would make the same plan: equal in every field
-    but `today`, `series_last_day`, `brief_by` and `brief_why` (`NOT_COMPARED`).
+    but `today`, `series_last_day`, `brief_by`, `brief_why` and `warnings`
+    (`NOT_COMPARED`).
 
     Decided by the athlete on 2026-12-04: the same plan twice writes nothing.
     That the first two do not count is a ruling: no number follows from them
-    once the others are read; the last two, who filled a brief and why, are a
+    once the others are read; the next two, who filled a brief and why, are a
     ruling approved with the plan of the week brief (stage 3) for the same
-    reason. Any other field one copy has and the other lacks differs.
+    reason; the last, the warnings stored with the week a load taken as typed
+    made (2026-12-11), is what that week found, not an input. Any other field one
+    copy has and the other lacks differs.
     """
 
     def compared(copy: Mapping[str, Any]) -> dict[str, Any]:

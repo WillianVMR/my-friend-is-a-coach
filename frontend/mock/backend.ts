@@ -5193,8 +5193,20 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *   brief            the brick scene's plan, its week generated with a brief
  *                    of the athlete's that sets every field, with a reason:
  *                    the week says what it set, and its target is set by it
- *   brief-refused    the triathlon scene, whose Generate with any brief is
- *                    refused with the sentence of a load above the most
+ *   brief-refused    the triathlon scene, its next week one that aims at
+ *                    nothing: its brief's most is 0 and `above_most` is
+ *                    `refused`, so Generate with a load above 0 is refused
+ *                    with the sentence of a load above the most
+ *   brief-typed      the triathlon scene's plan, its week generated from a
+ *                    brief of the athlete's whose load, 600, is above the
+ *                    most, 540 (`set_by` brief): taken as typed, the week
+ *                    holds the ramp rule's warning (W-RAMP, above_max) that
+ *                    Generate stored with it, and no change. Its brief
+ *                    answers `above_most` `warned`, so the hint says a higher
+ *                    load is planned as typed. The Calendar's week says it
+ *                    breaks a rule (`/calendar?plan=brief-typed`). In every
+ *                    scene whose brief warns, a load typed above the most is
+ *                    generated as typed and the week gets the same warning
  *   edited           the triathlon scene's week changed by hand: Thursday's
  *                    run on the treadmill moved to 20:30, so changed by hand
  *                    and locked, Wednesday's run intervals skipped, and the
@@ -5367,6 +5379,7 @@ const PLAN_SCENES = [
   'brick',
   'brief',
   'brief-refused',
+  'brief-typed',
   'edited',
   'two-weeks',
   'file-changed',
@@ -5390,6 +5403,7 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'brick' ||
   scene === 'brief' ||
   scene === 'brief-refused' ||
+  scene === 'brief-typed' ||
   scene === 'edited' ||
   scene === 'file-changed' ||
   scene === 'removed' ||
@@ -7149,6 +7163,16 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, week)
       return { plan: withTargetOf(plan, week), weeks }
     }
+    case 'brief-typed': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      const week = withBrief(
+        triathlonWeek(nextMonday, plan.made_on),
+        { load: 600, why: 'Made-up: a bigger week while there is time for it' },
+        scene,
+      )
+      weeks.set(nextMonday, week)
+      return { plan: withTargetOf(plan, week), weeks }
+    }
     default:
       return { plan: null, weeks }
   }
@@ -7275,7 +7299,18 @@ function generate(
   }
   if (scene === 'refused') return NO_WEEK_PASSES
   const brief = (sent as Partial<GenerateSent> | null)?.brief ?? null
-  if (scene === 'brief-refused' && brief !== null) return LOAD_ABOVE_MOST
+  // A load above the most is refused only in a week that aims at nothing; in
+  // any other it is taken as typed and the week warns (decided by the athlete
+  // on 2026-12-11), as withBrief makes it.
+  const { most, above_most } = briefOptions(scene, now.next!.week_start).load
+  if (
+    brief?.load != null &&
+    most !== null &&
+    brief.load > most &&
+    above_most === 'refused'
+  ) {
+    return LOAD_ABOVE_MOST
+  }
   const replace = (sent as Partial<GenerateSent> | null)?.replace === true
   const state = planStateOf(scene)
   const monday = now.next!.week_start
@@ -7436,7 +7471,12 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
       sports: ['bike'],
       refused:
         scene === 'refused' ? (NO_WEEK_PASSES.body.detail as string) : null,
-      load: { methodology: 380, set_by: 'progression', most: 412.5 },
+      load: {
+        methodology: 380,
+        set_by: 'progression',
+        most: 412.5,
+        above_most: 'warned',
+      },
       split: {
         step: 5,
         least: 10,
@@ -7487,9 +7527,27 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     sports: ['bike', 'run', 'swim'],
     refused: null,
     load:
-      scene === 'test-week'
-        ? { methodology: 400, set_by: 'progression', most: 400 }
-        : { methodology: 500, set_by: 'progression', most: 540 },
+      scene === 'brief-refused'
+        ? // A week that aims at nothing: no load above 0 is taken.
+          {
+            methodology: 0,
+            set_by: 'progression',
+            most: 0,
+            above_most: 'refused',
+          }
+        : scene === 'test-week'
+          ? {
+              methodology: 400,
+              set_by: 'progression',
+              most: 400,
+              above_most: 'warned',
+            }
+          : {
+              methodology: 500,
+              set_by: 'progression',
+              most: 540,
+              above_most: 'warned',
+            },
     // The triathlon scene's week aims at the athlete's own split.
     split:
       scene === 'triathlon'
@@ -7706,6 +7764,10 @@ function withBrief(
             return seconds === undefined ? [] : [{ sport, seconds }]
           }),
   }
+  // A load typed above the most is taken as typed, and Generate stores the
+  // ramp rule's warning with the week (decided by the athlete on 2026-12-11).
+  const { most } = briefOptions(scene, week.week_start).load
+  const typed = set.load !== null && most !== null && set.load > most
   return {
     ...week,
     ...(set.load === null
@@ -7713,7 +7775,19 @@ function withBrief(
       : { target_load: set.load, set_by: 'brief' as const }),
     left_out: set.bricks === null ? week.left_out : [],
     brief: set,
+    ...(typed ? { warnings: [...week.warnings, RAMP_WARNING] } : {}),
   }
+}
+
+/** The ramp rule's warning, the server's sentence copied from `app/validation/violation.py`. */
+const RAMP_WARNING: EditViolation = {
+  invariant: 'W-RAMP',
+  case: 'above_max',
+  sentence:
+    "The week's planned load raises fitness by more than the methodology allows.",
+  day: null,
+  start: null,
+  new: true,
 }
 
 /** The plan with its generated week's target and what set it, as its week has them. */
@@ -10718,7 +10792,7 @@ const SENT_TO_PROVIDER = [
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
-  "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills and the most a brief may ask, the shares the week aims at with no brief and whether they are your own split or the default, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
+  "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills and the most a draft may ask, the shares the week aims at with no brief and whether they are your own split or the default, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
   "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',

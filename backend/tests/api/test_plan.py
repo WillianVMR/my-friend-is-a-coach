@@ -2746,6 +2746,9 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
             "methodology": 477.0,
             "set_by": "progression",
             "most": reading.first.most,
+            # A load the athlete types above it is taken as typed and warned (decided by
+            # the athlete on 2026-12-11).
+            "above_most": "warned",
         },
         "split": {
             "step": 5,
@@ -3277,7 +3280,6 @@ def test_a_why_of_spaces_is_none_and_one_of_the_most_characters_is_kept(
         # The check of the brief: its case's sentence, with no full stop.
         ({"split": {"bike": 100}}, "The split names every sport of this week's plan, and no other"),
         ({"long": {"swim": 1_800}}, "That sport has no long session this week"),
-        ({"load": 10_000.0}, "The load asked is more than this week may carry"),
     ],
 )
 def test_a_brief_that_cannot_be_is_refused_with_its_sentence_and_stores_nothing(
@@ -3288,6 +3290,47 @@ def test_a_brief_that_cannot_be_is_refused_with_its_sentence_and_stores_nothing(
     sentence: str,
 ) -> None:
     assert brief_refused(api, brief) == sentence
+    assert counts(engine) == NOTHING
+
+
+# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) ---------------
+
+
+def test_the_athletes_load_above_the_most_is_generated_and_the_week_warns(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # The cyclist with no series: a fitness of 0, so the ramp sets the most, under the
+    # ceiling; a tenth above it is past what the ramp allows.
+    first = reading_now(engine, ready).first
+    assert first.kind == "build"
+    assert options(api)["load"]["above_most"] == "warned"
+    typed = 1.1 * first.most
+
+    answer = generated_with(api, {"load": typed})
+
+    first_week = answer["plan"]["weeks"][0]
+    assert (first_week["target_load"], first_week["set_by"]) == (typed, "brief")
+    # GET /plan/weeks says the week's warning, the one W-RAMP finds of it, as a week
+    # with no change says none.
+    (planned,) = weeks_of(api, "2027-01-18", "2027-01-18")
+    assert [
+        (one["invariant"], one["case"], one["day"], one["start"], one["new"])
+        for one in planned["warnings"]
+    ] == [("W-RAMP", "above_max", None, None, True)]
+    assert planned["warnings"][0]["sentence"]
+
+
+def test_the_load_of_a_brief_above_the_most_of_a_week_of_no_planned_days_is_refused(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # An A event on the Monday of the week Generate makes: no planned day.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), MONDAY)
+    answer = options(api)
+    assert (answer["planned_days"], answer["load"]["most"]) == (0, 0.0)
+    assert answer["load"]["above_most"] == "refused"
+
+    assert brief_refused(api, {"load": 1.0}) == "The load asked is more than this week may carry"
     assert counts(engine) == NOTHING
 
 

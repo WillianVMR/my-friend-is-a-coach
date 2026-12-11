@@ -62,8 +62,10 @@ from app.planner import bricks, doubles, focus, store
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
+    AboveMost,
     KeyChoice,
     WeekBrief,
+    above_most,
     keys_least,
     keys_most,
     kinds_allowed,
@@ -531,8 +533,10 @@ class PlannedWeek(BaseModel):
     # is no edit (step 11 of stage 3).
     edited: bool
     # The rules the week broke after its newest change, as that change stored them,
-    # in their stored order; empty when it has no change. Not judged again when read
-    # (a ruling approved with the plan of step 12 of stage 3).
+    # in their stored order; with no change, those stored with the week when it was
+    # made (W-RAMP of a load the athlete typed above the most, decided by the athlete
+    # on 2026-12-11), else empty. Not judged again when read (a ruling approved with
+    # the plan of step 12 of stage 3).
     warnings: list[EditViolation]
 
 
@@ -585,13 +589,20 @@ class PlanWeeks(BaseModel):
 
 
 class BriefLoad(BaseModel):
-    """The week's load: what the methodology aims at and the most a brief may ask."""
+    """The week's load: what the methodology aims at, the most it would ask, and what
+    becomes of a load the athlete types above that most."""
 
     # The week's target with no brief, and what set it.
     methodology: float
     set_by: SetBy
-    # Null for no bound.
+    # The most the methodology would ask of the week; null for no bound. A brief the
+    # coach fills may ask no more (decided by the athlete on 2026-12-11).
     most: float | None
+    # What becomes of a load the athlete types above `most` (`brief.above_most`):
+    # `warned`, taken as typed and the week stored with W-RAMP a warning; `refused`, in
+    # a week that aims at nothing, with the sentence of `load_above_most`; null when
+    # `most` is null.
+    above_most: AboveMost | None
 
 
 class BriefShare(BaseModel):
@@ -1690,6 +1701,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
             methodology=reading.first.target,
             set_by=reading.first.set_by,
             most=reading.first.most,
+            above_most=above_most(limits),
         ),
         split=BriefSplit(
             step=STEP_PERCENT,

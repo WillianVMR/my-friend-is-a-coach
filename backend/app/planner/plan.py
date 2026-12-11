@@ -13,6 +13,11 @@ week (`PlanInputs.brief`): checked against the limits of that week
 (`brief_reading`), its load is the first week's target and the rest is what
 the week builder reads (`week_brief`). With no brief a week holds its bricks
 every second week, as decided by the athlete on 2026-12-08.
+
+A load the athlete types in their own brief is taken as typed (decided by the
+athlete on 2026-12-11): above the most the methodology would ask it is the first
+week's target, and the week is built with W-RAMP a warning (`MadePlan.load_as_typed`,
+`BuiltWeek.warnings`). A brief the coach fills is held to that most as before.
 """
 
 from collections.abc import Mapping, Sequence
@@ -114,8 +119,11 @@ class PlanInputs:
 
     `brief` is the brief of the week (the week brief, stage 3), None for none;
     a brief whose every field is None (`WeekBrief.empty`) is no brief. Who
-    filled it (`brief_by`) and why (`brief_why`) are read only with a brief,
-    and change no number of the plan.
+    filled it (`brief_by`) and why (`brief_why`) are read only with a brief.
+    Why changes no number of the plan. Who decides only whether a load above the
+    most is refused (the coach's) or taken as typed (the athlete's; decided by the
+    athlete on 2026-12-11), so a plan both can make is the same plan whoever filled
+    its brief.
 
     `split` is the athlete's own split (events, stage 3): pairs of a sport and
     its whole percent, in the order bike, run, swim, or None, the default, for
@@ -301,7 +309,11 @@ class MadePlan:
     empty. `bricks_asked` are the bricks the first week was asked to hold (the
     week brief, stage 3): those of its brief (`week_brief`) whose kind's sports
     are all among the plan's sports, in weekday order; empty when the week was
-    built with no brief.
+    built with no brief. `load_as_typed` says that the first week aims at a load the
+    athlete typed in their own brief above the most the methodology would ask
+    (`app.planner.brief.load_as_typed`; decided by the athlete on 2026-12-11): its
+    week was built with W-RAMP a warning (`BuiltWeek.warnings`). False for every
+    other plan.
     """
 
     inputs: PlanInputs
@@ -311,6 +323,7 @@ class MadePlan:
     built: BuiltWeek
     empty_phases: Mapping[PhaseName, Refusal | None]
     bricks_asked: tuple[tuple[Weekday, BrickKind], ...] = ()
+    load_as_typed: bool = False
 
 
 @dataclass(frozen=True)
@@ -333,7 +346,7 @@ class BriefReading:
 
     `ceilings`, `first_position` and `outline` are what `make_plan` works out
     with no load asked; `first` is `app.planner.outline.first_week` of the same
-    inputs (the target, whose it is and the most a brief may ask); `limits` the limits of
+    inputs (the target, whose it is and the most the methodology would ask); `limits` the limits of
     the week (`brief.limits_of`) with the merged view of the first week's phase
     and `first.most`; `bricks` the bricks the week holds with no brief, those of
     `week_brief(None, ...)` whose kind's sports are all planned, in weekday
@@ -481,6 +494,7 @@ def _held(inputs: PlanInputs) -> _Held:
             load_most=first.most,
             events=inputs.events,
             test=_test_asked(inputs, outline),
+            aims_at_nothing=outline.weeks[0].aims_at_nothing,
         ),
     )
 
@@ -511,12 +525,15 @@ def _test_asked(inputs: PlanInputs, outline: Outline) -> bool:
     return focus.asks_test(inputs.goal, inputs.week, outline.weeks[0].phase, _event_day(inputs))
 
 
-def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> BuiltWeek | Refusal:
+def _built(
+    inputs: PlanInputs, outline: Outline, brief: WeekBrief | None, load_as_typed: bool = False
+) -> BuiltWeek | Refusal:
     """The outline's first week built from the week's own windows, the fitness and the
     week before's sessions (none without a week before), with `brief` and the athlete's
     split (`shares_of`), which a split of the brief's comes before, the athlete's
-    double days as the week's kind wishes them (`wished`), and with a marker goal the
-    week's focus (`_week_focus`) and, when the week asks it, its test (`_test_asked`)."""
+    double days as the week's kind wishes them (`wished`), with a marker goal the
+    week's focus (`_week_focus`) and, when the week asks it, its test (`_test_asked`),
+    and with W-RAMP a warning when its load is the athlete's as typed (`load_as_typed`)."""
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -536,6 +553,7 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             focus=_week_focus(inputs, outline),
             test=inputs.test if _test_asked(inputs, outline) else None,
             distance=inputs.distance,
+            load_as_typed=load_as_typed,
         )
     )
 
@@ -577,13 +595,18 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     day, the reference load, the fitness, those ceilings and `first_position`,
     with no load asked, and what the methodology fills in its first week
     (`first_week`). With a brief (the week brief, stage 3), `brief.check`
-    against the limits of that week (`brief_reading` says them): the first case
+    against the limits of that week (`brief_reading` says them), a brief the
+    athlete filled (`brief_by`) let past the most of its load: the first case
     it finds is the answer (`BriefRefusal`) and nothing else is made; a load the
     brief sets is the first week's target, and the outline is built again with
-    it (`first_target`). Then the outline's first week built from the week's
-    own windows, the fitness, the week before's sessions (none without a week
-    before) and the week's brief (`week_brief`, which holds the bricks every
-    second week when the brief does not set them).
+    it (`first_target`). A load the athlete typed above the most is taken as
+    typed (decided by the athlete on 2026-12-11, `brief.load_as_typed`): the
+    outline's first week aims at it (`first_target_as_typed`), the week is built
+    with W-RAMP a warning, and the plan says so (`MadePlan.load_as_typed`). Then
+    the outline's first week built from the week's own windows, the fitness, the
+    week before's sessions (none without a week before) and the week's brief
+    (`week_brief`, which holds the bricks every second week when the brief does
+    not set them).
 
     A refusal of that week is the answer, and nothing else is made (decided by
     the athlete on 2026-12-04: a refusal stores nothing). A phase of the
@@ -599,14 +622,19 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     held = _held(inputs)
     brief = inputs.brief if inputs.brief is not None and not inputs.brief.empty else None
     outline = held.outline
+    typed = False
     if brief is not None:
-        case = briefs.check(brief, held.limits)
+        by_athlete = inputs.brief_by == "athlete"
+        case = briefs.check(brief, held.limits, by_athlete=by_athlete)
         if case is not None:
             return BriefRefusal(case)
+        typed = by_athlete and briefs.load_as_typed(brief, held.limits)
         if brief.load is not None:
-            outline = build_outline(replace(held.outline_inputs, first_target=brief.load))
+            outline = build_outline(
+                replace(held.outline_inputs, first_target=brief.load, first_target_as_typed=typed)
+            )
     asked = week_brief(brief, inputs.preferences, _before_sessions(inputs))
-    built = _built(inputs, outline, asked)
+    built = _built(inputs, outline, asked, typed)
     if isinstance(built, Refusal):
         return built
     empty = {
@@ -633,6 +661,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
         built=built,
         empty_phases=empty,
         bricks_asked=_bricks_planned(asked, inputs.sports),
+        load_as_typed=typed,
     )
 
 

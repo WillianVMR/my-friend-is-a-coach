@@ -75,6 +75,7 @@ from app.planner.stored import (
     distance_planned,
     doubles_planned,
     focus_read,
+    load_as_typed_planned,
     marker_planned,
     snapshot_from_json,
     split_planned,
@@ -425,9 +426,12 @@ def _rebuild(
     a recovery or a taper week), which bind it as the split does (a ruling of the
     checker after R130; double-threshold days, stage 3), and the distance the plan was
     made with (`distance_planned`, never the event as it is now; long distance, stage
-    3). As stored now: each day's windows,
-    the limits, the fitness before the week and the week before's sessions exactly as
-    the week is judged against (`checked`, read once for both), and the preferences.
+    3), and whether the week's load is the athlete's as typed above the most
+    (`load_as_typed_planned`; decided by the athlete on 2026-12-11), which keeps
+    W-RAMP a warning in the week made again, as it was in the week made. As stored
+    now: each day's windows, the limits, the fitness before the week and the week
+    before's sessions exactly as the week is judged against (`checked`, read once
+    for both), and the preferences.
 
     The events are those the week is judged against, read now (`checked.context.events`,
     step 15 of stage 3, part 2; ruling 19 of the merge of main): the windows are read
@@ -484,6 +488,7 @@ def _rebuild(
         focus=None if read is None else read.focus,
         test=None if read is None else _test_rebuilt(read, tests, rows),
         distance=distance_planned(copy),
+        load_as_typed=load_as_typed_planned(copy),
     )
 
 
