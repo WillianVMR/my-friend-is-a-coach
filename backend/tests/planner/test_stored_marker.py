@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from app.methodology.schema import PhaseName
 from app.planner import stored
 from app.planner.model import MarkerGoalRead
 from app.planner.plan import MadePlan
@@ -171,6 +172,11 @@ def test_a_marker_of_a_shape_parameters_does_not_write_is_refused(
 # --- a test left out ------------------------------------------------------------------------
 
 
+# The week's phase as stored: a copy with no A event asks its test whatever the phase
+# (step 17 of stage 3, part 2), so the tests here name one.
+PHASE: PhaseName = "build"
+
+
 def a_test_week_plan() -> MadePlan:
     return made(with_goal(ftp_goal(0)))
 
@@ -179,7 +185,7 @@ def test_a_test_week_that_holds_its_test_left_nothing_out() -> None:
     plan = a_test_week_plan()
     copy = parameters(plan)
 
-    assert not stored.test_left_out(copy, date(2027, 2, 8), plan.built.week.sessions)
+    assert not stored.test_left_out(copy, date(2027, 2, 8), PHASE, plan.built.week.sessions)
 
 
 def test_a_test_week_without_its_test_left_it_out() -> None:
@@ -187,8 +193,8 @@ def test_a_test_week_without_its_test_left_it_out() -> None:
     copy = parameters(plan)
     without = [one for one in plan.built.week.sessions if one.template_id != FTP_TEST.id]
 
-    assert stored.test_left_out(copy, date(2027, 2, 8), without)
-    assert stored.test_left_out(copy, date(2027, 2, 8), [])
+    assert stored.test_left_out(copy, date(2027, 2, 8), PHASE, without)
+    assert stored.test_left_out(copy, date(2027, 2, 8), PHASE, [])
 
 
 def test_a_week_that_is_not_the_test_week_left_no_test_out() -> None:
@@ -196,14 +202,14 @@ def test_a_week_that_is_not_the_test_week_left_no_test_out() -> None:
     copy = parameters(plan)
 
     # Its own week, before the test week, holds no test and left none out.
-    assert not stored.test_left_out(copy, date(2027, 2, 8), plan.built.week.sessions)
+    assert not stored.test_left_out(copy, date(2027, 2, 8), PHASE, plan.built.week.sessions)
     # Asked of the test week's Monday, the same copy says the test is not held.
-    assert stored.test_left_out(copy, date(2027, 3, 1), plan.built.week.sessions)
+    assert stored.test_left_out(copy, date(2027, 3, 1), PHASE, plan.built.week.sessions)
 
 
 def test_a_copy_with_no_goal_left_no_test_out() -> None:
     plan = made(with_goal(None))
-    assert not stored.test_left_out(parameters(plan), date(2027, 2, 8), [])
+    assert not stored.test_left_out(parameters(plan), date(2027, 2, 8), PHASE, [])
 
 
 def test_a_test_moved_to_another_day_is_still_held() -> None:
@@ -214,4 +220,4 @@ def test_a_test_moved_to_another_day_is_still_held() -> None:
         else one
         for one in plan.built.week.sessions
     ]
-    assert not stored.test_left_out(parameters(plan), date(2027, 2, 8), moved)
+    assert not stored.test_left_out(parameters(plan), date(2027, 2, 8), PHASE, moved)

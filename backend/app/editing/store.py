@@ -62,18 +62,19 @@ from app.editing.stored import (
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
-from app.planner import focus, store
+from app.planner import store
 from app.planner.brief import WeekBrief, shares
 from app.planner.doubles import wished
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_span, week_windows
 from app.planner.stored import (
-    MarkerPlanned,
+    FocusRead,
     bricks_asked,
     brief_planned,
     distance_planned,
     doubles_planned,
+    focus_read,
     load_as_typed_planned,
     marker_planned,
     snapshot_from_json,
@@ -439,9 +440,12 @@ def _rebuild(
     the events the plan read, which binds the rebuild as the brief does.
 
     The marker goal the plan read binds it too (step 16 of stage 3, part 2; ruling 8
-    approved by the athlete on 2026-12-10): the week's focus (`focus.focus_of`) from the
-    copy's `"marker"` (`marker_planned`) in every case, and the test as `_test_rebuilt`
-    says from the week's stored sessions (`rows`). The tests' file is the one the plan
+    approved by the athlete on 2026-12-10): the week's focus from the copy's `"marker"`
+    (`marker_planned`) in every case, and the test as `_test_rebuilt` says from the
+    week's stored sessions (`rows`). Both are `focus_read`'s, with the week's stored
+    phase and the copy's A event (step 17 of stage 3, part 2, ruling 13): beside an A
+    event the focus holds only in a base or a build week, and the test only where it
+    was asked. The tests' file is the one the plan
     read: `read_week` refuses a changed one first (`_methodology`).
 
     The copy `parameters` writes always holds `"levels"`; a copy without it, as a plan
@@ -456,7 +460,8 @@ def _rebuild(
     # The table takes only the names the planner gives.
     kind = cast(WeekKind, week_row.kind)
     week = week_of(week_row.week_start)
-    planned = marker_planned(copy)
+    # The table takes only the names the planner gives.
+    read = focus_read(copy, week, cast(PhaseName, week_row.phase))
     return WeekInputs(
         methodology=methodology,
         week=OutlineWeek(
@@ -480,23 +485,23 @@ def _rebuild(
         shares=None if split is None else shares(dict(split)),
         events=context.events,
         doubles=wished(doubles_planned(copy), kind),
-        focus=None if planned is None else focus.focus_of(planned.goal, week),
-        test=None if planned is None else _test_rebuilt(planned, week, tests, rows),
+        focus=None if read is None else read.focus,
+        test=None if read is None else _test_rebuilt(read, tests, rows),
         distance=distance_planned(copy),
         load_as_typed=load_as_typed_planned(copy),
     )
 
 
 def _test_rebuilt(
-    planned: MarkerPlanned,
-    week: Week,
+    read: FocusRead,
     tests: LoadedThresholdTests,
     rows: Sequence[PlannedSessionRow],
 ) -> ThresholdTest | None:
     """The test a week made again is built with (the checker's ruling 15, step 16 of
-    stage 3, part 2), the one place that decides it: None outside the goal's test week
-    (`focus.holds_test`); else the installed test of the copy's id, unless a session of
-    the week, on any day, is that test and skipped.
+    stage 3, part 2), the one place that decides it: None outside a week whose test was
+    asked (`FocusRead.test_asked`: the goal's test week, and beside an A event one that
+    has the focus, step 17 of stage 3, part 2); else the installed test of the copy's
+    id, unless a session of the week, on any day, is that test and skipped.
 
     - A skipped test: None. The athlete said the test is not done this week, so it is
       not planned again in another window; its window from today on stays away from
@@ -510,8 +515,9 @@ def _test_rebuilt(
     The copy's tests' hash is the installed tests' (`_methodology`), so its test is
     there; one that is not is a fault of the stored plan, and raises.
     """
-    if not focus.holds_test(planned.goal, week):
+    if not read.test_asked:
         return None
+    planned = read.planned
     if any(row.template_id == planned.test and row.status == "skipped" for row in rows):
         return None
     for one in tests.file.tests:

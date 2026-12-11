@@ -151,13 +151,17 @@ class PlanInputs:
     `goal` is the marker goal the plan reads (step 16 of stage 3, part 2), None by
     default, with `test`, the goal's test from the threshold tests' file, and
     `tests_sha256`, that file's hash: all three or none. Its caller decides which
-    goal is read (`app.planner.store.goal_read`); here a goal beside an A event, a
-    goal of a sport not among `sports` or one `focus.read_for` does not read for
-    `week`, a goal without its test or the hash, either of those without a goal, and
-    a test of another marker than the goal's are a ValueError. The outline counts
-    its weeks back from the goal's test week (`OutlineInputs.goal`), the week takes
-    its focus (`focus.focus_of`) and, in the test week, the test
-    (`focus.holds_test`); the ceilings never read a goal.
+    goal is read (`app.planner.store.goal_read`); here a goal beside an A event
+    whose test week is after the event's week (`focus.read_beside_event`, step 17 of
+    stage 3, part 2), a goal of a sport not among `sports` or one `focus.read_for`
+    does not read for `week`, a goal without its test or the hash, either of those
+    without a goal, and a test of another marker than the goal's are a ValueError.
+    With no event the outline counts its weeks back from the goal's test week
+    (`OutlineInputs.goal`); beside an A event the outline is the event's, its phases
+    split by the focus. The week takes its focus (`focus.focus_beside_event`, which
+    is `focus.focus_of` with no event) and its test only when it is asked
+    (`focus.asks_test`, which is `focus.holds_test` with no event), both with the
+    phase of the outline's first week; the ceilings never read a goal.
 
     `distance` is the plan's distance (long distance, stage 3): a named triathlon
     format, or None, the default; anything else is a ValueError. Its caller decides
@@ -212,8 +216,10 @@ def _hold_goal(inputs: PlanInputs) -> None:
         return
     if not isinstance(goal, MarkerGoalRead):
         raise ValueError("a plan's marker goal is a MarkerGoalRead")
-    if inputs.event is not None:
-        raise ValueError("one goal in force: a plan reads a marker goal with no A event")
+    if inputs.event is not None and not focus.read_beside_event(goal, inputs.event.day):
+        raise ValueError(
+            "a plan reads a marker goal whose test week is not after its A event's week"
+        )
     if not focus.read_for(goal, inputs.week, inputs.sports):
         raise ValueError(
             "a plan reads a marker goal of one of its sports whose test week is not before its week"
@@ -462,7 +468,7 @@ def _held(inputs: PlanInputs) -> _Held:
     outline_inputs = OutlineInputs(
         methodology=inputs.methodology,
         first_week=inputs.week,
-        event_day=None if inputs.event is None else inputs.event.day,
+        event_day=_event_day(inputs),
         reference_load=inputs.reference_load,
         fitness=inputs.fitness,
         ceilings=found,
@@ -487,15 +493,36 @@ def _held(inputs: PlanInputs) -> _Held:
             preferences=inputs.preferences,
             load_most=first.most,
             events=inputs.events,
-            test=_holds_test(inputs),
+            test=_test_asked(inputs, outline),
             aims_at_nothing=outline.weeks[0].aims_at_nothing,
         ),
     )
 
 
-def _holds_test(inputs: PlanInputs) -> bool:
-    """Whether the plan's week is its marker goal's test week; False with no goal."""
-    return inputs.goal is not None and focus.holds_test(inputs.goal, inputs.week)
+def _event_day(inputs: PlanInputs) -> date | None:
+    """The day of the plan's own A event, None with none."""
+    return None if inputs.event is None else inputs.event.day
+
+
+def _week_focus(inputs: PlanInputs, outline: Outline) -> Sport | None:
+    """The focus of the plan's week (`focus.focus_beside_event` with the phase of the
+    outline's first week and the plan's A event, `focus.focus_of` exactly with no
+    event); None with no goal."""
+    if inputs.goal is None:
+        return None
+    return focus.focus_beside_event(
+        inputs.goal, inputs.week, outline.weeks[0].phase, _event_day(inputs)
+    )
+
+
+def _test_asked(inputs: PlanInputs, outline: Outline) -> bool:
+    """Whether the plan's week asks its marker goal's test (`focus.asks_test` with the
+    phase of the outline's first week and the plan's A event, `focus.holds_test`
+    exactly with no event); False with no goal. The one place that says it, for the
+    week built and the brief's limits (`BriefLimits.test`)."""
+    if inputs.goal is None:
+        return False
+    return focus.asks_test(inputs.goal, inputs.week, outline.weeks[0].phase, _event_day(inputs))
 
 
 def _built(
@@ -505,9 +532,8 @@ def _built(
     week before's sessions (none without a week before), with `brief` and the athlete's
     split (`shares_of`), which a split of the brief's comes before, the athlete's
     double days as the week's kind wishes them (`wished`), with a marker goal the
-    week's focus (`focus.focus_of`) and, in its test week, its test, and with W-RAMP a
-    warning when its load is the athlete's as typed (`load_as_typed`)."""
-    goal = inputs.goal
+    week's focus (`_week_focus`) and, when the week asks it, its test (`_test_asked`),
+    and with W-RAMP a warning when its load is the athlete's as typed (`load_as_typed`)."""
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -524,8 +550,8 @@ def _built(
             shares=shares_of(inputs),
             events=events_of(inputs),
             doubles=wished(inputs.doubles, outline.weeks[0].kind),
-            focus=None if goal is None else focus.focus_of(goal, outline.weeks[0].week),
-            test=inputs.test if _holds_test(inputs) else None,
+            focus=_week_focus(inputs, outline),
+            test=inputs.test if _test_asked(inputs, outline) else None,
             distance=inputs.distance,
             load_as_typed=load_as_typed,
         )

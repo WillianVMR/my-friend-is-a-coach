@@ -196,11 +196,16 @@ def test_a_test_week_after_an_a_event_holds_no_test_and_its_copy_says_it_left_ou
 
     assert [one.kind for one in plan.outline.weeks] == ["recovery"]
     assert [one for one in plan.built.week.sessions if one.key] == []
-    assert stored.test_left_out(stored.parameters(plan), BUILD_MONDAY, plan.built.week.sessions)
+    assert stored.test_left_out(
+        stored.parameters(plan), BUILD_MONDAY, plan.outline.weeks[0].phase, plan.built.week.sessions
+    )
     # Without the event the week holds the test, and the copy says nothing left out.
     plain = made(with_goal(ftp_goal(0)))
     assert not stored.test_left_out(
-        stored.parameters(plain), BUILD_MONDAY, plain.built.week.sessions
+        stored.parameters(plain),
+        BUILD_MONDAY,
+        plain.outline.weeks[0].phase,
+        plain.built.week.sessions,
     )
     reading = brief_reading(inputs_of)
     assert reading.limits.after_a_event is True

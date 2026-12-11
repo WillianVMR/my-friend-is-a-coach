@@ -263,15 +263,17 @@ def test_weeks_counted_without_a_goal_answers_as_before() -> None:
 # --- what the inputs refuse ----------------------------------------------------------------
 
 
-def test_a_goal_beside_an_a_event_is_refused() -> None:
-    with pytest.raises(ValueError, match="one goal in force"):
+def test_a_goal_whose_test_week_is_after_the_a_events_week_is_refused() -> None:
+    # Step 17 of stage 3, part 2, ruling 1: a goal beside an A event is read only when its
+    # test week is not after the event's week; the test week 11 comes after the week 5.
+    with pytest.raises(ValueError, match="test week is not after the A event's week"):
         OutlineInputs(
             methodology=POLARIZED,
             first_week=week(0),
-            event_day=sunday(11),
+            event_day=sunday(5),
             reference_load=REFERENCE,
             fitness=FITNESS,
-            goal=goal_on(sunday(5)),
+            goal=goal_on(monday(11)),
         )
 
 
@@ -320,7 +322,12 @@ def test_a_focus_that_is_not_a_sport_is_refused(focus: object) -> None:
         PlanPhase("base", monday(0), sunday(0), focus)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("name", ["build", "peak", "taper"])
-def test_a_focus_on_a_phase_that_is_not_base_is_refused(name: str) -> None:
-    with pytest.raises(ValueError, match="only a base phase has a focus"):
+def test_a_build_phase_may_have_a_focus() -> None:
+    # Step 17 of stage 3, part 2, ruling 6: beside an A event a build week may have it.
+    assert PlanPhase("build", monday(0), sunday(0), "run").focus == "run"
+
+
+@pytest.mark.parametrize("name", ["peak", "taper"])
+def test_a_focus_on_a_peak_or_a_taper_phase_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="only a base or a build phase has a focus"):
         PlanPhase(name, monday(0), sunday(0), "bike")  # type: ignore[arg-type]

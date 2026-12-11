@@ -2322,9 +2322,23 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 (`/settings?inputs=season#goal`). Its week, its single days
  *                 and its preferences are the first scene's. The later A
  *                 event says the server's sentence that the plan aims at the
- *                 one before it first, and the marker goal, under
- *                 `sports=all` (`/settings?inputs=season&sports=all#goal`),
- *                 that no marker goal is read while an A event is ahead
+ *                 one before it first. The marker goal's test week comes
+ *                 before the first A event's week, so under `sports=all`
+ *                 (`/settings?inputs=season&sports=all#goal`) the plan reads
+ *                 it beside that event: it says nothing of the plan, and the
+ *                 server's note that its test week is not a recovery week of
+ *                 the plan towards the A event
+ *   marker-event  a marker goal beside an A event (step 17 of stage 3, part
+ *                 2): an A event in force some ten weeks ahead; beside it a
+ *                 marker goal for the FTP whose test week is before the
+ *                 event's week, read by the plan, which says the server's
+ *                 note that its test week is in the last weeks before the A
+ *                 event; and a marker goal for the CSS whose test week comes
+ *                 after the event's week, which under `sports=all` says the
+ *                 server's sentence that the plan aims at the A event first
+ *                 (`/settings?inputs=marker-event#goal` and
+ *                 `/settings?inputs=marker-event&sports=all#goal`). Its week,
+ *                 its single days and its preferences are the first scene's
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2352,6 +2366,7 @@ const INPUTS = [
   'b-event',
   'marker',
   'season',
+  'marker-event',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2367,6 +2382,7 @@ function inputsOf(referer: string | undefined): Inputs {
   if (asked === null) {
     const scene = planSceneOf(referer)
     if (scene === 'focus' || scene === 'test-week') return 'marker'
+    if (scene === 'test-last-weeks') return 'marker-event'
   }
   return INPUTS.find((inputs) => inputs === asked) ?? 'set'
 }
@@ -2522,6 +2538,11 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         ),
         invented('Made-up Summer Classic', 238, null, 420, 'A', 'active'),
       ]
+    case 'marker-event':
+      // In the tenth or eleventh week after this one, whatever today is.
+      return [
+        invented('Made-up Spring Gran Fondo', 76, 160, null, 'A', 'active'),
+      ]
     default:
       return []
   }
@@ -2571,6 +2592,13 @@ interface StoredMarker {
   status: 'active' | 'set_aside'
   /** In the order the goals were made, events included. */
   made: number
+  /**
+   * What its test week is in the plan towards the A event, as the server would
+   * say it (`test_week_note`). The mock has no outline, so a scene's goal
+   * carries it; answered only while the plan reads the goal beside an A event.
+   * None (null or absent) for a goal saved here.
+   */
+  test_week_note?: string | null
 }
 
 function inventedMarker(
@@ -2579,6 +2607,7 @@ function inventedMarker(
   focusWeeks: number,
   target: number | null,
   status: StoredMarker['status'],
+  testWeekNote: string | null = null,
 ): StoredMarker {
   eventsMade += 1
   return {
@@ -2589,13 +2618,39 @@ function inventedMarker(
     target,
     status,
     made: eventsMade,
+    test_week_note: testWeekNote,
   }
 }
 
 function freshMarkers(inputs: Inputs): StoredMarker[] {
   if (inputs === 'season') {
-    // A made-up CSS of 1:38 now, not yet at its 1:36.
-    return [inventedMarker('css', goalTestDays()[1]!.date, 7, 96, 'active')]
+    // A made-up CSS of 1:38 now, not yet at its 1:36. Read beside the first
+    // A event under `sports=all`, its test week a build week of that plan.
+    return [
+      inventedMarker(
+        'css',
+        goalTestDays()[1]!.date,
+        7,
+        96,
+        'active',
+        TEST_WEEK_NOT_RECOVERY,
+      ),
+    ]
+  }
+  if (inputs === 'marker-event') {
+    return [
+      // Its test week the ninth after this one, before the A event's week.
+      inventedMarker(
+        'ftp',
+        goalTestDays()[2]!.date,
+        8,
+        265,
+        'active',
+        TEST_WEEK_IN_LAST_WEEKS,
+      ),
+      // Its test week after the A event's week.
+      inventedMarker('css', dayBefore(-120), 6, 96, 'active'),
+    ]
   }
   if (inputs !== 'marker') return []
   return [
@@ -2673,6 +2728,7 @@ const BASE_GOAL: Goal = {
   not_practiced: [],
   ...NO_MARKER,
   not_planned_yet: null,
+  test_week_note: null,
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
@@ -2779,6 +2835,7 @@ function goalOf(
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
     ...NO_MARKER,
     not_planned_yet: null,
+    test_week_note: null,
   }
 }
 
@@ -2788,33 +2845,48 @@ function goalOf(
  */
 const WAITS_FOR_AN_A_EVENT =
   'The plan aims at the A event before this one first.'
-const NOT_READ_BESIDE_AN_A_EVENT =
-  'The plan reads no marker goal while an A event is ahead.'
 const WAITS_FOR_A_MARKER_GOAL =
   'The plan reads the marker goal with the earlier test week first.'
 
 /**
- * Why the plan does not plan each goal in force yet, by its id, roughly as the
- * server works it out: an A event after the first A event in force waits for
- * it; a marker goal of a sport practiced is not read while an A event is in
- * force, else waits for the one with the earliest test week (of one test
- * week, the latest made). The server asks the week Generate makes now; the
- * mock asks the goals in force.
+ * The server's sentences of what a marker goal's test week is in the plan
+ * towards the A event (the backend's store.py, `test_week_note`).
+ */
+const TEST_WEEK_IN_LAST_WEEKS =
+  'Its test week is in the last weeks before your A event: the plan holds no test there.'
+const TEST_WEEK_NOT_RECOVERY =
+  'Its test week is not a recovery week of the plan towards your A event.'
+
+/**
+ * Why the plan does not plan each goal in force yet, by its id, and the marker
+ * goal it reads, roughly as the server works them out: an A event after the
+ * first A event in force waits for it; with an A event in force, a marker goal
+ * of a sport practiced whose test week is after the first A event's week waits
+ * for it too; of the other marker goals of a sport practiced the plan reads
+ * the one with the earliest test week (of one test week, the latest made), and
+ * the rest wait for it. The server asks the week Generate makes now; the mock
+ * asks the goals in force.
  */
 function notPlannedYet(
   current: (StoredEvent | StoredMarker)[],
   practiced: PracticedSport[],
-): Map<string, string> {
+): { said: Map<string, string>; read: StoredMarker | null; beside: boolean } {
   const said = new Map<string, string>()
   const aEvents = current.filter(
     (one): one is StoredEvent => !('marker' in one) && one.priority === 'A',
   )
   for (const later of aEvents.slice(1)) said.set(later.id, WAITS_FOR_AN_A_EVENT)
+  const first = aEvents[0]
   const markers = current.filter(
     (one): one is StoredMarker =>
       'marker' in one && practiced.includes(MARKER_SPORTS[one.marker]),
   )
-  const read = markers.reduce<StoredMarker | null>(
+  const waiting = markers.filter(
+    (one) => first !== undefined && mondayOf(one.date) > mondayOf(first.date),
+  )
+  for (const one of waiting) said.set(one.id, WAITS_FOR_AN_A_EVENT)
+  const candidates = markers.filter((one) => !waiting.includes(one))
+  const read = candidates.reduce<StoredMarker | null>(
     (best, one) =>
       best === null ||
       mondayOf(one.date) < mondayOf(best.date) ||
@@ -2823,11 +2895,10 @@ function notPlannedYet(
         : best,
     null,
   )
-  for (const one of markers) {
-    if (aEvents.length > 0) said.set(one.id, NOT_READ_BESIDE_AN_A_EVENT)
-    else if (one !== read) said.set(one.id, WAITS_FOR_A_MARKER_GOAL)
+  for (const one of candidates) {
+    if (one !== read) said.set(one.id, WAITS_FOR_A_MARKER_GOAL)
   }
-  return said
+  return { said, read, beside: first !== undefined }
 }
 
 const hasAthlete = (inputs: Inputs, history: History) =>
@@ -2856,7 +2927,7 @@ function goals(
   const practiced = profile(inputs, sportScene, history).sports
   const answered = (one: StoredEvent | StoredMarker) =>
     'marker' in one ? markerOf(one, practiced) : goalOf(one, inputs, practiced)
-  const notPlanned = notPlannedYet(current, practiced)
+  const { said, read, beside } = notPlannedYet(current, practiced)
   return {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
@@ -2864,7 +2935,10 @@ function goals(
     formats: GOAL_FORMATS,
     in_force: current.map((one) => ({
       ...answered(one),
-      not_planned_yet: notPlanned.get(one.id) ?? null,
+      not_planned_yet: said.get(one.id) ?? null,
+      // Only the marker goal the plan reads beside an A event.
+      test_week_note:
+        beside && one === read ? (read.test_week_note ?? null) : null,
     })),
     base: current.length > 0 ? null : { ...BASE_GOAL, sports: practiced },
     earlier: [...events, ...markers]
@@ -3251,8 +3325,13 @@ function changeMarkerGoal(
   }
   const checked = checkedMarker(body)
   if ('refused' in checked) return checked.refused
-  // No goal in force stands in its way, taken back or not.
+  // No goal in force stands in its way, taken back or not. A scene's note
+  // stands for its test week as made: another day or block has none here.
+  const moved =
+    one.date !== checked.marker.date ||
+    one.focus_weeks !== checked.marker.focus_weeks
   Object.assign(one, checked.marker, { status })
+  if (moved) one.test_week_note = null
   return { status: 200, body: goals(inputs, sportScene, history) }
 }
 
@@ -5221,6 +5300,14 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    either, Settings' goal is the `marker` inputs scene's
  *                    when the address names no `inputs`; its FTP goal is the
  *                    `focus` scene's own, and not the test week's
+ *   test-last-weeks  the `test-week` scene's goal read beside an A event of the
+ *                    plan's own on the Saturday of the week after (step 17 of
+ *                    stage 3, part 2): its test week is a taper week, which
+ *                    holds no focus and no test session, and says the
+ *                    server's sentence that the test was left out because
+ *                    its week is in the last weeks before the event. Under
+ *                    it Settings' goals are the `marker-event` inputs scene's
+ *                    when the address names no `inputs`
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -5306,6 +5393,7 @@ const PLAN_SCENES = [
   'long-distance',
   'focus',
   'test-week',
+  'test-last-weeks',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -5327,11 +5415,13 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'c-event' ||
   scene === 'long-distance' ||
   scene === 'focus' ||
-  scene === 'test-week'
+  scene === 'test-week' ||
+  scene === 'test-last-weeks'
 
 /** The scenes of a plan that read a marker goal. */
-const withMarkerGoal = (scene: PlanScene): scene is 'focus' | 'test-week' =>
-  scene === 'focus' || scene === 'test-week'
+type MarkerGoalScene = 'focus' | 'test-week' | 'test-last-weeks'
+const withMarkerGoal = (scene: PlanScene): scene is MarkerGoalScene =>
+  scene === 'focus' || scene === 'test-week' || scene === 'test-last-weeks'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -6025,12 +6115,41 @@ function testWeek(monday: string, madeOn: string): PlannedWeek {
   }
 }
 
-/** The week of the `focus` or the `test-week` scene. */
+/**
+ * The `test-last-weeks` scene's week from `monday`: the `test-week` scene's
+ * with no test session, a taper week before the plan's A event, with no focus
+ * and the server's sentence of a test left out in the last weeks.
+ */
+function lastWeeksTestWeek(monday: string, madeOn: string): PlannedWeek {
+  const sessions = testWeek(monday, madeOn).sessions.filter(
+    (one) => one.title !== FTP_TEST_TITLE,
+  )
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    phase: 'taper',
+    kind: 'taper',
+    target_load: 330,
+    focus: null,
+    test: {
+      marker: 'ftp',
+      planned: false,
+      sentence:
+        'The test was left out: its week is in the last weeks before your event.',
+    },
+  }
+}
+
+/** The week of the `focus`, the `test-week` or the `test-last-weeks` scene. */
 const markerGoalWeek = (
-  scene: 'focus' | 'test-week',
+  scene: MarkerGoalScene,
   monday: string,
   madeOn: string,
-) => (scene === 'focus' ? focusWeek(monday, madeOn) : testWeek(monday, madeOn))
+) =>
+  scene === 'focus'
+    ? focusWeek(monday, madeOn)
+    : scene === 'test-week'
+      ? testWeek(monday, madeOn)
+      : lastWeeksTestWeek(monday, madeOn)
 
 /**
  * A week of the bike, the run and the swim from its sessions, with the sums,
@@ -6715,27 +6834,56 @@ function longDistancePlan(monday: string, madeOn: string): StoredPlan {
  * the bike, the build and recovery weeks counted back so that the test week
  * is a recovery week. Under `test-week` the plan's week is the test week, the
  * last of a block that began seven weeks before: the outline is that one
- * week, a recovery week, and its one phase a base with the focus.
+ * week, a recovery week, and its one phase a base with the focus. Under
+ * `test-last-weeks` the plan has an A event of its own on the Saturday of the
+ * week after the test week: the outline is those two weeks, one taper phase
+ * with no focus.
  */
 function markerGoalPlan(
-  scene: 'focus' | 'test-week',
+  scene: MarkerGoalScene,
   monday: string,
   madeOn: string,
 ): StoredPlan {
   const plan = triathlonPlan(monday, madeOn)
   const testMonday = scene === 'focus' ? daysAfter(monday, 49) : monday
   const week = markerGoalWeek(scene, monday, madeOn)
+  const marker = {
+    marker: 'ftp' as const,
+    sport: 'bike' as const,
+    block_first_day: daysAfter(testMonday, -49),
+    test_week_first_day: testMonday,
+    test_week_last_day: daysAfter(testMonday, 6),
+  }
+  if (scene === 'test-last-weeks') {
+    return {
+      ...plan,
+      event: { name: 'Made-up Spring Gran Fondo', day: daysAfter(monday, 12) },
+      events: [],
+      marker,
+      phases: [
+        {
+          name: 'taper',
+          first_day: monday,
+          last_day: daysAfter(monday, 12),
+          no_week: null,
+          focus: null,
+        },
+      ],
+      weeks: outlineWeeks(
+        monday,
+        [
+          ['taper', 'taper', week.target_load, 'progression'],
+          ['taper', 'taper', 180, 'progression'],
+        ],
+        5,
+      ),
+    }
+  }
   return {
     ...plan,
     event: null,
     events: [],
-    marker: {
-      marker: 'ftp',
-      sport: 'bike',
-      block_first_day: daysAfter(testMonday, -49),
-      test_week_first_day: testMonday,
-      test_week_last_day: daysAfter(testMonday, 6),
-    },
+    marker,
     phases: [
       {
         name: 'base',
@@ -6978,7 +7126,8 @@ function freshPlan(scene: PlanScene): PlanState {
       return { plan, weeks }
     }
     case 'focus':
-    case 'test-week': {
+    case 'test-week':
+    case 'test-last-weeks': {
       const plan = markerGoalPlan(scene, nextMonday, dayBefore(1))
       weeks.set(nextMonday, markerGoalWeek(scene, nextMonday, plan.made_on))
       return { plan, weeks }

@@ -95,9 +95,10 @@ def events_span(
     `event_day` is the day of the A event the outline counts back from, None for a
     base. `goal` is the marker goal the plan reads, None for none (step 16 of stage
     3, part 2). How many weeks the outline runs is the outline's own count
-    (`weeks_counted`): up to the event's week, up to the goal's test week, or
-    `WEEKS_WITHOUT_EVENT` weeks. An event is read by its day, whatever its priority
-    and whether or not it has passed.
+    (`weeks_counted`): up to the event's week, with or without a goal beside it (step
+    17 of stage 3, part 2: the outline beside an event is the event's), up to the
+    goal's test week with a goal and no event, or `WEEKS_WITHOUT_EVENT` weeks. An event
+    is read by its day, whatever its priority and whether or not it has passed.
     """
     _a_whole_week(week)
     last = week_of(week.first_day + timedelta(weeks=weeks_counted(week, event_day, goal) - 1))

@@ -55,9 +55,18 @@ def test_a_plan_reads_no_goal_by_default() -> None:
     assert (inputs.goal, inputs.test, inputs.tests_sha256) == (None, None, None)
 
 
-def test_a_goal_beside_an_a_event_is_refused() -> None:
-    with pytest.raises(ValueError, match="one goal in force"):
-        with_goal(ftp_goal(3), event=EVENT)
+def test_a_goal_whose_test_week_is_after_the_a_events_week_is_refused() -> None:
+    # Step 17 of stage 3, part 2, ruling 1: the A event of Sunday 28 March is in the week
+    # of 22 March, six weeks after 8 February; a test week seven weeks after waits for it.
+    with pytest.raises(ValueError, match="not after its A event's week"):
+        with_goal(ftp_goal(7), event=EVENT)
+
+
+@pytest.mark.parametrize("test_in", [3, 6])
+def test_a_goal_whose_test_week_is_not_after_the_a_events_week_is_taken(test_in: int) -> None:
+    # Before part 2 of step 17 any goal beside an A event was refused; one whose test week
+    # is the event's week, six weeks on, is taken too.
+    assert with_goal(ftp_goal(test_in), event=EVENT).goal == ftp_goal(test_in)
 
 
 def test_a_goal_of_a_sport_not_planned_is_refused() -> None:

@@ -1,4 +1,4 @@
-"""The reference weeks (spec 11.3): the plans of fourteen made-up athletes, six on the
+"""The reference weeks (spec 11.3): the plans of fifteen made-up athletes, seven on the
 Polarized file, two on the Pyramidal file, four on the Norwegian file and two on the Long
 distance file.
 
@@ -85,7 +85,8 @@ the event's, so every phase has its whole length, the base taking the 6 weeks le
 
 The triathlete with a marker goal (`MARKER_TRIATHLETE`, step 16 of stage 3, part 2)
 is the triathlete exactly as she is, on the Polarized file, with no event at all
-and a made-up marker goal for the FTP (`Athlete.goal`, none for the twelve others):
+and a made-up marker goal for the FTP (`Athlete.goal`, none for the others but the
+triathlete with an A event and a marker goal):
 its day Sunday 28 February 2027, so its test week is the week of Monday 22
 February, and a block of 8 weeks, so the block is the eight weeks from Monday 4
 January. Her test is the shipped `bike_ftp_test_20`, read through the loader
@@ -105,6 +106,18 @@ marker goal. Her plan's first week comes after an A event, so it is a recovery w
 rest of her outline counts back from `EVENT_DAY` as the triathlete's does. The outline
 takes that event (`OutlineInputs.events`) and every week takes it before her A event,
 as a generated plan's events reach from the Monday before its first week.
+
+The triathlete with an A event and a marker goal (`MARKER_EVENT_TRIATHLETE`, step 17 of
+stage 3, part 2) is the triathlete exactly as she is, on the Polarized file, with her A
+event on `EVENT_DAY` and, beside it (`Athlete.beside_event`), a made-up marker goal for
+the FTP: its day Sunday 21 February 2027, so its test week is the week of Monday 15
+February, a recovery week of her build phase, and a block of 6 weeks, from Monday 11
+January, two weeks of her base and four of her build phase. Her outline is the
+triathlete's, counted back from the event, its phases split where the focus begins and
+ends (`OutlineInputs` with both `event_day` and `goal`); each of her weeks takes its
+focus by `app.planner.focus.focus_beside_event` and its test only when
+`focus.asks_test` says so, both with the outline week's phase, as a generated plan's
+week does, and every week takes her A event.
 
 Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
@@ -128,8 +141,11 @@ out a number of its own:
    (`EVENTS`), as a generated plan's weeks do (`events_of`). The outline takes the
    athlete's events (`OutlineInputs.events`), and a B or a C event's day
    has no windows, as the store closes it (`closed_days`). An athlete with a
-   marker goal has no A event: her outline takes the goal in place of it, and her
-   weeks take their focus and, in the test week, the test, and no A event.
+   marker goal and no A event: her outline takes the goal in place of it, and her
+   weeks take their focus and, in the test week, the test, and no A event. An athlete
+   with a marker goal beside her A event: her outline takes both, and her weeks take
+   the A event, their focus (`focus.focus_beside_event`) and, when the week asks it
+   (`focus.asks_test`), the test.
 
 Three of each plan's weeks are its reference weeks: the last build week of the
 build phase that a recovery week follows, that recovery week, and the event's
@@ -141,8 +157,10 @@ so its peak opens on the recovery week after the build phase's last build week, 
 keeps its name (`recovery`), and the peak's next three are `peak`. An athlete with a
 marker goal has three of her own in their place: the block's first build week
 (`focus`), its first recovery week before the test week (`focus_recovery`) and the
-test week (`test`). An athlete whose plan's first week comes after an A event has two
-more before her three: that week (`after_event`) and the week after it (`next`).
+test week (`test`); an athlete with a marker goal beside her A event keeps the three
+and has one more, the week after the goal's test week (`after_block`). An athlete whose
+plan's first week comes after an A event has two more before her three: that week
+(`after_event`) and the week after it (`next`).
 
 `fixture` gives them as plain data, ready for JSON, with no number rounded. A
 week planned for the bike alone keeps the form of stage 2, byte for byte; a
@@ -168,8 +186,9 @@ triathlete's in
 `reference_norwegian_double_triathlon_weeks.json`, the two on Long distance's in
 `reference_long_distance_half_weeks.json` and `reference_long_distance_full_weeks.json`,
 the triathlete with events' in `reference_events_weeks.json`, the triathlete with a
-marker goal's in `reference_marker_weeks.json` and the triathlete with a season of two A
-events' in `reference_season_weeks.json`. `--show` says a leg as a leg, each week
+marker goal's in `reference_marker_weeks.json`, the triathlete with a season of two A
+events' in `reference_season_weeks.json` and the triathlete with an A event and a marker
+goal's in `reference_marker_event_weeks.json`. `--show` says a leg as a leg, each week
 the bricks asked of it that it left out (`app.planner.bricks.left_out`) when there are
 any, each week that wishes double days the ones it holds and the ones it left out
 (`app.planner.doubles.double_days`, `left_out`), a session's heart rate ceiling once,
@@ -182,7 +201,7 @@ session of a template marked long, that it is its sport's long session, and for 
 that comes after an A event that event and what the week is for it. Run
 from `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes the fourteen files anew
+    uv run python -m tests.planner.reference --write   # writes the fifteen files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -260,6 +279,7 @@ LONG_DISTANCE_FULL_FIXTURE = Path(__file__).with_name("reference_long_distance_f
 EVENTS_FIXTURE = Path(__file__).with_name("reference_events_weeks.json")
 MARKER_FIXTURE = Path(__file__).with_name("reference_marker_weeks.json")
 SEASON_FIXTURE = Path(__file__).with_name("reference_season_weeks.json")
+MARKER_EVENT_FIXTURE = Path(__file__).with_name("reference_marker_event_weeks.json")
 
 MINUTE = 60
 
@@ -347,6 +367,15 @@ MARKER_GOAL = MarkerGoalRead(
 SEASON_A_EVENT_DAY = date(2027, 1, 3)
 SEASON_EVENTS = (EventDay(day=SEASON_A_EVENT_DAY, priority="A"),)
 
+# The triathlete with an A event and a marker goal's made-up goal: the FTP, its day Sunday
+# 21 February 2027, so its test week is the week of Monday 15 February, and a block of 6
+# weeks, so the block's first day is Monday 11 January.
+MARKER_EVENT_DAY = date(2027, 2, 21)
+MARKER_EVENT_FOCUS_WEEKS = 6
+MARKER_EVENT_GOAL = MarkerGoalRead(
+    marker="ftp", sport="bike", day=MARKER_EVENT_DAY, focus_weeks=MARKER_EVENT_FOCUS_WEEKS
+)
+
 
 # Identity is what tells two athletes apart: `plan` is cached by athlete.
 @dataclass(frozen=True, eq=False)
@@ -377,9 +406,13 @@ class Athlete:
     # events for the triathlete with events, an A event before the plan for the
     # triathlete with a season of two A events, none for the others.
     events: tuple[EventDay, ...] = ()
-    # Her marker goal, none but for the triathlete with a marker goal, who has no A event:
-    # her plan runs to the goal's test week in place of `EVENT_DAY`.
+    # Her marker goal, none but for the triathlete with a marker goal and the triathlete
+    # with an A event and a marker goal.
     goal: MarkerGoalRead | None = None
+    # Whether her marker goal stands beside her A event on `EVENT_DAY`: True for the
+    # triathlete with an A event and a marker goal alone. False with a goal, her plan has
+    # no A event and runs to the goal's test week in place of `EVENT_DAY`.
+    beside_event: bool = False
     # The named distance of her A event, a triathlon's, which the ceilings and every week
     # read (`WeekInputs.distance`); none but for the two on Long distance.
     distance: NamedFormat | None = None
@@ -529,6 +562,15 @@ SEASON_TRIATHLETE = replace(
     fixture=SEASON_FIXTURE,
     events=SEASON_EVENTS,
 )
+# The triathlete exactly, with her A event and a marker goal for the FTP beside it (step 17
+# of stage 3, part 2), whose block lies in her base and build phases.
+MARKER_EVENT_TRIATHLETE = replace(
+    TRIATHLETE,
+    name="triathlete with an A event and a marker goal",
+    fixture=MARKER_EVENT_FIXTURE,
+    goal=MARKER_EVENT_GOAL,
+    beside_event=True,
+)
 ATHLETES: tuple[Athlete, ...] = (
     CYCLIST,
     TRIATHLETE,
@@ -544,6 +586,7 @@ ATHLETES: tuple[Athlete, ...] = (
     EVENTS_TRIATHLETE,
     MARKER_TRIATHLETE,
     SEASON_TRIATHLETE,
+    MARKER_EVENT_TRIATHLETE,
 )
 
 
@@ -578,11 +621,18 @@ def test_of(athlete: Athlete) -> ThresholdTest | None:
 test_of.__test__ = False  # type: ignore[attr-defined]
 
 
+def event_day_of(athlete: Athlete) -> date | None:
+    """The day of the athlete's A event: `EVENT_DAY`, but None for an athlete with a marker
+    goal that does not stand beside her event (`Athlete.beside_event`), whose plan runs to
+    the goal's test week."""
+    return None if athlete.goal is not None and not athlete.beside_event else EVENT_DAY
+
+
 def events_of(athlete: Athlete) -> tuple[EventDay, ...]:
     """The events every week of the athlete's plan takes: her events, then the A event
-    (`EVENTS`), as a generated plan's weeks take them (`events_of`); with a marker goal
-    her B and C events alone, since a plan reads a marker goal with no A event."""
-    return athlete.events if athlete.goal is not None else (*athlete.events, *EVENTS)
+    (`EVENTS`), as a generated plan's weeks take them (`events_of`); with a marker goal and
+    no A event (`event_day_of`) her B and C events alone."""
+    return athlete.events if event_day_of(athlete) is None else (*athlete.events, *EVENTS)
 
 
 @dataclass(frozen=True)
@@ -590,8 +640,9 @@ class Planned:
     """One week of the plan: the outline's week, what it was built from and what came of it.
 
     `which` names a reference week (`build`, `recovery`, `event`, `events`, `peak` or
-    `taper`, `after_event` or `next` after an A event, and `focus`, `focus_recovery` or
-    `test` with a marker goal), None for the others. `ceiling` is the ceiling of the week's phase.
+    `taper`, `after_event` or `next` after an A event, `focus`, `focus_recovery` or
+    `test` with a marker goal and no A event, and `after_block` with a marker goal beside
+    an A event), None for the others. `ceiling` is the ceiling of the week's phase.
     """
 
     which: str | None
@@ -627,8 +678,9 @@ def outline(ceilings_by_phase: dict[PhaseName, float], athlete: Athlete = CYCLIS
         OutlineInputs(
             methodology=methodology_of(athlete),
             first_week=week_of(first_monday_of(athlete)),
-            # With a marker goal the outline runs to its test week, with no A event.
-            event_day=EVENT_DAY if athlete.goal is None else None,
+            # With a marker goal and no A event the outline runs to its test week; beside
+            # her A event it is the event's, its phases split where the focus begins and ends.
+            event_day=event_day_of(athlete),
             reference_load=athlete.reference_load,
             fitness=athlete.fitness,
             ceilings=ceilings_by_phase,
@@ -668,9 +720,10 @@ def _which(weeks: Sequence[OutlineWeek], athlete: Athlete = CYCLIST) -> dict[int
     lighter day (`events`), and for an athlete with a distance the first four weeks of the
     peak (`peak`, but for one already named) and the first week of the taper (`taper`),
     and for an athlete whose first week comes after an A event that week (`after_event`)
-    and the week after it (`next`). For an athlete with a marker goal her own three
-    instead (`_goal_which`)."""
-    if athlete.goal is not None:
+    and the week after it (`next`). For an athlete with a marker goal and no A event her
+    own three instead (`_goal_which`); for one with a marker goal beside her A event the
+    week after the goal's test week too (`after_block`)."""
+    if athlete.goal is not None and not athlete.beside_event:
         return _goal_which(weeks, athlete.goal)
     found: dict[int, str] = {}
     for index in range(len(weeks) - 1):
@@ -699,6 +752,13 @@ def _which(weeks: Sequence[OutlineWeek], athlete: Athlete = CYCLIST) -> dict[int
         if 0 in found or 1 in found:
             raise ValueError("the first two weeks after an A event are already reference weeks")
         found.update({0: "after_event", 1: "next"})
+    if athlete.goal is not None:
+        # Beside her A event: the week after the goal's test week, the first after its block.
+        monday = focus.test_week(athlete.goal).first_day + timedelta(days=7)
+        indexes = [index for index, week in enumerate(weeks) if week.week.first_day == monday]
+        if not indexes or indexes[0] in found:
+            raise ValueError("the week after the goal's block is not a week of its own")
+        found[indexes[0]] = "after_block"
     return dict(sorted(found.items()))
 
 
@@ -736,6 +796,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
     by_phase = phase_ceilings(athlete)
     weeks = outline(by_phase, athlete).weeks
     which = _which(weeks, athlete)
+    event_day = event_day_of(athlete)
     fitness = athlete.fitness
     # None for the first week: no generated week comes before it.
     before: tuple[PlannedSession, ...] | None = None
@@ -756,14 +817,21 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
             doubles=wished(athlete.doubles, week.kind),
             # Her B and C events, then the A event, as a generated plan's weeks take them
             # (`events_of`): the A event alone for an athlete with none, and none with a
-            # marker goal.
+            # marker goal and no A event.
             events=events_of(athlete),
-            # With a marker goal the week's focus and, in the test week, the test, as a
-            # generated plan's week takes them; None with no goal.
-            focus=None if athlete.goal is None else focus.focus_of(athlete.goal, week.week),
+            # With a marker goal the week's focus and, when the week asks it, the test, as a
+            # generated plan's week takes them (`focus_beside_event` and `asks_test` with
+            # the outline week's phase, `focus_of` and `holds_test` exactly with no A
+            # event); None with no goal.
+            focus=(
+                None
+                if athlete.goal is None
+                else focus.focus_beside_event(athlete.goal, week.week, week.phase, event_day)
+            ),
             test=(
                 test_of(athlete)
-                if athlete.goal is not None and focus.holds_test(athlete.goal, week.week)
+                if athlete.goal is not None
+                and focus.asks_test(athlete.goal, week.week, week.phase, event_day)
                 else None
             ),
             distance=athlete.distance,
@@ -977,7 +1045,7 @@ def _week_lines(planned: Planned) -> list[str]:
     bike_alone = _bike_alone(planned)
     stopped = "easy riding" if bike_alone else "easy sessions"
     week_minutes = _minutes(total) if bike_alone else _read_minutes(total)
-    # `focus_recovery` is said `Focus recovery`.
+    # `focus_recovery` is said `Focus recovery`, `after_block` `After block`.
     which = (planned.which or "").replace("_", " ").capitalize()
     lines = [
         f"{which} week, {_day(week.week.first_day)} to "
@@ -1245,7 +1313,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the fourteen fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the fifteen fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -1305,6 +1373,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete with a season of two A events:")
         print()
         print(shown(SEASON_TRIATHLETE), end="")
+        print()
+        print("The triathlete with an A event and a marker goal:")
+        print()
+        print(shown(MARKER_EVENT_TRIATHLETE), end="")
 
 
 if __name__ == "__main__":

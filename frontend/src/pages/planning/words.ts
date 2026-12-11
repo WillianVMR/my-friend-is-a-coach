@@ -350,20 +350,34 @@ export function planEventInWords(event: PlanEventDay): string {
 export const laterEventInWords = ({ name, day }: PlanEvent): string =>
   `Later: ${name}, ${formatDay(day)}, not planned yet.`
 
+/** What the outline says of a marker goal after its opening word. */
+function markerGoalWords({
+  marker,
+  block_first_day,
+  test_week_first_day,
+  test_week_last_day,
+}: PlanMarkerGoal): string {
+  return `raise your ${SPOKEN[marker]}. Focus block from ${formatDay(block_first_day)} to ${formatDay(test_week_last_day)}, test in the week of ${formatDay(test_week_first_day)}.`
+}
+
 /**
  * The marker goal a plan read, as the outline says it in place of an event
  * (step 16 of stage 3, part 2): "Goal: raise your FTP. Focus block from 4 Jan
  * 2027 to 28 Feb 2027, test in the week of 22 Feb 2027." The threshold in the
  * words Settings says a marker goal with; the three days are the server's.
  */
-export function planMarkerSentence({
-  marker,
-  block_first_day,
-  test_week_first_day,
-  test_week_last_day,
-}: PlanMarkerGoal): string {
-  return `Goal: raise your ${SPOKEN[marker]}. Focus block from ${formatDay(block_first_day)} to ${formatDay(test_week_last_day)}, test in the week of ${formatDay(test_week_first_day)}.`
-}
+export const planMarkerSentence = (goal: PlanMarkerGoal): string =>
+  `Goal: ${markerGoalWords(goal)}`
+
+/**
+ * The marker goal a plan read beside its own A event, as the outline says it
+ * in a line of its own after the event's (step 17 of stage 3, part 2):
+ * "Marker goal: raise your FTP. Focus block from 4 Jan 2027 to 28 Feb 2027,
+ * test in the week of 22 Feb 2027." The words of `planMarkerSentence` after
+ * its first word; the three days are the server's.
+ */
+export const planMarkerBesideEventSentence = (goal: PlanMarkerGoal): string =>
+  `Marker goal: ${markerGoalWords(goal)}`
 
 /**
  * A phase by its name, and its focus when the server gives one: "Base",

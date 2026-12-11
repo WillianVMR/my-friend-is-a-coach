@@ -84,6 +84,20 @@ def test_a_plan_for_a_marker_goal_reads_events_up_to_the_sunday_after_its_test_w
     )
 
 
+def test_a_plan_for_an_a_event_and_a_goal_reads_events_up_to_the_sunday_after_the_event() -> None:
+    # Step 17 of stage 3, part 2: beside an A event the outline is the event's, so a goal
+    # whose test week (1 to 7 February) is before the event's week (15 to 21 February)
+    # changes nothing: up to Sunday 28 February, as without the goal.
+    goal = MarkerGoalRead("ftp", "bike", date(2027, 2, 3), 6)
+    assert events_span(week_of(MONDAY), date(2027, 2, 21), goal) == (
+        date(2026, 12, 28),
+        date(2027, 2, 28),
+    )
+    assert events_span(week_of(MONDAY), date(2027, 2, 21), goal) == events_span(
+        week_of(MONDAY), date(2027, 2, 21)
+    )
+
+
 def test_the_days_events_are_read_over_are_counted_from_a_whole_week() -> None:
     with pytest.raises(ValueError, match="Monday"):
         week_span(Week(first_day=day(1), last_day=day(7)))

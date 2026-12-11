@@ -2653,6 +2653,47 @@ describe('a marker goal the plan read', () => {
     expect(within(region).queryByText(/No event/)).toBeNull()
   })
 
+  it('names beside the plan’s A event its marker goal in a line of its own, after the event’s and before what else the plan read', async () => {
+    await open({
+      [PLAN]: json(storedPlan({ marker: WITH_GOAL.plan!.marker })),
+    })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const event = within(region).getByText(
+      'Goal: A made-up gran fondo on 3 Jan 2027.',
+    )
+    const goal = within(region).getByText(
+      'Marker goal: raise your FTP. Focus block from 7 Dec 2026 to 31 Jan 2027, test in the week of 25 Jan 2027.',
+    )
+    const alsoRead = within(region).getByText(/^Also read: /)
+    expect(within(region).getAllByText(/^Goal: /)).toHaveLength(1)
+    expect(within(region).getAllByText(/^Marker goal: /)).toHaveLength(1)
+    expect(event.compareDocumentPosition(goal)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(goal.compareDocumentPosition(alsoRead)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('says no line of a marker goal for a plan with a marker goal and no event: its goal is the marker goal', async () => {
+    await open({ [PLAN]: json(WITH_GOAL) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(within(region).getByText(/^Goal: raise your /)).toBeInTheDocument()
+    expect(within(region).queryByText(/Marker goal:/)).toBeNull()
+  })
+
+  it('says no line of a marker goal for a plan with an event and no marker goal', async () => {
+    await open({ [PLAN]: json(storedPlan({ marker: null })) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('Goal: A made-up gran fondo on 3 Jan 2027.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/Marker goal:/)).toBeNull()
+  })
+
   it.each([
     ['threshold_pace' as const, 'run' as const, 'raise your threshold pace'],
     ['css' as const, 'swim' as const, 'raise your CSS'],
@@ -2732,6 +2773,26 @@ describe('a marker goal the plan read', () => {
     const region = await weekRegion()
     expect(within(region).getByText(LEFT_OUT)).toBeInTheDocument()
     expect(within(region).queryByText(/^Test week/)).toBeNull()
+  })
+
+  it('says a test left out in the last weeks before the event in the server’s sentence, as given, once, and offers nothing new', async () => {
+    const lastWeeks =
+      'The test was left out: its week is in the last weeks before your event.'
+    await open({
+      [WEEKS]: json(
+        weeks({
+          focus: null,
+          test: { marker: 'ftp', planned: false, sentence: lastWeeks },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(within(region).getAllByText(lastWeeks)).toHaveLength(1)
+    expect(within(region).queryByText(/^Test week/)).toBeNull()
+    expect(within(region).queryByText(/^Focus/)).toBeNull()
+    expect(within(region).queryByRole('button', { name: /test/i })).toBeNull()
+    expect(within(region).queryByRole('link', { name: /test/i })).toBeNull()
   })
 
   it('says nothing of a focus or a test when the server gives none', async () => {

@@ -12,7 +12,7 @@ refusals come in, are `app.athlete.goals`'s; here they become answers.
 
 import datetime as dt
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal, Self, cast
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
@@ -30,6 +30,7 @@ from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Goal as StoredGoal
 from app.db.session import get_session
+from app.methodology.loader import LoadedMethodology
 from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import store
 
@@ -109,6 +110,11 @@ class Goal(BaseModel):
     # step 17 of stage 3, part 1); null when it is planned or nothing is to say,
     # for an earlier goal, and the base.
     not_planned_yet: str | None
+    # Worked out when read, for the marker goal a plan with an A event reads: what
+    # its test week is in the plan towards that event, a fixed sentence
+    # (`store.test_week_note`; step 17 of stage 3, part 2, ruling 10); null when
+    # nothing is to say, for an event, an earlier goal and the base.
+    test_week_note: str | None
 
 
 class Range(BaseModel):
@@ -369,6 +375,7 @@ BASE = Goal.model_validate(
         "not_practiced": [],
         **NO_MARKER,
         "not_planned_yet": None,
+        "test_week_note": None,
     }
 )
 
@@ -397,6 +404,7 @@ def get_goals(request: Request, session: Session = Depends(get_session)) -> Goal
         the_athlete(session),
         request.app.state.clock(),
         tests=request.app.state.threshold_tests,
+        installed=request.app.state.methodologies,
     )
 
 
@@ -433,7 +441,13 @@ def set_goal(said: Annotated[GoalSent, Body()], request: Request) -> Goals:
                 ) from None
             except rules.NotNow as not_now:
                 raise HTTPException(status.HTTP_409_CONFLICT, not_now.sentence) from None
-        return read_goals(session, athlete, now, tests=request.app.state.threshold_tests)
+        return read_goals(
+            session,
+            athlete,
+            now,
+            tests=request.app.state.threshold_tests,
+            installed=request.app.state.methodologies,
+        )
 
 
 @router.put(
@@ -478,7 +492,13 @@ def change_goal(
                 ) from None
             except rules.NotNow as not_now:
                 raise HTTPException(status.HTTP_409_CONFLICT, not_now.sentence) from None
-        return read_goals(session, athlete, now, tests=request.app.state.threshold_tests)
+        return read_goals(
+            session,
+            athlete,
+            now,
+            tests=request.app.state.threshold_tests,
+            installed=request.app.state.methodologies,
+        )
 
 
 def _sent(said: EventSent) -> rules.Sent:
@@ -517,12 +537,17 @@ def read_goals(
     now: dt.datetime,
     *,
     tests: LoadedThresholdTests | None = None,
+    installed: Mapping[str, LoadedMethodology] | None = None,
 ) -> Goals:
     """What `GET /goals` answers; the coach's tools read it too.
 
     `tests` are the installed threshold tests (`app.state.threshold_tests`), which
     `store.not_planned_yet` asks the plan's reading with. Without them, as the coach's
     tools read the goals, every goal's `not_planned_yet` is null: no tool sends it.
+    `installed` are the installed methodologies (`app.state.methodologies`), which
+    `store.test_week_note` reads the methodology chosen from (step 17 of stage 3, part
+    2); the routes give both, and without them every goal's `test_week_note` is null,
+    as `not_planned_yet` is: no tool sends it.
     """
     if athlete is None:
         return Goals(
@@ -541,6 +566,11 @@ def read_goals(
     current = rules.all_in_force(stored, today)
     held = {one.id for one in current}
     not_planned = {} if tests is None else store.not_planned_yet(session, athlete, tests, now)
+    notes = (
+        {}
+        if tests is None or installed is None
+        else store.test_week_note(session, athlete, installed, now)
+    )
     answer = _Answering(session, athlete, stored, today, practiced)
     return Goals(
         today=today,
@@ -548,7 +578,12 @@ def read_goals(
         bounds=BOUNDS,
         formats=FORMATS,
         in_force=[
-            answer.goal(one).model_copy(update={"not_planned_yet": not_planned.get(one.id)})
+            answer.goal(one).model_copy(
+                update={
+                    "not_planned_yet": not_planned.get(one.id),
+                    "test_week_note": notes.get(one.id),
+                }
+            )
             for one in current
         ],
         base=None if current else _base(athlete),
@@ -624,6 +659,7 @@ class _Answering:
             threshold_now=now,
             reached=rules.reached(marker, one.target_value, now),
             not_planned_yet=None,
+            test_week_note=None,
         )
 
 
@@ -661,4 +697,5 @@ def _goal(
         not_practiced=[sport for sport in sports if sport not in practiced],
         **NO_MARKER,
         not_planned_yet=None,
+        test_week_note=None,
     )

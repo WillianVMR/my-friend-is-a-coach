@@ -9,12 +9,13 @@ import {
   SET_BY_NAMES,
   phaseInWords,
   planEventInWords,
+  planMarkerBesideEventSentence,
   planMarkerSentence,
 } from './words'
 
 /**
- * The outline of the newest plan (spec 4.2 and 10.2): its goal, an event or
- * a marker goal, the later A events it does not plan yet, its phases, each with its focus when it has one, and a table
+ * The outline of the newest plan (spec 4.2 and 10.2): its goal, an event,
+ * a marker goal or both, the later A events it does not plan yet, its phases, each with its focus when it has one, and a table
  * of its weeks, as the server stored them. There is no chart of it yet
  * (decided by the athlete on 2026-12-04).
  */
@@ -30,8 +31,8 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
       <p className={styles.says}>
         {plan.event !== null
           ? `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`
-          : // A marker goal the plan read stands in place of an event (step 16
-            // of stage 3, part 2): the server never gives both.
+          : // A marker goal the plan read with no A event of its own stands in
+            // place of an event (step 16 of stage 3, part 2).
             plan.marker !== null
             ? planMarkerSentence(plan.marker)
             : // Never "No event" beside a B or a C event the plan read.
@@ -39,6 +40,14 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
               ? 'No event: the plan is eight weeks of base.'
               : 'No A event: the plan is eight weeks of base.'}
       </p>
+      {/* Since part 2 of step 17 of stage 3 a plan with an A event may read a
+          marker goal too: the server then gives both, and the goal has a line
+          of its own after the event's. */}
+      {plan.event !== null && plan.marker !== null && (
+        <p className={styles.says}>
+          {planMarkerBesideEventSentence(plan.marker)}
+        </p>
+      )}
       {plan.events.length > 0 && (
         <p className={styles.says}>
           Also read: {plan.events.map(planEventInWords).join(', ')}.

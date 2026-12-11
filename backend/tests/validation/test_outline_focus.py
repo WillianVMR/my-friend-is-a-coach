@@ -80,7 +80,9 @@ def test_one_base_with_a_focus_ending_in_a_recovery_week_passes(tmp_path: Path) 
 # --- P-PHASES ------------------------------------------------------------------------------
 
 
-def test_a_base_without_a_focus_after_one_with_is_out_of_order(tmp_path: Path) -> None:
+def test_a_base_without_a_focus_after_one_with_is_in_order_but_the_focus_is_not_last(
+    tmp_path: Path,
+) -> None:
     made = outline(
         (
             PlanPhase("base", monday(0), sunday(1), "bike"),
@@ -89,10 +91,10 @@ def test_a_base_without_a_focus_after_one_with_is_out_of_order(tmp_path: Path) -
         *four_weeks("build", "recovery", "build", "recovery"),
     )
 
-    # The first phase is not the last, and its last week, week 1, is a recovery week.
+    # Step 17 of stage 3, part 2: a phase split where its focus ends is in order. With
+    # no event the first phase is not the last; its last week, week 1, is a recovery week.
     assert found(made, loaded(tmp_path, no_ramp)) == [
         ("B-FOCUS", "not_last_phase", on(monday(0))),
-        ("P-PHASES", "out_of_order", on(monday(2))),
     ]
 
 

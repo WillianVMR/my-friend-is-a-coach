@@ -19,6 +19,8 @@ from app.api.stats import LoadSeries, Series, read_load
 from app.athlete.goals import Discipline, Format, Marker
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import Anchor, NoArguments, by_unit, the_athlete
+from app.planner import focus
+from app.planner.model import MarkerGoalRead
 
 Sport = Literal["bike", "run", "swim"]
 
@@ -114,9 +116,10 @@ class MarkerGoalAimed(BaseModel):
     not_practiced: bool
     # Whether a plan reads it: it is the first marker goal in force, its sport is
     # among the sports the athlete practices, which a plan plans (step 16 of stage 3,
-    # part 2), and no event of priority A is in force, since a plan with an A event
-    # ahead reads no marker goal (step 17 of stage 3, part 1; its part 2 changes
-    # that). False for every marker goal in force but the first.
+    # part 2), and, when an event of priority A is in force, its test week is not
+    # after the week of the first such event, since a later one waits for the event
+    # (step 17 of stage 3, part 2, ruling 12). False for every marker goal in force
+    # but the first.
     read_by_the_plan: bool
 
 
@@ -160,7 +163,15 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
     # The goals in force come earliest day first (`read_goals`), so the first of a
     # kind is the earliest; every value below is a field of that read.
     events = [aimed for aimed in map(_event_of, goals.in_force) if aimed is not None]
-    a_event = any(one.type == "event" and one.priority == "A" for one in goals.in_force)
+    # The day of the first event of priority A in force, the earliest, or None.
+    a_event_day = next(
+        (
+            one.date
+            for one in goals.in_force
+            if one.type == "event" and one.priority == "A" and one.date is not None
+        ),
+        None,
+    )
     markers = [one for one in goals.in_force if one.type == "marker"]
     marker_goals = [
         aimed
@@ -168,7 +179,7 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
             # The plan reads one marker goal, the earliest test week; two that share
             # a test week are decided by the plan's own tie rule (`store.goal_read`),
             # which this tool does not ask: the list's first is taken.
-            _marker_of(one, read_by_a_plan=index == 0 and not a_event)
+            _marker_of(one, read_by_a_plan=index == 0 and _beside(one, a_event_day))
             for index, one in enumerate(markers)
         )
         if aimed is not None
@@ -228,11 +239,35 @@ def _event_of(event: Goal) -> EventAimed | None:
     )
 
 
+def _beside(marker: Goal, a_event_day: date | None) -> bool:
+    """Whether a plan with its A event on `a_event_day` may read the marker goal: always
+    with no A event in force, else when its test week is not after the event's week
+    (`focus.read_beside_event`, the plan's own rule; step 17 of stage 3, part 2, ruling
+    12). A goal the read gives without its marker, day or block is given as no goal
+    (`_marker_of`), so it answers True here."""
+    if (
+        a_event_day is None
+        or marker.marker is None
+        or len(marker.sports) != 1
+        or marker.date is None
+        or marker.focus_weeks is None
+    ):
+        return True
+    goal = MarkerGoalRead(
+        marker=marker.marker,
+        sport=marker.sports[0],
+        day=marker.date,
+        focus_weeks=marker.focus_weeks,
+    )
+    return focus.read_beside_event(goal, a_event_day)
+
+
 def _marker_of(marker: Goal, *, read_by_a_plan: bool) -> MarkerGoalAimed | None:
     """A marker goal of the goals' read as the coach is given it.
 
     `read_by_a_plan` says whether a plan may read it at all (the first marker goal in
-    force with no A event in force); it is then read when its sport is practiced.
+    force, and beside an A event in force one whose test week is not after that event's
+    week, `_beside`); it is then read when its sport is practiced.
     """
     if (
         marker.marker is None
@@ -293,8 +328,9 @@ GET_ATHLETE_STATE = Tool(
         " triathlon, its format and legs, the A event the plan aims at (the earliest A"
         " event) on its own, and every marker goal in force, earliest first, a threshold"
         " the athlete wants to raise with a test week, the earliest on its own, and"
-        " whether the plan reads it (it does when its sport is practiced and no A event"
-        " is in force; only the earliest is read). Call it"
+        " whether the plan reads it (it does when its sport is practiced and, with an A"
+        " event in force, its test week is not after that event's week; only the earliest"
+        " is read). Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

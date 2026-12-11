@@ -35,8 +35,10 @@ own A event are read back by `events_planned`, and with it by `events_built`
 are read back by `doubles_planned`, and those a generated week does not hold by
 `doubles_left_out` (double-threshold days, stage 3). The marker goal the plan read,
 its test, the tests' hash and the place of the plan's week are read back by
-`marker_planned`, and whether a generated test week left its test out by
-`test_left_out` (step 16 of stage 3, part 2). The plan's distance is read back by
+`marker_planned` (a plan with an A event keeps no place), a stored week's focus and
+whether its test was asked by `focus_read`, and whether a generated test week left its
+test out by `test_left_out` and what it says of its test by `test_sentence` (step 16
+of stage 3, part 2; step 17 of stage 3, part 2). The plan's distance is read back by
 `distance_planned` (long distance, stage 3).
 """
 
@@ -51,7 +53,8 @@ from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.markers import MARKERS, Marker
 from app.athlete.split import fault
-from app.methodology.schema import NAMED_FORMATS, Methodology, NamedFormat, Sport
+from app.athlete.week import Week, week_of
+from app.methodology.schema import NAMED_FORMATS, Methodology, NamedFormat, PhaseName, Sport
 from app.planner import focus
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.doubles import left_out, wished
@@ -472,8 +475,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     marker, its day as ISO text and its block's weeks, the id of its test and the
     hash of the threshold tests' file, and `place`, the place of the plan's week in
     the cycle counted back from the test week (`focus.place_of`), from which the
-    week after goes on. It is compared, so a changed goal, test or tests' file makes
-    a new plan. Read back by `marker_planned`.
+    week after goes on; for a plan with an A event beside the goal (step 17 of stage
+    3, part 2, ruling 7) `place` is null, since the places are the event's and the
+    week after counts back from the event too. It is compared, so a changed goal,
+    test or tests' file makes a new plan. Read back by `marker_planned`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -552,7 +557,11 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             "focus_weeks": goal.focus_weeks,
             "test": test.id,
             "tests_sha256": inputs.tests_sha256,
-            "place": focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
+            # Beside an A event the places are the event's (step 17 of stage 3, part 2,
+            # ruling 7): there is none of the goal's to keep.
+            "place": None
+            if event is not None
+            else focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
         }
     return copy
 
@@ -916,12 +925,13 @@ def events_built(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
 class MarkerPlanned:
     """The marker goal a stored plan read, as `parameters` wrote it (step 16 of stage 3,
     part 2): the goal as the planner reads it, the id of its test, the threshold tests'
-    hash and the place of the plan's week in the cycle."""
+    hash and the place of the plan's week in the cycle, None for a plan with an A event
+    (step 17 of stage 3, part 2), whose places are the event's."""
 
     goal: MarkerGoalRead
     test: str
     tests_sha256: str
-    place: int
+    place: int | None
 
 
 def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
@@ -932,7 +942,8 @@ def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
     `"marker"` that is not a mapping of exactly its six keys, a marker that is none of
     the three, a day that is not ISO text, a block `MarkerGoalRead` refuses, a test id
     that is not text, a hash that is not 64 hex digits in lower case, or a place that is
-    not a whole number from 0.
+    not null when the copy holds an A event (`"event"` not null; step 17 of stage 3,
+    part 2) nor a whole number from 0 when it holds none.
     """
     if "marker" not in copy:
         return None
@@ -957,9 +968,15 @@ def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
         raise ValueError("a plan's marker goal's test is stored as its id")
     if not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
         raise ValueError("the threshold tests' hash is stored as 64 hex digits")
-    place = _whole(stored["place"], "a plan's place in the cycle")
-    if place < 0:
-        raise ValueError("a plan's place in the cycle is from 0")
+    place: int | None
+    if copy.get("event") is not None:
+        if stored["place"] is not None:
+            raise ValueError("a plan with an A event keeps no place of its marker goal")
+        place = None
+    else:
+        place = _whole(stored["place"], "a plan's place in the cycle")
+        if place < 0:
+            raise ValueError("a plan's place in the cycle is from 0")
     goal = MarkerGoalRead(
         marker=_MARKERS[marker],
         sport=MARKERS[_MARKERS[marker]],
@@ -969,19 +986,81 @@ def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
     return MarkerPlanned(goal=goal, test=test, tests_sha256=sha256, place=place)
 
 
-def test_left_out(copy: Mapping[str, Any], week_start: date, sessions: Iterable[Any]) -> bool:
-    """Whether a generated week was the test week of the marker goal its plan read and holds
-    no session of the test (step 16 of stage 3, part 2; `focus.TEST_LEFT_OUT` says it).
+@dataclass(frozen=True)
+class FocusRead:
+    """What a stored plan's week makes of the marker goal its plan read (step 16 of stage 3,
+    part 2; step 17 of stage 3, part 2, rulings 2, 4, 5 and 13): the goal as the copy
+    holds it (`planned`), the week's focus, whether the week is the goal's test week
+    (`test_week`, `focus.holds_test`) and whether its test is asked of the week builder
+    (`test_asked`, `focus.asks_test`). With no A event in the copy the focus is
+    `focus.focus_of` and `test_asked` is `test_week`, exactly as before."""
 
-    `sessions` are the week's sessions that stand, each naming its template
+    planned: MarkerPlanned
+    focus: Sport | None
+    test_week: bool
+    test_asked: bool
+
+
+def focus_read(copy: Mapping[str, Any], week: Week, phase: PhaseName) -> FocusRead | None:
+    """The marker goal a stored plan's week reads, from its copy of the inputs, the week
+    and the week's phase as stored (`plan_week.phase`), or None when the plan read none.
+
+    The one reading of a stored week's focus and test (step 17 of stage 3, part 2): the
+    focus is `focus.focus_beside_event` and the test is asked only by `focus.asks_test`,
+    each with the day of the plan's own A event in the copy (`"event"`), None when it
+    holds none. The routes, the store and the editing ask it, and none of them says
+    it again. Pure: no table.
+    """
+    planned = marker_planned(copy)
+    if planned is None:
+        return None
+    event = copy.get("event")
+    event_day = None if event is None else date.fromisoformat(event["day"])
+    return FocusRead(
+        planned=planned,
+        focus=focus.focus_beside_event(planned.goal, week, phase, event_day),
+        test_week=focus.holds_test(planned.goal, week),
+        test_asked=focus.asks_test(planned.goal, week, phase, event_day),
+    )
+
+
+def test_sentence(read: FocusRead | None, left_out: bool) -> str | None:
+    """The sentence a generated week says of its test, or None (step 17 of stage 3, part
+    2, ruling 5): `focus.TEST_IN_LAST_WEEKS` for a test week whose test is not asked,
+    whatever its sessions; `focus.TEST_LEFT_OUT` for one whose test is asked when
+    `left_out` (`test_left_out`, its caller's answer for an edited week included);
+    None for any other week. With no A event in the copy every test week asks its
+    test, so it says `TEST_LEFT_OUT` or nothing, as before."""
+    if read is None or not read.test_week:
+        return None
+    if not read.test_asked:
+        return focus.TEST_IN_LAST_WEEKS
+    return focus.TEST_LEFT_OUT if left_out else None
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_sentence.__test__ = False  # type: ignore[attr-defined]
+
+
+def test_left_out(
+    copy: Mapping[str, Any], week_start: date, phase: PhaseName, sessions: Iterable[Any]
+) -> bool:
+    """Whether a generated week was the test week of the marker goal its plan read, asked
+    its test, and holds no session of the test (step 16 of stage 3, part 2;
+    `focus.TEST_LEFT_OUT` says it).
+
+    `phase` is the week's phase as stored, and whether the test was asked is
+    `focus_read`'s (step 17 of stage 3, part 2): a test week in the last weeks before
+    the plan's A event asked none, so it left none out (`test_sentence` says it
+    otherwise). `sessions` are the week's sessions that stand, each naming its template
     (`template_id`): a test skipped or deleted by hand is not held. False for a copy
     that read no goal and for a week that is not its test week. Its caller answers
     False for an edited week, as for the double days left out. Pure: no table.
     """
-    planned = marker_planned(copy)
-    if planned is None or focus.test_week(planned.goal).first_day != week_start:
+    read = focus_read(copy, week_of(week_start), phase)
+    if read is None or not read.test_asked:
         return False
-    return all(one.template_id != planned.test for one in sessions)
+    return all(one.template_id != read.planned.test for one in sessions)
 
 
 # A name that starts with `test_` is collected by pytest wherever it is imported.

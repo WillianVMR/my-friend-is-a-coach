@@ -956,6 +956,13 @@ export interface Goal {
    * is planned or there is nothing to say, for an earlier goal and the base.
    */
   not_planned_yet: string | null
+  /**
+   * For the marker goal a plan with an A event reads, what its test week is in
+   * the plan towards that event: the server's fixed sentence, with its full
+   * stop. Null when there is nothing to say, for an event, an earlier goal and
+   * the base.
+   */
+  test_week_note: string | null
 }
 
 export interface GoalRange<T> {

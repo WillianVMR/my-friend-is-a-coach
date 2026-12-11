@@ -130,15 +130,74 @@ def test_a_goal_set_aside_is_not_read(engine: Engine, cyclist: uuid.UUID) -> Non
     assert read_now(engine, cyclist) is None
 
 
-def test_with_an_a_event_ahead_no_marker_goal_is_read(engine: Engine, cyclist: uuid.UUID) -> None:
-    # Both in force (step 17 of stage 3, part 1): the A event of 28 March is the plan's,
-    # and a marker goal beside an A event is part 2's (ruling 6).
+def test_with_an_a_event_ahead_a_marker_goal_before_it_is_read(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Both in force: the A event of 28 March is the plan's. Before part 2 of step 17 no
+    # marker goal was read beside it; now one whose test week, that of 22 February, is
+    # not after the event's week, that of 22 March, is (ruling 1).
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, cyclist)
         an_event(session, athlete, date(2027, 3, 28))
         a_marker_goal(session, cyclist, date(2027, 2, 24))
 
+    assert read_now(engine, cyclist) == (
+        MarkerGoalRead("ftp", "bike", date(2027, 2, 24), 8),
+        FTP_TEST.id,
+    )
+
+
+def test_a_marker_goal_whose_test_week_is_the_a_events_week_is_read(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+        a_marker_goal(session, cyclist, date(2027, 3, 22))
+
+    found = read_now(engine, cyclist)
+    assert found is not None
+    assert found[0].day == date(2027, 3, 22)
+
+
+def test_a_marker_goal_whose_test_week_is_after_the_a_events_week_waits_for_it(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Its test week is that of 29 March, the week after the event's (the athlete's pick 1).
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+        a_marker_goal(session, cyclist, date(2027, 3, 29))
+
     assert read_now(engine, cyclist) is None
+
+
+def test_beside_an_a_event_a_goal_after_it_is_no_candidate_and_one_before_it_is_read(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # The goal of 5 April would wait for the event; the one of 10 March, stored first and
+    # the only candidate, is read whatever the order stored.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+        a_marker_goal(session, cyclist, date(2027, 3, 10))
+        a_marker_goal(session, cyclist, date(2027, 4, 5))
+
+    found = read_now(engine, cyclist)
+    assert found is not None
+    assert found[0].day == date(2027, 3, 10)
+
+
+def test_beside_an_a_event_of_two_goals_with_one_test_week_the_newest_stored_is_read(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Both in the week of 22 February, before the event's: the tie goes to the newest stored.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+    add_goal(engine, cyclist, date(2027, 2, 28), focus_weeks=7)
+    add_goal(engine, cyclist, date(2027, 2, 22), focus_weeks=6)
+
+    assert read_now(engine, cyclist) == (
+        MarkerGoalRead("ftp", "bike", date(2027, 2, 22), 6),
+        FTP_TEST.id,
+    )
 
 
 @pytest.mark.parametrize("priority", ["B", "C"])
@@ -394,6 +453,69 @@ def test_a_changed_goal_day_makes_a_new_plan(engine: Engine, cyclist: uuid.UUID)
     assert (marker["day"], marker["place"]) == ("2027-03-03", 1)
 
 
+def test_generate_with_an_a_event_and_a_goal_stores_the_focus_on_the_split_phases(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Step 17 of stage 3, part 2. The A event of Sunday 28 March: the taper is the weeks of
+    # 15 and 22 March, the build of 7 weeks from 25 January to 14 March, the base the week
+    # of the 18th, 8 weeks before the taper: place (3 - 8) mod 4 = 3, a recovery week. The
+    # goal's test week is that of 22 February and its block of 8 weeks began on 4 January:
+    # the focus holds in the base and the build to 28 February, so the build is split
+    # there (ruling 6). The copy keeps no place (ruling 7), and its first position is 0.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+    add_goal(engine, cyclist, date(2027, 2, 24))
+
+    plan_id = generated(engine, cyclist)
+
+    assert phases_of(engine, plan_id) == [
+        ("base", MONDAY, date(2027, 1, 24), "bike"),
+        ("build", NEXT_MONDAY, date(2027, 2, 28), "bike"),
+        ("build", date(2027, 3, 1), date(2027, 3, 14), None),
+        ("taper", date(2027, 3, 15), date(2027, 3, 28), None),
+    ]
+    copy = copy_of(engine, plan_id)
+    assert copy["event"] == {"name": "A made-up race", "day": "2027-03-28"}
+    assert copy["marker"] == {
+        "marker": "ftp",
+        "day": "2027-02-24",
+        "focus_weeks": 8,
+        "test": FTP_TEST.id,
+        "tests_sha256": TESTS.sha256,
+        "place": None,
+    }
+    assert copy["first_position"] == 0
+    with Session(engine) as session:
+        assert generated_week(session, session.get_one(Plan, plan_id)).week.kind == "recovery"
+
+
+def test_generate_with_an_a_event_and_a_goal_twice_stores_one_plan(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+    add_goal(engine, cyclist, date(2027, 2, 24))
+
+    first = generated(engine, cyclist)
+    again = generated(engine, cyclist)
+
+    assert again == first
+    with Session(engine) as session:
+        assert len(session.scalars(select(Plan.id)).all()) == 1
+
+
+def test_a_goal_after_the_a_events_week_changes_nothing_of_the_plan(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), date(2027, 3, 28))
+    base = inputs_of(engine, cyclist)
+    add_goal(engine, cyclist, date(2027, 4, 7))
+
+    assert inputs_of(engine, cyclist) == base
+    assert "marker" not in copy_of(engine, generated(engine, cyclist))
+
+
 # --- the week before, with a goal -------------------------------------------------------------
 
 
@@ -494,3 +616,51 @@ def test_a_test_session_is_never_a_double_days_session() -> None:
     )
     assert other.category == "moderate"
     assert dict(double_days((test, other), norwegian.methodology)) == {}
+
+
+def _stored_with_marker(engine: Engine, *, event: bool, place: int | None) -> tuple[uuid.UUID, str]:
+    """A plan of the week of the 11th stored by hand with a marker goal in its copy, with
+    or without its A event: the athlete's id and the plan's."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 12), 40.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+            event=event,
+            first_position=0,
+        )
+        plan.parameters = dict(
+            plan.parameters,
+            marker={
+                "marker": "ftp",
+                "day": "2027-02-24",
+                "focus_weeks": 8,
+                "test": FTP_TEST.id,
+                "tests_sha256": TESTS.sha256,
+                "place": place,
+            },
+        )
+        session.flush()
+        return athlete.id, str(plan.id)
+
+
+def test_the_week_before_of_a_plan_with_an_event_and_a_goal_has_no_place(engine: Engine) -> None:
+    # Ruling 7: the event is asked first, whether or not the plan read a goal.
+    athlete_id, plan_id = _stored_with_marker(engine, event=True, place=None)
+
+    with Session(engine) as session:
+        found = week_before(session, athlete_id, week_of(MONDAY))
+    assert found == Before(plan=plan_id, position=None, sessions=(ride(date(2027, 1, 12), 40.0),))
+
+
+def test_the_week_before_of_a_plan_with_a_goal_and_no_event_still_has_its_place(
+    engine: Engine,
+) -> None:
+    athlete_id, plan_id = _stored_with_marker(engine, event=False, place=1)
+
+    with Session(engine) as session:
+        found = week_before(session, athlete_id, week_of(MONDAY))
+    assert found == Before(plan=plan_id, position=1, sessions=(ride(date(2027, 1, 12), 40.0),))

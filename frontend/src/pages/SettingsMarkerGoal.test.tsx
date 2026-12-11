@@ -57,6 +57,7 @@ const BASE: Goal = {
   threshold_now: null,
   reached: null,
   not_planned_yet: null,
+  test_week_note: null,
 }
 
 /** Raise the FTP to 265 W, the test in the week of 25 to 31 January 2027, 248 W now. */
