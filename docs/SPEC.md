@@ -11321,11 +11321,12 @@ week takes them.
   what the builder answers for her means the athlete reviews her weeks again; her
   fixture changes only when what the builder makes of a marker goal beside an A
   event, or of the triathlete, is meant to change.
-- **Reviewed by the athlete:** not yet. Her weeks were put to the athlete on
-  2026-12-11 with three things said: her focus weeks of January hold one key ride;
-  the rotation starts again after the test week and the key ride moves to
-  Thursday; her week of 8 March ends short of its target, limited by hours. Her
-  weeks wait for the athlete's reading.
+- **Reviewed by the athlete.** Her weeks were put to the athlete on 2026-12-11
+  with three things said: her focus weeks of January hold one key ride; the
+  rotation starts again after the test week and the key ride of the week of 22
+  February moves to Thursday; her week of 8 March ends short of its target,
+  limited by the week's hours. The athlete answered "Accept it": her weeks are
+  accepted as they stand.
 
 ### 11.4 Conformance in the product
 
@@ -19997,7 +19998,8 @@ athlete on 2026-12-08).
     were put to the athlete on 2026-12-11 with three things said (January's focus
     weeks hold one key ride; the rotation starts again after the test week and the
     key ride moves to Thursday; her week of 8 March ends short of its target,
-    limited by hours). Her weeks wait for the athlete's reading.
+    limited by hours). The athlete accepted her weeks as built on 2026-12-11
+    ("Accept it").
   - **Admissions** (the athlete is told each): the writer of piece 1 piped one early
     test run into `tail`, and the writer of piece 3 one; both ran those tests again
     unpiped.
@@ -20016,7 +20018,6 @@ athlete on 2026-12-08).
     passed.
   - **Risks:** R213 to R223; R166, R178 and R204 closed; R203 brought up to date.
   - **What is left:**
-    - The athlete's reading of the fifteenth reference athlete's weeks.
     - The review report and the athlete's push word.
     - The pull request, its merge and its deploy: to be recorded. The branch is not
       pushed yet.
@@ -20262,8 +20263,8 @@ of it: it is stage 2.
 | R213 | `B-FOCUS` beside an A event checks that no phase with a focus holds the event's day (`holds_event`), not ruling 6's "a phase with a focus is a base or a build phase", which `PlanPhase`'s constructor and the table already refuse, so no plan can have it (the checker's ruling R-a of step 17 of stage 3, part 2; 11.1). Found in step 17 of stage 3, part 2 | The invariant beside an event holds a case other than the one the athlete approved with the plan, though of the same intent | Open: a ruling of the checker, told to the athlete in the review report |
 | R214 | A marker goal's `test_week_note` does not know the week after an A event: `outline.cycle_week` counts the event's cycle alone, so a goal whose test week is the week right after an earlier A event may be told "not a recovery week" though the plan makes that week a recovery week with no key session and no test, which says `TEST_LEFT_OUT` (R210); and Settings says nothing of a test week that the week after an A event leaves without its test (3.2). No test holds it. Found in step 17 of stage 3, part 2 | Settings may say a test week is a build week of the plan where Planning shows a recovery week without the test | Open |
 | R215 | A test asked in a build week of the event's cycle (not a recovery week) is planned in a week at its full target, since the goal moves no recovery week (ruling 3 of step 17 of stage 3, part 2; 10.2): Settings says so (`TEST_WEEK_NOT_RECOVERY`), and nothing refuses or moves it. Found in step 17 of stage 3, part 2 | The athlete may test in a week of full load, tired, and read a lower threshold than a rested test would give | Open: whether a test in a build week should lighten the week is not decided |
-| R216 | After the goal's test week the rotation of key sessions starts again from the first template, the test being no template of the rotation (`_first_after`), and a later build week may fall short of its target for it: the fifteenth reference athlete's week of 8 March, limited by the week's hours (10.2, 11.3). The same restart the athlete accepted after an A event on 2026-12-10 (R208). Found in step 17 of stage 3, part 2 | A week after the block may train less than its target, and the key sessions go back to the start of the rotation | Open: her weeks wait for the athlete's reading |
-| R217 | The focus weeks of the block hold one key session, the focus sport's, where the builder's rule of choice finds a week nearer the file's aims with it: the fifteenth reference athlete's weeks of 11 and 25 January hold one key ride where the plain triathlete's same weeks hold two key sessions of other sports, as in the thirteenth athlete's weeks (R172; 10.2, 11.3). Found in step 17 of stage 3, part 2 | A focus week beside an event may hold fewer key sessions than the same week without the goal | Open: her weeks wait for the athlete's reading; a week's brief may name the key sessions |
+| R216 | After the goal's test week the rotation of key sessions starts again from the first template, the test being no template of the rotation (`_first_after`), and a later build week may fall short of its target for it: the fifteenth reference athlete's week of 8 March, limited by the week's hours (10.2, 11.3). The same restart the athlete accepted after an A event on 2026-12-10 (R208). Found in step 17 of stage 3, part 2 | A week after the block may train less than its target, and the key sessions go back to the start of the rotation | Open: the athlete accepted her weeks on 2026-12-11 with this said ("Accept it") |
+| R217 | The focus weeks of the block hold one key session, the focus sport's, where the builder's rule of choice finds a week nearer the file's aims with it: the fifteenth reference athlete's weeks of 11 and 25 January hold one key ride where the plain triathlete's same weeks hold two key sessions of other sports, as in the thirteenth athlete's weeks (R172; 10.2, 11.3). Found in step 17 of stage 3, part 2 | A focus week beside an event may hold fewer key sessions than the same week without the goal | Open: the athlete accepted her weeks on 2026-12-11 with this said ("Accept it"); a week's brief may name the key sessions |
 | R218 | The sentence of a test week in the last weeks before the event (`TEST_IN_LAST_WEEKS`) is said for a week whose plan's file is no longer installed as it was, since it reads the copy alone, where `TEST_LEFT_OUT` is not said (`stored.test_sentence`, a writer's choice the checker kept; 10.2, 16). Found in step 17 of stage 3, part 2 | A week of a file since changed says why its test week holds no test, reading the event and phase the plan was made with | Open: a writer's choice the checker kept |
 | R219 | A marker goal's `test_week_note` reads the methodology chosen now and the week Generate makes now, not a stored plan (3.2): after the plan is generated with another file, or once the event has passed, the note and the plan's week can differ. Found in step 17 of stage 3, part 2 | Settings may say of a test week what the stored plan's week does not show | Open |
 | R220 | Migration 0032's downgrade is refused while a build phase holds a focus, as 0030's and 0019's are (6). Found in step 17 of stage 3, part 2 | A downgrade past 0032 needs those plans' build phases' focus set to null by hand first, which loses what they were made with | Open: production is never downgraded by hand |

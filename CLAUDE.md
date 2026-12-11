@@ -1208,8 +1208,8 @@ both sides on every push.
   season: `tests/planner/reference_marker_event_weeks.json`, her weeks `build` (a
   focus week), `recovery` (her test week), `after_block` (the week after the
   test week) and `event`, a week of the block writing its `focus` and the test
-  week its `test`. Her targets are the triathlete's in every week. Her weeks wait
-  for the athlete's reading.
+  week its `test`. Her targets are the triathlete's in every week. The athlete
+  accepted her weeks on 2026-12-11 as built ("Accept it").
   Which file an
   athlete is planned with is `Athlete.file`, the Polarized file by default, read
   through `methodology_of`. Change them only on purpose, made anew with
