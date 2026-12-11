@@ -7287,7 +7287,12 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
       sports: ['bike'],
       refused:
         scene === 'refused' ? (NO_WEEK_PASSES.body.detail as string) : null,
-      load: { methodology: 380, set_by: 'progression', most: 412.5 },
+      load: {
+        methodology: 380,
+        set_by: 'progression',
+        most: 412.5,
+        above_most: 'warned',
+      },
       split: {
         step: 5,
         least: 10,
@@ -7339,8 +7344,18 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     refused: null,
     load:
       scene === 'test-week'
-        ? { methodology: 400, set_by: 'progression', most: 400 }
-        : { methodology: 500, set_by: 'progression', most: 540 },
+        ? {
+            methodology: 400,
+            set_by: 'progression',
+            most: 400,
+            above_most: 'warned',
+          }
+        : {
+            methodology: 500,
+            set_by: 'progression',
+            most: 540,
+            above_most: 'warned',
+          },
     // The triathlon scene's week aims at the athlete's own split.
     split:
       scene === 'triathlon'

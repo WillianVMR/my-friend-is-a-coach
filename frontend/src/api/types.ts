@@ -1959,8 +1959,14 @@ export interface WeekBriefOptions {
     /** The week's target with no brief, and what set it. */
     methodology: number
     set_by: SetBy
-    /** Null for no bound. */
+    /** The most the methodology would ask of the week; null for no bound. */
     most: number | null
+    /**
+     * What becomes of a load the athlete types above `most`: `warned`, taken as typed
+     * and the week stored with a warning; `refused`, in a week that aims at nothing;
+     * null when `most` is null.
+     */
+    above_most: 'warned' | 'refused' | null
   }
   split: {
     /** Each share a multiple of `step` percent and at least `least`. */
