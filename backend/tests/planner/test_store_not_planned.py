@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from app.db.models import Athlete
 from app.planner.plan import Event
 from app.planner.store import (
-    NOT_READ_BESIDE_AN_A_EVENT,
     WAITS_FOR_A_MARKER_GOAL,
     WAITS_FOR_AN_A_EVENT,
     later_events,
@@ -101,14 +100,40 @@ def test_an_a_event_in_force_before_the_week_generate_makes_is_said_nothing_of(
     assert said(engine, cyclist) == {}
 
 
-def test_a_marker_goal_of_a_practiced_sport_beside_an_a_event_is_not_read(
+def test_a_marker_goal_read_beside_an_a_event_says_nothing(
     engine: Engine, cyclist: uuid.UUID
 ) -> None:
+    # Before part 2 of step 17 it said it was not read beside an A event; now its test
+    # week, that of 22 February, is before the event's week, and the plan reads it.
     with Session(engine) as session, session.begin():
         an_event(session, session.get_one(Athlete, cyclist), EVENT_DAY, "A")
-        goal = a_marker_goal(session, cyclist, date(2027, 2, 24))
+        a_marker_goal(session, cyclist, date(2027, 2, 24))
 
-    assert said(engine, cyclist) == {goal: NOT_READ_BESIDE_AN_A_EVENT}
+    assert said(engine, cyclist) == {}
+
+
+def test_a_marker_goal_whose_test_week_is_after_the_a_events_week_waits_for_it(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Ruling 9: its test week, that of 26 April, is after the event's week of 22 March.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), EVENT_DAY, "A")
+        goal = a_marker_goal(session, cyclist, date(2027, 4, 28))
+
+    assert said(engine, cyclist) == {goal: WAITS_FOR_AN_A_EVENT}
+
+
+def test_beside_an_a_event_a_marker_goal_not_chosen_waits_for_the_earlier_one(
+    engine: Engine, cyclist: uuid.UUID
+) -> None:
+    # Both before the event's week: the test week of 22 February is read, and the goal
+    # whose test week is the event's own waits for it.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, cyclist), EVENT_DAY, "A")
+        waiting = a_marker_goal(session, cyclist, date(2027, 3, 24))
+        a_marker_goal(session, cyclist, date(2027, 2, 24))
+
+    assert said(engine, cyclist) == {waiting: WAITS_FOR_A_MARKER_GOAL}
 
 
 def test_a_marker_goal_of_a_sport_not_practiced_is_said_nothing_of(

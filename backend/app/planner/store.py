@@ -828,22 +828,25 @@ def goal_read(
     16 of stage 3, part 2; ruling 1 approved by the athlete on 2026-12-10). The one place
     that decides it.
 
-    None when the plan has an A event (`_own_event`, the reading `event_and_closed`
-    makes: an A event not set aside whose day is not before the week's Monday), since
-    `PlanInputs` refuses a marker goal beside one until part 2 of step 17; a B or a C
-    event does not stop it (step 17 of stage 3, part 1, ruling 6 of 2026-12-10).
-    Otherwise, among the marker goals not set aside, those `focus.read_for` reads for
-    `week` and `sports` (its sport planned, its test week `week` or a later one), so a
-    goal whose day has passed inside its own test week is still read for that week,
-    as an event is read by its day; of those, the one with the earliest test week. Two
-    with one test week cannot be told apart by that rule: the newest stored (the latest
-    created, then the greater id), since several goals may be in force (step 17,
-    ruling 6; before, the one in force today went first). Its test is the tests'
-    file's for its marker (`tests.by_marker`). `today` is not read; it stays for the
-    callers.
+    Among the marker goals not set aside, those `focus.read_for` reads for `week` and
+    `sports` (its sport planned, its test week `week` or a later one), so a goal whose
+    day has passed inside its own test week is still read for that week, as an event
+    is read by its day; of those, the one with the earliest test week. Two with one
+    test week cannot be told apart by that rule: the newest stored (the latest created,
+    then the greater id), since several goals may be in force (step 17, ruling 6;
+    before, the one in force today went first). Its test is the tests' file's for its
+    marker (`tests.by_marker`). `today` is not read; it stays for the callers.
+
+    Beside the plan's own A event (`_own_event`, the reading `event_and_closed` makes:
+    an A event not set aside whose day is not before the week's Monday), only a goal
+    whose test week is not after the event's week is a candidate
+    (`focus.read_beside_event`; step 17 of stage 3, part 2, ruling 1 and the athlete's
+    pick 1 of 2026-12-11): a goal whose test week comes after waits for the event. A B
+    or a C event changes nothing here (step 17, part 1, ruling 6 of 2026-12-10).
     """
-    if _own_event(session, athlete_id, today, week) is not None:
-        return None
+    own = _own_event(session, athlete_id, today, week)
+    # The table holds an event's day (`ck_goal_event`).
+    event_day = None if own is None else cast(date, own.event_date)
     read: list[tuple[Goal, MarkerGoalRead]] = []
     for one in goals.goals(session, athlete_id):
         if one.type != goals.MARKER or one.status == "set_aside":
@@ -856,6 +859,8 @@ def goal_read(
             day=cast(date, one.event_date),
             focus_weeks=cast(int, one.focus_weeks),
         )
+        if event_day is not None and not focus.read_beside_event(goal, event_day):
+            continue
         if focus.read_for(goal, week, sports):
             read.append((one, goal))
     if not read:
@@ -870,11 +875,10 @@ def goal_read(
 # 3, part 1; the athlete's picks 1, 2 and 5 of 2026-12-10: what clashes is planned by a
 # fixed rule and said, on Settings under the goal it concerns). Fixed, with no number and
 # nothing of the athlete's, written as `NOT_MEANT_FOR_GOAL` is.
-# An A event after the one the plan aims at (`_own_event`).
+# An A event after the one the plan aims at (`_own_event`), and since step 17 of stage 3,
+# part 2 (ruling 9), a marker goal whose test week is after that event's week
+# (`focus.read_beside_event`).
 WAITS_FOR_AN_A_EVENT = "The plan aims at the A event before this one first."
-# A marker goal while the plan has an A event ahead (`goal_read`). Part 2 of step 17
-# plans a marker goal beside an A event, and changes this sentence.
-NOT_READ_BESIDE_AN_A_EVENT = "The plan reads no marker goal while an A event is ahead."
 # A marker goal `focus.read_for` reads for the week that `goal_read` does not choose.
 WAITS_FOR_A_MARKER_GOAL = "The plan reads the marker goal with the earlier test week first."
 
@@ -884,21 +888,23 @@ def not_planned_yet(
 ) -> dict[uuid.UUID, str]:
     """For each of the athlete's goals in force that a plan of the week Generate makes now
     (`next_week`, as `not_meant_for_goal` asks it) does not plan, by its id, why, in one of
-    three fixed sentences (step 17 of stage 3, part 1). Settings' Goal section
+    two fixed sentences (step 17 of stage 3, parts 1 and 2). Settings' Goal section
     (`GET /goals`) says it. The one place that decides it; writes nothing.
 
     The reasons are asked of the plan's own readers, `_own_event` and `goal_read` with the
-    profile's sports and the installed threshold tests, as `week_reading` asks them:
+    profile's sports and the installed threshold tests, as `week_reading` asks them, and
+    of `focus.read_for` and `focus.read_beside_event`:
 
     - an A event after the plan's own A event: `WAITS_FOR_AN_A_EVENT`;
-    - a marker goal of a practiced sport while the plan has an A event:
-      `NOT_READ_BESIDE_AN_A_EVENT` (part 2 of step 17 changes that);
-    - with no such event, a marker goal of a practiced sport that `focus.read_for` reads
-      for the week and `goal_read` does not choose: `WAITS_FOR_A_MARKER_GOAL`.
+    - a marker goal of a practiced sport that `focus.read_for` reads for the week:
+      `WAITS_FOR_AN_A_EVENT` when the plan has its own A event and the goal's test week
+      is after that event's week (`focus.read_beside_event`, ruling 9 of part 2); else
+      `WAITS_FOR_A_MARKER_GOAL` when `goal_read` does not choose it.
 
     Nothing for the goal the plan reads, for a B or a C event, for a marker goal whose
-    sport is not practiced (`not_practiced` says it), and for an A event in force whose
-    day comes before the week Generate makes now, which no plan of that week aims at.
+    sport is not practiced (`not_practiced` says it) or that `focus.read_for` does not
+    read for the week, and for an A event in force whose day comes before the week
+    Generate makes now, which no plan of that week aims at.
     """
     today = today_of(athlete, now)
     week = next_week(today, planned_mondays(session, athlete.id))
@@ -921,16 +927,18 @@ def not_planned_yet(
         marker = cast(Marker, one.marker)
         if MARKERS[marker] not in sports:
             continue
-        if own is not None:
-            said[one.id] = NOT_READ_BESIDE_AN_A_EVENT
-            continue
         goal = MarkerGoalRead(
             marker=marker,
             sport=MARKERS[marker],
             day=cast(date, one.event_date),
             focus_weeks=cast(int, one.focus_weeks),
         )
-        if focus.read_for(goal, week, sports) and (chosen is None or chosen[0] != goal):
+        if not focus.read_for(goal, week, sports):
+            continue
+        # The table holds an event's day (`ck_goal_event`).
+        if own is not None and not focus.read_beside_event(goal, cast(date, own.event_date)):
+            said[one.id] = WAITS_FOR_AN_A_EVENT
+        elif chosen is None or chosen[0] != goal:
             said[one.id] = WAITS_FOR_A_MARKER_GOAL
     return said
 
@@ -1014,11 +1022,12 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     """The week just before, as the newest plan that generated it left it, or None.
 
     Its sessions are those that stand, edited or not: a skipped or deleted one
-    is not read (step 11 of stage 3). Its place in the cycle is the place its copy
-    keeps for a plan that read a marker goal (`marker_planned`, step 16 of stage 3,
-    part 2: the week after the test week, or after a goal set aside, goes on from
-    it), None for a plan with an event, and that plan's `first_position`
-    otherwise.
+    is not read (step 11 of stage 3). Its place in the cycle is None for a plan with
+    an event, whether or not it read a marker goal (the places are the event's; step
+    17 of stage 3, part 2, ruling 7); else the place its copy keeps for a plan that
+    read a marker goal (`marker_planned`, step 16 of stage 3, part 2: the week after
+    the test week, or after a goal set aside, goes on from it); else that plan's
+    `first_position`.
     """
     plan = newest_plan_of_week(session, athlete_id, week.first_day - timedelta(days=DAYS_IN_A_WEEK))
     if plan is None:
@@ -1027,10 +1036,10 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     stored = plan.parameters
     planned = marker_planned(stored)
     position: int | None
-    if planned is not None:
-        position = planned.place
-    elif stored["event"] is not None:
+    if stored["event"] is not None:
         position = None
+    elif planned is not None:
+        position = planned.place
     else:
         position = stored["first_position"]
     return Before(

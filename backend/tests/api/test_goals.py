@@ -1313,7 +1313,6 @@ def test_the_swims_bounds_themselves_are_allowed(api: TestClient, athlete: Athle
 # --- what the plan does not plan yet (step 17 of stage 3, part 1) -----------------------------
 
 WAITS_FOR_AN_A_EVENT = "The plan aims at the A event before this one first."
-NOT_READ_BESIDE_AN_A_EVENT = "The plan reads no marker goal while an A event is ahead."
 WAITS_FOR_A_MARKER_GOAL = "The plan reads the marker goal with the earlier test week first."
 
 
@@ -1326,8 +1325,9 @@ def test_each_goal_in_force_says_why_the_plan_does_not_plan_it_yet(
     api: TestClient, athlete: Athlete
 ) -> None:
     # The week Generate makes is that of Monday 7 December: the plan aims at the A event
-    # of 16 May; the one of 15 August waits for it, and the FTP goal of a practiced sport
-    # is not read beside an A event; the B event says nothing.
+    # of 16 May; the one of 15 August waits for it; the FTP goal of a practiced sport,
+    # whose test week is before the event's, is read beside it (step 17 of stage 3, part
+    # 2) and says nothing; the B event says nothing.
     post(api)
     post(api, name="A later fondo", date="2027-08-15")
     post(api, name="A club race", date="2027-03-07", priority="B")
@@ -1335,13 +1335,28 @@ def test_each_goal_in_force_says_why_the_plan_does_not_plan_it_yet(
     assert marker.status_code == 200, marker.text
     # The answer of a POST says it too.
     assert said_of(marker.json()) == [
-        ("ftp", NOT_READ_BESIDE_AN_A_EVENT),
+        ("ftp", None),
         ("A club race", None),
         ("Made-up Gran Fondo", None),
         ("A later fondo", WAITS_FOR_AN_A_EVENT),
     ]
 
     assert said_of(api.get(GOALS).json()) == said_of(marker.json())
+
+
+def test_a_marker_goal_after_the_a_events_week_says_it_waits_for_the_event(
+    api: TestClient, athlete: Athlete
+) -> None:
+    # Step 17 of stage 3, part 2, ruling 9: its test week, that of 31 May, is after the
+    # week of the A event of 16 May.
+    post(api)
+    marker = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-06-02"})
+    assert marker.status_code == 200, marker.text
+
+    assert said_of(marker.json()) == [
+        ("Made-up Gran Fondo", None),
+        ("ftp", WAITS_FOR_AN_A_EVENT),
+    ]
 
 
 def test_a_marker_goal_with_a_later_test_week_says_it_waits_and_an_earlier_goal_nothing(
