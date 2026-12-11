@@ -1,6 +1,5 @@
 """The tool `propose_sessions`: the coach writes sessions of the week Generate makes now
-(spec 15; step C4 of the coach). Its models only, for now: the tool is not registered
-and has no handler yet; another piece of step C4 adds them from these shapes.
+(spec 15; step C4 of the coach).
 
 The coach gives the structure of each session (day, start, sport, environment, title,
 purpose, steps and repeats, each step's range of its anchor); the engine works out
@@ -33,18 +32,53 @@ Only the newest draft of the conversation counts, and a week not yet made is gen
 first in the same transaction.
 """
 
+import dataclasses
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.plan import SessionRepeat, SessionStep
-from app.chat.tools.common import DoublePlace
+from app.api.plan import WHY_MOST, WHY_TOO_LONG, SessionRepeat, SessionStep, session_items
+from app.api.planned import made_session
+from app.athlete.availability import clock_text
+from app.athlete.inputs import Refused
+from app.athlete.thresholds import today_of
+from app.chat.numbers import holds_a_number
+from app.chat.tool import Tool, ToolContext, ToolRefusal
+from app.chat.tools.common import DoublePlace, double_place, the_athlete
 from app.chat.tools.propose_brief import DraftSportSum
 from app.chat.tools.week import WeekWarning
-from app.methodology.schema import Category, Environment, Sport
-from app.planner.model import Anchor, StepKind
+from app.db.models import Athlete, PlanWeek
+from app.editing import store as editing
+from app.editing.commands import Editing, Held, Refusal, WriteSessions, apply
+from app.editing.preview import Checked, Preview, preview, reading_of
+from app.methodology.schema import Category, Environment, Methodology, Sport
+from app.planner import store as plans
+from app.planner import written as planned_written
+from app.planner.model import (
+    WRITTEN_PURPOSE_MAX,
+    WRITTEN_TITLE_MAX,
+    Anchor,
+    PlannedSession,
+    StepKind,
+)
+from app.planner.plan import BriefRefusal, MadePlan, refusal_text, title_of
+from app.planner.reads import next_week
+from app.planner.stored import distance_planned, parameters, snapshot_from_json, sports_planned
+from app.planner.written import (
+    REPEAT_MAX,
+    REPEAT_MIN,
+    REPEAT_STEPS_MAX,
+    SESSION_SECONDS_MAX,
+    STEP_METRES_MAX,
+    STEP_METRES_MIN,
+    STEP_SECONDS_MAX,
+    STEP_SECONDS_MIN,
+    STEPS_MAX,
+    RefusalCase,
+)
 
 # --- the arguments ----------------------------------------------------------------------------
 
@@ -59,13 +93,14 @@ class WrittenStep(_Closed):
     kind: StepKind = Field(description="warmup, work, recovery or cooldown.")
     seconds: int | None = Field(
         description=(
-            "Its length in whole seconds, from 1 to 21600; null when `metres` is given."
-            " Exactly one of the two."
+            f"Its length in whole seconds, from {STEP_SECONDS_MIN} to {STEP_SECONDS_MAX};"
+            " null when `metres` is given. Exactly one of the two."
         )
     )
     metres: int | None = Field(
         description=(
-            "Its distance in whole metres, from 25 to 10000, for a swim step against css"
+            f"Its distance in whole metres, from {STEP_METRES_MIN} to {STEP_METRES_MAX}, for a swim"
+            " step against css"
             " only; null when `seconds` is given."
         )
     )
@@ -94,8 +129,12 @@ class WrittenStep(_Closed):
 class WrittenRepeat(_Closed):
     """Steps done `repeat` times over."""
 
-    repeat: int = Field(description="How many times, a whole number from 2 to 60.")
-    steps: list[WrittenStep] = Field(description="From 1 to 10 steps; no repeat inside a repeat.")
+    repeat: int = Field(
+        description=f"How many times, a whole number from {REPEAT_MIN} to {REPEAT_MAX}."
+    )
+    steps: list[WrittenStep] = Field(
+        description=f"From 1 to {REPEAT_STEPS_MAX} steps; no repeat inside a repeat."
+    )
 
 
 class WrittenSession(_Closed):
@@ -111,10 +150,11 @@ class WrittenSession(_Closed):
             " or outdoor for a run, pool or open_water for a swim."
         )
     )
-    title: str = Field(description="Its title, one line of 1 to 60 characters.")
+    title: str = Field(description=f"Its title, one line of 1 to {WRITTEN_TITLE_MAX} characters.")
     purpose: str = Field(
         description=(
-            "Why this session, one line of 1 to 240 characters, shown on its page to the athlete."
+            f"Why this session, one line of 1 to {WRITTEN_PURPOSE_MAX} characters, shown on its"
+            " page to the athlete."
         )
     )
     long: bool = Field(
@@ -122,8 +162,8 @@ class WrittenSession(_Closed):
     )
     steps: list[WrittenStep | WrittenRepeat] = Field(
         description=(
-            "From 1 to 30 items in the order they are done, each a step or a repeat. The"
-            " whole session is at most 36000 seconds."
+            f"From 1 to {STEPS_MAX} items in the order they are done, each a step or a repeat."
+            f" The whole session is at most {SESSION_SECONDS_MAX} seconds."
         )
     )
 
@@ -144,27 +184,18 @@ class ProposeSessionsArguments(_Closed):
     add: list[WrittenSession] = Field(description="The sessions to add, in any order.")
     why: str = Field(
         description=(
-            "Your reason for the draft, in plain words with no number; at most 500"
-            " characters. It is stored with the change when the athlete uses it."
+            f"Your reason for the draft, in plain words with no number; at most {WHY_MOST}"
+            " characters. The athlete reads it on the draft's card."
         )
     )
 
 
 # --- the result -------------------------------------------------------------------------------
 
-# Why a draft cannot be, each with its fixed sentence; a draft with one of them is
-# refused whole.
-RefusedCase = Literal[
-    "not_a_shape",
-    "no_threshold",
-    "target_out_of_bounds",
-    "outside_the_week",
-    "past_day",
-    "overlap",
-    "no_such_session",
-    "locked_session",
-    "changes_nothing",
-]
+# Why a draft cannot be, each with its fixed sentence (`app.planner.written.SENTENCES`); a
+# draft with one of them is refused whole. The planner's own nine: one set of cases and
+# sentences for the tool, the draft and the command that writes it.
+RefusedCase = RefusalCase
 
 
 class SessionsRefused(BaseModel):
@@ -237,6 +268,11 @@ class SessionsDraft(BaseModel):
     planned_seconds: int
     # Each of the plan's sports, in the order bike, run, swim.
     by_sport: list[DraftSportSum]
+    # What the draft read of the week, for the route that uses it to know the week is
+    # still as read: `app.editing.preview.reading_of` of a stored week's sessions, or
+    # `UNMADE` and that of the week Generate would make, for a week not planned yet.
+    # Not for the coach or the athlete; never shown.
+    read: str
 
 
 class ProposeSessionsResult(BaseModel):
@@ -249,3 +285,306 @@ class ProposeSessionsResult(BaseModel):
     refused: SessionsRefused | None
     # Null when refused.
     draft: SessionsDraft | None
+
+
+# --- the draft --------------------------------------------------------------------------------
+
+# The fixed sentences the reason is refused with, as a brief's reason is judged
+# (`app.chat.tools.propose_brief`), said of a draft of sessions.
+NO_REASON = "A draft needs its reason"
+REASON_HOLDS_A_NUMBER = (
+    "The reason holds no number. Write it in plain words; the draft's sessions show the numbers"
+)
+
+# What a draft of a week not planned yet read begins with, before the reading of the week
+# Generate would make (`reading_of` of its sessions, which have no id). No reading of a
+# stored week begins so: that is 64 hexadecimal characters alone.
+UNMADE = "unmade:"
+
+
+def written_of(add: Sequence[WrittenSession]) -> tuple[planned_written.WrittenSession, ...]:
+    """The planner's written sessions of the draft's `add`, in order: the one reading of a
+    draft's sessions, which the tool asks and the conversation's read and the route ask
+    of the stored arguments. Raises `planned_written.Refused` (`not_a_shape`) with its
+    `where` named from the arguments (`add[2].steps[0].range`)."""
+    found: list[planned_written.WrittenSession] = []
+    for index, one in enumerate(add):
+        try:
+            found.append(planned_written.parse_session(one.model_dump(mode="json")))
+        except planned_written.Refused as refused:
+            raise planned_written.Refused(refused.refusal.within(f"add[{index}]")) from None
+    return tuple(found)
+
+
+def command_of(
+    arguments: ProposeSessionsArguments, add: Sequence[planned_written.WrittenSession]
+) -> WriteSessions:
+    """The editor's command that writes the draft into its week."""
+    return WriteSessions(
+        remove=tuple(arguments.remove), add=tuple(add), remove_all=arguments.remove_all
+    )
+
+
+def _refused(refusal: planned_written.WrittenRefusal) -> SessionsRefused:
+    return SessionsRefused(case=refusal.case, sentence=refusal.sentence, where=refusal.where)
+
+
+@dataclass(frozen=True)
+class _Read:
+    """The week a draft is written into, as the editor holds it: its sessions, what the
+    commands are applied in, what the week is judged against, its target load, the
+    phase of its file a double day is judged by, and what the draft read of it."""
+
+    held: tuple[Held, ...]
+    editing: Editing
+    checked: Checked
+    target_load: float
+    phase: Methodology
+    read: str
+    # A week not planned yet, whose sessions are named by no id the coach could know.
+    unmade: bool = False
+
+
+def propose_sessions(
+    context: ToolContext, arguments: ProposeSessionsArguments
+) -> ProposeSessionsResult:
+    why = arguments.why.strip()
+    if not why:
+        raise ToolRefusal(NO_REASON)
+    if len(why) > WHY_MOST:
+        raise ToolRefusal(WHY_TOO_LONG)
+    if holds_a_number(why):
+        raise ToolRefusal(REASON_HOLDS_A_NUMBER)
+    athlete = the_athlete(context)
+    session = context.session
+    today = today_of(athlete, context.now)
+    planned = plans.planned_mondays(session, athlete.id)
+    week = next_week(today, planned)
+
+    def answer(
+        refused: SessionsRefused | None, draft: SessionsDraft | None
+    ) -> ProposeSessionsResult:
+        return ProposeSessionsResult(
+            week_start=week.first_day, week_end=week.last_day, why=why, refused=refused, draft=draft
+        )
+
+    try:
+        add = written_of(arguments.add)
+    except planned_written.Refused as refused:
+        return answer(_refused(refused.refusal), None)
+    try:
+        read = (
+            _stored(context, athlete, week.first_day)
+            if week.first_day in planned
+            else _unmade(context, athlete)
+        )
+    except Refused as refused:
+        # The sentence as a route writes it, without the last full stop.
+        raise ToolRefusal(refused.sentence.removesuffix(".")) from None
+    after = apply(read.held, (command_of(arguments, add),), read.editing)
+    if isinstance(after, Refusal):
+        return answer(_command_refused(after), None)
+    return answer(None, _draft(read, preview(read.held, after, read.checked)))
+
+
+def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> _Read:
+    """A planned week as the editor reads it (`app.editing.store.read_week`), what a
+    preview of a change reads and judges it against."""
+    read = editing.read_week(
+        context.session,
+        athlete,
+        context.methodologies,
+        context.threshold_tests,
+        context.now,
+        week_start,
+    )
+    return _Read(
+        held=read.held,
+        editing=read.editing,
+        checked=read.checked,
+        target_load=read.week.target_load,
+        phase=read.editing.methodology.phase(read.editing.phase),
+        read=reading_of(read.held),
+    )
+
+
+def _unmade(context: ToolContext, athlete: Athlete) -> _Read:
+    """The week Generate would make now with no brief, made in memory (`draft_week`) and
+    held as the editor would hold it once Generate stored it: each session the engine's,
+    not locked and planned, titled as Generate titles it, by day and start in the order
+    built; applied in on the plan's snapshot and judged against what the editor would
+    judge the stored week against (`app.editing.store._checked`, of a week's row built
+    in memory and never added).
+
+    The draft is answered as it will be written once Generate stored the week (the
+    route that uses it makes the week first): `remove_all` takes the engine's sessions
+    away, `remove` can name none of them, and none is answered with an id or as
+    removed, since nothing stored is. What it read is `UNMADE` and the reading of those
+    sessions with no id, which the route compares with the week it made.
+    """
+    session = context.session
+    tests = context.threshold_tests
+    draft = plans.draft_week(
+        session,
+        athlete,
+        context.methodologies,
+        tests,
+        context.now,
+        brief=None,
+        why=None,
+        by="athlete",
+    )
+    made = draft.made
+    if isinstance(made, BriefRefusal):
+        # No brief, no refused brief (`make_plan`).
+        raise ToolRefusal(made.sentence)
+    if not isinstance(made, MadePlan):
+        # Generate's sentence as its route writes it, without the last full stop.
+        raise ToolRefusal(refusal_text(made).removesuffix("."))
+    first = made.outline.weeks[0]
+    methodology = made.inputs.methodology
+    copy = parameters(made)
+    sports = sports_planned(copy)
+    held = tuple(
+        Held(
+            id=None,
+            session=one,
+            title=title_of(methodology, one, tests),
+            origin="engine",
+            locked=False,
+            status="planned",
+        )
+        # A stable sort, as `made_week` and the stored ids keep them.
+        for one in sorted(made.built.week.sessions, key=lambda one: (one.day, one.start))
+    )
+    # Each given an id of its own for the command, as Generate gives each a row, so
+    # that `remove_all` takes away what it will take away from the week stored; never
+    # answered, never read (`reading_of` reads the sessions with no id).
+    named = tuple(dataclasses.replace(one, id=uuid.uuid7()) for one in held)
+    today = today_of(athlete, context.now)
+    row = PlanWeek(
+        week_start=first.week.first_day, phase=first.phase, planned_days=first.planned_days
+    )
+    return _Read(
+        held=named,
+        editing=Editing(
+            week=first.week,
+            today=today,
+            methodology=methodology,
+            phase=first.phase,
+            snapshot=snapshot_from_json(copy["snapshot"]),
+            sports=sports,
+            tests=tests,
+            distance=distance_planned(copy),
+        ),
+        checked=editing._checked(session, athlete, today, row, methodology, sports),
+        target_load=first.target_load,
+        phase=methodology.phase(first.phase),
+        read=UNMADE + reading_of(held),
+        unmade=True,
+    )
+
+
+def _command_refused(refusal: Refusal) -> SessionsRefused:
+    """The editor's refusal of the command as the draft's: the written refusal it carries,
+    or the draft that leaves the week as it was."""
+    if refusal.written is not None:
+        return _refused(refusal.written)
+    if refusal.case == "changes_nothing":
+        return _refused(planned_written.WrittenRefusal("changes_nothing"))
+    # The command stands alone and refuses only so (`WriteSessions`).
+    raise RuntimeError(f"the editor refused a draft as {refusal.case}")
+
+
+def _draft(read: _Read, found: Preview) -> SessionsDraft:
+    after = found.after
+    standing = [one for one in after.sessions if one.status == "planned"]
+    values = [one.session for one in standing]
+    by_id = {one.id: one for one in after.sessions if one.id is not None}
+    if read.unmade:
+        # Nothing of a week not planned yet is stored, so nothing is named by an id.
+        standing = [dataclasses.replace(one, id=None) for one in standing]
+    return SessionsDraft(
+        removed=[]
+        if read.unmade
+        else [
+            SessionsRemoved(id=one.id, day=one.session.day, title=one.title)
+            for one in found.before.sessions
+            if one.id is not None and one.id not in by_id
+        ],
+        sessions=[_session(one, values, read.phase) for one in standing],
+        warnings=[
+            WeekWarning(
+                day=one.where.day,
+                start=None if one.where.start is None else clock_text(one.where.start),
+                sentence=one.sentence,
+            )
+            for one in after.violations
+        ],
+        target_load=read.target_load,
+        load=after.load,
+        planned_seconds=after.seconds,
+        by_sport=[
+            DraftSportSum(
+                sport=one.sport, planned_seconds=one.seconds, load=one.load, share=one.share
+            )
+            for one in after.by_sport
+        ],
+        read=read.read,
+    )
+
+
+def _session(
+    held: Held, standing: Sequence[PlannedSession], phase: Methodology
+) -> SessionsDraftSession:
+    """A session of the week as it would stand, in the words of a session made and not
+    stored (`made_session`), which work out its brick and its double day from the
+    sessions that stand."""
+    value = held.session
+    made = made_session(value, held.title, standing, phase)
+    return SessionsDraftSession(
+        id=held.id,
+        day=made.day,
+        start=made.start,
+        length_seconds=made.seconds,
+        title=made.title,
+        sport=made.sport,
+        environment=made.environment,
+        key=made.key,
+        level=made.level,
+        load=made.load,
+        reason=made.reason.sentence,
+        brick_kind=None if made.brick is None else made.brick.kind,
+        brick_leg=None if made.brick is None else made.brick.leg,
+        brick_legs=None if made.brick is None else made.brick.legs,
+        double=double_place(made.double),
+        written=value.written is not None,
+        purpose=None if value.written is None else value.written.purpose,
+        category=value.category,
+        steps=session_items(value.steps),
+    )
+
+
+PROPOSE_SESSIONS = Tool(
+    name="propose_sessions",
+    description=(
+        "Drafts sessions of the week Generate makes now, written by you: their days, starts,"
+        " sports, environments, titles, purposes and steps, each step against one of its"
+        " sport's thresholds. The engine works out every number (targets, lengths, loads,"
+        " category) and checks the week; nothing is stored, and the athlete uses the draft"
+        " from the card the panel shows. For a whole new week set `remove_all` and give every"
+        " session in `add`; for a single change name the session's id from get_week in"
+        " `remove` and give its replacement in `add`. `why` is your reason in plain words"
+        " with no number. One draft an answer. The result is `refused`, with its case, its"
+        " sentence and where (a path of your arguments, such as add[1].steps[0].range), when"
+        " the draft cannot be: change it and draft again; or the week as it would stand,"
+        " with each session's numbers and steps as the engine worked them out (a session"
+        " that stays keeps its id, one you add has none), the sessions removed, the rules"
+        " the week breaks as warnings, which do not stop it, and the week's target load,"
+        " load, time and sums by sport."
+    ),
+    arguments=ProposeSessionsArguments,
+    label="Writing the week's sessions",
+    run=propose_sessions,
+    once_an_answer=True,
+)

@@ -368,8 +368,9 @@ def session_fields(
         "skipped": row.listed and not row.stands,
         "warned": warned(row, warnings),
         "edited_outside": outside,
-        # No session is written by the coach yet (step C4 of the coach).
-        "written": False,
+        # A session the coach wrote has no template (step C4 of the coach; the table's
+        # check holds that exactly for the origin `coach`).
+        "written": row.template_id is None,
     }
 
 
@@ -416,7 +417,8 @@ class MadeSession(BaseModel):
     warned: bool
     # Always null: a session not stored was never published.
     edited_outside: SessionOutside | None
-    # Always false: the engine makes a week from templates (step C4 of the coach).
+    # False for a week the engine makes from templates; true for a session the coach
+    # wrote, which its draft of sessions describes in the same words (step C4 of the coach).
     written: bool
 
 
@@ -458,7 +460,7 @@ def made_session(
         skipped=False,
         warned=False,
         edited_outside=None,
-        written=False,
+        written=session.written is not None,
     )
 
 

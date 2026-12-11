@@ -1,10 +1,12 @@
 """The coach's routes: whether it is connected, the conversations, and a turn streamed
 (spec 15, 16; step C1 of the coach).
 
-The reads write nothing. A conversation shows the coach's drafts of a week's brief with
-their standing, worked out when read (step C3 of the coach), and a week is generated
-from a draft by its own route, which asks no model and calls Generate's own function
-(`app.api.plan.generate_week`). A turn is answered as server-sent events by
+The reads write nothing. A conversation shows the coach's drafts of a week's brief and of
+a week's sessions with their standing, worked out when read (steps C3 and C4 of the
+coach); a week is generated from a draft of a brief by its own route, which asks no
+model and calls Generate's own function (`app.api.plan.generate_week`), and a draft of
+sessions is used by another, through the editor's one path of a change
+(`app.editing.store.use_written`). A turn is answered as server-sent events by
 `app.api.coach_stream`, which runs the loop in a thread of its own: this route
 holds no database session while the stream is open, and the loop opens its own
 short ones. The refusals before a stream are ordinary JSON errors with fixed
@@ -18,9 +20,11 @@ and the coach notes of the methodology chosen in Settings when the turn starts.
 The provider caches them, and binds its thinking to them.
 """
 
+import dataclasses
 import threading
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
@@ -34,25 +38,30 @@ from starlette.datastructures import State
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
 from app.api.methodologies import read_methodologies
-from app.api.plan import Plan, generate_week
-from app.athlete.inputs import the_athlete
+from app.api.plan import Plan, generate_week, read_plan
+from app.athlete.inputs import Refused, the_athlete
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.chat import store
 from app.chat.contract import ChatProvider, ProviderNotConfigured, Usage
-from app.chat.drafts import FoundDraft, drafts_of
+from app.chat.drafts import FoundDraft, FoundSessionsDraft, drafts_of, sessions_drafts_of
 from app.chat.loop import Bounds, Done, Failed, Reading, Stopped, TextOut, TurnEvent, run_turn
 from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
 from app.chat.tools.propose_brief import DraftBrief, DraftSportSum, DraftWeek
-from app.chat.tools.propose_sessions import SessionsDraftSession, SessionsRemoved
+from app.chat.tools.propose_sessions import UNMADE, SessionsDraftSession, SessionsRemoved
 from app.chat.tools.week import WeekWarning
-from app.db.models import Athlete, Conversation, ConversationMessage
+from app.db.models import Athlete, Conversation, ConversationMessage, PlanChange
 from app.db.models import Plan as PlanRow
 from app.db.session import get_session
+from app.editing import store as editing
+from app.editing.commands import sentence_of
+from app.editing.preview import reading_of
+from app.editing.stored import command_to_json
 from app.methodology.loader import LoadedMethodology
+from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import store as plans
 from app.planner.brief import WeekBrief
 from app.planner.reads import next_week
@@ -101,13 +110,15 @@ SENT_BY_TOOL: dict[str, str] = {
         "When it reads a week: the planned sessions with their titles, times, lengths and "
         "loads, the activities done with their names, lengths, distances and loads, the "
         "week's sums, whether a generated week was changed by hand and the rules it "
-        "breaks, and each planned session's place in a double threshold day."
+        "breaks, each planned session's place in a double threshold day, who made it as it "
+        "stands and whether the coach wrote it."
     ),
     "get_planned_session": (
         "When it reads a planned session: its title, day, steps and targets, the heart rate "
         "ceiling of a step that has one, its template and level, its place in a double "
-        "threshold day, why it was planned, and the thresholds it was made with, the run's "
-        "LTHR among them when the plan read it."
+        "threshold day, why it was planned, whether the coach wrote it and the purpose it "
+        "gave, and the thresholds it was made with, the run's LTHR among them when the plan "
+        "read it."
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
@@ -147,6 +158,13 @@ SENT_BY_TOOL: dict[str, str] = {
         "each session's place in a double threshold day and the double threshold days you "
         "wished that it does not hold, and whether generating it would replace a week "
         "planned or changed by hand. Nothing is stored until you generate the week."
+    ),
+    "propose_sessions": (
+        "When it writes sessions of a week: the sessions it wrote with their titles, purposes "
+        "and steps, and its reason, and the week as they would leave it, with each session's "
+        "day, time, title, length, load, steps and targets in watts, beats per minute or pace "
+        "worked out from your thresholds, the sessions it removes, the week's sums and the "
+        "rules it breaks. Nothing is stored until you use the draft."
     ),
 }
 
@@ -265,8 +283,10 @@ class ShownDraft(BaseModel):
 # `offered`, its week can take it now; else `past` (step C4 of the coach). Only the
 # newest draft of the conversation, of either kind, can be offered: a newer brief draft
 # replaces an older draft of sessions and the other way round, so the standings of both
-# kinds (`DraftStanding` too) are worked out from one ordering of the two kinds; the
-# piece that fills `sessions_drafts` decides that ordering.
+# kinds (`DraftStanding` too) are worked out from one ordering of the two kinds, the
+# order of the rows that hold their results in the conversation (`_standing_of`). Used
+# is told by the week's newest change (`_used`), past by what the draft read of the week
+# (`_still_as_read`).
 SessionsDraftStanding = Literal["offered", "used", "replaced", "past"]
 
 
@@ -310,7 +330,7 @@ class ShownMessage(BaseModel):
     # they were made; empty on every other message.
     drafts: list[ShownDraft]
     # The drafts of sessions of the coach's turn, placed and ordered as `drafts` are;
-    # empty on every other message (step C4 of the coach). None is shown yet.
+    # empty on every other message (step C4 of the coach).
     sessions_drafts: list[ShownSessionsDraft]
 
 
@@ -465,12 +485,15 @@ def _ended(end: store.TurnEnd | None) -> TurnEnded | None:
 
 
 def _shown(
-    messages: Sequence[store.StoredMessage], drafts: Mapping[uuid.UUID, list[ShownDraft]]
+    messages: Sequence[store.StoredMessage],
+    drafts: Mapping[uuid.UUID, list[ShownDraft]],
+    sessions_drafts: Mapping[uuid.UUID, list[ShownSessionsDraft]],
 ) -> list[ShownMessage]:
     """The athlete's messages and the coach's, in order. Tool results are left out, and so
-    is a coach message with neither text nor a tool it read. `drafts` are a turn's drafts
-    by the id of the athlete's message that started it, put on the turn's last coach
-    message (design 10, ruling 4)."""
+    is a coach message with neither text nor a tool it read. `drafts` and
+    `sessions_drafts` are a turn's drafts of a brief and of sessions by the id of the
+    athlete's message that started it, put on the turn's last coach message (design 10,
+    ruling 4)."""
     shown: list[ShownMessage] = []
     # The place in `shown` of each turn's last coach message.
     last_reply: dict[uuid.UUID, int] = {}
@@ -512,34 +535,86 @@ def _shown(
             )
             if turn is not None:
                 last_reply[turn] = len(shown) - 1
-    for turn_id, its in drafts.items():
-        # A draft's call is a coach message with a label, so its turn has one.
-        place = last_reply[turn_id]
-        shown[place] = shown[place].model_copy(update={"drafts": its})
+    placed: tuple[tuple[str, Mapping[uuid.UUID, Sequence[BaseModel]]], ...] = (
+        ("drafts", drafts),
+        ("sessions_drafts", sessions_drafts),
+    )
+    for name, by_turn in placed:
+        for turn_id, its in by_turn.items():
+            # A draft's call is a coach message with a label, so its turn has one.
+            place = last_reply[turn_id]
+            shown[place] = shown[place].model_copy(update={name: its})
     return shown
 
 
+@dataclass
+class _Weeks:
+    """What the standings of a conversation's drafts read of the plan, each once: the
+    newest plan of each week drafted, the newest change of each of those plans, and the
+    week Generate makes now. Nothing is read until asked."""
+
+    session: Session
+    athlete: Athlete
+    installed: Mapping[str, LoadedMethodology]
+    tests: LoadedThresholdTests
+    now: datetime
+    plans: dict[date, PlanRow | None] = field(default_factory=dict)
+    changes: dict[uuid.UUID, PlanChange | None] = field(default_factory=dict)
+    week_now: list[date] = field(default_factory=list)
+
+    def newest_plan(self, monday: date) -> PlanRow | None:
+        if monday not in self.plans:
+            self.plans[monday] = plans.newest_plan_of_week(self.session, self.athlete.id, monday)
+        return self.plans[monday]
+
+    def newest_change(self, plan: PlanRow) -> PlanChange | None:
+        if plan.id not in self.changes:
+            self.changes[plan.id] = editing._newest_change(self.session, plan)
+        return self.changes[plan.id]
+
+    def generate_makes(self) -> date:
+        """The Monday of the week Generate makes now."""
+        if not self.week_now:
+            today = today_of(self.athlete, self.now)
+            self.week_now.append(
+                next_week(today, plans.planned_mondays(self.session, self.athlete.id)).first_day
+            )
+        return self.week_now[0]
+
+
 def _standing_of(
-    session: Session, athlete: Athlete, now: datetime, found: Sequence[FoundDraft]
+    weeks: _Weeks,
+    found: Sequence[FoundDraft],
+    found_sessions: Sequence[FoundSessionsDraft],
+    order: Mapping[uuid.UUID, int],
+) -> tuple[dict[uuid.UUID, list[ShownDraft]], dict[uuid.UUID, list[ShownSessionsDraft]]]:
+    """The drafts of a brief and of sessions with their standing, each by the id of the
+    athlete's message that started their turn. `order` is the place of each stored row in
+    the conversation: the two kinds are one ordering, and only the newest draft of
+    either kind can be offered (step C4 of the coach). Reads nothing of the plan when
+    there is no draft, and each week's newest plan once whatever the number of its
+    drafts."""
+    if not found and not found_sessions:
+        return {}, {}
+    ids = [one.id for one in found] + [one.id for one in found_sessions]
+    newest = max(ids, key=order.__getitem__)
+    return (
+        _briefs_standing(weeks, found, newest),
+        _sessions_standing(weeks, found_sessions, newest),
+    )
+
+
+def _briefs_standing(
+    weeks: _Weeks, found: Sequence[FoundDraft], newest: uuid.UUID
 ) -> dict[uuid.UUID, list[ShownDraft]]:
-    """The drafts with their standing, by the id of the athlete's message that started
-    their turn. Reads nothing of the plan when there is no draft, and each week's newest
-    plan once whatever the number of its drafts."""
-    if not found:
-        return {}
+    """The drafts of a brief with their standing (`DraftStanding`): replaced by a newer
+    draft of either kind."""
     newest_brief: dict[date, WeekBrief | None] = {}
-    holding: dict[date, PlanRow | None] = {}
     for one in found:
         monday = one.result.week_start
-        if monday not in holding:
-            plan = plans.newest_plan_of_week(session, athlete.id, monday)
-            holding[monday] = plan
+        if monday not in newest_brief:
+            plan = weeks.newest_plan(monday)
             newest_brief[monday] = None if plan is None else brief_planned(plan.parameters)
-    newest = found[-1]
-    week_now: date | None = None
-    if newest_brief[newest.result.week_start] != newest.brief:
-        today = today_of(athlete, now)
-        week_now = next_week(today, plans.planned_mondays(session, athlete.id)).first_day
     by_turn: dict[uuid.UUID, list[ShownDraft]] = {}
     for one in found:
         monday = one.result.week_start
@@ -547,13 +622,13 @@ def _standing_of(
         standing: DraftStanding
         if newest_brief[monday] == one.brief:
             standing = "generated"
-        elif one is not newest:
+        elif one.id != newest:
             standing = "replaced"
-        elif monday == week_now:
+        elif monday == weeks.generate_makes():
             standing = "offered"
-            plan = holding[monday]
+            plan = weeks.newest_plan(monday)
             planned = plan is not None
-            edited = plan is not None and plans.generated_week(session, plan).edited
+            edited = plan is not None and plans.generated_week(weeks.session, plan).edited
         else:
             standing = "past"
         week = one.result.week
@@ -575,6 +650,87 @@ def _standing_of(
     return by_turn
 
 
+def _used(weeks: _Weeks, one: FoundSessionsDraft) -> bool:
+    """Whether the draft's sessions were used for its week: the newest change of the newest
+    plan of its week was drafted by the coach and holds the draft's own command, as the
+    route stores it (`use_written`). A later change by hand, or a week generated again,
+    leaves it not used."""
+    plan = weeks.newest_plan(one.result.week_start)
+    if plan is None:
+        return False
+    change = weeks.newest_change(plan)
+    return (
+        change is not None
+        and change.drafted_by == editing.COACH
+        and change.commands == [command_to_json(one.command)]
+    )
+
+
+def _still_as_read(weeks: _Weeks, one: FoundSessionsDraft) -> bool:
+    """Whether the draft's week is as the draft read it, as far as a read can tell without
+    making a week: for a week not planned when drafted, that it is still not planned and is
+    the week Generate makes now (the route then makes it and compares what it made); for
+    a planned week, that its sessions read as they did (`reading_of`), the editor
+    reading the week as an edit reads it."""
+    monday = one.result.week_start
+    plan = weeks.newest_plan(monday)
+    if one.draft.read.startswith(UNMADE):
+        return plan is None and monday == weeks.generate_makes()
+    if plan is None:
+        return False
+    try:
+        read = editing.read_week(
+            weeks.session,
+            weeks.athlete,
+            weeks.installed,
+            weeks.tests,
+            weeks.now,
+            monday,
+        )
+    except Refused:
+        return False
+    return reading_of(read.held) == one.draft.read
+
+
+def _sessions_standing(
+    weeks: _Weeks, found: Sequence[FoundSessionsDraft], newest: uuid.UUID
+) -> dict[uuid.UUID, list[ShownSessionsDraft]]:
+    """The drafts of sessions with their standing (`SessionsDraftStanding`): `used`, else
+    `replaced` by a newer draft of either kind, else `past` when its week is over or is no
+    longer as the draft read it, else `offered`."""
+    by_turn: dict[uuid.UUID, list[ShownSessionsDraft]] = {}
+    for one in found:
+        standing: SessionsDraftStanding
+        if _used(weeks, one):
+            standing = "used"
+        elif one.id != newest:
+            standing = "replaced"
+        elif one.result.week_end < today_of(weeks.athlete, weeks.now) or not _still_as_read(
+            weeks, one
+        ):
+            standing = "past"
+        else:
+            standing = "offered"
+        draft = one.draft
+        by_turn.setdefault(one.turn, []).append(
+            ShownSessionsDraft(
+                id=one.id,
+                week_start=one.result.week_start,
+                week_end=one.result.week_end,
+                standing=standing,
+                why=one.result.why,
+                removed=draft.removed,
+                sessions=draft.sessions,
+                warnings=draft.warnings,
+                target_load=draft.target_load,
+                load=draft.load,
+                planned_seconds=draft.planned_seconds,
+                by_sport=draft.by_sport,
+            )
+        )
+    return by_turn
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_CONVERSATION)
 
@@ -590,22 +746,29 @@ def _read(session: Session, conversation_id: uuid.UUID) -> tuple[Athlete, store.
 
 
 def _detail(
-    session: Session, athlete: Athlete, now: datetime, conversation: store.StoredConversation
+    session: Session,
+    athlete: Athlete,
+    state: State,
+    conversation: store.StoredConversation,
 ) -> ConversationDetail:
     """The conversation as the screen shows it, its drafts' standing as the tables stand at
-    `now`."""
+    the clock's now, read with the installed files of `state`."""
     info = conversation.info
+    messages = conversation.messages
+    briefs, sessions = _standing_of(
+        _Weeks(session, athlete, state.methodologies, state.threshold_tests, state.clock()),
+        drafts_of(messages),
+        sessions_drafts_of(messages),
+        {one.id: at for at, one in enumerate(messages)},
+    )
     return ConversationDetail(
         id=info.id,
         title=info.title,
         started_at=info.started_at,
         provider=info.provider,
         model=info.model,
-        tokens=_summed(conversation.messages),
-        messages=_shown(
-            conversation.messages,
-            _standing_of(session, athlete, now, drafts_of(conversation.messages)),
-        ),
+        tokens=_summed(messages),
+        messages=_shown(messages, briefs, sessions),
     )
 
 
@@ -691,7 +854,7 @@ def start_conversation(request: Request) -> ConversationDetail:
                 now=state.clock(),
             )
         conversation = store.read_conversation(session, athlete.id, info.id)
-        return _detail(session, athlete, state.clock(), conversation)
+        return _detail(session, athlete, state, conversation)
 
 
 @router.get("/coach/conversations/{conversation_id}", responses=_NOT_FOUND)
@@ -703,7 +866,7 @@ def get_conversation(
     """A conversation's messages as the screen shows them, each draft with its standing as
     the tables stand now. Writes nothing."""
     athlete, conversation = _read(session, conversation_id)
-    return _detail(session, athlete, request.app.state.clock(), conversation)
+    return _detail(session, athlete, request.app.state, conversation)
 
 
 _DRAFT_REFUSALS: dict[int | str, dict[str, Any]] = {
@@ -736,7 +899,8 @@ def generate_from_draft(
     the coach, and answer what POST /plan/generate answers (step C3 of the coach).
 
     Nothing of the brief comes from the request. The draft must be the newest of its
-    conversation. Then Generate judges everything anew through its own function
+    conversation, of either kind (step C4 of the coach). Then Generate judges everything
+    anew through its own function
     (`generate_week`), with its own statuses and sentences, and stores nothing when it
     refuses; the same brief already planned answers the plan stored and writes
     nothing, so this is safe to send twice. It asks no model, so it works while the
@@ -745,11 +909,15 @@ def generate_from_draft(
     state = request.app.state
     with Session(state.engine) as session:
         _, conversation = _read(session, conversation_id)
-    found = drafts_of(conversation.messages)
+    messages = conversation.messages
+    found = drafts_of(messages)
     place = next((at for at, one in enumerate(found) if one.id == draft_id), None)
     if place is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
-    if place != len(found) - 1:
+    # A newer draft of either kind replaces it (step C4 of the coach).
+    order = {one.id: at for at, one in enumerate(messages)}
+    ids = [one.id for one in found] + [one.id for one in sessions_drafts_of(messages)]
+    if any(order[one] > order[draft_id] for one in ids):
         raise HTTPException(status.HTTP_409_CONFLICT, NEWER_DRAFT)
     draft = found[place]
     return generate_week(
@@ -763,6 +931,119 @@ def generate_from_draft(
         why=draft.why,
         by="coach",
     )
+
+
+_USE_REFUSALS: dict[int | str, dict[str, Any]] = {
+    404: {"description": "There is no such conversation, or no such draft in it"},
+    409: {
+        "description": (
+            f"{NEWER_DRAFT}; there is no athlete yet; {editing.WEEK_CHANGED.removesuffix('.')};"
+            " the week's methodology file is no longer installed as it was; or, for a week"
+            " not planned yet, Generate's own refusals as POST /plan/generate answers them:"
+            " the week is not the one Generate makes now, something is missing, the week"
+            " cannot be planned"
+        )
+    },
+    422: {"description": "The editor refuses the draft now, with the draft's own sentence"},
+}
+
+
+@router.post(
+    "/coach/conversations/{conversation_id}/sessions-drafts/{draft_id}/use",
+    responses=_USE_REFUSALS,
+)
+def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: Request) -> Plan:
+    """Write a draft of sessions into its week, as the athlete accepted it, and answer what
+    POST /plan/generate answers (step C4 of the coach, contract section 5).
+
+    Nothing of the draft comes from the request: its sessions are read from the stored
+    arguments. The draft must be the newest of its conversation, of either kind. In one
+    transaction: a week not planned when the draft was made is generated first, as the
+    methodology fills it with no brief, by Generate's own function and with its
+    refusals, and it must hold the very sessions the draft was made on (what the draft
+    read of the week Generate would make), else `WEEK_CHANGED`; then the editor writes
+    the draft through the one path of a change (`use_written`), which refuses a week no
+    longer as the draft read it. A refusal writes nothing. The same draft used twice
+    stores one change and answers the same. It asks no model, so it works while the
+    coach is not connected.
+    """
+    state = request.app.state
+    with Session(state.engine) as session:
+        _, conversation = _read(session, conversation_id)
+    messages = conversation.messages
+    found = sessions_drafts_of(messages)
+    draft = next((one for one in found if one.id == draft_id), None)
+    if draft is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
+    order = {one.id: at for at, one in enumerate(messages)}
+    ids = [one.id for one in drafts_of(messages)] + [one.id for one in found]
+    if any(order[one] > order[draft_id] for one in ids):
+        raise HTTPException(status.HTTP_409_CONFLICT, NEWER_DRAFT)
+    installed: Mapping[str, LoadedMethodology] = state.methodologies
+    tests: LoadedThresholdTests = state.threshold_tests
+    now: datetime = state.clock()
+    week_start = draft.result.week_start
+    command = draft.command
+    with Session(state.engine) as session:
+        with session.begin():
+            athlete = the_athlete(session)
+            if athlete is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            try:
+                read = draft.draft.read
+                if read.startswith(UNMADE) and (
+                    plans.newest_plan_of_week(session, athlete.id, week_start) is None
+                ):
+                    read = _made_as_read(session, athlete, installed, tests, now, week_start, read)
+                editing.use_written(
+                    session,
+                    athlete,
+                    installed,
+                    tests,
+                    now,
+                    week_start,
+                    remove=command.remove,
+                    add=command.add,
+                    remove_all=command.remove_all,
+                    read=read,
+                )
+            except Refused as refused:
+                # A refusal's sentence goes without its last full stop: the frontend adds it.
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
+                ) from None
+            except editing.CommandsRefused as refused:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, sentence_of(refused.refusal)
+                ) from None
+        return read_plan(session, athlete, installed, tests, now)
+
+
+def _made_as_read(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+    week_start: date,
+    read: str,
+) -> str:
+    """Generate the week of a draft made before it was planned, as the methodology fills it
+    with no brief, inside the caller's transaction; what `use_written` must then find of
+    it (`reading_of` of its sessions as stored).
+
+    The draft was made on the week Generate would make then, held with no ids
+    (`app.chat.tools.propose_sessions._unmade`), and is written into the week stored
+    now only when that is the same week: its sessions, their ids set aside, read as the
+    draft read them. Otherwise Generate no longer makes the week the draft showed, as a
+    brief's draft goes past, and it is refused with `WEEK_CHANGED`. Generate's own
+    refusals (`store.generate`) are raised as they are.
+    """
+    plans.generate(session, athlete, installed, tests, now, week_start=week_start, replace=False)
+    held = editing.read_week(session, athlete, installed, tests, now, week_start).held
+    if UNMADE + reading_of([dataclasses.replace(one, id=None) for one in held]) != read:
+        raise Refused(editing.WEEK_CHANGED)
+    return reading_of(held)
 
 
 @router.delete(

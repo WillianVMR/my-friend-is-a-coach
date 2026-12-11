@@ -1216,8 +1216,9 @@ def read_planned_session(
             if not published or row.remote_seconds is None
             else row.remote_seconds == row.seconds,
             "test": _session_test(row.template_id, tests),
-            # No session is written by the coach yet (step C4 of the coach).
-            "purpose": None,
+            # The coach's purpose of a session it wrote, null for any other (step C4 of
+            # the coach); the table holds one exactly when it holds no template.
+            "purpose": row.purpose,
         }
     )
 
@@ -2142,3 +2143,9 @@ def _session_item(item: Item) -> SessionStep | SessionRepeat:
     if isinstance(item, PlannedRepeat):
         return SessionRepeat(count=item.count, steps=[_session_step(one) for one in item.steps])
     return _session_step(item)
+
+
+def session_items(items: Sequence[Item]) -> list[SessionStep | SessionRepeat]:
+    """A session's steps as its page shows them, a repeat once with its count. The coach's
+    draft of sessions shows each session's steps so (step C4 of the coach)."""
+    return [_session_item(one) for one in items]
