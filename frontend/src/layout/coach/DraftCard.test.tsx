@@ -20,6 +20,7 @@ import { itIs } from '../../test/clock'
 import { nothingToOfferRoutes } from '../../test/editOptions'
 import {
   calendarExample,
+  coachConversationBriefWarnedExample,
   coachConversationExample,
   coachExample,
   curveCheckExample,
@@ -897,5 +898,60 @@ describe('generating from the card', () => {
     await user.keyboard('{Enter}')
 
     await waitFor(() => expect(asked(calls, FROM_DRAFT)).toHaveLength(1))
+  })
+})
+
+describe('the rules a drafted week breaks (step C4 of the coach)', () => {
+  const RAMP =
+    "The week's planned load raises fitness by more than the methodology allows."
+
+  it('shows them under their heading, in the week the draft makes', async () => {
+    const user = userEvent.setup()
+    backend({
+      [ONE]: () => Response.json(coachConversationBriefWarnedExample),
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+
+    const card = await findCard()
+
+    const week = within(card)
+      .getByRole('heading', { level: 4, name: 'The week this makes' })
+      .closest('section')!
+    expect(
+      within(week).getByRole('heading', {
+        level: 4,
+        name: 'Rules this week breaks',
+      }),
+    ).toBeInTheDocument()
+    const rules = within(week).getByRole('list', {
+      name: 'Rules this week breaks',
+    })
+    expect(
+      within(rules)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([RAMP])
+    // A warning: the week is still offered.
+    expect(within(card).getByRole('button', GENERATE)).toBeEnabled()
+  })
+
+  it.each([
+    ['left out', undefined],
+    ['empty', []],
+  ])('shows nothing of them when the field is %s', async (_, warnings) => {
+    const user = userEvent.setup()
+    backend({
+      [ONE]: () => Response.json(withDrafts(draftOf({}, {}, { warnings }))),
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+
+    const card = await findCard()
+
+    expect(
+      within(card).queryByRole('heading', { name: 'Rules this week breaks' }),
+    ).toBeNull()
+    expect(within(card).queryByText(RAMP)).toBeNull()
   })
 })
