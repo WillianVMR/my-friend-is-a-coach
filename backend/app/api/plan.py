@@ -1222,7 +1222,9 @@ def read_planned_session(
     )
 
 
-def _session_test(template_id: str, tests: LoadedThresholdTests | None) -> SessionTest | None:
+def _session_test(
+    template_id: str | None, tests: LoadedThresholdTests | None
+) -> SessionTest | None:
     """The threshold test a session's template is, with what to do once it is done
     (`focus.AFTER_TEST`), or None when it is none of `tests` (step 16 of stage 3, part 2)."""
     if tests is None:
@@ -1952,7 +1954,7 @@ class _Named(Protocol):
     """Anything that names its template, as a stored or a planned session does."""
 
     @property
-    def template_id(self) -> str: ...
+    def template_id(self) -> str | None: ...
 
 
 def _week_focus(copy: Mapping[str, Any], week: Week, phase: PhaseName) -> Sport | None:

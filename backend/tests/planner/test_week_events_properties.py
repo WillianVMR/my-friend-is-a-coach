@@ -29,6 +29,7 @@ from app.planner.plan import (
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week, weeks_by_count
 from app.planner.zones import time_in_zones
 from app.validation.week import WeekContext, easy_least, validate_week
+from tests.planner.templates import template_of
 from tests.strategies import (
     bricks_week_inputs,
     plan_inputs,
@@ -88,7 +89,7 @@ def test_no_session_on_a_closed_day_and_lighter_days_hold_only_easy_sessions_at_
         if session.day in lighter:
             assert not session.key
             assert session.brick is None
-            assert session.seconds == easy_least(fills[session.template_id])
+            assert session.seconds == easy_least(fills[template_of(session)])
             # Never the week's long ride or long run (ruling 18).
             assert session.reason != "long"
 

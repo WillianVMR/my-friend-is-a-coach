@@ -41,9 +41,10 @@ def is_threshold(session: PlannedSession) -> bool:
 
 
 def _in_time(session: PlannedSession) -> tuple[date, int, int, str]:
-    # The validator's own order of sessions: start, end, template id. Within a
-    # day, as here, the day's start and end in seconds order them the same way.
-    return (session.day, session.start_seconds, session.end_seconds, session.template_id)
+    # The validator's own order of sessions: start, end, template id (empty for a
+    # session the coach wrote). Within a day, as here, the day's start and end in
+    # seconds order them the same way.
+    return (session.day, session.start_seconds, session.end_seconds, session.template_id or "")
 
 
 def double_days(
@@ -273,15 +274,21 @@ def planned_doubles(
     if block is None or not days:
         return ()
     monday = week_of(days[0]).first_day
-    latest: dict[Sport, str] = {}
+    latest: dict[Sport, str | None] = {}
+    # A threshold session the coach wrote has no template to rotate from, and is
+    # passed over, as a template the phase does not hold is (step C4 of the coach).
     for one in sorted(
-        (one for one in before if one.day < monday and is_threshold(one)),
+        (
+            one
+            for one in before
+            if one.day < monday and is_threshold(one) and one.template_id is not None
+        ),
         key=lambda one: (one.day, one.start_seconds),
     ):
         latest[one.sport] = one.template_id
     taken: Counter[Sport] = Counter()
     land: set[Sport] = set()
-    used: dict[Sport, str] = {}
+    used: dict[Sport, str | None] = {}
     found: list[DoubleDay] = []
     for day in days:
         of_day = sorted(windows.get(day, ()), key=lambda one: (one.start, one.end))
@@ -322,7 +329,7 @@ def _first_pair(
     snapshot: Snapshot,
     hours: int,
     taken: Counter[Sport],
-    carried: Mapping[Sport, str],
+    carried: Mapping[Sport, str | None],
 ) -> DoubleDay | None:
     """The day's double, the first window pair outermost and the first sport pair within
     it that is taken (`planned_doubles`), or None."""
@@ -354,7 +361,7 @@ def _first_pair(
 
 
 def _pair_templates(
-    phase: Methodology, first_sport: Sport, second_sport: Sport, carried: Mapping[Sport, str]
+    phase: Methodology, first_sport: Sport, second_sport: Sport, carried: Mapping[Sport, str | None]
 ) -> tuple[KeyTemplate, KeyTemplate] | None:
     """The two templates of a sport pair, first window's first (`planned_doubles`, item 3),
     or None when the phase has too few threshold templates for it."""

@@ -20,6 +20,7 @@ from app.editing.preview import preview, side, token
 from app.methodology.schema import ENVIRONMENTS
 from app.planner.model import PlannedRepeat, PlannedSession, Snapshot
 from app.validation.violation import Violation, Where
+from tests.planner.templates import template_of
 from tests.strategies import PreviewCase, preview_cases
 
 TOLERANCE = 1e-9
@@ -148,7 +149,7 @@ def _changed_session(one: PlannedSession, field: str) -> PlannedSession:
             (other,) = ENVIRONMENTS[one.sport] - {one.environment}
             return dataclasses.replace(one, environment=other)
         case "template_id":
-            return dataclasses.replace(one, template_id=one.template_id + "_other")
+            return dataclasses.replace(one, template_id=template_of(one) + "_other")
         case "level":
             return dataclasses.replace(one, level=0 if one.level is None else one.level + 1)
         case "key":

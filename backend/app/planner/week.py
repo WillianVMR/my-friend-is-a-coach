@@ -798,7 +798,7 @@ def _first_after(cycle: Sequence[KeyTemplate], before: Sequence[PlannedSession])
         if len(ends) == 1:
             return (ends[0] + 1) % len(ids)
     last = max(keys, key=lambda one: (one.day, _seconds(one.start)), default=None)
-    if last is None:
+    if last is None or last.template_id is None:
         return 0
     return (ids.index(last.template_id) + 1) % len(ids)
 

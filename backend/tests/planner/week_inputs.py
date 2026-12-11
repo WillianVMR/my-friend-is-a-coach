@@ -50,6 +50,7 @@ from app.planner.sessions import fill_session, key_session
 from app.planner.week import BuiltWeek, Refusal, WeekInputs
 from app.validation.week import WeekContext, validate_week
 from tests.planner.plans import SNAPSHOT
+from tests.planner.templates import template_of
 from tests.validation.weeks import (
     DAYS,
     MONDAY,
@@ -165,7 +166,7 @@ Described = tuple[date, time, str, int | None, int, str]
 def described(week: PlannedWeek) -> list[Described]:
     """Each session as (day, start, template, level, minutes, reason), in the week's order."""
     return [
-        (one.day, one.start, one.template_id, one.level, one.seconds // MINUTE, one.reason)
+        (one.day, one.start, template_of(one), one.level, one.seconds // MINUTE, one.reason)
         for one in week.sessions
     ]
 

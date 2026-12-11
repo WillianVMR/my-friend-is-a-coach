@@ -3176,7 +3176,7 @@ def a_triathlete_on_ceilings(session: Session, run_lthr: float | None) -> Athlet
     return athlete
 
 
-def stored_steps(engine: Engine, plan_id: uuid.UUID) -> list[tuple[str, str, list[Any]]]:
+def stored_steps(engine: Engine, plan_id: uuid.UUID) -> list[tuple[str, str | None, list[Any]]]:
     """Each stored key session of the plan as (sport, template, flat steps as stored)."""
     with Session(engine) as session:
         rows = session.scalars(

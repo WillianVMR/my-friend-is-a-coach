@@ -50,6 +50,7 @@ from app.planner.week import (
     weeks_by_count,
 )
 from app.validation.week import validate_week
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import built, context_of, inputs, window
 from tests.strategies import double_days_laid, shown_norwegian, without_double_days
 from tests.validation.weeks import (
@@ -250,7 +251,7 @@ def doubles_of(
         before=before,
     )
     return [
-        (one.day, [(each.start, each.template_id, each.level) for each in one.sessions])
+        (one.day, [(each.start, template_of(each), each.level) for each in one.sessions])
         for one in found
     ]
 

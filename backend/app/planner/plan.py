@@ -742,7 +742,12 @@ def title_of(
     `template_id`. A session of no template of the file whose `template_id` is a
     test's id among `tests` (the threshold tests' file; step 16 of stage 3, part 2)
     is titled with that test's `name`. A ValueError when neither has that id.
+
+    A session the coach wrote (step C4 of the coach) has its own title,
+    `written.title`, and no template to look up.
     """
+    if session.written is not None:
+        return session.written.title
     for phase in PHASE_NAMES:
         merged = methodology.phase(phase)
         templates: tuple[KeyTemplate | FillTemplate, ...] = (

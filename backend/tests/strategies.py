@@ -123,6 +123,7 @@ from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
+from tests.planner.templates import template_of
 
 # --- grids ------------------------------------------------------------------------------
 
@@ -1963,7 +1964,9 @@ def loads_by_sport(draw: st.DrawFn) -> tuple[tuple[Sport, ...], dict[Sport, dict
 NO_SUCH_ID = UUID(int=10_000)
 # A template id that no methodology file has.
 NO_SUCH_TEMPLATE = "no_such_template"
-ORIGINS: tuple[Origin, ...] = get_args(Origin)
+# The origins of a session of a template: `coach` is the origin of a session the coach
+# wrote, and only of one (step C4 of the coach), which these weeks do not draw.
+ORIGINS: tuple[Origin, ...] = tuple(one for one in get_args(Origin) if one != "coach")
 # Planned two times in four, skipped or deleted one each.
 STATUSES: tuple[Status, ...] = ("planned", "planned", "skipped", "deleted")
 # The most sessions `checked_weeks` draws: ten, seven key sessions and a brick's three.
@@ -2184,7 +2187,7 @@ def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
     )
     ids = [one.id for one in held if one.id is not None]
     templates = [one.id for one in file_templates]
-    others = (*(session.template_id for session in week.sessions), NO_SUCH_TEMPLATE)
+    others = (*(template_of(session) for session in week.sessions), NO_SUCH_TEMPLATE)
     commands = tuple(_command(one, ids, templates, others, week.week) for one in drawn)
     return EditCase(held, commands, editing)
 

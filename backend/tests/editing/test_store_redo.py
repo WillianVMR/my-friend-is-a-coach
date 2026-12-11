@@ -711,7 +711,7 @@ def test_a_week_with_a_b_event_made_again_holds_only_least_easy_sessions_on_its_
             # there lasts exactly its template's least.
             assert one.reason != "key"
             assert one.brick_leg is None
-            assert one.seconds == LEAST[one.template_id]
+            assert one.seconds == LEAST[str(one.template_id)]
     # The B event stands for one of the week's two key sessions at the most.
     assert sum(1 for one in added if one.reason == "key") <= 1
     # Every session that stood is replaced.
@@ -741,7 +741,7 @@ def test_a_locked_key_session_on_a_lighter_day_is_kept_by_the_week_made_again(
     assert all(one.local_date != SATURDAY for one in added)
     for one in added:
         if one.local_date in LIGHTER:
-            assert one.seconds == LEAST[one.template_id]
+            assert one.seconds == LEAST[str(one.template_id)]
 
 
 def test_a_week_whose_brief_asks_the_most_key_sessions_is_not_made_again_beside_a_c_event(

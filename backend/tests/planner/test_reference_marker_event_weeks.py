@@ -70,6 +70,7 @@ from tests.planner.reference import (
     shown,
     test_of,
 )
+from tests.planner.templates import template_of
 from tests.planner.test_reference_weeks import differences
 
 MINUTE = 60
@@ -276,7 +277,7 @@ def test_the_week_after_the_block_and_the_events_week_have_no_focus_and_no_test(
         one = week_of_monday(monday)
         assert one.inputs.focus is None
         assert one.inputs.test is None
-        assert all(not session.template_id.endswith("_test_20") for session in sessions_of(one))
+        assert all(not template_of(session).endswith("_test_20") for session in sessions_of(one))
 
 
 # --- the stored file -----------------------------------------------------------------------

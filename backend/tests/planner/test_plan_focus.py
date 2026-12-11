@@ -20,6 +20,7 @@ from app.planner.outline import PlanPhase
 from app.planner.plan import Before, PlanInputs, brief_reading, first_position, title_of
 from app.validation.outline import validate_outline
 from app.validation.week import WeekContext, validate_week
+from tests.planner.templates import template_of
 from tests.planner.test_plan import BUILD_MONDAY, EVENT, made, sports_inputs
 
 TESTS = load_threshold_tests()
@@ -140,7 +141,7 @@ def test_a_focus_week_leans_its_key_sessions_to_the_focus_sport() -> None:
 
     def keys(goal: MarkerGoalRead | None) -> list[tuple[str, str]]:
         plan = made(with_goal(goal, before=before))
-        return [(one.sport, one.template_id) for one in plan.built.week.sessions if one.key]
+        return [(one.sport, template_of(one)) for one in plan.built.week.sessions if one.key]
 
     assert keys(None) == [("run", "run_short_intervals"), ("swim", "swim_short_intervals")]
     assert keys(ftp_goal(3)) == [("bike", "bike_long_intervals")]
