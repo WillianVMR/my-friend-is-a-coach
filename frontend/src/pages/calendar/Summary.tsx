@@ -31,7 +31,8 @@ interface Figure {
  * own name, and under them the planned time in the three zones. A week
  * nobody generated shows what it showed before anything could be planned.
  *
- * A generated week with warnings, the rules its newest change left broken,
+ * A generated week with warnings, the rules its newest change left broken or,
+ * with no change, those Generate stored for a load typed above the most,
  * says so in one sentence with the way to Planning, where they are listed
  * (step 12 of stage 3). It counts nothing and lists nothing.
  */

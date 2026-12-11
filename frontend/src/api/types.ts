@@ -483,7 +483,11 @@ export interface WeekPlanned {
   intensity: PlannedIntensity | null
   /** A session of it was changed by a command, skipped or deleted, as GET /plan/weeks says. */
   edited: boolean
-  /** The rules it broke after its newest change, as that change stored them. */
+  /**
+   * The rules it broke after its newest change, as that change stored them; with no
+   * change, those Generate stored with it (W-RAMP of a load the athlete typed above
+   * the most).
+   */
   warnings: EditViolation[]
 }
 
@@ -1849,7 +1853,11 @@ export interface PlannedWeek {
   test: WeekTest | null
   /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
   edited: boolean
-  /** The rules it broke after its newest change, as that change stored them; empty with none. */
+  /**
+   * The rules it broke after its newest change, as that change stored them; with no
+   * change, those Generate stored with it (W-RAMP of a load the athlete typed above
+   * the most); else empty.
+   */
   warnings: EditViolation[]
 }
 

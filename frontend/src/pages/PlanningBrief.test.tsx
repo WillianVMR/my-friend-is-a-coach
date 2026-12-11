@@ -386,7 +386,9 @@ describe('what Generate sends with the brief', () => {
       name: 'Load',
     })
     expect(field).toHaveValue(477)
-    expect(field).toHaveAccessibleDescription('At most 520.5.')
+    expect(field).toHaveAccessibleDescription(
+      'The methodology would ask at most 520.5. A higher load is planned as typed, and the week is marked with a warning.',
+    )
     await user.clear(field)
     await user.type(field, '455.5')
     await generate(user)
@@ -402,13 +404,55 @@ describe('what Generate sends with the brief', () => {
     const user = userEvent.setup()
     await open({
       [BRIEF]: json(
-        options({ load: { ...planBriefExample.load, most: null } }),
+        options({
+          load: { ...planBriefExample.load, most: null, above_most: null },
+        }),
       ),
     })
     await openBrief(user)
     await turn(user, 'Load', 'Set the load')
 
-    expect(within(group('Load')).queryByText(/At most/)).toBeNull()
+    expect(within(group('Load')).queryByText(/at most/i)).toBeNull()
+    expect(
+      within(group('Load')).getByRole('spinbutton', { name: 'Load' }),
+    ).not.toHaveAccessibleDescription()
+  })
+
+  it('says the most alone in a week that refuses a load above it', async () => {
+    const user = userEvent.setup()
+    await open({
+      [BRIEF]: json(
+        options({
+          load: { ...planBriefExample.load, most: 0, above_most: 'refused' },
+        }),
+      ),
+    })
+    await openBrief(user)
+    await turn(user, 'Load', 'Set the load')
+
+    expect(
+      within(group('Load')).getByRole('spinbutton', { name: 'Load' }),
+    ).toHaveAccessibleDescription('At most 0.0.')
+  })
+
+  it('sends a load above the most as typed', async () => {
+    const user = userEvent.setup()
+    const calls = await open({ [GENERATE]: json(planExample) })
+    await openBrief(user)
+    await turn(user, 'Load', 'Set the load')
+
+    const field = within(group('Load')).getByRole('spinbutton', {
+      name: 'Load',
+    })
+    await user.clear(field)
+    await user.type(field, '700')
+    await generate(user)
+
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        { week_start: '2027-01-18', replace: false, brief: { load: 700 } },
+      ]),
+    )
   })
 
   it('holds Generate while the load is empty, and only then', async () => {
