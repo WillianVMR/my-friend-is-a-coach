@@ -20181,7 +20181,15 @@ athlete on 2026-12-08).
     changed and run again. Not run, by the athlete's rule of checks only where
     needed: the whole backend suite, and the frontend's checks, since nothing under
     `frontend/` changed.
-  - The checker's runs at review: to be recorded at review.
+  - **The checker's runs** on 2026-12-11 on `26b2184`: `tests/test_settings.py`,
+    `tests/chat`, `tests/api/test_coach.py` and `tests/api/test_examples.py`, 978
+    passed, on the local test database, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean; the branch merges with `main` at
+    `ed2c724` without conflict. Not run: the whole backend suite and the
+    frontend's checks, since two constants, their tests and documents changed; the
+    pull request's CI runs both. Not tested by anyone: a real call to Fable 5.2
+    (the real-call check runs only on the athlete's yes), and whether 16,000 output
+    tokens hold a turn at high effort, where thinking counts against them.
   - **Risks:** R245.
   - **What is left:**
     - The review, the pull request, its merge and its deploy.
