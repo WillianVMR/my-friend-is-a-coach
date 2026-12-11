@@ -10818,6 +10818,7 @@ function withOutside<T>(
  *   - "swap": a single change: the week's first easy session taken away and
  *     one the coach wrote in its place (Hill repeats for a run, Cadence drills
  *     for a ride).
+ *   A draft used already, sent again, answers the plan and changes nothing.
  *   - "sessions": a whole week the coach wrote, of the bike, the run and the
  *     swim, with steps and repeats, every session of the week taken away and
  *     one rule broken (W-SPACING). "Use this week" stores it in the page's
@@ -11918,11 +11919,18 @@ function answerSessionsDraftUse(
   if (found === undefined || kept === undefined) {
     return { status: 404, body: { detail: COACH_SAYS.noSuchDraft } }
   }
+  // Used already: the same request again answers the plan and writes nothing.
+  if (kept.used) {
+    return {
+      status: 200,
+      body: planAnswer(scene, methodology, inputs, history),
+    }
+  }
   if (draftId !== newestDraftOf(one)) {
     return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
   }
-  if (kept.stale || kept.used || kept.past) {
-    kept.past = !kept.used
+  if (kept.stale || kept.past) {
+    kept.past = true
     // A sentence that ends with its own full stop, as the server writes it.
     return { status: 409, body: { detail: SESSIONS_STALE } }
   }

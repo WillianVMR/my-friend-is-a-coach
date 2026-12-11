@@ -731,13 +731,47 @@ it.each([
   },
 )
 
-it('sends a draft of sessions once: no wait for a sleeping server, nothing sent again, nothing asked again', async () => {
+it('waits for a sleeping server before using a draft of sessions, and sends the same request again', async () => {
   timing.pollMs = 1
+  let up = false
   const calls = stubBackend({
+    [USE_DRAFT]: () => {
+      if (!up) throw new TypeError('Failed to fetch')
+      return Response.json(planExample)
+    },
+    'GET /health': () => {
+      up = true
+      return Response.json({ status: 'ok' })
+    },
+  })
+  const { client } = withClient()
+
+  expect(await applySessionsDraft(client, ID, SESSIONS_DRAFT_ID)).toEqual(
+    planExample,
+  )
+  expect(calls.map(({ path, body }) => [path, body])).toEqual([
+    [
+      `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
+      undefined,
+    ],
+    ['/health', undefined],
+    [
+      `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
+      undefined,
+    ],
+  ])
+})
+
+it('asks nothing again when using a draft of sessions got no answer at all', async () => {
+  timing.pollMs = 1
+  timing.giveUpMs = 0
+  stubBackend({
     [USE_DRAFT]: () => {
       throw new TypeError('Failed to fetch')
     },
-    'GET /health': () => Response.json({ status: 'ok' }),
+    'GET /health': () => {
+      throw new TypeError('Failed to fetch')
+    },
   })
   const { client } = withClient()
   client.setQueryData(planKey, planExample)
@@ -748,9 +782,6 @@ it('sends a draft of sessions once: no wait for a sleeping server, nothing sent 
   )
 
   expect(failed).toBeInstanceOf(NetworkError)
-  expect(calls.map(({ path }) => path)).toEqual([
-    `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
-  ])
   expect(client.getQueryState(planKey)?.isInvalidated).toBe(false)
   expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(false)
 })

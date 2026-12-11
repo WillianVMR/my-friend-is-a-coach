@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { timing } from '../../api/wake'
 import type { ConversationDetail, ShownSessionsDraft } from '../../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../../test/backend'
 import { itIs } from '../../test/clock'
@@ -142,6 +143,11 @@ const STALE = 'The week changed since this draft. Ask the coach for a new one.'
 
 beforeEach(() => {
   itIs('2026-11-26')
+})
+
+const defaultTiming = { ...timing }
+afterEach(() => {
+  Object.assign(timing, defaultTiming)
 })
 
 describe('the card of a draft of sessions', () => {
@@ -523,14 +529,22 @@ describe('using a draft of sessions', () => {
     expect(within(card).queryByRole('alert')).toBeNull()
   })
 
-  it('does not wait for a sleeping server nor send the request again', async () => {
+  it('waits for a sleeping server and sends the same request again', async () => {
+    timing.pollMs = 1
     const user = userEvent.setup()
+    let up = false
+    let stored = coachConversationSessionsExample
     const calls = backend({
-      [ONE]: () => Response.json(coachConversationSessionsExample),
+      [ONE]: () => Response.json(stored),
       [USE]: () => {
-        throw new TypeError('Failed to fetch')
+        if (!up) throw new TypeError('Failed to fetch')
+        stored = withDraft({ ...WHOLE, standing: 'used' })
+        return Response.json(planExample)
       },
-      [HEALTH]: () => Response.json({ status: 'ok' }),
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
     })
     renderApp('/calendar')
     await openCoach(user)
@@ -538,14 +552,25 @@ describe('using a draft of sessions', () => {
 
     await user.click(within(card).getByRole('button', USE_IT))
 
-    expect(await within(card).findByRole('alert')).toHaveTextContent(
-      "Can't reach the server. It may still be waking up.",
-    )
-    expect(asked(calls, USE)).toHaveLength(1)
-    expect(asked(calls, HEALTH)).toHaveLength(0)
-    // Pressed again, it is sent again: the athlete chose to.
-    await user.click(within(card).getByRole('button', USE_IT))
-    await waitFor(() => expect(asked(calls, USE)).toHaveLength(2))
+    await within(card).findByText('This week uses these sessions.')
+    expect(
+      calls
+        .filter(
+          ({ path }) =>
+            path.includes('/sessions-drafts/') || path === '/health',
+        )
+        .map(({ path, body }) => [path, body]),
+    ).toEqual([
+      [
+        `/api/v1/coach/conversations/${ID}/sessions-drafts/${WHOLE.id}/use`,
+        undefined,
+      ],
+      ['/health', undefined],
+      [
+        `/api/v1/coach/conversations/${ID}/sessions-drafts/${WHOLE.id}/use`,
+        undefined,
+      ],
+    ])
   })
 
   it('offers its controls on a phone', async () => {

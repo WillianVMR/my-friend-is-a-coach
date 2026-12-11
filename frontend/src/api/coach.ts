@@ -178,10 +178,9 @@ export async function generateFromDraft(
  * which Undo and the History know, generating the week first when it is not
  * made, and answers the plan as it then stands, as Generate does.
  *
- * Sent once, unlike a brief's Generate: nothing says the same request again
- * answers what the first stored, and a second one could be refused with the
- * sentence of a week changed since the draft. So a sleeping server is not
- * waited for, as for any write that is not safe to send twice.
+ * The same request again answers the plan as it stands and writes nothing:
+ * a draft already used is not used twice. So it is safe to send again, and a
+ * sleeping server is waited for (spec 5.4), as for a brief's Generate.
  *
  * Answered, the plan is shown as Generate shows it (`showGenerated`), so the
  * week, the Calendar, the sessions' pages, the History and every conversation
@@ -196,10 +195,11 @@ export async function applySessionsDraft(
 ): Promise<Plan> {
   const path = `${conversationPath(conversationId)}/sessions-drafts/${encodeURIComponent(draftId)}/use`
   try {
-    const now = await postJson<Plan>(path)
+    const now = await whenAwake(() => postJson<Plan>(path))
     showGenerated(client, now)
     return now
   } catch (error) {
+    // Not after no answer at all, as for a brief's Generate.
     if (error instanceof ApiError) {
       askPlanAgain(client)
       void client.invalidateQueries({
