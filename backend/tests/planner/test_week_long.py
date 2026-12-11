@@ -39,6 +39,7 @@ from app.planner.week import (
     build_week,
     weeks_by_count,
 )
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import (
     LONG,
     NO_LIMIT,
@@ -80,7 +81,7 @@ def marked(at: int = 1) -> LoadedMethodology:
 def lines(week: PlannedWeek) -> list[Line]:
     """Each session as (weekday, start, template, minutes, reason)."""
     return [
-        (one.day.strftime("%a"), one.start, one.template_id, one.seconds // 60, one.reason)
+        (one.day.strftime("%a"), one.start, template_of(one), one.seconds // 60, one.reason)
         for one in week.sessions
     ]
 
@@ -92,7 +93,7 @@ def by_count(given: WeekInputs, *, first: int | None = None) -> dict[int, CountW
 
 
 def made(one: CountWeek) -> list[str]:
-    return [session.template_id for session in one.keys]
+    return [template_of(session) for session in one.keys]
 
 
 # --- L1: its day ----------------------------------------------------------------------------

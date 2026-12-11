@@ -33,6 +33,7 @@ from app.planner.model import EventDay
 from app.planner.plan import brief_reading
 from app.planner.week import BuiltWeek, Refusal, build_week, weeks_by_count
 from app.validation.week import validate_week
+from tests.planner.templates import template_of
 from tests.planner.test_plan import BUILD_MONDAY, made
 from tests.planner.test_plan_focus import FTP_TEST, ftp_goal, with_goal
 from tests.planner.test_week_focus import EVERY_DAY, WISHES, a_test_week, held_tests, norwegian
@@ -44,7 +45,7 @@ A_LAST_SUNDAY = (EventDay(day=BEFORE[6], priority="A"),)
 
 def keys(answer: BuiltWeek | Refusal) -> list[str]:
     assert isinstance(answer, BuiltWeek), answer
-    return [one.template_id for one in answer.week.sessions if one.key]
+    return [template_of(one) for one in answer.week.sessions if one.key]
 
 
 # --- the builder ---------------------------------------------------------------------------

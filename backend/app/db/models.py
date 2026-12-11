@@ -572,7 +572,14 @@ class PlannedSession(Base):
         CheckConstraint("remote_seconds >= 0", name="remote_seconds"),
         CheckConstraint("remote_load >= 0", name="remote_load"),
         CheckConstraint("brick_leg is null or brick_leg between 1 and 3", name="brick_leg"),
-        CheckConstraint("origin in ('engine', 'manual')", name="origin"),
+        CheckConstraint("origin in ('engine', 'manual', 'coach')", name="origin"),
+        # A session the coach wrote has no template, and only it (migration 0033).
+        CheckConstraint(
+            "(template_id is null) = (origin = 'coach')", name="template_when_not_coach"
+        ),
+        CheckConstraint(
+            "(purpose is null) = (template_id is not null)", name="purpose_when_written"
+        ),
         CheckConstraint("status in ('planned', 'skipped', 'deleted')", name="status"),
         Index("ix_planned_session_plan_week_id", "plan_week_id"),
     )
@@ -587,10 +594,14 @@ class PlannedSession(Base):
     sport: Mapped[str] = mapped_column(Text)
     environment: Mapped[str] = mapped_column(Text)
     # The template of the methodology file, its level (an index from 0, null
-    # for a template without levels) and its name as the session's title.
-    template_id: Mapped[str] = mapped_column(Text)
+    # for a template without levels) and its name as the session's title. A
+    # session the coach wrote (migration 0033, step C4 of the coach) has no
+    # template and no level, its title the coach's, and its purpose, one line its
+    # page shows; every other session has no purpose.
+    template_id: Mapped[str | None] = mapped_column(Text)
     level: Mapped[int | None]
     title: Mapped[str] = mapped_column(Text)
+    purpose: Mapped[str | None] = mapped_column(Text)
     # A key session's reason is "key" and no other's is; "long" is the week's
     # long ride, "fill" the easy riding that brings it to its load.
     is_key: Mapped[bool]
@@ -610,7 +621,9 @@ class PlannedSession(Base):
     # it with the row; it is not one of the publisher's five.
     brick_leg: Mapped[int | None] = mapped_column(SmallInteger)
     # Who made it as it is (migration 0023, step 11 of stage 3): "engine" for
-    # every session Generate stores, "manual" once a command changed it by hand.
+    # every session Generate stores, "manual" once a command changed it by hand;
+    # "coach" for a session the coach wrote (migration 0033), which stays so when
+    # moved or swapped by hand, since it has no template.
     origin: Mapped[str] = mapped_column(Text, default="engine", server_default="engine")
     # A session changed by hand is locked; Generate refuses a week that holds
     # one until it is unlocked (spec 12.1).
@@ -726,6 +739,7 @@ class PlanChange(Base):
     __tablename__ = "plan_change"
     __table_args__ = (
         CheckConstraint("actor in ('athlete')", name="actor"),
+        CheckConstraint("drafted_by is null or drafted_by = 'coach'", name="drafted_by"),
         CheckConstraint("token ~ '^[0-9a-f]{64}$'", name="token"),
         # A plan's changes in the order they were made.
         Index("ix_plan_change_plan_id_made_at", "plan_id", "made_at"),
@@ -744,6 +758,9 @@ class PlanChange(Base):
     violations: Mapped[Any] = mapped_column(JSONB)
     # The preview's token, 64 lowercase hex characters.
     token: Mapped[str] = mapped_column(Text)
+    # "coach" when the athlete accepted the coach's draft (migration 0033, step C4
+    # of the coach), null for the athlete's own change; the actor is the athlete.
+    drafted_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

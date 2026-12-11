@@ -35,6 +35,7 @@ from tests.planner.reference import (
     context_of,
     plan,
 )
+from tests.planner.templates import template_of
 from tests.strategies import shown_norwegian, sports_week_inputs, week_inputs
 
 # The file's key templates with a heart rate ceiling, each 5 beats below the LTHR of
@@ -89,7 +90,7 @@ def _category(template_id: str) -> str:
 
 
 def _highs(sessions: tuple[PlannedSession, ...]) -> int:
-    return sum(one.key and _category(one.template_id) == "high" for one in sessions)
+    return sum(one.key and _category(template_of(one)) == "high" for one in sessions)
 
 
 def _expected_ceiling(one: PlannedSession) -> PlannedHrCeiling | None:
@@ -147,7 +148,7 @@ def test_no_week_holds_two_high_sessions_and_each_with_a_key_session_holds_a_thr
         weeks = _weeks(athlete)
         assert len(weeks) == 12
         for sessions in weeks:
-            categories = [_category(one.template_id) for one in sessions if one.key]
+            categories = [_category(template_of(one)) for one in sessions if one.key]
             assert categories.count("high") <= 1, (athlete.name, categories)
             if categories:
                 assert "moderate" in categories, (athlete.name, categories)
@@ -156,7 +157,7 @@ def test_no_week_holds_two_high_sessions_and_each_with_a_key_session_holds_a_thr
 def test_a_week_of_three_key_sessions_holds_two_threshold_sessions_and_one_high() -> None:
     for athlete in ATHLETES:
         for sessions in _weeks(athlete):
-            categories = sorted(_category(one.template_id) for one in sessions if one.key)
+            categories = sorted(_category(template_of(one)) for one in sessions if one.key)
             if len(categories) == 3:
                 assert categories == ["high", "moderate", "moderate"], athlete.name
 

@@ -74,8 +74,9 @@ class SessionReason(BaseModel):
     sentence: str
 
 
-# Who made a session as it is: Generate, or the athlete by a command (spec 12.1).
-Origin = Literal["engine", "manual"]
+# Who made a session as it is: Generate, the athlete by a command (spec 12.1), or the
+# coach, whose draft the athlete used (step C4 of the coach).
+Origin = Literal["engine", "manual", "coach"]
 
 
 class SessionBrick(BaseModel):
@@ -162,6 +163,8 @@ class PlanSession(BaseModel):
     warned: bool
     # Null unless the check for outside edits found its event changed or missing.
     edited_outside: SessionOutside | None
+    # True for a session the coach wrote, which has no template (step C4 of the coach).
+    written: bool
 
 
 class EditViolation(BaseModel):
@@ -358,13 +361,16 @@ def session_fields(
         "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
         "brick": brick_of(row, rows),
         "double": double_of(row, rows, phase),
-        # The table takes only the two origins.
+        # The table takes only the three origins.
         "origin": cast(Origin, row.origin),
         "locked": row.locked,
         # Skipped: listed and not standing.
         "skipped": row.listed and not row.stands,
         "warned": warned(row, warnings),
         "edited_outside": outside,
+        # A session the coach wrote has no template (step C4 of the coach; the table's
+        # check holds that exactly for the origin `coach`).
+        "written": row.template_id is None,
     }
 
 
@@ -411,6 +417,9 @@ class MadeSession(BaseModel):
     warned: bool
     # Always null: a session not stored was never published.
     edited_outside: SessionOutside | None
+    # False for a week the engine makes from templates; true for a session the coach
+    # wrote, which its draft of sessions describes in the same words (step C4 of the coach).
+    written: bool
 
 
 def made_session(
@@ -451,6 +460,7 @@ def made_session(
         skipped=False,
         warned=False,
         edited_outside=None,
+        written=session.written is not None,
     )
 
 

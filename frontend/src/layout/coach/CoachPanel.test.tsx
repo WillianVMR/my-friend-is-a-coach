@@ -130,6 +130,7 @@ function said(
     client_id: clientId,
     ended,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 
@@ -149,6 +150,7 @@ function reply(
     client_id: null,
     ended: null,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 

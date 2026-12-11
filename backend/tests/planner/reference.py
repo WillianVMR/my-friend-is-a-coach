@@ -257,6 +257,7 @@ from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.planner.zones import ZONES, time_in_zones
 from app.publishing.text import PACE_UNITS, pace_text
 from app.validation.week import WeekContext, long_key_ids
+from tests.planner.templates import template_of
 
 POLARIZED_FILE = "polarized_80_20.yaml"
 PYRAMIDAL_FILE = "pyramidal.yaml"
@@ -1086,13 +1087,13 @@ def _week_lines(planned: Planned) -> list[str]:
             level += f", brick, leg {one.brick} of {len(BRICKS[kind])}: {_kind_words(kind)}"
         if bike_alone:
             lines.append(
-                f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {names[one.template_id]}{level}"
+                f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {names[template_of(one)]}{level}"
                 f"  {_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
             )
         else:
             lines.append(
                 f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {one.sport:<4}  "
-                f"{names[one.template_id]}{level} ({one.template_id}, {one.environment})"
+                f"{names[template_of(one)]}{level} ({template_of(one)}, {one.environment})"
                 f"  {_read_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
             )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
@@ -1270,7 +1271,7 @@ def _sports_plan_line(planned: Planned) -> str:
     week = planned.outline_week
     built = _built(planned)
     sessions = built.week.sessions
-    keys = ", ".join(one.template_id for one in sessions if one.key) or "none"
+    keys = ", ".join(template_of(one) for one in sessions if one.key) or "none"
     marked = "  above target" if built.above_target else ""
     # A week weighed by its events says its share of its usual target; any other, nothing.
     weighed = (

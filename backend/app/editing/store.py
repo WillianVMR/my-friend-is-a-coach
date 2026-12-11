@@ -48,10 +48,11 @@ from app.editing.commands import (
     Refusal,
     RefusalCase,
     Status,
+    WriteSessions,
     apply,
     change_of,
 )
-from app.editing.preview import Checked, Preview, preview, token
+from app.editing.preview import Checked, Preview, preview, reading_of, token
 from app.editing.stored import (
     change_from_json,
     command_from_json,
@@ -82,6 +83,7 @@ from app.planner.stored import (
     sports_planned,
 )
 from app.planner.week import WeekInputs
+from app.planner.written import WrittenSession
 from app.validation.week import WeekContext
 
 # The fixed sentence of a change to a week no plan generated, or to a day that is no Monday.
@@ -97,6 +99,13 @@ NOT_AS_PREVIEWED = "The week is no longer as it was previewed. Preview the chang
 
 # Who a change is made by. The table takes only the athlete for now (spec 6).
 ATHLETE = "athlete"
+
+# Who drafted a change the athlete accepted: the coach (step C4 of the coach).
+COACH = "coach"
+
+# The fixed sentence of a coach's draft used on a week whose sessions are no longer as
+# the draft read them (step C4 of the coach).
+WEEK_CHANGED = "The week changed since this draft. Ask the coach for a new one."
 
 
 class CommandsRefused(Exception):
@@ -153,8 +162,9 @@ def _plan_of(session: Session, athlete: Athlete, week_start: date) -> Plan:
     return plan
 
 
-def _newest_change(session: Session, plan: Plan) -> PlanChange | None:
-    """The plan's newest change: the latest `made_at`, then the greater id; or None."""
+def newest_change(session: Session, plan: Plan) -> PlanChange | None:
+    """The plan's newest change: the latest `made_at`, then the greater id; or None. The
+    coach's conversation reads it to tell a draft of sessions used (step C4 of the coach)."""
     return session.scalars(
         select(PlanChange)
         .where(PlanChange.plan_id == plan.id)
@@ -167,7 +177,7 @@ def _changes_of(
     session: Session, plan_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[PlanChange]]:
     """The changes of each of the plans, by plan id, oldest first: the earliest `made_at`,
-    then the smaller id, so the last is the newest as `_newest_change` reads it. A plan
+    then the smaller id, so the last is the newest as `newest_change` reads it. A plan
     with no change is not named. One query, whatever the number of plans.
 
     A plan has one generated week, so a plan's changes are that week's.
@@ -327,7 +337,7 @@ def _held(row: PlannedSessionRow, value: PlannedSession) -> Held:
     )
 
 
-def _checked(
+def checked_of(
     session: Session,
     athlete: Athlete,
     today: date,
@@ -336,7 +346,9 @@ def _checked(
     sports: tuple[Sport, ...],
 ) -> Checked:
     """What the week is judged against, as stored now and as Generate reads it for this
-    week today, not as the plan's copy holds it.
+    week today, not as the plan's copy holds it. `week_row` gives only the week's Monday,
+    phase and planned days: the coach's draft of a week not planned yet passes a row
+    built in memory and never added (step C4 of the coach).
 
     Each day's windows by `week_windows`, from the weekly template, the single days
     stored for the week's seven days (those that have passed included,
@@ -426,7 +438,7 @@ def _rebuild(
     a recovery or a taper week), which bind it as the split does (a ruling of the
     checker after R130; double-threshold days, stage 3), and the distance the plan was
     made with (`distance_planned`, never the event as it is now; long distance, stage
-    3), and whether the week's load is the athlete's as typed above the most
+    3), and whether the week's load is its brief's as typed above the most
     (`load_as_typed_planned`; decided by the athlete on 2026-12-11), which keeps
     W-RAMP a warning in the week made again, as it was in the week made. As stored
     now: each day's windows, the limits, the fitness before the week and the week
@@ -558,7 +570,7 @@ def read_week(
     today = today_of(athlete, now)
     changes = _changes_of(session, [plan.id]).get(plan.id, [])
     sports = sports_planned(plan.parameters)
-    checked = _checked(session, athlete, today, week_row, methodology, sports)
+    checked = checked_of(session, athlete, today, week_row, methodology, sports)
     snapshot = _week_thresholds(plan, changes)
     editing = _editing(
         plan,
@@ -581,7 +593,7 @@ def read_week(
         held=_held_of(rows),
         editing=editing,
         checked=checked,
-        # The newest is the last, as `_newest_change` reads it.
+        # The newest is the last, as `newest_change` reads it.
         last_change=changes[-1].id if changes else None,
     )
 
@@ -646,12 +658,75 @@ def apply_change(
     lock_athlete(session, athlete)
     plan = _plan_of(session, athlete, week_start)
     stored = [command_to_json(one) for one in commands]
-    newest = _newest_change(session, plan)
+    newest = newest_change(session, plan)
     if newest is not None and newest.token == sent_token and newest.commands == stored:
         return newest
     found = _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
+    return _stored(session, athlete, plan, now, found, stored, drafted_by=None)
+
+
+def use_written(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+    week_start: date,
+    *,
+    remove: Sequence[uuid.UUID],
+    add: Sequence[WrittenSession],
+    remove_all: bool,
+    read: str,
+) -> PlanChange:
+    """Write the coach's draft into the week from `week_start`, as the athlete accepted it,
+    and store the change; the change (step C4 of the coach, contract section 5).
+
+    The caller opens the transaction; this works inside it, previewing and applying in
+    one go under the lock an apply takes (the athlete's row). `read` is what the draft
+    read of the week (`app.editing.preview.reading_of` of its sessions when it was made):
+    when the week's sessions now read otherwise, it is refused with `WEEK_CHANGED`, and
+    nothing is written. The same draft used twice stores one change: when the plan's
+    newest change is the coach's with the same command, it is the answer.
+
+    Refused, having written nothing, with `NOT_GENERATED` or `FILE_CHANGED`
+    (`read_week`; a week not yet made is the caller's to generate first), `WEEK_CHANGED`,
+    or `CommandsRefused` carrying the written refusal (`draft_not_written`). Written as
+    an apply writes (`apply_change`): the sessions removed set `deleted` in place, the
+    sessions added as new rows, the coach's, and one `plan_change` whose actor is the
+    athlete, `drafted_by` the coach, with the violations after it, the week's warnings.
+    """
+    lock_athlete(session, athlete)
+    plan = _plan_of(session, athlete, week_start)
+    commands: list[Command] = [
+        WriteSessions(remove=tuple(remove), add=tuple(add), remove_all=remove_all)
+    ]
+    stored = [command_to_json(one) for one in commands]
+    newest = newest_change(session, plan)
+    if newest is not None and newest.drafted_by == COACH and newest.commands == stored:
+        return newest
+    week = read_week(session, athlete, installed, tests, now, week_start)
+    if reading_of(week.held) != read:
+        raise Refused(WEEK_CHANGED)
+    return _stored(
+        session, athlete, plan, now, _previewed(week, commands), stored, drafted_by=COACH
+    )
+
+
+def _stored(
+    session: Session,
+    athlete: Athlete,
+    plan: Plan,
+    now: datetime,
+    found: Previewed,
+    stored: list[dict[str, Any]],
+    *,
+    drafted_by: str | None,
+) -> PlanChange:
+    """Write the change previewed: every session changed in place, every one added as a
+    new row, and its `plan_change`; the one writer of both `apply_change` and
+    `use_written`."""
     read = found.read
     given = len(read.held)
     added: list[Held] = []
@@ -681,6 +756,7 @@ def apply_change(
             for one, new in zip(found.preview.after.violations, found.preview.new, strict=True)
         ],
         token=found.token,
+        drafted_by=drafted_by,
     )
     session.add(change)
     session.flush()

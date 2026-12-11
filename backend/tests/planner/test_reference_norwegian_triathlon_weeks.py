@@ -41,6 +41,7 @@ from tests.planner.reference import (
     plan,
     reference_weeks,
 )
+from tests.planner.templates import template_of
 from tests.planner.test_reference_weeks import differences
 
 MINUTE = 60
@@ -148,7 +149,7 @@ def test_the_weeks_key_sessions_take_the_cycle_in_turn_from_its_first_place() ->
     # starting at the first place.
     at = 0
     for one in plan(NORWEGIAN_TRIATHLETE):
-        keys = [session.template_id for session in sessions_of(one) if session.key]
+        keys = [template_of(session) for session in sessions_of(one) if session.key]
         expected = [CYCLE[(at + step) % len(CYCLE)] for step in range(len(keys))]
         assert sorted(keys) == sorted(expected), (one.outline_week.week.first_day, keys)
         at += len(keys)

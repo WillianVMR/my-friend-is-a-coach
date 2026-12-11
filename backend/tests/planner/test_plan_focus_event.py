@@ -27,6 +27,7 @@ from app.planner.outline import PlanPhase
 from app.planner.plan import Before, PlanInputs, brief_reading, first_position
 from app.planner.stored import MarkerPlanned, marker_planned, parameters
 from app.validation.outline import validate_outline
+from tests.planner.templates import template_of
 from tests.planner.test_plan import EVENT, EVERY, EVERY_THRESHOLD, made, reference_inputs
 
 TESTS = load_threshold_tests()
@@ -56,7 +57,7 @@ def ftp_goal(day: date, focus_weeks: int = 8) -> MarkerGoalRead:
 
 
 def keys_of(inputs: PlanInputs) -> list[tuple[str, str]]:
-    return [(one.sport, one.template_id) for one in made(inputs).built.week.sessions if one.key]
+    return [(one.sport, template_of(one)) for one in made(inputs).built.week.sessions if one.key]
 
 
 # --- the inputs ----------------------------------------------------------------------------

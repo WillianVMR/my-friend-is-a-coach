@@ -3,7 +3,7 @@ import type {
   PlanEvent,
   PlanEventDay,
   BriefBy,
-  CommandKind,
+  ChangeKind,
   DoubleLeftOut,
   DriftField,
   DriftKind,
@@ -163,6 +163,8 @@ export const levelName = (index: number) => `Level ${index + 1}`
  * from this one list. The fifth, "Edited outside", is a session whose event
  * the check for outside edits found changed or missing in Intervals.icu
  * (spec 14.4, decided by the athlete on 2026-12-09, step 21 of stage 3).
+ * The sixth, "Written by the coach", is a session the coach wrote, which has
+ * no template (step C4 of the coach).
  */
 export const SESSION_MARKS = {
   manual: 'Changed by hand',
@@ -170,6 +172,7 @@ export const SESSION_MARKS = {
   skipped: 'Skipped',
   warned: 'Breaks a rule',
   outside: 'Edited outside',
+  written: 'Written by the coach',
 } as const
 
 /**
@@ -178,23 +181,25 @@ export const SESSION_MARKS = {
  * "Changed by hand" is longer than the cell, and it is "By hand" there.
  * "Edited outside" is narrower than "Changed by hand" and is kept whole (a
  * ruling of step 21 of stage 3, to be looked at at 60rem; "Edited out" if it
- * does not fit).
+ * does not fit). "Written by the coach" is "By the coach" there, as "By hand"
+ * (step C4 of the coach).
  */
 export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
   ...SESSION_MARKS,
   manual: 'By hand',
+  written: 'By the coach',
 }
 
 /**
  * The marks a session carries, in the order of `SESSION_MARKS`, each read
- * from the server's own field: `origin`, `locked`, `skipped`, `warned` and
- * `edited_outside` not being null; the short words when `short`. Nothing is
+ * from the server's own field: `origin`, `locked`, `skipped`, `warned`,
+ * `edited_outside` not being null and `written`; the short words when `short`. Nothing is
  * decided here that the server did not say.
  */
 export function sessionMarks(
   session: Pick<
     PlanSession,
-    'origin' | 'locked' | 'skipped' | 'warned' | 'edited_outside'
+    'origin' | 'locked' | 'skipped' | 'warned' | 'edited_outside' | 'written'
   >,
   short = false,
 ): string[] {
@@ -205,6 +210,7 @@ export function sessionMarks(
   if (session.skipped) marks.push(words.skipped)
   if (session.warned) marks.push(words.warned)
   if (session.edited_outside !== null) marks.push(words.outside)
+  if (session.written) marks.push(words.written)
   return marks
 }
 
@@ -254,7 +260,7 @@ export function outsideSentence({
  * the change it reverts, so it has no word here.
  */
 export const CHANGE_KINDS: Record<
-  Exclude<CommandKind, 'revert_change'>,
+  Exclude<ChangeKind, 'revert_change'>,
   string
 > = {
   move_session: 'Moved',
@@ -270,6 +276,8 @@ export const CHANGE_KINDS: Record<
   // A week made again and thresholds applied (step 14 of stage 3, R16).
   regenerate_week: 'Made again',
   apply_threshold: 'Thresholds applied',
+  // The coach's sessions the athlete used from a draft (step C4 of the coach).
+  write_sessions: "Used the coach's sessions",
 }
 
 /**

@@ -9,6 +9,7 @@ levels); easy rides from 45 minutes (trainer) to 3 hours (outdoors), easy runs
 from 30 minutes to an hour, easy swims from 20 to 45 minutes.
 """
 
+import inspect
 import math
 from collections.abc import Mapping
 from dataclasses import replace
@@ -320,9 +321,15 @@ def test_a_brief_within_every_limit_passes(phase: Methodology) -> None:
     assert check(brief, limits(phase, load_most=100.0)) is None
 
 
-def test_the_load_above_the_most(phase: Methodology) -> None:
-    assert check(WeekBrief(load=101.0), limits(phase, load_most=100.0)) == "load_above_most"
-    assert check(WeekBrief(load=100.001), limits(phase, load_most=100.0)) == "load_above_most"
+def test_the_load_above_the_most_is_refused_only_in_a_week_that_aims_at_nothing(
+    phase: Methodology,
+) -> None:
+    nothing = limits(phase, load_most=0.0, aims_at_nothing=True)
+
+    assert check(WeekBrief(load=1.0), nothing) == "load_above_most"
+    assert check(WeekBrief(load=0.001), nothing) == "load_above_most"
+    assert check(WeekBrief(load=101.0), limits(phase, load_most=100.0)) is None
+    assert check(WeekBrief(load=100.001), limits(phase, load_most=100.0)) is None
 
 
 def test_the_load_on_the_most_or_with_no_most_passes(phase: Methodology) -> None:
@@ -331,23 +338,23 @@ def test_the_load_on_the_most_or_with_no_most_passes(phase: Methodology) -> None
     assert check(WeekBrief(load=1e9), limits(phase, load_most=None)) is None
 
 
-# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) -------------
+# --- a load taken as typed (decided by the athlete on 2026-12-11; whoever filled the brief
+# since step C4 of the coach, which removed `check`'s `by_athlete`) --------------------------
 
 
 def test_the_athletes_load_above_the_most_is_taken_as_typed(phase: Methodology) -> None:
     given = limits(phase, load_most=100.0)
 
-    assert check(WeekBrief(load=101.0), given, by_athlete=True) is None
-    assert check(WeekBrief(load=1e9), given, by_athlete=True) is None
+    assert check(WeekBrief(load=101.0), given) is None
+    assert check(WeekBrief(load=1e9), given) is None
     assert above_most(given) == "warned"
     assert load_as_typed(WeekBrief(load=101.0), given)
 
 
-def test_the_coachs_load_above_the_most_is_still_refused(phase: Methodology) -> None:
-    given = limits(phase, load_most=100.0)
-
-    assert check(WeekBrief(load=101.0), given, by_athlete=False) == "load_above_most"
-    assert check(WeekBrief(load=101.0), given) == "load_above_most"
+def test_the_check_takes_no_word_of_who_filled_the_brief() -> None:
+    # The coach's brief is taken above the most as the athlete's is (step C4 of the
+    # coach, contract section 7, closing R240): `check` no longer asks who filled it.
+    assert list(inspect.signature(check).parameters) == ["brief", "limits"]
 
 
 def test_a_load_within_the_most_is_not_taken_as_typed(phase: Methodology) -> None:
@@ -364,8 +371,8 @@ def test_a_week_that_aims_at_nothing_refuses_the_athletes_load_too(phase: Method
     given = limits(phase, load_most=0.0, aims_at_nothing=True)
 
     assert above_most(given) == "refused"
-    assert check(WeekBrief(load=1.0), given, by_athlete=True) == "load_above_most"
-    assert check(WeekBrief(load=0.0), given, by_athlete=True) is None
+    assert check(WeekBrief(load=1.0), given) == "load_above_most"
+    assert check(WeekBrief(load=0.0), given) is None
     assert not load_as_typed(WeekBrief(load=1.0), given)
 
 
@@ -376,16 +383,13 @@ def test_a_build_week_whose_most_is_nothing_but_aims_at_something_warns(
     given = limits(phase, load_most=0.0)
 
     assert above_most(given) == "warned"
-    assert check(WeekBrief(load=1.0), given, by_athlete=True) is None
+    assert check(WeekBrief(load=1.0), given) is None
 
 
 def test_the_athletes_brief_is_checked_past_its_load_as_before(phase: Methodology) -> None:
     given = limits(phase, load_most=100.0)
 
-    assert (
-        check(WeekBrief(load=101.0, split={"bike": 100}), given, by_athlete=True)
-        == "split_not_the_sports"
-    )
+    assert check(WeekBrief(load=101.0, split={"bike": 100}), given) == "split_not_the_sports"
 
 
 def test_whether_a_week_aims_at_nothing_is_true_or_false(phase: Methodology) -> None:
@@ -645,8 +649,10 @@ def _orders(phase: Methodology) -> list[tuple[int, WeekBrief, BriefLimits, str]]
     return [
         (
             1,
-            WeekBrief(load=101.0, split={"bike": 100}),
-            limits(phase, load_most=100.0),
+            # Refused above the most only in a week that aims at nothing (since step C4 of
+            # the coach, whoever filled the brief).
+            WeekBrief(load=1.0, split={"bike": 100}),
+            limits(phase, load_most=0.0, aims_at_nothing=True),
             "load_above_most",
         ),
         (2, WeekBrief(split={"bike": 52, "run": 48}), limits(phase), "split_not_the_sports"),

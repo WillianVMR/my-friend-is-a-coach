@@ -281,3 +281,33 @@ def token(
         ensure_ascii=False,
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def reading_of(held: Sequence[Held]) -> str:
+    """The SHA-256, in 64 lowercase hex characters, of the week's sessions as a draft of the
+    coach read them (step C4 of the coach): what `use_written` must still find.
+
+    Over every session of `held` that is listed (not deleted), planned and skipped alike,
+    in the store's order (day, start, then id; one with no id, a week built in memory,
+    after those of its day and start that have one), each as `held_to_json` writes it,
+    the form the preview's token hashes: its id, day, start, title, origin, lock, status
+    and the session itself (sport, environment, steps, load, snapshot and the rest). The
+    text is JSON written as `token` writes it. A session moved, resized, skipped, locked
+    or set on other thresholds since changes it; a deleted one is not read.
+    """
+    listed = sorted(
+        (one for one in held if one.status != "deleted"),
+        key=lambda one: (
+            one.session.day,
+            one.session.start,
+            one.id is None,
+            "" if one.id is None else str(one.id),
+        ),
+    )
+    text = json.dumps(
+        [held_to_json(one) for one in listed],
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

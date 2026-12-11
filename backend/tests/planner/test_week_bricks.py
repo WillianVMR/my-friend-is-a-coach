@@ -25,6 +25,7 @@ from app.planner.bricks import asked, brick_slots, left_out, legs
 from app.planner.fill import BrickSlots, Slot, allocate, fill_sessions, slots_by_sport
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.week import BuiltWeek, build_week
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import built, context_of, inputs, polarized, window
 from tests.validation.weeks import (
     DAYS,
@@ -72,7 +73,7 @@ def lines(sessions: tuple[PlannedSession, ...]) -> list[Line]:
             one.day.strftime("%a"),
             one.start,
             one.sport,
-            one.template_id,
+            template_of(one),
             one.seconds // MINUTE,
             one.reason,
             one.brick,

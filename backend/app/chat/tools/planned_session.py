@@ -94,10 +94,15 @@ class PlannedSessionResult(BaseModel):
     brick_legs: int | None
     # Its place among a double threshold day's two sessions; null for none.
     double: DoublePlace | None
-    # engine (Generate made it) or manual (the athlete changed it).
+    # engine (Generate made it), manual (the athlete changed it) or coach (you wrote it
+    # and the athlete used your draft).
     origin: str
     locked: bool
     skipped: bool
+    # You wrote it: it has no template and no level.
+    written: bool
+    # Why this session, as you wrote it; null unless written.
+    purpose: str | None
     made_with: MadeWith
     # In the order they are done, a repeat once with how many times.
     steps: list[Step | Repeat]
@@ -132,6 +137,8 @@ def get_planned_session(context: ToolContext, arguments: SessionArguments) -> Pl
         origin=detail.origin,
         locked=detail.locked,
         skipped=detail.skipped,
+        written=detail.written,
+        purpose=detail.purpose,
         made_with=MadeWith(
             ftp_watts=snapshot.ftp,
             lthr_bpm=snapshot.lthr,

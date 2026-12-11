@@ -41,7 +41,7 @@ from app.api.planned import (
     stored_violations,
 )
 from app.athlete import thresholds as stored_thresholds
-from app.athlete.availability import WEEKDAYS, Weekday
+from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.markers import Marker
@@ -534,7 +534,7 @@ class PlannedWeek(BaseModel):
     edited: bool
     # The rules the week broke after its newest change, as that change stored them,
     # in their stored order; with no change, those stored with the week when it was
-    # made (W-RAMP of a load the athlete typed above the most, decided by the athlete
+    # made (W-RAMP of a load a brief asked above the most, decided by the athlete
     # on 2026-12-11), else empty. Not judged again when read (a ruling approved with
     # the plan of step 12 of stage 3).
     warnings: list[EditViolation]
@@ -590,15 +590,15 @@ class PlanWeeks(BaseModel):
 
 class BriefLoad(BaseModel):
     """The week's load: what the methodology aims at, the most it would ask, and what
-    becomes of a load the athlete types above that most."""
+    becomes of a load a brief asks above that most."""
 
     # The week's target with no brief, and what set it.
     methodology: float
     set_by: SetBy
-    # The most the methodology would ask of the week; null for no bound. A brief the
-    # coach fills may ask no more (decided by the athlete on 2026-12-11).
+    # The most the methodology would ask of the week; null for no bound.
     most: float | None
-    # What becomes of a load the athlete types above `most` (`brief.above_most`):
+    # What becomes of a load a brief asks above `most`, the athlete's or since step C4
+    # of the coach the coach's (`brief.above_most`):
     # `warned`, taken as typed and the week stored with W-RAMP a warning; `refused`, in
     # a week that aims at nothing, with the sentence of `load_above_most`; null when
     # `most` is null.
@@ -811,6 +811,8 @@ class PlannedSessionDetail(PlanSession):
     # The threshold test it is, when its template is a test's id among the installed
     # threshold tests; else null (step 16 of stage 3, part 2).
     test: SessionTest | None
+    # Why the session, as the coach wrote it; null unless `written` (step C4 of the coach).
+    purpose: str | None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -999,11 +1001,27 @@ def read_brief_options(
     with no athlete, then what is missing (`store.asked_reading`), its last full stop
     kept. Writes nothing.
     """
+    options, _ = read_brief_options_and_windows(session, athlete, installed, tests, now)
+    return options
+
+
+def read_brief_options_and_windows(
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+) -> tuple[WeekBriefOptions, Mapping[date, Sequence[Window]]]:
+    """`read_brief_options`, and beside it the windows of the week's days as the planner
+    reads them (`PlanInputs.windows`: the athlete's template, a date's override in its
+    place, an event's day closed), for the coach's `get_brief_options`, which gives each
+    planned day's hours (step C4 of the coach). Refused as `read_brief_options` is."""
     if athlete is None:
         raise Refused(NO_ATHLETE)
     today = today_of(athlete, now)
     week = next_week(today, store.planned_mondays(session, athlete.id))
-    return _options_of(session, athlete, installed, tests, today, week.first_day)
+    _, inputs = store.asked_reading(session, athlete, installed, tests, today, week.first_day)
+    return _brief_options(inputs, brief_reading(inputs)), inputs.windows
 
 
 def _options_of(
@@ -1214,11 +1232,16 @@ def read_planned_session(
             if not published or row.remote_seconds is None
             else row.remote_seconds == row.seconds,
             "test": _session_test(row.template_id, tests),
+            # The coach's purpose of a session it wrote, null for any other (step C4 of
+            # the coach); the table holds one exactly when it holds no template.
+            "purpose": row.purpose,
         }
     )
 
 
-def _session_test(template_id: str, tests: LoadedThresholdTests | None) -> SessionTest | None:
+def _session_test(
+    template_id: str | None, tests: LoadedThresholdTests | None
+) -> SessionTest | None:
     """The threshold test a session's template is, with what to do once it is done
     (`focus.AFTER_TEST`), or None when it is none of `tests` (step 16 of stage 3, part 2)."""
     if tests is None:
@@ -1948,7 +1971,7 @@ class _Named(Protocol):
     """Anything that names its template, as a stored or a planned session does."""
 
     @property
-    def template_id(self) -> str: ...
+    def template_id(self) -> str | None: ...
 
 
 def _week_focus(copy: Mapping[str, Any], week: Week, phase: PhaseName) -> Sport | None:
@@ -2136,3 +2159,9 @@ def _session_item(item: Item) -> SessionStep | SessionRepeat:
     if isinstance(item, PlannedRepeat):
         return SessionRepeat(count=item.count, steps=[_session_step(one) for one in item.steps])
     return _session_step(item)
+
+
+def session_items(items: Sequence[Item]) -> list[SessionStep | SessionRepeat]:
+    """A session's steps as its page shows them, a repeat once with its count. The coach's
+    draft of sessions shows each session's steps so (step C4 of the coach)."""
+    return [_session_item(one) for one in items]

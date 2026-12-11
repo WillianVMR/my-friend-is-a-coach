@@ -280,6 +280,7 @@ export function SessionLine({
     | 'locked'
     | 'warned'
     | 'edited_outside'
+    | 'written'
   >
 }) {
   const marks = sessionMarks(session)

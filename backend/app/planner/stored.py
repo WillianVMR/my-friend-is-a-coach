@@ -103,8 +103,8 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after the plan's distance (long distance, stage 3): `"distance"` is written
 # only for a plan made with one.
 # Still 1 after the load taken as typed (decided by the athlete on 2026-12-11):
-# `"load_as_typed"` is written only for a plan whose first week aims at a load the
-# athlete typed above the most, and `"warnings"` (written by `app.planner.store`)
+# `"load_as_typed"` is written only for a plan whose first week aims at a load a
+# brief asked above the most, and `"warnings"` (written by `app.planner.store`)
 # only for a plan whose week holds one.
 PARAMETERS_VERSION = 1
 
@@ -450,8 +450,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     named triathlon format, only for a plan made with one (`PlanInputs.distance`).
     It is compared, so two plans that differ by it never compare equal. Read back
     by `distance_planned`.
-    `"load_as_typed": true` only for a plan whose first week aims at a load the
-    athlete typed above the most the methodology would ask (`MadePlan.load_as_typed`;
+    `"load_as_typed": true` only for a plan whose first week aims at a load its
+    brief asked above the most the methodology would ask (`MadePlan.load_as_typed`;
     decided by the athlete on 2026-12-11), by the same rule. It follows from the
     brief and the other inputs, so it is compared like them. Read back by
     `load_as_typed_planned`, which a week made again reads.
@@ -835,7 +835,7 @@ def split_planned(copy: Mapping[str, Any]) -> tuple[tuple[Sport, int], ...] | No
 
 
 def load_as_typed_planned(copy: Mapping[str, Any]) -> bool:
-    """Whether a stored plan's first week aims at a load the athlete typed above the most
+    """Whether a stored plan's first week aims at a load its brief asked above the most
     (`parameters`' `"load_as_typed"`; decided by the athlete on 2026-12-11): False for a
     copy without the key, every plan stored before it among them. A ValueError for a
     value other than true."""

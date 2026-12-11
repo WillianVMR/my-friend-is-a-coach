@@ -23,6 +23,8 @@ import {
   SET_BY_NAMES,
   leftOutSentence,
 } from '../../pages/planning/words'
+import { byDay } from './byDay'
+import { DraftWarnings } from './DraftWarnings'
 import styles from './coach.module.css'
 
 type State =
@@ -220,21 +222,10 @@ function DraftedWeek({ week }: { week: DraftWeek }) {
       {week.left_out.map((one) => (
         <p key={one.day}>{leftOutSentence(one)}</p>
       ))}
+      {/* A load asked above the most is kept with the ramp rule's warning (step C4 of the coach). */}
+      <DraftWarnings warnings={week.warnings} />
     </section>
   )
-}
-
-/** The sessions as the server ordered them, by day then start, held by their day. */
-function byDay(
-  sessions: DraftSession[],
-): { day: string; sessions: DraftSession[] }[] {
-  const days: { day: string; sessions: DraftSession[] }[] = []
-  for (const one of sessions) {
-    const last = days.at(-1)
-    if (last !== undefined && last.day === one.day) last.sessions.push(one)
-    else days.push({ day: one.day, sessions: [one] })
-  }
-  return days
 }
 
 /** A session of the drafted week: what, when, how long and its load; a key session and a brick's leg in words. */

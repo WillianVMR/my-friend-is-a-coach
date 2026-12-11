@@ -173,6 +173,7 @@ def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
                         "origin": session["origin"],
                         "locked": session["locked"],
                         "skipped": session["skipped"],
+                        "written": session["written"],
                     }
                     for session in one["planned"]
                 ],

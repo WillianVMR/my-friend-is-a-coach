@@ -31,6 +31,7 @@ from app.planner.brief import KeyChoice, WeekBrief, narrowed
 from app.planner.model import PlannedSession
 from app.planner.week import SENTENCES, BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import WeekContext, validate_week
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import (
     USUAL,
     USUAL_LEVELS,
@@ -85,7 +86,7 @@ def lines(sessions: tuple[PlannedSession, ...]) -> list[Line]:
             one.day.strftime("%a"),
             one.start,
             one.sport,
-            one.template_id,
+            template_of(one),
             one.level,
             one.seconds // MINUTE,
             one.reason,

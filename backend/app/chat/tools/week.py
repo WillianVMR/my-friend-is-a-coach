@@ -48,11 +48,14 @@ class PlannedItem(BaseModel):
     brick_legs: int | None
     # Its place among a double threshold day's two sessions; null for none.
     double: DoublePlace | None
-    # engine (Generate made it) or manual (the athlete changed it).
+    # engine (Generate made it), manual (the athlete changed it) or coach (you wrote it
+    # and the athlete used your draft).
     origin: str
     locked: bool
     # Kept and marked: it adds nothing to the week.
     skipped: bool
+    # You wrote it: it has no template; its purpose is on get_planned_session.
+    written: bool
 
 
 class DoneItem(BaseModel):
@@ -139,7 +142,7 @@ class PlannedSums(BaseModel):
     edited: bool
     # The rules the week breaks after its newest change by hand, in the order Planning
     # lists them; with no change, those stored with it when Generate made it (W-RAMP of
-    # a load the athlete typed above the most, decided by the athlete on 2026-12-11),
+    # a load a brief asked above the most, decided by the athlete on 2026-12-11),
     # else empty.
     warnings: list[WeekWarning]
 
@@ -253,6 +256,7 @@ def _session(one: PlanSession) -> PlannedItem:
         origin=one.origin,
         locked=one.locked,
         skipped=one.skipped,
+        written=one.written,
     )
 
 

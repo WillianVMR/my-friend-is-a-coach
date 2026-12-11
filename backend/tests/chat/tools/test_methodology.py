@@ -43,7 +43,9 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
     def shares(target: float, low: float, high: float) -> dict[str, float]:
         return {"target_share": target, "min_share": low, "max_share": high}
 
-    def template(name: str, description: str, kind: str, place: str, category: str) -> Any:
+    def template(
+        name: str, description: str, kind: str, place: str, category: str, **shape: Any
+    ) -> Any:
         return {
             "name": name,
             "description": description,
@@ -53,7 +55,18 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
             "category": category,
             "distance": None,
             "long": False,
+            "steps": None,
+            "level_count": None,
+            "first_level": None,
+            "last_level": None,
+            "fill": None,
+            **shape,
         }
+
+    def ftp(kind: str, seconds: int | None, low: float, high: float, **more: Any) -> Any:
+        # A field that does not apply to a step is left out, not sent as null.
+        length = {} if seconds is None else {"seconds": seconds}
+        return {"kind": kind, **length, **more, "anchor": "ftp", "range": [low, high]}
 
     assert call(engine, installed, athlete_id, GET_METHODOLOGY, {}) == {
         "name": "Made-up method",
@@ -94,26 +107,55 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
             "double_days": None,
         },
         "templates": [
+            # 10m is 600 s, 2m 120 s, 5m 300 s, 3m 180 s and 3m30s 210 s; the work step's
+            # length and the repeat's count are the levels', named as in the file.
             template(
                 "Made-up intervals",
                 "Invented repeats, longer at each level.",
                 "key",
                 "trainer",
                 "high",
+                steps=[
+                    ftp("warmup", 600, 0.5, 0.6),
+                    {
+                        "repeat_of_level": "reps",
+                        "steps": [
+                            ftp("work", None, 1.0, 1.1, seconds_of_level="work"),
+                            ftp("recovery", 120, 0.4, 0.5),
+                        ],
+                    },
+                    ftp("cooldown", 300, 0.5, 0.6),
+                ],
+                level_count=2,
+                first_level=[{"name": "reps", "count": 3}, {"name": "work", "seconds": 180}],
+                last_level=[{"name": "reps", "count": 4}, {"name": "work", "seconds": 210}],
             ),
+            # 20m is 1,200 s.
             template(
                 "Made-up tempo",
                 "One invented block at a steady effort.",
                 "key",
                 "trainer",
                 "moderate",
+                steps=[
+                    ftp("warmup", 600, 0.5, 0.6),
+                    ftp("work", 1200, 0.8, 0.9),
+                    ftp("cooldown", 300, 0.5, 0.6),
+                ],
             ),
+            # 45m is 2,700 s, 1h30m 5,400 s, 1h 3,600 s and 3h 10,800 s.
             template(
                 "Made-up easy ride indoors",
                 "An invented easy ride on the trainer.",
                 "fill",
                 "trainer",
                 "low",
+                fill={
+                    "shortest_seconds": 2_700,
+                    "longest_seconds": 5_400,
+                    "anchor": "ftp",
+                    "range": [0.5, 0.7],
+                },
             ),
             template(
                 "Made-up easy ride outdoors",
@@ -121,6 +163,13 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "fill",
                 "outdoor",
                 "low",
+                fill={
+                    "shortest_seconds": 3_600,
+                    "longest_seconds": 10_800,
+                    "anchor": "lthr",
+                    "range": [0.7, 0.8],
+                    "power_equivalent": [0.55, 0.7],
+                },
             ),
         ],
         # Of the week's time in its own sport, the bike's.
@@ -158,6 +207,32 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "weeks": None,
                 "key_templates": None,
             }
+        ],
+    }
+
+
+# What the tool adds to each template from the file, which the page does not show (step C4
+# of the coach).
+FROM_THE_FILE = ("steps", "level_count", "first_level", "last_level", "fill")
+
+
+def without_the_files_shapes(result: dict[str, Any]) -> dict[str, Any]:
+    """The tool's answer without what it adds to each template from the file."""
+
+    def template(one: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in one.items() if key not in FROM_THE_FILE}
+
+    return {
+        **result,
+        "templates": [template(one) for one in result["templates"]],
+        "phases": [
+            {
+                **phase,
+                "key_templates": None
+                if phase["key_templates"] is None
+                else [template(one) for one in phase["key_templates"]],
+            }
+            for phase in result["phases"]
         ],
     }
 
@@ -234,9 +309,9 @@ def test_the_shipped_methodology_chosen_is_the_page_of_the_route(
 ) -> None:
     chosen = read(api, "/api/v1/methodologies")["chosen"]
 
-    assert call(engine, installed, rows.athlete_id, GET_METHODOLOGY, {}) == as_the_tool(
-        read(api, f"/api/v1/methodologies/{chosen}"), SOURCE_IDS[f"{chosen}.yaml"]
-    )
+    assert without_the_files_shapes(
+        call(engine, installed, rows.athlete_id, GET_METHODOLOGY, {})
+    ) == as_the_tool(read(api, f"/api/v1/methodologies/{chosen}"), SOURCE_IDS[f"{chosen}.yaml"])
 
 
 def test_each_source_is_given_with_the_id_a_note_cites_it_by(

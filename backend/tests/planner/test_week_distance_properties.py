@@ -24,6 +24,7 @@ from app.methodology.schema import PHASE_NAMES, NamedFormat
 from app.planner.model import PlannedSession
 from app.planner.plan import MadePlan, PlanInputs, make_plan
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
+from tests.planner.templates import template_of
 from tests.strategies import (
     bricks_week_inputs,
     distances_laid,
@@ -48,7 +49,7 @@ def renamed(session: PlannedSession, ids: Collection[str]) -> PlannedSession:
     """The session with its template's id given the half family's when it is one of `ids`."""
     if session.template_id not in ids:
         return session
-    return replace(session, template_id=family_id(HALF, session.template_id))
+    return replace(session, template_id=family_id(HALF, template_of(session)))
 
 
 def of_the_family(inputs: WeekInputs) -> WeekInputs:

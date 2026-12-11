@@ -45,6 +45,32 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
         "long": None,
         "why": "A made-up reason in plain words.",
     },
+    "propose_sessions": {
+        "remove_all": True,
+        "remove": [],
+        "add": [
+            {
+                "day": "2027-01-19",
+                "start": "18:00",
+                "sport": "bike",
+                "environment": "trainer",
+                "title": "Made-up endurance ride",
+                "purpose": "A made-up purpose in plain words.",
+                "long": False,
+                "steps": [
+                    {
+                        "kind": "work",
+                        "seconds": 3600,
+                        "metres": None,
+                        "anchor": "ftp",
+                        "range": [0.6, 0.7],
+                        "power_equivalent": None,
+                    }
+                ],
+            }
+        ],
+        "why": "A made-up reason in plain words.",
+    },
 }
 
 
@@ -59,11 +85,15 @@ def test_the_registry_holds_the_tools_in_their_order() -> None:
         ("get_methodology", "Reading the methodology"),
         ("get_brief_options", "Reading what the week's brief may set"),
         ("propose_brief", "Drafting the week's brief"),
+        ("propose_sessions", "Writing the week's sessions"),
     ]
     assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
-    assert len(set(TOOLS)) == 9
-    # Only the draft runs at most once in one answer of the model.
-    assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == ["propose_brief"]
+    assert len(set(TOOLS)) == 10
+    # Only the drafts run at most once in one answer of the model.
+    assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == [
+        "propose_brief",
+        "propose_sessions",
+    ]
 
 
 @pytest.mark.parametrize("name", list(SOME_ARGUMENTS))
@@ -153,6 +183,18 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_activity.flags.end_seconds",
             "get_methodology.distribution.short_week_under_seconds",
             "get_methodology.distribution.short_week_tolerance_seconds",
+            "get_methodology.templates.steps.seconds",
+            "get_methodology.templates.steps.steps.seconds",
+            "get_methodology.templates.first_level.seconds",
+            "get_methodology.templates.last_level.seconds",
+            "get_methodology.templates.fill.shortest_seconds",
+            "get_methodology.templates.fill.longest_seconds",
+            "get_methodology.phases.key_templates.steps.seconds",
+            "get_methodology.phases.key_templates.steps.steps.seconds",
+            "get_methodology.phases.key_templates.first_level.seconds",
+            "get_methodology.phases.key_templates.last_level.seconds",
+            "get_methodology.phases.key_templates.fill.shortest_seconds",
+            "get_methodology.phases.key_templates.fill.longest_seconds",
             "get_brief_options.long.least_seconds",
             "get_brief_options.long.most_seconds",
             "get_brief_options.long.lengths_seconds",
@@ -161,6 +203,11 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "propose_brief.week.planned_seconds",
             "propose_brief.week.by_sport.planned_seconds",
             "propose_brief.week.sessions.length_seconds",
+            "propose_sessions.draft.sessions.length_seconds",
+            "propose_sessions.draft.sessions.steps.seconds",
+            "propose_sessions.draft.sessions.steps.steps.seconds",
+            "propose_sessions.draft.planned_seconds",
+            "propose_sessions.draft.by_sport.planned_seconds",
         ],
         "distance": [
             "get_week.days.done.distance_m",
@@ -222,6 +269,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
             ("get_methodology", {}),
             ("get_brief_options", {}),
             ("propose_brief", SOME_ARGUMENTS["propose_brief"]),
+            ("propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
         )
     ]
 
@@ -274,6 +322,7 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
             ("get_methodology", "get_methodology", {}),
             ("get_brief_options", "get_brief_options", {}),
             ("propose_brief", "propose_brief", SOME_ARGUMENTS["propose_brief"]),
+            ("propose_sessions", "propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
         )
     }
 

@@ -656,16 +656,14 @@ def test_the_weeks_after_a_load_set_in_a_brief_follow_from_it() -> None:
 @pytest.mark.parametrize(
     ("brief", "case"),
     [
-        # Far above anything the ramp of the week allows.
-        (WeekBrief(load=10_000.0), "load_above_most"),
         (WeekBrief(split={"bike": 100}), "split_not_the_sports"),
         (WeekBrief(keys=(KeyChoice("no_such_template"),)), "no_such_key_session"),
         (WeekBrief(long={"swim": 1_800}), "no_long_session"),
     ],
 )
 def test_a_brief_that_does_not_pass_is_refused_with_its_case(brief: WeekBrief, case: str) -> None:
-    # The coach's brief: a load the athlete typed above the most is taken as typed
-    # (decided by the athlete on 2026-12-11), which the next section holds.
+    # The coach's brief. A load above the most is no refusal for anyone since step C4 of
+    # the coach (the next section); only a week that aims at nothing refuses it.
     answer = make_plan(replace(with_brief(sports_inputs(), brief), brief_by="coach"))
 
     assert answer == BriefRefusal(case)  # type: ignore[arg-type]
@@ -706,7 +704,8 @@ def test_a_brief_with_nothing_set_is_no_brief() -> None:
     assert plan.bricks_asked == without.bricks_asked == ()
 
 
-# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) ---------------
+# --- a load taken as typed (decided by the athlete on 2026-12-11; the coach's brief too since
+# step C4 of the coach) ---------------------------------------------------------------------
 
 
 def ramped_inputs(by: BriefBy = "athlete") -> PlanInputs:
@@ -728,8 +727,13 @@ def ramped_context(inputs: PlanInputs, plan: MadePlan) -> WeekContext:
     )
 
 
-def test_the_athletes_load_above_the_most_is_made_with_the_ramps_warning() -> None:
-    inputs = ramped_inputs()
+@pytest.mark.parametrize("by", ["athlete", "coach"])
+def test_a_load_above_the_most_is_made_with_the_ramps_warning_whoever_filled_the_brief(
+    by: BriefBy,
+) -> None:
+    # The coach's brief as the athlete's since step C4 of the coach (contract section 7,
+    # closing R240; before, the coach's was refused with load_above_most).
+    inputs = ramped_inputs(by)
     first = brief_reading(inputs).first
     assert (first.set_by, first.most) == ("ramp", first.target)
     assert first.most is not None
@@ -748,14 +752,14 @@ def test_the_athletes_load_above_the_most_is_made_with_the_ramps_warning() -> No
     assert validate_week(plan.built.week, ramped_context(inputs, plan)) == list(plan.built.warnings)
 
 
-def test_the_coachs_load_above_the_most_is_still_refused() -> None:
-    inputs = ramped_inputs("coach")
-    most = brief_reading(inputs).first.most
-    assert most is not None
+def test_a_load_far_above_the_most_is_made_with_the_ramps_warning() -> None:
+    # Far above anything the ramp of the week allows, from the coach: once refused with
+    # load_above_most, now taken as asked (step C4 of the coach).
+    plan = made(with_brief(ramped_inputs("coach"), WeekBrief(load=10_000.0)))
 
-    assert make_plan(with_brief(inputs, WeekBrief(load=1.1 * most))) == BriefRefusal(
-        "load_above_most"
-    )
+    assert plan.load_as_typed
+    assert plan.outline.weeks[0].target_load == 10_000.0
+    assert "W-RAMP" in [one.invariant for one in plan.built.warnings]
 
 
 @pytest.mark.parametrize("by", ["athlete", "coach"])
@@ -845,9 +849,10 @@ def test_the_athletes_load_above_the_most_of_a_recovery_week_is_made() -> None:
     assert plan.outline.weeks[0].target_load == 1.1 * first.target
 
 
-def test_a_week_of_no_planned_days_refuses_the_athletes_load() -> None:
+@pytest.mark.parametrize("by", ["athlete", "coach"])
+def test_a_week_of_no_planned_days_refuses_a_load_whoever_filled_the_brief(by: BriefBy) -> None:
     # The A event on the week's Monday: no planned day, and nothing may be asked.
-    inputs = replace(sports_inputs(), event=Event(name=EVENT.name, day=BUILD_MONDAY))
+    inputs = replace(sports_inputs(), event=Event(name=EVENT.name, day=BUILD_MONDAY), brief_by=by)
     reading = brief_reading(inputs)
     assert (reading.first.planned_days, reading.first.most) == (0, 0.0)
     assert reading.limits.aims_at_nothing

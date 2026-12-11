@@ -18,6 +18,7 @@ from app.planner.model import (
     PlannedWeek,
     Reason,
     Snapshot,
+    Written,
     flat_steps,
 )
 from tests.planner.plans import DAY, lthr_step, repeat, session, step
@@ -249,6 +250,52 @@ def test_a_session_refuses_a_level_that_is_not_an_index(level: Any) -> None:
 def test_a_session_refuses_an_empty_template_id() -> None:
     with pytest.raises(ValueError, match="template"):
         replace(session(), template_id=" ")
+
+
+WRITTEN = Written(title="Over-unders", purpose="Threshold work the athlete asked for.")
+
+
+def test_a_written_session_has_no_template_and_no_level() -> None:
+    # Step C4 of the coach: the coach's own session, its title and purpose its own.
+    one = replace(session(), template_id=None, written=WRITTEN)
+    assert one.template_id is None
+    assert one.written == WRITTEN
+
+
+def test_a_session_refuses_both_a_template_and_a_written_text() -> None:
+    with pytest.raises(ValueError, match="one of the two"):
+        replace(session(), written=WRITTEN)
+
+
+def test_a_session_refuses_neither_a_template_nor_a_written_text() -> None:
+    with pytest.raises(ValueError, match="one of the two"):
+        replace(session(), template_id=None)
+
+
+def test_a_written_session_refuses_a_level() -> None:
+    with pytest.raises(ValueError, match="no level"):
+        replace(session(), template_id=None, written=WRITTEN, level=0)
+
+
+@pytest.mark.parametrize(
+    ("title", "purpose"),
+    [
+        ("", "A purpose."),
+        ("   ", "A purpose."),
+        ("x" * 61, "A purpose."),
+        ("Two\nlines", "A purpose."),
+        ("A title", ""),
+        ("A title", "y" * 241),
+        ("A title", "Two\rlines"),
+    ],
+)
+def test_a_written_text_is_one_line_within_its_lengths(title: str, purpose: str) -> None:
+    with pytest.raises(ValueError, match="one line"):
+        Written(title=title, purpose=purpose)
+
+
+def test_a_written_text_may_be_as_long_as_its_most() -> None:
+    assert Written(title="x" * 60, purpose="y" * 240).title == "x" * 60
 
 
 def test_a_session_refuses_a_start_with_a_time_zone() -> None:

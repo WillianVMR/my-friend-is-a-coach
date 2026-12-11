@@ -73,6 +73,7 @@ from app.planner.model import (
     PlannedSession,
     Reason,
     Snapshot,
+    Written,
 )
 from app.planner.outline import WeekKind, cycle_week
 from app.planner.plan import (
@@ -313,7 +314,7 @@ def warnings_of(
     """The violations stored with the newest change of each of the plans, by plan id, in
     their stored order, read back by `app.editing.stored.violation_from_json`. A plan with
     no change is named with the warnings stored with it when it was made (its copy's
-    `"warnings"`, written by `_store` for a week whose load the athlete typed above the
+    `"warnings"`, written by `_store` for a week whose load a brief asked above the
     most; decided by the athlete on 2026-12-11), and not named when it has none. Two
     queries, whatever the number of plans; the second only for plans with no change.
 
@@ -481,7 +482,9 @@ def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, .
     """The stored sessions as the planner's values, in the order given.
 
     Steps and snapshot are read back by `steps_from_json` and
-    `snapshot_from_json`, which refuse any shape they did not write.
+    `snapshot_from_json`, which refuse any shape they did not write. A row with no
+    template is a session the coach wrote (step C4 of the coach): its title and
+    purpose are its `written`.
     """
     return tuple(
         PlannedSession(
@@ -502,9 +505,20 @@ def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, .
             # A leg's place in its day's brick, so the week before's legs reach
             # the next week's checks as legs (the brick step of stage 3).
             brick=row.brick_leg,
+            written=_written_of(row),
         )
         for row in rows
     )
+
+
+def _written_of(row: PlannedSessionRow) -> Written | None:
+    """The coach's title and purpose of a row it wrote, None for a row of a template. The
+    table holds a purpose exactly when it holds no template (migration 0033)."""
+    if row.template_id is not None:
+        return None
+    if row.purpose is None:
+        raise ValueError("a session the coach wrote is stored with its purpose")
+    return Written(title=row.title, purpose=row.purpose)
 
 
 def planned_loads(
@@ -1199,7 +1213,7 @@ def levels_last_planned(
         newest.setdefault(monday, plan_id)
     if not newest:
         return {}
-    rows: Iterable[tuple[str, int | None]]
+    rows: Iterable[tuple[str | None, int | None]]
     if methodology.methodology.key_sessions.double_days is not None:
         rows = _levels_beside_double_days(session, newest.values(), methodology)
     else:
@@ -1210,6 +1224,9 @@ def levels_last_planned(
                 PlanWeek.plan_id.in_(newest.values()),
                 PlannedSessionRow.is_key,
                 PlannedSessionRow.stands,
+                # A session the coach wrote has no template, and so no level to climb
+                # from (step C4 of the coach).
+                PlannedSessionRow.template_id.is_not(None),
             )
             # Ids are UUIDv7, which follow the order the sessions were stored in.
             .order_by(
@@ -1218,7 +1235,8 @@ def levels_last_planned(
         )
     latest: dict[str, int | None] = {}
     for template_id, level in rows:
-        latest[template_id] = level
+        if template_id is not None:
+            latest[template_id] = level
     return {
         template_id: level
         for template_id, level in sorted(latest.items())
@@ -1228,7 +1246,7 @@ def levels_last_planned(
 
 def _levels_beside_double_days(
     session: Session, plan_ids: Collection[uuid.UUID], methodology: LoadedMethodology
-) -> list[tuple[str, int | None]]:
+) -> list[tuple[str | None, int | None]]:
     """The template and level of each key session that stands of the plans `plan_ids`, by
     day, start and id, but those of a double day (`double_days` over them, with the base
     of `methodology`, which has the block): what `levels_last_planned` reads on a file
@@ -1246,7 +1264,11 @@ def _levels_beside_double_days(
     ).all()
     # Every row read is a key session, so a double day's two are all its day holds.
     days = double_days(session_values(rows), methodology.methodology)
-    return [(row.template_id, row.level) for row in rows if row.local_date not in days]
+    return [
+        (row.template_id, row.level)
+        for row in rows
+        if row.local_date not in days and row.template_id is not None
+    ]
 
 
 def _reference_load(
@@ -1781,7 +1803,7 @@ def _store(
     test's titled with its name among `tests`.
 
     The warnings of the week built (`BuiltWeek.warnings`: what W-RAMP finds of a week
-    whose load the athlete typed above the most; decided by the athlete on 2026-12-11)
+    whose load a brief asked above the most; decided by the athlete on 2026-12-11)
     are stored in the copy under `"warnings"`, each as a change stores a violation
     (`violation_to_json`) and marked new, since the week brought it, and only when
     there is one, so a copy is otherwise what `parameters` wrote. They are read back
@@ -1861,10 +1883,12 @@ def row_values(session: PlannedSession, title: str) -> dict[str, Any]:
     Every column Generate writes from the planner's value but the week the row
     belongs to: the day, the start, the sport, the environment, the template,
     its level, the title, the key flag, the reason, the category, the steps,
-    the seconds, the planned load, the seconds in each zone, the snapshot and
-    the place in a brick. Generate writes a new row with them (`_rows`) and an
-    edit writes them in place (`app.editing.store`), so the two cannot store a
-    session apart.
+    the seconds, the planned load, the seconds in each zone, the snapshot, the
+    place in a brick and, for a session the coach wrote, its purpose. The
+    origin is not among them: a session the coach wrote is stored with the
+    origin `coach` by whoever adds it, as the table's check asks. Generate writes
+    a new row with them (`_rows`) and an edit writes them in place
+    (`app.editing.store`), so the two cannot store a session apart.
     """
     return {
         "local_date": session.day,
@@ -1874,6 +1898,8 @@ def row_values(session: PlannedSession, title: str) -> dict[str, Any]:
         "template_id": session.template_id,
         "level": session.level,
         "title": title,
+        # The coach's purpose of a session it wrote, null for any other (step C4).
+        "purpose": None if session.written is None else session.written.purpose,
         "is_key": session.key,
         "reason": session.reason,
         "category": session.category,

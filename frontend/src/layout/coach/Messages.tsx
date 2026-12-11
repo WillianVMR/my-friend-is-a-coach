@@ -3,6 +3,7 @@ import type { ShownMessage } from '../../api/types'
 import styles from './coach.module.css'
 import { DraftCard } from './DraftCard'
 import { PlainText } from './PlainText'
+import { SessionsDraftCard } from './SessionsDraftCard'
 import { turnsOf, type LiveTurn, type Notice } from './useTurn'
 
 /**
@@ -61,6 +62,16 @@ export function Messages({
                 {conversationId !== null &&
                   reply.drafts.map((draft) => (
                     <DraftCard
+                      key={draft.id}
+                      conversationId={conversationId}
+                      draft={draft}
+                      onLeave={onLeave}
+                    />
+                  ))}
+                {/* And the drafts of sessions of the turn, beside them (step C4 of the coach). */}
+                {conversationId !== null &&
+                  reply.sessions_drafts.map((draft) => (
+                    <SessionsDraftCard
                       key={draft.id}
                       conversationId={conversationId}
                       draft={draft}

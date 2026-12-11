@@ -1,6 +1,7 @@
 """The coach's stable instructions (spec 15; step C1 of the coach). The notes here are made up."""
 
 import re
+import typing
 from decimal import Decimal
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from app.chat.sentences import ONE_BRIEF
 from app.chat.tools import TOOLS
 from app.chat.tools.athlete_state import AthleteState, EventAimed, MarkerGoalAimed
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
-from app.chat.tools.methodology import KeySessions, MethodologyResult
+from app.chat.tools.methodology import KeySessions, MethodologyResult, TemplateFill, TemplateStep
 from app.chat.tools.methodology import Phase as MethodologyPhase
 from app.chat.tools.methodology import Template as MethodologyTemplate
 from app.chat.tools.plan import MadeFrom, PlanOutline
@@ -30,9 +31,22 @@ from app.chat.tools.propose_brief import (
     DraftSession,
     DraftWeek,
 )
+from app.chat.tools.propose_sessions import (
+    ProposeSessionsArguments,
+    ProposeSessionsResult,
+    RefusedCase,
+    SessionsDraft,
+    SessionsDraftSession,
+    SessionsRefused,
+    WrittenRepeat,
+    WrittenSession,
+    WrittenStep,
+)
 from app.chat.tools.week import PlannedItem, PlannedSums
 from app.editing.options import SESSION_COMMANDS
+from app.methodology.schema import ANCHORS, ENVIRONMENTS
 from app.planner.focus import TEST_IN_LAST_WEEKS
+from app.planner.model import StepKind
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -41,7 +55,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 4000
+MOST_WORDS = 6000
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -135,23 +149,26 @@ def test_the_prompt_says_where_a_weeks_split_comes_from() -> None:
     assert "a wish that holds every week" in COACH
 
 
-def test_the_prompt_says_the_most_binds_a_draft_and_the_athletes_own_load_is_typed() -> None:
-    # A load the athlete types in their own brief is taken as typed (decided by the
-    # athlete on 2026-12-11; app.planner.brief.check, by_athlete): the most of
-    # get_brief_options binds a draft of the coach's alone, and such a week carries
-    # W-RAMP as a warning that get_week shows with no change (app.planner.store,
-    # warnings_of).
-    assert "A brief may set the week's load (a draft of yours within the engine's range)" in COACH
-    assert "up to the most get_brief_options gives, if any: that most binds your draft." in COACH
+def test_the_prompt_says_a_load_above_the_most_is_taken_with_the_ramp_rules_warning() -> None:
+    # A load above get_brief_options' most is taken as asked with W-RAMP as a warning, for
+    # the athlete's own brief (PR 73) and, since step C4 of the coach, for the coach's
+    # draft too (contract section 7, closing R240); get_week shows the warning with no
+    # change (app.planner.store, warnings_of).
+    assert "A brief may set the week's load, the split between the sports" in COACH
     assert (
-        "The athlete may type more in their own brief on Planning: such a week is planned as"
-        " typed and carries the ramp rule's warning, which get_week shows among its warnings"
-        " even with no change."
-    ) in COACH
+        "The load is a whole number from zero. It is your choice, unchecked by the engine" in COACH
+    )
     assert (
-        "If the athlete wants more than the most, say so plainly and point them to Planning"
-        " rather than drafting above it."
+        "A load above the most get_brief_options gives, if any, is taken as asked and the week"
+        " carries the ramp rule's warning, as a load the athlete types in their own brief on"
+        " Planning does, unless its above_most is refused, in a week that aims at nothing; the"
+        " week propose_brief builds lists it among its warnings, and get_week shows it among"
+        " its warnings even with no change."
     ) in COACH
+    assert "say plainly that the week goes past the ramp the methodology allows." in COACH
+    assert "a draft of yours within the engine's range" not in COACH
+    assert "that most binds your draft" not in COACH
+    assert "rather than drafting above it" not in COACH
 
 
 def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
@@ -326,6 +343,35 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("event_name", [PlanOutline]),
         ("event_day", [PlanOutline]),
         ("warnings", [PlannedSums]),
+        ("warnings", [SessionsDraft]),
+        # get_methodology's steps (step C4 of the coach).
+        ("first_level", [MethodologyTemplate]),
+        ("last_level", [MethodologyTemplate]),
+        ("fill", [MethodologyTemplate]),
+        ("written", [PlannedItem, PlannedSessionResult, SessionsDraftSession]),
+        ("purpose", [WrittenSession, SessionsDraftSession, PlannedSessionResult]),
+        ("origin", [PlannedItem, PlannedSessionResult]),
+        # propose_sessions' arguments and answer (step C4 of the coach).
+        ("remove_all", [ProposeSessionsArguments]),
+        ("remove", [ProposeSessionsArguments]),
+        ("add", [ProposeSessionsArguments]),
+        ("day", [WrittenSession]),
+        ("start", [WrittenSession]),
+        ("sport", [WrittenSession]),
+        ("environment", [WrittenSession]),
+        ("title", [WrittenSession]),
+        ("long", [WrittenSession]),
+        ("steps", [WrittenSession, WrittenRepeat]),
+        ("kind", [WrittenStep, TemplateStep]),
+        ("anchor", [WrittenStep, TemplateStep, TemplateFill]),
+        ("range", [WrittenStep, TemplateStep, TemplateFill]),
+        ("power_equivalent", [WrittenStep, TemplateStep, TemplateFill]),
+        ("refused", [ProposeSessionsResult]),
+        ("removed", [SessionsDraft]),
+        ("target_load", [SessionsDraft]),
+        ("load", [SessionsDraft]),
+        ("planned_seconds", [SessionsDraft]),
+        ("by_sport", [SessionsDraft]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
@@ -336,6 +382,198 @@ def test_a_field_the_prompt_names_is_one_its_tool_sends(
     assert re.search(rf"\b{field}\b", COACH), field
     for model in models:
         assert field in model.model_fields, (field, model.__name__)
+
+
+def test_the_prompt_says_what_the_coach_decides_and_what_the_code_does() -> None:
+    # Decisions D1 and D2 as step C4 of the coach rewrote them (plan, "What changes in the
+    # decisions"): the coach chooses the structure, the code every derived number.
+    assert "# What you decide and what the code does" in COACH
+    assert (
+        "You decide the shape of the training: which sessions a week holds, on which days and"
+        " at what times, their sports and places, and each session's steps, their kinds,"
+        " lengths and intensities as ranges of shares of the athlete's thresholds."
+    ) in COACH
+    assert "it turns your shares into watts, paces and beats from the thresholds in force" in COACH
+    assert "checks the week against the methodology's rules." in COACH
+    assert (
+        "Never state a watt, a pace, a heart rate, a load, a time or a total that a tool did not"
+        " give you; after a draft, read them from its answer."
+    ) in COACH
+
+
+def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
+    # propose_brief and propose_sessions (contract sections 4 and 7): remove_all with every
+    # session in add for a whole week, remove and add for a change; locked sessions and
+    # past days stay; with no plan yet the engine's week is built first.
+    assert "# Two ways to shape a week" in COACH
+    assert "propose_brief asks the engine to build the week from the methodology's own" in COACH
+    assert "It is the short path when the methodology's sessions suit the athlete" in COACH
+    assert "propose_sessions takes sessions you write." in COACH
+    assert "For a whole week set remove_all and give every session in add." in COACH
+    assert "For a change, give the ids of the sessions to take away in remove" in COACH
+    assert (
+        "A locked session and the sessions of a day that has passed always stay, remove_all"
+        " included."
+    ) in COACH
+    assert "With no plan for the week yet, the engine's week is built first" in COACH
+    assert "Draft only when the athlete asks you to plan, draft or change the coming week" in COACH
+    # Both tools' why is refused with a number, as propose_brief's (contract section 4).
+    assert "Each draft takes a reason, why, so keep it short and plain, without numbers" in COACH
+    # Step C4, a correction of the checker's: only a brief's reason is stored with the
+    # week; a draft of sessions' reason is read on its card.
+    assert (
+        "The reason of a brief is stored with the week and shown on Planning as yours; the"
+        " reason of a draft of sessions is read on its card and is not stored with the change."
+    ) in COACH
+    assert "stored with the week or the change" not in COACH
+    assert "The tools refuse a number written in digits" in COACH
+
+
+def test_the_prompt_says_how_to_write_a_session_in_the_tools_shape() -> None:
+    # Contract section 1, in words: each anchor's range, the power equivalent of an LTHR
+    # step, one anchor kind a session, repeats, a swim by metres, title and purpose.
+    assert "# Writing a session" in COACH
+    for sport, places in ENVIRONMENTS.items():
+        for place in places:
+            assert re.search(rf"\b{place}\b", COACH), (sport, place)
+    for anchors in ANCHORS.values():
+        for anchor in anchors:
+            assert f"- {anchor}: " in COACH, anchor
+    for kind in typing.get_args(StepKind):
+        assert re.search(rf"\b{kind}\b", COACH), kind
+    assert "- ftp: shares of FTP, where one is FTP itself." in COACH
+    assert "each of its steps also takes power_equivalent, the shares of FTP" in COACH
+    assert "with any other anchor power_equivalent is null." in COACH
+    assert (
+        "threshold_pace: shares of threshold speed, not of pace, so a share below one is slower"
+        " than threshold and a share above one faster."
+    ) in COACH
+    assert (
+        "css: seconds per 100 m added to the CSS pace, so a positive number is slower than CSS"
+        " and a negative one faster."
+    ) in COACH
+    assert "A session keeps one anchor kind throughout" in COACH
+    assert "A repeat gives a count, two or more, and its steps, which hold no repeat." in COACH
+    assert "a length in seconds or, for a swim, a distance in metres instead" in COACH
+    assert "its purpose is one line on why this session is in this week" in COACH
+    assert "Set long for the week's long session of its sport." in COACH
+    assert "You give no load, key, category or reason: the code works them out" in COACH
+    assert "cannot be a leg of a brick, hold a heart-rate ceiling or ramp within a step" in COACH
+
+
+def test_the_prompt_says_how_to_build_a_good_week() -> None:
+    # The athlete's ask (plan, 2026-12-11): sessions every day they can, weeks not thin.
+    assert "# Building a good week" in COACH
+    assert "Start from where the athlete stands and what they did: get_athlete_state" in COACH
+    for name in ("get_load_history", "get_week", "get_plan", "get_brief_options"):
+        assert f"{name} for " in COACH, name
+    assert "A template's steps are examples of the methodology's intensities and" in COACH
+    assert "to learn from, not a menu" in COACH
+    assert "Use the days the athlete can train and what they say they want." in COACH
+    assert "Spread the week's load over those days in sessions of a sensible length" in COACH
+    assert "Put easy days between hard days" in COACH
+    assert "Keep the methodology's distribution of time in the zones" in COACH
+    assert "Give each sport its long session where the methodology has one" in COACH
+    assert "Progress from what the athlete actually did" in COACH
+    assert (
+        "the athlete's words win: write what they ask, and say plainly what the trade is" in COACH
+    )
+    # get_brief_options gives each planned day's windows since step C4 of the coach.
+    assert (
+        "The days of get_brief_options give each planned day's windows with their hours and"
+        " the sports each allows; place a session you write inside a window of its sport, since"
+        " a session outside one is a warning, and name that warning when the athlete asked for"
+        " the session there."
+    ) in COACH
+    assert "No tool gives the windows' hours" not in COACH
+
+
+def test_the_prompt_says_only_the_plans_sports_can_be_written() -> None:
+    # A session of a sport the plan does not plan has no threshold and is refused
+    # (no_threshold); the coach points the athlete to Settings rather than retrying.
+    assert (
+        "only a sport the plan plans, which get_brief_options gives (sports): a session of"
+        " another sport is refused, since the plan holds no threshold for it, so say so and"
+        " point the athlete to their goal and preferences on Settings rather than trying again."
+    ) in COACH
+
+
+def test_the_prompt_says_how_to_read_a_drafts_warnings_and_a_refusal() -> None:
+    # Contract sections 3 and 4: a week rule warns; a refusal is a case, a sentence and
+    # where, and the draft is no draft.
+    assert "# Warnings and refusals" in COACH
+    assert "Fix the ones you did not intend with a new draft" in COACH
+    assert "tell the athlete plainly which warnings remain and why you accept them." in COACH
+    assert "A rule a week breaks is a warning, never a reason the draft cannot be." in COACH
+    assert "with each load and total as the answer gave them, and the warnings you accept." in COACH
+    assert "A refusal (refused) gives a case, a sentence and where in your arguments it is" in COACH
+    assert "A refused draft is no draft: change what it names and propose again" in COACH
+    assert "do not tell the athlete the engine's details." in COACH
+    assert set(SessionsRefused.model_fields) == {"case", "sentence", "where"}
+
+
+# Each case a draft of sessions is refused for, in the prompt's words (contract section 3).
+REFUSED_IN_WORDS: dict[str, str] = {
+    "not_a_shape": "a shape the engine cannot read",
+    "target_out_of_bounds": "a target outside what it accepts",
+    "no_threshold": "a threshold the athlete has not set",
+    "outside_the_week": "a day outside the week or past",
+    "past_day": "a day outside the week or past",
+    "overlap": "two sessions overlapping",
+    "no_such_session": "a session to remove that is not in the week or is locked",
+    "locked_session": "a session to remove that is not in the week or is locked",
+    "changes_nothing": "a draft that changes nothing",
+}
+
+
+def test_the_prompt_names_every_case_a_draft_of_sessions_is_refused_for() -> None:
+    assert set(REFUSED_IN_WORDS) == set(typing.get_args(RefusedCase))
+    for case, words in REFUSED_IN_WORDS.items():
+        assert words in COACH, case
+        # The case's name is the engine's detail, not the prompt's (overlap is a word too).
+        assert "_" not in case or case not in COACH, case
+
+
+def test_the_prompt_says_the_athlete_uses_a_draft_and_what_follows() -> None:
+    # Contract section 5 and plan, design 4: only the athlete's press stores a draft; a
+    # written session is moved, swapped, skipped, deleted, locked or replaced on Planning,
+    # and its size is the coach's to change.
+    assert "# Using a draft" in COACH
+    assert "Nothing changes until the athlete presses the button on the card" in COACH
+    # No question is asked before the sessions are used: the "Takes away:" list is the
+    # confirmation (a ruling of the checker; frontend SessionsDraftCard).
+    assert (
+        '"Use this week", which asks no question: the sessions it takes away are listed above it.'
+    ) in COACH
+    assert "asks first when the week already holds sessions" not in COACH
+    assert "Only your newest draft, of either kind, can be used." in COACH
+    assert "Never say a week is planned because you drafted it" in COACH
+    assert (
+        "the athlete can move, swap, skip, delete, lock, unlock or replace one there. A change"
+        " of a session's size or content is asked of you, and you draft a change."
+    ) in COACH
+    assert (
+        "On a session you wrote, Change length and Change level are refused and the athlete is"
+        " sent to you: draft the change instead"
+    ) in COACH
+    assert "Generating the week again or Make again puts the methodology's sessions" in COACH
+
+
+def test_the_prompt_no_longer_says_every_session_is_the_engines() -> None:
+    # Sentences step C4 of the coach made untrue.
+    assert "get_methodology gives the templates without their levels or targets" not in COACH
+    assert "Each session comes from a template in the methodology file" not in COACH
+    assert "Each session the engine plans comes from a template in the methodology file" in COACH
+    assert "A session you wrote, once the athlete used your draft, has no template" in COACH
+    assert "or for a session you wrote from your shares" in COACH
+    assert "or coach for one you wrote" in COACH
+    assert "No draft can take a day off" in COACH
+    assert "A brief cannot take a day off" not in COACH
+    assert (
+        "get_methodology gives each template's steps as shares of the thresholds, the values of"
+        " its first and last level (first_level and last_level)"
+    ) in COACH
+    assert "Make one draft a round, of either tool" in COACH
 
 
 def test_the_prompt_ends_with_one_line_break() -> None:
@@ -372,9 +610,11 @@ def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None
     assert named == set(TOOLS)
 
 
-def test_the_prompt_names_the_two_tools_of_a_draft() -> None:
-    for name in (GET_BRIEF_OPTIONS.name, PROPOSE_BRIEF.name):
+def test_the_prompt_names_the_three_tools_of_a_draft() -> None:
+    for name in (GET_BRIEF_OPTIONS.name, PROPOSE_BRIEF.name, "propose_sessions"):
         assert re.search(rf"\b{name}\b", COACH), name
+    # Registered by the piece of step C4 that gives the tool its handler.
+    assert "propose_sessions" in TOOLS
 
 
 @pytest.mark.parametrize(
@@ -414,8 +654,13 @@ def test_the_zones_the_prompt_advises_for_a_reason_hold_no_number() -> None:
 
 
 def test_the_prompt_says_the_coach_drafts_and_stores_or_generates_nothing() -> None:
-    assert "You read, explain and can draft a week's brief." in COACH
+    assert (
+        "You read, explain and draft weeks: a week's brief that the engine builds from the"
+        " methodology's sessions, or sessions you write yourself."
+    ) in COACH
     assert "You store nothing and generate nothing" in COACH
+    assert "a draft changes nothing until the athlete uses it." in COACH
+    assert "You read, explain and can draft a week's brief." not in COACH
     assert not re.search(r"\byou (?:can|may|will) (?:\w+ )?(?:generate|store)", COACH, re.I)
     assert "fill a brief yourself" not in COACH
     assert "For now you read and explain" not in COACH

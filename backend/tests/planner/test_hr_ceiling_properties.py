@@ -30,6 +30,7 @@ from app.planner.targets import hr_ceiling_beats
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import validate_week
 from tests.planner.reference import context_of
+from tests.planner.templates import template_of
 from tests.strategies import (
     A_MONDAY,
     BELOW_LTHR,
@@ -99,7 +100,7 @@ def test_a_week_on_a_file_with_ceilings_passes_every_check_and_carries_them(
         one.id: one for one in inputs.methodology.phase(answer.week.phase).key_sessions.templates
     }
     for session in answer.week.sessions:
-        template = templates.get(session.template_id) if session.key else None
+        template = templates.get(template_of(session)) if session.key else None
         ceiling = None if template is None else template.hr_ceiling
         if ceiling is None:
             assert {held for _, held in _ceilings_of(session)} == {None}

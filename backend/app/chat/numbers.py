@@ -18,6 +18,8 @@ the athlete.
   and 8; a name "Polarized 80/20" supports 80 and 20; a time "08:30" supports
   8:30, 8 and 30). Inside a text a number is also taken without its minus.
 - The length of every JSON array in those results.
+- Not a field of `NOT_SUPPORT`, its key or its value: the reading a draft of sessions
+  keeps of its week (step C4 of the coach), a token of the server's.
 - The forms that follow from a number by its unit, read from its field's name
   (the tools put units in field names; the items of an array take the array's
   field name):
@@ -203,6 +205,13 @@ def _whole(value: Decimal) -> set[int]:
     }
 
 
+# The fields of a tool result whose value supports nothing: not a figure of the athlete's
+# or of the application's, but a token the server keeps with the result. The reading of
+# the week a draft of sessions read (`SessionsDraft.read`, step C4 of the coach) is a
+# run of hexadecimal digits, and a number of a reply found only there is not supported.
+NOT_SUPPORT = frozenset({"read"})
+
+
 @dataclass
 class Support:
     """The numbers and times that support a reply's numbers."""
@@ -245,6 +254,8 @@ class Support:
                 self._walk(item, key)
         elif isinstance(value, dict):
             for name, item in value.items():
+                if name in NOT_SUPPORT:
+                    continue
                 self.add_text(name)
                 self._walk(item, name)
 

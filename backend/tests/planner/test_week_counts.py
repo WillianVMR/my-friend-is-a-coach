@@ -24,6 +24,7 @@ from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.planner.week import BuiltWeek, CountWeek, Refusal, WeekInputs, weeks_by_count
 from app.validation.week import validate_week
+from tests.planner.templates import template_of
 from tests.planner.week_inputs import (
     LONG,
     OUTDOORS,
@@ -80,13 +81,13 @@ def by_count(
 
 def made(one: CountWeek) -> list[tuple[str, int | None]]:
     """The key sessions of a count as made: (template, level) in the order made."""
-    return [(session.template_id, session.level) for session in one.keys]
+    return [(template_of(session), session.level) for session in one.keys]
 
 
 def placed(one: CountWeek) -> list[tuple[date, time, str, int | None]] | None:
     if one.placed is None:
         return None
-    return [(s.day, s.start, s.template_id, s.level) for s in one.placed]
+    return [(s.day, s.start, template_of(s), s.level) for s in one.placed]
 
 
 def week_of(one: CountWeek) -> BuiltWeek:

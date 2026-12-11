@@ -23,6 +23,7 @@ import {
   planExample,
 } from '../test/examples'
 import {
+  applySessionsDraft,
   askAgainAfterTurn,
   clientIds,
   coachKey,
@@ -640,6 +641,143 @@ it('asks nothing again when generating from a draft got no answer at all', async
   client.setQueryData(conversationKey(ID), coachConversationExample)
 
   const failed = await generateFromDraft(client, ID, DRAFT_ID, false).catch(
+    (error: unknown) => error,
+  )
+
+  expect(failed).toBeInstanceOf(NetworkError)
+  expect(client.getQueryState(planKey)?.isInvalidated).toBe(false)
+  expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(false)
+})
+
+// --- a draft of sessions used (step C4 of the coach) ---
+
+const SESSIONS_DRAFT_ID = '019a6c10-7c49-7a08-8b18-0a1b2c3d4e18'
+const USE_DRAFT = `POST /api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`
+
+it('uses a draft of sessions with one POST and no body, and answers the plan', async () => {
+  const calls = stubBackend({ [USE_DRAFT]: () => Response.json(planExample) })
+  const { client } = withClient()
+
+  expect(await applySessionsDraft(client, ID, SESSIONS_DRAFT_ID)).toEqual(
+    planExample,
+  )
+
+  expect(calls.map(({ method, path, body }) => [method, path, body])).toEqual([
+    [
+      'POST',
+      `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
+      undefined,
+    ],
+  ])
+})
+
+it('puts the ids of a draft of sessions in its address as one segment each', async () => {
+  const calls = stubBackend({
+    'POST /api/v1/coach/conversations/..%2Fa/sessions-drafts/b%2F..%2Fc/use':
+      () => Response.json(planExample),
+  })
+  const { client } = withClient()
+
+  await applySessionsDraft(client, '../a', 'b/../c')
+
+  expect(calls.map((one) => one.path)).toEqual([
+    '/api/v1/coach/conversations/..%2Fa/sessions-drafts/b%2F..%2Fc/use',
+  ])
+})
+
+it('after a draft of sessions used shows the plan it answers, and has what is planned and the conversations asked for again', async () => {
+  stubBackend({ [USE_DRAFT]: () => Response.json(planExample) })
+  const { client } = withClient()
+  const weeks = planWeeksKey('2026-12-01', '2026-12-31')
+  const month = ['calendar', '2026-12-01', '2026-12-31'] as const
+  client.setQueryData(planKey, { ...planExample, plan: null })
+  client.setQueryData(weeks, { weeks: [] })
+  client.setQueryData(month, calendarExample)
+  client.setQueryData(conversationKey(ID), coachConversationExample)
+
+  await applySessionsDraft(client, ID, SESSIONS_DRAFT_ID)
+
+  expect(client.getQueryData(planKey)).toEqual(planExample)
+  expect(client.getQueryState(weeks)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(month)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(true)
+})
+
+it.each([
+  [404, 'There is no such conversation'],
+  [404, 'There is no such draft'],
+  [409, 'A newer draft replaced this one'],
+  [409, 'That week has begun. It is not generated again'],
+  [409, 'The week changed since this draft. Ask the coach for a new one'],
+])(
+  'repeats a refusal of a draft of sessions (%s: %s) and has the plan and the conversation asked for again',
+  async (status, detail) => {
+    stubBackend({
+      [USE_DRAFT]: () => Response.json({ detail }, { status }),
+    })
+    const { client } = withClient()
+    client.setQueryData(planKey, planExample)
+    client.setQueryData(conversationKey(ID), coachConversationExample)
+
+    const refused = await applySessionsDraft(
+      client,
+      ID,
+      SESSIONS_DRAFT_ID,
+    ).catch((error: unknown) => error)
+
+    expect(explain(refused)).toBe(detail.endsWith('.') ? detail : `${detail}.`)
+    expect(client.getQueryState(planKey)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(conversationKey(ID))?.isInvalidated).toBe(true)
+  },
+)
+
+it('waits for a sleeping server before using a draft of sessions, and sends the same request again', async () => {
+  timing.pollMs = 1
+  let up = false
+  const calls = stubBackend({
+    [USE_DRAFT]: () => {
+      if (!up) throw new TypeError('Failed to fetch')
+      return Response.json(planExample)
+    },
+    'GET /health': () => {
+      up = true
+      return Response.json({ status: 'ok' })
+    },
+  })
+  const { client } = withClient()
+
+  expect(await applySessionsDraft(client, ID, SESSIONS_DRAFT_ID)).toEqual(
+    planExample,
+  )
+  expect(calls.map(({ path, body }) => [path, body])).toEqual([
+    [
+      `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
+      undefined,
+    ],
+    ['/health', undefined],
+    [
+      `/api/v1/coach/conversations/${ID}/sessions-drafts/${SESSIONS_DRAFT_ID}/use`,
+      undefined,
+    ],
+  ])
+})
+
+it('asks nothing again when using a draft of sessions got no answer at all', async () => {
+  timing.pollMs = 1
+  timing.giveUpMs = 0
+  stubBackend({
+    [USE_DRAFT]: () => {
+      throw new TypeError('Failed to fetch')
+    },
+    'GET /health': () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  const { client } = withClient()
+  client.setQueryData(planKey, planExample)
+  client.setQueryData(conversationKey(ID), coachConversationExample)
+
+  const failed = await applySessionsDraft(client, ID, SESSIONS_DRAFT_ID).catch(
     (error: unknown) => error,
   )
 

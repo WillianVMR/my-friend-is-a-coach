@@ -360,7 +360,7 @@ def test_the_coach_is_off_by_default_with_its_defaults() -> None:
     assert settings.coach_fallbacks is True
     assert settings.coach_turn_seconds == 90
     assert settings.coach_tool_rounds == 12
-    assert settings.coach_max_output_tokens == 16000
+    assert settings.coach_max_output_tokens == 32000
     assert settings.coach_turns_per_day == 50
 
 

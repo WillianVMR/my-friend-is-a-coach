@@ -105,6 +105,8 @@ def test_a_session_is_its_page_with_each_target_in_the_field_of_its_unit(
         "origin": "engine",
         "locked": False,
         "skipped": False,
+        "written": False,
+        "purpose": None,
         "made_with": {
             "ftp_watts": 250.0,
             "lthr_bpm": 160.0,
@@ -168,6 +170,8 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
         "origin": page["origin"],
         "locked": page["locked"],
         "skipped": page["skipped"],
+        "written": page["written"],
+        "purpose": page["purpose"],
         "made_with": {
             "ftp_watts": snapshot["ftp"],
             "lthr_bpm": snapshot["lthr"],

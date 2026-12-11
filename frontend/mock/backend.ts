@@ -101,6 +101,8 @@ import type {
   SessionStep,
   ShownDraft,
   ShownMessage,
+  ShownSessionsDraft,
+  SessionsDraftSession,
   Sport,
   StreamsBatch,
   SyncCounts,
@@ -5308,6 +5310,16 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    its week is in the last weeks before the event. Under
  *                    it Settings' goals are the `marker-event` inputs scene's
  *                    when the address names no `inputs`
+ *   written          the triathlon scene's plan whose next week holds two
+ *                    sessions the coach wrote, whose draft the athlete used
+ *                    (step C4 of the coach): Over-unders on Tuesday in place
+ *                    of Long intervals, and Hill repeats on Thursday evening
+ *                    in place of the run on the treadmill. Each says "Written
+ *                    by the coach" on Planning and the Calendar, its page
+ *                    says its purpose and steps, the editor offers neither
+ *                    Change length nor Change level on it, and the History
+ *                    says "Used the coach's sessions"
+ *                    (`/calendar/planned/<id>?plan=written`)
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -5394,6 +5406,7 @@ const PLAN_SCENES = [
   'focus',
   'test-week',
   'test-last-weeks',
+  'written',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -5416,7 +5429,8 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'long-distance' ||
   scene === 'focus' ||
   scene === 'test-week' ||
-  scene === 'test-last-weeks'
+  scene === 'test-last-weeks' ||
+  scene === 'written'
 
 /** The scenes of a plan that read a marker goal. */
 type MarkerGoalScene = 'focus' | 'test-week' | 'test-last-weeks'
@@ -5528,6 +5542,7 @@ function session(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -5692,6 +5707,7 @@ function sportSession(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -7163,6 +7179,11 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, week)
       return { plan: withTargetOf(plan, week), weeks }
     }
+    case 'written': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, writtenWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'brief-typed': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       const week = withBrief(
@@ -8009,6 +8030,22 @@ function takesOf(scene: PlanScene, one: PlanSession, today: string) {
       levels: null,
     }
   }
+  // A session the coach wrote has no template: nothing to scale its length
+  // or its level from (step C4 of the coach).
+  if (one.written) {
+    return {
+      takes: [
+        'move_session',
+        'swap_sessions',
+        'replace_session',
+        'skip_session',
+        'delete_session',
+        lock,
+      ] as SessionCommand[],
+      lengths: null,
+      levels: null,
+    }
+  }
   const template = templateOfSession(scene, one)
   const levels = one.key ? (template?.levels ?? null) : null
   const takes: SessionCommand[] = [
@@ -8287,14 +8324,16 @@ function weekThresholds(scene: PlanScene): SessionSnapshot {
 const loadOf = (seconds: number, key: boolean) =>
   round((seconds / 3600) * (key ? 80 : 50))
 
-/** A session as a command leaves it: changed by hand, so manual and locked. */
+/** A session as a command leaves it: changed by hand, so manual (but for the coach's) and locked. */
 const byHand = (
   one: PlanSession,
   changes: Partial<PlanSession>,
 ): PlanSession => ({
   ...one,
   ...changes,
-  origin: 'manual',
+  // A session the coach wrote stays the coach's, moved or swapped
+  // (`app.editing.commands._by_hand`, step C4 of the coach).
+  origin: one.written ? 'coach' : 'manual',
   locked: true,
 })
 
@@ -8334,6 +8373,7 @@ function madeOf(
     skipped: false,
     warned: false,
     edited_outside: null,
+    written: false,
   }
 }
 
@@ -9146,6 +9186,29 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
             ),
           ],
         },
+      ])
+    }
+    case 'written': {
+      const now = writtenWeek(monday, week.made_on)
+      const added = now.sessions.filter((one) => one.written)
+      return history([
+        plan([
+          changeOf(
+            historyId(monday, 1),
+            instantOf(today, '08:05'),
+            ['write_sessions'],
+            [
+              ...['Long intervals', 'Endurance run on the treadmill'].map(
+                (title) => ({
+                  before: asHistory(named(title)),
+                  after: asHistory(named(title), true),
+                }),
+              ),
+              ...added.map((one) => ({ before: null, after: asHistory(one) })),
+            ],
+            { newest: true },
+          ),
+        ]),
       ])
     }
     case 'thresholds': {
@@ -10022,6 +10085,9 @@ function stepsOf(
   one: PlanSession,
   twoKinds: boolean,
 ): Pick<PlannedSessionDetail, 'steps' | 'text'> {
+  // A session the coach wrote: its own steps and text, as kept when written.
+  const wrote = writtenKept.get(one.id)
+  if (wrote !== undefined) return { steps: wrote.steps, text: wrote.text }
   const minutes = one.seconds / 60
   const said = (texts: Record<number, string>) => {
     const text = texts[one.seconds]
@@ -10226,6 +10292,8 @@ function plannedSession(
             one.title === FTP_TEST_TITLE
               ? { marker: 'ftp', after: AFTER_TEST.ftp }
               : null,
+          // The coach's purpose of a session it wrote (step C4 of the coach).
+          purpose: writtenKept.get(one.id)?.purpose ?? null,
         } satisfies PlannedSessionDetail,
       }
     }
@@ -10740,8 +10808,29 @@ function withOutside<T>(
  *     hand, so the card asks the question with all three sentences first.
  *   - "refused": a draft whose Generate is refused with the sentence of a
  *     load above what the week may carry (a 422, as the server answers it).
+ *   - "above": a draft whose load is above the most: its week, as Generate
+ *     takes it as typed, carries the ramp rule's warning, which the card
+ *     shows under "Rules this week breaks".
  *   - "older": two drafts in one turn over two answers; the first is shown
  *     as replaced by the second.
+ *   Of the coach's sessions (step C4 of the coach), looked for before the
+ *   brief's words above:
+ *   - "refused sessions": the coach tried to write the week and the tool
+ *     refused it; the reply says so and leaves no draft.
+ *   - "stale": a single change whose "Use this week" is refused with the
+ *     sentence of a week changed since the draft; the card then stands as
+ *     past.
+ *   - "swap": a single change: the week's first easy session taken away and
+ *     one the coach wrote in its place (Hill repeats for a run, Cadence drills
+ *     for a ride).
+ *   A draft used already, sent again, answers the plan and changes nothing.
+ *   - "sessions": a whole week the coach wrote, of the bike, the run and the
+ *     swim, with steps and repeats, every session of the week taken away and
+ *     one rule broken (W-SPACING). "Use this week" stores it in the page's
+ *     plan scene (generating the week first if it is not planned): Planning
+ *     and the Calendar then show the coach's sessions, each with its page,
+ *     and the History says "Used the coach's sessions".
+ *   A newer draft of either kind replaces an older one of either kind.
  *   - anything else: a short reply after a pause, with one reading line.
  * - Stop, during any turn: the stop is stored about two seconds later, with
  *   the text sent so far, as the server stores it when it sees the closed
@@ -10786,14 +10875,15 @@ const SENT_TO_PROVIDER = [
   'Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.',
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
   "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, every event in force with its name, day, discipline, priority, a B event's lighter days, a triathlon's format and legs, distance and duration, and which A event the plan aims at, and every marker goal in force with its threshold and sport, its test week, focus block and target, whether you reached it, whether you practice its sport and whether the plan reads it.",
-  "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, and each planned session's place in a double threshold day.",
-  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
+  "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, each planned session's place in a double threshold day, who made it as it stands and whether the coach wrote it.",
+  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
-  "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills and the most a draft may ask, the shares the week aims at with no brief and whether they are your own split or the default, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
-  "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
+  "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
+  "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, the rules the week breaks, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
+  "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
 ]
@@ -10812,6 +10902,7 @@ const READING = {
   methodology: 'Reading the methodology',
   briefOptions: "Reading what the week's brief may set",
   draft: "Drafting the week's brief",
+  sessions: "Writing the week's sessions",
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -10877,6 +10968,7 @@ function athleteSaid(
     client_id: clientId,
     ended,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 
@@ -10894,6 +10986,7 @@ function coachSaid(
     client_id: null,
     ended: null,
     drafts: [],
+    sessions_drafts: [],
   }
 }
 
@@ -11034,7 +11127,7 @@ function conversationsListed(): Conversations {
 
 /** The drafts a turn can leave, by the word that chose it. */
 type DraftKind =
-  'draft' | 'replace' | 'refused' | 'older-first' | 'older-second'
+  'draft' | 'replace' | 'refused' | 'above' | 'older-first' | 'older-second'
 
 /** What the stand-in keeps of a draft beside what the screen is shown. */
 interface DraftKept {
@@ -11097,6 +11190,12 @@ function briefOfDraft(
         ...longRide,
         why: 'Made-up: a heavier week for the group ride, the long ride kept as it stands.',
       }
+    case 'above':
+      // Above the most (540 and 412.5), taken as typed with the ramp rule's warning.
+      return {
+        load: several ? 600 : 450,
+        why: 'Made-up: a bigger week while there is time for it, above what the ramp allows.',
+      }
     case 'refused':
       return {
         load: several ? 999 : 420,
@@ -11128,6 +11227,7 @@ function draftOf(kind: DraftKind, scene: PlanScene): ShownDraft {
   const week = withBrief(made, sent, scene)
   const set = week.brief!
   const id = coachId()
+  madeNow(id)
   draftsKept.set(id, {
     sent,
     pretend:
@@ -11183,6 +11283,16 @@ function draftOf(kind: DraftKind, scene: PlanScene): ShownDraft {
         brick_leg: one.brick?.leg ?? null,
         brick_legs: one.brick?.legs ?? null,
       })),
+      // The rules the week breaks, left out when it breaks none, as the server sends them.
+      ...(week.warnings.length > 0
+        ? {
+            warnings: week.warnings.map(({ day, start, sentence }) => ({
+              day,
+              start,
+              sentence,
+            })),
+          }
+        : {}),
     },
     standing: 'offered',
     planned: false,
@@ -11223,7 +11333,9 @@ function withStanding(
   one: MockConversation,
   planScene: PlanScene,
 ): ShownMessage[] {
-  const newest = one.messages.flatMap((message) => message.drafts).at(-1)?.id
+  // The newest draft of either kind: a newer draft of sessions replaces a
+  // brief's, and the other way round (step C4 of the coach).
+  const newest = newestDraftOf(one)
   const state = planStateOf(planScene)
   const monday = nextMondayNow()
   const at = (
@@ -11249,6 +11361,10 @@ function withStanding(
         pretend?.edited ?? false,
       )
     }),
+    sessions_drafts: message.sessions_drafts.map((draft) => ({
+      ...draft,
+      standing: sessionsStanding(draft, newest),
+    })),
   }))
 }
 
@@ -11317,6 +11433,661 @@ function generateFromDraft(
   return answered
 }
 
+// --- the coach's sessions (step C4 of the coach) ---
+
+/** What the stand-in keeps of a session the coach wrote beside its line: the page's own. */
+interface WrittenKept {
+  purpose: string
+  steps: PlannedSessionDetail['steps']
+  text: string
+}
+
+/** Every session the coach wrote, in a week or in a draft, by its id. */
+const writtenKept = new Map<string, WrittenKept>()
+
+let writtenSerial = 0
+
+/** The sessions the coach writes in this stand-in, each invented. */
+type WrittenKind =
+  | 'over-unders'
+  | 'strides'
+  | 'css-hundreds'
+  | 'long-ride'
+  | 'hill-repeats'
+  | 'cadence-drills'
+
+interface WrittenShape {
+  title: string
+  sport: PlannedSport
+  environment: PlanSession['environment']
+  seconds: number
+  reason: keyof typeof REASONS
+  load: number
+  category: SessionsDraftSession['category']
+  purpose: string
+  steps: PlannedSessionDetail['steps']
+  text: string
+}
+
+/**
+ * The invented sessions the coach writes, on the triathlon scene's thresholds
+ * (an FTP of 250 W, a threshold pace of 270 s per km, a CSS of 100 s per
+ * 100 m): each length is the sum of its steps', and each load is made up.
+ */
+const WRITTEN: Record<WrittenKind, WrittenShape> = {
+  // 15 + 3 × (8 + 4) + 10 = 61 min.
+  'over-unders': {
+    title: 'Over-unders',
+    sport: 'bike',
+    environment: 'trainer',
+    seconds: 3660,
+    reason: 'key',
+    load: 66.9,
+    category: 'moderate',
+    purpose:
+      'Made-up: time just under and at threshold, to raise what you can hold for an hour.',
+    steps: [
+      by('warmup', 15, 'ftp', [138, 188], [55, 75]),
+      {
+        count: 3,
+        steps: [
+          by('work', 8, 'ftp', [238, 250], [95, 100]),
+          by('recovery', 4, 'ftp', [125, 150], [50, 60]),
+        ],
+      },
+      by('cooldown', 10, 'ftp', [125, 163], [50, 65]),
+    ],
+    text: 'Warm-up\n- 15m 55-75%\n\n3x\n- 8m 95-100%\n- 4m 50-60%\n\nCool-down\n- 10m 50-65%',
+  },
+  // 600 + 1800 + 6 × (20 + 60) + 300 = 3,180 s.
+  strides: {
+    title: 'Easy run with strides',
+    sport: 'run',
+    environment: 'outdoor',
+    seconds: 3180,
+    reason: 'key',
+    load: 52.8,
+    category: 'high',
+    purpose:
+      'Made-up: easy aerobic running with short strides to keep your legs quick.',
+    steps: [
+      byPace('warmup', 600, [338, 386], [70, 80]),
+      byPace('work', 1800, [318, 360], [75, 85]),
+      {
+        count: 6,
+        steps: [
+          byPace('work', 20, [235, 257], [105, 115]),
+          byPace('recovery', 60, [386, 450], [60, 70]),
+        ],
+      },
+      byPace('cooldown', 300, [360, 450], [60, 75]),
+    ],
+    text: 'Warm-up\n- 10m 5:38/km-6:26/km Pace\n\n- 30m 5:18/km-6:00/km Pace\n\n6x\n- 20s 3:55/km-4:17/km Pace\n- 1m 6:26/km-7:30/km Pace\n\nCool-down\n- 5m 6:00/km-7:30/km Pace',
+  },
+  // 440 + 8 × (99 + 20) + 225 = 1,617 s.
+  'css-hundreds': {
+    title: 'CSS hundreds',
+    sport: 'swim',
+    environment: 'pool',
+    seconds: 1617,
+    reason: 'key',
+    load: 37.2,
+    category: 'high',
+    purpose:
+      'Made-up: repeats at your CSS with short rests, to hold pace when tired.',
+    steps: [
+      byCss('warmup', 440, [108, 112], 400),
+      {
+        count: 8,
+        steps: [
+          byCss('work', 99, [98, 100], 100),
+          byCss('recovery', 20, [130, 140], null),
+        ],
+      },
+      byCss('cooldown', 225, [110, 115], 200),
+    ],
+    text: 'Warm-up\n- 400mtr 1:48/100m-1:52/100m Pace\n\n8x\n- 100mtr 1:38/100m-1:40/100m Pace\n- 20s 2:10/100m-2:20/100m Pace\n\nCool-down\n- 200mtr 1:50/100m-1:55/100m Pace',
+  },
+  // 15 + 165 = 180 min.
+  'long-ride': {
+    title: 'Long endurance ride',
+    sport: 'bike',
+    environment: 'outdoor',
+    seconds: 10800,
+    reason: 'long',
+    load: 127.9,
+    category: 'low',
+    purpose:
+      "Made-up: the week's long ride, all of it easy, for endurance before the build.",
+    steps: [
+      by('warmup', 15, 'ftp', [125, 150], [50, 60]),
+      by('work', 165, 'ftp', [150, 180], [60, 72]),
+    ],
+    text: 'Warm-up\n- 15m 50-60%\n\n- 2h45m 60-72%',
+  },
+  // 900 + 6 × (90 + 150) + 540 = 2,880 s.
+  'hill-repeats': {
+    title: 'Hill repeats',
+    sport: 'run',
+    environment: 'outdoor',
+    seconds: 2880,
+    reason: 'key',
+    load: 47.1,
+    category: 'high',
+    purpose:
+      'Made-up: short climbs run hard, for strength in the legs without a long session.',
+    steps: [
+      byPace('warmup', 900, [338, 386], [70, 80]),
+      {
+        count: 6,
+        steps: [
+          byPace('work', 90, [240, 257], [105, 112]),
+          byPace('recovery', 150, [386, 450], [60, 70]),
+        ],
+      },
+      byPace('cooldown', 540, [360, 450], [60, 75]),
+    ],
+    text: 'Warm-up\n- 15m 5:38/km-6:26/km Pace\n\n6x\n- 1m30s 4:00/km-4:17/km Pace\n- 2m30s 6:26/km-7:30/km Pace\n\nCool-down\n- 9m 6:00/km-7:30/km Pace',
+  },
+  // 10 + 5 × (3 + 2) + 10 = 45 min.
+  'cadence-drills': {
+    title: 'Cadence drills',
+    sport: 'bike',
+    environment: 'trainer',
+    seconds: 2700,
+    reason: 'fill',
+    load: 27.4,
+    category: 'low',
+    purpose:
+      'Made-up: easy riding with spells of quick pedalling, for a smoother stroke.',
+    steps: [
+      by('warmup', 10, 'ftp', [138, 175], [55, 70]),
+      {
+        count: 5,
+        steps: [
+          by('work', 3, 'ftp', [150, 175], [60, 70]),
+          by('recovery', 2, 'ftp', [125, 150], [50, 60]),
+        ],
+      },
+      by('cooldown', 10, 'ftp', [125, 150], [50, 60]),
+    ],
+    text: 'Warm-up\n- 10m 55-70%\n\n5x\n- 3m 60-70%\n- 2m 50-60%\n\nCool-down\n- 10m 50-60%',
+  },
+}
+
+/**
+ * A session the coach wrote, on the day `offset` days after the Monday: its
+ * line as a week lists it, and its purpose, steps and text kept for its page.
+ * Its id is new each time, as the server's would be.
+ */
+function coachWrote(
+  kind: WrittenKind,
+  monday: string,
+  offset: number,
+  start: string,
+): PlanSession {
+  const shape = WRITTEN[kind]
+  const id = `019b0c0c-0000-7000-8000-${String(++writtenSerial).padStart(12, '0')}`
+  writtenKept.set(id, {
+    purpose: shape.purpose,
+    steps: shape.steps,
+    text: shape.text,
+  })
+  return {
+    id,
+    day: daysAfter(monday, offset),
+    start,
+    seconds: shape.seconds,
+    title: shape.title,
+    sport: shape.sport,
+    environment: shape.environment,
+    key: shape.reason === 'key',
+    level: null,
+    load: shape.load,
+    reason: {
+      case: shape.reason,
+      sentence: REASONS_BY_SPORT[shape.sport][shape.reason],
+    },
+    brick: null,
+    double: null,
+    origin: 'coach',
+    locked: false,
+    skipped: false,
+    warned: false,
+    edited_outside: null,
+    written: true,
+  }
+}
+
+/** The category of a session as the server works it out: a written one's by its kind. */
+function categoryOf(one: PlanSession): SessionsDraftSession['category'] {
+  const shape = Object.values(WRITTEN).find(
+    (each) => each.title === one.title && one.written,
+  )
+  if (shape !== undefined) return shape.category
+  return one.key ? 'high' : 'low'
+}
+
+/**
+ * The `written` scene's week from `monday`: the triathlon scene's, Long
+ * intervals and the run on the treadmill taken away and the coach's
+ * Over-unders (Tuesday 18:00) and Hill repeats (Thursday 18:30) in their
+ * place, as a change of the week, its sums its sessions'.
+ */
+function writtenWeek(monday: string, madeOn: string): PlannedWeek {
+  const sessions = [
+    ...triathlonWeek(monday, madeOn).sessions.filter(
+      (one) =>
+        one.title !== 'Long intervals' &&
+        one.title !== 'Endurance run on the treadmill',
+    ),
+    coachWrote('over-unders', monday, 1, '18:00'),
+    coachWrote('hill-repeats', monday, 3, '18:30'),
+  ].sort((a, b) => `${a.day} ${a.start}`.localeCompare(`${b.day} ${b.start}`))
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    edited: true,
+  }
+}
+
+/** The week with `sessions` in place of its own, its sums theirs, changed by hand. */
+function withSessions(
+  week: PlannedWeek,
+  sessions: PlanSession[],
+  warnings: EditViolation[],
+): PlannedWeek {
+  const sorted = [...sessions].sort((a, b) =>
+    `${a.day} ${a.start}`.localeCompare(`${b.day} ${b.start}`),
+  )
+  const sums = draftSums(week, sorted)
+  return {
+    ...week,
+    load: sums.load,
+    seconds: sums.seconds,
+    by_sport: sums.bySport.map((one) => ({
+      sport: one.sport,
+      seconds: one.planned_seconds,
+      load: one.load,
+      share: one.share,
+    })),
+    sessions: sorted,
+    edited: true,
+    warnings,
+  }
+}
+
+/**
+ * A week's sums from its sessions, as the server works them out: each of the
+ * week's own sports and of the sessions', in the order bike, run, swim.
+ */
+function draftSums(week: PlannedWeek, sessions: PlanSession[]) {
+  const standing = sessions.filter((one) => !one.skipped)
+  const load = round(standing.reduce((sum, one) => sum + one.load, 0))
+  const seconds = standing.reduce((sum, one) => sum + one.seconds, 0)
+  const sports = (['bike', 'run', 'swim'] as const).filter(
+    (sport) =>
+      week.by_sport.some((one) => one.sport === sport) ||
+      standing.some((one) => one.sport === sport),
+  )
+  return {
+    load,
+    seconds,
+    bySport: sports.map((sport) => {
+      const own = standing.filter((one) => one.sport === sport)
+      const sportSeconds = own.reduce((sum, one) => sum + one.seconds, 0)
+      return {
+        sport,
+        planned_seconds: sportSeconds,
+        load: round(own.reduce((sum, one) => sum + one.load, 0)),
+        share: seconds === 0 ? 0 : sportSeconds / seconds,
+      }
+    }),
+  }
+}
+
+/**
+ * The server's sentence of a week changed since a draft of sessions
+ * (`app.editing.store.WEEK_CHANGED`), sent as every 409 is: without its last
+ * full stop, which the screen adds.
+ */
+const SESSIONS_STALE =
+  'The week changed since this draft. Ask the coach for a new one'
+
+/** The drafts of sessions a turn can leave, by the word that chose it. */
+type SessionsDraftKind = 'sessions' | 'swap' | 'stale'
+
+/** What the stand-in keeps of a draft of sessions beside what the screen is shown. */
+interface SessionsDraftKept {
+  /** The ids it takes away, and the sessions it adds, as they would be stored. */
+  remove: string[]
+  /**
+   * It takes away every session not locked and not of a day gone by
+   * (`remove_all`), the only way a draft of a week not made yet takes any away:
+   * that week's sessions have no ids to name.
+   */
+  removeAll: boolean
+  add: PlanSession[]
+  warnings: EditViolation[]
+  /** Its use is refused with the sentence of a week changed since it. */
+  stale: boolean
+  /** Its sessions were used; or it was refused as stale, and is past. */
+  used: boolean
+  past: boolean
+  /** The History's change its use stored; null until it is used. */
+  change: string | null
+  /**
+   * The scene, and its week as the draft read it (undefined for a week not
+   * made yet): an edit replaces the week, so a week no longer the same object
+   * is no longer as the draft read it.
+   */
+  scene: PlanScene
+  read: PlannedWeek | undefined
+}
+
+const sessionsDraftsKept = new Map<string, SessionsDraftKept>()
+
+/** The order drafts of either kind were made in: the newest of a conversation is the one that counts. */
+const draftOrder = new Map<string, number>()
+let draftsMade = 0
+const madeNow = (id: string) => draftOrder.set(id, ++draftsMade)
+
+/**
+ * A draft of sessions of the week Generate makes now in a scene, read from
+ * the week as the scene holds it (or as Generate would make it, when it is
+ * not planned):
+ *
+ * - `sessions`: every session of the week taken away, and a week the coach
+ *   wrote in their place: Over-unders on Tuesday, an easy run with strides
+ *   on Wednesday morning, CSS hundreds on Thursday and the long ride on
+ *   Saturday; the run's spacing after the Over-unders broken (W-SPACING).
+ * - `swap` and `stale`: the week's first easy session taken away, and one the
+ *   coach wrote of the same sport at its day and start in its place: Hill
+ *   repeats for a run, Cadence drills otherwise. `stale` is refused when used.
+ */
+function sessionsDraftOf(
+  kind: SessionsDraftKind,
+  scene: PlanScene,
+): ShownSessionsDraft {
+  const monday = nextMondayNow()
+  const stored = planStateOf(scene).weeks.get(monday)
+  const week = stored ?? madeWeekOf(scene, monday)
+  let remove: PlanSession[]
+  let add: PlanSession[]
+  let warnings: EditViolation[] = []
+  let why: string
+  const today = dayBefore(0)
+  if (kind === 'sessions') {
+    remove = week.sessions.filter((one) => !one.locked && one.day >= today)
+    add = [
+      coachWrote('over-unders', monday, 1, '18:00'),
+      coachWrote('strides', monday, 2, '07:00'),
+      coachWrote('css-hundreds', monday, 3, '12:30'),
+      coachWrote('long-ride', monday, 5, '08:00'),
+    ]
+    warnings = [
+      {
+        invariant: 'W-SPACING',
+        case: 'too_close',
+        sentence:
+          'This key session starts too soon after the key session before it.',
+        day: daysAfter(monday, 2),
+        start: '07:00',
+        new: true,
+      },
+    ]
+    why =
+      'Made-up: a week of three disciplines with one harder session each and an easy long ride.'
+  } else {
+    const out =
+      week.sessions.find((one) => !one.key && one.sport === 'run') ??
+      week.sessions.find((one) => !one.key) ??
+      week.sessions[0]!
+    // A week not made yet has no ids to name: the draft only adds.
+    remove = stored === undefined ? [] : [out]
+    const offset = (startOf(out.day) - startOf(monday)) / DAY_MS
+    add = [
+      coachWrote(
+        out.sport === 'run' ? 'hill-repeats' : 'cadence-drills',
+        monday,
+        offset,
+        out.start,
+      ),
+    ]
+    why =
+      out.sport === 'run'
+        ? 'Made-up: short hill repeats in place of the easy run, for strength without a long session.'
+        : 'Made-up: cadence drills in place of the easy ride, for a smoother stroke.'
+  }
+  const removed = new Set(remove.map((one) => one.id))
+  const standing = [
+    ...week.sessions.filter((one) => !removed.has(one.id)),
+    ...add,
+  ].sort((a, b) => `${a.day} ${a.start}`.localeCompare(`${b.day} ${b.start}`))
+  const added = new Set(add.map((one) => one.id))
+  const sums = draftSums(week, standing)
+  const id = coachId()
+  madeNow(id)
+  sessionsDraftsKept.set(id, {
+    remove: remove.map((one) => one.id),
+    removeAll: kind === 'sessions',
+    add,
+    warnings,
+    stale: kind === 'stale',
+    used: false,
+    past: false,
+    change: null,
+    scene,
+    read: stored,
+  })
+  return {
+    id,
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    standing: 'offered',
+    why,
+    // A week not made yet holds no stored session to list as taken away.
+    removed:
+      stored === undefined
+        ? []
+        : remove.map((one) => ({
+            id: one.id,
+            day: one.day,
+            title: one.title,
+          })),
+    sessions: standing.map((one) => {
+      // An engine session's steps are not shown on the card; any it has no text for are left out.
+      let steps: SessionsDraftSession['steps'] = []
+      try {
+        steps = stepsOf(one, false).steps
+      } catch {
+        // The stand-in has no steps for it.
+      }
+      return {
+        // Nothing of a week not made yet is stored, so nothing has an id.
+        id: added.has(one.id) || stored === undefined ? null : one.id,
+        day: one.day,
+        start: one.start,
+        length_seconds: one.seconds,
+        title: one.title,
+        sport: one.sport,
+        environment: one.environment,
+        key: one.key,
+        level: one.written ? null : one.level,
+        load: one.load,
+        reason: one.reason.sentence,
+        brick_kind: one.brick?.kind ?? null,
+        brick_leg: one.brick?.leg ?? null,
+        brick_legs: one.brick?.legs ?? null,
+        double: one.double,
+        written: one.written,
+        purpose: writtenKept.get(one.id)?.purpose ?? null,
+        category: categoryOf(one),
+        steps,
+      }
+    }),
+    warnings: warnings.map(({ day, start, sentence }) => ({
+      day,
+      start,
+      sentence,
+    })),
+    target_load: week.target_load,
+    load: sums.load,
+    planned_seconds: sums.seconds,
+    by_sport: sums.bySport,
+  }
+}
+
+/** Where a draft of sessions stands now, as the server works it out at each read. */
+function sessionsStanding(
+  draft: ShownSessionsDraft,
+  newest: string | undefined,
+): ShownSessionsDraft['standing'] {
+  const kept = sessionsDraftsKept.get(draft.id)
+  if (kept !== undefined && usedStill(kept, draft.week_start)) return 'used'
+  if (draft.id !== newest) return 'replaced'
+  if (
+    draft.week_start !== nextMondayNow() ||
+    kept === undefined ||
+    kept.past ||
+    planStateOf(kept.scene).weeks.get(draft.week_start) !== kept.read
+  ) {
+    return 'past'
+  }
+  return 'offered'
+}
+
+/**
+ * Whether a draft's sessions are used: its change is still the newest of its
+ * week. A later change by hand leaves it not used, as the server reads it.
+ */
+function usedStill(kept: SessionsDraftKept, monday: string): boolean {
+  if (!kept.used) return false
+  const week = planStateOf(kept.scene).weeks.get(monday)
+  const newest =
+    week === undefined ? undefined : currentChanges(kept.scene, week)[0]
+  return newest?.id === kept.change
+}
+
+/** `POST /coach/conversations/{id}/sessions-drafts/{draft_id}/use`, roughly as the server answers it. */
+const A_SESSIONS_DRAFT_USE =
+  /^POST \/api\/v1\/coach\/conversations\/([^/]+)\/sessions-drafts\/([^/]+)\/use$/
+
+function answerSessionsDraftUse(
+  conversationId: string,
+  draftId: string,
+  scene: PlanScene,
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  const one = foundConversation(conversationId)
+  if (one === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchConversation } }
+  }
+  const found = one.messages
+    .flatMap((message) => message.sessions_drafts)
+    .find((draft) => draft.id === draftId)
+  const kept = sessionsDraftsKept.get(draftId)
+  if (found === undefined || kept === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchDraft } }
+  }
+  // The server asks for the newest draft first, before anything else.
+  if (draftId !== newestDraftOf(one)) {
+    return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
+  }
+  // Used already: while its change is still the week's newest, the same
+  // request again answers the plan and writes nothing; after another change,
+  // the week is no longer as the draft read it.
+  if (kept.used) {
+    if (!usedStill(kept, found.week_start)) {
+      return { status: 409, body: { detail: SESSIONS_STALE } }
+    }
+    return {
+      status: 200,
+      body: planAnswer(scene, methodology, inputs, history),
+    }
+  }
+  if (
+    kept.stale ||
+    kept.past ||
+    planStateOf(scene).weeks.get(found.week_start) !== kept.read
+  ) {
+    kept.past = true
+    return { status: 409, body: { detail: SESSIONS_STALE } }
+  }
+  const monday = found.week_start
+  const weeks = planStateOf(scene).weeks
+  // A week not yet made is generated first, in the same transaction.
+  if (!weeks.has(monday)) {
+    const made = generate(
+      { week_start: monday, replace: true },
+      scene,
+      methodology,
+      inputs,
+      history,
+    )
+    if (made.status !== 200) return made
+  }
+  const week = weeks.get(monday)!
+  const removed = new Set(kept.remove)
+  const today = dayBefore(0)
+  const now = withSessions(
+    week,
+    [
+      ...week.sessions.filter((each) =>
+        kept.removeAll
+          ? each.locked || each.day < today
+          : !removed.has(each.id),
+      ),
+      ...kept.add,
+    ],
+    kept.warnings,
+  )
+  weeks.set(monday, now)
+  // The History lists it as one change, newest, that takes a revert.
+  const changes = currentChanges(scene, week)
+  for (const change of changes) change.newest = false
+  kept.change = coachId()
+  changes.unshift(
+    changeOf(
+      kept.change,
+      new Date().toISOString(),
+      ['write_sessions'],
+      [
+        ...week.sessions
+          .filter((each) => !now.sessions.includes(each))
+          .map((each) => ({
+            before: asHistory(each),
+            after: asHistory(each, true),
+          })),
+        ...kept.add.map((each) => ({ before: null, after: asHistory(each) })),
+      ],
+      { newest: true, violations: kept.warnings },
+    ),
+  )
+  kept.used = true
+  return {
+    status: 200,
+    body: planAnswer(scene, methodology, inputs, history),
+  }
+}
+
+/** The newest draft of either kind in a conversation, which alone may be offered. */
+function newestDraftOf(one: MockConversation): string | undefined {
+  let newest: string | undefined
+  let at = -1
+  for (const message of one.messages) {
+    for (const draft of [...message.drafts, ...message.sessions_drafts]) {
+      const order = draftOrder.get(draft.id) ?? 0
+      if (order > at) {
+        at = order
+        newest = draft.id
+      }
+    }
+  }
+  return newest
+}
+
 // --- a turn's scripts ---
 
 /** A step of a turn: a pause, a reply written in pieces, a tool read, or the end. */
@@ -11328,7 +12099,12 @@ type Beat =
 
 /** How a turn ends, and what is stored of it. */
 type TurnClose =
-  | { how: 'done'; unsupported: string[]; drafts?: DraftKind[] }
+  | {
+      how: 'done'
+      unsupported: string[]
+      drafts?: DraftKind[]
+      sessions?: SessionsDraftKind[]
+    }
   | { how: 'max_tokens' }
   | { how: 'rate_limited' }
   | { how: 'cut' }
@@ -11439,6 +12215,16 @@ const REFUSED: Beat[] = [
   { end: { how: 'done', unsupported: [], drafts: ['refused'] } },
 ]
 
+const ABOVE: Beat[] = [
+  ...DRAFT_READS,
+  {
+    write:
+      'Here is a bigger week, as you asked. Its load is above what the ramp allows, so the engine warns about it; generate it from the card if you accept that.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], drafts: ['above'] } },
+]
+
 const OLDER: Beat[] = [
   ...DRAFT_READS,
   {
@@ -11461,12 +12247,70 @@ const OLDER: Beat[] = [
   },
 ]
 
+/** What a turn that writes sessions reads first, as the coach's instructions ask. */
+const SESSIONS_READS: Beat[] = [
+  { pause: 1_200 },
+  { write: 'Let me read where you stand and what the week holds.', every: 90 },
+  { read: READING.state },
+  { pause: 600 },
+  { read: READING.week },
+  { pause: 900 },
+  { read: READING.sessions },
+  { pause: 1_200 },
+]
+
+const SESSIONS: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'Here is the week, one harder session in each sport and an easy long ride. The run comes the morning after the over-unders, so the engine warns about the spacing; the strides are short, so I kept it. Use it from the card if it suits you.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], sessions: ['sessions'] } },
+]
+
+const SWAP: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'Here is one change: the easy session out, and one I wrote in its place, at the same time. The rest of the week stays as it is.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], sessions: ['swap'] } },
+]
+
+const STALE: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'Here is one change for the week. If the week changes before you use it, ask me for a new one.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], sessions: ['stale'] } },
+]
+
+const REFUSED_SESSIONS: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'I tried to write the week, but the engine refused it: two of the sessions I wrote overlapped in time on Thursday. I have not left a draft. Tell me which of the two matters more and I will write it again.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [] } },
+]
+
 /** The words that choose a script, in the order they are looked for. */
 const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['refuse', 'refuse'],
   ['ceiling', 'ceiling'],
+  // Of the coach's sessions (step C4 of the coach), before the brief's words.
+  ['refused sessions', REFUSED_SESSIONS],
+  ['stale', STALE],
+  ['swap', SWAP],
+  ['sessions', SESSIONS],
   ['replace', REPLACE],
   ['refused', REFUSED],
+  ['above', ABOVE],
   ['older', OLDER],
   ['draft', DRAFT],
   ['cut', CUT],
@@ -11619,6 +12463,9 @@ function endTurn(
       last.unsupported_numbers = close.unsupported
       // The drafts of the turn, on its last coach message, as the server stores them.
       last.drafts = (close.drafts ?? []).map((kind) => draftOf(kind, planScene))
+      last.sessions_drafts = (close.sessions ?? []).map((kind) =>
+        sessionsDraftOf(kind, planScene),
+      )
       one.messages.push(...said, last)
       athlete.ended = FINISHED
       addTokens(one.tokens, TURN_TOKENS)
@@ -11929,6 +12776,17 @@ function answer(
       publishScene,
     )
   }
+  const usedDraft = A_SESSIONS_DRAFT_USE.exec(route)
+  if (usedDraft) {
+    return answerSessionsDraftUse(
+      decodeURIComponent(usedDraft[1] ?? ''),
+      decodeURIComponent(usedDraft[2] ?? ''),
+      planScene,
+      methodology,
+      inputs,
+      history,
+    )
+  }
   const fromDraft = A_DRAFT_GENERATE.exec(route)
   if (fromDraft) {
     return generateFromDraft(
@@ -12164,7 +13022,11 @@ export function mockBackend(): Plugin {
             response.end(JSON.stringify(found.body))
           }
           const route = `${method} ${url.pathname}`
-          if (SLOW.has(route) || A_DRAFT_GENERATE.test(route)) {
+          if (
+            SLOW.has(route) ||
+            A_DRAFT_GENERATE.test(route) ||
+            A_SESSIONS_DRAFT_USE.test(route)
+          ) {
             setTimeout(send, SLOW_MS)
           } else {
             send()

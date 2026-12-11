@@ -1780,7 +1780,7 @@ def test_the_requests_the_real_adapter_sends() -> None:
     assert second["tools"] == first["tools"]
     assert second["system"] == first["system"]
     # The second question: the coach's own instructions and the application's ceiling.
-    assert third["max_tokens"] == fourth["max_tokens"] == 16000
+    assert third["max_tokens"] == fourth["max_tokens"] == 32000
     assert third["system"] == [
         {
             "type": "text",
@@ -1810,7 +1810,7 @@ def test_the_requests_the_real_adapter_sends() -> None:
     for request in (fifth, sixth, seventh):
         assert request["system"] == third["system"]
         assert [tool["name"] for tool in request["tools"]] == [*TOOLS]
-        assert request["max_tokens"] == 16000
+        assert request["max_tokens"] == 32000
         assert request["thinking"] == first["thinking"]
         assert request["output_config"] == {"effort": "high"}
     assert fifth["messages"] == [

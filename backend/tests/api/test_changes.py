@@ -239,6 +239,7 @@ def test_a_week_with_several_changes_answers_them_newest_first(
         "skipped": False,
         "warned": False,
         "edited_outside": None,
+        "written": False,
         "deleted": False,
     }
     (one_session,) = by_kind["move_session"]["sessions"]

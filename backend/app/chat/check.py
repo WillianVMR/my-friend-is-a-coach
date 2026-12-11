@@ -1,6 +1,7 @@
-"""Check the coach's model provider with three real questions (steps C1 to C3 of the coach).
+"""Check the coach's model provider with real questions (steps C1 to C4 of the coach).
 
     docker compose exec backend python -m app.chat.check
+    docker compose exec backend python -m app.chat.check --sessions
 
 Needs COACH_PROVIDER and its key. It builds the provider from the settings, as
 the application does, and asks it three made-up questions, one after the other.
@@ -66,7 +67,27 @@ twice in one answer. It holds when every call was accepted, the model called
 last answer ended with text. A draft before the options, a reason with a number
 or a real tool called are printed and fail nothing: they are observations.
 
-A real tool the model calls, other than the two the third question answers, is
+With `--sessions` the first question is asked, and when it held the sessions question in
+place of the second and the third (step C4 of the coach). It shows that a model given the
+real instructions writes the sessions of a week that the tool's own engine accepts. It is
+sent the instructions of the third question and the real tools' definitions, and a
+question that says it is a check with invented data and quotes the athlete: "sessions
+every day I can train". `get_week` is answered with a made-up empty week
+(`MADE_UP_WEEK_READ`), `get_brief_options` with the third question's made-up options,
+whose days and windows are the days the made-up athlete can train, and the first
+`propose_sessions` of an answer is judged as the tool judges it, by its own code
+(`reason_refusal`, `written_of`, `judged`), on a made-up week held in memory
+(`sessions_week`): nothing in it, the options' windows, a rider's made-up thresholds and
+the build phase of the methodology whose notes the instructions hold. At most seven calls.
+It prints, besides each call's lines: how many calls; whether `propose_sessions` was
+called; how many drafts; how many were refused before one stood, by the schema, by the
+reason or by the engine's case; whether one stood, and of the last that stood how many
+sessions on how many days and its warnings counted by rule; the tokens and seconds of all
+calls; whether every number of the reply is supported, as a turn's are checked; and
+whether a tool was called twice in one answer. It holds when every call was accepted, a
+draft stood and the last answer ended with text.
+
+A real tool the model calls, other than those a question answers, is
 answered with a fixed error and nothing is run. The command opens no database
 connection and reads no stored data, asks nothing about the athlete and sends
 nothing of the athlete: the instructions and the notes are public text of the
@@ -78,8 +99,8 @@ exception's message. A failure is printed as the class of the contract's error
 and its fixed sentence; the adapter's own warning line (the library error's
 class and its HTTP status) goes to standard error.
 
-Exit status 0 when all three questions held, 1 when any did not, 2 when no
-provider or key is set.
+Exit status 0 when every question asked held, 1 when any did not, 2 when no
+provider or key is set or the command is given another argument.
 """
 
 import json
@@ -88,12 +109,14 @@ import re
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from time import monotonic
-from typing import TextIO
+from typing import Literal, TextIO
 
 from pydantic import ValidationError
 
+from app.athlete.availability import Limits, Window
+from app.athlete.week import week_of
 from app.chat.contract import (
     AnswerEnd,
     ChatProvider,
@@ -114,7 +137,7 @@ from app.chat.contract import (
     closed_schema,
 )
 from app.chat.notes import check_notes
-from app.chat.numbers import holds_a_number
+from app.chat.numbers import holds_a_number, reply_of, unsupported_numbers
 from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import BAD_ARGUMENTS, FAILED, ONE_BRIEF, FailedKind
@@ -132,6 +155,7 @@ from app.chat.tools.brief_options import (
     OptionsSplit,
     OptionsSportMost,
     OptionsTemplate,
+    OptionsWindow,
 )
 from app.chat.tools.common import NoArguments
 from app.chat.tools.propose_brief import (
@@ -143,9 +167,27 @@ from app.chat.tools.propose_brief import (
     DraftWeek,
     ProposeResult,
 )
+from app.chat.tools.propose_sessions import (
+    PROPOSE_SESSIONS,
+    UNMADE,
+    ProposeSessionsArguments,
+    ProposeSessionsResult,
+    ReadWeek,
+    SessionsRefused,
+    judged,
+    reason_refusal,
+    written_of,
+)
+from app.chat.tools.week import GET_WEEK, DoneSums, WeekDay, WeekResult
+from app.editing.commands import Editing
+from app.editing.preview import Checked, reading_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_installed
+from app.methodology.schema import PhaseName
+from app.planner import written as planned_written
+from app.planner.model import Snapshot
 from app.planner.week import LIMITED_BY
 from app.settings import Settings, get_settings
+from app.validation.week import WeekContext
 
 # --- the first question --------------------------------------------------------------------------
 
@@ -240,7 +282,7 @@ MADE_UP_OPTIONS = BriefOptionsResult(
     planned_days=3,
     sports=["bike"],
     refused=None,
-    load=OptionsLoad(methodology=300.0, set_by="progression", most=345.0),
+    load=OptionsLoad(methodology=300.0, set_by="progression", most=345.0, above_most="warned"),
     split=OptionsSplit(
         step_percent=5,
         least_percent=10,
@@ -250,9 +292,24 @@ MADE_UP_OPTIONS = BriefOptionsResult(
     ),
     bricks=[],
     days=[
-        OptionsDay(day="tue", date=_on(1), sports=["bike"]),
-        OptionsDay(day="thu", date=_on(3), sports=["bike"]),
-        OptionsDay(day="sat", date=_on(5), sports=["bike"]),
+        OptionsDay(
+            day="tue",
+            date=_on(1),
+            sports=["bike"],
+            windows=[OptionsWindow(start="06:00", end="07:30", sports=["bike"])],
+        ),
+        OptionsDay(
+            day="thu",
+            date=_on(3),
+            sports=["bike"],
+            windows=[OptionsWindow(start="18:00", end="19:30", sports=["bike"])],
+        ),
+        OptionsDay(
+            day="sat",
+            date=_on(5),
+            sports=["bike"],
+            windows=[OptionsWindow(start="08:00", end="12:00", sports=["bike"])],
+        ),
     ],
     keys=OptionsKeys(
         least=1,
@@ -380,6 +437,64 @@ PARTS = tuple(name for name in PROPOSE_BRIEF.arguments.model_fields if name != "
 
 THIRD_NOT_ASKED = "The third question was not asked, since the second did not hold."
 THIRD_HELD = "The third question held as the adapter expects."
+
+# --- the sessions question -----------------------------------------------------------------------
+
+# What `get_week` is answered with, whatever day it asked: the made-up week, nothing planned
+# and nothing done, built from the tool's own result model.
+MADE_UP_WEEK_READ = WeekResult(
+    first_day=_MONDAY,
+    last_day=_on(6),
+    today=_on(-3),
+    series_last_day=_on(-4),
+    done=DoneSums(
+        activities=0,
+        seconds=0,
+        load=0.0,
+        activities_with_a_load=0,
+        activities_with_our_load=0,
+        fitness=40.0,
+        fatigue=45.0,
+        form=-5.0,
+        as_of=_on(-4),
+    ),
+    planned=None,
+    days=[WeekDay(day=_on(day), planned=[], done=[]) for day in range(7)],
+)
+WEEK_READ_RESULT = MADE_UP_WEEK_READ.model_dump_json()
+WEEK_READ_TOOL = GET_WEEK.name
+SESSIONS_TOOL = PROPOSE_SESSIONS.name
+# What any other tool the model calls is answered with: nothing is run.
+OTHER_THAN_THE_SESSIONS = json.dumps(
+    {"error": f"This check runs only {WEEK_READ_TOOL}, {OPTIONS_TOOL} and {SESSIONS_TOOL}"}
+)
+SESSIONS_QUESTION = (
+    "This is a check of a connection, with invented data only: nothing about a real athlete "
+    'is involved. The athlete writes: "Write my coming week yourself: sessions every day I '
+    'can train." Read the week and what its days allow first, then write its sessions.'
+)
+# The reads, the draft, three more tries when the engine or the schema refuses one, and the
+# final text.
+SESSIONS_CALLS = 7
+# The made-up athlete's day, the Friday before the made-up week, and the thresholds the
+# engine works the targets out from: a rider's only, as the made-up options say.
+SESSIONS_TODAY = _on(-3)
+SESSIONS_SNAPSHOT = Snapshot(ftp=250.0, lthr=165.0, threshold_pace=None, css=None)
+SESSIONS_PHASE: PhaseName = "build"
+# The days the made-up athlete can train, and when: those of the made-up options.
+SESSIONS_WINDOWS = {
+    one.date: tuple(
+        Window(time.fromisoformat(each.start), time.fromisoformat(each.end), tuple(each.sports))
+        for each in one.windows
+    )
+    for one in MADE_UP_OPTIONS.days
+}
+
+SESSIONS_NOT_ASKED = "The sessions question was not asked, since the first did not hold."
+NO_METHODOLOGY = "The sessions question was not asked: no methodology is installed."
+SESSIONS_HELD = "The sessions question held as the adapter expects."
+
+Scenario = Literal["brief", "sessions"]
 
 # A model's name is printed only when it is made of these.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
@@ -847,6 +962,257 @@ def _third_question(
     return True
 
 
+def sessions_week(methodology: LoadedMethodology) -> ReadWeek:
+    """The made-up week the sessions question's drafts are written into, held in memory as
+    the editor holds a week not planned yet: nothing in it, the made-up options' windows,
+    the made-up thresholds, judged against `methodology`'s build phase. Nothing is read
+    from a database."""
+    week = week_of(_MONDAY)
+    return ReadWeek(
+        held=(),
+        editing=Editing(
+            week=week,
+            today=SESSIONS_TODAY,
+            methodology=methodology,
+            phase=SESSIONS_PHASE,
+            snapshot=SESSIONS_SNAPSHOT,
+            sports=("bike",),
+        ),
+        checked=Checked(
+            context=WeekContext(
+                methodology=methodology,
+                windows={day: SESSIONS_WINDOWS.get(day, ()) for day in week.days},
+                limits=Limits(max_sessions_per_day=2, weekly_minutes_max=None),
+                fitness_before=40.0,
+            ),
+            week=week,
+            phase=SESSIONS_PHASE,
+            fatigue_before=45.0,
+            sports=("bike",),
+        ),
+        target_load=MADE_UP_OPTIONS.load.methodology,
+        phase=methodology.phase(SESSIONS_PHASE),
+        read=UNMADE + reading_of(()),
+        unmade=True,
+    )
+
+
+@dataclass
+class _Written:
+    """What the sessions question's drafts came to, in order: each draft's outcome (the
+    schema, the reason, a refusal's case, or that it stood), and the last that stood with
+    its sessions' days and the rules it breaks."""
+
+    outcomes: list[str] = field(default_factory=list)
+    sessions: int = 0
+    days: int = 0
+    rules: tuple[str, ...] = ()
+
+
+_SCHEMA = "the schema"
+_REASON = "the reason"
+_STOOD = "stood"
+
+
+def _drafted_sessions(
+    answer: _Answer, read: ReadWeek, written: _Written
+) -> tuple[Message, Message]:
+    """An answer of the sessions question as the loop stores it, and the result of each of
+    its calls: the made-up week and options, the first draft of the answer judged by the
+    tool's own engine on the made-up week (the loop's sentence for arguments that do not
+    match the schema, the tool's for a reason refused), the loop's "One brief at a time"
+    for a second draft in one answer, and the fixed error for any other tool."""
+    results: list[ToolResult] = []
+    drafted = False
+    for call in answer.calls:
+        if call.name == WEEK_READ_TOOL:
+            results.append(ToolResult(call_id=call.id, content=WEEK_READ_RESULT, is_error=False))
+        elif call.name == OPTIONS_TOOL:
+            results.append(ToolResult(call_id=call.id, content=OPTIONS_RESULT, is_error=False))
+        elif call.name == SESSIONS_TOOL and drafted:
+            results.append(_error(ONE_BRIEF, call))
+        elif call.name == SESSIONS_TOOL:
+            drafted = True
+            results.append(_judge(call, read, written))
+        else:
+            results.append(
+                ToolResult(call_id=call.id, content=OTHER_THAN_THE_SESSIONS, is_error=True)
+            )
+    return _assistant(answer), Message(role="tool", parts=tuple(results))
+
+
+def _judge(call: ToolCall, read: ReadWeek, written: _Written) -> ToolResult:
+    """A draft of sessions as the tool answers it, on the made-up week."""
+    try:
+        arguments = ProposeSessionsArguments.model_validate_json(
+            json.dumps(call.arguments), strict=True
+        )
+    except ValidationError:
+        written.outcomes.append(_SCHEMA)
+        return _error(BAD_ARGUMENTS, call)
+    why = arguments.why.strip()
+    refusal = reason_refusal(why)
+    if refusal is not None:
+        written.outcomes.append(_REASON)
+        return _error(refusal, call)
+
+    def result(found: ProposeSessionsResult) -> ToolResult:
+        return ToolResult(call_id=call.id, content=found.model_dump_json(), is_error=False)
+
+    week = read.editing.week
+    try:
+        add = written_of(arguments.add)
+    except planned_written.Refused as refused:
+        written.outcomes.append(refused.refusal.case)
+        return result(
+            ProposeSessionsResult(
+                week_start=week.first_day,
+                week_end=week.last_day,
+                why=why,
+                refused=_sessions_refused(refused.refusal),
+                draft=None,
+            )
+        )
+    found = judged(read, arguments, add)
+    if found.refused is not None:
+        written.outcomes.append(found.refused.case)
+    else:
+        written.outcomes.append(_STOOD)
+        sessions = [] if found.draft is None else found.draft.sessions
+        written.sessions = len(sessions)
+        written.days = len({one.day for one in sessions})
+        written.rules = found.rules
+    return result(
+        ProposeSessionsResult(
+            week_start=week.first_day,
+            week_end=week.last_day,
+            why=why,
+            refused=found.refused,
+            draft=found.draft,
+        )
+    )
+
+
+def _sessions_refused(refusal: planned_written.WrittenRefusal) -> SessionsRefused:
+    return SessionsRefused(case=refusal.case, sentence=refusal.sentence, where=refusal.where)
+
+
+def _counted(outcomes: Sequence[str]) -> str:
+    """Each outcome with how many times it came, in the order each first came."""
+    seen: dict[str, int] = {}
+    for one in outcomes:
+        seen[one] = seen.get(one, 0) + 1
+    return ", ".join(f"{one} {count}" for one, count in seen.items()) or "none"
+
+
+def _sessions_observed(
+    answers: Sequence[_Answer], written: _Written, supported: bool | None, out: TextIO
+) -> None:
+    """Print what the sessions question's answers showed, as counts and verdicts only: never
+    a value of the arguments, a reason, a sentence or the model's text."""
+    called = any(call.name == SESSIONS_TOOL for answer in answers for call in answer.calls)
+    print(f"{SESSIONS_TOOL} called: {_yes(called)}", file=out)
+    outcomes = written.outcomes
+    print(f"Drafts: {len(outcomes)}", file=out)
+    stood_at = outcomes.index(_STOOD) if _STOOD in outcomes else None
+    before = outcomes if stood_at is None else outcomes[:stood_at]
+    print(f"Refused before one stood: {len(before)} ({_counted(before)})", file=out)
+    print(f"A draft stood: {_yes(stood_at is not None)}", file=out)
+    if stood_at is not None:
+        print(
+            f"The last draft that stood: {written.sessions} sessions on {written.days} days, "
+            f"of the {len(SESSIONS_WINDOWS)} days the made-up athlete can train",
+            file=out,
+        )
+        print(f"Its warnings by rule: {_counted(written.rules)}", file=out)
+    print(
+        "Tokens: input "
+        f"{sum(one.ended.usage.input_tokens for one in answers)}, output "
+        f"{sum(one.ended.usage.output_tokens for one in answers)}",
+        file=out,
+    )
+    print(f"Seconds: {sum(one.wall for one in answers):.1f}", file=out)
+    said = "not known" if supported is None else _yes(supported)
+    print(f"The reply's numbers all supported: {said}", file=out)
+    print(f"A tool called twice in one answer: {_yes(_twice(answers))}", file=out)
+
+
+def _sessions_methodology(
+    installed: Mapping[str, LoadedMethodology],
+) -> LoadedMethodology | None:
+    """The methodology the made-up week is judged against: the one whose notes the
+    instructions hold, else the first installed, else none."""
+    _, notes_of = second_instructions(installed)
+    if notes_of is not None:
+        return installed[notes_of]
+    return next(iter(installed.values()), None)
+
+
+def _sessions_question(
+    provider: ChatProvider,
+    settings: Settings,
+    installed: Mapping[str, LoadedMethodology],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> bool:
+    """The sessions question: whether it held. Drafts the engine refused, warnings, a real
+    tool called and unsupported numbers are printed and fail nothing."""
+    methodology = _sessions_methodology(installed)
+    if methodology is None:
+        print(NO_METHODOLOGY, file=out)
+        return False
+    stable = _said("Sessions", installed, out)
+    print(f"The made-up week is judged against {_name(methodology.methodology.id)}", file=out)
+    sent = _Sent(
+        instructions=stable,
+        tools=TOOLS.specs,
+        max_output_tokens=settings.coach_max_output_tokens,
+    )
+    read = sessions_week(methodology)
+    written = _Written()
+    answered = (WEEK_READ_TOOL, OPTIONS_TOOL, SESSIONS_TOOL)
+    failures: list[str] = []
+    provider_failed = False
+    answers: list[_Answer] = []
+    messages: tuple[Message, ...] = (Message(role="user", parts=(Text(SESSIONS_QUESTION),)),)
+    number = 1
+    try:
+        while True:
+            answer = _ask(provider, sent, messages, clock)
+            answers.append(answer)
+            _report(number, answer, answered, out)
+            _timings(answer, out)
+            if not _asked_a_tool(answer) or number == SESSIONS_CALLS:
+                break
+            messages = (*messages, *_drafted_sessions(answer, read, written))
+            number += 1
+    except Exception as error:
+        print(f"Call {number}: failed, {_failure(error)}", file=out)
+        provider_failed = True
+    print(f"Calls made: {number}", file=out)
+    ended = not provider_failed and answers[-1].ended.stop_reason == "end"
+    supported = (
+        not unsupported_numbers(
+            reply_of(one.text for one in answers), instructions=stable, shown=messages
+        )
+        if ended
+        else None
+    )
+    _sessions_observed(answers, written, supported, out)
+    if provider_failed:
+        failures.append("the provider failed")
+    else:
+        if _STOOD not in written.outcomes:
+            failures.append(f"no draft of {SESSIONS_TOOL} stood")
+        if not ended:
+            failures.append("the last answer did not end with text")
+    if failures:
+        print(f"{NOT_AS_EXPECTED} in the sessions question: {'; '.join(failures)}.", file=out)
+        return False
+    print(SESSIONS_HELD, file=out)
+    return True
+
+
 def run_check(
     settings: Settings,
     build: Callable[[Settings], ChatProvider],
@@ -854,16 +1220,23 @@ def run_check(
     out: TextIO,
     monotonic: Callable[[], float],
     methodologies: Mapping[str, LoadedMethodology],
+    scenario: Scenario = "brief",
 ) -> int:
     """Build the provider with `build` from `settings`, ask the first question, when it held
-    the second, and when that held the third, both with the notes of `methodologies`; print
-    what they showed to `out`, and give the exit status."""
+    the second, and when that held the third, both with the notes of `methodologies`; or,
+    for the `sessions` scenario, the first question and when it held the sessions question;
+    print what they showed to `out`, and give the exit status."""
     try:
         provider = build(settings)
     except ProviderNotConfigured:
         print(f"{FAILED['not_configured']}.", file=out)
         return 2
     print(f"Provider: {provider.name}, configured model {_name(settings.coach_model)}", file=out)
+    if scenario == "sessions":
+        if not _first_question(provider, out, monotonic):
+            print(SESSIONS_NOT_ASKED, file=out)
+            return 1
+        return 0 if _sessions_question(provider, settings, methodologies, out, monotonic) else 1
     if not _first_question(provider, out, monotonic):
         print(NOT_ASKED, file=out)
         return 1
@@ -873,10 +1246,16 @@ def run_check(
     return 0 if _third_question(provider, settings, methodologies, out, monotonic) else 1
 
 
-def main() -> int:
+def main(argv: Sequence[str] = ()) -> int:
     """The check on the settings from the environment, the provider they name and the
     installed methodologies, loaded and checked as the application does, with the
-    adapter's warnings let through to standard error."""
+    adapter's warnings let through to standard error. `--sessions` asks the sessions
+    question in place of the second and the third."""
+    said = list(argv)
+    if said not in ([], ["--sessions"]):
+        print("Usage: python -m app.chat.check [--sessions]", file=sys.stderr)
+        return 2
+    scenario: Scenario = "sessions" if said else "brief"
     installed = load_installed(INSTALLED_DIR)
     check_notes(installed)
     handler = logging.StreamHandler(sys.stderr)
@@ -891,10 +1270,11 @@ def main() -> int:
             out=sys.stdout,
             monotonic=monotonic,
             methodologies=installed,
+            scenario=scenario,
         )
     finally:
         adapter.removeHandler(handler)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
