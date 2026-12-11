@@ -1975,7 +1975,8 @@ describe('several goals in force (step 17 of stage 3)', () => {
 
   it('says under a goal in force, as given, why the plan does not plan it yet, when the server says so', async () => {
     const waits = 'The plan aims at the A event before this one first.'
-    const notRead = 'The plan reads no marker goal while an A event is ahead.'
+    const notRead =
+      'The plan reads the marker goal with the earlier test week first.'
     const SUMMER_CLASSIC: Goal = {
       ...GRAN_FONDO,
       id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d32',
@@ -2004,6 +2005,82 @@ describe('several goals in force (step 17 of stage 3)', () => {
     ).toBeInTheDocument()
     expect(within(section).getAllByText(waits)).toHaveLength(1)
     expect(within(section).getAllByText(notRead)).toHaveLength(1)
+  })
+
+  /** The two sentences the server says of a marker goal's test week beside the A event. */
+  const LAST_WEEKS =
+    'Its test week is in the last weeks before your A event: the plan holds no test there.'
+  const NOT_RECOVERY =
+    'Its test week is not a recovery week of the plan towards your A event.'
+
+  it.each([LAST_WEEKS, NOT_RECOVERY])(
+    'says under the marker goal in force, as given, what its test week is in the plan towards the A event: %s',
+    async (note) => {
+      const { section } = await open({
+        [GOALS]: json(
+          goals({
+            in_force: [
+              { ...RAISE_FTP, test_week_note: note },
+              SPRING_CLASSIC,
+              GRAN_FONDO,
+            ],
+          }),
+        ),
+      })
+
+      expect(
+        groupOf(section, 'Raise your FTP').getByText(note),
+      ).toBeInTheDocument()
+      expect(within(section).getAllByText(note)).toHaveLength(1)
+      for (const name of ['Made-up Spring Classic', 'Made-up Gran Fondo']) {
+        expect(groupOf(section, name).queryByText(note)).toBeNull()
+      }
+    },
+  )
+
+  it('says nothing of the test week under a goal whose note is null', async () => {
+    const { section } = await open({ [GOALS]: json(season) })
+
+    expect(within(section).queryByText(/^Its test week is /)).toBeNull()
+  })
+
+  it("says the test week's note in its own goal's group alone, beside another marker goal's sentence", async () => {
+    const earlier =
+      'The plan reads the marker goal with the earlier test week first.'
+    const RAISE_CSS: Goal = {
+      ...RAISE_FTP,
+      id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d33',
+      sports: ['swim'],
+      date: '2027-02-28',
+      marker: 'css',
+      target: 100.5,
+      focus_weeks: 6,
+      block_first_day: '2027-01-18',
+      test_week_first_day: '2027-02-22',
+      test_week_last_day: '2027-02-28',
+      not_planned_yet: earlier,
+    }
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: [
+            { ...RAISE_FTP, test_week_note: NOT_RECOVERY },
+            RAISE_CSS,
+            SPRING_CLASSIC,
+            GRAN_FONDO,
+          ],
+        }),
+      ),
+    })
+
+    expect(
+      groupOf(section, 'Raise your FTP').getByText(NOT_RECOVERY),
+    ).toBeInTheDocument()
+    expect(within(section).getAllByText(NOT_RECOVERY)).toHaveLength(1)
+    const css = groupOf(section, 'Raise your CSS')
+    expect(css.queryByText(NOT_RECOVERY)).toBeNull()
+    expect(css.getByText(earlier)).toBeInTheDocument()
+    expect(groupOf(section, 'Raise your FTP').queryByText(earlier)).toBeNull()
   })
 
   it('says nothing of the plan under a goal the server gives no sentence for', async () => {
