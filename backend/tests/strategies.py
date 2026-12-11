@@ -2777,7 +2777,9 @@ A_MADE_UP_PLAN = "a made-up plan"
 
 
 @st.composite
-def plan_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> PlanInputs:
+def plan_inputs(
+    draw: st.DrawFn, events: str | None = None, goal: bool = False, beside_event: bool = False
+) -> PlanInputs:
     """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
     `bricks_week_inputs`, then, drawn after it,
 
@@ -2811,7 +2813,24 @@ def plan_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) 
     outline with a goal. The events are of any priority: a plan never reads a marker
     goal beside an A event of its own (`PlanInputs`), but an A event among its events
     is only a hard day to it.
+
+    `beside_event` (step 17 of stage 3, part 2), off by default and drawn last, after
+    `goal`, which it does not take: a marker goal beside the plan's A event, the event
+    drawn first when there was none (from the week's Monday to 20 weeks on, as above),
+    then a marker of one of the week's sports, a test week from the plan's week to the
+    event's week (`focus.read_beside_event`), its day any day of that week, its block
+    6, 7 or 8 weeks, its shipped test and that file's hash. With `events` the plan is
+    drawn without events, then the event and the goal, then the events, whose `"far"`
+    falls after the event's week, the outline's last.
     """
+    if goal and beside_event:
+        raise ValueError("goal and beside_event are two ways of drawing a goal: ask one")
+    if beside_event:
+        if events is None:
+            return _plan_beside_event(draw, _plan_inputs(draw, None))
+        with_both = _plan_beside_event(draw, _plan_inputs(draw, None))
+        assert with_both.event is not None
+        return _with_plan_events(draw, with_both, events, week_of(with_both.event.day).last_day)
     if goal and events is not None:
         with_goal = _with_goal(draw, _plan_inputs(draw, None))
         assert with_goal.goal is not None
@@ -2830,6 +2849,33 @@ def _with_goal(draw: st.DrawFn, drawn: PlanInputs) -> PlanInputs:
         event=None,
         goal=found,
         test=tests.by_marker[found.marker],
+        tests_sha256=tests.sha256,
+    )
+
+
+def _plan_beside_event(draw: st.DrawFn, drawn: PlanInputs) -> PlanInputs:
+    # The A event and the goal of `plan_inputs(beside_event=True)`.
+    week = drawn.week
+    event = drawn.event
+    if event is None:
+        event = Event(
+            name="A made-up race",
+            day=week.first_day + timedelta(days=draw(st.integers(0, 20 * 7 + 6))),
+        )
+    marker = draw(st.sampled_from([one for one in MARKERS if MARKERS[one] in drawn.sports]))
+    weeks_to_event = (week_of(event.day).first_day - week.first_day).days // 7
+    day = week.first_day + timedelta(
+        weeks=draw(st.integers(0, weeks_to_event)), days=draw(st.integers(0, 6))
+    )
+    found = MarkerGoalRead(
+        marker, MARKERS[marker], day, draw(st.integers(FOCUS_WEEKS_MIN, FOCUS_WEEKS_MAX))
+    )
+    tests = shipped_threshold_tests()
+    return replace(
+        drawn,
+        event=event,
+        goal=found,
+        test=tests.by_marker[marker],
         tests_sha256=tests.sha256,
     )
 

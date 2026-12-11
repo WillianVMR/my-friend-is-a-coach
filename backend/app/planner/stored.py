@@ -35,7 +35,8 @@ own A event are read back by `events_planned`, and with it by `events_built`
 are read back by `doubles_planned`, and those a generated week does not hold by
 `doubles_left_out` (double-threshold days, stage 3). The marker goal the plan read,
 its test, the tests' hash and the place of the plan's week are read back by
-`marker_planned`, and whether a generated test week left its test out by
+`marker_planned` (a plan with an A event keeps no place), and whether a generated
+test week left its test out by
 `test_left_out` (step 16 of stage 3, part 2). The plan's distance is read back by
 `distance_planned` (long distance, stage 3).
 """
@@ -459,8 +460,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     marker, its day as ISO text and its block's weeks, the id of its test and the
     hash of the threshold tests' file, and `place`, the place of the plan's week in
     the cycle counted back from the test week (`focus.place_of`), from which the
-    week after goes on. It is compared, so a changed goal, test or tests' file makes
-    a new plan. Read back by `marker_planned`.
+    week after goes on; for a plan with an A event beside the goal (step 17 of stage
+    3, part 2, ruling 7) `place` is null, since the places are the event's and the
+    week after counts back from the event too. It is compared, so a changed goal,
+    test or tests' file makes a new plan. Read back by `marker_planned`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -537,7 +540,11 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             "focus_weeks": goal.focus_weeks,
             "test": test.id,
             "tests_sha256": inputs.tests_sha256,
-            "place": focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
+            # Beside an A event the places are the event's (step 17 of stage 3, part 2,
+            # ruling 7): there is none of the goal's to keep.
+            "place": None
+            if event is not None
+            else focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
         }
     return copy
 
@@ -889,12 +896,13 @@ def events_built(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
 class MarkerPlanned:
     """The marker goal a stored plan read, as `parameters` wrote it (step 16 of stage 3,
     part 2): the goal as the planner reads it, the id of its test, the threshold tests'
-    hash and the place of the plan's week in the cycle."""
+    hash and the place of the plan's week in the cycle, None for a plan with an A event
+    (step 17 of stage 3, part 2), whose places are the event's."""
 
     goal: MarkerGoalRead
     test: str
     tests_sha256: str
-    place: int
+    place: int | None
 
 
 def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
@@ -905,7 +913,8 @@ def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
     `"marker"` that is not a mapping of exactly its six keys, a marker that is none of
     the three, a day that is not ISO text, a block `MarkerGoalRead` refuses, a test id
     that is not text, a hash that is not 64 hex digits in lower case, or a place that is
-    not a whole number from 0.
+    not null when the copy holds an A event (`"event"` not null; step 17 of stage 3,
+    part 2) nor a whole number from 0 when it holds none.
     """
     if "marker" not in copy:
         return None
@@ -930,9 +939,15 @@ def marker_planned(copy: Mapping[str, Any]) -> MarkerPlanned | None:
         raise ValueError("a plan's marker goal's test is stored as its id")
     if not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
         raise ValueError("the threshold tests' hash is stored as 64 hex digits")
-    place = _whole(stored["place"], "a plan's place in the cycle")
-    if place < 0:
-        raise ValueError("a plan's place in the cycle is from 0")
+    place: int | None
+    if copy.get("event") is not None:
+        if stored["place"] is not None:
+            raise ValueError("a plan with an A event keeps no place of its marker goal")
+        place = None
+    else:
+        place = _whole(stored["place"], "a plan's place in the cycle")
+        if place < 0:
+            raise ValueError("a plan's place in the cycle is from 0")
     goal = MarkerGoalRead(
         marker=_MARKERS[marker],
         sport=MARKERS[_MARKERS[marker]],
