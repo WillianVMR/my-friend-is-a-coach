@@ -26,6 +26,13 @@ again. Approved by the athlete on 2026-12-10:
   builder's `_eve` and `_lighter`);
 - once a test is done nothing confirms itself: the test's page says what to do,
   one fixed sentence by marker (`AFTER_TEST`, pick 7 of the approved plan).
+
+Beside an A event (step 17 of stage 3, part 2, approved by the athlete on
+2026-12-11): a plan reads a goal whose test week is not after the event's week
+(`read_beside_event`); a week has the focus only in a base or a build week of the
+event's outline that is not the event's week (`focus_beside_event`), and the test
+is asked only in a test week that has it (`asks_test`), else said by
+`TEST_IN_LAST_WEEKS`. With no event each is today's rule exactly.
 """
 
 import math
@@ -36,9 +43,13 @@ from typing import Protocol
 from app.athlete import week as weeks
 from app.athlete.markers import Marker
 from app.athlete.week import Week, week_of
-from app.methodology.schema import Sport
+from app.methodology.schema import PhaseName, Sport
 from app.methodology.threshold_tests import ThresholdTest
 from app.planner.model import MarkerGoalRead
+
+# The phases in which a week may have a goal's focus beside an A event (ruling 2 of step
+# 17 of stage 3, part 2): never a peak or a taper.
+_FOCUSED_PHASES: tuple[PhaseName, ...] = ("base", "build")
 
 
 def test_week(goal: MarkerGoalRead) -> Week:
@@ -73,6 +84,47 @@ def focus_of(goal: MarkerGoalRead, week: Week) -> Sport | None:
 def holds_test(goal: MarkerGoalRead, week: Week) -> bool:
     """Whether the week is the goal's test week, the one that holds its test."""
     return week.first_day == test_week(goal).first_day
+
+
+def read_beside_event(goal: MarkerGoalRead, event_day: date) -> bool:
+    """Whether a plan whose A event is on `event_day` reads the goal (step 17 of stage 3,
+    part 2, ruling 1 and the athlete's pick 1): its test week's Monday is not after the
+    Monday of the week that holds the event. A goal whose test week is the event's week
+    is read, though only its block's earlier weeks may hold the focus
+    (`focus_beside_event`); one whose test week comes after waits for the event.
+    Whether the plan's week reads it at all is `read_for`'s, asked too."""
+    return test_week(goal).first_day <= week_of(event_day).first_day
+
+
+def focus_beside_event(
+    goal: MarkerGoalRead, week: Week, phase: PhaseName, event_day: date | None
+) -> Sport | None:
+    """The week's focus in a plan whose A event is on `event_day` (step 17 of stage 3,
+    part 2, ruling 2): the goal's sport when the week is in the goal's block
+    (`focus_of`), its phase in the outline, `phase`, is a base or a build, and it is not
+    the week that holds the event's day; else None. Never in a peak or a taper week.
+
+    With no event (`event_day` None) it is `focus_of` exactly, whatever `phase`.
+    The outline, the plan and the store ask it, and none of them says it again.
+    """
+    found = focus_of(goal, week)
+    if event_day is None or found is None:
+        return found
+    if phase not in _FOCUSED_PHASES or week.first_day == week_of(event_day).first_day:
+        return None
+    return found
+
+
+def asks_test(goal: MarkerGoalRead, week: Week, phase: PhaseName, event_day: date | None) -> bool:
+    """Whether the week's test is asked of the week builder in a plan whose A event is on
+    `event_day` (step 17 of stage 3, part 2, rulings 4 and 5): the week is the goal's
+    test week (`holds_test`) and `focus_beside_event` gives it the focus. A test week in
+    a peak or a taper week, or in the event's own week, asks none, and says
+    `TEST_IN_LAST_WEEKS`. With no event it is `holds_test` exactly, whatever `phase`.
+    Whether a week after an A event tries it is the builder's rule, not this one's."""
+    if event_day is None:
+        return holds_test(goal, week)
+    return holds_test(goal, week) and focus_beside_event(goal, week, phase, event_day) is not None
 
 
 def place_of(goal: MarkerGoalRead, week: Week, length: int) -> int:
@@ -119,6 +171,11 @@ TEST_LEFT_OUT = (
     "The test was left out: no window of the week has room for it, or it could not be"
     " planned within the week's rules."
 )
+
+# The sentence of a test week in a peak or a taper week, or in the week of the plan's A
+# event, where the test is not asked (step 17 of stage 3, part 2, ruling 5; `asks_test`):
+# no number and nothing of the athlete's, beside `TEST_LEFT_OUT`.
+TEST_IN_LAST_WEEKS = "The test was left out: its week is in the last weeks before your event."
 
 
 # What to do once a test is done, by marker, said on the test's page (the athlete's
