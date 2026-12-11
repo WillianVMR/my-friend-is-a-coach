@@ -43,6 +43,7 @@ from app.editing.commands import (
     Status,
     SwapSessions,
     UnlockSession,
+    WriteSessions,
 )
 from app.methodology.schema import Category, Environment, Sport
 from app.planner.model import PlannedSession, Reason, Written
@@ -52,6 +53,7 @@ from app.planner.stored import (
     steps_from_json,
     steps_to_json,
 )
+from app.planner.written import parse_session, session_json
 from app.validation.violation import Violation, Where, case_of
 
 # Each command by the name it is stored and sent with.
@@ -70,6 +72,9 @@ COMMAND_TYPES: dict[str, type[Command]] = {
     # Step 14 of stage 3: commands that name nothing, stored as their type alone.
     "regenerate_week": RegenerateWeek,
     "apply_threshold": ApplyThreshold,
+    # Step C4 of the coach: the coach's draft the athlete accepted, its sessions to
+    # remove by id, its written sessions as `session_json` writes them, and remove_all.
+    "write_sessions": WriteSessions,
 }
 _TYPE_OF: dict[type[Command], str] = {kind: name for name, kind in COMMAND_TYPES.items()}
 
@@ -146,6 +151,12 @@ def _a_start(value: Any) -> time:
     return time.fromisoformat(text)
 
 
+def _a_list(value: Any, what: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError(f"{what} are stored as a list")
+    return value
+
+
 def _day_or_none(value: date | None) -> str | None:
     return None if value is None else value.isoformat()
 
@@ -163,6 +174,9 @@ _FIELD_TO_JSON: dict[str, Callable[[Any], Any]] = {
     "level": lambda value: value,
     "seconds": lambda value: value,
     "change": str,
+    "remove": lambda value: [str(one) for one in value],
+    "add": lambda value: [session_json(one) for one in value],
+    "remove_all": lambda value: value,
 }
 _FIELD_FROM_JSON: dict[str, Callable[[Any], Any]] = {
     "session": _an_id,
@@ -174,6 +188,11 @@ _FIELD_FROM_JSON: dict[str, Callable[[Any], Any]] = {
     "level": lambda value: _whole_or_none(value, "a level"),
     "seconds": lambda value: _whole_or_none(value, "a length"),
     "change": _an_id,
+    "remove": lambda value: tuple(_an_id(one) for one in _a_list(value, "the sessions removed")),
+    "add": lambda value: tuple(
+        parse_session(one) for one in _a_list(value, "the sessions written")
+    ),
+    "remove_all": lambda value: _flag(value, "remove all"),
 }
 
 

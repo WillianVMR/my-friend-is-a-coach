@@ -56,6 +56,7 @@ from app.planner.schedule import free_windows
 from app.planner.sessions import can_resolve, can_set, fill_session, key_session, on_thresholds
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
+from app.planner.written import WrittenRefusal, WrittenSession, week_as_written
 
 # Who made a session as it stands: the week builder, the athlete by hand, or the coach,
 # who wrote it (step C4 of the coach). A session the coach wrote stays the coach's when
@@ -98,6 +99,8 @@ RefusalCase = Literal[
     "apply_not_alone",
     "thresholds_cannot_make",
     "thresholds_already",
+    "write_not_alone",
+    "draft_not_written",
     "changes_nothing",
 ]
 
@@ -136,6 +139,10 @@ SENTENCES: dict[RefusalCase, str] = {
     "apply_not_alone": "Thresholds are applied in a change of their own",
     "thresholds_cannot_make": "The thresholds in force cannot make a session of this week",
     "thresholds_already": "This week is already on the thresholds in force",
+    # The coach's sessions written into the week (step C4 of the coach). Said only when
+    # no written refusal is carried; otherwise its own sentence is said (`sentence_of`).
+    "write_not_alone": "The coach's sessions are written in a change of their own",
+    "draft_not_written": "The coach's sessions cannot be written into this week",
     "changes_nothing": "This change leaves the week as it was",
 }
 
@@ -349,6 +356,36 @@ class ApplyThreshold:
     thresholds are the editing's (`Editing.thresholds`)."""
 
 
+@dataclass(frozen=True)
+class WriteSessions:
+    """The coach's draft written into the week, as the athlete accepted it (step C4 of the
+    coach; contract section 5): the sessions of `remove` taken away (marked deleted),
+    with `remove_all` every session that is not locked and not of a day gone by too,
+    and the sessions of `add` built from what the coach wrote
+    (`app.planner.written.week_as_written`) and added, the coach's, not locked.
+
+    It stands alone in its list, as a week made again does: the draft was made against
+    the week as a whole and the change it makes is the coach's draft, recorded as such
+    (`plan_change.drafted_by`), so no command of the athlete's shares it.
+    """
+
+    remove: tuple[UUID, ...]
+    add: tuple[WrittenSession, ...]
+    remove_all: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.remove, tuple):
+            raise ValueError("the sessions a draft removes are a tuple of ids")
+        for one in self.remove:
+            _an_id(one)
+        if not isinstance(self.add, tuple) or not all(
+            isinstance(one, WrittenSession) for one in self.add
+        ):
+            raise ValueError("the sessions a draft adds are a tuple of written sessions")
+        if not isinstance(self.remove_all, bool):
+            raise ValueError("a draft removes all or not")
+
+
 Command = (
     MoveSession
     | SwapSessions
@@ -363,6 +400,7 @@ Command = (
     | RevertChange
     | RegenerateWeek
     | ApplyThreshold
+    | WriteSessions
 )
 
 
@@ -520,12 +558,15 @@ class Editing:
 class Refusal:
     """Why a list of commands was not applied: the index of the command refused, from 0,
     and its case of `SENTENCES`. `builder` is the week builder's own refusal when a week
-    made again could not be built (`week_not_made`), None otherwise; its sentence is the
-    one said (`sentence_of`)."""
+    made again could not be built (`week_not_made`), None otherwise; `written` the
+    refusal of the coach's draft when it cannot be written into the week
+    (`draft_not_written`, step C4 of the coach), None otherwise. A carried refusal's
+    sentence is the one said (`sentence_of`)."""
 
     at: int
     case: RefusalCase
     builder: WeekRefusal | None = None
+    written: WrittenRefusal | None = None
 
 
 def sentence_of(refusal: Refusal) -> str:
@@ -533,17 +574,27 @@ def sentence_of(refusal: Refusal) -> str:
     the end: the case's of `SENTENCES`; for a week made again that the builder refused,
     the builder's own sentence as a refused Generate says it, what stood in the way
     included (`app.planner.plan.refusal_text`), its last full stop dropped (a ruling
-    approved with the plan, step 14 of stage 3)."""
+    approved with the plan, step 14 of stage 3); for the coach's draft refused, the
+    written refusal's own sentence (`app.planner.written.SENTENCES`), its full stop
+    dropped (step C4 of the coach)."""
     if refusal.builder is not None:
         return refusal_text(refusal.builder).removesuffix(".")
+    if refusal.written is not None:
+        return refusal.written.sentence.removesuffix(".")
     return SENTENCES[refusal.case]
 
 
 class _Refused(Exception):
-    def __init__(self, case: RefusalCase, builder: WeekRefusal | None = None) -> None:
+    def __init__(
+        self,
+        case: RefusalCase,
+        builder: WeekRefusal | None = None,
+        written: WrittenRefusal | None = None,
+    ) -> None:
         super().__init__(case)
         self.case = case
         self.builder = builder
+        self.written = written
 
 
 def _by_hand(held: Held, session: PlannedSession) -> Held:
@@ -670,6 +721,8 @@ class _Applying:
                 self.regenerate()
             case ApplyThreshold():
                 self.apply_thresholds()
+            case WriteSessions():
+                self.write_sessions(command)
 
     def move(self, command: MoveSession) -> None:
         index = self.named(command.session)
@@ -973,6 +1026,43 @@ class _Applying:
         for at, session in changing:
             self.held[at] = dataclasses.replace(self.held[at], session=session)
 
+    def write_sessions(self, command: WriteSessions) -> None:
+        """The coach's draft written into the week (step C4 of the coach): the week as
+        `week_as_written` leaves it, on the week's thresholds and `today`. Each session it
+        removes becomes `deleted`, every other field as it was; each it adds is appended,
+        the coach's, not locked and planned, titled with the coach's title, in the order
+        written. `draft_not_written`, carrying the written refusal, when the draft cannot
+        be written."""
+        editing = self.editing
+        found = week_as_written(
+            self.held,
+            command.remove,
+            command.add,
+            remove_all=command.remove_all,
+            week=editing.week,
+            today=editing.today,
+            snapshot=editing.snapshot,
+        )
+        if isinstance(found, WrittenRefusal):
+            raise _Refused("draft_not_written", written=found)
+        removed = {one.id for one in found.removed}
+        for at, one in enumerate(self.held):
+            if one.id is not None and one.id in removed:
+                self.held[at] = dataclasses.replace(one, status="deleted")
+        for session in found.added:
+            # Every session `week_as_written` adds is written (`build`).
+            title = session.written.title if session.written is not None else ""
+            self.held.append(
+                Held(
+                    id=None,
+                    session=session,
+                    title=title,
+                    origin="coach",
+                    locked=False,
+                    status="planned",
+                )
+            )
+
     def stored(self, one: Held) -> int:
         """The index of the session given with the id of a session of a stored change.
 
@@ -991,6 +1081,7 @@ _ALONE: tuple[tuple[type[Command], RefusalCase], ...] = (
     (RevertChange, "revert_not_alone"),
     (RegenerateWeek, "regenerate_not_alone"),
     (ApplyThreshold, "apply_not_alone"),
+    (WriteSessions, "write_not_alone"),
 )
 
 
@@ -1030,7 +1121,9 @@ def apply(
         try:
             applying.apply(command)
         except _Refused as refused:
-            return Refusal(at=at, case=refused.case, builder=refused.builder)
+            return Refusal(
+                at=at, case=refused.case, builder=refused.builder, written=refused.written
+            )
     answer = tuple(applying.held)
     if answer == tuple(sessions):
         return Refusal(at=max(len(commands) - 1, 0), case="changes_nothing")

@@ -33,6 +33,7 @@ from app.editing.commands import (
     SkipSession,
     SwapSessions,
     UnlockSession,
+    WriteSessions,
     apply,
 )
 from app.editing.preview import side
@@ -47,6 +48,7 @@ from app.editing.stored import (
     violation_to_json,
 )
 from app.planner.model import PlannedHrCeiling, PlannedSession, PlannedStep, Snapshot, Written
+from app.planner.written import parse_session
 from app.validation.violation import Where, violation
 from tests.strategies import EditCase, PreviewCase, edit_cases, preview_cases
 
@@ -60,6 +62,18 @@ def through_json(data: Any) -> Any:
 
 
 # --- commands -----------------------------------------------------------------------------
+
+# The coach's draft (step C4 of the coach): a run of 40 min it wrote.
+DRAFTED = {
+    "day": "2027-01-21",
+    "start": "07:00",
+    "sport": "run",
+    "environment": "outdoor",
+    "title": "Coach's run",
+    "purpose": "Aerobic volume.",
+    "steps": [{"kind": "work", "seconds": 2_400, "anchor": "threshold_pace", "range": [0.8, 0.9]}],
+    "long": False,
+}
 
 COMMANDS: list[tuple[Command, dict[str, Any]]] = [
     (
@@ -149,6 +163,15 @@ COMMANDS: list[tuple[Command, dict[str, Any]]] = [
     # Step 14 of stage 3: two commands that name nothing, stored as their type alone.
     (RegenerateWeek(), {"type": "regenerate_week"}),
     (ApplyThreshold(), {"type": "apply_threshold"}),
+    (
+        WriteSessions(remove=(UUID(int=3),), add=(parse_session(DRAFTED),), remove_all=True),
+        {
+            "type": "write_sessions",
+            "remove": [str(UUID(int=3))],
+            "add": [DRAFTED],
+            "remove_all": True,
+        },
+    ),
 ]
 
 

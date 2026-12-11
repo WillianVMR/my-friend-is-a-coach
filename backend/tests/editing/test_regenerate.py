@@ -509,6 +509,8 @@ def test_the_refusals_of_the_two_commands_are_in_their_place_and_words() -> None
         "apply_not_alone",
         "thresholds_cannot_make",
         "thresholds_already",
+        "write_not_alone",
+        "draft_not_written",
         "changes_nothing",
     ]
     assert SENTENCES["regenerate_not_alone"] == "A week is made again in a change of its own"
