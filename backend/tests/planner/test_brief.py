@@ -35,6 +35,7 @@ from app.planner.brief import (
     BriefLimits,
     KeyChoice,
     WeekBrief,
+    above_most,
     allowed,
     bricks_by_default,
     check,
@@ -42,6 +43,7 @@ from app.planner.brief import (
     keys_most,
     kinds_allowed,
     limits_of,
+    load_as_typed,
     long_bounds,
     long_key_sports,
     long_lengths,
@@ -327,6 +329,68 @@ def test_the_load_on_the_most_or_with_no_most_passes(phase: Methodology) -> None
     assert check(WeekBrief(load=100.0), limits(phase, load_most=100.0)) is None
     assert check(WeekBrief(load=100.0 + 1e-10), limits(phase, load_most=100.0)) is None
     assert check(WeekBrief(load=1e9), limits(phase, load_most=None)) is None
+
+
+# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) -------------
+
+
+def test_the_athletes_load_above_the_most_is_taken_as_typed(phase: Methodology) -> None:
+    given = limits(phase, load_most=100.0)
+
+    assert check(WeekBrief(load=101.0), given, by_athlete=True) is None
+    assert check(WeekBrief(load=1e9), given, by_athlete=True) is None
+    assert above_most(given) == "warned"
+    assert load_as_typed(WeekBrief(load=101.0), given)
+
+
+def test_the_coachs_load_above_the_most_is_still_refused(phase: Methodology) -> None:
+    given = limits(phase, load_most=100.0)
+
+    assert check(WeekBrief(load=101.0), given, by_athlete=False) == "load_above_most"
+    assert check(WeekBrief(load=101.0), given) == "load_above_most"
+
+
+def test_a_load_within_the_most_is_not_taken_as_typed(phase: Methodology) -> None:
+    given = limits(phase, load_most=100.0)
+
+    assert not load_as_typed(WeekBrief(load=100.0), given)
+    assert not load_as_typed(WeekBrief(load=100.0 + 1e-10), given)
+    assert not load_as_typed(WeekBrief(), given)
+    assert not load_as_typed(WeekBrief(load=1e9), limits(phase, load_most=None))
+    assert above_most(limits(phase, load_most=None)) is None
+
+
+def test_a_week_that_aims_at_nothing_refuses_the_athletes_load_too(phase: Methodology) -> None:
+    given = limits(phase, load_most=0.0, aims_at_nothing=True)
+
+    assert above_most(given) == "refused"
+    assert check(WeekBrief(load=1.0), given, by_athlete=True) == "load_above_most"
+    assert check(WeekBrief(load=0.0), given, by_athlete=True) is None
+    assert not load_as_typed(WeekBrief(load=1.0), given)
+
+
+def test_a_build_week_whose_most_is_nothing_but_aims_at_something_warns(
+    phase: Methodology,
+) -> None:
+    # A ceiling of 0.0 makes the most nothing in a week that still aims at a load.
+    given = limits(phase, load_most=0.0)
+
+    assert above_most(given) == "warned"
+    assert check(WeekBrief(load=1.0), given, by_athlete=True) is None
+
+
+def test_the_athletes_brief_is_checked_past_its_load_as_before(phase: Methodology) -> None:
+    given = limits(phase, load_most=100.0)
+
+    assert (
+        check(WeekBrief(load=101.0, split={"bike": 100}), given, by_athlete=True)
+        == "split_not_the_sports"
+    )
+
+
+def test_whether_a_week_aims_at_nothing_is_true_or_false(phase: Methodology) -> None:
+    with pytest.raises(ValueError, match="aims at nothing"):
+        limits(phase, aims_at_nothing=1)
 
 
 def test_the_split_names_the_plans_sports(phase: Methodology) -> None:

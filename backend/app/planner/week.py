@@ -60,12 +60,18 @@ what the sport's long session is (`_instead_of_long`), and a count that cannot h
 it is tried again with the sport's next template not marked long (`_with_bricks`).
 Whether a session is its sport's long one is `app.validation.week.is_long`, which
 W-CROSS reads too. A week whose phase marks no template is built exactly as before.
+
+A week may aim at a load the athlete typed above the most (`WeekInputs.load_as_typed`;
+decided by the athlete on 2026-12-11): it is built with W-RAMP not judged, and what
+W-RAMP finds of the week chosen is answered as its warnings (`BuiltWeek.warnings`),
+never as a fault of the engine. Every other rule is judged as for any week. A week not
+so asked is built exactly as before.
 """
 
 import math
 from collections import Counter
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from fractions import Fraction
 from itertools import chain, pairwise
@@ -289,6 +295,13 @@ class WeekInputs:
     (`app.planner.distance.planned_phase`), for its cycle, its counts, a brief's
     key sessions, its double days and the thresholds it needs. With None, on a
     file whose key templates carry no distance, it is built exactly as before.
+
+    `load_as_typed` says that the week's target is a load the athlete typed in their
+    own brief above the most the methodology would ask (decided by the athlete on
+    2026-12-11; `app.planner.brief.load_as_typed`), False by default: W-RAMP is then
+    not among the checks a week must pass, and what it finds of the week built is its
+    warnings (`BuiltWeek.warnings`). Whoever fills it decides; the builder takes it
+    as given. With False the week is built exactly as before.
     """
 
     methodology: LoadedMethodology
@@ -309,9 +322,12 @@ class WeekInputs:
     focus: Sport | None = None
     test: ThresholdTest | None = None
     distance: NamedFormat | None = None
+    load_as_typed: bool = False
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
+        if not isinstance(self.load_as_typed, bool):
+            raise ValueError("whether a week's load is taken as typed is true or false")
         if not _in_sport_order(self.sports):
             raise ValueError(
                 "a week's sports are one or more of bike, run and swim, each once, in that order"
@@ -440,12 +456,18 @@ class BuiltWeek:
     the target passed the checks for the chosen count of key sessions, and the
     week planned is the key sessions alone, or with the first state from the
     top up that passes, the target not looked at (`_count_week`).
+
+    `warnings` are the violations of W-RAMP the week holds when its load is the
+    athlete's as typed (`WeekInputs.load_as_typed`; decided by the athlete on
+    2026-12-11), in the validator's order: a manual choice, stored with the week as
+    warnings (spec 11.1, D15). Empty for every other week, which passes W-RAMP.
     """
 
     week: PlannedWeek
     load: float
     limited_by: LimitedBy
     above_target: bool
+    warnings: tuple[Violation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1594,6 +1616,23 @@ def _less_kept(
     return found
 
 
+def _context(inputs: WeekInputs) -> WeekContext:
+    """What the week is checked against: the windows of its planned days as its brief
+    leaves them (`_windows_of`), the limits, the fitness before it, the week before, its
+    planned days and its events."""
+    days = inputs.week.week.days[: inputs.week.planned_days]
+    windows = _windows_of(inputs)
+    return WeekContext(
+        methodology=inputs.methodology,
+        windows={day: tuple(windows.get(day, ())) for day in days},
+        limits=inputs.limits,
+        fitness_before=inputs.fitness_before,
+        before=inputs.before,
+        planned_days=inputs.week.planned_days,
+        events=inputs.events,
+    )
+
+
 def weeks_by_count(
     inputs: WeekInputs, *, target: float | None, judge_ramp: bool, first: int | None
 ) -> Refusal | tuple[CountWeek, ...]:
@@ -1772,16 +1811,7 @@ def weeks_by_count(
         return refused
     kept = inputs.kept
     days = inputs.week.week.days[: inputs.week.planned_days]
-    windows = _windows_of(inputs)
-    context = WeekContext(
-        methodology=inputs.methodology,
-        windows={day: tuple(windows.get(day, ())) for day in days},
-        limits=inputs.limits,
-        fitness_before=inputs.fitness_before,
-        before=inputs.before,
-        planned_days=inputs.week.planned_days,
-        events=inputs.events,
-    )
+    context = _context(inputs)
     by_count = _asked_keys(phase, inputs)
     cycle: tuple[KeyTemplate, ...] = ()
     if by_count is None:
@@ -2280,13 +2310,24 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     sessions alone are over its target is built like any week that can only be
     above it, and says so. The refusals are the same, the windows a kept
     session takes left out of those `_no_week` reads.
+
+    A week whose load is the athlete's as typed (`WeekInputs.load_as_typed`; decided
+    by the athlete on 2026-12-11) is worked out with W-RAMP not judged, and the
+    week chosen answers what W-RAMP finds of it as its `warnings`.
     """
-    answer = weeks_by_count(inputs, target=inputs.week.target_load, judge_ramp=True, first=None)
+    typed = inputs.load_as_typed
+    answer = weeks_by_count(
+        inputs, target=inputs.week.target_load, judge_ramp=not typed, first=None
+    )
     if isinstance(answer, Refusal):
         return answer
     weeks = [one.built for one in answer if one.built is not None]
     if weeks:
-        return _chosen(weeks, inputs.methodology.phase(inputs.week.phase))
+        chosen = _chosen(weeks, inputs.methodology.phase(inputs.week.phase))
+        if not typed:
+            return chosen
+        found = validate_week(chosen.week, _context(inputs))
+        return replace(chosen, warnings=tuple(one for one in found if one.invariant == "W-RAMP"))
     days = inputs.week.week.days[: inputs.week.planned_days]
     windows = free_windows(_windows_of(inputs), inputs.kept)
     return _no_week(answer[-1], {day: windows.get(day, ()) for day in days})

@@ -27,6 +27,7 @@ from app.planner.plan import (
     NOTHING_FITS,
     NOTHING_FITS_SENTENCE,
     Before,
+    BriefBy,
     BriefRefusal,
     Event,
     MadePlan,
@@ -663,7 +664,9 @@ def test_the_weeks_after_a_load_set_in_a_brief_follow_from_it() -> None:
     ],
 )
 def test_a_brief_that_does_not_pass_is_refused_with_its_case(brief: WeekBrief, case: str) -> None:
-    answer = make_plan(with_brief(sports_inputs(), brief))
+    # The coach's brief: a load the athlete typed above the most is taken as typed
+    # (decided by the athlete on 2026-12-11), which the next section holds.
+    answer = make_plan(replace(with_brief(sports_inputs(), brief), brief_by="coach"))
 
     assert answer == BriefRefusal(case)  # type: ignore[arg-type]
     assert isinstance(answer, BriefRefusal)
@@ -701,6 +704,159 @@ def test_a_brief_with_nothing_set_is_no_brief() -> None:
     )
     assert plan.outline.weeks[0].set_by != "brief"
     assert plan.bricks_asked == without.bricks_asked == ()
+
+
+# --- the athlete's load, taken as typed (decided by the athlete on 2026-12-11) ---------------
+
+
+def ramped_inputs(by: BriefBy = "athlete") -> PlanInputs:
+    """The three sports' reference build week from a made-up fitness of 20, where the ramp
+    of 5 sets the most (7 x (5 / c + 20), about 368) under the ceiling, with a brief
+    filled by `by` and none set yet."""
+    return replace(sports_inputs(), fitness=20.0, brief_by=by)
+
+
+def ramped_context(inputs: PlanInputs, plan: MadePlan) -> WeekContext:
+    return WeekContext(
+        methodology=inputs.methodology,
+        windows={day: tuple(inputs.windows.get(day, ())) for day in inputs.week.days},
+        limits=inputs.limits,
+        fitness_before=inputs.fitness,
+        before=() if inputs.before is None else inputs.before.sessions,
+        planned_days=plan.outline.weeks[0].planned_days,
+        events=events_of(inputs),
+    )
+
+
+def test_the_athletes_load_above_the_most_is_made_with_the_ramps_warning() -> None:
+    inputs = ramped_inputs()
+    first = brief_reading(inputs).first
+    assert (first.set_by, first.most) == ("ramp", first.target)
+    assert first.most is not None
+    typed = 1.1 * first.most
+
+    plan = made(with_brief(inputs, WeekBrief(load=typed)))
+
+    week = plan.outline.weeks[0]
+    assert (week.target_load, week.set_by) == (typed, "brief")
+    assert plan.load_as_typed
+    # The week reaches the load asked, past what the ramp allows, and W-RAMP says so
+    # as its one warning; it breaks no other rule.
+    assert plan.built.load > first.most
+    assert not plan.built.above_target
+    assert [one.invariant for one in plan.built.warnings] == ["W-RAMP"]
+    assert validate_week(plan.built.week, ramped_context(inputs, plan)) == list(plan.built.warnings)
+
+
+def test_the_coachs_load_above_the_most_is_still_refused() -> None:
+    inputs = ramped_inputs("coach")
+    most = brief_reading(inputs).first.most
+    assert most is not None
+
+    assert make_plan(with_brief(inputs, WeekBrief(load=1.1 * most))) == BriefRefusal(
+        "load_above_most"
+    )
+
+
+@pytest.mark.parametrize("by", ["athlete", "coach"])
+def test_a_load_within_the_most_is_made_as_before_whoever_filled_the_brief(by: BriefBy) -> None:
+    inputs = ramped_inputs(by)
+    most = brief_reading(inputs).first.most
+    assert most is not None
+    brief = WeekBrief(load=0.95 * most)
+
+    plan = made(with_brief(inputs, brief))
+
+    assert not plan.load_as_typed
+    assert plan.built.warnings == ()
+    # As the outline with that target and the week built from it, W-RAMP judged.
+    outline = build_outline(
+        replace(
+            OutlineInputs(
+                methodology=inputs.methodology,
+                first_week=inputs.week,
+                event_day=EVENT.day,
+                reference_load=inputs.reference_load,
+                fitness=inputs.fitness,
+                ceilings=plan.ceilings,
+            ),
+            first_target=brief.load,
+        )
+    )
+    assert plan.outline == outline
+    assert plan.built == build_week(
+        WeekInputs(
+            methodology=inputs.methodology,
+            week=outline.weeks[0],
+            windows=inputs.windows,
+            limits=inputs.limits,
+            preferences=inputs.preferences,
+            snapshot=inputs.snapshot,
+            levels=inputs.levels,
+            fitness_before=inputs.fitness,
+            before=() if inputs.before is None else inputs.before.sessions,
+            sports=inputs.sports,
+            brief=brief,
+            events=events_of(inputs),
+        )
+    )
+
+
+def test_the_weeks_after_a_load_taken_as_typed_follow_from_it() -> None:
+    # Ruling 4 of 2026-12-11: as from any first week's target. The recovery week is
+    # the typed load eased by the Polarized file's 0.65; the build week after it the
+    # lowest of 1.06 x the typed load, the ramp from the fitness the weeks before
+    # leave, and the ceiling: the outline as built with that target taken as typed.
+    inputs = ramped_inputs()
+    most = brief_reading(inputs).first.most
+    assert most is not None
+    typed = 1.2 * most
+
+    plan = made(with_brief(inputs, WeekBrief(load=typed)))
+
+    recovery, build = plan.outline.weeks[1:3]
+    assert (recovery.kind, recovery.set_by) == ("recovery", "progression")
+    assert recovery.target_load == pytest.approx(0.65 * typed)
+    assert (build.kind, build.set_by) == ("build", "ramp")
+    assert build.target_load < 1.06 * typed
+    assert plan.outline == build_outline(
+        OutlineInputs(
+            methodology=inputs.methodology,
+            first_week=inputs.week,
+            event_day=EVENT.day,
+            reference_load=inputs.reference_load,
+            fitness=inputs.fitness,
+            ceilings=plan.ceilings,
+            first_target=typed,
+            first_target_as_typed=True,
+        )
+    )
+
+
+def test_the_athletes_load_above_the_most_of_a_recovery_week_is_made() -> None:
+    # A recovery week's most is its own target; the athlete may make it heavier.
+    inputs = replace(reference_inputs(RECOVERY_MONDAY), brief_by="athlete")
+    first = brief_reading(inputs).first
+    assert (first.kind, first.most) == ("recovery", first.target)
+
+    plan = made(with_brief(inputs, WeekBrief(load=1.1 * first.target)))
+
+    assert plan.load_as_typed
+    assert plan.outline.weeks[0].target_load == 1.1 * first.target
+
+
+def test_a_week_of_no_planned_days_refuses_the_athletes_load() -> None:
+    # The A event on the week's Monday: no planned day, and nothing may be asked.
+    inputs = replace(sports_inputs(), event=Event(name=EVENT.name, day=BUILD_MONDAY))
+    reading = brief_reading(inputs)
+    assert (reading.first.planned_days, reading.first.most) == (0, 0.0)
+    assert reading.limits.aims_at_nothing
+
+    assert make_plan(with_brief(inputs, WeekBrief(load=1.0))) == BriefRefusal("load_above_most")
+
+
+def test_what_a_brief_is_held_against_says_whether_the_week_aims_at_nothing() -> None:
+    assert not brief_reading(sports_inputs()).limits.aims_at_nothing
 
 
 # A brick of bike then run on Sunday, whose window of 07:00 to 10:00 allows every sport.
