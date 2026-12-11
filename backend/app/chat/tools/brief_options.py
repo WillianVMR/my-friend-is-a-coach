@@ -5,14 +5,19 @@ Read from Planning's own read behind `GET /plan/brief`
 (`app.api.plan.read_brief_options`), for the week Generate makes now (`next` of
 `GET /plan`), its fields selected and renamed. Every length is in a field whose
 name ends in `_seconds`, a share that is a fraction is named `share` and a whole
-percent is named in `percent`, as the number check reads them.
+percent is named in `percent`, as the number check reads them. A planned day's
+windows (since step C4 of the coach) are read beside the options
+(`read_brief_options_and_windows`), each start and end on the athlete's clock as
+"HH:MM", the form every tool writes a time of day in.
 """
 
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from pydantic import BaseModel
 
-from app.api.plan import BriefLong, WeekBriefOptions, read_brief_options
+from app.api.plan import BriefLong, WeekBriefOptions, read_brief_options_and_windows
+from app.athlete.availability import Window, clock_text
 from app.athlete.inputs import Refused
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import NoArguments, the_athlete
@@ -75,6 +80,15 @@ class OptionsBrickDay(BaseModel):
     methodology: str | None
 
 
+class OptionsWindow(BaseModel):
+    """A window of a planned day: when the athlete can train, on their clock ("HH:MM"),
+    and the plan's sports it allows, in the order bike, run, swim."""
+
+    start: str
+    end: str
+    sports: list[str]
+
+
 class OptionsDay(BaseModel):
     """A planned day of the week and the sports its windows allow, in the order bike, run,
     swim."""
@@ -82,6 +96,11 @@ class OptionsDay(BaseModel):
     day: str
     date: date
     sports: list[str]
+    # The day's windows by start, as the planner reads them for that date (the athlete's
+    # template, or the date's own windows when the athlete set some; an event's day
+    # closed), each with the plan's sports it allows; a window that allows none of them is
+    # left out (step C4 of the coach).
+    windows: list[OptionsWindow]
 
 
 class OptionsSportMost(BaseModel):
@@ -160,16 +179,31 @@ class BriefOptionsResult(BaseModel):
 def get_brief_options(context: ToolContext, arguments: NoArguments) -> BriefOptionsResult:
     athlete = the_athlete(context)
     try:
-        options = read_brief_options(
+        options, windows = read_brief_options_and_windows(
             context.session, athlete, context.methodologies, context.threshold_tests, context.now
         )
     except Refused as refused:
         # Generate's sentence as its route writes it, without the last full stop.
         raise ToolRefusal(refused.sentence.removesuffix(".")) from None
-    return _result(options)
+    return _result(options, windows)
 
 
-def _result(options: WeekBriefOptions) -> BriefOptionsResult:
+def _windows(held: Sequence[Window], sports: Sequence[str]) -> list[OptionsWindow]:
+    """A day's windows by start, each with the plan's sports it allows (a window that names
+    none allows every one); a window that allows none of them is left out."""
+    shown = []
+    for one in sorted(held, key=lambda window: (window.start, window.end)):
+        allows = [sport for sport in sports if one.sports is None or sport in one.sports]
+        if allows:
+            shown.append(
+                OptionsWindow(start=clock_text(one.start), end=clock_text(one.end), sports=allows)
+            )
+    return shown
+
+
+def _result(
+    options: WeekBriefOptions, windows: Mapping[date, Sequence[Window]]
+) -> BriefOptionsResult:
     split, keys = options.split, options.keys
     return BriefOptionsResult(
         week_start=options.week_start,
@@ -207,7 +241,13 @@ def _result(options: WeekBriefOptions) -> BriefOptionsResult:
             for one in options.bricks
         ],
         days=[
-            OptionsDay(day=one.day, date=one.date, sports=list(one.allowed)) for one in options.days
+            OptionsDay(
+                day=one.day,
+                date=one.date,
+                sports=list(one.allowed),
+                windows=_windows(windows.get(one.date, ()), options.sports),
+            )
+            for one in options.days
         ],
         keys=OptionsKeys(
             least=keys.least,
@@ -248,7 +288,9 @@ GET_BRIEF_OPTIONS = Tool(
         " athlete's own split, or the application's default when the plan reads none), and"
         " the split suggested; each brick day"
         " with the kinds a brief may ask there; each planned day with the sports its windows"
-        " allow; how many key sessions a brief may ask, the most of each sport, the key"
+        " allow and its windows, each with its start and end on the athlete's clock and the"
+        " sports it allows, where a session of yours belongs; how many key sessions a brief"
+        " may ask, the most of each sport, the key"
         " templates of the phase with their levels and the level each would be planned at,"
         " and the key sessions of the week with no brief; each long session's lengths in"
         " seconds and what the methodology gives it; and why the week with no brief cannot"

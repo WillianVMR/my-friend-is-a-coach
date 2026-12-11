@@ -41,7 +41,7 @@ from app.api.planned import (
     stored_violations,
 )
 from app.athlete import thresholds as stored_thresholds
-from app.athlete.availability import WEEKDAYS, Weekday
+from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.markers import Marker
@@ -1001,11 +1001,27 @@ def read_brief_options(
     with no athlete, then what is missing (`store.asked_reading`), its last full stop
     kept. Writes nothing.
     """
+    options, _ = read_brief_options_and_windows(session, athlete, installed, tests, now)
+    return options
+
+
+def read_brief_options_and_windows(
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+) -> tuple[WeekBriefOptions, Mapping[date, Sequence[Window]]]:
+    """`read_brief_options`, and beside it the windows of the week's days as the planner
+    reads them (`PlanInputs.windows`: the athlete's template, a date's override in its
+    place, an event's day closed), for the coach's `get_brief_options`, which gives each
+    planned day's hours (step C4 of the coach). Refused as `read_brief_options` is."""
     if athlete is None:
         raise Refused(NO_ATHLETE)
     today = today_of(athlete, now)
     week = next_week(today, store.planned_mondays(session, athlete.id))
-    return _options_of(session, athlete, installed, tests, today, week.first_day)
+    _, inputs = store.asked_reading(session, athlete, installed, tests, today, week.first_day)
+    return _brief_options(inputs, brief_reading(inputs)), inputs.windows
 
 
 def _options_of(

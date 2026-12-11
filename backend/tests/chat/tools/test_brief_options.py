@@ -2,17 +2,19 @@
 is made up."""
 
 import uuid
+from datetime import date, time
 from itertools import pairwise
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, update
+from sqlalchemy import Engine, delete, update
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.athlete.availability import WEEKDAYS, clock_text, stored_week
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
-from app.db.models import PlanningSetting
+from app.db.models import AvailabilityOverride, AvailabilityWindow, PlanningSetting
 from app.methodology.loader import Installed
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT
 from app.planner.ready import MISSING
@@ -70,6 +72,18 @@ def as_the_tool(screen: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def without_windows(options: dict[str, Any]) -> dict[str, Any]:
+    """The tool's options without each day's windows, which the screen does not give (step
+    C4 of the coach)."""
+    return {
+        **options,
+        "days": [
+            {key: value for key, value in one.items() if key != "windows"}
+            for one in options["days"]
+        ],
+    }
+
+
 def brief_screen(api: TestClient) -> Any:
     response = api.get("/api/v1/plan/brief", params={"week_start": MONDAY.isoformat()})
     assert response.status_code == 200, response.text
@@ -81,7 +95,7 @@ def test_the_options_are_what_planning_reads_for_the_week_generate_makes_now(
 ) -> None:
     options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
 
-    assert options == as_the_tool(brief_screen(api))
+    assert without_windows(options) == as_the_tool(brief_screen(api))
     # On a Wednesday Generate makes the next Monday's week, of the bike alone.
     assert (options["week_start"], options["week_end"]) == ("2027-01-18", "2027-01-24")
     assert options["sports"] == ["bike"]
@@ -96,7 +110,7 @@ def test_the_options_are_what_planning_reads_for_the_week_generate_makes_now(
     assert options["split"]["source"] == "default"
     assert options["split"]["suggested"] == [{"sport": "bike", "percent": 100}]
     # Monday is the reference cyclist's day of rest: no window allows a sport.
-    assert options["days"][0] == {"day": "mon", "date": "2027-01-18", "sports": []}
+    assert options["days"][0] == {"day": "mon", "date": "2027-01-18", "sports": [], "windows": []}
     # The lengths of the long ride run from its least to its most, one step apart.
     (long,) = options["long"]
     lengths = long["lengths_seconds"]
@@ -122,7 +136,7 @@ def test_with_the_athlete_s_own_split_the_shares_with_no_brief_are_hers(
 
     options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
 
-    assert options == as_the_tool(brief_screen(api))
+    assert without_windows(options) == as_the_tool(brief_screen(api))
     assert options["split"]["source"] == "athlete"
     assert options["split"]["with_no_brief"] == [{"sport": "bike", "share": 1.0}]
     assert options["split"]["suggested"] == [{"sport": "bike", "percent": 100}]
@@ -136,9 +150,98 @@ def test_an_own_split_of_other_sports_is_not_read_and_the_shares_are_the_default
 
     options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
 
-    assert options == as_the_tool(brief_screen(api))
+    assert without_windows(options) == as_the_tool(brief_screen(api))
     assert options["split"]["source"] == "default"
     assert options["split"]["with_no_brief"] == [{"sport": "bike", "share": 1.0}]
+
+
+# --- each planned day's windows (step C4 of the coach) ---------------------------------------
+
+
+def test_each_planned_days_windows_are_the_athletes_hours_with_the_plans_sports(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
+    with Session(engine) as session:
+        template = stored_week(session, rows.athlete_id)
+
+    # Only the planned days are listed, as before; each with the template's windows of
+    # its weekday that allow a sport of the plan, by start.
+    assert [one["day"] for one in options["days"]] == list(WEEKDAYS[: len(options["days"])])
+    for day in options["days"]:
+        assert day["windows"] == [
+            {
+                "start": clock_text(one.start),
+                "end": clock_text(one.end),
+                "sports": [s for s in options["sports"] if one.sports is None or s in one.sports],
+            }
+            for one in template[day["day"]]
+            if one.sports is None or set(one.sports) & set(options["sports"])
+        ]
+        # A day's sports are those its windows allow.
+        assert day["sports"] == sorted(
+            {s for one in day["windows"] for s in one["sports"]}, key=options["sports"].index
+        )
+
+
+def test_a_day_of_two_windows_gives_both_by_start_and_one_of_no_plan_sport_is_left_out(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # Made-up hours on the Tuesday: a morning ride, an evening window of any sport, and
+    # a window for the swim alone, which the plan of the bike alone does not plan.
+    with Session(engine) as session, session.begin():
+        session.execute(
+            delete(AvailabilityWindow).where(
+                AvailabilityWindow.athlete_id == rows.athlete_id,
+                AvailabilityWindow.weekday == "tue",
+            )
+        )
+        for start, end, sports in (
+            (time(18, 30), time(20, 0), None),
+            (time(6, 15), time(7, 45), ["bike"]),
+            (time(12, 0), time(13, 0), ["swim"]),
+        ):
+            session.add(
+                AvailabilityWindow(
+                    athlete_id=rows.athlete_id,
+                    weekday="tue",
+                    start_time=start,
+                    end_time=end,
+                    sports=sports,
+                )
+            )
+
+    options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
+
+    (tuesday,) = [one for one in options["days"] if one["day"] == "tue"]
+    assert tuesday == {
+        "day": "tue",
+        "date": "2027-01-19",
+        "sports": ["bike"],
+        "windows": [
+            {"start": "06:15", "end": "07:45", "sports": ["bike"]},
+            {"start": "18:30", "end": "20:00", "sports": ["bike"]},
+        ],
+    }
+
+
+def test_a_dates_own_windows_are_given_in_place_of_the_template(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # The planner honours a date's override; so do the hours given.
+    with Session(engine) as session, session.begin():
+        session.add(
+            AvailabilityOverride(
+                athlete_id=rows.athlete_id,
+                local_date=date(2027, 1, 19),
+                windows=[{"start": "05:30", "end": "06:30", "sports": ["bike"]}],
+            )
+        )
+
+    options = call(engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {})
+
+    (tuesday,) = [one for one in options["days"] if one["day"] == "tue"]
+    assert tuesday["windows"] == [{"start": "05:30", "end": "06:30", "sports": ["bike"]}]
 
 
 def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:

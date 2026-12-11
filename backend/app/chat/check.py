@@ -132,6 +132,7 @@ from app.chat.tools.brief_options import (
     OptionsSplit,
     OptionsSportMost,
     OptionsTemplate,
+    OptionsWindow,
 )
 from app.chat.tools.common import NoArguments
 from app.chat.tools.propose_brief import (
@@ -250,9 +251,24 @@ MADE_UP_OPTIONS = BriefOptionsResult(
     ),
     bricks=[],
     days=[
-        OptionsDay(day="tue", date=_on(1), sports=["bike"]),
-        OptionsDay(day="thu", date=_on(3), sports=["bike"]),
-        OptionsDay(day="sat", date=_on(5), sports=["bike"]),
+        OptionsDay(
+            day="tue",
+            date=_on(1),
+            sports=["bike"],
+            windows=[OptionsWindow(start="06:00", end="07:30", sports=["bike"])],
+        ),
+        OptionsDay(
+            day="thu",
+            date=_on(3),
+            sports=["bike"],
+            windows=[OptionsWindow(start="18:00", end="19:30", sports=["bike"])],
+        ),
+        OptionsDay(
+            day="sat",
+            date=_on(5),
+            sports=["bike"],
+            windows=[OptionsWindow(start="08:00", end="12:00", sports=["bike"])],
+        ),
     ],
     keys=OptionsKeys(
         least=1,
