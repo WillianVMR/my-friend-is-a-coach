@@ -19207,7 +19207,17 @@ athlete on 2026-12-08).
     the backend's `ruff check`, `ruff format --check` and `mypy` clean. Not run,
     by the athlete's rule of checks only where needed: the whole backend suite and
     the frontend's checks, since no tool, route, model, screen or mock changed.
-    The checker's runs at review: to be recorded at review.
+    The checker's runs on 2026-12-11 on `aee6abd` (the code at `ab981fd`):
+    `tests/chat`, `tests/api/test_examples.py`, `tests/methodology`,
+    `tests/api/test_coach.py` and `tests/api/test_plan.py`, 1,919 passed, on the
+    local test database, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean; the branch merges with `main` at
+    `ae64e76` without conflict. Not run: the whole backend suite and the
+    frontend's checks, since the branch changes the prompt, a tool's description
+    and two comments, no behaviour, model, screen or mock; the pull request's CI
+    runs both. The checker read against the code: `focus_beside_event`,
+    `asks_test`, `_FOCUSED_PHASES` and `TEST_IN_LAST_WEEKS` in
+    `app/planner/focus.py`, and `_test_asked` in `app/planner/plan.py`.
   - **Risks:** R179 closed; R99 narrowed to the Calendar, the coach notes and a
     draft's events; R135 and R88 brought to the new ceiling, and to the third
     piece's count; R223 closed by the third piece.
