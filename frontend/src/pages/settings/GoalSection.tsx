@@ -522,7 +522,11 @@ function InForce({
   )
 }
 
-/** The event in force: its figures, and the sports the profile does not name. */
+/**
+ * An event in force: its figures, the sports the profile does not name, and
+ * the server's sentence when the plan does not plan it yet (step 17 of stage
+ * 3, part 1), as given, with its own full stop.
+ */
 function EventDetails({ event }: { event: Goal }) {
   const figures: Figure[] = []
   if (event.date !== null) {
@@ -571,6 +575,9 @@ function EventDetails({ event }: { event: Goal }) {
       {notPracticed !== null && (
         <p className={styles.notPracticed}>{notPracticed}</p>
       )}
+      {event.not_planned_yet !== null && (
+        <p className={styles.notPracticed}>{event.not_planned_yet}</p>
+      )}
     </>
   )
 }
@@ -579,8 +586,10 @@ function EventDetails({ event }: { event: Goal }) {
  * The marker goal in force: its sport, its test week, its block, its target
  * beside the threshold now and the server's verdict, and the sports the
  * profile does not name, which is what says the plan does not read it (step
- * 16 of stage 3, part 2: a marker goal of a sport planned is planned). Every
- * day, number and verdict is the server's.
+ * 16 of stage 3, part 2: a marker goal of a sport planned is planned), and
+ * the server's sentence when the plan does not read it yet (step 17 of stage
+ * 3, part 1), as given. Every day, number, verdict and sentence is the
+ * server's.
  */
 function MarkerDetails({ goal }: { goal: Goal }) {
   const sport = goal.sports[0]
@@ -620,6 +629,9 @@ function MarkerDetails({ goal }: { goal: Goal }) {
         {target !== null && <p>{target}</p>}
         {notPracticed !== null && (
           <p className={styles.notPracticed}>{notPracticed}</p>
+        )}
+        {goal.not_planned_yet !== null && (
+          <p className={styles.notPracticed}>{goal.not_planned_yet}</p>
         )}
       </div>
     </>

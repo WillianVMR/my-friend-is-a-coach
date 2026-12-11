@@ -25,6 +25,9 @@
     },
     "events": [{ "day": "2026-12-18", "priority": "C", "light_days": 0 }],
     "marker": null,
+    "later_events": [
+      { "name": "A made-up autumn classic", "day": "2027-04-18" }
+    ],
     "phases": [
       {
         "name": "base",

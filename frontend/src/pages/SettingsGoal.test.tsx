@@ -89,6 +89,7 @@ const BASE: Goal = {
   test_week_last_day: null,
   threshold_now: null,
   reached: null,
+  not_planned_yet: null,
 }
 
 /** The example with some of its fields changed. */
@@ -1969,5 +1970,50 @@ describe('several goals in force (step 17 of stage 3)', () => {
       await groupOf(section, 'Made-up Spring Classic').findByRole('alert'),
     ).toHaveTextContent(/^This event's day has passed\.$/)
     expect(within(section).getAllByRole('alert')).toHaveLength(1)
+  })
+
+  it('says under a goal in force, as given, why the plan does not plan it yet, when the server says so', async () => {
+    const waits = 'The plan aims at the A event before this one first.'
+    const notRead = 'The plan reads no marker goal while an A event is ahead.'
+    const SUMMER_CLASSIC: Goal = {
+      ...GRAN_FONDO,
+      id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d32',
+      name: 'Made-up Summer Classic',
+      date: '2027-08-22',
+      not_planned_yet: waits,
+    }
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: [
+            { ...RAISE_FTP, not_planned_yet: notRead },
+            SPRING_CLASSIC,
+            GRAN_FONDO,
+            SUMMER_CLASSIC,
+          ],
+        }),
+      ),
+    })
+
+    expect(
+      groupOf(section, 'Made-up Summer Classic').getByText(waits),
+    ).toBeInTheDocument()
+    expect(
+      groupOf(section, 'Raise your FTP').getByText(notRead),
+    ).toBeInTheDocument()
+    expect(within(section).getAllByText(waits)).toHaveLength(1)
+    expect(within(section).getAllByText(notRead)).toHaveLength(1)
+  })
+
+  it('says nothing of the plan under a goal the server gives no sentence for', async () => {
+    const { section } = await open({ [GOALS]: json(season) })
+
+    for (const name of [
+      'Raise your FTP',
+      'Made-up Spring Classic',
+      'Made-up Gran Fondo',
+    ]) {
+      expect(groupOf(section, name).queryByText(/^The plan /)).toBeNull()
+    }
   })
 })

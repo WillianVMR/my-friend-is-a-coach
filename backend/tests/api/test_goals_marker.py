@@ -112,6 +112,8 @@ def test_a_marker_goal_set_is_the_one_in_force(
             # No FTP confirmed.
             "threshold_now": None,
             "reached": None,
+            # The one goal in force, read by the plan.
+            "not_planned_yet": None,
         }
     ]
     assert after["earlier"] == []

@@ -885,6 +885,38 @@ describe('the outline', () => {
     expect(within(region).queryByText(/Also read/)).toBeNull()
   })
 
+  it("names each later A event the server gives, in its order, after the plan's goal, as not planned yet", async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          later_events: [
+            { name: 'A made-up autumn classic', day: '2027-04-18' },
+            { name: 'A made-up winter fondo', day: '2027-11-07' },
+          ],
+        }),
+      ),
+    })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const said = Array.from(
+      region.querySelectorAll(':scope > p'),
+      (one) => one.textContent,
+    )
+    expect(said).toEqual([
+      'Goal: A made-up gran fondo on 3 Jan 2027.',
+      'Also read: C event on 18 Dec 2026.',
+      'Later: A made-up autumn classic, 18 Apr 2027, not planned yet.',
+      'Later: A made-up winter fondo, 7 Nov 2027, not planned yet.',
+    ])
+  })
+
+  it('names no later event when the server gives none', async () => {
+    await open({ [PLAN]: json(storedPlan({ later_events: [] })) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(within(region).queryByText(/^Later:/)).toBeNull()
+  })
+
   it('lists its phases with their days, and under a phase with no possible week the server’s sentence, marked as a warning in words', async () => {
     await open()
 

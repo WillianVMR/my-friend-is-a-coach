@@ -4,6 +4,7 @@ import { formatDay, formatDays, formatNumber } from '../../format'
 import styles from './planning.module.css'
 import {
   KIND_NAMES,
+  laterEventInWords,
   PHASE_NAMES,
   SET_BY_NAMES,
   phaseInWords,
@@ -13,7 +14,7 @@ import {
 
 /**
  * The outline of the newest plan (spec 4.2 and 10.2): its goal, an event or
- * a marker goal, its phases, each with its focus when it has one, and a table
+ * a marker goal, the later A events it does not plan yet, its phases, each with its focus when it has one, and a table
  * of its weeks, as the server stored them. There is no chart of it yet
  * (decided by the athlete on 2026-12-04).
  */
@@ -43,6 +44,11 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
           Also read: {plan.events.map(planEventInWords).join(', ')}.
         </p>
       )}
+      {plan.later_events.map((later) => (
+        <p key={later.day} className={styles.says}>
+          {laterEventInWords(later)}
+        </p>
+      ))}
 
       <h3 id={phasesId} className={styles.subheading}>
         Phases

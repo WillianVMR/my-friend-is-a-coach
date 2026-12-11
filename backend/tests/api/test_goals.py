@@ -12,6 +12,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.goals import read_goals
 from app.db.base import Base
 from app.db.models import Athlete, Goal
 from app.main import create_app
@@ -92,6 +93,7 @@ BASE = {
     "can_take_back": False,
     "not_practiced": [],
     **NO_MARKER,
+    "not_planned_yet": None,
 }
 
 FONDO = {
@@ -317,6 +319,7 @@ def test_an_event_set_is_the_one_in_force(
                 "can_take_back": False,
                 "not_practiced": [],
                 **NO_MARKER,
+                "not_planned_yet": None,
             }
         ],
         "base": None,
@@ -964,6 +967,7 @@ def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
             # The profile names the bike alone.
             "not_practiced": ["run", "swim"],
             **NO_MARKER,
+            "not_planned_yet": None,
         }
     ]
     assert columns(engine) == [
@@ -1304,3 +1308,68 @@ def test_the_swims_bounds_themselves_are_allowed(api: TestClient, athlete: Athle
     high = put(api, goal_id, discipline="swimming", distance_km=100)
 
     assert high["in_force"][0]["distance_km"] == 100.0
+
+
+# --- what the plan does not plan yet (step 17 of stage 3, part 1) -----------------------------
+
+WAITS_FOR_AN_A_EVENT = "The plan aims at the A event before this one first."
+NOT_READ_BESIDE_AN_A_EVENT = "The plan reads no marker goal while an A event is ahead."
+WAITS_FOR_A_MARKER_GOAL = "The plan reads the marker goal with the earlier test week first."
+
+
+def said_of(body: dict[str, Any]) -> list[tuple[str | None, str | None]]:
+    """Each goal in force by its name, or its marker, and what it says of the plan."""
+    return [(one["name"] or one["marker"], one["not_planned_yet"]) for one in body["in_force"]]
+
+
+def test_each_goal_in_force_says_why_the_plan_does_not_plan_it_yet(
+    api: TestClient, athlete: Athlete
+) -> None:
+    # The week Generate makes is that of Monday 7 December: the plan aims at the A event
+    # of 16 May; the one of 15 August waits for it, and the FTP goal of a practiced sport
+    # is not read beside an A event; the B event says nothing.
+    post(api)
+    post(api, name="A later fondo", date="2027-08-15")
+    post(api, name="A club race", date="2027-03-07", priority="B")
+    marker = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-01-31"})
+    assert marker.status_code == 200, marker.text
+    # The answer of a POST says it too.
+    assert said_of(marker.json()) == [
+        ("ftp", NOT_READ_BESIDE_AN_A_EVENT),
+        ("A club race", None),
+        ("Made-up Gran Fondo", None),
+        ("A later fondo", WAITS_FOR_AN_A_EVENT),
+    ]
+
+    assert said_of(api.get(GOALS).json()) == said_of(marker.json())
+
+
+def test_a_marker_goal_with_a_later_test_week_says_it_waits_and_an_earlier_goal_nothing(
+    api: TestClient, athlete: Athlete
+) -> None:
+    for day in ("2027-01-31", "2027-03-28"):
+        response = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": day})
+        assert response.status_code == 200, response.text
+    later_id = api.get(GOALS).json()["in_force"][1]["id"]
+    # Setting a later A event aside: it is earlier goals', which say nothing.
+    set_aside = post(api, name="A fondo set aside", date="2027-05-16")["in_force"][2]["id"]
+    put(api, set_aside, "set_aside", name="A fondo set aside", date="2027-05-16")
+
+    body = api.get(GOALS).json()
+
+    assert said_of(body) == [("ftp", None), ("ftp", WAITS_FOR_A_MARKER_GOAL)]
+    assert body["in_force"][1]["id"] == later_id
+    assert [one["not_planned_yet"] for one in body["earlier"]] == [None]
+
+
+def test_the_coachs_read_of_the_goals_says_nothing_of_the_plan(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # The coach's tools read the goals without the threshold tests, and send no such field.
+    post(api)
+    post(api, name="A later fondo", date="2027-08-15")
+
+    with Session(engine) as session:
+        body = read_goals(session, session.get_one(Athlete, athlete.id), NOW)
+
+    assert [one.not_planned_yet for one in body.in_force] == [None, None]

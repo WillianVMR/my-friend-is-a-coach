@@ -161,7 +161,8 @@ class PlanMethodology(BaseModel):
 
 
 class PlanEvent(BaseModel):
-    """The A event the plan's outline counts back from."""
+    """An A event by its name and day: the one the plan's outline counts back from, or one
+    after it that the plan does not plan yet (`later_events`)."""
 
     name: str
     day: date
@@ -290,6 +291,11 @@ class StoredPlan(BaseModel):
     events: list[PlanEventDay]
     # The marker goal the plan read; null when it read none (step 16 of stage 3, part 2).
     marker: PlanMarkerGoal | None
+    # The athlete's A events not set aside after the plan's own A event whose day has
+    # not passed, earliest first, which the plan does not plan yet; empty for a plan
+    # with no A event of its own. Worked out when read (`store.later_events`; step 17
+    # of stage 3, part 1).
+    later_events: list[PlanEvent]
     # In order of their first day.
     phases: list[PlanPhase]
     # Oldest first; the first is the week generated.
@@ -1315,6 +1321,14 @@ def _stored_plan(
             for one in events_planned(copy)
         ],
         marker=_plan_marker(copy),
+        later_events=[]
+        if event is None
+        else [
+            PlanEvent(name=one.name, day=one.day)
+            for one in store.later_events(
+                session, plan.athlete_id, date.fromisoformat(event["day"]), today
+            )
+        ],
         phases=[
             PlanPhase(
                 # The table takes only the phases the planner names.

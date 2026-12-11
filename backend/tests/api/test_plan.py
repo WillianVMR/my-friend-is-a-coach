@@ -511,6 +511,8 @@ def expected_plan(
         # These plans read no B or C event (step 15 of stage 3, part 2).
         "events": [],
         "marker": marker,
+        # These athletes hold no A event after the plan's own (step 17 of stage 3, part 1).
+        "later_events": [],
         "phases": [
             {
                 "name": one.name,
@@ -4365,3 +4367,45 @@ def test_a_plan_that_read_no_runs_lthr_was_made_from_none(api: TestClient, engin
     on_ceilings(api, engine, None)
 
     assert generate(api)["plan"]["made_from"]["run_lthr"] is None
+
+
+# --- the later A events the outline names (step 17 of stage 3, part 1; pick 2) -------------
+
+
+def test_the_later_a_events_are_named_earliest_first_and_a_later_b_event_is_not(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    # The plan aims at the A event of 28 March; A events on Sundays 29 August and 30 May
+    # come after it, a B event on Sunday 25 April is not an A event.
+    a_b_or_c_event(engine, with_an_event, date(2027, 8, 29), "A", name="The last race")
+    a_b_or_c_event(engine, with_an_event, date(2027, 5, 30), "A", name="A later race")
+    a_b_or_c_event(engine, with_an_event, date(2027, 4, 25), "B", light_days=3)
+
+    answer = generate(api)
+
+    later = [
+        {"name": "A later race", "day": "2027-05-30"},
+        {"name": "The last race", "day": "2027-08-29"},
+    ]
+    assert answer["plan"]["later_events"] == later
+    assert the_plan(api)["plan"]["later_events"] == later
+
+
+def test_a_plan_with_an_a_event_and_none_after_names_none(
+    api: TestClient, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+
+    assert the_plan(api)["plan"]["later_events"] == []
+
+
+def test_a_plan_with_no_a_event_of_its_own_names_no_later_event(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # A base plan; an A event set after it is not the plan's, and is not named here.
+    generate(api)
+    a_b_or_c_event(engine, ready, date(2027, 5, 30), "A", name="A later race")
+
+    plan = the_plan(api)["plan"]
+    assert plan["event"] is None
+    assert plan["later_events"] == []

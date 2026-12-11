@@ -653,6 +653,35 @@ def events_near(
     )
 
 
+def later_events(
+    session: Session, athlete_id: uuid.UUID, after: date, today: date
+) -> tuple[Event, ...]:
+    """The A events after a plan's own, which the plan does not plan yet, as its outline
+    names them (step 17 of stage 3, part 1, the athlete's pick 2 of 2026-12-10: "Later A
+    events are named on the outline and not planned yet").
+
+    The athlete's events not set aside, of priority A, whose day is after `after`, the
+    day of the plan's own A event, and has not passed on `today`, the athlete's day;
+    earliest first, two the table holds on one day in the order they were created.
+    Worked out when read: nothing stored says it, and a plan's copy is not changed.
+    """
+    found = session.scalars(
+        select(Goal)
+        .where(
+            Goal.athlete_id == athlete_id,
+            Goal.type == goals.EVENT,
+            Goal.status != "set_aside",
+            Goal.priority == A_EVENT,
+            Goal.event_date > after,
+            Goal.event_date >= today,
+        )
+        # Ids are UUIDv7, which follow the clock.
+        .order_by(Goal.event_date, Goal.created_at, Goal.id)
+    )
+    # The table holds an event's name and day (`ck_goal_event`).
+    return tuple(Event(name=one.name, day=cast(date, one.event_date)) for one in found)
+
+
 def event_and_closed(
     session: Session, athlete_id: uuid.UUID, today: date, week: Week
 ) -> tuple[Event | None, frozenset[date]]:
@@ -835,6 +864,75 @@ def goal_read(
     first = [(one, goal) for one, goal in read if focus.test_week(goal).first_day == earliest]
     chosen = max(first, key=lambda pair: (pair[0].created_at, pair[0].id))[1]
     return chosen, tests.by_marker[chosen.marker]
+
+
+# Why a goal in force is not planned yet by the week Generate makes now (step 17 of stage
+# 3, part 1; the athlete's picks 1, 2 and 5 of 2026-12-10: what clashes is planned by a
+# fixed rule and said, on Settings under the goal it concerns). Fixed, with no number and
+# nothing of the athlete's, written as `NOT_MEANT_FOR_GOAL` is.
+# An A event after the one the plan aims at (`_own_event`).
+WAITS_FOR_AN_A_EVENT = "The plan aims at the A event before this one first."
+# A marker goal while the plan has an A event ahead (`goal_read`). Part 2 of step 17
+# plans a marker goal beside an A event, and changes this sentence.
+NOT_READ_BESIDE_AN_A_EVENT = "The plan reads no marker goal while an A event is ahead."
+# A marker goal `focus.read_for` reads for the week that `goal_read` does not choose.
+WAITS_FOR_A_MARKER_GOAL = "The plan reads the marker goal with the earlier test week first."
+
+
+def not_planned_yet(
+    session: Session, athlete: Athlete, tests: LoadedThresholdTests, now: datetime
+) -> dict[uuid.UUID, str]:
+    """For each of the athlete's goals in force that a plan of the week Generate makes now
+    (`next_week`, as `not_meant_for_goal` asks it) does not plan, by its id, why, in one of
+    three fixed sentences (step 17 of stage 3, part 1). Settings' Goal section
+    (`GET /goals`) says it. The one place that decides it; writes nothing.
+
+    The reasons are asked of the plan's own readers, `_own_event` and `goal_read` with the
+    profile's sports and the installed threshold tests, as `week_reading` asks them:
+
+    - an A event after the plan's own A event: `WAITS_FOR_AN_A_EVENT`;
+    - a marker goal of a practiced sport while the plan has an A event:
+      `NOT_READ_BESIDE_AN_A_EVENT` (part 2 of step 17 changes that);
+    - with no such event, a marker goal of a practiced sport that `focus.read_for` reads
+      for the week and `goal_read` does not choose: `WAITS_FOR_A_MARKER_GOAL`.
+
+    Nothing for the goal the plan reads, for a B or a C event, for a marker goal whose
+    sport is not practiced (`not_practiced` says it), and for an A event in force whose
+    day comes before the week Generate makes now, which no plan of that week aims at.
+    """
+    today = today_of(athlete, now)
+    week = next_week(today, planned_mondays(session, athlete.id))
+    sports = tuple(sports_of(athlete))
+    own = _own_event(session, athlete.id, today, week)
+    chosen = goal_read(session, athlete.id, today, week, sports, tests)
+    said: dict[uuid.UUID, str] = {}
+    for one in goals.all_in_force(goals.goals(session, athlete.id), today):
+        if one.type == goals.EVENT:
+            if (
+                own is not None
+                and one.id != own.id
+                and one.priority == A_EVENT
+                # The table holds an event's day (`ck_goal_event`).
+                and cast(date, one.event_date) > cast(date, own.event_date)
+            ):
+                said[one.id] = WAITS_FOR_AN_A_EVENT
+            continue
+        # The table holds a marker goal's marker, day and block (`ck_goal_marker_goal`).
+        marker = cast(Marker, one.marker)
+        if MARKERS[marker] not in sports:
+            continue
+        if own is not None:
+            said[one.id] = NOT_READ_BESIDE_AN_A_EVENT
+            continue
+        goal = MarkerGoalRead(
+            marker=marker,
+            sport=MARKERS[marker],
+            day=cast(date, one.event_date),
+            focus_weeks=cast(int, one.focus_weeks),
+        )
+        if focus.read_for(goal, week, sports) and (chosen is None or chosen[0] != goal):
+            said[one.id] = WAITS_FOR_A_MARKER_GOAL
+    return said
 
 
 def fitness_before(

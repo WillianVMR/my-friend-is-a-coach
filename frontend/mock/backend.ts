@@ -2320,7 +2320,11 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 of the first A event, which cannot be taken back while that
  *                 one is in force, and a past event
  *                 (`/settings?inputs=season#goal`). Its week, its single days
- *                 and its preferences are the first scene's
+ *                 and its preferences are the first scene's. The later A
+ *                 event says the server's sentence that the plan aims at the
+ *                 one before it first, and the marker goal, under
+ *                 `sports=all` (`/settings?inputs=season&sports=all#goal`),
+ *                 that no marker goal is read while an A event is ahead
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2668,6 +2672,7 @@ const BASE_GOAL: Goal = {
   can_take_back: false,
   not_practiced: [],
   ...NO_MARKER,
+  not_planned_yet: null,
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
@@ -2773,7 +2778,56 @@ function goalOf(
     // Worked out when read, from the profile of the scene.
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
     ...NO_MARKER,
+    not_planned_yet: null,
   }
+}
+
+/**
+ * The server's sentences for a goal in force the plan does not plan yet (the
+ * backend's store.py, `not_planned_yet`).
+ */
+const WAITS_FOR_AN_A_EVENT =
+  'The plan aims at the A event before this one first.'
+const NOT_READ_BESIDE_AN_A_EVENT =
+  'The plan reads no marker goal while an A event is ahead.'
+const WAITS_FOR_A_MARKER_GOAL =
+  'The plan reads the marker goal with the earlier test week first.'
+
+/**
+ * Why the plan does not plan each goal in force yet, by its id, roughly as the
+ * server works it out: an A event after the first A event in force waits for
+ * it; a marker goal of a sport practiced is not read while an A event is in
+ * force, else waits for the one with the earliest test week (of one test
+ * week, the latest made). The server asks the week Generate makes now; the
+ * mock asks the goals in force.
+ */
+function notPlannedYet(
+  current: (StoredEvent | StoredMarker)[],
+  practiced: PracticedSport[],
+): Map<string, string> {
+  const said = new Map<string, string>()
+  const aEvents = current.filter(
+    (one): one is StoredEvent => !('marker' in one) && one.priority === 'A',
+  )
+  for (const later of aEvents.slice(1)) said.set(later.id, WAITS_FOR_AN_A_EVENT)
+  const markers = current.filter(
+    (one): one is StoredMarker =>
+      'marker' in one && practiced.includes(MARKER_SPORTS[one.marker]),
+  )
+  const read = markers.reduce<StoredMarker | null>(
+    (best, one) =>
+      best === null ||
+      mondayOf(one.date) < mondayOf(best.date) ||
+      (mondayOf(one.date) === mondayOf(best.date) && one.made > best.made)
+        ? one
+        : best,
+    null,
+  )
+  for (const one of markers) {
+    if (aEvents.length > 0) said.set(one.id, NOT_READ_BESIDE_AN_A_EVENT)
+    else if (one !== read) said.set(one.id, WAITS_FOR_A_MARKER_GOAL)
+  }
+  return said
 }
 
 const hasAthlete = (inputs: Inputs, history: History) =>
@@ -2802,12 +2856,16 @@ function goals(
   const practiced = profile(inputs, sportScene, history).sports
   const answered = (one: StoredEvent | StoredMarker) =>
     'marker' in one ? markerOf(one, practiced) : goalOf(one, inputs, practiced)
+  const notPlanned = notPlannedYet(current, practiced)
   return {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
     bounds: GOAL_BOUNDS,
     formats: GOAL_FORMATS,
-    in_force: current.map(answered),
+    in_force: current.map((one) => ({
+      ...answered(one),
+      not_planned_yet: notPlanned.get(one.id) ?? null,
+    })),
     base: current.length > 0 ? null : { ...BASE_GOAL, sports: practiced },
     earlier: [...events, ...markers]
       .filter((one) => !current.includes(one))
@@ -5020,7 +5078,9 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  * before an import) there is no athlete here either.
  *
  *   (none), planned  a plan whose week is next week: Generate again asks,
- *                    and replacing it answers a plan made today
+ *                    and replacing it answers a plan made today; its outline
+ *                    names a later A event it does not plan yet
+ *                    (`later_events`), which every other scene has none of
  *   ready            nothing missing and no plan: Generate makes one
  *   missing          things missing, and no plan: a sync too old and no FTP
  *                    always, and no methodology while the methodology scene
@@ -6734,6 +6794,7 @@ function planTowardsEvent(
     event: { name: 'Made-up Gran Fondo', day: daysAfter(monday, 33) },
     events: [],
     marker: null,
+    later_events: [],
     phases: [
       {
         name: 'base',
@@ -6827,8 +6888,20 @@ function freshPlan(scene: PlanScene): PlanState {
     return { plan, weeks }
   }
   switch (scene) {
-    case 'planned':
-      return keep(planTowardsEvent(nextMonday, dayBefore(2), false), false)
+    case 'planned': {
+      // A later A event, ten weeks after the plan's own, which the plan does
+      // not plan yet: the outline names it.
+      const plan = planTowardsEvent(nextMonday, dayBefore(2), false)
+      return keep(
+        {
+          ...plan,
+          later_events: [
+            { name: 'Made-up Autumn Classic', day: daysAfter(nextMonday, 103) },
+          ],
+        },
+        false,
+      )
+    }
     case 'marked':
       return keep(planTowardsEvent(nextMonday, dayBefore(3), true), true)
     case 'begun':

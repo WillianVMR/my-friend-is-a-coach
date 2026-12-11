@@ -946,6 +946,12 @@ export interface Goal {
   threshold_now: number | null
   /** The server's verdict: the threshold now at or past the target; null without either. */
   reached: boolean | null
+  /**
+   * For a goal in force, why the plan of the week Generate makes now does not
+   * plan it yet: the server's fixed sentence, with its full stop. Null when it
+   * is planned or there is nothing to say, for an earlier goal and the base.
+   */
+  not_planned_yet: string | null
 }
 
 export interface GoalRange<T> {
@@ -1456,7 +1462,7 @@ export interface PlanMethodology {
   changed: boolean
 }
 
-/** The A event the plan's outline counts back from. */
+/** An A event: the one the plan's outline counts back from, or a later one it does not plan yet. */
 export interface PlanEvent {
   name: string
   day: string
@@ -1589,6 +1595,11 @@ export interface StoredPlan {
   events: PlanEventDay[]
   /** The marker goal the plan read; null when it read none. */
   marker: PlanMarkerGoal | null
+  /**
+   * The A events after the plan's own whose day has not passed, earliest first,
+   * which the plan does not plan yet; empty for a plan with no A event of its own.
+   */
+  later_events: PlanEvent[]
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */
