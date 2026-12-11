@@ -1825,9 +1825,9 @@ both sides on every push.
     `edited_outside` either (step 21 of stage 3, pick 7): `read_planned_session`
     without `now` and `read_generated_week` (`planned_week` without `today`)
     answer it null, and naming it in a tool is a decision of the athlete's. The prompt says what they mean
-    since step C3 of the coach, at its ceiling of 2,900 words (the athlete's
-    ruling of 2026-12-09); a test holds the ceiling, and raising it is the
-    athlete's ruling.
+    since step C3 of the coach, within its ceiling of 4,000 words (raised from
+    2,900 by the athlete's ruling of 2026-12-10); a test holds the ceiling, and
+    raising it is the athlete's ruling.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking

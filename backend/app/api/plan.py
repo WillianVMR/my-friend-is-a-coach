@@ -897,7 +897,7 @@ def generate_week(
 ) -> Plan:
     """Generate the week from `week_start` with `brief`, filled by `by` for the reason
     `why`, and answer what GET /plan answers afterwards. `POST /plan/generate` calls it
-    for the athlete's brief, and the coach's draft will for the coach's (step C3 of the
+    for the athlete's brief, and the coach's draft does for the coach's (step C3 of the
     coach), so the two cannot store or refuse apart.
 
     It holds the transaction: the athlete is found and `store.generate` runs inside
