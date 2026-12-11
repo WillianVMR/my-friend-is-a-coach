@@ -13137,16 +13137,19 @@ step C1 every turn was sent `coach.md` alone.
   `4ea56a8`, changing only sentences that were wrong or incomplete and adding what
   was missing. This closes the facts the four bullets above sent to the coach's
   lane, which stay as the record they are.
-  - **B and C events.** The outline runs to the week of the A event, "or to the
-    test week of a marker goal it reads, or covers eight weeks of base without
-    either", and "A B or a C event in force leaves the plan the eight weeks of
-    base." `get_plan` "says whether a threshold has changed since, and whether the
-    events have (event_changed): the event it counts back from, where an event
-    whose day has passed is not a change, or the events from the Monday before its
-    generated week to the Sunday after it, compared even once its own event has
-    passed. It does not say whether a marker goal has changed." (`get_plan` names
-    no `goal_changed`, 15.3.) "The plan trains the profile's sports whatever the
-    event or goal, and counts back from an A event's day alone". "A B or a C
+  - **B and C events.** The outline runs "to the week of the next A event, or to
+    the test week of a marker goal it reads, or covers eight weeks of base without
+    either", and "B and C events are not counted back from: with no A event ahead
+    and no marker goal read, the plan is the eight weeks of base." `get_plan` "says
+    whether a threshold has changed since, and whether the events have
+    (event_changed): the event it counts back from and the triathlon distance read
+    from it, where an event whose day has passed is not a change, or the events
+    from the Monday before its generated week to the Sunday after it, compared even
+    once its own event has passed. It does not say whether a marker goal has
+    changed." (`get_plan` names no `goal_changed`, 15.3.) "The plan trains the
+    profile's sports whatever the event or goal, and counts back from the next A
+    event's day alone". (The quotations in this bullet are of the prompt as it
+    stands after the second piece, below.) "A B or a C
     event's day is closed, weighs nothing in its week's target load, and stands
     for one of its week's key sessions, so that week holds one fewer"; a B event's
     lighter days (`light_days` in `get_athlete_state`) "hold no key session and no
@@ -13157,9 +13160,9 @@ step C1 every turn was sent `coach.md` alone.
     and those of its generated week, with that week's lighter days
     (`week_events`).
   - **The marker goal.** "A marker goal is a goal on Settings to raise one
-    threshold ... by a test in its test week"; `get_athlete_state` gives it
-    (`marker_goal`, with `reached`, `not_practiced` and `read_by_the_plan`, which
-    is true when its sport is practiced), and while one is in force no event is.
+    threshold ... by a test in its test week"; `get_athlete_state` gives each with
+    `reached`, `not_practiced` and "whether a plan reads it (read_by_the_plan):
+    take that from the field, not from a rule of your own."
     "With a goal it reads, the plan is all base: a base whose focus is the goal's
     sport over the focus block, after a plain base when the block starts later."
     "In a focus week the focus sport takes half the key sessions, rounded up and
@@ -13198,13 +13201,61 @@ step C1 every turn was sent `coach.md` alone.
   again plans for the event in force", "counts back from its day", "to the week of
   the A event, or covers eight weeks of base without an event" and "the event's
   name".
+- **Changed again in the follow-up to the coach's instructions** (2026-12-11).
+  `main` at `6d55648`, with step 20 of stage 3 (Long distance) and step 17 of stage
+  3, part 1, was merged in, and the prompt was brought in line with it, changing
+  only what had become untrue or incomplete. This closes the facts the bullet "Not
+  changed in step 17 of stage 3, part 1" above sent, which stays as the record it
+  is.
+  - **Several goals.** "Several events and marker goals may be in force at once.
+    get_athlete_state gives every event in force (events) and every marker goal in
+    force (marker_goals), earliest first; event is the A event the plan aims at,
+    the earliest A event in force, null without one, and marker_goal the earliest
+    marker goal." Of a marker goal, `get_athlete_state` "gives each" with whether a
+    plan reads it, "(read_by_the_plan): take that from the field, not from a rule
+    of your own", so the prompt stays true when part 2 of step 17 changes when a
+    marker goal is read; "While one is in force no event is." is gone. Generate
+    plans from "thresholds, goals, availability", a brief cannot change "a goal",
+    and the text that is data names "event names".
+  - **The next A event.** The outline runs "to the week of the next A event"; "B
+    and C events are not counted back from: with no A event ahead and no marker
+    goal read, the plan is the eight weeks of base"; "generating it again plans for
+    the goals as they stand then"; the plan "counts back from the next A event's
+    day alone; a later A event is planned only once the nearer one has passed, and
+    get_plan does not name it" (`get_plan` names no `later_events`, 15.3).
+  - **The week after an A event.** "The week after the week of an A event is a
+    recovery week, unless it is a taper week of the next A event, and whatever its
+    kind it holds easy sessions only: no key session, no double day, and no marker
+    goal's test, which is left out. A brief of that week names no key session, and
+    get_brief_options allows none. The week after it starts the rotation of key
+    sessions again from its beginning." (`after_an_a_event`, 10.2, "A season of
+    several goals, as built (part 1)".)
+  - **Long distance.** "A triathlon's legs, in get_athlete_state, change nothing in
+    the plan, and its format changes only which key templates a methodology with
+    templates for that format plans (distance in get_methodology); get_plan does
+    not say which it read", in place of "a triathlon's format and legs, in
+    get_athlete_state, change nothing in the plan", which step 20 made untrue;
+    `event_changed` covers "the triathlon distance read from it"; "A key template
+    marked long in get_methodology (long) is its sport's long session in a week
+    that takes it, on the long day when it fits there, and that sport has no other
+    long session that week."; and "get_methodology says what a methodology is meant
+    for (meant_for), null for one meant for anything. Planning warns when the
+    methodology chosen is not meant for the goal; no tool gives you that warning,
+    so if you compare meant_for with the athlete's events, say it is your own
+    reading." (R198.) The why of the file stays in its coach notes (9.6).
+
+  Tests pin each new sentence and that each replaced one is gone, and the test of
+  the fields named takes `events`, `marker_goals`, `event`, `distance`, `long` and
+  `meant_for`. No tool, no `SENT_BY_TOOL`, no coach notes, no frontend and no mock
+  changed.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
 its sessions, templates, levels and bricks, B and C events and their lighter
-days, a marker goal, its focus and its test, double threshold days, the week's
-brief, the methodology file, the Calendar and copies set aside); that the coach reads and explains and
+days, several goals in force and the next A event, the week after an A event, a
+marker goal, its focus and its test, double threshold days, the week's brief, the
+methodology file and what it is meant for, the Calendar and copies set aside); that the coach reads and explains and
 can draft a week's brief and changes nothing itself, so for any other change it
 says what to change on Planning or on Settings and to generate again; how to draft a
 brief (above); the rule
@@ -13245,8 +13296,9 @@ against the code.
   stage 3 added and the prompt was silent on, above; at the ceiling of 2,900 as
   built; and to 4,000 by the athlete's ruling of 2026-12-10, "lets raise to 4000
   words, that will give us room", for what B and C events, the marker goal and
-  double threshold days added, above; 3,506 as built, room left for steps still to
-  come). The notes are held apart,
+  double threshold days added, above; 3,506 as built, and 3,776 since `main` at
+  `6d55648`, with several goals and Long distance, was merged in on 2026-12-11,
+  room left for steps still to come). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -18468,7 +18520,7 @@ athlete on 2026-12-08).
     - The review report.
     - Open: R131 to R141.
 - The coach's instructions brought in line (a follow-up of the coach's steps; 15.4,
-  18), on 2026-12-10. `backend/app/chat/prompts/coach.md` says what B and C events,
+  18), on 2026-12-10 and 2026-12-11. `backend/app/chat/prompts/coach.md` says what B and C events,
   a marker goal and double threshold days change, and five of its sentences made
   wrong by steps 15 and 16 of stage 3 are corrected (15.4, "Changed in the
   follow-up to the coach's instructions"). Built in lane A's worktree on the branch
@@ -18477,8 +18529,8 @@ athlete on 2026-12-08).
   notes changed.
   - **Decided by the athlete** on 2026-12-10: the ceiling of the prompt raised from
     2,900 to 4,000 words ("lets raise to 4000 words, that will give us room").
-  - **What changed:** the prompt, 3,506 words as built, room left for the steps
-    still to come; `MOST_WORDS` in `tests/chat/test_prompts.py`; the test of what
+  - **What changed:** the prompt, 3,506 words as built on 2026-12-10 and 3,776
+    after the second piece, room left for the steps still to come; `MOST_WORDS` in `tests/chat/test_prompts.py`; the test of what
     the event changes, its sentences brought to the new ones; new tests of what B
     and C events, a marker goal and double threshold days change, and one that each
     field the prompt names is a field of its tool's model; the docstring of
@@ -18504,16 +18556,35 @@ athlete on 2026-12-08).
     none when the brief names key sessions (`app/planner/doubles.py`);
     `read_by_the_plan` (`app/chat/tools/athlete_state.py`). One sentence was sent
     back and corrected: "a build week" read as the build phase, now "a week whose
-    kind is build, in any phase" (`e83baca`).
+    kind is build, in any phase" (`e83baca`). The writer's runs of the second
+    piece, on 2026-12-11, after its last code edit (`a6ad5f9`): `tests/chat`,
+    `tests/api/test_examples.py`, `tests/methodology` and `tests/api/test_coach.py`
+    on the local test database, 1,683 passed, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean. The checker's runs after the merge of
+    `main`: to be recorded at review.
+  - **The second piece** (2026-12-11). `main` at `6d55648` (step 20 of stage 3,
+    Long distance, pull request 70, and step 17 of stage 3, part 1, seasons of
+    several goals, pull request 71) was merged in (`db66c7b`), its one conflict, in
+    this spec, settled keeping both sides: in 15.4 this follow-up's bullet, then
+    `main`'s "Not changed in step 17 of stage 3, part 1"; in the risks `main`'s R178
+    and this follow-up's R179. Then the prompt was brought in line with `main`
+    (`a6ad5f9`; 15.4, "Changed again in the follow-up to the coach's
+    instructions"): several goals in force, the next A event, the week after an A
+    event, `read_by_the_plan` read from the field, and what Long distance added
+    that the coach reads (a format choosing key templates, the distance in
+    `event_changed`, a key template marked long, `meant_for` and Planning's warning
+    that no tool sends); with tests of each.
   - **Risks:** R179 closed; R99 narrowed to the Calendar, the coach notes and a
     draft's events; R135 and R88 brought to the new ceiling.
   - **What is left:**
     - The three coach notes on B and C events (R99), each changed file accepted
       by the athlete again.
-    - The prompt says "While one is in force no event is" of a marker goal, and
-      speaks of the event in force as an A, B or C event, both true of `main` at
-      `4ea56a8`; step 17 of stage 3 changes them, so the prompt gets a second pass
-      when step 17 and step 20 (Long distance) are merged.
+    - Part 2 of step 17 of stage 3 will change when a marker goal is read (beside
+      an A event): the prompt tells the coach to take `read_by_the_plan` from the
+      field, so it stays true, but its sentences "B and C events are not counted
+      back from: with no A event ahead and no marker goal read, the plan is the
+      eight weeks of base" and "With a goal it reads, the plan is all base" are to
+      be read again then.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
   `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
@@ -19324,7 +19395,7 @@ of it: it is stage 2.
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of every installed file are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |
-| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Since step C3 of the coach the prompt is longer, its ceiling 2,900 words, and since the athlete's ruling of 2026-12-10 4,000 words, 3,506 as built (R135). Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
+| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Since step C3 of the coach the prompt is longer, its ceiling 2,900 words, and since the athlete's ruling of 2026-12-10 4,000 words, 3,776 as built since 2026-12-11 (R135). Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
 | R89 | While a turn runs the panel shows a view built from the stream, and the conversation as stored is the truth (4.6). After Stop the server stores the stop only at the model's next event (R70), so the panel reads the conversation again for about fifteen seconds (`READS_AFTER_STOP_MS`, waits of 1 to 5 seconds) and then shows the turn as the server has it. Found in step C2 of the coach | When the stop is stored later than that, the turn is shown unfinished, with Try again, until the conversation is read again; a Try again or a new message meanwhile may be refused with "The coach is still answering in this conversation". A view and the stored turn could differ in what they show while the turn runs | The view is in the stored turn's order, so replacing it moves nothing (a ruling of the checker after looking at the mock), and every turn's end reads the stored conversation again. Open: the real length of the silence is the Verify of R70 |
 | R90 | The panel was looked at only on the mock (`pnpm dev:mock`), with an invented stream, and the tests have no layout (4.6). Found in step C2 of the coach | The first real turns are the first time a real stream, through the host's proxies, reaches the panel: events held, a cut, a long silence or a long reply may show faults the mock did not (R69, R70) | The athlete's own first turns on the deployed service, and their three reports, which a documents follow-up records (7.2, decided by the athlete on 2026-12-08). The mock plays each way a turn can go, chosen by a word of the message, and the stream's parser is tested on chunks cut anywhere. Open |
 | R91 | The default split of 50% bike, 30% run and 20% swim rests on two studies of long-distance recreational athletes (Rüst and others 2011, full distance; Leischik and Spelsberg 2014, half and full distance mixed); nothing read speaks for the sprint, the Olympic or the half distance alone, and the one study of the Olympic distance read was judged too weak to change a number (Falk Neto and others 2021), so a format changes no split (decided by the athlete on 2026-12-08; 10.2, "Why a format changes no split"). Found in step 15 of stage 3 | An athlete training for a sprint or an Olympic triathlon is planned with the split of the long distances unless they set their own | Open, accepted: settled when a better source for the shorter formats is read, or when the athlete says otherwise; meanwhile the athlete's own split (3.4) or a week's brief sets another |
@@ -19356,7 +19427,7 @@ of it: it is stage 2.
 | R132 | The coach chooses a week's load inside the range the engine allows, from 0 up to the most, with no rule behind the choice but the prompt; the engine checks only the bound (15.2, 15.4). Found in step C3 of the coach | A load chosen high or low within the bound is built and offered like any, and a load the coach set carries the progression on to the weeks after and stops the reference load's look-back (decided by the athlete on 2026-12-08), so one choice shapes the weeks that follow | Open. The prompt tells the coach to lean on a figure a tool gave, the methodology's load or a week the athlete did, and to say the load is its choice and what it rests on; the card shows the load set and the week it makes; the athlete generates the week or not. Settled if the athlete asks for a rule, a floor or a narrower bound for a coach's load |
 | R133 | A plan stored with `brief_by` `coach` is refused by code older than step C3 of the coach, whose reader of the copy takes only `athlete` (10.2). Found in step C3 of the coach | A rollback of the deployed service past this step breaks the read of every week generated from a coach's draft | Open: roll forward rather than back once a week has been generated from a draft, or generate that week again by the athlete's Planning first, which writes `athlete` only when the brief differs (10.2, "The coach's draft") |
 | R134 | A drafting turn takes more tool rounds and more time than an explaining one: the options, the weeks before, the draft and a redraft after a refusal (15.4, 15.5). Found in step C3 of the coach | A drafting turn may stop at a bound, "The coach stopped here. Ask it to go on.", before its draft or its reply | Open, **Verify** in 5.6 and 15.5: `COACH_TOOL_ROUNDS` rises from 8 to 12 by default and the seconds stay 90, provisional (a ruling of the orchestrator approved with the plan); the prompt asks for the reads together. The real-call check's third question measures the calls and the time of a draft, on the athlete's yes for that run, and the athlete's first real drafts on the deployed service settle it. A draft the engine built is shown and offered however its turn ended |
-| R135 | The coach's instructions grow with each step, to a ceiling of 2,900 words since the athlete's ruling of 2026-12-09 and of 4,000 since the athlete's ruling of 2026-12-10 (3,506 as built), and go with every turn (15.4, R88). Found in step C3 of the coach | Every turn pays for the longer instructions once per cache, more on a methodology with coach notes, and a deploy that changes them drops the thinking kept from earlier conversations once (R72) | Open, accepted with the athlete's ruling on the ceiling. The instructions stay the same bytes for the same notes, so the cache holds between deploys; each rise of the ceiling is a ruling recorded in 15.4 |
+| R135 | The coach's instructions grow with each step, to a ceiling of 2,900 words since the athlete's ruling of 2026-12-09 and of 4,000 since the athlete's ruling of 2026-12-10 (3,776 as built since 2026-12-11), and go with every turn (15.4, R88). Found in step C3 of the coach | Every turn pays for the longer instructions once per cache, more on a methodology with coach notes, and a deploy that changes them drops the thinking kept from earlier conversations once (R72) | Open, accepted with the athlete's ruling on the ceiling. The instructions stay the same bytes for the same notes, so the cache holds between deploys; each rise of the ceiling is a ruling recorded in 15.4 |
 | R136 | Step 14 of stage 3 changed Generate around locked sessions and added "Make again" and "Apply thresholds", while step C3 of the coach factored the same judgement out of `generate` (`what_generate_answers`, 10.2). Found in step C3 of the coach | A draft of a week that holds a locked session comes back with `in_the_way`, `HOLDS_LOCKED`'s sentence, which says to make the week again around what is locked; but "Make again" builds the week with the brief stored with its plan, not the draft's (R124), and Generate from the draft's card is refused with the same sentence. So a draft's brief cannot reach such a week until its locked sessions are unlocked | Narrowed on 2026-12-09: step 14 merged into this step first (`9da43b2`), `what_generate_answers` reads `HOLDS_LOCKED` by name, so a draft gives step 14's sentence, and the instructions name both actions and say the coach runs neither (15.4). Open for what remains, within the athlete's pick of R124: the coach says what stands in the way, and the athlete unlocks the sessions or makes the week again with its own brief |
 | R137 | The coach's draft rests on the stream's own open marks, the host's limit and the model's silences (R69, R70, R90), and on the adapter's request being accepted with thinking sent back (R74), none of them settled by a real turn yet (15.5). Found in step C3 of the coach | A drafting turn, the longest kind, is the most likely to meet a cut, a held stream or a long silence | Open: C3's build did not wait for them, its use does. The real-call check's second and third questions, on the athlete's yes for that run, and the athlete's first real turns and drafts on the deployed service settle them |
 | R138 | The number check's support reads a number inside every string it is shown, so a letter and a digit written in the coach's instructions, such as a zone as "Z1", would support that digit in any reply (15.4). Found in step C3 of the coach | A wrong small number could pass the check because the instructions wrote it | Narrowed: the instructions write no zone as Z and a digit, and name a zone by its word, low, moderate or high, as the reason they ask for does (a ruling of the checker, 2026-12-09, which changed the plan's ruling). A number written in words in a reason passes `holds_a_number` (R67) |
