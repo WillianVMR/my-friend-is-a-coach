@@ -33,6 +33,13 @@ spec 10.2 says each point, and which the athlete decided.
   test week is the last place of a cycle, a recovery week, and week n counted
   back from it (0 is the test week) has the place (length - 1 - n) mod the
   cycle's length.
+- A marker goal beside an A event (step 17 of stage 3, part 2, approved by the
+  athlete on 2026-12-11) changes nothing but the phases' focus: the weeks, their
+  phases, places, kinds and loads are the event's. A phase is split where the
+  focus begins and ends (`app.planner.focus.focus_beside_event`: weeks of the
+  block in a base or a build, never the event's week). `cycle_week` answers a
+  week's phase and kind in an event's cycle by the same counting, without an
+  outline.
 - The week after the week of an A event (decided by the athlete on 2026-12-10,
   step 17 of stage 3, pick 3) is a recovery week when it is the outline's first
   week, whatever its place, unless it is a taper week; the weeks after it keep
@@ -134,12 +141,13 @@ def weeks_counted(
     """How many weeks an outline from `first_week` runs: up to the week of its A event
     `event_day`, that week included, or `WEEKS_WITHOUT_EVENT` without one (spec 10.2).
 
-    With a marker goal `goal` (step 16 of stage 3, part 2), up to its test week,
-    that week included. The outline lays out its weeks by it, and what Generate
-    reads over a plan's weeks asks it too (`app.planner.reads.events_span`), so
-    the two cannot differ.
+    With a marker goal `goal` and no A event (step 16 of stage 3, part 2), up to
+    its test week, that week included; beside an A event (step 17 of stage 3,
+    part 2) up to the event's week, as without the goal. The outline lays out its
+    weeks by it, and what Generate reads over a plan's weeks asks it too
+    (`app.planner.reads.events_span`), so the two cannot differ.
     """
-    if goal is not None:
+    if goal is not None and event_day is None:
         return (focus.test_week(goal).first_day - first_week.first_day).days // DAYS_IN_A_WEEK + 1
     if event_day is None:
         return WEEKS_WITHOUT_EVENT
@@ -246,9 +254,11 @@ class OutlineInputs:
     weeks' days (step 15 of stage 3, part 2); none by default. `goal` is the
     marker goal the plan reads (`app.planner.focus.read_for`, the caller's to
     ask, since the outline does not know the sports), None by default: with one
-    there is no A event, its test week is not before the first week, and
-    `first_position` is 0, since the places come from counting back from the
-    test week (step 16 of stage 3, part 2).
+    its test week is not before the first week, and `first_position` is 0,
+    since the places come from counting back from the test week (step 16 of
+    stage 3, part 2), or from the event beside one. Beside an A event its test
+    week is not after the event's week (`app.planner.focus.read_beside_event`,
+    step 17 of stage 3, part 2).
     """
 
     methodology: LoadedMethodology
@@ -294,8 +304,10 @@ class OutlineInputs:
         if self.goal is not None:
             if not isinstance(self.goal, MarkerGoalRead):
                 raise ValueError("the goal is a MarkerGoalRead")
-            if self.event_day is not None:
-                raise ValueError("one goal in force: a marker goal with no A event")
+            if self.event_day is not None and not focus.read_beside_event(
+                self.goal, self.event_day
+            ):
+                raise ValueError("the goal's test week is not after the A event's week")
             if focus.test_week(self.goal).first_day < self.first_week.first_day:
                 raise ValueError("the goal's test week is not before the first week")
             if self.first_position != 0:
@@ -415,30 +427,58 @@ class Outline:
                 )
 
 
+def _phase_counted_back(methodology: LoadedMethodology, ahead: int) -> PhaseName:
+    """The phase of a week `ahead` weeks before the event's week (0 is that week), counted
+    back from the event (spec 10.2): the taper takes the last of its weeks, then the peak,
+    then the build, each its length; the base the rest. A week of the outline has the
+    same phase whatever the outline's first week, since the base takes what is left."""
+    for name in ("taper", "peak", "build"):
+        length = methodology.weeks(name) or 0
+        if ahead < length:
+            return name
+        ahead -= length
+    return "base"
+
+
+def _place_counted_back(build_weeks: int, length: int, ahead: int, taper_weeks: int) -> int:
+    """The place in the cycle of a week before the taper `ahead` weeks before the event's
+    week, with `taper_weeks` taper weeks (spec 10.2): week n counted back from the taper
+    (1 is the week just before it, n = ahead + 1 - taper_weeks) has the place
+    (build_weeks - n) mod the cycle's `length`."""
+    return (build_weeks - (ahead + 1 - taper_weeks)) % length
+
+
 def _phase_of_each_week(methodology: LoadedMethodology, count: int, event: bool) -> list[PhaseName]:
-    """Each week's phase, counted back from the event (spec 10.2); every one a base without
-    one, a marker goal's weeks included."""
+    """Each week's phase, counted back from the event (spec 10.2, `_phase_counted_back`);
+    every one a base without one, a marker goal's weeks with no event included."""
     if not event:
         return ["base"] * count
-    left = count
-    lengths: dict[PhaseName, int] = {}
-    for name in ("taper", "peak", "build"):
-        lengths[name] = min(methodology.weeks(name) or 0, left)
-        left -= lengths[name]
-    lengths["base"] = left
-    return [name for name in PHASE_NAMES for _ in range(lengths[name])]
+    return [_phase_counted_back(methodology, count - 1 - index) for index in range(count)]
 
 
-def _phases(names: list[PhaseName], weeks: list[Week], last_day: date) -> tuple[PlanPhase, ...]:
+def _phases(
+    names: list[PhaseName],
+    weeks: list[Week],
+    last_day: date,
+    focuses: list[Sport | None] | None = None,
+) -> tuple[PlanPhase, ...]:
     """The phases of the weeks: each from its first Monday to its last Sunday, the last to
-    `last_day`. Phases change on Mondays."""
+    `last_day`. Phases change on Mondays.
+
+    With `focuses`, each week's focus (step 17 of stage 3, part 2, ruling 6), a phase
+    is split where the focus begins and ends: weeks in a row of one name and one focus
+    make one phase. Without, every week's focus is None."""
+    marks = focuses if focuses is not None else [None] * len(names)
     phases: list[PlanPhase] = []
     index = 0
-    for name, group in groupby(names):
+    for (name, sport), group in groupby(zip(names, marks, strict=True)):
         length = len(list(group))
-        phases.append(PlanPhase(name, weeks[index].first_day, weeks[index + length - 1].last_day))
+        phases.append(
+            PlanPhase(name, weeks[index].first_day, weeks[index + length - 1].last_day, sport)
+        )
         index += length
-    phases[-1] = PlanPhase(phases[-1].name, phases[-1].first_day, last_day)
+    last = phases[-1]
+    phases[-1] = PlanPhase(last.name, last.first_day, last_day, last.focus)
     return tuple(phases)
 
 
@@ -485,8 +525,17 @@ def _layout(inputs: OutlineInputs) -> _Layout:
     count = weeks_counted(inputs.first_week, event, inputs.goal)
     weeks = [week_of(first + timedelta(weeks=index)) for index in range(count)]
     names = _phase_of_each_week(loaded, count, event is not None)
-    if inputs.goal is not None:
+    if inputs.goal is not None and event is None:
         phases = _goal_phases(inputs.goal, weeks)
+    elif inputs.goal is not None and event is not None:
+        # Beside an A event the phases are the event's, split where the goal's focus
+        # begins and ends (step 17 of stage 3, part 2, rulings 2 and 6).
+        goal = inputs.goal
+        focuses = [
+            focus.focus_beside_event(goal, week, name, event)
+            for week, name in zip(weeks, names, strict=True)
+        ]
+        phases = _phases(names, weeks, event, focuses)
     else:
         phases = _phases(names, weeks, event if event is not None else weeks[-1].last_day)
 
@@ -507,6 +556,51 @@ def _layout(inputs: OutlineInputs) -> _Layout:
     )
 
 
+@dataclass(frozen=True)
+class CycleWeek:
+    """A week's phase and kind in the cycle of a plan towards an A event (`cycle_week`)."""
+
+    phase: PhaseName
+    kind: WeekKind
+
+
+def cycle_week(methodology: LoadedMethodology, event_day: date, week: Week) -> CycleWeek:
+    """The phase and the kind `week` has in the outline of a plan whose A event is on
+    `event_day`, without building an outline (step 17 of stage 3, part 2, ruling 10).
+
+    By the outline's own counting back from the event (`_phase_counted_back`,
+    `_place_counted_back`), which does not depend on where the outline starts: a
+    taper week is `taper`, a week before the taper `build` or `recovery` by its
+    place in its phase's step cycle. `week` is a whole week not after the event's
+    week, else a `ValueError`; the methodology loads its base, build and peak by a
+    step cycle, as the outline asks.
+
+    It does not know the rule of the week after an A event (step 17 of stage 3,
+    part 1, the athlete's pick 3): an outline whose first week comes after an A
+    event makes that week a recovery week whatever its place, and this function
+    answers the place's kind. The caller that needs that rule asks
+    `app.planner.events.after_an_a_event` itself.
+    """
+    if not _a_whole_week(week):
+        raise ValueError("the week runs from a Monday to the Sunday after it")
+    event_week = week_of(event_day)
+    if week.first_day > event_week.first_day:
+        raise ValueError("the week is not after the event's week")
+    ahead = (event_week.first_day - week.first_day).days // DAYS_IN_A_WEEK
+    name = _phase_counted_back(methodology, ahead)
+    if name == "taper" and isinstance(methodology.phase("taper").progression.weekly_load, Taper):
+        return CycleWeek(name, "taper")
+    file_cycle = step_cycle(methodology.methodology).params
+    place = _place_counted_back(
+        file_cycle.build_weeks,
+        file_cycle.build_weeks + file_cycle.recovery_weeks,
+        ahead,
+        methodology.weeks("taper") or 0,
+    )
+    recovery = step_cycle(methodology.phase(name)).is_recovery_week(place)
+    return CycleWeek(name, "recovery" if recovery else "build")
+
+
 def _progression(
     inputs: OutlineInputs,
     layout: _Layout,
@@ -517,8 +611,10 @@ def _progression(
     """Week `index`'s kind, its load by the progression in full-week terms, and its taper
     factor (1.0 unless a taper week), from the last build week and the taper week before.
 
-    With a marker goal the places are counted back from its test week, the last week,
-    which takes the cycle's last place. A first week that comes after an A event
+    With a marker goal and no A event the places are counted back from its test week,
+    the last week, which takes the cycle's last place; beside an A event they are the
+    event's, and the goal moves none (step 17 of stage 3, part 2, ruling 3). A first
+    week that comes after an A event
     (`after_an_a_event`) and is not a taper week is a recovery week, whatever its
     place, with or without an A event ahead or a marker goal."""
     name = layout.names[index]
@@ -533,10 +629,13 @@ def _progression(
             full = taper_before[0] * factor / taper_before[1]
     else:
         cycle = step_cycle(inputs.methodology.phase(name))
-        if inputs.goal is not None:
+        if inputs.goal is not None and inputs.event_day is None:
             place = focus.place_of(inputs.goal, layout.weeks[index], layout.length)
         elif inputs.event_day is not None:
-            place = (layout.build_weeks - (layout.before_taper - index)) % layout.length
+            count = len(layout.weeks)
+            place = _place_counted_back(
+                layout.build_weeks, layout.length, count - 1 - index, count - layout.before_taper
+            )
         else:
             place = (inputs.first_position + index) % layout.length
         if cycle.is_recovery_week(place) or (

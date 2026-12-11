@@ -263,15 +263,17 @@ def test_weeks_counted_without_a_goal_answers_as_before() -> None:
 # --- what the inputs refuse ----------------------------------------------------------------
 
 
-def test_a_goal_beside_an_a_event_is_refused() -> None:
-    with pytest.raises(ValueError, match="one goal in force"):
+def test_a_goal_whose_test_week_is_after_the_a_events_week_is_refused() -> None:
+    # Step 17 of stage 3, part 2, ruling 1: a goal beside an A event is read only when its
+    # test week is not after the event's week; the test week 11 comes after the week 5.
+    with pytest.raises(ValueError, match="test week is not after the A event's week"):
         OutlineInputs(
             methodology=POLARIZED,
             first_week=week(0),
-            event_day=sunday(11),
+            event_day=sunday(5),
             reference_load=REFERENCE,
             fitness=FITNESS,
-            goal=goal_on(sunday(5)),
+            goal=goal_on(monday(11)),
         )
 
 

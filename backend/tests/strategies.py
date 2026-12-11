@@ -459,7 +459,9 @@ def a_marker_goal(draw: st.DrawFn, first_week: Week) -> MarkerGoalRead:
 
 
 @st.composite
-def outline_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = False) -> OutlineInputs:
+def outline_inputs(
+    draw: st.DrawFn, events: str | None = None, goal: bool = False, beside_event: bool = False
+) -> OutlineInputs:
     """Inputs an outline is built from, every one in its range.
 
     `events` (step 15 of stage 3, part 2), off by default, drawn last so every
@@ -474,7 +476,16 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = Fals
     `_GOAL_WEEKS_AHEAD_MAX` weeks on. With one the inputs have no A event and
     `first_position` 0, as the outline's constructor asks; the events drawn, if
     any, stay as drawn.
+
+    `beside_event` (step 17 of stage 3, part 2), off by default and drawn last,
+    after `goal`, which it does not take: a marker goal beside the A event, the
+    event drawn first when there was none (from the first Monday to 40 weeks on,
+    as above), then a goal whose test week is from the first week to the event's
+    week (`focus.read_beside_event`), its day any day of that week and its block
+    6, 7 or 8 weeks. The events drawn, if any, stay as drawn.
     """
+    if goal and beside_event:
+        raise ValueError("goal and beside_event are two ways of drawing a goal: ask one")
     made = draw(made_up())
     methodology = load_made_up(made)
     first = draw(mondays())
@@ -497,7 +508,25 @@ def outline_inputs(draw: st.DrawFn, events: str | None = None, goal: bool = Fals
         drawn = replace(
             drawn, event_day=None, first_position=0, goal=draw(a_marker_goal(drawn.first_week))
         )
+    if beside_event:
+        drawn = _beside_event(draw, drawn, first)
     return drawn
+
+
+def _beside_event(draw: st.DrawFn, drawn: OutlineInputs, first: date) -> OutlineInputs:
+    # The A event and the goal of `outline_inputs(beside_event=True)`.
+    event = drawn.event_day
+    if event is None:
+        event = first + timedelta(days=draw(st.integers(0, 40 * 7 + 6)))
+    marker = draw(st.sampled_from(tuple(MARKERS)))
+    weeks_to_event = (week_of(event).first_day - first).days // 7
+    day = first + timedelta(
+        weeks=draw(st.integers(0, weeks_to_event)), days=draw(st.integers(0, 6))
+    )
+    goal = MarkerGoalRead(
+        marker, MARKERS[marker], day, draw(st.integers(FOCUS_WEEKS_MIN, FOCUS_WEEKS_MAX))
+    )
+    return replace(drawn, event_day=event, first_position=0, goal=goal)
 
 
 def _with_events(
