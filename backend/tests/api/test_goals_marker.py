@@ -114,6 +114,7 @@ def test_a_marker_goal_set_is_the_one_in_force(
             "reached": None,
             # The one goal in force, read by the plan.
             "not_planned_yet": None,
+            "test_week_note": None,
         }
     ]
     assert after["earlier"] == []

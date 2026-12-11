@@ -74,7 +74,7 @@ from app.planner.model import (
     Reason,
     Snapshot,
 )
-from app.planner.outline import WeekKind
+from app.planner.outline import WeekKind, cycle_week
 from app.planner.plan import (
     Before,
     BriefBy,
@@ -852,6 +852,19 @@ def goal_read(
     pick 1 of 2026-12-11): a goal whose test week comes after waits for the event. A B
     or a C event changes nothing here (step 17, part 1, ruling 6 of 2026-12-10).
     """
+    found = _goal_chosen(session, athlete_id, today, week, sports)
+    if found is None:
+        return None
+    chosen = found[1]
+    return chosen, tests.by_marker[chosen.marker]
+
+
+def _goal_chosen(
+    session: Session, athlete_id: uuid.UUID, today: date, week: Week, sports: Sequence[Sport]
+) -> tuple[Goal, MarkerGoalRead] | None:
+    """The stored goal `goal_read` chooses and the goal as the planner reads it, or None:
+    `goal_read`'s rule, written here alone, which `test_week_note` asks to know which
+    goal of `GET /goals` is the one read (step 17 of stage 3, part 2)."""
     own = _own_event(session, athlete_id, today, week)
     # The table holds an event's day (`ck_goal_event`).
     event_day = None if own is None else cast(date, own.event_date)
@@ -875,8 +888,7 @@ def goal_read(
         return None
     earliest = min(focus.test_week(goal).first_day for _, goal in read)
     first = [(one, goal) for one, goal in read if focus.test_week(goal).first_day == earliest]
-    chosen = max(first, key=lambda pair: (pair[0].created_at, pair[0].id))[1]
-    return chosen, tests.by_marker[chosen.marker]
+    return max(first, key=lambda pair: (pair[0].created_at, pair[0].id))
 
 
 # Why a goal in force is not planned yet by the week Generate makes now (step 17 of stage
@@ -949,6 +961,85 @@ def not_planned_yet(
         elif chosen is None or chosen[0] != goal:
             said[one.id] = WAITS_FOR_A_MARKER_GOAL
     return said
+
+
+# What Settings says under the marker goal a plan with an A event reads, of its test week
+# in the plan towards that event (step 17 of stage 3, part 2, ruling 10 and the athlete's
+# pick 5 (a) of 2026-12-10 and pick 2 (a) of 2026-12-11: a clash is said under the goal
+# it concerns, in the server's words). Fixed, with no number and nothing of the
+# athlete's, written as `not_planned_yet`'s are.
+# A test week in a peak or a taper week, or in the event's own week, where the test is
+# not asked (`focus.asks_test`; the week says `focus.TEST_IN_LAST_WEEKS`).
+TEST_WEEK_IN_LAST_WEEKS = (
+    "Its test week is in the last weeks before your A event: the plan holds no test there."
+)
+# A test week whose test is asked though it is a build week of the event's cycle, whose
+# places the goal does not move (ruling 3).
+TEST_WEEK_NOT_RECOVERY = "Its test week is not a recovery week of the plan towards your A event."
+
+
+def test_week_note_of(
+    goal: MarkerGoalRead, event_day: date, methodology: LoadedMethodology
+) -> str | None:
+    """What Settings says of `goal`'s test week in the plan towards the A event on
+    `event_day`, made with `methodology`, or None (step 17 of stage 3, part 2, ruling
+    10). Pure.
+
+    The test week's phase and kind in the event's cycle are the outline's own counting
+    (`outline.cycle_week`). `TEST_WEEK_IN_LAST_WEEKS` when that week asks no test
+    (`focus.asks_test`: a peak or a taper week, or the event's own week);
+    `TEST_WEEK_NOT_RECOVERY` when it asks it and its kind is not `recovery`; None for a
+    recovery week of a base or a build. The goal is one a plan with that event reads
+    (`focus.read_beside_event`), so its test week is not after the event's week.
+    """
+    week = focus.test_week(goal)
+    found = cycle_week(methodology, event_day, week)
+    if not focus.asks_test(goal, week, found.phase, event_day):
+        return TEST_WEEK_IN_LAST_WEEKS
+    if found.kind != "recovery":
+        return TEST_WEEK_NOT_RECOVERY
+    return None
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_week_note_of.__test__ = False  # type: ignore[attr-defined]
+
+
+def test_week_note(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> dict[uuid.UUID, str]:
+    """For the marker goal a plan of the week Generate makes now reads beside its own A
+    event, by its id, what Settings says of its test week (`test_week_note_of`), when
+    there is something to say (step 17 of stage 3, part 2, ruling 10). `GET /goals`
+    says it under the goal. The one place that decides it; writes nothing.
+
+    The week is `next_week`, as `not_planned_yet` and `not_meant_for_goal` ask it; the
+    plan's own A event is `_own_event`, the goal read `goal_read`'s (`_goal_chosen`)
+    with the profile's sports, and the methodology the one chosen as installed, read
+    as `not_meant_for_goal` reads it. Empty with no A event of the plan, no goal read,
+    no methodology chosen or one not installed.
+    """
+    chosen = standing(stored_choice(session, athlete.id), installed).chosen
+    if chosen is None:
+        return {}
+    today = today_of(athlete, now)
+    week = next_week(today, planned_mondays(session, athlete.id))
+    own = _own_event(session, athlete.id, today, week)
+    if own is None:
+        return {}
+    found = _goal_chosen(session, athlete.id, today, week, tuple(sports_of(athlete)))
+    if found is None:
+        return {}
+    # The table holds an event's day (`ck_goal_event`).
+    note = test_week_note_of(found[1], cast(date, own.event_date), installed[chosen])
+    return {} if note is None else {found[0].id: note}
+
+
+# A name that starts with `test_` is collected by pytest wherever it is imported.
+test_week_note.__test__ = False  # type: ignore[attr-defined]
 
 
 def fitness_before(

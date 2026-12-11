@@ -94,6 +94,7 @@ BASE = {
     "not_practiced": [],
     **NO_MARKER,
     "not_planned_yet": None,
+    "test_week_note": None,
 }
 
 FONDO = {
@@ -320,6 +321,7 @@ def test_an_event_set_is_the_one_in_force(
                 "not_practiced": [],
                 **NO_MARKER,
                 "not_planned_yet": None,
+                "test_week_note": None,
             }
         ],
         "base": None,
@@ -968,6 +970,7 @@ def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
             "not_practiced": ["run", "swim"],
             **NO_MARKER,
             "not_planned_yet": None,
+            "test_week_note": None,
         }
     ]
     assert columns(engine) == [
@@ -1388,3 +1391,110 @@ def test_the_coachs_read_of_the_goals_says_nothing_of_the_plan(
         body = read_goals(session, session.get_one(Athlete, athlete.id), NOW)
 
     assert [one.not_planned_yet for one in body.in_force] == [None, None]
+
+
+# --- what a marker goal's test week is in the plan towards the A event (step 17 of stage 3,
+# part 2, ruling 10) ---------------------------------------------------------------------------
+
+LAST_WEEKS = "Its test week is in the last weeks before your A event: the plan holds no test there."
+NOT_RECOVERY = "Its test week is not a recovery week of the plan towards your A event."
+
+
+def noted_of(body: dict[str, Any]) -> list[tuple[str | None, str | None]]:
+    """Each goal in force by its name, or its marker, and what it says of its test week."""
+    return [(one["name"] or one["marker"], one["test_week_note"]) for one in body["in_force"]]
+
+
+def chosen(api: TestClient, methodology: str = "polarized_80_20") -> None:
+    response = api.put("/api/v1/methodologies/chosen", json={"id": methodology})
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    ("day", "note"),
+    [
+        # The week Generate makes is that of Monday 7 December, its A event on Sunday 16
+        # May. On the shipped Polarized file (a build of 7 weeks, no peak, a taper of 2, a
+        # cycle of 3 build weeks and 1 recovery week) the taper is the weeks of 3 and 10
+        # May and the build the 7 weeks from 15 March; a week n weeks before 3 May takes
+        # the place (3 - n) mod 4, and place 3 is a recovery week.
+        # The week of 12 April, n = 3: place 0, a build week.
+        pytest.param("2027-04-14", NOT_RECOVERY, id="a build week"),
+        # The week of 5 April, n = 4: place 3, a recovery week.
+        pytest.param("2027-04-07", None, id="a recovery week"),
+        # The week of 3 May, the taper's first.
+        pytest.param("2027-05-05", LAST_WEEKS, id="the taper"),
+        # The week of 10 May, the event's own.
+        pytest.param("2027-05-12", LAST_WEEKS, id="the event's week"),
+    ],
+)
+def test_the_marker_goal_read_beside_the_a_event_says_its_test_week(
+    api: TestClient, athlete: Athlete, day: str, note: str | None
+) -> None:
+    chosen(api)
+    post(api)
+    marker = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": day})
+    assert marker.status_code == 200, marker.text
+
+    # The answer of a POST says it too, and the event says nothing.
+    assert noted_of(marker.json()) == [("ftp", note), ("Made-up Gran Fondo", None)]
+    assert noted_of(api.get(GOALS).json()) == noted_of(marker.json())
+
+
+def test_a_change_of_a_marker_goal_answers_its_test_week(api: TestClient, athlete: Athlete) -> None:
+    chosen(api)
+    post(api)
+    body = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-04-07"}).json()
+    goal_id = body["in_force"][0]["id"]
+
+    response = api.put(
+        f"{GOALS}/{goal_id}",
+        json={"type": "marker", "marker": "ftp", "date": "2027-05-05", "status": "active"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert noted_of(response.json()) == [("ftp", LAST_WEEKS), ("Made-up Gran Fondo", None)]
+
+
+def test_with_no_a_event_or_no_methodology_chosen_no_test_week_is_said(
+    api: TestClient, athlete: Athlete
+) -> None:
+    # No methodology chosen yet: nothing, beside the event too.
+    marker = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-04-14"})
+    assert noted_of(marker.json()) == [("ftp", None)]
+    post(api)
+    assert noted_of(api.get(GOALS).json()) == [("ftp", None), ("Made-up Gran Fondo", None)]
+    # The methodology chosen, the goal beside the event says its test week.
+    chosen(api)
+    assert noted_of(api.get(GOALS).json()) == [("ftp", NOT_RECOVERY), ("Made-up Gran Fondo", None)]
+
+
+def test_an_earlier_goal_and_the_base_say_no_test_week(api: TestClient, athlete: Athlete) -> None:
+    chosen(api)
+    body = api.get(GOALS).json()
+    assert body["base"]["test_week_note"] is None
+
+    post(api)
+    marker = api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-04-14"})
+    goal_id = marker.json()["in_force"][0]["id"]
+    put_aside = api.put(
+        f"{GOALS}/{goal_id}",
+        json={"type": "marker", "marker": "ftp", "date": "2027-04-14", "status": "set_aside"},
+    )
+    assert put_aside.status_code == 200, put_aside.text
+
+    assert [one["test_week_note"] for one in put_aside.json()["earlier"]] == [None]
+
+
+def test_the_coachs_read_of_the_goals_says_no_test_week(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # The coach's tools read the goals without the tests and the methodologies.
+    chosen(api)
+    post(api)
+    api.post(GOALS, json={"type": "marker", "marker": "ftp", "date": "2027-04-14"})
+
+    with Session(engine) as session:
+        body = read_goals(session, session.get_one(Athlete, athlete.id), NOW)
+
+    assert [one.test_week_note for one in body.in_force] == [None, None]

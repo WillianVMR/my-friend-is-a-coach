@@ -2673,6 +2673,7 @@ const BASE_GOAL: Goal = {
   not_practiced: [],
   ...NO_MARKER,
   not_planned_yet: null,
+  test_week_note: null,
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
@@ -2779,6 +2780,7 @@ function goalOf(
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
     ...NO_MARKER,
     not_planned_yet: null,
+    test_week_note: null,
   }
 }
 

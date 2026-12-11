@@ -90,6 +90,7 @@ const BASE: Goal = {
   threshold_now: null,
   reached: null,
   not_planned_yet: null,
+  test_week_note: null,
 }
 
 /** The example with some of its fields changed. */

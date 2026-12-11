@@ -50,7 +50,8 @@
       "test_week_last_day": null,
       "threshold_now": null,
       "reached": null,
-      "not_planned_yet": null
+      "not_planned_yet": null,
+      "test_week_note": null
     }
   ],
   "base": null,
@@ -79,7 +80,8 @@
       "test_week_last_day": null,
       "threshold_now": null,
       "reached": null,
-      "not_planned_yet": null
+      "not_planned_yet": null,
+      "test_week_note": null
     },
     {
       "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d03",
@@ -105,7 +107,8 @@
       "test_week_last_day": null,
       "threshold_now": null,
       "reached": null,
-      "not_planned_yet": null
+      "not_planned_yet": null,
+      "test_week_note": null
     }
   ],
   "test_days": [
