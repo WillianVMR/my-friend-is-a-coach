@@ -135,8 +135,10 @@ class Goal(Base):
     stage 3 a marker goal. A goal is never deleted: one that no longer holds is
     set aside, and a goal whose day has passed stays `active` in storage.
     Whether a goal is in force, past or set aside is worked out when read
-    (`app.athlete.goals`), and so is the rule of one goal in force; the base
-    the athlete trains for without one is no stored row.
+    (`app.athlete.goals`), and so is the rule that two events in force never
+    share a day (since step 17 of stage 3, when several goals may be in force;
+    before it, one goal in force); the base the athlete trains for without one
+    is no stored row.
     """
 
     __tablename__ = "goal"
