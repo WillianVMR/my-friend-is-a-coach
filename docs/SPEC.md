@@ -111,7 +111,7 @@ a rewrite.
 | D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis; `anthropic` for the coach's provider (5.2, step C1 of the coach) | *Proposed, open to change*; `anthropic` approved by the athlete on 2026-12-08 |
 | D8 | Hosting | Free cloud tier from the start | Always reachable, can receive webhooks |
 | D9 | Database | PostgreSQL from the start | Closer to a real product backend |
-| D10 | LLM provider | Provider-neutral contract and a loop of our own, with a thin adapter per provider on its official library; Claude's API first, `claude-opus-5-5` at medium effort, both settings (15.5). Chosen by the athlete on 2026-12-08 | The quality of the reasoning matters more than the cost for a coach asked a few times a day; the API is paid from the athlete's own credits, since the zero budget is for the infrastructure (1.4); the contract keeps another provider possible, since options change quickly |
+| D10 | LLM provider | Provider-neutral contract and a loop of our own, with a thin adapter per provider on its official library; Claude's API first, both settings (15.5): `claude-fable-5-2` at high effort by default since the athlete's decision of 2026-12-11, `claude-opus-5-5` at medium effort before. Chosen by the athlete on 2026-12-08 | The quality of the reasoning matters more than the cost for a coach asked a few times a day; the API is paid from the athlete's own credits, since the zero budget is for the infrastructure (1.4); the contract keeps another provider possible, since options change quickly |
 | D11 | Goals | User-defined; all four types supported (section 3.2) | Nothing about the target is hard-coded |
 | D12 | Availability | Time windows per weekday, plus date overrides | Needed for scheduling and calendar events |
 | D13 | Methodology format | YAML data validated by schema + named Python primitives | Files stay declarative and comparable |
@@ -3836,10 +3836,17 @@ quarter of an hour more. It adds a few minutes a day of runners.
     from the athlete's own credits (1.4). It is never logged and never put in an
     error, and it is given only to the library's client, which sends it to Anthropic
     with each request.
-  - `COACH_MODEL`: the model a new conversation is pinned to, `claude-opus-5-5` by
-    default.
+  - `COACH_MODEL`: the model a new conversation is pinned to, `claude-fable-5-2`
+    (Claude Fable 5.2) by default since the athlete's decision of 2026-12-11,
+    `claude-opus-5-5` before. It needs the Anthropic organization's data retention
+    of 30 days: an organization under zero data retention is refused every request
+    with a 400. **Verify**: whether the athlete's organization meets it, settled by
+    the first real turn on it (15.5, R245).
   - `COACH_EFFORT`: how hard the model thinks, `low`, `medium`, `high`, `xhigh` or
-    `max`; `medium` by default.
+    `max`; `high` by default since 2026-12-11, `medium` before.
+  - The defaults apply only where `COACH_MODEL` and `COACH_EFFORT` are not set or
+    empty. `render.yaml` names neither, so a value typed on Render's Environment
+    page wins over them, and is changed there.
   - `COACH_FALLBACKS`: whether a request the model refuses may be answered by
     another Claude model on Anthropic's side; true by default (15.5).
   - `COACH_TURN_SECONDS`: the time bound of one request of a turn, 90 by default,
@@ -14135,6 +14142,26 @@ imports `anthropic` (5.2).
   `output_config`; and, with `COACH_FALLBACKS` on, `fallbacks="default"` and its beta
   `server-side-fallback-2026-07-01`. No sampling parameter, no forced tool choice
   and no prefill.
+- **The default model** since 2026-12-11 (decided by the athlete) is Claude Fable 5.2
+  (`claude-fable-5-2`) at high effort; it was Opus 5.5 at medium effort before (5.6).
+  The request is unchanged. Facts read by the checker in Anthropic's API reference
+  (as cached on 2026-11-03), and not tested by a call: its thinking is always on and
+  takes `{type: "adaptive"}`; it enforces the check of an edited history for every
+  account, which the binding control above handles as it is; its effort runs from
+  `low` to `max`, and Anthropic's guidance is to start at `high`; it has 1M tokens
+  of context and 128K of output; it supports the server-side fallback; it refuses a
+  forced tool choice and an assistant prefill, which the adapter sends neither of
+  (the loop asks after an athlete's message or after tool results, so the last
+  message is always the user's role). It costs $8 a million input tokens and $40 a
+  million output tokens, twice Opus 5.5's $4 and $20, and high effort spends more
+  thinking than medium, paid from the athlete's credits (1.4, R66). Its thinking
+  blocks are read back only by Fable 5.2 and Mythos 5.2, so a conversation pinned
+  to Opus 5.5 stays on Opus 5.5 and a new one starts on the new default (R73).
+  **Verify**: it needs the organization's data retention of 30 days, and an
+  organization under zero data retention gets a 400, which the adapter reads as a
+  provider error, "The model provider could not be reached". Whether the athlete's
+  organization meets it is settled by the first real turn on it (R245). The real
+  call of 2026-12-08 below was on Opus 5.5 and settled nothing of Fable 5.2.
 - **Append-only.** Anthropic's documentation, read on 2026-12-08, says Opus 5.5 binds
   each thinking block to the system prompt, the tools and every earlier message. So
   no message once sent is ever changed or merged, and a property test over made-up
@@ -14342,6 +14369,9 @@ on 2026-12-08):
   how long a drafting turn takes, and so whether 12 tool rounds and 90 seconds are
   enough (5.6, R134): the third question, then the athlete's first real drafts
   (step C3 of the coach).
+- That the athlete's Anthropic organization keeps data for 30 days, which the
+  default model since 2026-12-11, Claude Fable 5.2, needs (above, R245): the first
+  real turn on it, or the check run on the athlete's yes.
 
 **What leaves the application,** in words, as `GET /coach` lists it for the Coach
 section of Settings (4.4, 16). With every turn: the athlete's messages to the
@@ -20110,6 +20140,63 @@ athlete on 2026-12-08).
       event, sent to lane A as facts (15.4, R223).
     - Open: R213 to R223, and R203.
 
+- The coach's default model (a follow-up of the coach, with no step number; 2,
+  5.6, 15.5, 18), on 2026-12-11. The default of `COACH_MODEL` is Claude Fable 5.2
+  (`claude-fable-5-2`) and that of `COACH_EFFORT` is `high`, in place of Opus 5.5
+  (`claude-opus-5-5`) at `medium`. Nothing else of the request changed. Built on
+  the branch `stage-3/coach-default-fable`, cut from `origin/main` at `ed2c724`, by
+  a subagent on Opus. No migration, no dependency, no route, no screen.
+  - **Decided by the athlete** on 2026-12-11: "lets switch the default model to
+    Fable 5.2 High". It changes the default chosen on 2026-12-08 (D10).
+  - **What changed.** `DEFAULT_COACH_MODEL` and `DEFAULT_COACH_EFFORT` in
+    `backend/app/settings.py`, and the tests that pin the default
+    (`tests/test_settings.py`, `tests/chat/providers/test_configured.py`,
+    `tests/chat/test_check.py`, `tests/api/test_coach.py`) (`8a7f656`); two tests
+    that read an effort set by hand set `medium`, where they set `high`, so they
+    still tell it from the default. `.env.example` and the README's table, with a
+    paragraph on the price, the retention and where the default applies
+    (`6a72b54`); D10, 5.6, 15.5 and R245 in this spec. Left naming Opus 5.5 on
+    purpose: the stand-in answers and the adapter's own tests, which name a model
+    as data (`tests/chat/providers/sse.py`, `conversations.py`, `test_request.py`,
+    `test_sent.py`, `test_fallback.py`, `tests/chat/test_anthropic_library.py`, the
+    answers of `tests/chat/test_check.py`), and the frontend's examples and tests,
+    which show the model as the server names it (`coach.json`,
+    `coach-conversation.json`, `CoachPanel.test.tsx`, `SettingsCoach.test.tsx`).
+  - **Facts** read by the checker in Anthropic's API reference (cached 2026-11-03),
+    not tested by a call (15.5, "The default model"): Fable 5.2 costs $8 and $40 a
+    million input and output tokens, twice Opus 5.5's $4 and $20, and high effort
+    thinks more than medium, paid from the athlete's credits (1.4, R66); it needs
+    the organization's data retention of 30 days, an organization under zero data
+    retention getting a 400, a **Verify** settled by the first real turn (R245); its
+    thinking blocks are read only by Fable 5.2 and Mythos 5.2, so a conversation
+    pinned to Opus 5.5 stays on Opus 5.5 and a new one starts on Fable 5.2 (R73);
+    and the default applies only where `COACH_MODEL` and `COACH_EFFORT` are not set
+    or empty, so if production sets them, the athlete changes them on Render's
+    Environment page (`render.yaml` names neither).
+  - **The writer's runs** after the last code edit (`8a7f656`): `tests/test_settings.py`,
+    `tests/chat`, `tests/api/test_coach.py` and `tests/api/test_examples.py` on the
+    local test database, 978 passed, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean. A first run failed one test, the
+    environment's effort the writer had meant to change and had not; it was
+    changed and run again. Not run, by the athlete's rule of checks only where
+    needed: the whole backend suite, and the frontend's checks, since nothing under
+    `frontend/` changed.
+  - **The checker's runs** on 2026-12-11 on `26b2184`: `tests/test_settings.py`,
+    `tests/chat`, `tests/api/test_coach.py` and `tests/api/test_examples.py`, 978
+    passed, on the local test database, unpiped; the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean; the branch merges with `main` at
+    `ed2c724` without conflict. Not run: the whole backend suite and the
+    frontend's checks, since two constants, their tests and documents changed; the
+    pull request's CI runs both. Not tested by anyone: a real call to Fable 5.2
+    (the real-call check runs only on the athlete's yes), and whether 16,000 output
+    tokens hold a turn at high effort, where thinking counts against them.
+  - **Risks:** R245.
+  - **What is left:**
+    - The review, the pull request, its merge and its deploy.
+    - Whether production sets `COACH_MODEL` or `COACH_EFFORT`, which the athlete
+      looks at on Render.
+    - The first real turn on Fable 5.2, which settles the retention (R245).
+
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
@@ -20361,6 +20448,7 @@ of it: it is stage 2.
 | R242 | A week typed above the most leaves more fitness, from which the weeks after it are cut by the ramp and the ceiling as from any first week (10.2, "A load taken as typed", a ruling of the checker) | The outline may step down after a typed week, or hold a recovery week's target where the athlete expected more | Open: the weeks after are unchanged by the ruling; the athlete sees them in the outline before generating them |
 | R243 | The history's understated fitness, which keeps the ramp low and led to this decision, is not corrected by a load taken as typed: there is no starting level of the athlete's own (10.2) | Weeks the athlete does not type are still held to a ramp worked out from that fitness | Open |
 | R244 | A typed week's warning lives in the plan's copy (`plan.parameters["warnings"]`) while its plan has no change, and in the change's own violations after one, so it is stored in two places by when, with no migration (10.2, "A load taken as typed", a ruling of the checker) | A reader of warnings that reads only the changes misses it; `warnings_of` reads both, and a change re-finds `W-RAMP` as not new | Open, held by tests (`tests/planner/test_store.py`, `tests/editing/test_store_redo.py`) |
+| R245 | The coach's default model since 2026-12-11, Claude Fable 5.2, needs the Anthropic organization's data retention of 30 days, and costs twice Opus 5.5 by the token, at an effort that thinks more (5.6, 15.5). Found in the follow-up that made it the default | Under zero data retention every request on it gets a 400 and every turn fails with "The model provider could not be reached"; a turn costs the athlete more than it did | Open, **Verify** in 15.5: the first real turn on it settles the retention. Setting `COACH_MODEL=claude-opus-5-5` and `COACH_EFFORT=medium` brings back the old defaults; the bounds and the spend limit of R66 hold the cost |
 
 ---
 
