@@ -747,7 +747,7 @@ each turn, with these settings (`.env.example` has them with their defaults):
 | `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
 | `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 12                                          |
 | `COACH_TURN_SECONDS`      | How long the coach may work on one message before it stops, 10 to 600 seconds. Default 90 |
-| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                                       |
+| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 32000                                       |
 
 A conversation is kept with the model that started it: after `COACH_MODEL` changes,
 an older one can be read but not continued. For a hard limit on what is spent, set a
