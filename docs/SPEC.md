@@ -14697,6 +14697,18 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   `propose_brief` at least once, the arguments of its last call validate and the
   last answer ended with text. A draft before the options, a reason with a number or
   a real tool called are printed and fail nothing: they are observations.
+- **The sessions question** (step C4 of the coach), asked with
+  `python -m app.chat.check --sessions` after the first question held, in place of the
+  second and the third: the athlete's words "sessions every day I can train" are put
+  to the coach's real instructions and tools, `get_week` and `get_brief_options` are
+  answered with a made-up empty week and the third question's made-up options, and
+  each draft of `propose_sessions` is judged by the tool's own code on a made-up week
+  held in memory, nothing read from a database; it prints, as counts and verdicts
+  only, whether the tool was called, the drafts refused before one stood by the
+  schema, the reason or the engine's case, the sessions and days of the draft that
+  stood and its warnings by rule, the calls, the tokens and seconds, and whether the
+  reply's numbers are all supported, and holds when a draft stood and the last
+  answer ended with text.
 
 It never prints the key, a header, a response body, the model's text, a value of a
 tool call's arguments, a draft's reason or an exception's message: only counts,
@@ -20689,8 +20701,8 @@ athlete on 2026-12-08).
       planner's model, what tolerates it (`756f79f`); its shapes, limits, refusals
       and build (`902f9e8`); migration 0033 and the store (`330cb2c`); the editor's
       refusal of resize and change level (`1fc7819`); `WriteSessions` and
-      `reading_of` (`35dbc2a`); `use_written` (`382711c`). Its head at review is to
-      be recorded at review.
+      `reading_of` (`35dbc2a`); `use_written` (`382711c`). Its head at review:
+      `659b049`, a fix of a test.
     - **Wire shapes**, `stage-3/c4-wire`: `written` on a planned session, its page's
       purpose and the History's `write_sessions` (`a84cb58`); the shapes of
       `propose_sessions` and of a draft of sessions in a conversation (`98a0c54`).
@@ -20723,14 +20735,35 @@ athlete on 2026-12-08).
       registered, unpiped; `ruff check`, `ruff format --check` and `mypy` clean. The
       frontend's checks were not run (the two frontend files changed are a sentence
       each in an example and the mock).
-  - **The merge of the streams**, the checker's whole run (backend suite and
-    frontend), the review report, the pull request, its merge and its deploy: to be
-    recorded at review.
-  - **Risks:** R240 closed; R246 to R258 opened, R257 closed.
+  - **The merge of the streams**, by the writer of the tool on its branch
+    `stage-3/c4-tool`, in two parts. Part 1: the core merged in (`85ca44f`) and the
+    frontend (`4426a16`), with no conflict; the editor's `checked_of` and
+    `newest_change` made public for the tool and the route (`0dc94e0`); and the
+    frontend brought in line with the server (`397732c`). What part 1 found and
+    changed there: the written sessions' loads of the examples, made up, were not
+    the code's, and CSS hundreds' category was `moderate` where the planner's rule
+    gives `high`: each written session of the examples and of the mock was rebuilt
+    by the planner's own `build`, its load and category set to what the code gives
+    and the drafts' sums worked out again; the mock asked for the newest draft after
+    a draft already used, where the route asks it first, answered a draft used
+    again after a later change where the route refuses it, and sent the sentence of
+    a week changed with its last full stop, which the route leaves out; a draft of a
+    week not made yet showed ids and the sessions it took away, where the tool
+    answers none, the engine's sessions having no id; a written session moved by
+    hand became `manual` where the editor keeps it the coach's; and the History's
+    example gained a `write_sessions` change. Part 2: the frontend's last commit
+    (`64c1329`) and the prompt's branch with `main` at `a85bd70` (`71473f1`) merged
+    in, the two lists of sentences sent to the provider resolved to the server's
+    word for word; the brief's warned example held to its model (`ee0ffcd`); and the
+    real-call check's sessions question (`585b980`, 15.5), with the tool's judgement
+    split from its read of the database so both use one code. The checker's whole
+    run (backend suite and frontend), the review report, the pull request, its merge
+    and its deploy: to be recorded at review.
+  - **Risks:** R240 closed; R246 to R260 opened, R257 closed.
   - **What is left:**
-    - The real-call check's scenario that asks for a week, run by the checker only on
-      the athlete's yes for that run (R248), and the token cost of a draft measured
-      (R249).
+    - The real-call check's sessions question, built (`--sessions`, 15.5), run by the
+      checker only on the athlete's yes for that run (R248), and the token cost of a
+      draft measured (R249).
     - The four coach notes' sentences the design narrows or makes untrue (R253),
       each changed file accepted by the athlete.
     - Publishing a written run or swim waits on the same walk of 14.5 as the
@@ -21001,6 +21034,8 @@ of it: it is stage 2.
 | R256 | A session the coach wrote in the week before has no template for the week builder's rotation, and is ignored by it, as an unknown template is (10.2). Found in step C4 of the coach | The next week Generate makes may repeat a kind of key session the coach's week held | Open, accepted with the design |
 | R257 | The prompt as built says "Use this week" asks first when the week already holds sessions, but the card asks no question, by the checker's ruling (4.6, 15.4). Found by the writer of step C4's documents | The coach may tell the athlete a question will come that never does | Closed on 2026-12-11: the sentence says the card asks no question, the sessions it takes away listed above it, and a test pins it (`8fec745`; 15.4) |
 | R258 | Since step C4 of the coach `get_brief_options` sends each planned day's windows with their hours and the sports each allows (15.3): the athlete's training schedule for the coming week, a new kind of thing sent to the provider. It is not health data: no heart rate, sleep or measurement, only when the athlete can train, as Settings holds it. Found in step C4 of the coach | The provider learns at what hours of which days the athlete trains | Open, accepted with the step: a coach that writes sessions needs the hours to place them inside the windows (S-WINDOW); `SENT_BY_TOOL` says so, and `GET /coach` and Settings with it |
+| R259 | A pace the coach states from a draft's steps may be flagged unsupported: the number check reads a field's unit from its name, and a step's `target` of a run or a swim, seconds per kilometre or per 100 m, says no unit in its name, so "4:30/km" written from a target of 270 is not read as given (15.2). Found in step C4 of the coach | A reply that says a written run's pace shows a warning of a number nothing supports | Open: the prompt tells the coach to state the numbers the draft gives; renaming the field changes the wire shapes of the session page and the drafts |
+| R260 | A skipped session that stays is not listed in a draft of sessions: the draft lists the sessions that stand (`status` planned), so a week with a skipped session shows the coach and the athlete a week without it, though it stays skipped in the week after "Use this week" (12.4). Found in step C4 of the coach | The athlete may not see on the card a skipped session that is still in the week | Open |
 
 ---
 
