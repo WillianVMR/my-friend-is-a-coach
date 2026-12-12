@@ -1750,7 +1750,7 @@ def test_the_requests_the_real_adapter_sends() -> None:
         {"type": "text", "text": INSTRUCTIONS, "cache_control": {"type": "ephemeral"}}
     ]
     assert [tool["name"] for tool in first["tools"]] == ["get_fixed_number", *TOOLS]
-    assert all(tool["strict"] is True for tool in first["tools"])
+    assert all("strict" not in tool for tool in first["tools"])
     assert first["messages"] == [
         {
             "role": "user",

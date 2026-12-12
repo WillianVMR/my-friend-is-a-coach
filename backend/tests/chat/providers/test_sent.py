@@ -72,7 +72,7 @@ def test_the_request_carries_the_model_effort_and_output_ceiling() -> None:
     assert sent["max_tokens"] == 12000
 
 
-def test_the_request_carries_every_tool_strict_with_its_schema_unchanged() -> None:
+def test_the_request_carries_every_tool_not_strict_with_its_schema_unchanged() -> None:
     sent = json.loads(send().content)
 
     assert sent["tools"] == [
@@ -80,10 +80,10 @@ def test_the_request_carries_every_tool_strict_with_its_schema_unchanged() -> No
             "name": spec.name,
             "description": spec.description,
             "input_schema": spec.schema,
-            "strict": True,
         }
         for spec in TOOLS.specs
     ]
+    assert all("strict" not in tool for tool in sent["tools"])
 
 
 def test_the_request_carries_the_two_cache_marks() -> None:
