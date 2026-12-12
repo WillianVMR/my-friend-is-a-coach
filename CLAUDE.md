@@ -1864,6 +1864,11 @@ both sides on every push.
   - No test, check or CI run reaches a model: tests use the stand-in
     (`tests/chat/standin.py`) or the real adapter over a mock transport. The one
     real call is `app.chat.check`, on the athlete's yes.
+  - No tool is sent `strict` (since 2026-12-12, spec 15.5): the provider refuses
+    the grammar of all the tools strict together. The guard is the loop's own strict
+    check of a call's arguments, which answers BAD_ARGUMENTS (R263). A change to a
+    tool's schema or to what the adapter sends is not checked until the athlete
+    runs `python -m app.chat.check` against the real provider; no test or CI does.
   - A tool reads through the screens' own reads (`read_*`) and works out no number.
     Whatever a tool returns leaves the machine for the provider, so a new field is
     a decision: `GET /coach` lists what is sent, tool by tool (`sent_to_provider`),

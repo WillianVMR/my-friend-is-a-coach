@@ -289,7 +289,9 @@ def _close(node: Any) -> None:
 
 
 def closed_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """The JSON schema of a model's fields, closed so a provider's strict mode takes it.
+    """The JSON schema of a model's fields, closed: an argument the model invents is
+    refused by the loop's strict check, and a provider's strict mode, where one is
+    used, could take the schema as it is. No tool is sent strict today (spec 15.5).
 
     Every object, the nested ones included, allows no other property and
     requires every one it has. An optional field (`X | None`) stays nullable:

@@ -195,7 +195,7 @@ def test_the_system_is_the_instructions_marked_for_the_cache() -> None:
     ]
 
 
-def test_every_real_tool_goes_out_strict_with_its_schema_unchanged() -> None:
+def test_every_real_tool_goes_out_not_strict_with_its_schema_unchanged() -> None:
     specs = TOOLS.specs
 
     tools = build_request(tools=specs).tools
@@ -206,8 +206,8 @@ def test_every_real_tool_goes_out_strict_with_its_schema_unchanged() -> None:
             "name": spec.name,
             "description": spec.description,
             "input_schema": spec.schema,
-            "strict": True,
         }
+        assert "strict" not in tool
         assert json.dumps(tool["input_schema"]) == json.dumps(spec.schema)
         assert "eager_input_streaming" not in tool
         assert "cache_control" not in tool

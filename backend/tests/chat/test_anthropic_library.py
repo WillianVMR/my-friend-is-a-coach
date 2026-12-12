@@ -100,7 +100,6 @@ TOOL: ToolParam = {
         "required": ["day"],
         "additionalProperties": False,
     },
-    "strict": True,
 }
 
 
@@ -162,7 +161,8 @@ def test_the_request_carries_what_we_passed() -> None:
     assert body["model"] == MODEL
     assert body["stream"] is True
     assert body["output_config"] == {"effort": "medium"}
-    assert body["tools"][0]["strict"] is True
+    # No tool is sent strict (spec 15.5): the provider refuses the grammar of all of them.
+    assert "strict" not in body["tools"][0]
     assert body["system"][-1]["cache_control"] == {"type": "ephemeral"}
     assert "cache_control" not in body["system"][0]
     for absent in ("temperature", "top_p", "top_k"):

@@ -7,7 +7,7 @@ the contract's events.
 What a request holds:
 
 - the stable instructions as one system text block, marked for the cache, which
-  caches the tools before it too; the tools, each strict, its schema sent as
+  caches the tools before it too; the tools, none strict, each schema sent as
   `closed_schema` made it; nothing that changes between two requests;
 - the messages as `app.chat.shown` gives them, each neutral message as one
   message of the API, by a pure function: a longer conversation gives the same
@@ -107,13 +107,23 @@ def system_of(instructions: str) -> list[BetaTextBlockParam]:
 
 
 def tools_of(tools: Sequence[ToolSpec]) -> list[BetaToolParam]:
-    """The tools, in their order, each strict, its schema a copy of the spec's, unchanged."""
+    """The tools, in their order, none strict, each schema a copy of the spec's, unchanged.
+
+    No tool carries the `strict` key. The guard on a call's arguments is the loop's
+    own: `app.chat.loop` validates them strictly against the tool's arguments model
+    before the tool runs, and answers BAD_ARGUMENTS otherwise (spec 15.3, 15.5, R263).
+    """
+    # Measured on 2026-12-12 by the athlete's real-call check and a one-off look at the
+    # request (claude-fable-5-2, high effort, a made-up question): the eleven tools
+    # sent strict together were refused in 1 s
+    # (400, "The compiled grammar is too large"); every tool none strict, each tool
+    # alone strict, and no tool at all were accepted; without the fallback and the
+    # binding beta, the eleven strict were refused the same way.
     return [
         {
             "name": tool.name,
             "description": tool.description,
             "input_schema": copy.deepcopy(tool.schema),
-            "strict": True,
         }
         for tool in tools
     ]
