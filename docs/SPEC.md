@@ -13603,7 +13603,11 @@ schema" for arguments that fail it, in which case the tool does not run, and "Th
 tool failed" for any other failure, logged by its type only (15.5). A provider is
 told each tool's arguments as a closed schema (`closed_schema`: every object allows
 no other field and requires every one it has, an optional one being nullable), and
-the loop checks them again, strictly, against the tool's own model before it runs.
+no tool is sent strict: the provider refused the grammar of all the tools strict
+together (measured on 2026-12-12, 15.5). So the one check of a call's arguments is
+the loop's: it validates them strictly against the tool's own model before the tool
+runs, and answers "The arguments do not match the tool's schema" otherwise, which
+costs the model a round (R263).
 
 **The two tools of step C3** (decided by the athlete on 2026-12-08, with the step's
 plan; the details are rulings of the orchestrator approved with it, or made while
@@ -13626,9 +13630,10 @@ their forms (15.4).
   `keys`, a list of `template` and `level` (an index from 0, or null for the level
   the engine would give it), the empty list asking for none, or null; `long`, a
   list of `sport` and `seconds`, or null; and `why`, the coach's reason, required.
-  A part left null is filled as with no brief. The schema carries no bound, since a
-  provider's strict schemas take none: the 500 characters and every range are
-  judged in code. It is judged in this order, each refusal a fixed sentence the
+  A part left null is filled as with no brief. The schema carries no bound, so it
+  stays one a provider's strict mode could take (a strict schema takes none,
+  though no tool is sent strict since 2026-12-12): the 500 characters and every
+  range are judged in code. It is judged in this order, each refusal a fixed sentence the
   model is shown as an error:
   1. the reason, trimmed and judged before anything is read or built: "A brief
      needs its reason" when it is empty, "The reason given is too long" over 500
@@ -14538,8 +14543,8 @@ imports `anthropic` (5.2).
 - **The request** is a pure function of what it is given, and is always sent through
   `client.beta.messages.stream`: the model, `COACH_MODEL`; `max_tokens`,
   `COACH_MAX_OUTPUT_TOKENS`; the instructions as one system block with a cache mark,
-  which caches the tools before it too; the tools in their order, each `strict`, its
-  schema as `closed_schema` made it, Pydantic's own with every object closed (its
+  which caches the tools before it too; the tools in their order, none `strict` (the
+  key is not sent; measured on 2026-12-12, below), each schema as `closed_schema` made it, Pydantic's own with every object closed (its
   `format` of a date or a UUID kept); each neutral message as one message of the
   API, an assistant message as its `native` blocks when it has them, else its text
   and calls, a tool message as one user message of its results, and two user-role
@@ -14627,7 +14632,8 @@ in the repository asks a model anything. It is a paid call, run by the checker o
 on the athlete's yes for that run (decided by the athlete on 2026-12-08).
 
 - **The first question** (step C1). One fixed sentence of instructions, one fixed
-  question and a made-up tool, `get_fixed_number`, strict, with no arguments, which
+  question and a made-up tool, `get_fixed_number`, with no arguments (strict until
+  2026-12-12, like every tool, and none since), which
   always gives `{"number": 42}`, beside the definitions of the real tools (seven
   when it was run, nine since step C3), so the provider is shown every schema the
   coach sends. When the model calls a tool,
@@ -14754,13 +14760,32 @@ yet; nothing was spent on it.
 adapter builds them. That covers the model id `claude-opus-5-5`, which the answers
 named too; the effort, which was the default, `medium`, since `COACH_EFFORT` was
 not set in that run; strict tools whose schemas carry `format`, the seven real
-tools' definitions sent beside the made-up one; the binding control with its beta,
+tools' definitions sent beside the made-up one (eight strict tools then; eleven were
+refused on 2026-12-12, below, and no tool is sent strict since); the binding control with its beta,
 and the fallback with its beta, which were in both requests, since `COACH_FALLBACKS`
 was not set in that run and is on by default, as far as being accepted in a request
 goes; the cache marks, 2,574 tokens written by the first
 call and 2,574 read by the second; an answer sent back in its `native` form with its
 tool call answered, which the second call accepted and ended with `end`; and the
 stop reasons `tool_use` and `end_turn`, read as the contract's `tool_use` and `end`.
+
+**Refused** on 2026-12-12, after step C4 (17): every turn of the coach failed with
+"The model provider could not be reached". The athlete ran the check with
+`--sessions`, then a one-off look at the request that printed the provider's error
+type and message for the made-up question only, on `claude-fable-5-2` at high effort.
+The request as the adapter sent it, the made-up tool and the ten real tools, eleven in
+all, each strict, was refused in 1 second: `BadRequestError` 400,
+`invalid_request_error`, "The compiled grammar is too large, which would cause
+performance issues. Simplify your tool schemas or reduce the number of strict tools."
+With no tool at all it was accepted; with every tool none strict, accepted; with each
+of the eleven alone and strict, accepted, each one; without the fallback, and with
+plain adaptive thinking and no binding beta, refused the same way, so neither is
+involved. The schemas sent strict together compile to a grammar the provider refuses;
+`propose_sessions` (step C4) pushed the sum over. Since then no tool is sent strict
+(the key is not sent) and the schemas are unchanged, still closed; the guard on a
+call's arguments is the loop's own strict check (15.3, R263). A change to a tool's
+schema or to what the adapter sends is not checked by any test or by CI, only by this
+check run against the real provider.
 
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
@@ -20662,8 +20687,8 @@ athlete on 2026-12-08).
     tokens hold a turn at high effort, where thinking counts against them.
   - **Risks:** R245.
   - **Merged:** pull request 76, merged as `fbe2a6c` on 2026-12-11 at 20:17 UTC,
-    before its two backend checks had finished; their outcome and the deploy are to
-    be recorded at review.
+    before its two backend checks had finished. Its checks were seen passing
+    afterwards (3 passing, 0 failing); the deploy is to be recorded at review.
   - **What is left:**
     - Whether production sets `COACH_MODEL` or `COACH_EFFORT`, which the athlete
       looks at on Render.
@@ -20780,8 +20805,10 @@ athlete on 2026-12-08).
     `app/api/coach.py`, `judged` in `app/chat/tools/propose_sessions.py` (the
     editor's one `apply` and `preview`), and the prompt's parts on writing a session
     and building a week. Two findings of the look: R261 and R262.
-  - **The review report, the pull request, its merge and its deploy:** to be recorded
-    at review.
+  - **Merged:** pull request 78, merged by the athlete as `1272bf6` on 2026-12-11 at
+    23:34 UTC, and seen live by public reads on 2026-12-12 at 02:02 UTC: `/health`
+    answered 200 and the route `sessions-drafts/{draft_id}/use` was in the public
+    schema.
   - **Risks:** R240 closed; R246 to R262 opened, R257 closed.
   - **What is left:**
     - The real-call check's sessions question, built (`--sessions`, 15.5), run by the
@@ -20791,6 +20818,26 @@ athlete on 2026-12-08).
       each changed file accepted by the athlete.
     - Publishing a written run or swim waits on the same walk of 14.5 as the
       methodology's (R255).
+
+- The coach's tools sent not strict (after step C4 of the coach; 15.3, 15.5, 18), on
+  2026-12-12. What failed: since step C4 was live, every turn of the coach failed
+  with "The model provider could not be reached". How it was found: the athlete ran
+  `python -m app.chat.check --sessions`, then a one-off look that printed the
+  provider's error type and message for the made-up question only, on
+  `claude-fable-5-2` at high effort. The provider refused the eleven tools sent strict
+  together ("The compiled grammar is too large", 400) and accepted them none strict,
+  each alone strict, and no tool at all; the fallback and the binding beta were not
+  involved (15.5, "Refused"). What changed: `tools_of` sends no `strict` key, the
+  schemas are unchanged and still closed, and the loop's own strict check of a call's
+  arguments is the one guard (R263); the tests of the request say no tool carries
+  `strict`; `closed_schema`'s docstring, 15.3, 15.5, R74 and `CLAUDE.md` say so. No
+  migration, no new dependency. Branch `stage-3/coach-tools-not-strict`, cut from
+  `main` at `1272bf6`.
+  - **The pull request, its merge and its deploy:** to be recorded at review.
+  - **Risks:** R74 brought up to date; R263 opened.
+  - **What is left:** the real-call check run again against the real provider, on
+    the athlete's yes for that run, shows whether the request is now accepted; the
+    first real turns settle R263.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -20903,7 +20950,7 @@ of it: it is stage 2.
 | R71 | One turn at a time per conversation is held by a lock in the process's memory (`CoachTurns`), which rests on the service being one process (5.4, 15.5). Found in step C1 of the coach | With several workers or instances, two turns could run in one conversation at once | The production image starts one uvicorn without `--workers`, and a test reads the Dockerfile's command and fails if it names them. The message's number, taken once in a conversation, makes a second writer fail rather than interleave (6). A lock every process sees would be needed before more than one runs |
 | R72 | A request binds each thinking block to the prompt, the tools and every message before it, and a deploy that changes the prompt or the tools changes that history for every older conversation (15.5). Since step C2 so does a change of the coach notes, and the athlete choosing another methodology in the middle of a conversation (15.4, R88). Found in step C1 of the coach | An older conversation continued after such a deploy loses its earlier thinking blocks: Anthropic's API drops them, as the request asks, instead of failing; the model then reasons on without its earlier reasoning | Open, by design (a ruling of step C1): the adapter logs how many blocks were dropped, by reason. The requests are append-only, so nothing else of a conversation changes |
 | R73 | A conversation is pinned to the provider and the model that started it (6). Found in step C1 of the coach | After `COACH_MODEL` or `COACH_PROVIDER` changes, an older conversation cannot be continued: a message to it is refused with "This conversation was started with another model. Start a new one." | Open, by design: its assistant messages keep the provider's own form, which only that provider takes back. The conversation can still be read and deleted |
-| R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, which the check's second question settles (built in step C2, it counts the thinking blocks of its first answer and says whether that answer was accepted when sent back, and is run only on the athlete's yes for that run; not run when step C2 was written); whether the real instructions with coach notes are accepted and cached, which the same question shows; and which model a fallback's answer names, which no check can provoke and a real turn may show |
+| R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, which the check's second question settles (built in step C2, it counts the thinking blocks of its first answer and says whether that answer was accepted when sent back, and is run only on the athlete's yes for that run; not run when step C2 was written); whether the real instructions with coach notes are accepted and cached, which the same question shows; and which model a fallback's answer names, which no check can provoke and a real turn may show. On 2026-12-12 the first real call since step C4 found a part refused: the eleven tools sent strict together, which compile to a grammar the provider refuses as too large (400), so every turn failed; each tool alone strict, every tool none strict and no tool were accepted, and the fallback and the binding beta were not the cause (15.5, "Refused"). Since then no tool is sent strict (R263). A change to a tool's schema or to what the adapter sends is checked only by the real-call check, which no test or CI runs |
 | R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`). Long distance's order was measured on 2026-12-10 (9.6): in it the peak's long key ride and long key run fall in alternate weeks in every plan measured, and the file says so at its top; no test holds that alternation, but the reference fixtures pin where each fixture week's long key session stands (`backend/tests/planner/test_reference_long_distance_weeks.py`) |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
 | R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
@@ -21061,6 +21108,7 @@ of it: it is stage 2.
 | R260 | A skipped session that stays is not listed in a draft of sessions: the draft lists the sessions that stand (`status` planned), so a week with a skipped session shows the coach and the athlete a week without it, though it stays skipped in the week after "Use this week" (12.4). Found in step C4 of the coach | The athlete may not see on the card a skipped session that is still in the week | Open |
 | R261 | A short burst of hard work makes a written session a key session: the category is the highest zone a work step reaches (`category_of`, 10.2), so an easy run with a few strides written as work steps reaches the high zone, is called key, and the week's key-session rules warn. Found by the checker's look at the mock in step C4 of the coach | An easy session with strides counts as a key session, and the week may warn of too many key sessions or of hard days in a row | Open: a least time above low before a session counts as key would settle it, and that number is the athlete's to decide |
 | R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
+| R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard |
 
 ---
 
