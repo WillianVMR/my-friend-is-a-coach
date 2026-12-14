@@ -3927,6 +3927,9 @@ quarter of an hour more. It adds a few minutes a day of runners.
     thinking included, 32000 by default since step C4 of the coach, 16000 before,
     from 1000 to 64000. A written week is long and thinking counts against the
     limit; whether 32,000 hold a whole week at high effort is a **Verify** (R249).
+    The one real run of the check's sessions question, on 2026-12-12, drafted a
+    made-up week of three sessions in a call of 2,050 output tokens (15.5); a real
+    week of more days is not measured.
   - `COACH_TURNS_PER_DAY`: the turns the athlete may start in a day of their
     calendar, 50 by default, from 1 to 1000. The spend limit the athlete can set on
     the key in Anthropic's console is the second guard, outside the application.
@@ -14787,6 +14790,27 @@ call's arguments is the loop's own strict check (15.3, R263). A change to a tool
 schema or to what the adapter sends is not checked by any test or by CI, only by this
 check run against the real provider.
 
+**The sessions question was run once,** by the athlete, on 2026-12-12, with
+`python -m app.chat.check --sessions` on the branch that sends no tool strict (17),
+against `claude-fable-5-2` at high effort, on made-up data only. Both questions held.
+The first: 2 calls, 2 seconds, the tool call arrived and the final text held 42; the
+second call read from the cache. The sessions question, with the coach's instructions
+and the coach notes of Long distance (8,038 words) and the made-up week judged against
+Long distance: 4 calls; `propose_sessions` called; 1 draft; none refused before one
+stood, not by the schema, not by the reason, not by the engine; the draft that stood
+had 3 sessions on 3 days, of the 3 days the made-up athlete can train; its warnings by
+rule: `W-LONG` 1; output 4,807 tokens over the four calls, 2,050 of them in the call
+that held the draft; 49.9 seconds in all; the longest silence between two events 23.4
+seconds; the reply's numbers all supported. It also printed "A tool called twice in
+one answer: yes", an observation that fails nothing and that this run does not
+explain. What one run shows: the request is accepted with no tool strict, and a
+made-up week of three sessions was drafted and stood at the first try, its draft call
+taking 2,050 output tokens. What it does not show: whether the model writes valid weeks
+reliably (R248), whether it misses a tool's schema often now that no tool is strict
+(R263; this run missed none), and whether 32,000 output tokens, or the 90 seconds of
+`COACH_TURN_SECONDS`, hold a real week of more days (R249, R264). Each stays
+**Verify** until the athlete's first real turns.
+
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
 
@@ -20688,7 +20712,9 @@ athlete on 2026-12-08).
   - **Risks:** R245.
   - **Merged:** pull request 76, merged as `fbe2a6c` on 2026-12-11 at 20:17 UTC,
     before its two backend checks had finished. Its checks were seen passing
-    afterwards (3 passing, 0 failing); the deploy is to be recorded at review.
+    afterwards (3 passing, 0 failing). Its change was live by 2026-12-12 at 02:02
+    UTC at the latest, when the build of pull request 78, which holds it, was seen
+    live; no public read shows the model in use.
   - **What is left:**
     - Whether production sets `COACH_MODEL` or `COACH_EFFORT`, which the athlete
       looks at on Render.
@@ -20833,11 +20859,39 @@ athlete on 2026-12-08).
   `strict`; `closed_schema`'s docstring, 15.3, 15.5, R74 and `CLAUDE.md` say so. No
   migration, no new dependency. Branch `stage-3/coach-tools-not-strict`, cut from
   `main` at `1272bf6`.
-  - **The pull request, its merge and its deploy:** to be recorded at review.
-  - **Risks:** R74 brought up to date; R263 opened.
-  - **What is left:** the real-call check run again against the real provider, on
-    the athlete's yes for that run, shows whether the request is now accepted; the
-    first real turns settle R263.
+  - **Checked:** by the checker on the branch's head `38db842`: the coach's tests
+    (878 passed), `ruff check`, `ruff format --check` and `mypy`, and the whole
+    backend suite (9,454 passed, 29 min 10 s, against the local test database). The
+    frontend was not changed and its checks were not run. The pull request was
+    opened before the whole suite ended, on the athlete's word, the pull request's
+    suite being run by CI too; the checker did not see that CI.
+  - **The pull request, its merge and its deploy:** pull request 79, opened on
+    2026-12-12 at 18:59 UTC on the athlete's "Push it", merged by the athlete as
+    `81a1d94` on 2026-12-12 at 19:03 UTC. The change adds or removes no route, so
+    public reads cannot show it is live; `/health` answered 200 on 2026-12-12 at
+    19:27 UTC. The athlete's first message to the coach in production shows whether
+    it is live, and that is not yet recorded.
+  - **Risks:** R74 brought up to date; R263 opened; R264 opened.
+  - **The real-call check, run again:** by the athlete, with
+    `python -m app.chat.check --sessions` on the branch on 2026-12-12, against
+    `claude-fable-5-2` at high effort, on made-up data only (15.5).
+    - The first question held: 2 calls, 2 seconds, the tool call arrived and the
+      final text held 42; the second call read from the cache.
+    - The sessions question held, with the coach's instructions and the coach notes
+      of Long distance (8,038 words) and the made-up week judged against Long
+      distance: 4 calls; `propose_sessions` called; 1 draft; none refused before one
+      stood (not by the schema, not by the reason, not by the engine); the draft
+      that stood had 3 sessions on 3 days, of the 3 days the made-up athlete can
+      train; its warnings by rule: `W-LONG` 1; output 4,807 tokens over the four
+      calls (the call that held the draft 2,050); 49.9 seconds in all; the longest
+      silence between two events 23.4 seconds; the reply's numbers all supported;
+      "A tool called twice in one answer: yes", an observation that fails nothing
+      and that this run does not explain.
+  - **What is left:**
+    - The first real turns in production.
+    - R263: this one run missed no schema, which settles nothing about how often.
+    - R264: whether a real week of more days, with more reads, passes the bound of
+      a turn.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -21093,8 +21147,8 @@ of it: it is stage 2.
 | R245 | The coach's default model since 2026-12-11, Claude Fable 5.2, needs the Anthropic organization's data retention of 30 days, and costs twice Opus 5.5 by the token, at an effort that thinks more (5.6, 15.5). Found in the follow-up that made it the default | Under zero data retention every request on it gets a 400 and every turn fails with "The model provider could not be reached"; a turn costs the athlete more than it did | Open, **Verify** in 15.5: the first real turn on it settles the retention. Setting `COACH_MODEL=claude-opus-5-5` and `COACH_EFFORT=medium` brings back the old defaults; the bounds and the spend limit of R66 hold the cost |
 | R246 | The model's arithmetic is never trusted: in a written session it gives shares and lengths, and every derived number (targets, seconds of a swim step by distance, load, zones, category, key, reason, the week's sums, fitness) is the code's (D1; 10.2). Found in step C4 of the coach | A reply may still state a number the model worked out itself | The draft's answer gives every derived number, the prompt tells the coach to state none it was not given, and the number check warns of one nothing supports (15.2, 15.4). Open, accepted |
 | R247 | A week the coach writes may be unsafe and is only warned: every week rule it breaks is a warning, and the athlete accepts the draft (the athlete's pick, D15; 10.2). Found in step C4 of the coach | Too much load, too little rest or hard days in a row can reach the plan with a warning beside them | The card lists "Rules this week breaks" before "Use this week", Planning and the Calendar show the week's warnings, and the prompt tells the coach to fix what it did not intend and say what it accepts and why. Open, accepted by the athlete's pick |
-| R248 | Whether the model writes valid weeks reliably is a **Verify**: no real call has drafted a week of sessions (15.5). Found in step C4 of the coach | Drafts refused again and again use up a turn's rounds, or weeks thin or badly shaped | Open, **Verify**: the real-call check gains a scenario that asks for a week, run by the checker only on the athlete's yes for that run; the athlete's first real drafts settle it |
-| R249 | The token cost of a draft of sessions, and whether 32,000 output tokens hold a whole week at high effort, where thinking counts against them, are not measured (5.6). Found in step C4 of the coach | A turn stops at the length limit before its draft, or costs the athlete more than expected (R66) | Open, **Verify**: `COACH_MAX_OUTPUT_TOKENS` is 32000 by default, a setting from 1000 to 64000; the real-call check and the first real drafts measure it |
+| R248 | Whether the model writes valid weeks reliably is a **Verify**: no real call had drafted a week of sessions when this was found (15.5). Found in step C4 of the coach | Drafts refused again and again use up a turn's rounds, or weeks thin or badly shaped | Open, **Verify**: the real-call check gains a scenario that asks for a week, run by the checker only on the athlete's yes for that run; the athlete's first real drafts settle it. On 2026-12-12 the athlete ran that question once, on made-up data: its one draft, a week of 3 sessions on 3 days, stood at the first try, refused by nothing (15.5). One run settles nothing about how reliably |
+| R249 | The token cost of a draft of sessions, and whether 32,000 output tokens hold a whole week at high effort, where thinking counts against them, are not measured (5.6). Found in step C4 of the coach | A turn stops at the length limit before its draft, or costs the athlete more than expected (R66) | Open, **Verify**: `COACH_MAX_OUTPUT_TOKENS` is 32000 by default, a setting from 1000 to 64000; the real-call check and the first real drafts measure it. The one real run of the check's sessions question, on 2026-12-12, took 4,807 output tokens over four calls, 2,050 in the call that held its draft of a made-up week of 3 sessions (15.5); a real week of more days is not measured |
 | R250 | A written session holds no brick, no heart-rate ceiling and no ramp (10.2), by the contract of step C4. Found in step C4 of the coach | A week the coach writes has no brick, and its threshold runs and rides no ceiling, unless the athlete takes the methodology's week | Open: a later step may add them; the prompt says so |
 | R251 | Change length and Change level are not offered on a session the coach wrote, which has no template to scale from (12.3). Found in step C4 of the coach | The athlete cannot resize a written session by hand | The panel says "Ask the coach to change this session." and the coach drafts a change; Replace, Move, Skip, Delete and the rest work. Open, accepted with the design |
 | R252 | A share above one said as a percent (1.1 of FTP as 110%) is not supported by the number check, which reads a share as a percent only from zero to one (15.2). Found in step C4 of the coach | A reply that talks of a written step's intensity before the draft shows a warning | Open: `get_methodology`'s description says a share above one is said as given; after a draft the coach reads watts and paces from its answer |
@@ -21108,7 +21162,8 @@ of it: it is stage 2.
 | R260 | A skipped session that stays is not listed in a draft of sessions: the draft lists the sessions that stand (`status` planned), so a week with a skipped session shows the coach and the athlete a week without it, though it stays skipped in the week after "Use this week" (12.4). Found in step C4 of the coach | The athlete may not see on the card a skipped session that is still in the week | Open |
 | R261 | A short burst of hard work makes a written session a key session: the category is the highest zone a work step reaches (`category_of`, 10.2), so an easy run with a few strides written as work steps reaches the high zone, is called key, and the week's key-session rules warn. Found by the checker's look at the mock in step C4 of the coach | An easy session with strides counts as a key session, and the week may warn of too many key sessions or of hard days in a row | Open: a least time above low before a session counts as key would settle it, and that number is the athlete's to decide |
 | R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
-| R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard |
+| R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard. The one real run of the check's sessions question, on 2026-12-12, missed no schema (15.5), which settles nothing about how often |
+| R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5). Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
 
 ---
 
