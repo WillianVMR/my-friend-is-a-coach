@@ -14349,9 +14349,9 @@ step C1 every turn was sent `coach.md` alone.
     would show as raw symbols.
   - Tests pin each new sentence and that each removed one is gone.
 
-- **A workout attached** (2026-12-15, attach a workout; 4.6, 15.5). Word count: to
-  be recorded by the checker; at most 100 words added, under the ceiling of 6,000,
-  which is unchanged. Every form rule the tests hold is kept, and no number is
+- **A workout attached** (2026-12-15, attach a workout; 4.6, 15.5). 5,979 words of
+  6,000 (5,879 before; the new paragraph is 100 words), commit `3482b51`, as the
+  checker counted on 2026-12-15; the ceiling is unchanged. Every form rule the tests hold is kept, and no number is
   added.
   - **Added,** in one short paragraph where the prompt speaks of the ids of planned
     sessions and activities: a line "The athlete points at" a planned session or an
@@ -14423,8 +14423,8 @@ against the code.
   room left for steps still to come; 3,846 since a load taken as typed, and 3,928
   since the third piece of the follow-up, above; the ceiling raised to 6,000 by the
   athlete with step C4 of the coach, 5,607 after it, and 5,879 since the coach may
-  change the week under way, above; since a workout may be attached, to be recorded
-  by the checker). The notes are held apart,
+  change the week under way, above; and 5,979 since a workout may be attached,
+  above). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -21292,7 +21292,23 @@ athlete on 2026-12-08).
   - **Checked:** the frontend's checks on the step's frontend, 1,331 tests passed
     and `pnpm lint`, `format:check` and `typecheck` clean; the mock looked at by the
     checker at 1,280 and 375 pixels wide.
-  - Backend checks, whole suite and word count: to be recorded by the checker
+  - **Checked by the checker's own runs** on 2026-12-15:
+    - The coach's instructions: 5,979 words of the 6,000 ceiling after this step
+      (5,879 before; the new paragraph is 100 words), commit `3482b51`; its tests,
+      `tests/chat/test_prompts.py`, 110 passed.
+    - On the step's backend and frontend merged, before the instructions and the
+      documents were merged in: `ruff check`, `ruff format --check` and `mypy`
+      clean (541 source files); `tests/chat`, `tests/api/test_coach.py`,
+      `tests/api/test_examples.py` and `tests/db`: 1,464 passed.
+    - The whole backend suite on the step's whole branch (head `fc0abfe`: backend,
+      frontend, instructions and documents merged): 9,523 passed, 28 minutes 25
+      seconds.
+    - Not run: the real-call check, not needed by the rule of 2026-12-12 (above);
+      the frontend's checks were not run again after the merges, since no file
+      under `frontend/` changed after the head they were run on (`749cf45`).
+    - Admitted by the writer of the backend: the migration's autogenerate command
+      was piped through `grep`, so its exit status was not seen; the migration's
+      tests pass.
   - **Risks:** R273 to R280 opened.
   - **What is left:**
     - The athlete's first real turn with a workout attached (R276).
