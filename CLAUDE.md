@@ -1869,6 +1869,12 @@ both sides on every push.
     check of a call's arguments, which answers BAD_ARGUMENTS (R263). A change to a
     tool's schema or to what the adapter sends is not checked until the athlete
     runs `python -m app.chat.check` against the real provider; no test or CI does.
+  - `propose_sessions` writes into the week Generate makes or, by its argument
+    `week`, the week under way once that week is made (`week_asked`, spec 15.3,
+    since 2026-12-15); `next_week` stays Generate's rule alone, so do not widen it
+    for the coach. The coach's reply is read for paragraphs, lists and `**bold**`
+    only (`blocks.ts`, `runsOf`), never as HTML, and a draft's `under_way` is the
+    server's, worked out when read: the card only says it.
   - A tool reads through the screens' own reads (`read_*`) and works out no number.
     Whatever a tool returns leaves the machine for the provider, so a new field is
     a decision: `GET /coach` lists what is sent, tool by tool (`sent_to_provider`),
@@ -2079,8 +2085,9 @@ both sides on every push.
     is parsed as it comes (`src/api/eventStream.ts`), not by `EventSource`, which
     cannot POST and reconnects by itself. Every sentence about how a turn ended
     comes from `explain.ts`.
-  - A reply is plain text read for paragraphs and simple lists (`blocks.ts`); no
-    Markdown library, and nothing of a reply is ever put in as HTML.
+  - A reply is plain text read for paragraphs, simple lists and, since 2026-12-15,
+    bold between two `**` (`blocks.ts`); no Markdown library, and nothing of a
+    reply is ever put in as HTML.
   - A draft's card (`DraftCard.tsx`) is drawn from the stored turn only, under the
     last reply of its turn, never from the stream, so a running turn shows none.
     It judges nothing: its standing, and whether its week is planned or changed by
