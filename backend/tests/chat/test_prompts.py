@@ -43,6 +43,7 @@ from app.chat.tools.propose_sessions import (
     WrittenStep,
 )
 from app.chat.tools.week import PlannedItem, PlannedSums
+from app.editing.commands import SENTENCES as EDITOR_REFUSALS
 from app.editing.options import SESSION_COMMANDS
 from app.methodology.schema import ANCHORS, ENVIRONMENTS
 from app.planner.focus import TEST_IN_LAST_WEEKS
@@ -415,8 +416,9 @@ def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
         "A locked session and the sessions of a day that has passed always stay, remove_all"
         " included."
     ) in COACH
-    assert "With no plan for the week yet, the engine's week is built first" in COACH
-    assert "Draft only when the athlete asks you to plan, draft or change the coming week" in COACH
+    assert "With no plan yet for the week Generate makes, the engine's week is built first" in COACH
+    assert "Draft only when the athlete asks you to plan, draft or change a week," in COACH
+    assert "change the coming week" not in COACH
     # Both tools' why is refused with a number, as propose_brief's (contract section 4).
     assert "Each draft takes a reason, why, so keep it short and plain, without numbers" in COACH
     # Step C4, a correction of the checker's: only a brief's reason is stored with the
@@ -427,6 +429,79 @@ def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
     ) in COACH
     assert "stored with the week or the change" not in COACH
     assert "The tools refuse a number written in digits" in COACH
+
+
+def test_the_prompt_says_sessions_can_be_drafted_for_the_week_under_way() -> None:
+    # The coach may change the week under way (after step C4): propose_sessions' week is
+    # generate or under_way, under_way only for a week already made; past days and locked
+    # sessions stay (written.week_as_written, past_day and locked_session), today is open;
+    # a session changes by being taken away and added again; no tool reads this week's
+    # windows; a brief is still only for the week Generate makes.
+    assert (
+        "propose_sessions also takes week: generate for the week Generate makes now, under_way"
+        " for the week that holds today, which can be drafted only once made:"
+    ) in COACH
+    assert (
+        "get_week gives its sessions and their ids, and the tool refuses one never made." in COACH
+    )
+    assert (
+        "There the sessions of the days before today and the locked ones stay: naming one in"
+        " remove, or adding a session on a day before today, is refused; today is still open."
+    ) in COACH
+    assert (
+        "A session changes only by taking it away by its id in remove and adding it again"
+        " written as it should be, on its day and start unless the athlete asks otherwise"
+    ) in COACH
+    assert '("Ask the coach to change this session")' in COACH
+    assert "No tool reads this week's windows, so keep a session's day and start" in COACH
+    assert "the draft's warnings name a session outside a window." in COACH
+    assert (
+        "A brief is only for the week Generate makes now, which get_brief_options names;"
+        " sessions may also be drafted for the week under way (below)."
+    ) in COACH
+    assert "Only the week Generate makes now can be drafted" not in COACH
+    assert "for a draft, a week under way that was never made," in COACH
+
+
+def test_the_prompt_quotes_the_editors_sentence_as_planning_shows_it() -> None:
+    # The editor's refusal of a written session's length (app.editing.commands,
+    # written_session), the sentence Planning shows: the coach is how it is answered.
+    assert f'("{EDITOR_REFUSALS["written_session"]}")' in COACH
+
+
+def test_the_prompt_says_the_card_of_a_week_under_way_keeps_the_days_passed() -> None:
+    # The card says "This week has started. Days that have passed stay as they are." under
+    # its week (SessionsDraftCard); the coach need not repeat it at length.
+    assert (
+        "for the week under way the card says that the days passed stay as they are, so say"
+        " it briefly."
+    ) in COACH
+
+
+def test_the_prompt_says_a_length_is_said_in_words_not_as_seconds() -> None:
+    # Seen on 2026-12-15: a run's length given as a count of seconds. The tools still take
+    # and give seconds, and the number check accepts the other forms (app.chat.numbers).
+    assert (
+        "Say a length to the athlete in hours and minutes, or in minutes and seconds, never as"
+        " a bare count of seconds."
+    ) in COACH
+    assert "Durations are whole seconds in the tools' arguments and answers" in COACH
+    assert "a duration in seconds as minutes, as hours, as minutes and seconds" in COACH
+
+
+def test_the_prompt_says_the_screen_shows_bold_and_no_other_markdown() -> None:
+    # The screen shows a run between two pairs of asterisks as bold, inside a paragraph or
+    # a list item (frontend blocks.ts), and nothing else of Markdown.
+    assert (
+        "The screen shows bold, words between two pairs of asterisks inside a paragraph or a"
+        " list item, and no other Markdown:"
+    ) in COACH
+    assert "headings, tables, code blocks and links would show as raw symbols." in COACH
+    assert (
+        "Bold only a few words that label a part of a longer reply; a short answer needs none."
+    ) in COACH
+    assert "bold and code blocks would show as raw symbols" not in COACH
+    assert "exactly as written" not in COACH
 
 
 def test_the_prompt_says_how_to_write_a_session_in_the_tools_shape() -> None:
@@ -543,7 +618,7 @@ def test_the_prompt_says_the_athlete_uses_a_draft_and_what_follows() -> None:
     # No question is asked before the sessions are used: the "Takes away:" list is the
     # confirmation (a ruling of the checker; frontend SessionsDraftCard).
     assert (
-        '"Use this week", which asks no question: the sessions it takes away are listed above it.'
+        '"Use this week", which asks no question: the sessions it takes away are listed above it;'
     ) in COACH
     assert "asks first when the week already holds sessions" not in COACH
     assert "Only your newest draft, of either kind, can be used." in COACH
