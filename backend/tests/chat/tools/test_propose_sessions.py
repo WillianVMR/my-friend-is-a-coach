@@ -10,6 +10,7 @@ file, noon on Wednesday 13 January 2027, when Generate makes the week of Monday 
 import json
 import math
 import uuid
+from datetime import UTC, date, datetime
 from typing import Any, get_args
 
 import pytest
@@ -19,9 +20,11 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.plan import WHY_MOST, WHY_TOO_LONG
+from app.chat.tool import ToolContext, ToolRefusal
 from app.chat.tools import propose_sessions as tool
 from app.chat.tools.propose_sessions import (
     NO_REASON,
+    NOT_PLANNED,
     PROPOSE_SESSIONS,
     REASON_HOLDS_A_NUMBER,
     UNMADE,
@@ -32,7 +35,7 @@ from app.editing import store as editing
 from app.editing.preview import reading_of
 from app.methodology.loader import Installed
 from app.planner import written
-from tests.api.test_plan import a_ready_athlete, a_ready_triathlete
+from tests.api.test_plan import a_ready_athlete, a_ready_triathlete, synced
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, every_row, refusal
 from tests.planner.test_store import lock_one
 from tests.strategies import shipped_threshold_tests
@@ -127,12 +130,34 @@ def generated(api: TestClient) -> None:
     assert response.status_code == 200, response.text
 
 
-def stored_held(engine: Engine, installed: Installed, athlete_id: uuid.UUID) -> Any:
+def stored_held(
+    engine: Engine, installed: Installed, athlete_id: uuid.UUID, now: datetime = NOW
+) -> Any:
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
         return editing.read_week(
-            session, athlete, installed, shipped_threshold_tests(), NOW, MONDAY
+            session, athlete, installed, shipped_threshold_tests(), now, MONDAY
         ).held
+
+
+def proposed_at(
+    engine: Engine, installed: Installed, athlete_id: uuid.UUID, given: Any, now: datetime
+) -> Any:
+    """The tool's result as `call` gives it, at another `now`: a tool's answer, or its
+    refusal's sentence."""
+    validated = PROPOSE_SESSIONS.arguments.model_validate_json(json.dumps(given), strict=True)
+    with Session(engine) as session:
+        context = ToolContext(
+            session=session,
+            athlete_id=athlete_id,
+            now=now,
+            methodologies=installed,
+            threshold_tests=shipped_threshold_tests(),
+        )
+        try:
+            return json.loads(PROPOSE_SESSIONS.run(context, validated).model_dump_json())
+        except ToolRefusal as refused:
+            return refused.sentence
 
 
 # --- one set of cases ----------------------------------------------------------------------
@@ -332,6 +357,161 @@ def test_a_locked_session_cannot_be_removed_and_remove_all_leaves_it(
     kept = [one for one in whole["draft"]["sessions"] if one["id"] is not None]
     assert [one["id"] for one in kept] == [str(locked.id)]
     assert len(whole["draft"]["removed"]) == len([one for one in held if not one.locked])
+
+
+# --- the week under way -----------------------------------------------------------------------
+
+# Noon on Wednesday the 20th in São Paulo: the week of the 18th, generated the week before,
+# is under way.
+WEDNESDAY = date(2027, 1, 20)
+WEDNESDAY_NOW = datetime(2027, 1, 20, 15, 0, tzinfo=UTC)
+
+
+def under_way(**changes: Any) -> dict[str, Any]:
+    return arguments(week="under_way", **changes)
+
+
+@pytest.mark.db
+def test_the_week_under_way_planned_is_judged_against_its_stored_week_with_today(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated(api)
+    held = stored_held(engine, installed, rows.athlete_id, WEDNESDAY_NOW)
+    later = [one for one in held if one.session.day > WEDNESDAY]
+    assert later
+    gone = later[0]
+    before = every_row(engine)
+
+    result = proposed_at(
+        engine,
+        installed,
+        rows.athlete_id,
+        under_way(remove=[str(gone.id)], add=[a_session(day="2027-01-22", start="05:00")]),
+        WEDNESDAY_NOW,
+    )
+
+    assert every_row(engine) == before
+    assert (result["week_start"], result["week_end"]) == ("2027-01-18", "2027-01-24")
+    assert result["refused"] is None
+    draft = result["draft"]
+    assert draft["read"] == reading_of(held)
+    assert draft["removed"] == [
+        {"id": str(gone.id), "day": gone.session.day.isoformat(), "title": gone.title}
+    ]
+    # Every other session stays with its id, those of the days before today among them.
+    kept = {one["id"] for one in draft["sessions"] if one["id"] is not None}
+    assert kept == {str(one.id) for one in held if one.status == "planned" and one is not gone}
+    (added,) = [one for one in draft["sessions"] if one["id"] is None]
+    assert (added["day"], added["written"]) == ("2027-01-22", True)
+
+
+@pytest.mark.db
+def test_the_days_before_today_stay_and_today_is_open(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated(api)
+    held = stored_held(engine, installed, rows.athlete_id, WEDNESDAY_NOW)
+    earlier = [one for one in held if one.session.day < WEDNESDAY]
+    assert earlier
+
+    past = proposed_at(
+        engine,
+        installed,
+        rows.athlete_id,
+        under_way(remove=[str(earlier[0].id)], add=[]),
+        WEDNESDAY_NOW,
+    )
+    yesterday = proposed_at(
+        engine, installed, rows.athlete_id, under_way(add=[a_session()]), WEDNESDAY_NOW
+    )
+    today = proposed_at(
+        engine,
+        installed,
+        rows.athlete_id,
+        under_way(add=[a_session(day=WEDNESDAY.isoformat(), start="20:00")]),
+        WEDNESDAY_NOW,
+    )
+    whole = proposed_at(
+        engine,
+        installed,
+        rows.athlete_id,
+        under_way(remove_all=True, add=[a_session(day="2027-01-24", start="04:00")]),
+        WEDNESDAY_NOW,
+    )
+
+    assert past["refused"] == {
+        "case": "past_day",
+        "sentence": written.SENTENCES["past_day"],
+        "where": "remove[0]",
+    }
+    assert yesterday["refused"] == {
+        "case": "past_day",
+        "sentence": written.SENTENCES["past_day"],
+        "where": "add[0].day",
+    }
+    assert today["refused"] is None
+    assert [one["day"] for one in today["draft"]["sessions"] if one["id"] is None] == [
+        WEDNESDAY.isoformat()
+    ]
+    # A whole new week takes away only what is from today on.
+    kept = [one["id"] for one in whole["draft"]["sessions"] if one["id"] is not None]
+    assert kept == [str(one.id) for one in held if one.session.day < WEDNESDAY]
+    assert {one["day"] for one in whole["draft"]["removed"]} <= {
+        one.session.day.isoformat() for one in held if one.session.day >= WEDNESDAY
+    }
+
+
+@pytest.mark.db
+def test_a_week_under_way_never_made_is_refused_with_its_sentence(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    before = every_row(engine)
+
+    # Wednesday the 13th: the week of the 11th was never generated.
+    assert refusal(engine, installed, rows.athlete_id, PROPOSE_SESSIONS, under_way()) == (
+        NOT_PLANNED
+    )
+    assert NOT_PLANNED == (
+        "This week is not planned: a week under way can be changed only when it was made"
+        " before it started or on its Monday"
+    )
+    assert every_row(engine) == before
+
+
+@pytest.mark.db
+def test_on_a_monday_not_planned_the_week_under_way_is_the_week_generate_makes(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    monday_now = datetime(2027, 1, 18, 15, 0, tzinfo=UTC)
+    with Session(engine) as session, session.begin():
+        synced(session, rows.athlete_id, monday_now)
+
+    generate = proposed_at(engine, installed, rows.athlete_id, arguments(), monday_now)
+    asked = proposed_at(engine, installed, rows.athlete_id, under_way(), monday_now)
+
+    assert generate["refused"] is None
+    assert generate["week_start"] == "2027-01-18"
+    assert asked == generate
+
+
+@pytest.mark.db
+def test_generate_still_makes_the_coming_week_while_a_week_is_under_way(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated(api)
+    with Session(engine) as session, session.begin():
+        synced(session, rows.athlete_id, WEDNESDAY_NOW)
+
+    result = proposed_at(
+        engine,
+        installed,
+        rows.athlete_id,
+        arguments(week="generate", add=[a_session(day="2027-01-26")]),
+        WEDNESDAY_NOW,
+    )
+
+    assert isinstance(result, dict), result
+    assert (result["week_start"], result["week_end"]) == ("2027-01-25", "2027-01-31")
 
 
 # --- refusals reach the answer ----------------------------------------------------------------

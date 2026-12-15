@@ -140,6 +140,8 @@ const shownLines = (day: HTMLElement) =>
 
 const USE_IT = { name: 'Use this week' }
 const STALE = 'The week changed since this draft. Ask the coach for a new one.'
+const UNDER_WAY =
+  'This week has started. Days that have passed stay as they are.'
 
 beforeEach(() => {
   itIs('2026-11-26')
@@ -337,6 +339,66 @@ describe('the card of a draft of sessions', () => {
 
     expect(within(card).queryByText('Takes away:')).toBeNull()
   })
+
+  it('says an offered draft of a week under way that the days that passed stay, under its heading and before the sessions', async () => {
+    const user = userEvent.setup()
+    backend({
+      [ONE]: () => Response.json(withDraft({ ...WHOLE, under_way: true })),
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+
+    const card = await findCard()
+
+    const said = within(card).getByText(UNDER_WAY)
+    expect(said.tagName).toBe('P')
+    expect(
+      within(card).getByRole('heading', { level: 3, name: HEADING })
+        .nextElementSibling,
+    ).toBe(said)
+    expect(
+      said.compareDocumentPosition(
+        within(card).getByRole('list', { name: 'Days of the week' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // Nothing else changes: the same button, and no other.
+    expect(within(card).getByRole('button', USE_IT)).toBeEnabled()
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .filter((one) => !one.textContent?.startsWith('Purpose and steps')),
+    ).toEqual([within(card).getByRole('button', USE_IT)])
+  })
+
+  it('says nothing of a week under way when the server says it has not started', async () => {
+    const user = userEvent.setup()
+    backend({ [ONE]: () => Response.json(coachConversationSessionsExample) })
+    renderApp('/calendar')
+    await openCoach(user)
+
+    const card = await findCard()
+
+    expect(WHOLE.under_way).toBe(false)
+    expect(within(card).queryByText(UNDER_WAY)).toBeNull()
+    expect(within(card).getByRole('button', USE_IT)).toBeEnabled()
+  })
+
+  it.each<ShownSessionsDraft['standing']>(['used', 'replaced', 'past'])(
+    'says nothing of a week under way when the draft is %s',
+    async (standing) => {
+      const user = userEvent.setup()
+      backend({
+        [ONE]: () =>
+          Response.json(withDraft({ ...WHOLE, standing, under_way: true })),
+      })
+      renderApp('/calendar')
+      await openCoach(user)
+
+      const card = await findCard()
+
+      expect(within(card).queryByText(UNDER_WAY)).toBeNull()
+    },
+  )
 
   it.each<[ShownSessionsDraft['standing'], string]>([
     ['replaced', 'A newer draft replaced this one.'],

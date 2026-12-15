@@ -103,7 +103,7 @@ a rewrite.
 | # | Topic | Decision | Rationale |
 |---|---|---|---|
 | D1 | Where numbers come from | Deterministic code (rules and formulas) produces every derived number. Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths (10.2, "The week brief as built"). Since step C3 of the coach (decided by the athlete on 2026-12-08) the coach may draft a week's brief, which the code checks and builds the same way, and the athlete generates the week from the draft (15.1, 15.2). Since step C4 of the coach (decided by the athlete on 2026-12-11, below) the coach decides a session's structure: how many sessions, their days and times, sport and environment, every step (kind, length in seconds or a swim's metres, intensity as a range of a share of FTP, LTHR or threshold speed, or of seconds per 100 m added to CSS), repeats, the title and a short purpose; code still produces every derived number: watts, paces and beats from the thresholds, each session's load, zones, category, key and reason, the week's totals, fitness, and the checks (10.2, "A session the coach wrote") | Testable, auditable, reproducible; the structure of a session is a coach's judgment, and arithmetic is never the model's |
-| D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1); since step C4 of the coach also write the sessions of the week Generate makes now, a whole week or a change, as a draft. It stores nothing itself: the athlete accepts a draft on its card (15.1, 15.2) | The LLM never states a derived number of its own: a watt, a pace, a load or a total is worked out by code and given back in the draft's answer (15.2, 15.4). What cannot exist is refused; every week rule a written week breaks is a warning the athlete accepts with the draft (D15; 10.2, "A session the coach wrote"). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
+| D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1); since step C4 of the coach also write the sessions of the week Generate makes now, a whole week or a change, as a draft, and since 2026-12-15 (decided by the athlete) those of the week under way once it is made, its days gone by and locked sessions kept (15.3). It stores nothing itself: the athlete accepts a draft on its card (15.1, 15.2) | The LLM never states a derived number of its own: a watt, a pace, a load or a total is worked out by code and given back in the draft's answer (15.2, 15.4). What cannot exist is refused; every week rule a written week breaks is a warning the athlete accepts with the draft (D15; 10.2, "A session the coach wrote"). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
 | D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
 | D5 | Users | Single user, all data athlete-scoped | Simple now, cheap to extend |
@@ -3382,6 +3382,10 @@ Requests that change the plan are stage 4 (15.1).
   card judges nothing and adds nothing up: where it stands is the server's at each
   read, and every number the server's, formatted. Part by part:
   - The heading "The coach's sessions for the week of" its Monday "to" its Sunday.
+  - When the draft is offered and its week is under way, "This week has started.
+    Days that have passed stay as they are." (since the coach may change the week
+    under way, 2026-12-15). Whether the week is under way is the server's
+    (`under_way`, 16); the card only says so.
   - "Why:" and the coach's reason.
   - "Takes away:" and, one line each, the weekday and title of each session the
     draft removes, when it removes any.
@@ -3407,12 +3411,18 @@ Requests that change the plan are stage 4 (15.1).
   writes nothing (5.4, 16). A refusal is the server's sentence, through `explain`,
   as an alert under the card, said once when the card's standing then says the
   same. The mock's scenes are in 16.
-- **Plain text.** A reply is read for three things only: a paragraph where a blank
-  line stands, its line breaks kept; a list where lines start with "- "; and a
-  numbered list where they start with a number and a point, its numbers as written.
-  A list goes on across a blank line. Anything else, Markdown or HTML, stays the
-  characters it is. No Markdown library (decided by the athlete on 2026-12-08, with
-  the design of the coach's first two steps).
+- **Plain text.** A reply of the coach is read for four things only: a paragraph
+  where a blank line stands, its line breaks kept; a list where lines start with
+  "- "; a numbered list where they start with a number and a point, its numbers as
+  written; and, inside a line or a list item, bold where a run stands between two
+  "**" (`runsOf`, `frontend/src/layout/coach/blocks.ts`; decided by the athlete on
+  2026-12-15, after a real reply showed its bold as raw asterisks). A bold run opens
+  with "**" followed by a character that is not a space and closes at the next "**"
+  on the same line that follows one; a "**" that opens nothing or finds no closing
+  pair stays as written. A list goes on across a blank line. Anything else, the rest
+  of Markdown or HTML, stays the characters it is: the runs are text, never markup.
+  The athlete's own messages are shown as written. No Markdown library (decided by
+  the athlete on 2026-12-08, with the design of the coach's first two steps).
 - **What a screen reader hears.** The panel is the region "Coach panel", its heading
   "Coach", so Settings keeps the one region named "Coach" (a ruling of the checker).
   Each message starts with "You:" or "The coach:", hidden from the eye. The status
@@ -13305,7 +13315,12 @@ Now, since step C1 of the coach, and on the screen since step C2 (4.6):
   under the reply (4.6), and the athlete uses it from the card (16), which writes it
   into the week as one change, drafted by the coach (10.2, 12.4). It reads
   `get_methodology`'s templates with their steps, as examples to learn from, not a
-  menu (15.3).
+  menu (15.3). Since 2026-12-15 (decided by the athlete) it may also write the
+  sessions of the week under way, the week that holds today, once that week is made:
+  the days before today and the locked sessions stay, and today is still open. That
+  is how a session the coach wrote is shortened, eased or moved: the editor refuses
+  a change of its size or content and sends the athlete to the coach (12.1). A
+  brief is still drafted only for the week Generate makes.
 
 Still to come:
 
@@ -13404,7 +13419,7 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below); since step C4 of the coach each template's steps, levels or fill (below) | `GET /methodologies/{id}`, and the loaded file for the ids and the steps | Reading the methodology |
 | `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound (from 2026-12-11 the most a draft could ask, `above_most` not sent; since step C4 of the coach the most the methodology would ask, with `above_most` sent, a draft above it taken as asked with the ramp rule's warning, 10.2, "The coach's brief above the most"); `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow and, since step C4 of the coach, its `windows` as the planner reads them for that date (the template, or the date's own windows, an event's day closed), by start, each with its `start` and `end` on the athlete's clock ("HH:MM") and the plan's `sports` it allows, a window that allows none of them left out (R258); the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options`; the windows beside it through `read_brief_options_and_windows`, the inputs' own (`PlanInputs.windows`), which the screen does not give | Reading what the week's brief may set |
 | `propose_brief` | `load`, `split`, `bricks`, `days`, `keys`, `long`, `why` (below) | Since step C3 of the coach. The week's Monday and Sunday; the brief as the engine read it, its reason trimmed and each part null when the draft left it unset; `refused`, the sentence of a brief or a week the engine refuses, else null; `in_the_way`, `replaces`, `edited` and `same_as_planned`, what Generate would answer now (below), each null when refused; and the week built, null when refused: its target load and what set it, its load and planned seconds, each of the plan's sports with its seconds, load and share, what stopped the easy training from being longer, the bricks asked that it does not hold with their sentences, and each session with its day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence and its brick (kind, leg, legs) | Generate's reading and plan, made in memory (`draft_week`, 10.2), and `made_week`, the functions `GET /plan/weeks` builds a stored week with | Drafting the week's brief |
-| `propose_sessions` | `remove_all`, `remove`, `add`, `why` (below) | Since step C4 of the coach. The week's Monday and Sunday; the reason trimmed; `refused`, `{case, sentence, where}`, when the draft cannot be, else null; and `draft`, null when refused: the sessions removed (`removed`: id, day, title), the week as it would stand (`sessions`, each with its id or null for one added, day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence, its brick, its place in a double day, `written`, `purpose`, `category` and `steps` as the session's page gives them), the rules it breaks (`warnings`, as `get_week` gives them), `target_load`, `load`, `planned_seconds`, each sport's sums (`by_sport`), and `read`, what the draft read of the week, which the athlete never sees | The editor's reading of the stored week, or Generate's week made in memory for a week not planned yet, `WriteSessions` previewed (10.2, 12.1) | Writing the week's sessions |
+| `propose_sessions` | `week`, `remove_all`, `remove`, `add`, `why` (below) | Since step C4 of the coach. The week drafted, by `week` the week Generate makes now or, since 2026-12-15, the week under way: its Monday and Sunday; the reason trimmed; `refused`, `{case, sentence, where}`, when the draft cannot be, else null; and `draft`, null when refused: the sessions removed (`removed`: id, day, title), the week as it would stand (`sessions`, each with its id or null for one added, day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence, its brick, its place in a double day, `written`, `purpose`, `category` and `steps` as the session's page gives them), the rules it breaks (`warnings`, as `get_week` gives them), `target_load`, `load`, `planned_seconds`, each sport's sums (`by_sport`), and `read`, what the draft read of the week, which the athlete never sees | The editor's reading of the stored week, or Generate's week made in memory for a week not planned yet, `WriteSessions` previewed (10.2, 12.1) | Writing the week's sessions |
 
 Since step 15 of stage 3 (part 1, 2026-12-08, approved by the athlete with the
 step's plan) `get_athlete_state` gives the event's discipline, format and legs, and
@@ -13691,9 +13706,36 @@ their forms (15.4).
   of the week Generate would make), which the route compares before it writes. It is
   marked `once_an_answer`, as `propose_brief` is, and is the tenth tool, last in the
   order, so the change of step C4 changed the tools' bytes once (R72).
+- **The week asked** (since 2026-12-15, decided by the athlete with five picks after
+  the first real use of the coach's sessions; R265 to R272). `week`, first among the
+  arguments, is `generate` or `under_way` (`WeekAsked`), a choice of two weeks and
+  not a date (a ruling of the checker). `generate` is the week Generate makes now
+  (`next_week`), whose rule is unchanged. `under_way` is the week that holds today
+  on the athlete's calendar (`week_of`), and the tool works it out in `week_asked`:
+  it must be planned, or be the week Generate makes now (an unplanned Monday, where
+  the two are the same week and the draft is that week as `generate` has it);
+  otherwise the call is refused, as a tool's error and not a result, with
+  "This week is not planned: a week under way can be changed only when it was made
+  before it started or on its Monday" (`NOT_PLANNED`). A week under way that was
+  never made stays unplanned, as Generate's rule of 2026-12-04 has it (pick 1). A
+  planned week under way is read and judged as the editor reads a planned week, on
+  today: the sessions of the days before today and the locked ones stay, under
+  `remove_all` without an error, and named in `remove` or added on a day before
+  today are refused (`past_day`, `locked_session`); today is still open, so today's
+  session may be taken away or written again (pick 2). A session changes only by
+  being taken away by its id and written again, so the one used is a new session
+  with a new id (a ruling of the checker). No tool reads the windows of the week
+  under way, `get_brief_options` giving those of the week Generate makes: the coach
+  keeps a session's day and start, and the draft's warnings name a session outside
+  a window (a ruling of the checker). The argument has a default, `generate`, so a
+  call stored before it was an argument still reads strictly as a draft of the week
+  Generate makes (R141); the schema the provider is told about requires it. The
+  argument and the description changed the tools' bytes once more (R72). A brief
+  stays for the week Generate makes only (pick 3): `propose_brief` is unchanged.
 - **A draft of sessions** is the stored `propose_sessions` call and its result, as a
   brief's draft is: no table, no migration. `sessions_drafts_of` finds them, strictly
-  by the tool's current models.
+  by the tool's current models. Whether its week is under way is worked out when
+  read (`under_way`, 16), never stored.
 - **What a draft of sessions sends** is said in `SENT_BY_TOOL` (16): the sessions the
   coach wrote with their titles, purposes and steps, its reason, and the week as they
   would leave it, with each session's day, time, title, length, load, steps and
@@ -14208,6 +14250,39 @@ step C1 every turn was sent `coach.md` alone.
       reads a threshold only of a planned sport, so `no_threshold`.)
     5,607 words after them.
 
+- **The week under way** (2026-12-15, after step C4 of the coach; 15.3, "The week
+  asked"). 5,879 words of 6,000. Every form rule the tests hold is kept.
+  - **Added:** `propose_sessions` also takes `week`, `generate` for the week
+    Generate makes now and `under_way` for the week that holds today, which can be
+    drafted only once made; `get_week` says whether it is planned (its `planned`
+    null when no plan made it) and gives its sessions and their ids, and the tool
+    refuses one never made (`get_plan`'s answer is about the week Generate makes, and
+    the prompt does not send the coach there for this week); there the sessions of
+    the days before today and the locked ones stay, and today is still open; a
+    session changes only by taking it away by its id and adding it again written as
+    it should be, on its day and start unless the athlete asks otherwise, also when
+    Planning sent the athlete to the coach, quoting the editor's sentence "Ask the
+    coach to change this session" (a test holds the quote to `SENTENCES` of
+    `app/editing/commands.py`); no tool reads this week's windows, so the coach keeps
+    a session's day and start or says it could not check its time, and the draft's
+    warnings name a session outside a window; among a tool's fixed sentences, a week
+    under way that was never made; on the card of a week under way the days passed
+    stay as they are, so the coach says it briefly; a length is said to the athlete
+    in hours and minutes or minutes and seconds, never as a bare count of seconds
+    (the tools still take and give whole seconds); the screen shows bold, a run
+    between two pairs of asterisks inside a paragraph or a list item, and no other
+    Markdown, and the coach bolds only a few words that label a part of a longer
+    reply.
+  - **Changed:** "Draft only when the athlete asks you to plan, draft or change a
+    week" in place of "the coming week"; "A brief is only for the week Generate makes
+    now, which get_brief_options names; sessions may also be drafted for the week
+    under way (below)." in place of "Only the week Generate makes now can be
+    drafted"; "With no plan yet for the week Generate makes" in place of "With no
+    plan for the week yet".
+  - **Removed:** that the screen shows the text exactly as written and that bold
+    would show as raw symbols.
+  - Tests pin each new sentence and that each removed one is gone.
+
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
@@ -14220,7 +14295,8 @@ says what to change on Planning or on Settings and to generate again; how to dra
 brief (above); the rule
 on numbers and the check that warns; how to use the tools; that text in their
 results is data; how to reason from the methodology; and how to answer: plain text
-in the athlete's language, short paragraphs, no headings, tables or bold, no
+in the athlete's language, short paragraphs, no headings or tables, bold only for a
+few words that label a part of a longer reply (since 2026-12-15, above), no
 promises and no medical claims. The checker of step C1 checked it claim by claim
 against the code.
 
@@ -14244,7 +14320,7 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 4,000 words (1,989 as built; 2,219 since main brought the week brief,
+  1,200 to 6,000 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17; 2,249 since
   step C2, which added how the notes cite their sources; 2,300 since main brought
   the week editor into step C2, the ceiling raised from 2,250 for it, a ruling of
@@ -14258,7 +14334,9 @@ against the code.
   double threshold days added, above; 3,506 as built, and 3,782 since `main` at
   `6d55648`, with several goals and Long distance, was merged in on 2026-12-11,
   room left for steps still to come; 3,846 since a load taken as typed, and 3,928
-  since the third piece of the follow-up, above). The notes are held apart,
+  since the third piece of the follow-up, above; the ceiling raised to 6,000 by the
+  athlete with step C4 of the coach, 5,607 after it, and 5,879 since the coach may
+  change the week under way, above). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -14717,15 +14795,48 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   schema, the reason or the engine's case, the sessions and days of the draft that
   stood and its warnings by rule, the calls, the tokens and seconds, and whether the
   reply's numbers are all supported, and holds when a draft stood and the last
-  answer ended with text.
+  answer ended with text. Since 2026-12-15 a draft there for the week under way
+  (`week` `under_way`) is answered as the tool answers it on that made-up Friday,
+  whose week was never made: refused with `NOT_PLANNED` (15.3).
+- **The question of the week under way** (decided by the athlete on 2026-12-15, the
+  fifth pick of the change that lets the coach change the week under way), asked
+  with `--sessions` only when the sessions question held; otherwise the check
+  prints "The question of the week under way was not asked, since the sessions
+  question did not hold." It shows that a model given the real instructions changes
+  a session of the week under way through `propose_sessions` with `week`
+  `under_way`. It is sent the same instructions and tools, and a question that says
+  it is a check with invented data and quotes the athlete asking to shorten their
+  run of this Friday to 15 minutes. The made-up week is planned and under way: today
+  is its Wednesday, and it holds five sessions the coach wrote, each with a made-up
+  id, two of them on the days before today and a run on the Friday, on a made-up
+  rider's and runner's thresholds (`under_way_week`, written by the editor's own
+  command in memory). `get_week` is answered with that week as the tool gives a
+  planned week (`under_way_week_read`), whatever day it asked; any other real tool
+  with a fixed error. The first `propose_sessions` of an answer is judged by the
+  tool's own code on that week when it asks for the week under way, and on the
+  made-up coming week, empty and never made, when it asks for the week Generate
+  makes. At most six calls. It prints, as counts and verdicts only: how many calls;
+  whether `propose_sessions` was called; the drafts, counted by the week asked; how
+  many were refused or asked for the coming week before one for the week under way
+  stood, by outcome; whether the last draft that stood is for the week under way,
+  and if so whether Friday's run in it is 15 minutes long and whether every session
+  of the days before today is as it was; the tokens and seconds; whether the reply's
+  numbers are supported; whether a tool was called twice in one answer; and "The
+  question of the week under way held as the adapter expects." when it held. It
+  holds when every call was accepted, the last draft that stood is for the week
+  under way, Friday's run in it is 15 minutes long, no session of a day before today
+  changed in it, and the last answer ended with text. It is tested against a
+  stand-in provider (`tests/chat/test_check_under_way.py`).
 
 It never prints the key, a header, a response body, the model's text, a value of a
 tool call's arguments, a draft's reason or an exception's message: only counts,
 timings, stop reasons, model names, a methodology's id, the names of a draft's parts
 and yes or no. A failure is the class of the contract's error and its fixed
 sentence, and the adapter's warning line goes to standard error. Its exit status is
-0 when all three questions held, 1 when any did not (a question is not asked when
-the one before did not hold), and 2 when no provider or key is set.
+0 when every question asked held (all three, or with `--sessions` the first, the
+sessions question and the question of the week under way), 1 when any did not (a
+question is not asked when the one before did not hold), and 2 when no provider or
+key is set or the command is given another argument.
 
 **The second and the third question have not been run for real** when step C3 is
 written: they run only on the athlete's yes for that run, and are recorded here when
@@ -14810,6 +14921,23 @@ reliably (R248), whether it misses a tool's schema often now that no tool is str
 (R263; this run missed none), and whether 32,000 output tokens, or the 90 seconds of
 `COACH_TURN_SECONDS`, hold a real week of more days (R249, R264). Each stays
 **Verify** until the athlete's first real turns.
+
+**The sessions question was run again, and the question of the week under way
+once,** by the athlete, on 2026-12-15, before the change was pushed (the fifth pick),
+with `python -m app.chat.check --sessions` on head `4965092`, against
+`claude-fable-5-2`, on made-up data only. All three questions held; the counts are
+in 17 ("The coach may change the week under way"). The sessions question, with the
+coach notes of `long_distance` (8,310 words): 4 calls; 1 draft, none refused before
+it stood; 3 sessions on 3 days; `W-LONG` 1; output 5,290 tokens; 56.9 seconds, the
+longest silence 31.5 seconds; the reply's numbers all supported; no tool called
+twice in one answer. The question of the week under way: 5 calls; 2 drafts, both for
+the week under way, none refused before one stood; the last that stood is for the
+week under way, Friday's run in it the length asked and the days before today as
+they were; output 2,648 tokens; 29.1 seconds, the longest silence 7.5 seconds; no
+tool called twice in one answer; the reply's numbers not all supported, which number
+not known, since the check prints yes or no only (R281). What one run shows: a real
+model picked `week` `under_way` and wrote the session again as asked, on one made-up
+question. It does not show how it does on the athlete's own weeks (R269).
 
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
@@ -16276,7 +16404,14 @@ draft replaces an older draft of sessions and the other way round. A draft of
 sessions is `used` when the newest change of the newest plan of its week was drafted
 by the coach and holds its command; else `replaced` when it is not the newest; else
 `past` when its week is over or no longer reads as the draft read it; else
-`offered`. `ShownDraft` and the brief's models gain no field.
+`offered`. `ShownDraft` and the brief's models gain no field. Since 2026-12-15 (the
+coach may change the week under way) each `ShownSessionsDraft` carries `under_way`,
+true when a day of its week is before today and the week is not over
+(`week_start < today <= week_end`, on the athlete's calendar), worked out at each
+read and never stored; the card says so for an offered draft (4.6). The standings
+and the use route are unchanged: both go by the draft's own week and its reading,
+whichever week it is. The two examples of drafts of sessions carry the field, and
+the frontend's type with them.
 
 **Since step C4 of the coach** `PlanSession` (the Calendar, the week, the session's
 page and the coach's reading tools) carries `written`, and the session's detail
@@ -16290,7 +16425,12 @@ words of step C3: `sessions`, a whole week; `swap`, one change; `stale`, a draft
 refused as changed since it was made; and `refused sessions`, no draft. A newer
 draft of either kind replaces an older. Its use route stores the coach's sessions as
 one change of the week, and the plan scene `written` holds two of them, each with
-its page.
+its page. Since 2026-12-15: `started`, one change of the week under way in a scene
+that holds this week (`?plan=two-weeks`), the first easy session not locked from
+today on taken away and one the coach wrote in its place, its card saying the week
+has started; in a scene without this week the coach says it is not planned and
+leaves no draft; and `bold`, a reply with bold runs in paragraphs, in both kinds of
+list and on a line of their own, and a "**" left unclosed.
 
 **The mock's drafts** (step C3 of the coach, `frontend/mock/backend.ts`, all
 invented). A word of a message to the coach chooses a drafting turn, besides the
@@ -20893,6 +21033,85 @@ athlete on 2026-12-08).
     - R264: whether a real week of more days, with more reads, passes the bound of
       a turn.
 
+- The coach may change the week under way (after step C4 of the coach; 4.6, 15.1,
+  15.3, 15.4, 15.5, 16, 18), on 2026-12-15. What failed: in the first real use of
+  the coach's written sessions, seen in production on 2026-12-15, the athlete asked
+  the coach to shorten two runs it had written in the week under way.
+  `propose_sessions` wrote only into the week Generate makes, from a Tuesday on
+  always the coming week, and the editor refuses a change of a written session's
+  length with "Ask the coach to change this session", so neither could. The reply
+  also showed its bold as raw asterisks and gave a length as a count of seconds.
+  What changed: `propose_sessions` takes `week`, `generate` or `under_way`
+  (`week_asked`, `NOT_PLANNED`; a stored call without the key reads as `generate`;
+  15.3); `ShownSessionsDraft` carries `under_way`, worked out when read (16); the
+  card of an offered draft of a week under way says "This week has started. Days
+  that have passed stay as they are." (4.6); the coach's reply shows `**bold**` and
+  nothing else of Markdown (`runsOf`, 4.6); the instructions say all of it, 5,879
+  words of 6,000 (15.4); the real-call check asks a question of the week under way
+  after the sessions question (15.5); the mock answers `bold` and `started` (16).
+  `next_week` and Generate's rule are unchanged. No migration, no new dependency.
+  - **Decided by the athlete** on 2026-12-15 ("Yes, plan A", then "Yes, start"),
+    with five picks: the week under way can be changed only when it is already
+    made; today counts as open, the days before today and the locked sessions stay;
+    a brief stays for the week Generate makes only; bold is shown and nothing else of
+    Markdown; the real-call check gains a question for the week under way, run by
+    the athlete before the push.
+  - **Rulings of the checker,** which the athlete may overrule: the argument is a
+    choice of two weeks, not a date; no tool reads the windows of the week under
+    way, so the coach keeps a session's day and start and the draft's warnings name
+    a session outside a window; a session changes only by being taken away and
+    written again, so it gets a new id and reaches Intervals.icu as any edit does,
+    at the next publish (R270); the editor's sentence stays.
+  - **Built** by parallel writers on Opus, each on its own branch and worktree, cut
+    from `main` at `8663850`: the backend on `stage-3/coach-week-under-way-backend`
+    (the argument `11e93b8`, the draft's `under_way` with its examples and type
+    line `6399df8`, the real-call check's question `1b0d9bd`); the frontend on
+    `stage-3/coach-week-under-way-front` (the type and the examples `fee9d78`, the
+    card's line `cffef3d`, bold `d981f5e`, the mock `a0c71e6`); the instructions on
+    `stage-3/coach-week-under-way-prompt` (`9d4c3b1`, `5234d7f`). They were merged
+    on `stage-3/coach-week-under-way` (`da0c525`, `a67315c`), and these documents
+    written on `stage-3/coach-week-under-way-docs`, with the field the prompt names
+    for `propose_sessions`, `week`, added to the prompt test's table there.
+  - **Checked:** the frontend's checks on the step's frontend, 1,314 tests passed
+    and `pnpm lint`, `format:check` and `typecheck` clean; the mock looked at by the
+    checker at 1,280 and 375 pixels wide. On the merged branch the backend's
+    `ruff check`, `ruff format --check` and `mypy` (540 source files) clean.
+  - **The whole backend suite,** by the checker on 2026-12-15, on the step's
+    frontend, backend and instructions merged (`a67315c`): 9,484 passed, 29 minutes
+    22 seconds. After it the documents and the one test row were merged (head
+    `4965092`): `tests/chat/test_prompts.py` 107 passed, `ruff check` and
+    `ruff format --check` clean; the whole suite was not run again.
+  - **Admitted by the backend's writer:** one of its test runs was made without
+    `TEST_DATABASE_URL` and fell back to the checker's test database, which a run
+    drops and makes again (nothing was running on it); and its first commit was
+    amended after a failing lint run, before anything was built on it. No check run
+    was piped.
+  - **The real-call run,** by the athlete on 2026-12-15,
+    `python -m app.chat.check --sessions` on head `4965092`, model
+    `claude-fable-5-2`; all three questions held (15.5):
+    - The first question: 2 calls, the tool call arrived and its name matched, the
+      final text holds 42, read from the cache on the second call, 2 seconds.
+    - The sessions question (the instructions with the coach notes of
+      `long_distance`, 8,310 words): 4 calls; `propose_sessions` called; 1 draft;
+      none refused before one stood; the last draft that stood: 3 sessions on 3
+      days, of the 3 days the made-up athlete can train; warnings `W-LONG` 1; output
+      5,290 tokens; 56.9 seconds; longest silence 31.5 seconds; the reply's numbers
+      all supported; no tool called twice in one answer.
+    - The question of the week under way: 5 calls; `propose_sessions` called; 2
+      drafts, both for the week under way; none refused before one stood; the last
+      draft that stood is for the week under way; Friday's run in it is the length
+      asked; the days before today in it as they were; output 2,648 tokens; 29.1
+      seconds; longest silence 7.5 seconds; no tool called twice in one answer. The
+      reply's numbers were not all supported: the check prints yes or no only, so
+      which number is not known; the number check is a warning beside the reply,
+      not a gate (15.4; R281).
+  - **Risks:** R251 brought up to date; R265 to R272 opened; R264 and R269 brought
+    up to date after the real-call run; R281 opened (the numbers R273 to R280 are
+    held by the next step's branch, built on this one, so the number skips).
+  - **What is left:**
+    - The push, on the athlete's word.
+    - Then the athlete's first real change of a session of a week under way.
+
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
@@ -21150,7 +21369,7 @@ of it: it is stage 2.
 | R248 | Whether the model writes valid weeks reliably is a **Verify**: no real call had drafted a week of sessions when this was found (15.5). Found in step C4 of the coach | Drafts refused again and again use up a turn's rounds, or weeks thin or badly shaped | Open, **Verify**: the real-call check gains a scenario that asks for a week, run by the checker only on the athlete's yes for that run; the athlete's first real drafts settle it. On 2026-12-12 the athlete ran that question once, on made-up data: its one draft, a week of 3 sessions on 3 days, stood at the first try, refused by nothing (15.5). One run settles nothing about how reliably |
 | R249 | The token cost of a draft of sessions, and whether 32,000 output tokens hold a whole week at high effort, where thinking counts against them, are not measured (5.6). Found in step C4 of the coach | A turn stops at the length limit before its draft, or costs the athlete more than expected (R66) | Open, **Verify**: `COACH_MAX_OUTPUT_TOKENS` is 32000 by default, a setting from 1000 to 64000; the real-call check and the first real drafts measure it. The one real run of the check's sessions question, on 2026-12-12, took 4,807 output tokens over four calls, 2,050 in the call that held its draft of a made-up week of 3 sessions (15.5); a real week of more days is not measured |
 | R250 | A written session holds no brick, no heart-rate ceiling and no ramp (10.2), by the contract of step C4. Found in step C4 of the coach | A week the coach writes has no brick, and its threshold runs and rides no ceiling, unless the athlete takes the methodology's week | Open: a later step may add them; the prompt says so |
-| R251 | Change length and Change level are not offered on a session the coach wrote, which has no template to scale from (12.3). Found in step C4 of the coach | The athlete cannot resize a written session by hand | The panel says "Ask the coach to change this session." and the coach drafts a change; Replace, Move, Skip, Delete and the rest work. Open, accepted with the design |
+| R251 | Change length and Change level are not offered on a session the coach wrote, which has no template to scale from (12.3). Found in step C4 of the coach | The athlete cannot resize a written session by hand | The panel says "Ask the coach to change this session." and the coach drafts a change; Replace, Move, Skip, Delete and the rest work. Until 2026-12-15 the coach could draft only the week Generate makes, so a written session of the week under way could not be resized by anyone; since then the coach may draft the week under way once made (15.3), except a session of a day gone by or a locked one (R271). Open, accepted with the design |
 | R252 | A share above one said as a percent (1.1 of FTP as 110%) is not supported by the number check, which reads a share as a percent only from zero to one (15.2). Found in step C4 of the coach | A reply that talks of a written step's intensity before the draft shows a warning | Open: `get_methodology`'s description says a share above one is said as given; after a draft the coach reads watts and paces from its answer |
 | R253 | The four coach notes hold sentences the new design narrows or makes untrue (9.6, 15.4): Polarized's "Never suggest a week the file's rules forbid" and its list of what may move; Polarized's and Pyramidal's "a key session's level may rise" as the way to more intensity; Norwegian's "planned at the first level" for the sessions of a double day, true of the engine's alone; "A session's exact steps, targets and level are those of the planned session" in Pyramidal, Norwegian and Polarized, a written session having no level; and Long distance's long key sessions standing at their first level, which tells less than the whole now that the coach can write a longer one. Found in step C4 of the coach | The coach may refuse a week the athlete asks for that breaks a rule, or explain a written week by the engine's rules | Open: changing a notes file needs the athlete's acceptance |
 | R254 | `get_methodology`'s answer grew with the templates' steps, and goes to the model on every call of the tool (15.3): written compact, Polarized from 13,854 to 17,651 characters, Pyramidal from 15,789 to 19,659, Norwegian from 22,655 to 27,774 and Long distance from 32,576 to 42,681. Found in step C4 of the coach | A turn that reads the methodology costs more | Bounded: a level's values are the first and the last only, a field that does not apply is left out, and a template a phase repeats is given its steps once. Open, accepted |
@@ -21163,7 +21382,16 @@ of it: it is stage 2.
 | R261 | A short burst of hard work makes a written session a key session: the category is the highest zone a work step reaches (`category_of`, 10.2), so an easy run with a few strides written as work steps reaches the high zone, is called key, and the week's key-session rules warn. Found by the checker's look at the mock in step C4 of the coach | An easy session with strides counts as a key session, and the week may warn of too many key sessions or of hard days in a row | Open: a least time above low before a session counts as key would settle it, and that number is the athlete's to decide |
 | R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
 | R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard. The one real run of the check's sessions question, on 2026-12-12, missed no schema (15.5), which settles nothing about how often |
-| R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5). Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
+| R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5); its second run, on 2026-12-15, took 56.9 seconds over four calls, under the 90-second bound, with one silence of 31.5 seconds, the longest real turn seen. Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
+| R265 | Today counts as open in a draft of the week under way (the athlete's pick, 2026-12-15; 15.3), so today's session may be changed or taken away even when it is already done, since nothing matches an activity done to a planned session until stage 4. Found when the coach may change the week under way | The coach may rewrite or remove a session the athlete has already trained, and the week then no longer shows what was planned for it | Open, accepted with the pick: stage 4's matching of done to planned settles it |
+| R266 | No tool reads the windows of the week under way: `get_brief_options` gives those of the week Generate makes (a ruling of the checker, 2026-12-15; 15.3). Found when the coach may change the week under way | A session the coach moves or adds in the week under way may fall outside the athlete's availability; the coach cannot see it before the draft | Open: the coach keeps a session's day and start or says it could not check the time, and the draft's warnings name a session outside a window. A read of this week's windows would settle it |
+| R267 | A week under way that was never made cannot be drafted, as it cannot be generated (Generate's rule of 2026-12-04, the athlete's pick of 2026-12-15; 15.3). Found when the coach may change the week under way | An athlete with no plan this week, past its Monday, gets nothing from the coach or Generate until the coming week | Open, accepted with the pick: the tool refuses with `NOT_PLANNED` and the coach says so |
+| R268 | The coach's reply is read for `**` alone (4.6): any other Markdown the model writes, a heading, a table, a single asterisk, a link, still shows raw, and a bold run shows its asterisks while it streams, until its closing pair arrives. Found when the coach may change the week under way | A reply may show stray symbols, and bold flickers in while a turn runs | Open, accepted with the athlete's pick: the prompt names what the screen shows and what it does not |
+| R269 | Whether a real model asked to change a session of this week picks `week` `under_way` and writes the session again rightly is not seen: the real-call check's question of the week under way is tested only against a stand-in (15.5). Found when the coach may change the week under way | The coach may draft the coming week instead, or change what it was not asked to | Open: one real run did, on 2026-12-15 (15.5): the model picked `under_way`, shortened Friday's run as asked and kept the days before today. One made-up question and one run settle nothing about how often, nor about the athlete's own weeks; the athlete's first real changes do |
+| R270 | A session the coach changes is a new session to Intervals.icu: it is taken away (marked deleted) and written again with a new id (15.3), so the next publish deletes the old session's event by its id, whatever its day, and creates a new event under the new id's `external_id`, when its day is in the publish window (`app/publishing/decide.py`, `publish.py`; 14.2). Found when the coach may change the week under way | Whatever Intervals.icu held on the old event goes with it, what the check for outside edits found of it is dropped (14.4), and the old event stays on the calendar until the next publish | Open, a ruling of the checker: a change in place would need its own command |
+| R271 | A written session moved, swapped or otherwise changed by hand on Planning is locked (12.3), and a locked session stays in every draft, so the coach cannot change it and the editor refuses its length. Found by the writer of the documents when the coach may change the week under way | After a move by hand, neither the athlete nor the coach can shorten the session until the athlete unlocks it | Open: the athlete unlocks it on Planning and asks again; the prompt names locked sessions as kept |
+| R272 | A draft of the week under way that changes today, used after midnight, is refused: the use route judges the draft on the day it is used, and a session added on, or taken away from, a day gone by is refused (`past_day`, 10.2), while the card still offers it, since its week reads as it did. Found by the writer of the documents when the coach may change the week under way | The athlete presses "Use this week" the next morning and is told a session is on a day that has passed | Open: the athlete asks the coach for a new draft; a standing that reads the day would settle it |
+| R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 
 ---
 

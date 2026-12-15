@@ -10824,6 +10824,13 @@ function withOutside<T>(
  *     one the coach wrote in its place (Hill repeats for a run, Cadence drills
  *     for a ride).
  *   A draft used already, sent again, answers the plan and changes nothing.
+ *   - "started": a single change of the week under way, in a scene that
+ *     holds this week (`?plan=two-weeks`): the first easy session not
+ *     locked from today on taken away, and one the coach wrote in its place
+ *     (on Sunday at 09:00 when there is none). Its card says the week has
+ *     started and the days that passed stay; "Use this week" changes this
+ *     week on Planning. In a scene without this week the coach says it is
+ *     not planned and leaves no draft.
  *   - "sessions": a whole week the coach wrote, of the bike, the run and the
  *     swim, with steps and repeats, every session of the week taken away and
  *     one rule broken (W-SPACING). "Use this week" stores it in the page's
@@ -10831,6 +10838,8 @@ function withOutside<T>(
  *     and the Calendar then show the coach's sessions, each with its page,
  *     and the History says "Used the coach's sessions".
  *   A newer draft of either kind replaces an older one of either kind.
+ *   - "bold": a reply with bold runs ("**") in a line of its own, in
+ *     paragraphs and in both kinds of list, and a "**" left unclosed.
  *   - anything else: a short reply after a pause, with one reading line.
  * - Stop, during any turn: the stop is stored about two seconds later, with
  *   the text sent so far, as the server stores it when it sees the closed
@@ -11754,7 +11763,7 @@ const SESSIONS_STALE =
   'The week changed since this draft. Ask the coach for a new one'
 
 /** The drafts of sessions a turn can leave, by the word that chose it. */
-type SessionsDraftKind = 'sessions' | 'swap' | 'stale'
+type SessionsDraftKind = 'sessions' | 'swap' | 'stale' | 'started'
 
 /** What the stand-in keeps of a draft of sessions beside what the screen is shown. */
 interface SessionsDraftKept {
@@ -11770,6 +11779,8 @@ interface SessionsDraftKept {
   warnings: EditViolation[]
   /** Its use is refused with the sentence of a week changed since it. */
   stale: boolean
+  /** It is of this week, under way (`started`), not of the next. */
+  thisWeek: boolean
   /** Its sessions were used; or it was refused as stale, and is past. */
   used: boolean
   past: boolean
@@ -11803,20 +11814,41 @@ const madeNow = (id: string) => draftOrder.set(id, ++draftsMade)
  * - `swap` and `stale`: the week's first easy session taken away, and one the
  *   coach wrote of the same sport at its day and start in its place: Hill
  *   repeats for a run, Cadence drills otherwise. `stale` is refused when used.
+ * - `started`: the same of the week under way, this week, from today on: the
+ *   first easy session not locked of a day not gone by, or none and one
+ *   added on Sunday at 09:00. The days gone by stay as they are.
  */
 function sessionsDraftOf(
   kind: SessionsDraftKind,
   scene: PlanScene,
 ): ShownSessionsDraft {
-  const monday = nextMondayNow()
+  const today = dayBefore(0)
+  const monday = kind === 'started' ? mondayOf(today) : nextMondayNow()
   const stored = planStateOf(scene).weeks.get(monday)
   const week = stored ?? madeWeekOf(scene, monday)
   let remove: PlanSession[]
   let add: PlanSession[]
   let warnings: EditViolation[] = []
   let why: string
-  const today = dayBefore(0)
-  if (kind === 'sessions') {
+  if (kind === 'started') {
+    const out = week.sessions.find(
+      (one) => !one.key && !one.locked && one.day >= today,
+    )
+    // A week not made yet has no ids to name: the draft only adds.
+    remove = out === undefined || stored === undefined ? [] : [out]
+    add = [
+      out === undefined
+        ? coachWrote('cadence-drills', monday, 6, '09:00')
+        : coachWrote(
+            out.sport === 'run' ? 'hill-repeats' : 'cadence-drills',
+            monday,
+            (startOf(out.day) - startOf(monday)) / DAY_MS,
+            out.start,
+          ),
+    ]
+    why =
+      'Made-up: one session of the days left changed for something fresher; the days that have passed stay as they are.'
+  } else if (kind === 'sessions') {
     remove = week.sessions.filter((one) => !one.locked && one.day >= today)
     add = [
       coachWrote('over-unders', monday, 1, '18:00'),
@@ -11873,6 +11905,7 @@ function sessionsDraftOf(
     add,
     warnings,
     stale: kind === 'stale',
+    thisWeek: kind === 'started',
     used: false,
     past: false,
     change: null,
@@ -11884,6 +11917,8 @@ function sessionsDraftOf(
     week_start: monday,
     week_end: daysAfter(monday, 6),
     standing: 'offered',
+    // As the server works it out: a day of the week is before today.
+    under_way: monday < today,
     why,
     // A week not made yet holds no stored session to list as taken away.
     removed:
@@ -11946,8 +11981,10 @@ function sessionsStanding(
   if (kept !== undefined && usedStill(kept, draft.week_start)) return 'used'
   if (draft.id !== newest) return 'replaced'
   if (
-    draft.week_start !== nextMondayNow() ||
     kept === undefined ||
+    // The week it is of: this week for one of the week under way, else the next.
+    draft.week_start !==
+      (kept.thisWeek ? mondayOf(dayBefore(0)) : nextMondayNow()) ||
     kept.past ||
     planStateOf(kept.scene).weeks.get(draft.week_start) !== kept.read
   ) {
@@ -12289,6 +12326,44 @@ const STALE: Beat[] = [
   { end: { how: 'done', unsupported: [], sessions: ['stale'] } },
 ]
 
+const STARTED: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'This week has started, so I changed only what is still to come: one easy session out, and one I wrote in its place. The days that have passed stay as they are.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], sessions: ['started'] } },
+]
+
+/** The same asked in a scene that does not hold this week: nothing to change. */
+const STARTED_NOT_PLANNED: Beat[] = [
+  ...SESSIONS_READS,
+  {
+    write:
+      'This week is not planned, so there is nothing of it I can change. Ask me about next week instead.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [] } },
+]
+
+const BOLD_REPLY = [
+  '**This week**',
+  'The **long ride** on Sunday is the centre of the week. Keep it **easy** from the first minute to the last.',
+  'What to watch for:',
+  '- **Sleep**: a short night is a reason to make the day easier.\n- The interval session feeling **flat** two weeks in a row.',
+  '1. **Rest** on Monday\n2. Ride easy on Tuesday',
+  'A pair left open, like **this one, stays as it is.',
+].join('\n\n')
+
+const BOLD: Beat[] = [
+  { pause: 1_000 },
+  { read: READING.week },
+  { pause: 1_000 },
+  { write: BOLD_REPLY, every: 110 },
+  { end: { how: 'done', unsupported: [] } },
+]
+
 const REFUSED_SESSIONS: Beat[] = [
   ...SESSIONS_READS,
   {
@@ -12305,6 +12380,7 @@ const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['ceiling', 'ceiling'],
   // Of the coach's sessions (step C4 of the coach), before the brief's words.
   ['refused sessions', REFUSED_SESSIONS],
+  ['started', STARTED],
   ['stale', STALE],
   ['swap', SWAP],
   ['sessions', SESSIONS],
@@ -12313,6 +12389,7 @@ const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['above', ABOVE],
   ['older', OLDER],
   ['draft', DRAFT],
+  ['bold', BOLD],
   ['cut', CUT],
   ['busy', BUSY],
   ['limit', LIMIT],
@@ -12320,9 +12397,18 @@ const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['long', LONG],
 ]
 
-function scriptOf(text: string): Beat[] | 'refuse' | 'ceiling' {
+function scriptOf(
+  text: string,
+  planScene: PlanScene,
+): Beat[] | 'refuse' | 'ceiling' {
   for (const [word, script] of SCRIPTS) {
-    if (new RegExp(`\\b${word}\\b`, 'i').test(text)) return script
+    if (!new RegExp(`\\b${word}\\b`, 'i').test(text)) continue
+    // The week under way can be changed only where the scene holds it.
+    const thisWeek = mondayOf(dayBefore(0))
+    if (script === STARTED && !planStateOf(planScene).weeks.has(thisWeek)) {
+      return STARTED_NOT_PLANNED
+    }
+    return script
   }
   return SHORT
 }
@@ -12606,7 +12692,7 @@ function coachTurn(
     }
     return
   }
-  const script = scriptOf(said.text)
+  const script = scriptOf(said.text, planScene)
   if (script === 'refuse') {
     sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
     return

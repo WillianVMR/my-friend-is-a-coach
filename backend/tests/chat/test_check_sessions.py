@@ -19,9 +19,11 @@ from app.chat import check
 from app.chat.check import (
     MADE_UP_OPTIONS,
     MADE_UP_WEEK_READ,
+    NO_METHODOLOGY,
     OPTIONS_RESULT,
     SESSIONS_QUESTION,
     SESSIONS_WINDOWS,
+    UNDER_WAY_NOT_ASKED,
     WEEK_READ_RESULT,
     run_check,
     sessions_week,
@@ -39,7 +41,7 @@ from app.chat.contract import (
     Usage,
 )
 from app.chat.tools import TOOLS
-from app.chat.tools.propose_sessions import ProposeSessionsResult
+from app.chat.tools.propose_sessions import NOT_PLANNED, ProposeSessionsResult
 from app.chat.tools.week import WeekResult
 from app.methodology.loader import Installed, LoadedMethodology
 from app.settings import Settings
@@ -164,14 +166,36 @@ def replies(*pieces: str) -> list[Event]:
 # The first question held, then the reads, a draft and a reply.
 FIRST: tuple[Script, ...] = (asks_the_tool(CALL), says("The number is 42."))
 READS = calls(WEEK_CALL, OPTIONS_CALL, usage=READ_USAGE)
+# The question of the week under way, asked after a sessions question that held, holding: the
+# week read, a draft that shortens the made-up Friday run, and a reply
+# (`tests/chat/test_check_under_way.py`).
+FRIDAY_RUN = "01970000-0000-7000-8000-000000000004"
+SHORTENED: dict[str, JSON] = {
+    **ride(
+        "2027-03-05",
+        "07:00",
+        {**step(900, 0.75, 0.8), "anchor": "threshold_pace"},
+    ),
+    "sport": "run",
+    "environment": "outdoor",
+}
+THEN: tuple[Script, ...] = (
+    calls(WEEK_CALL, usage=READ_USAGE),
+    calls(draft(1, week="under_way", remove_all=False, remove=[FRIDAY_RUN], add=[SHORTENED])),
+    replies("Made-up reply."),
+)
+UNDER_WAY_HEADING = "Week under way question:"
 
 
 def run(
     *script: Script,
     installed: Mapping[str, LoadedMethodology],
     first: tuple[Script, ...] = FIRST,
+    then: tuple[Script, ...] = THEN,
 ) -> tuple[StandIn, int, list[str]]:
-    provider = StandIn((*first, *script))
+    """The check on the stand-in, and its lines up to the question of the week under way,
+    which `then` answers when it is asked."""
+    provider = StandIn((*first, *script, *then))
     build: Callable[[Settings], ChatProvider] = lambda _settings: provider  # noqa: E731
     out = io.StringIO()
     status = run_check(
@@ -182,7 +206,11 @@ def run(
         methodologies=installed,
         scenario="sessions",
     )
-    return provider, status, out.getvalue().splitlines()
+    lines = out.getvalue().splitlines()
+    heading = next(
+        (at for at, line in enumerate(lines) if line.startswith(UNDER_WAY_HEADING)), None
+    )
+    return provider, status, lines if heading is None else lines[:heading]
 
 
 def sessions_of(lines: list[str]) -> list[str]:
@@ -339,9 +367,10 @@ def test_no_draft_that_stood_does_not_hold(installed: Mapping[str, LoadedMethodo
 
     assert "A draft stood: no" in lines
     assert not the_lines(lines, "The last draft that stood")
-    assert lines[-1] == (
-        "Not as the adapter expects in the sessions question: no draft of propose_sessions stood."
-    )
+    assert lines[-2:] == [
+        "Not as the adapter expects in the sessions question: no draft of propose_sessions stood.",
+        UNDER_WAY_NOT_ASKED,
+    ]
     assert status == 1
 
 
@@ -352,6 +381,27 @@ def test_no_call_of_the_tool_does_not_hold(installed: Mapping[str, LoadedMethodo
     assert "Drafts: 0" in lines
     assert "Refused before one stood: 0 (none)" in lines
     assert status == 1
+
+
+def test_a_draft_for_the_week_under_way_is_refused_as_the_tool_refuses_a_week_never_made(
+    installed: Mapping[str, LoadedMethodology],
+) -> None:
+    # The made-up athlete's day is the Friday before the made-up week: the week under way
+    # was never made.
+    provider, status, lines = run(
+        READS,
+        calls(draft(1, week="under_way")),
+        calls(draft(2, week="generate")),
+        replies("Made-up reply."),
+        installed=installed,
+    )
+
+    (refused,) = results_sent(provider, 5)
+    assert refused.is_error
+    assert json.loads(refused.content) == {"error": NOT_PLANNED}
+    assert "Refused before one stood: 1 (the week not planned 1)" in lines
+    assert "A draft stood: yes" in lines
+    assert status == 0
 
 
 def test_a_second_draft_in_one_answer_is_answered_one_brief_and_said(
@@ -453,7 +503,8 @@ def test_the_question_sends_the_instructions_the_real_tools_and_the_ceiling(
 def test_no_methodology_is_said_and_does_not_hold() -> None:
     provider, status, lines = run(READS, installed=Installed([]))
 
-    assert lines[-1] == "The sessions question was not asked: no methodology is installed."
+    assert lines[-2:] == [NO_METHODOLOGY, UNDER_WAY_NOT_ASKED]
+    assert NO_METHODOLOGY == "The sessions question was not asked: no methodology is installed."
     assert len(provider.calls) == 2
     assert status == 1
 

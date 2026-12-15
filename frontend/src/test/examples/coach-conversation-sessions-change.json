@@ -48,6 +48,7 @@
           "week_start": "2026-12-14",
           "week_end": "2026-12-20",
           "standing": "offered",
+          "under_way": false,
           "why": "A tempo run in place of the easy run, as you asked for one quality run.",
           "removed": [
             {
