@@ -1,5 +1,5 @@
-"""The tool `propose_sessions`: the coach writes sessions of the week Generate makes now
-(spec 15; step C4 of the coach).
+"""The tool `propose_sessions`: the coach writes sessions of the week Generate makes now, or
+of the week under way (spec 15; step C4 of the coach).
 
 The coach gives the structure of each session (day, start, sport, environment, title,
 purpose, steps and repeats, each step's range of its anchor); the engine works out
@@ -11,6 +11,15 @@ session in `add`) and a single change (one id in `remove`, one session in `add`)
 A draft that cannot be is answered as a result, never an error, so the coach reads
 why and writes it again: `refused`, with its case, its fixed sentence and where it is
 (`SessionsRefused`). Everything else a week rule finds is a warning of the draft.
+
+The week is the argument `week`: `generate`, the week Generate makes now (`next_week`),
+or `under_way`, the week that holds today on the athlete's calendar (`week_of`; decided by
+the athlete on 2026-12-15). A week under way is judged as a planned week is: the engine
+keeps the sessions of the days before today and the locked ones (`past_day`,
+`locked_session`), and today is open. On a Monday not yet planned the week under way is
+the week Generate makes, and is that week as `generate` has it; a week under way never
+made is refused with `NOT_PLANNED`. A call stored before `week` was an argument has no
+key, and reads as `generate` (its default; R141).
 
 Every length is in a field whose name ends in `_seconds`, as the number check reads
 it. The arguments carry no bound in their schema: every range is judged in code.
@@ -34,9 +43,10 @@ first in the same transaction.
 
 import dataclasses
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,6 +55,7 @@ from app.api.planned import made_session
 from app.athlete.availability import clock_text
 from app.athlete.inputs import Refused
 from app.athlete.thresholds import today_of
+from app.athlete.week import Week, week_of
 from app.chat.numbers import holds_a_number
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import DoublePlace, double_place, the_athlete
@@ -168,7 +179,26 @@ class WrittenSession(_Closed):
     )
 
 
+# Which week a draft of sessions is written into: the week Generate makes now, or the week
+# that holds today (decided by the athlete on 2026-12-15).
+WeekAsked = Literal["generate", "under_way"]
+
+
 class ProposeSessionsArguments(_Closed):
+    # Before the others, since it says which week they name. Its default reads a call
+    # stored before it was an argument (R141); the schema a provider is told about
+    # requires it, as it requires `long`.
+    week: WeekAsked = Field(
+        default="generate",
+        description=(
+            "Which week the draft is for. generate: the week Generate makes now, the coming"
+            " week from a Tuesday on, this week on a Monday it is not yet planned. under_way:"
+            " the week that holds today, to change sessions of a week already begun; it must"
+            " have been made already (generated before it started or on its Monday). Either"
+            " way the sessions of days before today and locked sessions stay as they are;"
+            " today's may be removed or added."
+        ),
+    )
     remove_all: bool = Field(
         description=(
             "Take away every session of the week that can be: a locked session and one of a"
@@ -276,7 +306,8 @@ class SessionsDraft(BaseModel):
 
 
 class ProposeSessionsResult(BaseModel):
-    # The week Generate makes now, Monday to Sunday.
+    # The week drafted, Monday to Sunday: the week Generate makes now, or the week under
+    # way, as the arguments asked.
     week_start: date
     week_end: date
     # The coach's reason, trimmed.
@@ -300,6 +331,14 @@ REASON_HOLDS_A_NUMBER = (
 # Generate would make (`reading_of` of its sessions, which have no id). No reading of a
 # stored week begins so: that is 64 hexadecimal characters alone.
 UNMADE = "unmade:"
+
+# The fixed sentence a draft for the week under way is refused with when that week was never
+# made (decided by the athlete on 2026-12-15), without the last full stop, as the tool's
+# refusals are written.
+NOT_PLANNED = (
+    "This week is not planned: a week under way can be changed only when it was made"
+    " before it started or on its Monday"
+)
 
 
 def written_of(add: Sequence[WrittenSession]) -> tuple[planned_written.WrittenSession, ...]:
@@ -394,7 +433,7 @@ def propose_sessions(
     session = context.session
     today = today_of(athlete, context.now)
     planned = plans.planned_mondays(session, athlete.id)
-    week = next_week(today, planned)
+    week = week_asked(arguments.week, today, planned)
 
     def answer(
         refused: SessionsRefused | None, draft: SessionsDraft | None
@@ -418,6 +457,20 @@ def propose_sessions(
         raise ToolRefusal(refused.sentence.removesuffix(".")) from None
     found = judged(read, arguments, add)
     return answer(found.refused, found.draft)
+
+
+def week_asked(asked: WeekAsked, today: date, planned: Collection[date]) -> Week:
+    """The week a draft is written into: the week Generate makes now (`next_week`, its rule
+    unchanged), or the week that holds today. The week under way must be planned, or be
+    the week Generate makes now (an unplanned Monday); otherwise the call is refused with
+    `NOT_PLANNED`. `planned` holds the Mondays of the weeks already generated."""
+    generate = next_week(today, planned)
+    if asked == "generate":
+        return generate
+    under_way = week_of(today)
+    if under_way.first_day not in planned and under_way != generate:
+        raise ToolRefusal(NOT_PLANNED)
+    return under_way
 
 
 def _stored(context: ToolContext, athlete: Athlete, week_start: date) -> ReadWeek:
@@ -601,7 +654,9 @@ def _session(
 PROPOSE_SESSIONS = Tool(
     name="propose_sessions",
     description=(
-        "Drafts sessions of the week Generate makes now, written by you: their days, starts,"
+        "Drafts sessions of a week, written by you: by `week`, the week Generate makes now"
+        " or the week under way (already made), whose days before today and locked"
+        " sessions stay. Their days, starts,"
         " sports, environments, titles, purposes and steps, each step against one of its"
         " sport's thresholds. The engine works out every number (targets, lengths, loads,"
         " category) and checks the week; nothing is stored, and the athlete uses the draft"
