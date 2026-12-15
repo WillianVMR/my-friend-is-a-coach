@@ -154,6 +154,20 @@ planned session reads it from its own address,
 
 What a publish sent is kept for its scenes until the stand-in restarts.
 
+## The README's screenshots
+
+The images under `docs/images/` are made from the mock, never from real data, by
+`frontend/scripts/screenshots.mjs`. From `frontend/`:
+
+```bash
+pnpm screenshots                          # every image
+SHOTS=coach-draft,calendar-month pnpm screenshots   # only those named
+```
+
+It needs Google Chrome installed; `CHROME` names another path to it. It starts the
+mock on port 5179 by itself and writes `docs/images/`. The mock follows the clock,
+so the images show the day they are made.
+
 ## Database migrations
 
 From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:

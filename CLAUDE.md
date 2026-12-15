@@ -10,8 +10,9 @@
 
 `README.md` is the product's page for athletes and holds no developer material. That
 lives in `docs/`: `running-locally.md`, `development.md`, `using-it.md`, `coach.md`
-and `deploy.md`. The screenshots under `docs/images/` are made from the mock by the
-screenshot script and are never taken from real data.
+and `deploy.md`. The screenshots under `docs/images/` are made from the mock by
+`frontend/scripts/screenshots.mjs` (`pnpm screenshots`) and are never taken from
+real data.
 
 ## Project rules
 
