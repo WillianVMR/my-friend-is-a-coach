@@ -27,8 +27,9 @@ import { matchWords, UNPLANNED } from './match'
  *
  * Since stage 4 (spec 13.1) it says what it was to the plan, in words in the
  * month and in the list: the class of its pair and the title of the planned
- * session it carried out ("Planned as Short intervals"), with that session's
- * short weekday when it was planned for the day before or after; or
+ * session it carried out ("Planned as Short intervals"); when that session
+ * was planned for the day before or after, a mark with its short weekday
+ * ("Planned for Fri") beside the class, where a cut title cannot hide it; or
  * "Unplanned". All of it is the server's answer looked up by the activity's
  * id; a long title is cut short in the month like the activity's own.
  */
@@ -48,9 +49,7 @@ export function ActivityCard({
   unplanned: boolean
 }) {
   const plannedAs =
-    match === undefined
-      ? null
-      : `Planned as ${match.session_title}${match.adjacent ? `, ${formatWeekday(match.session_day)}` : ''}`
+    match === undefined ? null : `Planned as ${match.session_title}`
   const flagged = activity.flags.length > 0
   return (
     <li
@@ -110,6 +109,11 @@ export function ActivityCard({
       {match !== undefined && (
         <span className={styles.matched}>
           <span className={styles.matchMark}>{matchWords(match.kind)}</span>
+          {match.adjacent && (
+            <span className={styles.matchMark}>
+              Planned for {formatWeekday(match.session_day)}
+            </span>
+          )}
           <span className={styles.plannedAs} title={plannedAs ?? undefined}>
             {plannedAs}
           </span>

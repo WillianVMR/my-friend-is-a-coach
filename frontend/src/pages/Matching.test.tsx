@@ -147,7 +147,7 @@ function card(place: HTMLElement, title: string) {
 
 /** Every word of the wire's table, and the weekday of an adjacent pair. */
 const ANY_WORD =
-  /Done as planned|Partial|Exceeded|\bDone\b|Missed|Unplanned|Planned as/
+  /Done as planned|Partial|Exceeded|\bDone\b|Missed|Unplanned|Planned as|Planned for/
 
 /** The two ways to see the Calendar, and where each finds a day. */
 const WIDTHS = [
@@ -211,6 +211,7 @@ for (const width of WIDTHS) {
         ).toBeInTheDocument()
         // No weekday on a pair of one day.
         expect(planned).not.toHaveTextContent('Done on')
+        expect(done).not.toHaveTextContent('Planned for')
       })
     }
 
@@ -232,8 +233,9 @@ for (const width of WIDTHS) {
       const friday = await width.place(FRIDAY)
       const ride = card(friday, 'Evening ride')
       expect(within(ride).getByText('Exceeded')).toBeInTheDocument()
+      expect(within(ride).getByText('Planned for Thu')).toBeInTheDocument()
       expect(
-        within(ride).getByText('Planned as Endurance ride on the trainer, Thu'),
+        within(ride).getByText('Planned as Endurance ride on the trainer'),
       ).toBeInTheDocument()
     })
 

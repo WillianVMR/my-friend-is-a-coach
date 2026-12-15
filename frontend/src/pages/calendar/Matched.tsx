@@ -29,9 +29,9 @@ function doneShare(ratio: number | null): string | null {
 
 /**
  * What was done of a planned session, on its page (spec 13.1, stage 4 step
- * 2): the activity that carried it out, which leads to its page, its day and
- * start, its time and load beside the session's with the server's ratios as
- * percents, and the class of the pair in words. An activity done on the day
+ * 2): the activity that carried it out, which leads to its page, with its
+ * day and start, then the class of the pair in words, and its time and load
+ * beside the session's with the server's ratios as percents. An activity done on the day
  * before or after says that day plainly.
  *
  * Every number and the class are the server's; the screen only writes them.
@@ -52,9 +52,6 @@ export function WhatWasDone({
       <h2 id={headingId} className={styles.heading}>
         What was done
       </h2>
-      <p className={own.marks}>
-        <span>{matchWords(done.kind)}</span>
-      </p>
       <p className={own.done}>
         <Link to={`/calendar/activity/${done.activity_id}`}>
           {done.activity_name ?? UNTITLED}
@@ -63,6 +60,9 @@ export function WhatWasDone({
           {formatWeekday(done.activity_day)} {formatDay(done.activity_day)},{' '}
           {done.start}
         </span>
+      </p>
+      <p className={own.marks}>
+        <span>{matchWords(done.kind)}</span>
       </p>
       {done.adjacent && (
         <p className={styles.said}>
@@ -114,9 +114,6 @@ export function PlannedAs({ planned }: { planned: ActivityPlanned }) {
       <h2 id={headingId} className={styles.heading}>
         Planned as
       </h2>
-      <p className={own.marks}>
-        <span>{matchWords(planned.kind)}</span>
-      </p>
       <p className={own.done}>
         <Link to={`/calendar/planned/${planned.session_id}`}>
           {planned.session_title}
@@ -125,6 +122,9 @@ export function PlannedAs({ planned }: { planned: ActivityPlanned }) {
           {formatWeekday(planned.session_day)} {formatDay(planned.session_day)},{' '}
           {planned.start}
         </span>
+      </p>
+      <p className={own.marks}>
+        <span>{matchWords(planned.kind)}</span>
       </p>
       {planned.adjacent && (
         <p className={styles.said}>

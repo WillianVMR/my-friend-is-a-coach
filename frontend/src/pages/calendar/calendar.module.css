@@ -258,8 +258,7 @@
 
 /*
  * What an activity was to the plan (spec 13.1): its class in the bold small
- * words of a planned session's marks, then the session it carried out, cut
- * short in a narrow cell like the activity's own title.
+ * words of a planned session's marks, then the session it carried out.
  */
 .matched {
   display: flex;
@@ -275,13 +274,19 @@
   white-space: nowrap;
 }
 
+/*
+ * In the month's narrow cell "Planned as" takes most of a line, so the
+ * session's title goes on over a second line and is cut short after it.
+ */
 .plannedAs {
+  display: -webkit-box;
   overflow: hidden;
   min-width: 0;
   max-width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--ink-soft);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* --- a planned session -------------------------------------------------- */
@@ -624,15 +629,18 @@
 }
 
 .list .kind,
-.list .setAside,
-.list .matched {
+.list .setAside {
   font-size: 0.75rem;
 }
 
 /* Room for a whole title, the planned session's an activity carried out too. */
-.list .name,
-.list .plannedAs {
+.list .name {
   white-space: normal;
+}
+
+.list .plannedAs {
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
 
 .list .numbers {
