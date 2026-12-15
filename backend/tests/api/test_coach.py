@@ -7,7 +7,7 @@ import logging
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, get_args
 
@@ -27,6 +27,8 @@ from app.api.coach import (
     SENT_ALWAYS,
     SENT_BY_TOOL,
     TURN_RUNNING,
+    UNTITLED,
+    WORKOUT_GONE,
     ErrorKind,
     StoppedEvent,
     sent_to_provider,
@@ -54,7 +56,7 @@ from app.chat.prompts import COACH as PROMPT
 from app.chat.prompts import NOTES_HEADING
 from app.chat.sentences import FAILED, STOPPED, STOPPED_HERE, FailedKind, StoppedKind
 from app.chat.tools import TOOLS
-from app.db.models import Athlete
+from app.db.models import Activity, Athlete
 from app.main import create_app
 from tests.api.coach_made_up import (
     CONNECTED,
@@ -75,6 +77,7 @@ from tests.api.coach_made_up import (
     turns_of,
     without_keep_alives,
 )
+from tests.api.made_up_plans import Made, edited, ftp_step, store_plan
 from tests.chat.standin import MODEL, NAME, Fails, Script, end
 from tests.chat.standin import USAGE as STANDIN_USAGE
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -500,6 +503,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "id": ids[0],
                 "role": "athlete",
                 "text": "What is my plan?",
+                "about": [],
                 "tools": [],
                 "unsupported_numbers": [],
                 "client_id": "first-turn",
@@ -511,6 +515,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "id": ids[1],
                 "role": "coach",
                 "text": "Let me look.",
+                "about": [],
                 # A tool the registry does not know has no label.
                 "tools": ["Reading your plan"],
                 "unsupported_numbers": [],
@@ -523,6 +528,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "id": ids[2],
                 "role": "coach",
                 "text": "A made-up reply.",
+                "about": [],
                 "tools": [],
                 "unsupported_numbers": ["250"],
                 "client_id": None,
@@ -534,6 +540,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "id": ids[3],
                 "role": "athlete",
                 "text": "And then?",
+                "about": [],
                 "tools": [],
                 "unsupported_numbers": [],
                 "client_id": "second-turn",
@@ -1189,3 +1196,218 @@ def test_a_year_the_notes_cite_raises_no_number_warning(
 
     assert events[-1][0] == "done"
     assert events[-1][1]["unsupported_numbers"] == warned
+
+
+# --- attach a workout ---------------------------------------------------------------------------
+
+# The week of NOW (Wednesday 3 February 2027) and its Friday.
+MONDAY = date(2027, 2, 1)
+FRIDAY = date(2027, 2, 5)
+LAST_SUNDAY = date(2027, 1, 31)
+
+
+def planned_sessions(engine: Engine, athlete_id: uuid.UUID, *titles: str) -> list[uuid.UUID]:
+    """Planned sessions on FRIDAY, one a title, of one plan of the week of MONDAY."""
+    step = ftp_step("work", 3600, (0.6, 0.7), (150, 175))
+    return store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [Made(FRIDAY, time(7 + at), title, 40.0, step) for at, title in enumerate(titles)],
+        made_at=NOW - timedelta(days=3),
+    )
+
+
+def a_planned_session(
+    engine: Engine, athlete_id: uuid.UUID, title: str = "Made-up easy ride"
+) -> uuid.UUID:
+    """A planned session on FRIDAY, of a plan of its own of the week of MONDAY."""
+    (session_id,) = planned_sessions(engine, athlete_id, title)
+    return session_id
+
+
+def an_activity(
+    engine: Engine, athlete_id: uuid.UUID, name: str | None = None, **values: Any
+) -> uuid.UUID:
+    """A ride the athlete did on LAST_SUNDAY, with no name unless given one."""
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete_id,
+            intervals_id=f"i{uuid.uuid4().hex[:8]}",
+            start_time=datetime(2027, 1, 31, 12, 0, tzinfo=UTC),
+            local_date=LAST_SUNDAY,
+            sport="bike",
+            type="Ride",
+            name=name,
+            raw={},
+            **values,
+        )
+        session.add(activity)
+        session.flush()
+        return activity.id
+
+
+def pointing(*about: tuple[str, uuid.UUID], text: str = "Is this too hard?") -> dict[str, Any]:
+    return {
+        "text": text,
+        "client_id": str(uuid.uuid4()),
+        "about": [{"kind": kind, "id": str(id_)} for kind, id_ in about],
+    }
+
+
+def test_a_message_keeps_the_workouts_it_points_at_and_the_coach_is_shown_their_lines(
+    talk: Talk,
+) -> None:
+    standin = provide(talk.world.app, [[TextPiece("Easy enough."), end()]])
+    planned = a_planned_session(talk.world.engine, talk.athlete)
+    done = an_activity(talk.world.engine, talk.athlete)
+    named = an_activity(talk.world.engine, talk.athlete, name="Sunday long ride")
+    body = pointing(("activity", done), ("planned_session", planned), ("activity", named))
+
+    answer = talk.world.client.post(messages_url(talk.conversation), json=body)
+
+    assert answer.status_code == 200
+    athlete, coach = talk.shown()["messages"]
+    # In the order sent; an activity with no name is called as its page calls it.
+    assert athlete["about"] == [
+        {"kind": "activity", "id": str(done), "day": "2027-01-31", "title": UNTITLED},
+        {
+            "kind": "planned_session",
+            "id": str(planned),
+            "day": "2027-02-05",
+            "title": "Made-up easy ride",
+        },
+        {"kind": "activity", "id": str(named), "day": "2027-01-31", "title": "Sunday long ride"},
+    ]
+    assert coach["about"] == []
+    # The athlete's text is the text they typed; the lines are the provider's alone.
+    assert athlete["text"] == "Is this too hard?"
+    (shown,) = standin.calls[0].messages
+    assert shown.text == (
+        "This conversation started on Wednesday 2027-02-03, on the athlete's calendar.\n\n"
+        f'The athlete points at the activity "Untitled" of Sunday 2027-01-31 (id {done}).\n'
+        'The athlete points at the planned session "Made-up easy ride" of Friday 2027-02-05'
+        f" (id {planned}).\n"
+        f'The athlete points at the activity "Sunday long ride" of Sunday 2027-01-31'
+        f" (id {named}).\n\n"
+        "Is this too hard?"
+    )
+
+
+def test_a_message_that_points_at_nothing_shows_none_and_may_leave_about_out(
+    talk: Talk,
+) -> None:
+    provide(talk.world.app, [[TextPiece("Fine."), end()], [TextPiece("Yes."), end()]])
+
+    talk.send("Hello")
+    answer = talk.world.client.post(messages_url(talk.conversation), json=pointing())
+
+    assert answer.status_code == 200
+    assert [one["about"] for one in talk.shown()["messages"]] == [[], [], [], []]
+
+
+def test_a_workout_that_is_not_there_refuses_the_message_and_stores_nothing(
+    make_world: Callable[..., World],
+) -> None:
+    world = make_world(coach_turns_per_day=1, **CONNECTED)
+    athlete = an_athlete(world.engine)
+    talk = Talk(world, athlete, a_conversation(world.engine, athlete))
+    other = an_athlete(world.engine, "Another Athlete")
+    standin = provide(world.app, [[TextPiece("Yes."), end()]])
+    planned, deleted = planned_sessions(world.engine, athlete, "Made-up easy ride", "Deleted")
+    edited(world.engine, deleted, status="deleted", origin="manual")
+    gone = an_activity(world.engine, athlete, deleted_at=NOW)
+    theirs = an_activity(world.engine, other, name="Their ride")
+    their_session = a_planned_session(world.engine, other, "Their ride")
+
+    refusals = [
+        pointing(("planned_session", uuid.uuid7())),
+        pointing(("activity", uuid.uuid7())),
+        pointing(("planned_session", deleted)),
+        pointing(("activity", gone)),
+        pointing(("activity", theirs)),
+        pointing(("planned_session", their_session)),
+        # A planned session's id is not an activity's.
+        pointing(("activity", planned)),
+        # One gone among those that are there.
+        pointing(("planned_session", planned), ("activity", gone)),
+    ]
+    for body in refusals:
+        assert talk.refused(body) == (404, {"detail": WORKOUT_GONE}), body
+
+    assert WORKOUT_GONE == "A workout attached to this message is no longer there"
+    assert standin.calls == []
+    assert talk.shown()["messages"] == []
+    assert talk.free()
+    # No turn was counted: the one turn of the day is still there, and the session that
+    # is there may be pointed at.
+    assert world.client.get(COACH).json()["turns_today"] == 0
+    answer = world.client.post(
+        messages_url(talk.conversation), json=pointing(("planned_session", planned))
+    )
+    assert events_of(blocks_of(answer.text))[-1][0] == "done"
+
+
+@pytest.mark.parametrize(
+    "about",
+    [
+        [{"kind": "activity", "id": str(uuid.uuid7())} for _ in range(4)],
+        [{"kind": "activity", "id": "019a5f80-2e31-7c20-8d32-4f5a6b7c8d02"}] * 2,
+        [{"kind": "event", "id": str(uuid.uuid7())}],
+        [{"kind": "activity", "id": "not-a-uuid"}],
+        [{"kind": "activity"}],
+        {"kind": "activity", "id": str(uuid.uuid7())},
+    ],
+)
+def test_a_message_that_points_at_too_many_or_one_twice_is_refused(talk: Talk, about: Any) -> None:
+    standin = provide(talk.world.app, [])
+
+    status_code, _ = talk.refused({"text": "Hello", "client_id": str(uuid.uuid4()), "about": about})
+
+    assert status_code == 422
+    assert standin.calls == []
+    assert talk.shown()["messages"] == []
+    assert talk.free()
+
+
+def test_three_workouts_are_taken_in_their_order(talk: Talk) -> None:
+    provide(talk.world.app, [[TextPiece("Yes."), end()]])
+    planned = a_planned_session(talk.world.engine, talk.athlete)
+    first = an_activity(talk.world.engine, talk.athlete, name="One")
+    second = an_activity(talk.world.engine, talk.athlete, name="Two")
+    body = pointing(("planned_session", planned), ("activity", first), ("activity", second))
+
+    assert talk.world.client.post(messages_url(talk.conversation), json=body).status_code == 200
+    assert [one["id"] for one in talk.shown()["messages"][0]["about"]] == [
+        str(planned),
+        str(first),
+        str(second),
+    ]
+
+
+def test_a_message_sent_again_keeps_the_workouts_stored_whatever_it_carries(
+    talk: Talk,
+) -> None:
+    standin = provide(talk.world.app, [[TextPiece("Easy enough."), end()]])
+    planned = a_planned_session(talk.world.engine, talk.athlete)
+    body = pointing(("planned_session", planned))
+    first = talk.world.client.post(messages_url(talk.conversation), json=body)
+    assert first.status_code == 200
+    stored = talk.shown()["messages"][0]["about"]
+    # The session is renamed, then deleted: what the message pointed at stays as it was.
+    edited(talk.world.engine, planned, title="Renamed ride")
+    edited(talk.world.engine, planned, status="deleted", origin="manual")
+
+    for again in (
+        {**body, "about": []},
+        {**body, "about": [{"kind": "activity", "id": str(uuid.uuid7())}]},
+        body,
+    ):
+        answer = talk.world.client.post(messages_url(talk.conversation), json=again)
+        assert answer.status_code == 200
+        assert events_of(blocks_of(answer.text))[-1] == events_of(blocks_of(first.text))[-1]
+
+    assert len(standin.calls) == 1
+    (athlete, _) = talk.shown()["messages"]
+    assert athlete["about"] == stored
+    assert stored[0]["title"] == "Made-up easy ride"
