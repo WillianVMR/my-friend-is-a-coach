@@ -11884,6 +11884,8 @@ function sessionsDraftOf(
     week_start: monday,
     week_end: daysAfter(monday, 6),
     standing: 'offered',
+    // As the server works it out: a day of the week is before today.
+    under_way: monday < today,
     why,
     // A week not made yet holds no stored session to list as taken away.
     removed:
