@@ -48,6 +48,7 @@
           "week_start": "2026-12-14",
           "week_end": "2026-12-20",
           "standing": "offered",
+          "under_way": false,
           "why": "A week of three disciplines with one harder session each and an easy long ride.",
           "removed": [
             {

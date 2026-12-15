@@ -303,6 +303,10 @@ class ShownSessionsDraft(BaseModel):
     week_start: date
     week_end: date
     standing: SessionsDraftStanding
+    # Whether a day of the week is already before today and the week is not over
+    # (`week_start < today <= week_end`): the days that passed stay as they are. Worked
+    # out when read, never stored (the coach may change the week under way, 2026-12-15).
+    under_way: bool
     # The coach's reason, trimmed.
     why: str
     removed: list[SessionsRemoved]
@@ -701,15 +705,14 @@ def _sessions_standing(
     `replaced` by a newer draft of either kind, else `past` when its week is over or is no
     longer as the draft read it, else `offered`."""
     by_turn: dict[uuid.UUID, list[ShownSessionsDraft]] = {}
+    today = today_of(weeks.athlete, weeks.now)
     for one in found:
         standing: SessionsDraftStanding
         if _used(weeks, one):
             standing = "used"
         elif one.id != newest:
             standing = "replaced"
-        elif one.result.week_end < today_of(weeks.athlete, weeks.now) or not _still_as_read(
-            weeks, one
-        ):
+        elif one.result.week_end < today or not _still_as_read(weeks, one):
             standing = "past"
         else:
             standing = "offered"
@@ -720,6 +723,7 @@ def _sessions_standing(
                 week_start=one.result.week_start,
                 week_end=one.result.week_end,
                 standing=standing,
+                under_way=one.result.week_start < today <= one.result.week_end,
                 why=one.result.why,
                 removed=draft.removed,
                 sessions=draft.sessions,

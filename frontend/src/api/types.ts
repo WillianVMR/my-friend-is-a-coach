@@ -2693,6 +2693,8 @@ export interface ShownSessionsDraft {
   week_start: string
   week_end: string
   standing: SessionsDraftStanding
+  /** Whether a day of this week is already before today: the days that passed stay as they are. */
+  under_way: boolean
   /** The coach's reason. */
   why: string
   /** By day, then start. */
