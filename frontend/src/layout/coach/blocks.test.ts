@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { blocksOf } from './blocks'
+import { blocksOf, runsOf } from './blocks'
 
-/** The coach's reply is plain text (spec 15): paragraphs and simple lists, nothing else. */
+/** The coach's reply is plain text (spec 15): paragraphs, simple lists and bold, nothing else. */
 
 describe('blocksOf', () => {
   it('makes a paragraph of each run of lines a blank line ends, keeping its line breaks', () => {
@@ -58,5 +58,77 @@ describe('blocksOf', () => {
   it('gives nothing for nothing', () => {
     expect(blocksOf('')).toEqual([])
     expect(blocksOf('\n\n')).toEqual([])
+  })
+})
+
+const text = (one: string) => ({ text: one, bold: false })
+const bold = (one: string) => ({ text: one, bold: true })
+
+describe('runsOf', () => {
+  it('reads a run between two "**" as bold, dropping its asterisks', () => {
+    expect(runsOf('Keep the **long ride** easy.')).toEqual([
+      text('Keep the '),
+      bold('long ride'),
+      text(' easy.'),
+    ])
+  })
+
+  it('reads several runs on a line, and one at each end', () => {
+    expect(runsOf('**Rest** first, then **ride**')).toEqual([
+      bold('Rest'),
+      text(' first, then '),
+      bold('ride'),
+    ])
+  })
+
+  it('reads a line that is only a bold run as that run, nothing more', () => {
+    expect(runsOf('**This week**')).toEqual([bold('This week')])
+    expect(blocksOf('**This week**\nThree rides.')).toEqual([
+      { kind: 'paragraph', lines: ['**This week**', 'Three rides.'] },
+    ])
+  })
+
+  it('opens only where a character that is not a space follows the "**"', () => {
+    expect(runsOf('2 ** 3 and ** not**')).toEqual([text('2 ** 3 and ** not**')])
+    expect(runsOf('a ** b **c**')).toEqual([text('a ** b '), bold('c')])
+  })
+
+  it('closes at the next "**" that follows a character that is not a space', () => {
+    expect(runsOf('**easy **and** steady')).toEqual([
+      bold('easy **and'),
+      text(' steady'),
+    ])
+  })
+
+  it('leaves a "**" with no closing pair on the line as the characters it is', () => {
+    expect(runsOf('**Unclosed and **open')).toEqual([
+      text('**Unclosed and **open'),
+    ])
+    expect(runsOf('**empty****')).toEqual([bold('empty'), text('**')])
+    expect(runsOf('****')).toEqual([text('****')])
+    expect(runsOf('Done **')).toEqual([text('Done **')])
+  })
+
+  it('reads nothing else of Markdown: a single star, underscores, headings, backticks, tables, links, HTML', () => {
+    for (const line of [
+      '*one star*',
+      '__two underscores__',
+      '_one underscore_',
+      '# Heading',
+      '`code` and ``more``',
+      '| a | b |',
+      '[a link](https://example.com)',
+      '<b>not bold</b>',
+    ]) {
+      expect(runsOf(line)).toEqual([text(line)])
+    }
+  })
+
+  it('keeps what stands between as text, Markdown and HTML included', () => {
+    expect(runsOf('**<i>a</i> _b_ `c`**')).toEqual([bold('<i>a</i> _b_ `c`')])
+  })
+
+  it('gives nothing for nothing', () => {
+    expect(runsOf('')).toEqual([])
   })
 })

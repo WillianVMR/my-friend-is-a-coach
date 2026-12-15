@@ -488,7 +488,7 @@ describe('what it shows', () => {
                 '1. Rest',
                 '2. Ride',
                 '',
-                '<b>not bold</b> and **not bold** and # not a heading',
+                '<b>not bold</b> and *not bold* and # not a heading',
               ].join('\n'),
               { unsupported: ['250', '3:45'] },
             ),
@@ -541,13 +541,14 @@ describe('what it shows', () => {
       ['1', 'Rest'],
       ['2', 'Ride'],
     ])
-    // What looks like HTML or Markdown is shown as the characters it is.
+    // What looks like HTML or Markdown, but for bold, is shown as the characters it is.
     expect(
       within(region).getByText(
-        '<b>not bold</b> and **not bold** and # not a heading',
+        '<b>not bold</b> and *not bold* and # not a heading',
       ),
     ).toBeInTheDocument()
     expect(region.querySelector('b')).toBeNull()
+    expect(region.querySelector('strong')).toBeNull()
 
     // The warning beside the reply, naming the numbers as given.
     expect(
@@ -563,6 +564,65 @@ describe('what it shows', () => {
     expect(
       within(region).getByText('Tuesday is easy, about 40 minutes.'),
     ).toBeInTheDocument()
+  })
+
+  it('shows a run between two "**" in the coach\'s reply as bold, in a paragraph and in both kinds of list, and leaves the athlete\'s message as written', async () => {
+    const user = userEvent.setup()
+    backend({
+      [LIST]: () => Response.json({ conversations: [LISTED] }),
+      [ONE]: () =>
+        Response.json(
+          conversation([
+            said('Is the **long ride** too long?', EARLIER_CLIENT_ID, FINISHED),
+            reply(
+              [
+                '**This week**',
+                '',
+                'Keep the **long ride** easy, and **unclosed stays.',
+                '- **Tuesday**: the intervals',
+                '1. Ride **easy** first',
+              ].join('\n'),
+            ),
+          ]),
+        ),
+    })
+    renderApp('/calendar')
+
+    await openCoach(user)
+
+    const region = panel()
+    const heading = await within(region).findByText('This week')
+    // A line that is only a bold run is a paragraph in bold, nothing more.
+    expect(heading.tagName).toBe('STRONG')
+    expect(heading.parentElement?.tagName).toBe('P')
+    expect(heading.parentElement?.textContent).toBe('This week')
+
+    const paragraph = within(region).getByText(/^Keep the/)
+    expect(paragraph.tagName).toBe('P')
+    expect(paragraph.textContent).toBe(
+      'Keep the long ride easy, and **unclosed stays.',
+    )
+    expect(
+      Array.from(paragraph.querySelectorAll('strong')).map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(['long ride'])
+
+    const bullet = within(region).getByText('Tuesday').closest('li')
+    expect(bullet?.parentElement?.tagName).toBe('UL')
+    expect(bullet?.textContent).toBe('Tuesday: the intervals')
+    expect(within(region).getByText('Tuesday').tagName).toBe('STRONG')
+
+    const numbered = within(region).getByText('easy').closest('li')
+    expect(numbered?.parentElement?.tagName).toBe('OL')
+    expect(numbered?.textContent).toBe('Ride easy first')
+    expect(within(region).getByText('easy').tagName).toBe('STRONG')
+
+    // The athlete's own message is not read for bold.
+    const mine = within(region).getByText(/Is the \*\*long ride\*\*/)
+    expect(mine.textContent).toBe('You: Is the **long ride** too long?')
+    expect(mine.querySelector('strong')).toBeNull()
+    expect(region.querySelectorAll('strong')).toHaveLength(4)
   })
 
   it('shows the sentence of a turn that ended with one after its replies', async () => {
