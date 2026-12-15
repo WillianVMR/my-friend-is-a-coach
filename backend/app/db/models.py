@@ -864,6 +864,9 @@ class ConversationMessage(Base):
         CheckConstraint("role = 'user' or turn_end is null", name="user_only"),
         CheckConstraint(f"turn_end in {TURN_ENDS}", name="turn_end"),
         CheckConstraint("(turn_end is null) = (turn_ended_at is null)", name="turn_ended_at"),
+        # The workouts a user message points at, and no other message's.
+        CheckConstraint("role = 'user' or about is null", name="about_user_only"),
+        CheckConstraint("jsonb_typeof(about) = 'array'", name="about"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -891,6 +894,10 @@ class ConversationMessage(Base):
     client_id: Mapped[str | None] = mapped_column(Text)
     turn_end: Mapped[str | None] = mapped_column(Text)
     turn_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A user message's, when it points at workouts (attach a workout): each as it was
+    # when the message was sent, as `app.chat.store.about_to_json` writes them; null
+    # when it points at none.
+    about: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     # When it was stored, from the application's clock: the athlete's turns of
     # a day are counted by it.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

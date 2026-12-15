@@ -19,8 +19,8 @@ and the second gets `SeqTaken`.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Literal, get_args
+from datetime import date, datetime
+from typing import Any, Literal, get_args
 
 from psycopg.errors import UniqueViolation
 from sqlalchemy import Date, cast, func, select, update
@@ -46,6 +46,9 @@ CUT = "…"
 # arrived while it was unfinished (`closed`).
 TurnEnd = Literal["end", "rounds", "time", "max_tokens", "refused", "stopped", "closed"]
 
+# What a message to the coach may point at (attach a workout).
+AboutKind = Literal["planned_session", "activity"]
+
 _SEQ_KEY = "uq_conversation_message_conversation_id_seq"
 _CLIENT_ID_KEY = "uq_conversation_message_conversation_id_client_id"
 
@@ -69,6 +72,19 @@ class TurnAlreadyEnded(Exception):
 
 
 @dataclass(frozen=True)
+class About:
+    """A workout a user message points at, as it was when the message was sent (attach a
+    workout): a planned session or an activity, its id, its day on the athlete's calendar
+    and its title, or the name its page shows. Stored, never read again from the
+    workout: a session renamed or deleted later leaves it as it was."""
+
+    kind: AboutKind
+    id: uuid.UUID
+    day: date
+    title: str
+
+
+@dataclass(frozen=True)
 class ConversationInfo:
     """A conversation as listed: its id, when it started, the provider and model it is
     pinned to, and its title, empty until its first message names it."""
@@ -87,7 +103,8 @@ class StoredMessage:
     `usage` is set on an assistant message the provider ended, `unsupported_numbers`
     on an assistant message whose numbers were checked; `client_id`, `turn_end` and
     `turn_ended_at` belong to a user message, `turn_end` None while its turn is
-    unfinished. `created_at` is the application's clock when it was stored.
+    unfinished. `created_at` is the application's clock when it was stored. `about`, the
+    workouts a user message points at in the order sent, is empty on every other.
     """
 
     id: uuid.UUID
@@ -99,6 +116,7 @@ class StoredMessage:
     turn_end: TurnEnd | None
     turn_ended_at: datetime | None
     created_at: datetime
+    about: tuple[About, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -275,6 +293,39 @@ def _numbers(value: object) -> tuple[str, ...] | None:
     return tuple(value)
 
 
+def about_to_json(about: Sequence[About]) -> list[dict[str, Any]]:
+    """The workouts a message points at as the column holds them."""
+    return [
+        {"kind": one.kind, "id": str(one.id), "day": one.day.isoformat(), "title": one.title}
+        for one in about
+    ]
+
+
+def about_from_json(value: object) -> tuple[About, ...]:
+    """The workouts a message points at, read back from the column; none for null. A
+    ValueError for a value `about_to_json` would not write."""
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise ValueError("the workouts a message points at are stored as a list")
+    read: list[About] = []
+    for one in value:
+        if not isinstance(one, dict) or set(one) != {"kind", "id", "day", "title"}:
+            raise ValueError("a workout a message points at is stored as its four fields")
+        kind, title = one["kind"], one["title"]
+        if kind not in get_args(AboutKind) or not isinstance(title, str):
+            raise ValueError("a workout a message points at is stored as its kind and title")
+        read.append(
+            About(
+                kind=kind,
+                id=uuid.UUID(one["id"]),
+                day=date.fromisoformat(one["day"]),
+                title=title,
+            )
+        )
+    return tuple(read)
+
+
 def _stored(row: ConversationMessage) -> StoredMessage:
     usage = (
         None
@@ -304,6 +355,7 @@ def _stored(row: ConversationMessage) -> StoredMessage:
         turn_end=row.turn_end,  # type: ignore[arg-type]
         turn_ended_at=row.turn_ended_at,
         created_at=row.created_at,
+        about=about_from_json(row.about),
     )
 
 
@@ -325,13 +377,15 @@ def append_message(
     client_id: str | None = None,
     usage: Usage | None = None,
     unsupported_numbers: Sequence[str] | None = None,
+    about: Sequence[About] = (),
 ) -> StoredMessage:
     """Store `message` as the conversation's next, stored at `now`.
 
     A user message takes the `client_id` its sender gave it, and no other message
     does. An assistant message the provider ended takes its `usage`, and a stopped
     one has none. `unsupported_numbers`, the numbers of its text no tool gave, go
-    only on an assistant message. A ValueError for what does not belong to the
+    only on an assistant message. `about`, the workouts it points at, only on a user
+    message; none is stored as null. A ValueError for what does not belong to the
     message's role.
 
     It does not ask whether the conversation is deleted or whose it is: the loop
@@ -349,6 +403,8 @@ def append_message(
         raise ValueError("an assistant message the provider ended, and only one, has its usage")
     if role != "assistant" and unsupported_numbers is not None:
         raise ValueError("only an assistant message has unsupported numbers")
+    if role != "user" and about:
+        raise ValueError("only a user message points at workouts")
     row = ConversationMessage(
         conversation_id=conversation_id,
         seq=_next_seq(session, conversation_id),
@@ -363,6 +419,7 @@ def append_message(
         cache_write_tokens=None if usage is None else usage.cache_write_tokens,
         unsupported_numbers=None if unsupported_numbers is None else list(unsupported_numbers),
         client_id=client_id,
+        about=about_to_json(about) if about else None,
         created_at=now,
     )
     session.add(row)

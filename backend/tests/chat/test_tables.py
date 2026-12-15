@@ -18,6 +18,12 @@ STARTED_AT = datetime(2027, 2, 3, 18, 0, tzinfo=UTC)
 TEXT_PARTS = [{"type": "text", "text": "How was my week?"}]
 TABLES = ("conversation", "conversation_message")
 USAGE = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+ABOUT = {
+    "kind": "planned_session",
+    "id": "019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01",
+    "day": "2027-02-05",
+    "title": "Easy run",
+}
 
 
 def a_conversation(session: Session, **values: Any) -> Conversation:
@@ -132,6 +138,24 @@ def test_a_conversation_and_one_of_each_message_are_stored(engine: Engine) -> No
         ]
 
 
+def test_a_user_message_keeps_the_workouts_it_points_at_and_none_is_null(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        conversation = a_conversation(session)
+        session.add_all(
+            [
+                a_user_message(conversation, about=[ABOUT]),
+                a_user_message(conversation, seq=2, client_id="made-up-client-id-2", about=None),
+            ]
+        )
+
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select about, about is null from conversation_message order by seq")
+        ).all() == [([ABOUT], False), (None, True)]
+
+
 def test_no_native_form_is_stored_as_null_not_as_json_null(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         session.add(an_assistant_message(a_conversation(session), native=None))
@@ -234,6 +258,10 @@ def test_an_empty_title_and_one_of_sixty_characters_are_stored(engine: Engine, t
         (a_tool_message, {"model": "standin-model"}, "ck_conversation_message_assistant"),
         (a_tool_message, {"client_id": "id-1"}, "ck_conversation_message_user"),
         (a_tool_message, {"native": []}, "ck_conversation_message_assistant_only"),
+        # The workouts a message points at: a user message's alone, and a list.
+        (a_user_message, {"about": {"kind": "activity"}}, "ck_conversation_message_about"),
+        (an_assistant_message, {"about": [ABOUT]}, "ck_conversation_message_about_user_only"),
+        (a_tool_message, {"about": [ABOUT]}, "ck_conversation_message_about_user_only"),
     ],
 )
 def test_what_is_not_a_message_is_refused(
