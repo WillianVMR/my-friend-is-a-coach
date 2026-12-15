@@ -285,6 +285,26 @@ def generated_weeks(
 ) -> list[GeneratedWeek]:
     """The generated weeks whose Monday is from `first_day` to `last_day`, both included,
     oldest first, each from the newest plan that generated it (decided)."""
+    newest = newest_plans(session, athlete_id, first_day, last_day)
+    # One query for the warnings of every week of the period, and one for what the
+    # check for outside edits found of their sessions.
+    plan_ids = [plan.id for plan in newest.values()]
+    warnings = warnings_of(session, plan_ids)
+    outside = drifts_of(session, plan_ids)
+    return [
+        _generated_week(session, plan, warnings.get(plan.id, ()), outside.get(plan.id, {}))
+        for plan in newest.values()
+    ]
+
+
+def newest_plans(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
+) -> dict[date, Plan]:
+    """The newest plan of each generated week whose Monday is from `first_day` to
+    `last_day`, both included, by Monday, oldest first. One query, whatever the
+    length of the period. A week belongs to the newest plan that generated it
+    (decided): the latest `made_at`, then the greater id, as `newest_plan_of_week`
+    reads it."""
     plans = session.scalars(
         select(Plan)
         .where(
@@ -297,15 +317,7 @@ def generated_weeks(
     newest: dict[date, Plan] = {}
     for plan in plans:
         newest.setdefault(plan.week_start, plan)
-    # One query for the warnings of every week of the period, and one for what the
-    # check for outside edits found of their sessions.
-    plan_ids = [plan.id for plan in newest.values()]
-    warnings = warnings_of(session, plan_ids)
-    outside = drifts_of(session, plan_ids)
-    return [
-        _generated_week(session, plan, warnings.get(plan.id, ()), outside.get(plan.id, {}))
-        for plan in newest.values()
-    ]
+    return newest
 
 
 def warnings_of(
