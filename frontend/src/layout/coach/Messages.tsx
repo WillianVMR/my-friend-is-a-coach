@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
-import type { ShownMessage } from '../../api/types'
+import type { ShownAbout, ShownMessage } from '../../api/types'
+import { SentChips } from './AboutChips'
 import styles from './coach.module.css'
 import { DraftCard } from './DraftCard'
 import { PlainText } from './PlainText'
@@ -14,6 +15,7 @@ export function Messages({
   conversationId,
   messages,
   live,
+  liveAbout,
   notice,
   onTryAgain,
   onLeave,
@@ -23,10 +25,12 @@ export function Messages({
   messages: ShownMessage[]
   /** The turn running in this conversation, if one is. */
   live: LiveTurn | null
+  /** The workouts the message of the running turn points at, as its chips show them. */
+  liveAbout: ShownAbout[]
   /** A sentence about how this conversation's last stored turn ended, if the server holds none. */
   notice: Notice | null
   onTryAgain: (message: ShownMessage) => void
-  /** The athlete follows a link of a draft's card to another screen. */
+  /** The athlete follows a link of a draft's card or of a chip to another screen. */
   onLeave: () => void
 }) {
   // A turn sent again ("Try again") is stored already: while it runs, what
@@ -46,7 +50,11 @@ export function Messages({
             : null)
         return (
           <div key={athlete.id} className={styles.turn}>
-            <AthleteMessage text={athlete.text} />
+            <AthleteMessage
+              text={athlete.text}
+              about={athlete.about}
+              onLeave={onLeave}
+            />
             {replies.map((reply) => (
               <Fragment key={reply.id}>
                 <Reply
@@ -95,7 +103,11 @@ export function Messages({
       })}
       {live !== null && (
         <div className={styles.turn}>
-          <AthleteMessage text={live.said.text} />
+          <AthleteMessage
+            text={live.said.text}
+            about={liveAbout}
+            onLeave={onLeave}
+          />
           {live.replies.map((reply, index) => (
             <Reply
               key={index}
@@ -110,11 +122,20 @@ export function Messages({
   )
 }
 
-function AthleteMessage({ text }: { text: string }) {
+function AthleteMessage({
+  text,
+  about,
+  onLeave,
+}: {
+  text: string
+  about: ShownAbout[]
+  onLeave: () => void
+}) {
   return (
     <div className={styles.athlete}>
       <span className={styles.hidden}>You: </span>
       {text}
+      <SentChips about={about} onLeave={onLeave} />
     </div>
   )
 }

@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { logout, sessionQueryKey } from '../api/auth'
 import styles from './AppShell.module.css'
-import { AskCoachContext } from './coach/askCoach'
+import { AskCoachContext, type AskCoach } from './coach/askCoach'
 import { CoachPanel, type AskedOfCoach } from './coach/CoachPanel'
 import { screens } from './screens'
 
@@ -16,7 +16,8 @@ import { screens } from './screens'
  * Nothing of it is in the address: reloading the page closes it.
  *
  * A screen may ask for the coach (`useAskCoach`): the panel opens with a
- * sentence in its message box, unsent (step C3 of the coach).
+ * sentence in its message box, unsent (step C3 of the coach), or with a
+ * workout attached to the next message.
  */
 export function AppShell() {
   const queryClient = useQueryClient()
@@ -27,10 +28,16 @@ export function AppShell() {
   const coachButton = useRef<HTMLButtonElement>(null)
   // What a screen last asked of the coach; a new object for each ask.
   const [asked, setAsked] = useState<AskedOfCoach | null>(null)
-  const askCoach = useCallback((text: string) => {
-    setCoachOpened(true)
-    setCoachOpen(true)
-    setAsked({ text })
+  const askCoach = useMemo<AskCoach>(() => {
+    const opened = (ask: AskedOfCoach) => {
+      setCoachOpened(true)
+      setCoachOpen(true)
+      setAsked(ask)
+    }
+    return {
+      ask: (text) => opened({ text }),
+      attach: (workout) => opened({ workout }),
+    }
   }, [])
 
   async function logOut() {

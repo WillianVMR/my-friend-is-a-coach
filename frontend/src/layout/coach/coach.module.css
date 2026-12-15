@@ -138,7 +138,8 @@
 
 .box {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* Never wider than the panel: a long title of a chip is cut instead. */
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.375rem 0.75rem;
   align-items: end;
   padding: 0.5rem 1rem 1rem;
@@ -169,18 +170,113 @@
   font-size: 0.875rem;
 }
 
-.box button {
+.box .send {
   grid-column: 2;
   grid-row: 2;
 }
 
-.box button[aria-disabled='true'] {
+/* The chips take the row under the label; the text and Send the next. */
+.withChips .send {
+  grid-row: 3;
+}
+
+.box .send[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
 
 .problem {
   color: var(--danger);
+}
+
+/*
+ * The workouts a message points at: in the box, above the text, and under
+ * the athlete's text once sent. They wrap; a long title is cut.
+ */
+.chips {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+}
+
+.athlete .chips {
+  margin-top: 0.5rem;
+}
+
+.chips li {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.125rem 0.25rem 0.125rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+a.chip {
+  padding-right: 0.625rem;
+  min-height: 2rem;
+}
+
+a.chip:hover .chipTitle {
+  text-decoration: underline;
+}
+
+.chipKind {
+  flex: none;
+  font-weight: 600;
+}
+
+.chipTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipDay {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+/* Tall enough for a thumb. */
+.chipRemove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chipRemove:hover {
+  color: var(--ink);
+  background: var(--paper);
 }
 
 .limit {
