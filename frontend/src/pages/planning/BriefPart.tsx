@@ -142,7 +142,7 @@ function AskButton({ askCoach }: { askCoach: AskCoach }) {
     <button
       type="button"
       className={styles.quiet}
-      onClick={() => askCoach(DRAFT_IT)}
+      onClick={() => askCoach.ask(DRAFT_IT)}
     >
       Ask the coach to draft it
     </button>

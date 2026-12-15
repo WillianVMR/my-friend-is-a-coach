@@ -25,6 +25,11 @@
   color: var(--ink-soft);
 }
 
+/* "Ask the coach about this", under the line that says what it was. */
+.ask {
+  margin: -0.75rem 0 1rem;
+}
+
 /* A copy that is not counted says so before any of its numbers. */
 .setAside {
   max-width: 34rem;

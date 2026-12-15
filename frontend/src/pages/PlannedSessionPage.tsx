@@ -22,6 +22,7 @@ import {
   formatWatts,
   formatWeekday,
 } from '../format'
+import { AskAboutThis } from '../layout/coach/AskAboutThis'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
 import { StepList } from './calendar/Steps'
@@ -156,6 +157,15 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       <p className={own.change}>
         <Link to="/planning">Change it on Planning</Link>
       </p>
+      <AskAboutThis
+        workout={{
+          kind: 'planned_session',
+          id: session.id,
+          day: session.day,
+          title: session.title,
+        }}
+        paragraph={own.ask}
+      />
 
       <div role="group" aria-label="Numbers" className={styles.section}>
         <dl className={styles.numbers}>

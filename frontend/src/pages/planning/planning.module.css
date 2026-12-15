@@ -648,6 +648,13 @@
   cursor: not-allowed;
 }
 
+/* A session's "Change" and "Ask the coach about this", side by side; they wrap on a phone. */
+.sessionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
 /* A session's actions or the form of a session added, in place under its line. */
 .actions {
   margin: 0.5rem 0 0;

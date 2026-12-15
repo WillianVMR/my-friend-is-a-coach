@@ -12,8 +12,10 @@ export const coachNotConnected: CoachStatus = {
 /**
  * The coach's status, not connected, for a screen that asks it without
  * opening the panel: Planning's closed brief does, to know whether to offer
- * "Ask the coach to draft it" (step C3 of the coach). Not connected, it
- * offers nothing, and the screen is as it was before the button.
+ * "Ask the coach to draft it" (step C3 of the coach), and so do the pages of
+ * a planned session and of an activity and Planning's rows, to know whether
+ * to offer "Ask the coach about this". Not connected, it offers nothing, and
+ * the screen is as it was before the button.
  */
 export const coachOffRoutes = {
   'GET /api/v1/coach': () => Response.json(coachNotConnected),
