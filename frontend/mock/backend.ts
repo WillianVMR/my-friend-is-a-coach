@@ -1765,7 +1765,8 @@ function activity(
     elapsed_seconds:
       seconds === null ? null : seconds + Math.round(seconds * 0.04),
     distance_m: listed.distance_m,
-    average_heartrate: 118 + (serial % 30),
+    // Nothing recorded of an entry typed in by hand.
+    average_heartrate: seconds === null ? null : 118 + (serial % 30),
     average_watts: watts,
     normalized_watts: watts === null ? null : watts + 12.4,
     intervals_normalized_watts: watts === null ? null : watts + 13,
@@ -10090,10 +10091,12 @@ const OVER_UNDERS_TWO_KINDS = OVER_UNDERS_WORK(
  * each length a ride here has.
  */
 const OUTDOORS_TEXT: Record<number, string> = {
+  2700: '- 45m 69-83% LTHR',
   3600: '- 1h 69-83% LTHR',
   5400: '- 1h30m 69-83% LTHR',
   9000: '- 2h30m 69-83% LTHR',
   10800: '- 3h 69-83% LTHR',
+  15600: '- 4h20m 69-83% LTHR',
 }
 
 /** An easy ride on the trainer is one work step by power at 56–75% of FTP; its text by length. */
