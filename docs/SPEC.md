@@ -1114,8 +1114,8 @@ checks (7.4) since stage 2. Weeks are generated on Planning since step 11 of sta
 session (below). Since step 12 of stage 3 a planned card carries its marks in
 words, a session changed by hand among them (below, "Edits"), and since step 21 of
 stage 3 a session edited outside the application (below, "Marks and warnings";
-14.4). Still not built: the compliance mark, which comes with matching in stage 4
-(13.1); the other markers (goals, phase boundaries); a link from a
+14.4). Since step 2 of stage 4 the compliance mark, the class of 13.1's match (below,
+"Since step 2 of stage 4"). Still not built: the other markers (goals, phase boundaries); a link from a
 card to Planning, left out by the athlete on 2026-12-04 (step 12 of stage 2): the
 page of a planned session leads there instead; and readiness (8.7), which comes in
 stage 4 (17).
@@ -1132,6 +1132,16 @@ stage 4 (17).
   explained once under the month and said in words in the week list. What was
   flagged, from when to when, is on the activity's page. **Built.**
 - Where readiness is shown is still open, until stage 4.
+
+**Since step 2 of stage 4** (2026-12-15) the Calendar and the pages of a planned
+session and of an activity show the match of 13.1, as `GET /calendar`,
+`GET /plan/sessions/{id}` and `GET /activities/{id}` give it (16). The frontend
+shows the class and works out none (D1, D2): each class has one fixed word, "Done as
+planned", "Partial", "Exceeded", "Missed" and "Unplanned", and a pair with no ratio
+to judge by says "Done". A ratio is written as a percent by the number formatter,
+which is formatting, and a ratio that is null is left out, not written as a dash.
+The compliance mark of the session card above is this class; R21's first half is
+closed by it.
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -8813,6 +8823,9 @@ draft (2, "D1 and D2 since step C4 of the coach"). The planner's side is
   - `no_such_session`: "A session to remove is not in the week." Also an id named
     twice.
   - `locked_session`: "A session to remove is locked."
+  - `trained_session`: "A session to remove was already trained." A session named
+    in `remove` that is paired with an activity today (13.1), since step 2 of stage
+    4 (R265).
   - `changes_nothing`: "The draft changes nothing."
 
   Everything else a week rule finds is a warning: the week as the draft leaves it is
@@ -8825,7 +8838,15 @@ draft (2, "D1 and D2 since step C4 of the coach"). The planner's side is
   of `add` (its day, then `build`), then the overlaps, then whether anything
   changes. With `remove_all` every held session that is not deleted, not locked and
   not of a day before today goes; a locked session and those of a day gone by stay,
-  without an error (a ruling of the checker in the contract).
+  without an error (a ruling of the checker in the contract). Since step 2 of stage
+  4 it also takes `trained`, the ids of the week's sessions paired with an activity
+  (13.1): an id of `remove` is checked for `trained_session` after `past_day`, and
+  under `remove_all` a trained session stays without an error, like a locked one.
+  The ids are read once with the week the editor reads (`trained_of` in
+  `app/editing/store.py`, in `read_week`), so a preview, an apply and
+  `propose_sessions` judge with them, and only `WriteSessions` reads them: every
+  other command of the editor is as it was, and the editor by hand may still change
+  a session already trained (a ruling of the checker, approved with the plan).
 
 **The coach's sessions written into a week** (step C4 of the coach; 12.1). The
 command `WriteSessions(remove, add, remove_all)` (`app/editing/commands.py`) writes a
@@ -12499,9 +12520,10 @@ the target range.
 stored nowhere: no table, no migration, no pass. `match` in
 `app/adaptation/matching.py` is a pure function of a period's standing sessions,
 its activities, today and the days of its generated weeks; `matches` in
-`app/adaptation/reads.py` reads them and runs it. Nothing calls `matches` yet but
-its tests; step 2 puts it behind the Calendar. The rules marked a ruling are the
-checker's, approved by the athlete with the plan on 2026-12-15.
+`app/adaptation/reads.py` reads them and runs it. Since step 2 of stage 4 three
+routes read it through one module, `app/api/matched.py` (below, "What the three
+answers give"), and the coach's draft through the editor. The rules marked a ruling
+are the checker's, approved by the athlete with the plan on 2026-12-15.
 
 - **What is read.** The sessions that stand (status `planned`) of the generated
   weeks, each week from its newest plan (`app.planner.store.newest_plans`, which
@@ -12553,6 +12575,37 @@ checker's, approved by the athlete with the plan on 2026-12-15.
 - **Decided by the writer**, not by the plan: an activity with neither a moving
   time nor a time from start to finish is judged by its load alone, and a pair
   with no ratio at all has no class.
+
+**What the three answers give** (step 2 of stage 4, 2026-12-15; 16). One module,
+`app/api/matched.py`, turns `matches` into what the routes answer; nothing else
+works out a ratio or a class, and a ratio is rounded to 6 decimals there, where the
+answer is made, and nowhere else. Today is each route's clock, on the athlete's
+calendar. The rulings are the checker's, approved by the athlete with the plan on
+2026-12-15: these three answers and their fields, and no change to the shared
+`PlanSession` and `CalendarActivity`, so Planning's answers stay as they are.
+
+- **The Calendar** gives, beside its weeks, `matches`: every pair of which the
+  session or the activity is on a day of the weeks answered, by the session's day,
+  start and id, each with both halves' ids, days and the session's title and the
+  activity's name, its class (`kind`, null for a pair with no ratio), `adjacent`
+  and the two ratios; `missed`, the ids of the weeks' sessions that are missed; and
+  `unplanned`, the ids of the weeks' activities that are unplanned. The half of a
+  pair just outside the weeks is read in one query a side, only when there is one.
+- **The page of a planned session** gives `done`, the activity that carried it out
+  with its day, name, start on the athlete's clock, time, the load it brings and
+  whose it is (`load_brought`, as the Calendar's card), the class, `adjacent` and
+  the ratios, or null; and `missed`. A session skipped is neither.
+- **The page of an activity** gives `planned`, the session it carried out with its
+  day, title, start, planned time and load, the class, `adjacent` and the ratios,
+  or null; and `unplanned`. A copy set aside and an activity of sport `other` are
+  neither, since the matching never reads them.
+- Each page reads the matching of its day and the day on each side, so both halves
+  of a pair with a half on its day are in it.
+- **The coach** reads none of it yet (step 10's, with its own real-call check): its
+  tools read the same reads, `get_week` selecting the Calendar's fields it always
+  did and the two pages' reads called without a clock, which leaves `done` and
+  `planned` null. A draft of the coach that removes a session already trained is
+  refused with `trained_session` (10.2, 15.3; R265).
 
 ### 13.2 Rules
 
@@ -13853,7 +13906,8 @@ their forms (15.4).
   today: the sessions of the days before today and the locked ones stay, under
   `remove_all` without an error, and named in `remove` or added on a day before
   today are refused (`past_day`, `locked_session`); today is still open, so today's
-  session may be taken away or written again (pick 2). A session changes only by
+  session may be taken away or written again (pick 2), unless it is already paired
+  with an activity (`trained_session`, since step 2 of stage 4; R265). A session changes only by
   being taken away by its id and written again, so the one used is a new session
   with a new id (a ruling of the checker). No tool reads the windows of the week
   under way, `get_brief_options` giving those of the week Generate makes: the coach
@@ -15209,7 +15263,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
-| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused) |
@@ -15257,6 +15311,21 @@ the sessions that stand, so a skipped one is listed and counted in none of them
 `planned` also has `edited` and `warnings`, as `GET /plan/weeks` says them of the
 same week, and each planned session `warned` (below).
 
+Since step 2 of stage 4 (2026-12-15) the answer has three fields more beside
+`weeks` (13.1, "What the three answers give"). `matches`: every pair of which the
+session or the activity is on a day of the weeks answered, ordered by the session's
+day, start and id, each with `session_id`, `session_day`, `session_title`,
+`activity_id`, `activity_day`, `activity_name` (null for an activity with no name),
+`kind` (`done_as_planned`, `partial`, `exceeded`, or null only for a pair with no
+ratio to judge by), `adjacent` (the activity is on the day before or after the
+session's) and `time_ratio` and `load_ratio`, the activity's over the session's, a
+number or null, rounded to 6 decimals. The other half may be on the day just outside
+the weeks, and is given all the same. `missed`: the ids of the planned sessions of
+the weeks whose class is missed. `unplanned`: the ids of the activities of the weeks
+that are unplanned. Before the first sync the three are empty. A day's sessions and
+activities and what a week adds up to are as before. Today is the route's clock.
+The coach's `get_week` reads the same read and takes none of the three (step 10's).
+
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
 
@@ -15294,6 +15363,17 @@ heart-rate load of ours (a ruling of step 4 of stage 3). A run's or a swim's
 `pace_load`, `threshold_pace` and `threshold_pace_source` are now given only when
 its load of ours is from pace, not when it is a heart-rate load (a ruling). The
 names of the fields are rulings of step 4 of stage 3.
+
+Since step 2 of stage 4 (2026-12-15) the detail also has `planned`, the planned
+session the activity carried out (13.1), or null for an activity with no pair:
+`session_id`, `session_day`, `session_title`, `start` ("HH:MM" on the athlete's
+clock), `seconds` and `load`, the session's planned ones, and `kind`, `adjacent`,
+`time_ratio` and `load_ratio` as `GET /calendar` gives them; and `unplanned`, true
+when the activity is unplanned, `planned` then null. A copy set aside and an
+activity of sport `other` have `planned` null and `unplanned` false. The route takes
+the application's clock for today, as the Calendar's does; the answer of
+`POST /activities/{id}/dedup` does too. An activity gone from Intervals.icu is not
+found, as before.
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -16235,6 +16315,18 @@ Since step 16 of stage 3, part 2 (2026-12-10), it answers `test`, null unless th
 session's template id is a test's id among the installed threshold tests, else its
 `marker` and `after`, the fixed sentence of what to do once the test is done
 (`focus.AFTER_TEST`, 4.1), which holds no number.
+Since step 2 of stage 4 (2026-12-15) it answers `done`, the activity that carried
+the session out (13.1), or null for a session with no pair: `activity_id`,
+`activity_day`, `activity_name`, `start` ("HH:MM" on the athlete's clock, the
+activity's start as the matching holds it; ruled by the checker on 2026-12-15 in
+place of an instant, since this answer carries no time zone), `seconds` (its moving
+time, or the time from start to finish where the device gave none, or null), `load`
+and `load_source` (`ours`, `intervals` or null: the load it brings and whose it is,
+as the Calendar's card gives them), and `kind`, `adjacent`, `time_ratio` and
+`load_ratio` as `GET /calendar` gives them; and `missed`, true when the session is
+missed, `done` then null. A session skipped has `done` null and `missed` false. A
+session found only in the newest plan of its week is unchanged. Today is the
+route's clock.
 
 **The commands** (12.1, "Commands as built"), built in step 11 of stage 3. Both
 routes are behind the login, and a request without a session is refused with 401
@@ -21639,6 +21731,60 @@ written"): eleven steps, one pull request each.
       of Intervals.icu, no write, no real data: every ride in the tests is made
       up.
     - The writer admitted no piped run.
+- Matching on the screens (step 2; 13.1, 4.1, 16, 10.2, 15.3), on 2026-12-15. The
+  match of step 1 reaches three answers through one module, `app/api/matched.py`,
+  which holds their response models and turns `app.adaptation.reads.matches` into
+  them; nothing else works out a ratio or a class, and a ratio is rounded to 6
+  decimals there. `GET /calendar` gives `matches`, `missed` and `unplanned` beside
+  its weeks; `GET /plan/sessions/{id}` gives `done` and `missed`;
+  `GET /activities/{id}` gives `planned` and `unplanned`, and takes the
+  application's clock now, as the Calendar's route does (13.1, "What the three
+  answers give"; 16). The frontend shows the class in one fixed word and works out
+  none (4.1). The coach's draft keeps a session already trained: `week_as_written`
+  takes `trained`, the ids of the week's sessions paired with an activity, read
+  once in `read_week` (`trained_of`), and refuses one named in `remove` with the
+  new case `trained_session`, "A session to remove was already trained.", after
+  `past_day`; under `remove_all` it stays without an error (10.2, 15.3). No
+  migration.
+  - **Rulings of the checker, approved by the athlete with the plan** on
+    2026-12-15: the three answers and their fields, as the wire between the two
+    writers fixed them; a session already trained is kept from the coach's draft;
+    no change to the shared `PlanSession` and `CalendarActivity`, so Planning's
+    answers and examples stay as they are.
+  - **A ruling of the checker on 2026-12-15, during the build:** the session's
+    `done.start` is "HH:MM" on the athlete's clock, as the matching holds it, in
+    place of an instant: the session's answer carries no time zone, so the frontend
+    could not write an instant on the athlete's clock.
+  - **A ruling of the checker on 2026-12-15, during the build:** the coach's prompt
+    does not change in this step. Its test, which asks every case of a refused draft
+    to be in the prompt's words, leaves `trained_session` out by name in one
+    constant, `NOT_YET_IN_WORDS`, and a test holds that constant to that one case.
+    The coach reads the case's fixed sentence in its tool's result, which a test
+    holds. The first later step that changes the prompt (step 9 or 10, each with
+    its real-call check) puts it into words and removes the exception (R292).
+  - **The coach's tools are unchanged:** `get_week` reads `read_calendar`, which
+    now holds the match, and still selects only the fields it did; the reads of
+    the two pages leave `done` and `planned` null and `missed` and `unplanned`
+    false when called without a clock, as the coach's `get_planned_session`,
+    `get_activity` and an attached workout call them. No tool's schema or
+    description changed, so no real-call run was needed. A test holds the three
+    tools' results to the match's absence on a week that holds pairs, a missed
+    session and an unplanned ride.
+  - **Decided by the writer:** each page reads the matching of its day and the day
+    on each side, so both halves of a pair are in what it read; the Calendar takes
+    the titles and names of the halves it lists itself, and reads those of a half
+    outside its weeks in one query a side, only when there is one; `Editing` holds
+    the trained ids as a field, `trained`, empty by default, so the editor's other
+    constructions (the history, a week not planned yet, the real-call check) are as
+    they were.
+  - **Left out:** a correction of a match by hand (decided by the athlete on
+    2026-12-15); the editor by hand may still change a session already trained,
+    only the coach's draft is held (a test says so for a move and a delete); what a
+    week adds up to in classes, which is the report's (steps 6 and 7); key
+    sessions' time in range (step 3).
+  - **Closed:** R265, and R21's first half (the pairing and the compliance mark).
+  - **Risks:** R289 to R292 opened.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -21678,7 +21824,7 @@ of it: it is stage 2.
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved. Since step 4 of stage 3 heart-rate load is built: an outdoor ride and any activity of another sport, and a run or a swim with no load from pace on the athlete's own threshold, bring our heart-rate load once the athlete's own LTHR and maximum heart rate hold and a weighting is set, and Intervals.icu's otherwise (8.5). The series the check builds takes ours on Intervals.icu's heart rates for outdoor rides and other sports. Measured on 2026-12-07, with every heart-rate activity on our load on Intervals.icu's heart rates and the weighting set in the profile, fitness and fatigue agreed with Intervals.icu's daily values on 275 of 275 days, heart-rate loads making 38% of all load. So the load borrowed is now only where nothing of the athlete's is set, or nothing was recorded to compute one from |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). Where readiness is shown is open until stage 4 |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown is open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
@@ -21891,7 +22037,7 @@ of it: it is stage 2.
 | R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
 | R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard. The one real run of the check's sessions question, on 2026-12-12, missed no schema (15.5), which settles nothing about how often |
 | R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5); its second run, on 2026-12-15, took 56.9 seconds over four calls, under the 90-second bound, with one silence of 31.5 seconds, the longest real turn seen. Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
-| R265 | Today counts as open in a draft of the week under way (the athlete's pick, 2026-12-15; 15.3), so today's session may be changed or taken away even when it is already done, since nothing matches an activity done to a planned session until stage 4. Found when the coach may change the week under way | The coach may rewrite or remove a session the athlete has already trained, and the week then no longer shows what was planned for it | Open, accepted with the pick: stage 4's matching of done to planned settles it |
+| R265 | Today counts as open in a draft of the week under way (the athlete's pick, 2026-12-15; 15.3), so today's session may be changed or taken away even when it is already done, since nothing matches an activity done to a planned session until stage 4. Found when the coach may change the week under way | The coach may rewrite or remove a session the athlete has already trained, and the week then no longer shows what was planned for it | Closed by step 2 of stage 4 (2026-12-15): a session of the week paired with an activity today (13.1) is kept from the coach's draft like a day that has passed. `week_as_written` refuses one named in `remove` with `trained_session`, "A session to remove was already trained.", after `past_day`, and keeps it under `remove_all`; the ids are read with the week the editor reads, so the preview, the apply and `propose_sessions` judge with them (10.2, 15.3). The editor by hand may still change it (a ruling approved with the plan); the coach is told of it only by the refusal's sentence until its prompt names it (R292) |
 | R266 | No tool reads the windows of the week under way: `get_brief_options` gives those of the week Generate makes (a ruling of the checker, 2026-12-15; 15.3). Found when the coach may change the week under way | A session the coach moves or adds in the week under way may fall outside the athlete's availability; the coach cannot see it before the draft | Open: the coach keeps a session's day and start or says it could not check the time, and the draft's warnings name a session outside a window. A read of this week's windows would settle it |
 | R267 | A week under way that was never made cannot be drafted, as it cannot be generated (Generate's rule of 2026-12-04, the athlete's pick of 2026-12-15; 15.3). Found when the coach may change the week under way | An athlete with no plan this week, past its Monday, gets nothing from the coach or Generate until the coming week | Open, accepted with the pick: the tool refuses with `NOT_PLANNED` and the coach says so |
 | R268 | The coach's reply is read for `**` alone (4.6): any other Markdown the model writes, a heading, a table, a single asterisk, a link, still shows raw, and a bold run shows its asterisks while it streams, until its closing pair arrives. Found when the coach may change the week under way | A reply may show stray symbols, and bold flickers in while a turn runs | Open, accepted with the athlete's pick: the prompt names what the screen shows and what it does not |
@@ -21915,6 +22061,10 @@ of it: it is stage 2.
 | R286 | **Verify:** how a multisport recording reaches Intervals.icu, as one activity or as one per leg (13.1, step 1 of stage 4) | If one activity, of another type than the legs' sports, a brick's legs find nothing of their sport and read as missed | Open: look at a real brick recorded as one multisport activity once one is synced |
 | R287 | "Partial" wins over "exceeded" (13.1, rule of the class of a pair) | A session cut short and ridden much harder reads only as partial | Open, by the ruling approved with the plan; the key-session measures of step 3 of stage 4 may show what the class hides |
 | R288 | An adjacent-day pair (13.1) may join a session to an activity that was simply another one, done on the next or the day before | A session reads as done, and an activity as planned, when neither was | Since the review of step 1 of stage 4 a session looks at an adjacent day only once its own day is over, so an extra ride is not read at once as the next day's session done early; once that day has passed without a ride of its sport, it still is. Open: only a correction by hand could undo it, which is not built (decided by the athlete on 2026-12-15); the rules will take the athlete's choices as an input, as the copies do, once use shows wrong pairs |
+| R289 | The first real pairs are seen on the Calendar and the two pages that step 2 of stage 4 builds (13.1, 16): what the athlete sees after its deploy is the evidence R285 waits for | A pair or a class that real recordings get wrong is shown to the athlete before any test has seen it | Open: the athlete's look at the Calendar after the deploy; what it finds settles R285, R286 and R288 or opens rows of their own |
+| R290 | A mark is worked out for today (13.1), so it may change from one day to the next: an activity paired with Monday's session on Wednesday may go to Wednesday's on Thursday, and Monday's then reads as missed; a session not missed today is missed the day after next | The athlete sees a card's mark change with no edit and no sync, and may read it as a fault | Open, as the rule stands (step 1 of stage 4, "Known of the rule"); what the weekly report judged is kept by the report (step 6), not by the match |
+| R291 | Three routes read the matching since step 2 of stage 4 (16): `GET /calendar` three queries more, and one more a side when a pair crosses the edge of its weeks; each page three more and one more when it has a pair. The coach's `get_week` reads the Calendar's read and pays them too, without using them | A slower answer on a free host and a free database (5.4), most on the Calendar's month | Open, harmless at one athlete: the queries do not grow with the period (13.1); measured by the writer, the week of the made-up test went from 12 queries to 16 |
+| R292 | The coach is told of a session already trained only by the refusal's fixed sentence in its tool's result (`trained_session`), not by its instructions: the prompt does not change in step 2 of stage 4, and its test leaves the case out by name (`NOT_YET_IN_WORDS` in `backend/tests/chat/test_prompts.py`; a ruling of the checker, 2026-12-15) | The coach may draft the removal of a session already done, be refused, and only then learn why, at the cost of a turn | Open: closed by the first later step that changes the prompt (step 9 or 10 of stage 4, each with its real-call check), which puts the case into words and removes the exception |
 
 ---
 
