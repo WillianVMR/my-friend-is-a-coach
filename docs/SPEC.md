@@ -21385,8 +21385,15 @@ athlete on 2026-12-08).
   of this document that say in the present where something is documented) name
   the file that holds it now. `LICENSE.md` holds the PolyForm Noncommercial License
   1.0.0, word for word from its official repository, under the line
-  `Required Notice: Copyright WillianVMR (https://github.com/WillianVMR)`. No code,
-  no test and no dependency changed.
+  `Required Notice: Copyright WillianVMR (https://github.com/WillianVMR)`. The page
+  shows seven screenshots under `docs/images/`: `planning-week.png`,
+  `planning-outline.png`, `coach-draft.png`, `calendar-month.png`,
+  `planned-session.png`, `statistics-fitness.png` and `phone-planning.png`, the last
+  at phone width. They are made from the mock by `frontend/scripts/screenshots.mjs`
+  (`pnpm screenshots`, `docs/development.md`), which drives the Google Chrome
+  already installed and adds no dependency; since the mock follows the clock, the
+  images show the day they were made. No application code, no test and no
+  dependency changed.
   - **Decided by the athlete** on 2026-12-15: the page is for athletes, to use it;
     way 1 of the plan, a product page with the developer material moved to `docs/`;
     the screenshots made by a script with no new dependency; the licence PolyForm
@@ -21398,7 +21405,9 @@ athlete on 2026-12-08).
     "as the README explains" (4.4), stays, and the page keeps it true by naming the
     coach's connection under "Run it for real" with a link to `docs/coach.md`; the
     screenshots under `docs/images/` are made from the mock only, never from real
-    data.
+    data; the image of the methodology on Settings was dropped, because the mock's
+    methodologies are invented ones with made-up names, which would contradict the
+    four real ones the page names.
   - Checks and the athlete's read of the page: to be recorded by the checker
   - **Risks:** R282 to R284 opened.
 
@@ -21692,7 +21701,7 @@ of it: it is stage 2.
 | R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 | R282 | The licence, PolyForm Noncommercial 1.0.0, is not an open-source licence (the README as the product's page, 17). Found when the licence was added | The code cannot be taken into open-source projects, nor into anything used for financial gain; the terms that some hosts and tools offer to "open source" projects do not apply to this repository; someone who reads "public" as "open source" may expect rights it does not give | By the athlete's choice (17). The README and `LICENSE.md` say "source available, free for noncommercial use", and nothing in the repository calls it open source. Open: whether a free tier this project uses (5.4) or a tool of its CI asks for an open-source licence was not looked at |
 | R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
-| R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The screenshots come from the mock by a script, so they can be made again when a screen changes. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
+| R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The seven screenshots come from the mock by `frontend/scripts/screenshots.mjs` (`pnpm screenshots`), so they can be made again when a screen changes; they show the day they were made, since the mock follows the clock. The image of the methodology on Settings was left out, since the mock's methodologies have made-up names. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
 
 ---
 

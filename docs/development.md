@@ -160,7 +160,7 @@ The images under `docs/images/` are made from the mock, never from real data, by
 `frontend/scripts/screenshots.mjs`. From `frontend/`:
 
 ```bash
-pnpm screenshots                          # every image
+pnpm screenshots                                    # every image
 SHOTS=coach-draft,calendar-month pnpm screenshots   # only those named
 ```
 
