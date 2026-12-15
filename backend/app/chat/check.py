@@ -85,7 +85,31 @@ reason or by the engine's case; whether one stood, and of the last that stood ho
 sessions on how many days and its warnings counted by rule; the tokens and seconds of all
 calls; whether every number of the reply is supported, as a turn's are checked; and
 whether a tool was called twice in one answer. It holds when every call was accepted, a
-draft stood and the last answer ended with text.
+draft stood and the last answer ended with text. A draft for the week under way
+(`week` `under_way`) is answered as the tool answers it on a Friday, whose week was never
+made: refused with `NOT_PLANNED`.
+
+When the sessions question held, the question of the week under way is asked (decided by
+the athlete on 2026-12-15). It shows that a model given the real instructions changes a
+session of the week under way through `propose_sessions` with `week` `under_way`. It is
+sent the same instructions and tools, and a question that says it is a check with
+invented data and quotes the athlete asking to shorten their run of this Friday to 15
+minutes. The made-up week is planned and under way: today is its Wednesday, and it holds
+five sessions the coach wrote, each with a made-up id, two of them on the days before
+today and a run on the Friday (`under_way_week`), on a rider's and a runner's made-up
+thresholds. `get_week` is answered with that week (`under_way_week_read`), whatever day
+it asked. The first `propose_sessions` of an answer is judged by the tool's own code on
+that week when it asks for the week under way, and on the made-up coming week, empty
+and never made, when it asks for the week Generate makes. At most six calls. It prints,
+besides each call's lines: how many calls; whether `propose_sessions` was called; how
+many drafts, by the week asked; how many were refused or asked for the coming week
+before one for the week under way stood, by outcome; whether the last draft that stood
+is for the week under way, and if so whether Friday's run in it is 15 minutes long and
+whether every session of the days before today is as it was; the tokens and seconds;
+whether the reply's numbers are supported; and whether a tool was called twice in one
+answer. It holds when every call was accepted, the last draft that stood is for the week
+under way, Friday's run in it is 15 minutes long, no session of a day before today
+changed in it, and the last answer ended with text.
 
 A real tool the model calls, other than those a question answers, is
 answered with a fixed error and nothing is run. The command opens no database
@@ -103,10 +127,13 @@ Exit status 0 when every question asked held, 1 when any did not, 2 when no
 provider or key is set or the command is given another argument.
 """
 
+import dataclasses
 import json
 import logging
+import math
 import re
 import sys
+import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, time, timedelta
@@ -115,9 +142,11 @@ from typing import Literal, TextIO
 
 from pydantic import ValidationError
 
-from app.athlete.availability import Limits, Window
+from app.api.planned import made_session
+from app.athlete.availability import Limits, Window, clock_text
 from app.athlete.week import week_of
 from app.chat.contract import (
+    JSON,
     AnswerEnd,
     ChatProvider,
     CountsThinking,
@@ -157,7 +186,7 @@ from app.chat.tools.brief_options import (
     OptionsTemplate,
     OptionsWindow,
 )
-from app.chat.tools.common import NoArguments
+from app.chat.tools.common import NoArguments, double_place
 from app.chat.tools.propose_brief import (
     PROPOSE_BRIEF,
     DraftBrief,
@@ -168,21 +197,30 @@ from app.chat.tools.propose_brief import (
     ProposeResult,
 )
 from app.chat.tools.propose_sessions import (
+    NOT_PLANNED,
     PROPOSE_SESSIONS,
     UNMADE,
     ProposeSessionsArguments,
     ProposeSessionsResult,
     ReadWeek,
+    SessionsDraft,
     SessionsRefused,
     judged,
     reason_refusal,
     written_of,
 )
-from app.chat.tools.week import GET_WEEK, DoneSums, WeekDay, WeekResult
-from app.editing.commands import Editing
+from app.chat.tools.week import (
+    GET_WEEK,
+    DoneSums,
+    PlannedItem,
+    PlannedSums,
+    WeekDay,
+    WeekResult,
+)
+from app.editing.commands import Editing, Held, Refusal, WriteSessions, apply
 from app.editing.preview import Checked, reading_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_installed
-from app.methodology.schema import PhaseName
+from app.methodology.schema import PhaseName, Sport
 from app.planner import written as planned_written
 from app.planner.model import Snapshot
 from app.planner.week import LIMITED_BY
@@ -493,6 +531,117 @@ SESSIONS_WINDOWS = {
 SESSIONS_NOT_ASKED = "The sessions question was not asked, since the first did not hold."
 NO_METHODOLOGY = "The sessions question was not asked: no methodology is installed."
 SESSIONS_HELD = "The sessions question held as the adapter expects."
+
+# --- the question of the week under way ----------------------------------------------------------
+
+UNDER_WAY_QUESTION = (
+    "This is a check of a connection, with invented data only: nothing about a real athlete "
+    'is involved. The athlete writes: "Shorten my run this Friday to 15 minutes." Read the '
+    "week first, then draft the change."
+)
+# The reads, the draft, two more tries, and the final text.
+UNDER_WAY_CALLS = 6
+# Wednesday of the made-up week: Monday and Tuesday have passed.
+UNDER_WAY_TODAY = _on(2)
+# The run to shorten, and the length the athlete asks for.
+UNDER_WAY_RUN_DAY = _on(4)
+UNDER_WAY_SECONDS = 15 * 60
+UNDER_WAY_SNAPSHOT = Snapshot(ftp=250.0, lthr=165.0, threshold_pace=270.0, css=None)
+UNDER_WAY_SPORTS: tuple[Sport, ...] = ("bike", "run")
+# The made-up week's target load, as the plan would hold it.
+UNDER_WAY_TARGET = 420.0
+# Every day of the made-up week, from early to late, for both sports.
+UNDER_WAY_WINDOWS = (Window(time(5, 0), time(21, 0), ("bike", "run")),)
+
+
+def _a_step(
+    seconds: int, anchor: str, low: float, high: float, kind: str = "work"
+) -> dict[str, JSON]:
+    return {
+        "kind": kind,
+        "seconds": seconds,
+        "metres": None,
+        "anchor": anchor,
+        "range": [low, high],
+        "power_equivalent": None,
+    }
+
+
+def _a_written(
+    day: date, start: str, sport: Sport, title: str, steps: list[JSON], *, long: bool = False
+) -> dict[str, JSON]:
+    return {
+        "day": day.isoformat(),
+        "start": start,
+        "sport": sport,
+        "environment": "trainer" if sport == "bike" else "outdoor",
+        "title": title,
+        "purpose": "Invented for a check of a connection.",
+        "long": long,
+        "steps": steps,
+    }
+
+
+# The sessions the made-up coach wrote into the made-up week, each with its made-up id, in
+# the order of the week: an easy ride and an easy run before today, then intervals, the
+# run to shorten and a long ride.
+UNDER_WAY_SESSIONS: tuple[tuple[uuid.UUID, dict[str, JSON]], ...] = (
+    (
+        uuid.UUID("01970000-0000-7000-8000-000000000001"),
+        _a_written(_on(0), "06:00", "bike", "Easy ride", [_a_step(3600, "ftp", 0.55, 0.7)]),
+    ),
+    (
+        uuid.UUID("01970000-0000-7000-8000-000000000002"),
+        _a_written(
+            _on(1), "07:00", "run", "Easy run", [_a_step(2400, "threshold_pace", 0.75, 0.8)]
+        ),
+    ),
+    (
+        uuid.UUID("01970000-0000-7000-8000-000000000003"),
+        _a_written(
+            _on(3),
+            "18:00",
+            "bike",
+            "Threshold intervals",
+            [
+                _a_step(900, "ftp", 0.55, 0.7, "warmup"),
+                {
+                    "repeat": 3,
+                    "steps": [
+                        _a_step(480, "ftp", 0.95, 1.0),
+                        _a_step(240, "ftp", 0.5, 0.6, "recovery"),
+                    ],
+                },
+                _a_step(600, "ftp", 0.5, 0.6, "cooldown"),
+            ],
+        ),
+    ),
+    (
+        uuid.UUID("01970000-0000-7000-8000-000000000004"),
+        _a_written(
+            UNDER_WAY_RUN_DAY,
+            "07:00",
+            "run",
+            "Easy run",
+            [_a_step(2400, "threshold_pace", 0.75, 0.8)],
+        ),
+    ),
+    (
+        uuid.UUID("01970000-0000-7000-8000-000000000005"),
+        _a_written(
+            _on(5), "08:00", "bike", "Long ride", [_a_step(7200, "ftp", 0.55, 0.7)], long=True
+        ),
+    ),
+)
+UNDER_WAY_ANSWERED = (WEEK_READ_TOOL, SESSIONS_TOOL)
+OTHER_THAN_UNDER_WAY = json.dumps(
+    {"error": f"This check runs only {WEEK_READ_TOOL} and {SESSIONS_TOOL}"}
+)
+
+UNDER_WAY_NOT_ASKED = (
+    "The question of the week under way was not asked, since the sessions question did not hold."
+)
+UNDER_WAY_HELD = "The question of the week under way held as the adapter expects."
 
 Scenario = Literal["brief", "sessions"]
 
@@ -968,93 +1117,262 @@ def sessions_week(methodology: LoadedMethodology) -> ReadWeek:
     the made-up thresholds, judged against `methodology`'s build phase. Nothing is read
     from a database."""
     week = week_of(_MONDAY)
+    return _unmade_week(
+        methodology,
+        _editing(methodology, _MONDAY, SESSIONS_TODAY, SESSIONS_SNAPSHOT, ("bike",)),
+        {day: SESSIONS_WINDOWS.get(day, ()) for day in week.days},
+        MADE_UP_OPTIONS.load.methodology,
+    )
+
+
+def _editing(
+    methodology: LoadedMethodology,
+    monday: date,
+    today: date,
+    snapshot: Snapshot,
+    sports: tuple[Sport, ...],
+) -> Editing:
+    return Editing(
+        week=week_of(monday),
+        today=today,
+        methodology=methodology,
+        phase=SESSIONS_PHASE,
+        snapshot=snapshot,
+        sports=sports,
+    )
+
+
+def _checked(
+    methodology: LoadedMethodology, editing: Editing, windows: Mapping[date, tuple[Window, ...]]
+) -> Checked:
+    return Checked(
+        context=WeekContext(
+            methodology=methodology,
+            windows=dict(windows),
+            limits=Limits(max_sessions_per_day=2, weekly_minutes_max=None),
+            fitness_before=40.0,
+        ),
+        week=editing.week,
+        phase=SESSIONS_PHASE,
+        fatigue_before=45.0,
+        sports=editing.sports,
+    )
+
+
+def _unmade_week(
+    methodology: LoadedMethodology,
+    editing: Editing,
+    windows: Mapping[date, tuple[Window, ...]],
+    target_load: float,
+) -> ReadWeek:
+    """A made-up week not planned yet, with nothing in it."""
     return ReadWeek(
         held=(),
-        editing=Editing(
-            week=week,
-            today=SESSIONS_TODAY,
-            methodology=methodology,
-            phase=SESSIONS_PHASE,
-            snapshot=SESSIONS_SNAPSHOT,
-            sports=("bike",),
-        ),
-        checked=Checked(
-            context=WeekContext(
-                methodology=methodology,
-                windows={day: SESSIONS_WINDOWS.get(day, ()) for day in week.days},
-                limits=Limits(max_sessions_per_day=2, weekly_minutes_max=None),
-                fitness_before=40.0,
-            ),
-            week=week,
-            phase=SESSIONS_PHASE,
-            fatigue_before=45.0,
-            sports=("bike",),
-        ),
-        target_load=MADE_UP_OPTIONS.load.methodology,
+        editing=editing,
+        checked=_checked(methodology, editing, windows),
+        target_load=target_load,
         phase=methodology.phase(SESSIONS_PHASE),
         read=UNMADE + reading_of(()),
         unmade=True,
     )
 
 
+def under_way_week(methodology: LoadedMethodology) -> ReadWeek:
+    """The made-up week of the question of the week under way, held in memory as the editor
+    holds a planned week: the made-up sessions (`UNDER_WAY_SESSIONS`), written by the
+    editor's own command into the empty week as the coach's, each then given its made-up
+    id, read on its Wednesday, on the made-up thresholds, judged against `methodology`'s
+    build phase. Nothing is read from a database."""
+    editing = _editing(methodology, _MONDAY, UNDER_WAY_TODAY, UNDER_WAY_SNAPSHOT, UNDER_WAY_SPORTS)
+    written = tuple(planned_written.parse_session(one) for _, one in UNDER_WAY_SESSIONS)
+    # Written on the Monday, before any day of the week had passed.
+    made = apply(
+        (),
+        (WriteSessions(remove=(), add=written),),
+        dataclasses.replace(editing, today=_MONDAY),
+    )
+    if isinstance(made, Refusal):
+        raise RuntimeError(f"the made-up week of the check is refused as {made.case}")
+    held = tuple(
+        dataclasses.replace(one, id=one_id)
+        for one, (one_id, _) in zip(made, UNDER_WAY_SESSIONS, strict=True)
+    )
+    return ReadWeek(
+        held=held,
+        editing=editing,
+        checked=_checked(methodology, editing, dict.fromkeys(editing.week.days, UNDER_WAY_WINDOWS)),
+        target_load=UNDER_WAY_TARGET,
+        phase=methodology.phase(SESSIONS_PHASE),
+        read=reading_of(held),
+    )
+
+
+def _coming_week(methodology: LoadedMethodology) -> ReadWeek:
+    """The made-up week after the week under way, never made, with nothing in it: what a draft
+    for the week Generate makes is written into on the made-up Wednesday."""
+    monday = _on(7)
+    return _unmade_week(
+        methodology,
+        _editing(methodology, monday, UNDER_WAY_TODAY, UNDER_WAY_SNAPSHOT, UNDER_WAY_SPORTS),
+        dict.fromkeys(week_of(monday).days, UNDER_WAY_WINDOWS),
+        UNDER_WAY_TARGET,
+    )
+
+
+def under_way_week_read(read: ReadWeek) -> WeekResult:
+    """What `get_week` is answered with in the question of the week under way: the made-up
+    week as the tool gives a planned week, today its Wednesday, each session with its id,
+    built from the tool's own result model and the engine's description of a session."""
+    week = read.editing.week
+    standing = [one.session for one in read.held]
+    phase = read.phase
+
+    def item(one: Held) -> PlannedItem:
+        made = made_session(one.session, one.title, standing, phase)
+        if one.id is None:
+            raise RuntimeError("a session of the made-up week has its id")
+        return PlannedItem(
+            id=one.id,
+            start=made.start,
+            seconds=made.seconds,
+            title=made.title,
+            sport=made.sport,
+            environment=made.environment,
+            key=made.key,
+            level=made.level,
+            load=made.load,
+            reason=made.reason.sentence,
+            brick_kind=None if made.brick is None else made.brick.kind,
+            brick_leg=None if made.brick is None else made.brick.leg,
+            brick_legs=None if made.brick is None else made.brick.legs,
+            double=double_place(made.double),
+            origin=one.origin,
+            locked=one.locked,
+            skipped=False,
+            written=True,
+        )
+
+    return WeekResult(
+        first_day=week.first_day,
+        last_day=week.last_day,
+        today=read.editing.today,
+        series_last_day=read.editing.today - timedelta(days=1),
+        done=DoneSums(
+            activities=0,
+            seconds=0,
+            load=0.0,
+            activities_with_a_load=0,
+            activities_with_our_load=0,
+            fitness=40.0,
+            fatigue=45.0,
+            form=-5.0,
+            as_of=read.editing.today - timedelta(days=1),
+        ),
+        planned=PlannedSums(
+            sessions=len(read.held),
+            seconds=sum(one.session.seconds for one in read.held),
+            load=math.fsum(one.session.load for one in read.held),
+            zones=None,
+            no_target=None,
+            edited=False,
+            warnings=[],
+        ),
+        days=[
+            WeekDay(
+                day=day,
+                planned=[item(one) for one in read.held if one.session.day == day],
+                done=[],
+            )
+            for day in week.days
+        ],
+    )
+
+
 @dataclass
 class _Written:
-    """What the sessions question's drafts came to, in order: each draft's outcome (the
-    schema, the reason, a refusal's case, or that it stood), and the last that stood with
-    its sessions' days and the rules it breaks."""
+    """What a question's drafts of sessions came to, in order: each draft's outcome (the
+    schema, the reason, the week not planned, a refusal's case, or that it stood) and the
+    week it asked for (none when its arguments did not validate), and the last that stood
+    with its sessions' days, the rules it breaks, its draft and the week it asked for."""
 
     outcomes: list[str] = field(default_factory=list)
+    weeks: list[str] = field(default_factory=list)
     sessions: int = 0
     days: int = 0
     rules: tuple[str, ...] = ()
+    draft: SessionsDraft | None = None
+    week: str | None = None
 
 
 _SCHEMA = "the schema"
 _REASON = "the reason"
+_NOT_PLANNED = "the week not planned"
 _STOOD = "stood"
+# The week a draft asked for, in the words printed: never the argument's own value.
+_WEEK_SAID = {
+    "under_way": "the week under way",
+    "generate": "the week Generate makes",
+    "none": "no week read",
+}
 
 
-def _drafted_sessions(
-    answer: _Answer, read: ReadWeek, written: _Written
-) -> tuple[Message, Message]:
-    """An answer of the sessions question as the loop stores it, and the result of each of
+@dataclass(frozen=True)
+class _Reads:
+    """What a question of sessions answers its tools with: the result of `get_week`, of
+    `get_brief_options` (None: answered as any other tool), the fixed error for any other
+    tool, and the made-up week a draft is written into by the week it asks for (a week
+    missing is never made, and refused as the tool refuses it)."""
+
+    week: str
+    options: str | None
+    other: str
+    weeks: Mapping[str, ReadWeek]
+
+
+def _drafted_sessions(answer: _Answer, reads: _Reads, written: _Written) -> tuple[Message, Message]:
+    """An answer of a question of sessions as the loop stores it, and the result of each of
     its calls: the made-up week and options, the first draft of the answer judged by the
-    tool's own engine on the made-up week (the loop's sentence for arguments that do not
-    match the schema, the tool's for a reason refused), the loop's "One brief at a time"
-    for a second draft in one answer, and the fixed error for any other tool."""
+    tool's own engine on the made-up week it asks for (the loop's sentence for arguments
+    that do not match the schema, the tool's for a reason refused and for a week under way
+    never made), the loop's "One brief at a time" for a second draft in one answer, and
+    the fixed error for any other tool."""
     results: list[ToolResult] = []
     drafted = False
     for call in answer.calls:
         if call.name == WEEK_READ_TOOL:
-            results.append(ToolResult(call_id=call.id, content=WEEK_READ_RESULT, is_error=False))
-        elif call.name == OPTIONS_TOOL:
-            results.append(ToolResult(call_id=call.id, content=OPTIONS_RESULT, is_error=False))
+            results.append(ToolResult(call_id=call.id, content=reads.week, is_error=False))
+        elif call.name == OPTIONS_TOOL and reads.options is not None:
+            results.append(ToolResult(call_id=call.id, content=reads.options, is_error=False))
         elif call.name == SESSIONS_TOOL and drafted:
             results.append(_error(ONE_BRIEF, call))
         elif call.name == SESSIONS_TOOL:
             drafted = True
-            results.append(_judge(call, read, written))
+            results.append(_judge(call, reads.weeks, written))
         else:
-            results.append(
-                ToolResult(call_id=call.id, content=OTHER_THAN_THE_SESSIONS, is_error=True)
-            )
+            results.append(ToolResult(call_id=call.id, content=reads.other, is_error=True))
     return _assistant(answer), Message(role="tool", parts=tuple(results))
 
 
-def _judge(call: ToolCall, read: ReadWeek, written: _Written) -> ToolResult:
-    """A draft of sessions as the tool answers it, on the made-up week."""
+def _judge(call: ToolCall, weeks: Mapping[str, ReadWeek], written: _Written) -> ToolResult:
+    """A draft of sessions as the tool answers it, on the made-up week it asks for."""
     try:
         arguments = ProposeSessionsArguments.model_validate_json(
             json.dumps(call.arguments), strict=True
         )
     except ValidationError:
         written.outcomes.append(_SCHEMA)
+        written.weeks.append("none")
         return _error(BAD_ARGUMENTS, call)
+    written.weeks.append(arguments.week)
     why = arguments.why.strip()
     refusal = reason_refusal(why)
     if refusal is not None:
         written.outcomes.append(_REASON)
         return _error(refusal, call)
+    read = weeks.get(arguments.week)
+    if read is None:
+        written.outcomes.append(_NOT_PLANNED)
+        return _error(NOT_PLANNED, call)
 
     def result(found: ProposeSessionsResult) -> ToolResult:
         return ToolResult(call_id=call.id, content=found.model_dump_json(), is_error=False)
@@ -1082,6 +1400,8 @@ def _judge(call: ToolCall, read: ReadWeek, written: _Written) -> ToolResult:
         written.sessions = len(sessions)
         written.days = len({one.day for one in sessions})
         written.rules = found.rules
+        written.draft = found.draft
+        written.week = arguments.week
     return result(
         ProposeSessionsResult(
             week_start=week.first_day,
@@ -1168,7 +1488,12 @@ def _sessions_question(
         tools=TOOLS.specs,
         max_output_tokens=settings.coach_max_output_tokens,
     )
-    read = sessions_week(methodology)
+    reads = _Reads(
+        week=WEEK_READ_RESULT,
+        options=OPTIONS_RESULT,
+        other=OTHER_THAN_THE_SESSIONS,
+        weeks={"generate": sessions_week(methodology)},
+    )
     written = _Written()
     answered = (WEEK_READ_TOOL, OPTIONS_TOOL, SESSIONS_TOOL)
     failures: list[str] = []
@@ -1184,7 +1509,7 @@ def _sessions_question(
             _timings(answer, out)
             if not _asked_a_tool(answer) or number == SESSIONS_CALLS:
                 break
-            messages = (*messages, *_drafted_sessions(answer, read, written))
+            messages = (*messages, *_drafted_sessions(answer, reads, written))
             number += 1
     except Exception as error:
         print(f"Call {number}: failed, {_failure(error)}", file=out)
@@ -1213,6 +1538,159 @@ def _sessions_question(
     return True
 
 
+def _as_asked(draft: SessionsDraft) -> bool:
+    """Whether the draft's run on the made-up Friday is the one run of that day and is the
+    length the athlete asked for."""
+    runs = [one for one in draft.sessions if one.day == UNDER_WAY_RUN_DAY and one.sport == "run"]
+    return len(runs) == 1 and runs[0].length_seconds == UNDER_WAY_SECONDS
+
+
+def _days_kept(draft: SessionsDraft, read: ReadWeek) -> bool:
+    """Whether every session of the days before today stands in the draft as it was: the same
+    ids, none removed, each with its own title, start, length and load."""
+    today = read.editing.today
+    before = {
+        one.id: one.session for one in read.held if one.session.day < today and one.id is not None
+    }
+    kept = {one.id: one for one in draft.sessions if one.day < today}
+    if set(kept) != set(before) or any(one.day < today for one in draft.removed):
+        return False
+    for one_id, was in before.items():
+        now = kept[one_id]
+        if (now.day, now.start, now.length_seconds, now.load) != (
+            was.day,
+            clock_text(was.start),
+            was.seconds,
+            was.load,
+        ):
+            return False
+    return True
+
+
+def _under_way_observed(
+    answers: Sequence[_Answer],
+    written: _Written,
+    read: ReadWeek,
+    supported: bool | None,
+    out: TextIO,
+) -> tuple[bool, bool, bool]:
+    """Print what the question of the week under way showed, as counts and verdicts only, and
+    give whether a draft for the week under way stood, whether its Friday run is as asked
+    and whether the days before today are as they were."""
+    called = any(call.name == SESSIONS_TOOL for answer in answers for call in answer.calls)
+    print(f"{SESSIONS_TOOL} called: {_yes(called)}", file=out)
+    print(f"Drafts: {len(written.outcomes)}", file=out)
+    weeks = [_WEEK_SAID[one] for one in written.weeks]
+    print(f"Drafts by the week asked: {_counted(weeks)}", file=out)
+    # The last draft that stood is the one the athlete would be offered.
+    stood = written.week == "under_way" and written.draft is not None
+    outcomes = [
+        _STOOD if one == _STOOD and week == "under_way" else f"{one}, {_WEEK_SAID[week]}"
+        for one, week in zip(written.outcomes, written.weeks, strict=True)
+    ]
+    stood_at = outcomes.index(_STOOD) if _STOOD in outcomes else None
+    before = outcomes if stood_at is None else outcomes[:stood_at]
+    print(f"Before one for the week under way stood: {len(before)} ({_counted(before)})", file=out)
+    print(f"The last draft that stood is for the week under way: {_yes(stood)}", file=out)
+    as_asked = kept = False
+    if stood and written.draft is not None:
+        as_asked = _as_asked(written.draft)
+        kept = _days_kept(written.draft, read)
+        print(
+            f"Friday's run in the last that stood is the length asked: {_yes(as_asked)}", file=out
+        )
+        print(f"The days before today in it as they were: {_yes(kept)}", file=out)
+    print(
+        "Tokens: input "
+        f"{sum(one.ended.usage.input_tokens for one in answers)}, output "
+        f"{sum(one.ended.usage.output_tokens for one in answers)}",
+        file=out,
+    )
+    print(f"Seconds: {sum(one.wall for one in answers):.1f}", file=out)
+    said = "not known" if supported is None else _yes(supported)
+    print(f"The reply's numbers all supported: {said}", file=out)
+    print(f"A tool called twice in one answer: {_yes(_twice(answers))}", file=out)
+    return stood, as_asked, kept
+
+
+def _under_way_question(
+    provider: ChatProvider,
+    settings: Settings,
+    installed: Mapping[str, LoadedMethodology],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> bool:
+    """The question of the week under way: whether it held. Drafts refused or for the coming
+    week, warnings, a real tool called and unsupported numbers are printed and fail
+    nothing."""
+    methodology = _sessions_methodology(installed)
+    if methodology is None:
+        print(NO_METHODOLOGY, file=out)
+        return False
+    stable = _said("Week under way", installed, out)
+    read = under_way_week(methodology)
+    reads = _Reads(
+        week=under_way_week_read(read).model_dump_json(),
+        options=None,
+        other=OTHER_THAN_UNDER_WAY,
+        weeks={"under_way": read, "generate": _coming_week(methodology)},
+    )
+    sent = _Sent(
+        instructions=stable,
+        tools=TOOLS.specs,
+        max_output_tokens=settings.coach_max_output_tokens,
+    )
+    written = _Written()
+    failures: list[str] = []
+    provider_failed = False
+    answers: list[_Answer] = []
+    messages: tuple[Message, ...] = (Message(role="user", parts=(Text(UNDER_WAY_QUESTION),)),)
+    number = 1
+    try:
+        while True:
+            answer = _ask(provider, sent, messages, clock)
+            answers.append(answer)
+            _report(number, answer, UNDER_WAY_ANSWERED, out)
+            _timings(answer, out)
+            if not _asked_a_tool(answer) or number == UNDER_WAY_CALLS:
+                break
+            messages = (*messages, *_drafted_sessions(answer, reads, written))
+            number += 1
+    except Exception as error:
+        print(f"Call {number}: failed, {_failure(error)}", file=out)
+        provider_failed = True
+    print(f"Calls made: {number}", file=out)
+    ended = not provider_failed and answers[-1].ended.stop_reason == "end"
+    supported = (
+        not unsupported_numbers(
+            reply_of(one.text for one in answers), instructions=stable, shown=messages
+        )
+        if ended
+        else None
+    )
+    stood, as_asked, kept = _under_way_observed(answers, written, read, supported, out)
+    if provider_failed:
+        failures.append("the provider failed")
+    else:
+        if not stood:
+            failures.append("no draft for the week under way was the last that stood")
+        else:
+            if not as_asked:
+                failures.append("Friday's run is not the length asked")
+            if not kept:
+                failures.append("a session of a day before today changed")
+        if not ended:
+            failures.append("the last answer did not end with text")
+    if failures:
+        print(
+            f"{NOT_AS_EXPECTED} in the question of the week under way: {'; '.join(failures)}.",
+            file=out,
+        )
+        return False
+    print(UNDER_WAY_HELD, file=out)
+    return True
+
+
 def run_check(
     settings: Settings,
     build: Callable[[Settings], ChatProvider],
@@ -1224,7 +1702,8 @@ def run_check(
 ) -> int:
     """Build the provider with `build` from `settings`, ask the first question, when it held
     the second, and when that held the third, both with the notes of `methodologies`; or,
-    for the `sessions` scenario, the first question and when it held the sessions question;
+    for the `sessions` scenario, the first question, when it held the sessions question,
+    and when that held the question of the week under way;
     print what they showed to `out`, and give the exit status."""
     try:
         provider = build(settings)
@@ -1236,7 +1715,10 @@ def run_check(
         if not _first_question(provider, out, monotonic):
             print(SESSIONS_NOT_ASKED, file=out)
             return 1
-        return 0 if _sessions_question(provider, settings, methodologies, out, monotonic) else 1
+        if not _sessions_question(provider, settings, methodologies, out, monotonic):
+            print(UNDER_WAY_NOT_ASKED, file=out)
+            return 1
+        return 0 if _under_way_question(provider, settings, methodologies, out, monotonic) else 1
     if not _first_question(provider, out, monotonic):
         print(NOT_ASKED, file=out)
         return 1
