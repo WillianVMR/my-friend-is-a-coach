@@ -9,7 +9,8 @@ How a turn goes:
 - A turn is named by the `client_id` of the athlete's message. Sent again, a
   finished turn is replayed from what is stored, asking nothing of the
   provider; an unfinished one is continued from what is stored. The text sent
-  with a stored `client_id` is ignored: the stored one stands.
+  with a stored `client_id`, and the workouts it points at, are ignored: the
+  stored ones stand.
 - A new `client_id` is refused when the athlete's ceiling of turns for the day
   is reached, storing nothing. Else an unfinished last turn is closed first
   (each tool call with no result gets an error result, and the turn ends
@@ -44,7 +45,7 @@ stored, which the same `client_id` continues.
 import json
 import logging
 import uuid
-from collections.abc import Callable, Generator, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
@@ -217,6 +218,7 @@ def run_turn(
     clock: Callable[[], datetime],
     monotonic: Callable[[], float],
     should_stop: Callable[[], bool] = _never,
+    about: Sequence[store.About] = (),
 ) -> Generator[TurnEvent]:
     """Answer the athlete's `text`, sent with `client_id` in their conversation, as events.
 
@@ -227,7 +229,9 @@ def run_turn(
     (the route runs the turn in a worker thread, which cannot close a generator
     waiting on the provider), and the last event is the athlete's stop.
     `store.ConversationNotFound` goes up, before any event, when the
-    conversation is not the athlete's or is deleted.
+    conversation is not the athlete's or is deleted. `about`, the workouts the
+    message points at as the route found them, is stored with a new message and,
+    like its text, ignored for a stored `client_id`.
     """
     return _Turn(
         sessions=sessions,
@@ -244,6 +248,7 @@ def run_turn(
         clock=clock,
         monotonic=monotonic,
         should_stop=should_stop,
+        about=about,
     ).run()
 
 
@@ -267,6 +272,7 @@ class _Turn:
         clock: Callable[[], datetime],
         monotonic: Callable[[], float],
         should_stop: Callable[[], bool],
+        about: Sequence[store.About],
     ) -> None:
         self.sessions = sessions
         self.provider = provider
@@ -282,6 +288,7 @@ class _Turn:
         self.clock = clock
         self.monotonic = monotonic
         self.should_stop = should_stop
+        self.about = about
         self.started = 0.0
         # The pinned model, for a stopped message, whose answer never said its model.
         self.model = ""
@@ -342,6 +349,7 @@ class _Turn:
                 Message(role="user", parts=(Text(self.text),)),
                 now=now,
                 client_id=self.client_id,
+                about=self.about,
             )
             if last is None:
                 store.name_conversation(session, info.id, self.text)

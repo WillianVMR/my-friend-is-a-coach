@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PlannedSessionDetail } from '../api/types'
+import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
   calendarExample,
@@ -29,7 +30,7 @@ const json = (body: unknown) => () => Response.json(body)
 
 /** A logged-in backend that answers what the page of a planned session asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
-  return stubBackend({ [ME]: loggedIn, ...routes })
+  return stubBackend({ [ME]: loggedIn, ...coachOffRoutes, ...routes })
 }
 
 /** The example with some of it changed. */

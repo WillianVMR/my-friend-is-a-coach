@@ -7,6 +7,7 @@ import type {
   FlagKind,
   PlannedIntensity,
 } from '../api/types'
+import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
@@ -48,7 +49,7 @@ const UNPLANNED: CalendarWeek = {
 
 /** A logged-in backend that answers what the Calendar asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
-  return stubBackend({ [ME]: loggedIn, ...routes })
+  return stubBackend({ [ME]: loggedIn, ...coachOffRoutes, ...routes })
 }
 
 /** The place of one day on the screen, found by the day written out in full. */

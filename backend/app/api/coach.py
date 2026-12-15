@@ -30,15 +30,16 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import State
 
+from app.api.activities import read_activity
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
 from app.api.methodologies import read_methodologies
-from app.api.plan import Plan, generate_week, read_plan
+from app.api.plan import NoSuchSession, Plan, generate_week, read_plan, read_planned_session
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
@@ -53,7 +54,7 @@ from app.chat.tools import TOOLS
 from app.chat.tools.propose_brief import DraftBrief, DraftSportSum, DraftWeek
 from app.chat.tools.propose_sessions import UNMADE, SessionsDraftSession, SessionsRemoved
 from app.chat.tools.week import WeekWarning
-from app.db.models import Athlete, Conversation, ConversationMessage, PlanChange
+from app.db.models import Activity, Athlete, Conversation, ConversationMessage, PlanChange
 from app.db.models import Plan as PlanRow
 from app.db.session import get_session
 from app.editing import store as editing
@@ -80,9 +81,17 @@ INTERRUPTED = "The coach's answer was interrupted by an error on the server"
 # A week generated from a draft (step C3 of the coach).
 NO_SUCH_DRAFT = "There is no such draft"
 NEWER_DRAFT = "A newer draft replaced this one"
+# A message that points at a workout its page would not find (attach a workout).
+WORKOUT_GONE = "A workout attached to this message is no longer there"
 
 # The longest message the athlete may send, after trimming.
 TEXT_LENGTH = 4000
+# The most workouts one message may point at (attach a workout).
+ABOUT_MOST = 3
+
+# What an activity with no name is called, as its page calls it (`UNTITLED` in
+# `frontend/src/pages/ActivityPage.tsx`): a workout a message points at always has a title.
+UNTITLED = "Untitled"
 
 # --- what leaves the application -----------------------------------------------------------------
 
@@ -318,12 +327,28 @@ class ShownSessionsDraft(BaseModel):
     by_sport: list[DraftSportSum]
 
 
+class ShownAbout(BaseModel):
+    """A workout a message pointed at, as it was when the message was sent (attach a
+    workout)."""
+
+    kind: store.AboutKind
+    id: uuid.UUID
+    # The workout's day on the athlete's calendar.
+    day: date
+    # Its title, or its name then; never empty: an activity with no name is `UNTITLED`.
+    title: str
+
+
 class ShownMessage(BaseModel):
     """A message as the screen shows it."""
 
     id: uuid.UUID
     role: Literal["athlete", "coach"]
     text: str
+    # What the server stored when an athlete's message was sent: the workouts it pointed
+    # at, in the order sent. Empty on every coach message and on a message that points
+    # at nothing.
+    about: list[ShownAbout]
     # The labels of the tools a coach message read, in order; empty for the athlete's.
     tools: list[str]
     # The numbers of a coach's reply nothing the application gave supports.
@@ -364,6 +389,13 @@ class DraftGenerated(BaseModel):
     replace: bool = False
 
 
+class SaidAbout(BaseModel):
+    """A workout a message of the athlete points at (attach a workout)."""
+
+    kind: store.AboutKind
+    id: uuid.UUID
+
+
 class Said(BaseModel):
     """A message of the athlete."""
 
@@ -372,6 +404,16 @@ class Said(BaseModel):
     ]
     # Made by the client; sent again, the same turn is replayed or continued.
     client_id: uuid.UUID
+    # The workouts it points at: none to `ABOUT_MOST`, none twice; none when left out.
+    # Sent again with the same `client_id`, the stored ones stand.
+    about: Annotated[list[SaidAbout], Field(max_length=ABOUT_MOST)] = []
+
+    @field_validator("about")
+    @classmethod
+    def _none_twice(cls, about: list[SaidAbout]) -> list[SaidAbout]:
+        if len({(one.kind, one.id) for one in about}) != len(about):
+            raise ValueError("a message points at a workout once")
+        return about
 
 
 # --- the events of a stream -----------------------------------------------------------------------
@@ -513,6 +555,10 @@ def _shown(
                     id=one.id,
                     role="athlete",
                     text=message.text,
+                    about=[
+                        ShownAbout(kind=about.kind, id=about.id, day=about.day, title=about.title)
+                        for about in one.about
+                    ],
                     tools=[],
                     unsupported_numbers=[],
                     client_id=one.client_id,
@@ -531,6 +577,7 @@ def _shown(
                     id=one.id,
                     role="coach",
                     text=message.text,
+                    about=[],
                     tools=labels,
                     unsupported_numbers=list(one.unsupported_numbers or ()),
                     client_id=None,
@@ -1108,6 +1155,48 @@ def _find(
         return athlete.id, info, turn_instructions(session, installed)
 
 
+def _workout(session: Session, athlete: Athlete, said: SaidAbout) -> store.About | None:
+    """A workout a message points at, as its page reads it for the athlete: a planned
+    session as `GET /plan/sessions/{id}` finds it (not one deleted or of a plan that
+    was replaced), an activity as `GET /activities/{id}` finds it (not one gone from
+    Intervals.icu) and of this athlete. None when its page would not find it."""
+    if said.kind == "planned_session":
+        try:
+            session_detail = read_planned_session(session, said.id)
+        except NoSuchSession:
+            return None
+        return store.About(
+            kind=said.kind, id=said.id, day=session_detail.day, title=session_detail.title
+        )
+    owner = session.scalar(select(Activity.athlete_id).where(Activity.id == said.id))
+    activity = None if owner != athlete.id else read_activity(session, said.id)
+    if activity is None:
+        return None
+    name = activity.name
+    # A name of spaces alone shows as nothing on its page: the title is never empty.
+    title = name if name is not None and name.strip() else UNTITLED
+    return store.About(kind=said.kind, id=said.id, day=activity.day, title=title)
+
+
+def _resolve(engine: Engine, conversation_id: uuid.UUID, said: Said) -> tuple[store.About, ...]:
+    """The workouts a new message points at, read in a short session closed before the
+    stream; none for a `client_id` already stored, whose stored ones stand. A 404 with
+    `WORKOUT_GONE` when any is not found, before anything is stored."""
+    if not said.about:
+        return ()
+    with Session(engine) as session:
+        athlete = the_athlete(session)
+        if athlete is None:
+            raise _not_found()
+        if store.user_message_of(session, conversation_id, str(said.client_id)) is not None:
+            return ()
+        found = [_workout(session, athlete, one) for one in said.about]
+    resolved = tuple(one for one in found if one is not None)
+    if len(resolved) != len(found):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, WORKOUT_GONE)
+    return resolved
+
+
 _STREAMED = (
     "The turn as server-sent events: text, tool, and last exactly one of done, "
     "stopped and error, with keep-alive comments between"
@@ -1118,7 +1207,12 @@ _STREAMED = (
     "/coach/conversations/{conversation_id}/messages",
     responses={
         200: {"description": _STREAMED, "content": {"text/event-stream": {}}},
-        **_NOT_FOUND,
+        404: {
+            "description": (
+                f"{NO_SUCH_CONVERSATION}; or {WORKOUT_GONE}: a workout the message points at"
+                " is not found as its page reads it"
+            )
+        },
         409: {
             "description": (
                 "The coach is not connected, a turn is already running in the conversation, "
@@ -1129,7 +1223,12 @@ _STREAMED = (
 )
 async def send_message(conversation_id: uuid.UUID, said: Said, request: Request) -> Response:
     """Answer the athlete's message as a stream. The same `client_id` sent again replays a
-    finished turn without asking the model, and continues an unfinished one."""
+    finished turn without asking the model, and continues an unfinished one; the text and
+    the workouts it points at are the stored ones.
+
+    The workouts a new message points at are read as their pages read them before the
+    stream: one not found refuses the message with `WORKOUT_GONE`, and nothing is stored,
+    no turn starts and none of the day's turns is counted (attach a workout)."""
     state = request.app.state
     settings: Settings = state.settings
     provider = _provider(state)
@@ -1142,6 +1241,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
     if (info.provider, info.model) != (provider.name, settings.coach_model):
         raise HTTPException(status.HTTP_409_CONFLICT, OTHER_MODEL)
+    about = await run_in_threadpool(_resolve, state.engine, conversation_id, said)
     turns: CoachTurns = state.coach_turns
     if not turns.take(conversation_id):
         raise HTTPException(status.HTTP_409_CONFLICT, TURN_RUNNING)
@@ -1172,6 +1272,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
             clock=clock,
             monotonic=monotonic,
             should_stop=should_stop,
+            about=about,
         )
 
     try:

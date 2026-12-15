@@ -5,6 +5,7 @@ import type {
   ApplySent,
   ChangedSession,
   ChangeEntry,
+  CoachAbout,
   CommandsApplied,
   CommandSent,
   CommandsPreview,
@@ -100,6 +101,7 @@ import type {
   SessionSnapshot,
   SessionStep,
   ShownDraft,
+  ShownAbout,
   ShownMessage,
   ShownSessionsDraft,
   SessionsDraftSession,
@@ -10840,6 +10842,16 @@ function withOutside<T>(
  *   A newer draft of either kind replaces an older one of either kind.
  *   - "bold": a reply with bold runs ("**") in a line of its own, in
  *     paragraphs and in both kinds of list, and a "**" left unclosed.
+ *   - "gone", with a workout attached: refused before any stream (404) with
+ *     the sentence of a workout no longer there, as for an id the stand-in
+ *     does not have; nothing is stored, and the text and the chips stay in
+ *     the box.
+ * - A message that points at workouts ("Ask the coach about this" on the
+ *   page of a planned session, of an activity, or on a row of Planning): the
+ *   coach reads each, then names them, before the turn its words choose.
+ *   The message is stored with each workout's day and title as the
+ *   stand-in's own sessions and activities hold them, under the scenes of
+ *   the page that sent it.
  *   - anything else: a short reply after a pause, with one reading line.
  * - Stop, during any turn: the stop is stored about two seconds later, with
  *   the text sent so far, as the server stores it when it sees the closed
@@ -10877,6 +10889,7 @@ const COACH_SAYS = {
   refused: 'The model declined to answer this',
   noSuchDraft: 'There is no such draft',
   newerDraft: 'A newer draft replaced this one',
+  workoutGone: 'A workout attached to this message is no longer there',
 } as const
 
 /** What talking to the coach sends: the server's list (`sent_to_provider`), word for word. */
@@ -10906,6 +10919,7 @@ const READING = {
   state: 'Reading where you stand',
   week: 'Reading your week',
   session: 'Reading a planned session',
+  activity: 'Reading an activity',
   plan: 'Reading your plan',
   load: 'Reading your training load',
   methodology: 'Reading the methodology',
@@ -10967,11 +10981,13 @@ function athleteSaid(
   text: string,
   ended: TurnEnded | null,
   clientId = coachId(),
+  about: ShownAbout[] = [],
 ): ShownMessage {
   return {
     id: coachId(),
     role: 'athlete',
     text,
+    about,
     tools: [],
     unsupported_numbers: [],
     client_id: clientId,
@@ -10990,6 +11006,7 @@ function coachSaid(
     id: coachId(),
     role: 'coach',
     text,
+    about: [],
     tools,
     unsupported_numbers: unsupported,
     client_id: null,
@@ -12452,16 +12469,67 @@ function sendJson(
   response.end(JSON.stringify(body))
 }
 
-/** What the athlete sent, if it is a message: 1 to 4,000 characters once trimmed, and an id. */
+/**
+ * What the athlete sent, if it is a message: 1 to 4,000 characters once
+ * trimmed, an id, and the workouts it points at, none to three and none
+ * twice (left out, none).
+ */
 function saidOf(sent: unknown): CoachSaid | null {
   if (typeof sent !== 'object' || sent === null) return null
-  const { text, client_id: clientId } = sent as Record<string, unknown>
+  const {
+    text,
+    client_id: clientId,
+    about = [],
+  } = sent as Record<string, unknown>
   if (typeof text !== 'string' || typeof clientId !== 'string') return null
   const trimmed = text.trim()
   if (trimmed.length < 1 || trimmed.length > 4_000 || clientId === '') {
     return null
   }
-  return { text: trimmed, client_id: clientId }
+  const pointed = aboutOf(about)
+  if (pointed === null) return null
+  return { text: trimmed, client_id: clientId, about: pointed }
+}
+
+/** The workouts a message points at, as the server takes them; null for what it refuses. */
+function aboutOf(about: unknown): CoachAbout[] | null {
+  if (!Array.isArray(about) || about.length > 3) return null
+  const taken: CoachAbout[] = []
+  for (const one of about as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null
+    const { kind, id } = one as Record<string, unknown>
+    if (kind !== 'planned_session' && kind !== 'activity') return null
+    if (typeof id !== 'string' || id === '') return null
+    if (taken.some((had) => had.kind === kind && had.id === id)) return null
+    taken.push({ kind, id })
+  }
+  return taken
+}
+
+/** Find a workout a message points at among the stand-in's own, as its page would. */
+type FindWorkout = (about: CoachAbout) => ShownAbout | undefined
+
+/**
+ * The turn's beats with a line that names the workouts the message points
+ * at, read first, as the coach reads each before it answers about it.
+ */
+function pointedAt(beats: Beat[], about: ShownAbout[]): Beat[] {
+  if (about.length === 0) return beats
+  const named = about
+    .map((one) =>
+      one.kind === 'planned_session'
+        ? `the planned session "${one.title}" of ${one.day}`
+        : `the activity "${one.title}" of ${one.day}`,
+    )
+    .join(', and ')
+  return [
+    { pause: 600 },
+    ...about.map((one) => ({
+      read: one.kind === 'planned_session' ? READING.session : READING.activity,
+    })),
+    { write: `You pointed me at ${named}.\n\n`, every: 90 },
+    ...beats,
+  ]
 }
 
 /**
@@ -12659,6 +12727,7 @@ function coachTurn(
   scene: 'on' | 'off',
   response: ServerResponse,
   planScene: PlanScene,
+  findWorkout: FindWorkout,
 ): void {
   const one = foundConversation(id)
   if (one === undefined) {
@@ -12692,7 +12761,19 @@ function coachTurn(
     }
     return
   }
-  const script = scriptOf(said.text, planScene)
+  // Each workout as it stands now, stored with the message; one the stand-in
+  // does not have refuses the message, and nothing is stored.
+  const about = said.about.map(findWorkout)
+  const found = about.filter((one) => one !== undefined)
+  if (
+    found.length < about.length ||
+    (found.length > 0 && /\bgone\b/i.test(said.text))
+  ) {
+    sendJson(response, 404, { detail: COACH_SAYS.workoutGone })
+    return
+  }
+  const scripted = scriptOf(said.text, planScene)
+  const script = Array.isArray(scripted) ? pointedAt(scripted, found) : scripted
   if (script === 'refuse') {
     sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
     return
@@ -12724,10 +12805,33 @@ function coachTurn(
   if (!one.messages.some((message) => message.role === 'athlete')) {
     one.title = titleOf(said.text)
   }
-  const athlete = athleteSaid(said.text, null, said.client_id)
+  const athlete = athleteSaid(said.text, null, said.client_id, found)
   one.messages.push(athlete)
   coachState.turnsToday += 1
   void playTurn(one, athlete, script, response, planScene)
+}
+
+/**
+ * How a turn finds the workouts its message points at: among the planned
+ * sessions and the activities the page that sent it shows, as their pages
+ * find them.
+ */
+function workoutFinder(referer: string | undefined): FindWorkout {
+  return ({ kind, id }) => {
+    if (kind === 'planned_session') {
+      const found = plannedSession(
+        id,
+        planSceneOf(referer),
+        publishSceneOf(referer),
+      )
+      if (found.status !== 200) return undefined
+      const { day, title } = found.body as PlannedSessionDetail
+      return { kind, id, day, title }
+    }
+    const done = activity(id, sceneOf(referer), sportSceneOf(referer))
+    if (done === undefined) return undefined
+    return { kind, id, day: done.day, title: done.name ?? 'Untitled' }
+  }
 }
 
 const A_CONVERSATION = /^(GET|DELETE) \/api\/v1\/coach\/conversations\/([^/]+)$/
@@ -12754,6 +12858,7 @@ function coach(
       scene,
       response,
       planScene,
+      workoutFinder(referer),
     )
     return true
   }

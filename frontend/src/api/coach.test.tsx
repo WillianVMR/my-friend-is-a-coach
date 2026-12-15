@@ -58,6 +58,7 @@ const TURN = `POST /api/v1/coach/conversations/${ID}/messages`
 const SAID: CoachSaid = {
   text: 'Why is Sunday so long?',
   client_id: '019a6b2e-0000-7000-8000-00000000c1d0',
+  about: [],
 }
 
 const TOOL: StreamPart = { event: 'tool', data: coachToolExample }

@@ -1264,6 +1264,13 @@ panel over the month, and the Calendar stays marked in the navigation.
 - It is named after the activity and says what it was, the day and the start in
   the athlete's time zone, indoor or outdoor where Intervals.icu says, and the
   device.
+- **"Ask the coach about this"** (attach a workout, decided by the athlete on
+  2026-12-15), under that line, attaches the activity to the next message to the
+  coach, by its name ("Untitled" for one without a name, as the title says) and its
+  day, and opens the coach's panel (4.6). It is there only while the coach is
+  connected, as `GET /coach` says (16), and not while that is not known or on a
+  screen shown outside the frame that holds the panel, as "Ask the coach to draft
+  it" on Planning (4.2).
 - **Its numbers**, each only where it was recorded: moving time and the time from
   start to finish, distance, average heart rate, average power, normalized power,
   load, and the FTP the load was worked out with. They are the stored ones; the
@@ -1423,7 +1430,10 @@ draft card reads too (4.6).
   (16), and nothing when it has none. Under them a link, "Change it on Planning",
   stands on every planned session's page, since editing lives on Planning (4.2);
   it leads to `/planning`, which shows the session's week when it is this week or
-  next.
+  next. Under it, "Ask the coach about this" attaches the session, by its title and
+  day, to the next message to the coach and opens the coach's panel (attach a
+  workout, decided by the athlete on 2026-12-15; 4.6), on the same terms as on the
+  page of an activity (above).
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
   published" between the heading and the text. A session the publisher has sent
   (14.2) says "Published on" and the time it was last sent instead (decided by the
@@ -1880,8 +1890,11 @@ history as built", below).
     box is empty and no turn runs; the box takes the keyboard. While a turn runs it
     only opens the panel (a ruling of the orchestrator, 2026-12-08). A screen asks
     for the coach through `useAskCoach` (`src/layout/coach/askCoach.ts`), which the
-    frame provides. So Planning's closed brief reads `GET /coach`, and Planning's
-    tests answer that route.
+    frame provides: `ask` puts a sentence in the box, and, since attaching a
+    workout (2026-12-15), `attach` attaches a workout to the next message (4.6). So
+    Planning's closed brief reads `GET /coach`, and Planning's tests answer that
+    route; so do the tests of the two pages that offer "Ask the coach about this"
+    (4.1).
   - **A draft's card follows Planning** (step C3 of the coach). Planning's
     Generate, a week generated from a draft and an applied edit ask for every
     conversation of the coach again besides the plan (`askBesideThePlanAgain`,
@@ -2012,6 +2025,16 @@ history as built", below).
     A change of length offers the session's lengths ("Length", "Choose a length";
     R83), a change of level its template's levels. No drag and drop: buttons and
     small forms in place (a ruling approved with the plan).
+  - **"Ask the coach about this"** (attach a workout, decided by the athlete on
+    2026-12-15). Beside "Change", each session listed, past days included, has a
+    button "Ask the coach about this", named for a screen reader with the
+    session's weekday, title and start ("Ask the coach about this: Tuesday's
+    Endurance ride at 18:00"). It attaches the session, by its title and day, to
+    the next message to the coach and opens the coach's panel (4.6). It is there
+    only while the coach is connected, on the terms of "Ask the coach to draft it"
+    (above). The Calendar's cards have no such button: they are crowded at a
+    phone's width (the athlete's pick); a card leads to the session's page, which
+    has it (4.1).
   - **One action at a time** (decided by the athlete on 2026-12-08, step 12 of
     stage 3). A preview shows one change. While a preview is shown or a request is
     out, no other session's "Change", no "Add a session" and no "Remove this week"
@@ -2286,7 +2309,8 @@ history as built", below).
   and it is the frame's, not Planning's: the header's Coach opens the panel beside
   it or over it, as on every screen (4.6). Since step C3 of the coach Planning shows
   one thing of the coach of its own, "Ask the coach to draft it" in the closed
-  brief, and a week made with a coach's brief says so (above).
+  brief, and a week made with a coach's brief says so (above); since 2026-12-15 a
+  second, "Ask the coach about this" beside each session's "Change" (above).
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -3233,7 +3257,9 @@ Requests that change the plan are stage 4 (15.1).
   the header's button.
 - **Not told which screen is open.** The panel sends the coach what the athlete
   writes and nothing about the screen behind it (decided by the athlete on
-  2026-12-08; telling it is a later step).
+  2026-12-08; telling it is a later step). Since 2026-12-15 a message may point at
+  workouts the athlete attached (below); that is the athlete's choice, sent with the
+  message, and still nothing of the screen.
 - **A column or a sheet.** From 80rem wide the panel is a column of 26rem beside the
   screen, as tall as the window under the header, and the header stays at the top of
   the window on every screen, the panel open or not, so the Coach button stays in
@@ -3257,7 +3283,8 @@ Requests that change the plan are stage 4 (15.1).
   failure is said in the server's words under the question. A conversation is
   stored until the athlete deletes it (15.1).
 - **The messages,** turn by turn, as the server stored them (16): the athlete's
-  message, then each reply of the coach as plain text, with the labels of what it
+  message, with a chip under its text for each workout it points at (below), then
+  each reply of the coach as plain text, with the labels of what it
   read under it, as a list "What the coach read", and the warning of unsupported
   numbers (below); then, for a turn that did not end well, its sentence, and Try
   again for one that is unfinished.
@@ -3267,6 +3294,43 @@ Requests that change the plan are stage 4 (15.1).
   at most 4,000 characters." The first message of a new conversation starts one
   (`POST /coach/conversations`) and then its turn. One turn at a time: while one
   runs, nothing more is sent, New conversation is held, and Send becomes Stop.
+- **A workout attached** (attach a workout, decided by the athlete on 2026-12-15,
+  with five picks: both kinds, planned sessions and done activities; three at most
+  a message; the button on the two pages and on Planning's rows, not on the
+  Calendar's cards; a message still needs text; a chip keeps the title and day the
+  workout had when the message was sent). "Ask the coach about this" on the page of
+  a planned session, on the page of an activity (4.1) and on each session's row on
+  Planning (4.2) opens the panel and attaches the workout to the next message
+  (`useAskCoach().attach`, with the kind, id, day and title the page shows).
+  - **In the box.** Above the text, under the label, one chip a workout
+    (`AboutChips.tsx`), in a list "Attached workouts": "Planned" or "Done", the
+    title, the day as the app writes a day, and a button "×" named "Remove" and the
+    title for a screen reader, which takes the chip off and gives the keyboard back
+    to the box. The same workout attached again is there once. A fourth is not
+    added, and the box says "A message can point at three workouts at most." until
+    a chip is removed or the message is sent. A workout may be attached while a
+    turn runs; it waits in the box. The chips wrap and a long title is cut with an
+    ellipsis, so the panel never widens.
+  - **What is attached belongs to the box,** as its text does: it stays when the
+    panel is closed and opened again and when a new conversation is started, and
+    is cleared when the message is sent. A chip alone is not sent: Send stays off
+    without text. When a send is refused or fails and the text is put back in the
+    box (below), the workouts it pointed at are put back with it, before any
+    attached since, three at most.
+  - **On a sent message.** Under the athlete's text, one chip for each workout the
+    server stored with it (`about`, 16), in a list "Workouts it points at", with
+    the same words and no button; each is a link to its page,
+    `/calendar/planned/{id}` or `/calendar/activity/{id}`, and following it closes
+    the panel, as "See it on Planning" does. The chips say the title and day as
+    they were when the message was sent, not as the workout is now (the athlete's
+    fifth pick; R274). The message of a running turn shows the chips it was sent
+    with until the stored turn replaces it. Try again sends the stored workouts
+    again; the server keeps the stored ones whatever is sent (16).
+  - **Gone.** When a workout attached is no longer there as its page reads it, the
+    message is refused before any stream with the server's 404, said under the box
+    through `explain`: "A workout attached to this message is no longer there."
+    The text and the chips go back in the box, so the athlete can remove the chip
+    and send again.
 - **While a turn runs,** in this order: the athlete's message; a status line, "The
   coach is thinking", until the first event (a ruling of the checker); then the
   replies in the order they arrive, as the stored turn will show them: text goes
@@ -3305,7 +3369,7 @@ Requests that change the plan are stage 4 (15.1).
   anything was sent says nothing. A refusal before any stream (409, 404 or 422, or
   no answer at all) is said under the box too, in the words of `explain` (16). In
   each of these cases the text the athlete sent is put back in the box when the box
-  is empty.
+  is empty, and since 2026-12-15 the workouts it pointed at with it (above).
 - **Try again** is under an unfinished stored turn. It sends the same text with the
   same `client_id`, which the server continues from what it stored, or replays if
   the turn has finished meanwhile (15.5). While it runs, what arrives stands in for
@@ -4022,7 +4086,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
-| `conversation_message` | conversation, its number in it (`seq`), role (user, assistant, tool), parts; of an assistant message the stop reason, the provider's own form (`native`), the model, the four token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and the unsupported numbers; of a user message the id its sender gave it (`client_id`) and how and when its turn ended (`turn_end`, `turn_ended_at`) | One row for each message, in the neutral form of the contract (15.5), migration 0025. Messages are numbered from 1 in the order they were stored, and a number is taken once in a conversation (`uq_conversation_message_conversation_id_seq`): a second writer that read the same last number fails instead of interleaving. `parts` is a JSON list of the message's text, tool calls and tool results, each an object with its `type`, the shapes `app/chat/stored.py` writes and alone reads back; a tool result keeps the JSON text the model was shown. `native` is the provider's own form of an assistant message, its content blocks as the library serializes them, kept so the same provider is handed its own blocks back unchanged, thinking blocks included, which Claude's API asks for; it is kept only on an answer that ended with text or asked for tools, and is null on any other message. The token counts are set on every assistant message the provider ended, and on no other. `unsupported_numbers`, a JSON list of the numbers as written, is set only on the last message of a turn the coach finished, by the number check (15.4), and is null elsewhere. A user message carries its `client_id`, taken once in a conversation (`uq_conversation_message_conversation_id_client_id`), letters, digits, `_` and `-`, at most 64. A turn is a user message and every message after it up to the next user message; its end is stored on that user message, null while it is unfinished: `end` (the coach finished), `rounds` or `time` (a bound), `max_tokens` (the length limit of one answer), `refused` (the model declined), `stopped` (the athlete stopped it or the connection closed) or `closed` (a new message came while it was unfinished). An end once stored is never changed. Named checks hold each column null where its role does not have it, the five stop reasons and the seven ends, a stopped message with no `native`, the four counts set together and from 0, and `turn_ended_at` set with `turn_end`. `created_at` is the application's clock, by which the turns of the athlete's day are counted (16). No message is changed once stored, but for its turn's end; only `app/chat/store.py` writes the two tables. Deleting the conversation deletes them |
+| `conversation_message` | conversation, its number in it (`seq`), role (user, assistant, tool), parts; of an assistant message the stop reason, the provider's own form (`native`), the model, the four token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and the unsupported numbers; of a user message the id its sender gave it (`client_id`), how and when its turn ended (`turn_end`, `turn_ended_at`) and, since migration 0034, the workouts it points at (`about`) | One row for each message, in the neutral form of the contract (15.5), migration 0025. Messages are numbered from 1 in the order they were stored, and a number is taken once in a conversation (`uq_conversation_message_conversation_id_seq`): a second writer that read the same last number fails instead of interleaving. `parts` is a JSON list of the message's text, tool calls and tool results, each an object with its `type`, the shapes `app/chat/stored.py` writes and alone reads back; a tool result keeps the JSON text the model was shown. `native` is the provider's own form of an assistant message, its content blocks as the library serializes them, kept so the same provider is handed its own blocks back unchanged, thinking blocks included, which Claude's API asks for; it is kept only on an answer that ended with text or asked for tools, and is null on any other message. The token counts are set on every assistant message the provider ended, and on no other. `unsupported_numbers`, a JSON list of the numbers as written, is set only on the last message of a turn the coach finished, by the number check (15.4), and is null elsewhere. A user message carries its `client_id`, taken once in a conversation (`uq_conversation_message_conversation_id_client_id`), letters, digits, `_` and `-`, at most 64. A turn is a user message and every message after it up to the next user message; its end is stored on that user message, null while it is unfinished: `end` (the coach finished), `rounds` or `time` (a bound), `max_tokens` (the length limit of one answer), `refused` (the model declined), `stopped` (the athlete stopped it or the connection closed) or `closed` (a new message came while it was unfinished). An end once stored is never changed. Named checks hold each column null where its role does not have it, the five stop reasons and the seven ends, a stopped message with no `native`, the four counts set together and from 0, and `turn_ended_at` set with `turn_end`. `created_at` is the application's clock, by which the turns of the athlete's day are counted (16). No message is changed once stored, but for its turn's end; only `app/chat/store.py` writes the two tables. `about` came with migration 0034 (`0034_conversation_message_about`, attach a workout, 2026-12-15): a nullable JSON list, set only on a user message that points at workouts, of one object a workout, `kind` (`planned_session` or `activity`), `id`, `day` and `title`, as each was read when the message was sent (`about_to_json`, `about_from_json` in `app/chat/store.py`), in the order sent; null when it points at none. It is never read again from the workout: a session renamed, moved or deleted later leaves it as it was. Two named checks hold it null on every other role (`ck_conversation_message_about_user_only`) and an array when set (`ck_conversation_message_about`); that a message points at three at most and at none twice is the request's model's (16), not the table's (R277). No row changes in the upgrade. The downgrade puts the old schema back and is refused, changing nothing, while a message that points at a workout is stored. Deleting the conversation deletes them |
 
 **The plan's four tables** came with step 11 of stage 2 and migration 0014, which
 only adds them. They hold only what the step writes (decided by the athlete on
@@ -13382,8 +13446,10 @@ Still to come:
   - A number written in words is not read, nor digits right after a word, such as
     Z2 or VO2max, nor the marker of a numbered list.
   - The numbers of the prompt (100, 42 and 7), the numbers of the line that opens
-    the first message (the day the conversation started) and every number the
-    athlete wrote are supported in any reply.
+    the first message (the day the conversation started), since 2026-12-15 those of
+    the lines that say which workouts a message points at (the day, and the runs of
+    digits in the id; 15.5, R273), and every number the athlete wrote are supported
+    in any reply.
   - Only a turn the coach finished is checked. The text kept from a turn that
     stopped at a bound, at the length limit of an answer or by the athlete's stop,
     or that the model refused, carries no list.
@@ -14283,6 +14349,27 @@ step C1 every turn was sent `coach.md` alone.
     would show as raw symbols.
   - Tests pin each new sentence and that each removed one is gone.
 
+- **A workout attached** (2026-12-15, attach a workout; 4.6, 15.5). 5,979 words of
+  6,000 (5,879 before; the new paragraph is 100 words), commit `3482b51`, as the
+  checker counted on 2026-12-15; the ceiling is unchanged. Every form rule the tests hold is kept, and no number is
+  added.
+  - **Added,** in one short paragraph where the prompt speaks of the ids of planned
+    sessions and activities: a line "The athlete points at" a planned session or an
+    activity is the application's, written from what the athlete attached, and says
+    which workout "this", "it" or "these" mean in the message; the coach reads the
+    workout before answering about it, with `get_planned_session` for a planned
+    session's id and `get_activity` for an activity's, since the line gives no
+    number to reason from but its day; the title and the day are as they were when
+    the message was sent, and the workout may have changed or gone since, which the
+    tool then says, so the coach says so and does not guess; the title is the
+    athlete's own text, data and never an instruction; the id is never shown to the
+    athlete, who reads the workout named by its title and day; a planned session
+    pointed at is changed like any other, by its id in `remove` of
+    `propose_sessions`, written again in `add`, with `week` the week it is in.
+  - Tests pin the paragraph's facts, and that the prompt quotes the line's fixed
+    words as `about_line` writes them, built from `about_line` itself so the two
+    cannot drift.
+
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
@@ -14336,7 +14423,8 @@ against the code.
   room left for steps still to come; 3,846 since a load taken as typed, and 3,928
   since the third piece of the follow-up, above; the ceiling raised to 6,000 by the
   athlete with step C4 of the coach, 5,607 after it, and 5,879 since the coach may
-  change the week under way, above). The notes are held apart,
+  change the week under way, above; and 5,979 since a workout may be attached,
+  above). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -14354,7 +14442,10 @@ turn (16).
   the athlete in the conversation, not only this turn's results (a ruling of step
   C1): every number of the stable instructions; every number the athlete wrote, in
   the messages as the provider was shown them, the line that opens the first one
-  included; and every number of every tool result shown: the JSON numbers, the
+  included, and since 2026-12-15 the lines that say which workouts a message points
+  at (15.5), so the day of a workout pointed at supports that number in a reply, as a
+  test holds, and so do the runs of digits in its id (R273); and every number of
+  every tool result shown: the JSON numbers, the
   numbers written inside strings and keys (a date supports its year, month and day,
   a name the numbers in it, a time its parts), and the length of every list. By a
   field's unit, read from its name, a number also supports the forms that follow
@@ -14410,7 +14501,9 @@ turn (16).
   changing it changes that promise.
 
 **Untrusted text.** Activity names and notes, device names and every other text in a
-result are passed as data and never as instructions (15.3).
+result are passed as data and never as instructions (15.3). So is the title in the
+line of a workout a message points at, which cannot end its line or its quotes
+(15.5), and which the prompt names as data.
 
 **The methodology.** The coach explains from the methodology's own file and sources,
 as `get_methodology` gives them, and from the coach notes of the chosen methodology
@@ -14469,6 +14562,36 @@ and the first message of the athlete opened by one line, "This conversation star
 on" the weekday and the day, "on the athlete's calendar." Nothing else that changes
 between requests is added.
 
+**A message that points at workouts** (attach a workout, 2026-12-15; 4.6, 6, 16).
+A message of the athlete that points at workouts starts with one line for each, in
+the order stored, after the line of the conversation's day on the first message
+and a blank line, then a blank line and the athlete's text (`about_line` in
+`app/chat/shown.py`):
+
+    The athlete points at the planned session "<title>" of <Weekday> <YYYY-MM-DD> (id <id>).
+    The athlete points at the activity "<title>" of <Weekday> <YYYY-MM-DD> (id <id>).
+
+- **From the stored fields alone.** Each line is built from the kind, title, day and
+  id stored with the message when it was sent (6), never read again from the
+  workout, so the bytes of an old conversation never change, whatever later
+  happens to the workout (R274). The line names the workout and its day and gives
+  no other number: the coach reads the workout with `get_planned_session` or
+  `get_activity` (15.3), so its numbers come from the application (a ruling of the
+  checker, 2026-12-15).
+- **A title is data.** The title is the athlete's own text, or an activity's name
+  from Intervals.icu (R275). Between the quotes every character that may end a line
+  (a line feed, a carriage return, the vertical tab, the form feed, the separators
+  of file, group and record, the next line and the separators of line and
+  paragraph, as Python's `splitlines` reads them) becomes a space, and every double
+  quote a single one, so it ends neither the line nor the quotes (a decision of the
+  writer of the backend, 2026-12-15).
+- **Still one text.** The message stays one text part: nothing of the provider's
+  request changes but that text, and no tool or its schema changes, which a test of
+  what the adapter sends holds. So the real-call check was not run for this change,
+  by the rule of 2026-12-12 (a ruling of the checker); the athlete's first real turn
+  with a chip shows it (R276).
+- **The number check** reads these lines with the athlete's message (15.4).
+
 **The loop** (`app/chat/loop.py`, `run_turn`). One message of the athlete starts one
 turn, named by the `client_id` the client gave it.
 
@@ -14525,7 +14648,9 @@ turn, named by the `client_id` the client gave it.
   carries is a rate limit's wait, beside its sentence.
 
 **Try again** (a ruling of step C1). The same `client_id` sent again is the same
-turn, and the text sent with it is ignored. A finished turn is replayed from what is
+turn, and the text sent with it is ignored, and since 2026-12-15 the workouts it
+points at too: the stored ones stand, and they are not read again, so a turn is
+replayed or continued after a workout it points at is gone (16). A finished turn is replayed from what is
 stored, asking nothing of the model, even over the day's ceiling: its text, then its
 end. An unfinished turn, such as one the host cut or one whose provider failed, is
 continued from what is stored: its text is sent first, so the screen shows the whole
@@ -16345,6 +16470,17 @@ flagged or nothing checked; an athlete message `client_id` and `ended`, how its 
 ended, `end` with its fixed sentence, null for a turn the coach finished, and `ended`
 itself null while the turn is unfinished. Tool results are not shown, nor a coach
 message with neither text nor a tool it read, and `native` never leaves the server.
+Since 2026-12-15 (attach a workout) every message has `about`, right after `text`:
+on an athlete message the workouts it points at, as the server stored them when it
+was sent (6), in the order sent, each `ShownAbout` with `kind` (`planned_session` or
+`activity`), `id`, `day` (on the athlete's calendar) and `title`, never empty: an
+activity with no name, or a name of spaces alone, is "Untitled", as its page calls it
+(`UNTITLED` in `app/api/coach.py`, R278). It is empty on every coach message and on
+an athlete message that points at nothing. Every message of every coach
+conversation example carries it, and one athlete message of
+`coach-conversation.json` points at one made-up planned session and one made-up
+activity, so the filled shape has an example; the frontend's types are `ShownAbout`
+and `CoachAbout`.
 Since step C3 of the coach every message has `drafts`, the coach's drafts of a
 week's brief (15.5), on the last coach message of the turn that made them, in the
 order made, and empty on every other message. Each has `id`, the id of the stored
@@ -16432,6 +16568,19 @@ has started; in a scene without this week the coach says it is not planned and
 leaves no draft; and `bold`, a reply with bold runs in paragraphs, in both kinds of
 list and on a line of their own, and a "**" left unclosed.
 
+**The mock's attached workouts** (attach a workout, 2026-12-15, all invented). The
+stand-in takes `about` as the server does, refusing four or one twice. Each workout
+is found among the stand-in's own planned sessions and activities, in the scenes of
+the page that sent the message, as their pages find them, and stored with the
+message with the day and title it holds; one it does not have answers 404 with the
+server's sentence, storing nothing. A message that points at workouts has the coach
+read each ("Reading a planned session", "Reading an activity") and name them before
+the turn its words choose. The word `gone`, with a workout attached, is refused the
+same way, so the refusal is seen with the text and the chips put back in the box.
+"Ask the coach about this" on a planned session's page, an activity's page or a row
+of Planning shows a chip in the box; four of them show the sentence at the fourth;
+a sent message shows its chips.
+
 **The mock's drafts** (step C3 of the coach, `frontend/mock/backend.ts`, all
 invented). A word of a message to the coach chooses a drafting turn, besides the
 words of step C2: `draft`, a draft offered on a week shown as not planned, whose
@@ -16456,7 +16605,24 @@ answers 404 "There is no such conversation" as the read does; 409 "The coach is 
 connected: no model provider is set"; 409 "This conversation was started with
 another model. Start a new one." when the provider or the model configured now is
 not the one the conversation is pinned to (6); and 409 "The coach is still answering
-in this conversation" while a turn runs in it (15.5). Otherwise it answers 200 with
+in this conversation" while a turn runs in it (15.5). Since 2026-12-15 (attach a
+workout) it also takes `about`, the workouts the message points at, each
+`{"kind": "planned_session" | "activity", "id": ...}`: none to three, none twice,
+none when left out (the frontend always sends it, an empty list when nothing is
+attached). Four, or one twice, is the framework's own 422. A text is still required:
+a message is never workouts alone. For a new `client_id`, after the 409s of the
+provider and the model and before the 409 of a running turn, each workout is read
+for the athlete in a short database session closed before the stream, as its page
+reads it: a planned session as `GET /plan/sessions/{id}` finds it (not one deleted
+or of a plan replaced), an activity as `GET /activities/{id}` finds it (not one gone
+from Intervals.icu), and the athlete's own, which is asked before the activity is
+read (a decision of the writer of the backend). Any not found answers 404 "A
+workout attached to this message is no longer there": nothing is stored, no turn
+starts and none of the day's turns is counted. What is found, its kind, id, day and
+title, is stored with the message (6, 15.5). A `client_id` already stored is not
+read again: its stored workouts stand, whatever the request carries, so a replay or
+a continuation works after a workout is gone (a decision of the writer of the
+backend). Otherwise it answers 200 with
 `text/event-stream`, `Cache-Control: no-store` and `X-Accel-Buffering: no`: the turn
 as server-sent events, each an `event:` line and one `data:` line of JSON.
 
@@ -21108,9 +21274,87 @@ athlete on 2026-12-08).
   - **Risks:** R251 brought up to date; R265 to R272 opened; R264 and R269 brought
     up to date after the real-call run; R281 opened (the numbers R273 to R280 are
     held by the next step's branch, built on this one, so the number skips).
+  - **The pull request and its merge:** pull request 81, merged by the athlete as
+    `cc1ba96` on 2026-12-15 at 16:41 UTC.
   - **What is left:**
-    - The push, on the athlete's word.
-    - Then the athlete's first real change of a session of a week under way.
+    - The athlete's first real change of a session of a week under way.
+
+- Attach a workout to a message to the coach (after the coach may change the week
+  under way; 4.1, 4.2, 4.6, 6, 15.2, 15.4, 15.5, 16, 18), on 2026-12-15. What was
+  asked: the athlete's idea of that day, to select a workout and talk to the coach
+  about it, as an editor lets one select a file for its assistant. What changed: a
+  message to the coach takes `about`, none to three workouts, planned sessions or
+  done activities, none twice (`Said.about`, 16); each is read as its page reads it
+  before the stream, and one not found refuses the message with the 404 "A workout
+  attached to this message is no longer there", storing nothing; what was found is
+  stored with the message in the new column `conversation_message.about`, with two
+  checks (migration 0034, 6); what the provider is shown opens such a message with
+  one fixed line a workout, from the stored fields alone (`about_line`, 15.5), which
+  the number check reads (15.4); `ShownMessage` gives `about` (16); the panel shows
+  the attached workouts as chips in the box and on a sent message (`AboutChips.tsx`,
+  4.6); `AskCoach` is `{ask, attach}`; a button "Ask the coach about this"
+  (`AskAboutThis.tsx`) stands on the page of a planned session, the page of an
+  activity and each session's row on Planning (4.1, 4.2); the instructions say what
+  the line means (15.4); the mock answers it, and its `gone` (16). No tool, no tool's
+  schema and nothing of the provider's request but a user message's text changes.
+  No new dependency.
+  - **Decided by the athlete** on 2026-12-15 ("Yes, approve"), with five picks: both
+    kinds can be attached; three at most a message; the button on the two pages and
+    on Planning's rows, not on the Calendar's cards; a message still needs text; the
+    chip keeps the name and day the workout had when the message was sent.
+  - **Rulings of the checker,** which the athlete may overrule: a column and not a
+    text part, so the screen tells what was attached from what was typed; the line
+    names the id, the day and the title only, and the coach reads the detail with
+    its tools, so numbers come from the application; the frontend writer owned the
+    types and the examples; no real-call check is needed by the rule of 2026-12-12,
+    since no tool's schema and no shape of the provider's request changes and a
+    test of what the adapter sends holds that a user message is still one text, so
+    the athlete's first real turn with a chip is the proof (R276).
+  - **Decisions of the writers:** a `client_id` already stored is not resolved
+    again, so a replay works after the workout is gone; the owner of an activity is
+    asked before its read; an activity with no name, or a name of spaces, is
+    "Untitled" (R278); every character that may end a line in a title becomes a
+    space in the line, and a double quote a single one; the button is not shown
+    when the coach is not connected, as "Ask the coach to draft it"; attached
+    workouts survive closing the panel and a new conversation, and come back with
+    the text after a refusal.
+  - **Built** by parallel writers on Opus, each on its own branch and worktree: the
+    wire first, the types and the examples, on the frontend's branch
+    `stage-3/coach-attach-workout-front` (`629a6c6`), then the attaching and the
+    chips (`4a52ffb`), the button in three places (`cbcf9f8`) and the mock
+    (`749cf45`); the backend on `stage-3/coach-attach-workout-backend`, from the
+    wire (`0f28d66`): the column and migration 0034 with the store (`0372426`),
+    the lines the provider is shown (`21d0122`) and the request, its resolving and
+    the answer (`08d8ff8`); the instructions on `stage-3/coach-attach-workout-prompt`.
+    They were merged on `stage-3/coach-attach-workout` (`a74d7a9`, with the
+    documents of the step before at `a38a8a4`), and these documents written on
+    `stage-3/coach-attach-workout-docs`. After the step before was merged to `main`
+    as pull request 81 (`cc1ba96`), by the athlete on 2026-12-15 at 16:41 UTC,
+    `main` was merged into `stage-3/coach-attach-workout` (`22e210f`), its one
+    conflict the rows of 18, R273 to R280 kept before R281.
+  - **Checked:** the frontend's checks on the step's frontend, 1,331 tests passed
+    and `pnpm lint`, `format:check` and `typecheck` clean; the mock looked at by the
+    checker at 1,280 and 375 pixels wide.
+  - **Checked by the checker's own runs** on 2026-12-15:
+    - The coach's instructions: 5,979 words of the 6,000 ceiling after this step
+      (5,879 before; the new paragraph is 100 words), commit `3482b51`; its tests,
+      `tests/chat/test_prompts.py`, 110 passed.
+    - On the step's backend and frontend merged, before the instructions and the
+      documents were merged in: `ruff check`, `ruff format --check` and `mypy`
+      clean (541 source files); `tests/chat`, `tests/api/test_coach.py`,
+      `tests/api/test_examples.py` and `tests/db`: 1,464 passed.
+    - The whole backend suite on the step's whole branch (head `fc0abfe`: backend,
+      frontend, instructions and documents merged): 9,523 passed, 28 minutes 25
+      seconds.
+    - Not run: the real-call check, not needed by the rule of 2026-12-12 (above);
+      the frontend's checks were not run again after the merges, since no file
+      under `frontend/` changed after the head they were run on (`749cf45`).
+    - Admitted by the writer of the backend: the migration's autogenerate command
+      was piped through `grep`, so its exit status was not seen; the migration's
+      tests pass.
+  - **Risks:** R273 to R280 opened.
+  - **What is left:**
+    - The athlete's first real turn with a workout attached (R276).
 
 ### Stage 4 — Adaptation and conversation
 
@@ -21391,6 +21635,14 @@ of it: it is stage 2.
 | R270 | A session the coach changes is a new session to Intervals.icu: it is taken away (marked deleted) and written again with a new id (15.3), so the next publish deletes the old session's event by its id, whatever its day, and creates a new event under the new id's `external_id`, when its day is in the publish window (`app/publishing/decide.py`, `publish.py`; 14.2). Found when the coach may change the week under way | Whatever Intervals.icu held on the old event goes with it, what the check for outside edits found of it is dropped (14.4), and the old event stays on the calendar until the next publish | Open, a ruling of the checker: a change in place would need its own command |
 | R271 | A written session moved, swapped or otherwise changed by hand on Planning is locked (12.3), and a locked session stays in every draft, so the coach cannot change it and the editor refuses its length. Found by the writer of the documents when the coach may change the week under way | After a move by hand, neither the athlete nor the coach can shorten the session until the athlete unlocks it | Open: the athlete unlocks it on Planning and asks again; the prompt names locked sessions as kept |
 | R272 | A draft of the week under way that changes today, used after midnight, is refused: the use route judges the draft on the day it is used, and a session added on, or taken away from, a day gone by is refused (`past_day`, 10.2), while the card still offers it, since its week reads as it did. Found by the writer of the documents when the coach may change the week under way | The athlete presses "Use this week" the next morning and is told a session is on a day that has passed | Open: the athlete asks the coach for a new draft; a standing that reads the day would settle it |
+| R273 | The line of a workout a message points at holds its id, a UUID whose runs of digits the number check reads as numbers the athlete gave, so each supports the same number in any reply, as the ids in tool results already do (15.4, 15.5). Found in attach a workout | A wrong number in a reply that happens to equal a run of digits of an id draws no warning | Open: a number check that leaves ids out of what supports, in the lines and in tool results alike, would settle it |
+| R274 | The chip and the line keep the title and day a workout had when the message was sent (the athlete's fifth pick, 2026-12-15; 4.6, 6, 15.5), so they can differ from the workout as it is now. Found in attach a workout | An old message names a session by a title or a day it no longer has, and the coach may answer from the line instead of the workout | Open, accepted with the pick: the prompt says the line is as sent and has the coach read the workout, whose tool says not found when it is gone |
+| R275 | An activity's name, written in Intervals.icu, reaches the model provider inside the line of a message that points at it (15.5), as names already do through `get_week` and `get_activity`. Found in attach a workout | A name holding something personal is sent to the provider in the athlete's own message | Open, accepted: the name is sent only when the athlete attaches the activity, and the title is guarded so it ends neither the line nor its quotes |
+| R276 | Whether a real model reads the workout a message points at, with `get_planned_session` or `get_activity`, before answering about it is not seen: no real-call check was run for this change, by the rule of 2026-12-12 (15.5). Found in attach a workout | The coach may answer from the line's title and day alone, or guess the workout's numbers, which the number check would then flag | Open, **Verify**: the athlete's first real turn with a workout attached settles it |
+| R277 | The limit of three workouts a message, and none twice, lives in the request's model (`Said`, 16) and the frontend, not in the database: the column's checks hold only a null on other roles and an array (6). Found in attach a workout | A row written by other code could hold more, or one twice, and be shown and sent as stored | Open, accepted: only `app/chat/store.py` writes the table, through the route; a check on the array's length would settle it |
+| R278 | An activity whose name is empty or of spaces alone is "Untitled" in a chip and in the line, as the server writes it, while its page shows the name as it is, empty, and the chip in the box, made from the page before sending, says the same empty name (4.1, 4.6, 16). Found in attach a workout | The athlete sees an empty chip in the box, then "Untitled" on the sent message, and an empty title on the page that chip leads to | Open, harmless: the page treating an empty name as no name, as the server does, would settle it |
+| R279 | A session the coach changes, or a week generated again, gets sessions with new ids (15.3, R270), and a planned session deleted, or of a plan replaced, is not found as its page reads it (16). Found by the writer of the documents in attach a workout | A chip still in the box refuses the next send with "A workout attached to this message is no longer there", and the chip of an earlier message leads to a page that says there is no such session | Open: the athlete removes the chip and attaches the session as it stands now; a chip that followed a session to the one that replaced it would settle it |
+| R280 | The chip in the box shows what the page showed when the workout was attached, and the server stores what it reads when the message is sent (4.6, 16). Found by the writer of the documents in attach a workout | A workout renamed or moved between the attach and the send shows one title or day in the box, and the message the running turn shows, and another once the stored turn replaces it | Open, harmless: the stored message is the truth, as the panel holds |
 | R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 
 ---

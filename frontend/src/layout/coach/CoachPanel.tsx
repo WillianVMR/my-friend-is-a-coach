@@ -7,7 +7,7 @@ import {
   useConversations,
 } from '../../api/coach'
 import { explain } from '../../api/explain'
-import type { CoachSaid, ShownMessage } from '../../api/types'
+import type { CoachSaid, ShownAbout, ShownMessage } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import styles from './coach.module.css'
@@ -16,9 +16,21 @@ import { MessageBox } from './MessageBox'
 import { Messages } from './Messages'
 import { useTurn } from './useTurn'
 
-/** What a screen asked of the coach: a sentence for the message box. */
-export interface AskedOfCoach {
-  text: string
+/** What a screen asked of the coach: a sentence for the message box, or a workout to attach. */
+export type AskedOfCoach = { text: string } | { workout: ShownAbout }
+
+/** The most workouts a message may point at (the server refuses more). */
+const MOST_ATTACHED = 3
+
+/** The workouts of `first`, then those of `then` not among them, three at most. */
+function joined(first: ShownAbout[], then: ShownAbout[]): ShownAbout[] {
+  const all = [...first]
+  for (const one of then) {
+    if (!all.some((had) => had.kind === one.kind && had.id === one.id)) {
+      all.push(one)
+    }
+  }
+  return all.slice(0, MOST_ATTACHED)
 }
 
 /**
@@ -41,7 +53,8 @@ export function CoachPanel({
   /**
    * What a screen last asked of the coach (`useAskCoach`): a new object for
    * each ask. Its text goes in the message box while the box is empty and no
-   * turn runs, and the box takes the keyboard.
+   * turn runs; its workout is attached to what the box holds, even while a
+   * turn runs. The box takes the keyboard.
    */
   asked?: AskedOfCoach | null
   /** Close it; the focus goes back to the button that opens it, unless the athlete goes elsewhere. */
@@ -59,15 +72,35 @@ export function CoachPanel({
     shownId ?? '',
     connected && shownId !== null,
   )
-  const [draft, setDraft] = useState('')
+  // What the box holds: the text typed, and the workouts attached to the
+  // next message, which belong to the box as its text does.
+  const [held, setHeld] = useState<{ draft: string; attached: ShownAbout[] }>({
+    draft: '',
+    attached: [],
+  })
+  const { draft, attached } = held
+  const setDraft = (change: (now: string) => string) =>
+    setHeld((now) => ({ ...now, draft: change(now.draft) }))
+  const [tooMany, setTooMany] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  // The client_id of the last message sent from the box: what is put back
-  // in the box when nothing of it was stored.
-  const fromBox = useRef<string | null>(null)
+  // The last message sent from the box, and the workouts it pointed at: what
+  // is put back in the box when nothing of it was stored.
+  const fromBox = useRef<{ clientId: string; about: ShownAbout[] } | null>(null)
+  // The workouts of the message whose turn runs, as its chips show them.
+  const [sentAbout, setSentAbout] = useState<{
+    clientId: string
+    about: ShownAbout[]
+  } | null>(null)
   const giveBack = (said: CoachSaid) => {
-    if (said.client_id === fromBox.current) {
-      setDraft((now) => (now === '' ? said.text : now))
-    }
+    const sent = fromBox.current
+    if (sent === null || said.client_id !== sent.clientId) return
+    // The text is put back only into an empty box, and the workouts with it,
+    // before any attached since.
+    setHeld((now) =>
+      now.draft === ''
+        ? { draft: said.text, attached: joined(sent.about, now.attached) }
+        : now,
+    )
   }
   const turn = useTurn({
     onStarted: (started) => setChosen({ id: started }),
@@ -84,13 +117,37 @@ export function CoachPanel({
   })
   const running = turn.live !== null
 
-  // An ask not yet seen: its text, in the box as an unsent draft, if it may.
+  // An ask not yet seen: its text, in the box as an unsent draft, if it may;
+  // its workout, attached once and three at most.
   const [seen, setSeen] = useState<AskedOfCoach | null>(null)
   if (asked !== seen) {
     setSeen(asked)
-    if (asked !== null && !running) {
-      setDraft((now) => (now.trim() === '' ? asked.text : now))
+    if (asked !== null && 'workout' in asked) {
+      const { workout } = asked
+      const had = attached.some(
+        (one) => one.kind === workout.kind && one.id === workout.id,
+      )
+      if (!had && attached.length >= MOST_ATTACHED) {
+        setTooMany(true)
+      } else if (!had) {
+        setHeld((now) => ({ ...now, attached: [...now.attached, workout] }))
+        setTooMany(false)
+      }
+    } else if (asked !== null && !running) {
+      const { text } = asked
+      setDraft((now) => (now.trim() === '' ? text : now))
     }
+  }
+
+  function detach(workout: ShownAbout) {
+    setHeld((now) => ({
+      ...now,
+      attached: now.attached.filter(
+        (one) => one.kind !== workout.kind || one.id !== workout.id,
+      ),
+    }))
+    setTooMany(false)
+    box.current?.focus()
   }
 
   const heading = useRef<HTMLHeadingElement>(null)
@@ -149,9 +206,15 @@ export function CoachPanel({
   }
 
   function send(text: string) {
-    const said = { text, client_id: clientIds.make() }
-    fromBox.current = said.client_id
-    setDraft('')
+    const said: CoachSaid = {
+      text,
+      client_id: clientIds.make(),
+      about: attached.map(({ kind, id }) => ({ kind, id })),
+    }
+    fromBox.current = { clientId: said.client_id, about: attached }
+    setSentAbout({ clientId: said.client_id, about: attached })
+    setHeld({ draft: '', attached: [] })
+    setTooMany(false)
     setRefusal(null)
     setChosen({ id: shownId })
     keepToNewest.current = true
@@ -162,9 +225,12 @@ export function CoachPanel({
     if (message.client_id === null || shownId === null) return
     setRefusal(null)
     keepToNewest.current = true
+    setSentAbout({ clientId: message.client_id, about: message.about })
     void turn.send(shownId, {
       text: message.text,
       client_id: message.client_id,
+      // The server keeps what it stored; sent as it was.
+      about: message.about.map(({ kind, id }) => ({ kind, id })),
     })
   }
 
@@ -243,6 +309,11 @@ export function CoachPanel({
         conversationId={shownId}
         messages={conversation.data?.messages ?? []}
         live={live}
+        liveAbout={
+          live !== null && sentAbout?.clientId === live.said.client_id
+            ? sentAbout.about
+            : []
+        }
         notice={notice}
         onTryAgain={tryAgain}
         onLeave={() => onClose(false)}
@@ -292,7 +363,10 @@ export function CoachPanel({
             </p>
             <MessageBox
               draft={draft}
-              onType={setDraft}
+              onType={(text) => setDraft(() => text)}
+              attached={attached}
+              tooMany={tooMany}
+              onDetach={detach}
               running={running}
               stopping={turn.live?.stopping ?? false}
               refusal={refusal}

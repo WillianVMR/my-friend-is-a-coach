@@ -15,6 +15,7 @@ import type {
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { AskAboutThis } from '../../layout/coach/AskAboutThis'
 import {
   formatDay,
   formatDayOfWeek,
@@ -26,6 +27,7 @@ import {
 import { shiftDays } from '../calendar/days'
 import { AddSession } from './AddSession'
 import { briefLines } from './briefLines'
+import { sessionName } from './editDraft'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
@@ -747,7 +749,18 @@ function Session({
       </p>
       {session.key && <p className={styles.keyWord}>Key session</p>}
       <p className={styles.reason}>{session.reason.sentence}</p>
-      <ChangeButton session={session} />
+      <div className={styles.sessionButtons}>
+        <ChangeButton session={session} />
+        <AskAboutThis
+          workout={{
+            kind: 'planned_session',
+            id: session.id,
+            day: session.day,
+            title: session.title,
+          }}
+          name={`Ask the coach about this: ${sessionName(session)}`}
+        />
+      </div>
       <SessionActions session={session} />
     </li>
   )

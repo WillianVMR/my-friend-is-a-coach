@@ -1,7 +1,7 @@
 """The coach's conversations, written and read (spec 15). Every conversation is made up."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine, select
@@ -11,12 +11,15 @@ from app.chat.contract import JSON, Message, Text, ToolCall, ToolResult, Usage
 from app.chat.store import (
     CUT,
     TITLE_LENGTH,
+    About,
     ClientIdTaken,
     ConversationInfo,
     ConversationNotFound,
     SeqTaken,
     StoredMessage,
     TurnAlreadyEnded,
+    about_from_json,
+    about_to_json,
     append_message,
     conversations_of,
     delete_conversation,
@@ -39,6 +42,19 @@ pytestmark = pytest.mark.db
 NOW = datetime(2027, 2, 3, 18, 0, tzinfo=UTC)
 MODEL = "standin-model"
 USAGE = Usage(input_tokens=120, output_tokens=30, cache_read_tokens=100, cache_write_tokens=20)
+# Two made-up workouts a message may point at.
+SESSION = About(
+    kind="planned_session",
+    id=uuid.UUID("019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01"),
+    day=date(2027, 2, 5),
+    title="Easy run",
+)
+ACTIVITY = About(
+    kind="activity",
+    id=uuid.UUID("019a5f80-2e31-7c20-8d32-4f5a6b7c8d02"),
+    day=date(2027, 1, 31),
+    title='Sunday "long" ride',
+)
 
 
 def user(text: str = "How was my week?") -> Message:
@@ -367,6 +383,8 @@ def test_a_stopped_message_is_stored_with_no_usage_and_no_native_form(engine: En
             {"client_id": "c-1", "unsupported_numbers": []},
             "only an assistant message has unsupported numbers",
         ),
+        (says("Hi."), {"usage": USAGE, "about": (SESSION,)}, "only a user message points at"),
+        (results("c1"), {"about": (SESSION,)}, "only a user message points at workouts"),
     ],
 )
 def test_what_does_not_belong_to_a_role_is_refused(
@@ -376,6 +394,70 @@ def test_what_does_not_belong_to_a_role_is_refused(
 
     with Session(engine) as session, pytest.raises(ValueError, match=match):
         append_message(session, conversation.id, message, now=NOW, **values)  # type: ignore[arg-type]
+
+
+def test_a_user_message_keeps_the_workouts_it_points_at_in_their_order(engine: Engine) -> None:
+    athlete = an_athlete(engine)
+    conversation = a_conversation(engine, athlete)
+
+    with Session(engine) as session, session.begin():
+        stored = append_message(
+            session,
+            conversation.id,
+            user(),
+            now=NOW,
+            client_id="c-1",
+            about=(ACTIVITY, SESSION),
+        )
+
+    assert stored.about == (ACTIVITY, SESSION)
+    with Session(engine) as session:
+        assert user_message_of(session, conversation.id, "c-1") == stored
+        (read,) = read_conversation(session, athlete.id, conversation.id).messages
+        assert read.about == (ACTIVITY, SESSION)
+        row = session.scalars(select(ConversationMessage)).one()
+        assert row.about == [
+            {
+                "kind": "activity",
+                "id": "019a5f80-2e31-7c20-8d32-4f5a6b7c8d02",
+                "day": "2027-01-31",
+                "title": 'Sunday "long" ride',
+            },
+            {
+                "kind": "planned_session",
+                "id": "019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01",
+                "day": "2027-02-05",
+                "title": "Easy run",
+            },
+        ]
+
+
+def test_a_message_that_points_at_nothing_stores_null(engine: Engine) -> None:
+    conversation = a_conversation(engine, an_athlete(engine))
+    (stored, _) = append(engine, conversation, user(), says("Hi."))
+
+    assert stored.about == ()
+    with Session(engine) as session:
+        assert session.scalars(select(ConversationMessage.about)).all() == [None, None]
+
+
+def test_the_workouts_a_message_points_at_read_back_as_written() -> None:
+    assert about_from_json(about_to_json((SESSION, ACTIVITY))) == (SESSION, ACTIVITY)
+    assert about_from_json(None) == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"kind": "activity"},
+        [{"kind": "activity", "id": str(uuid.uuid7()), "day": "2027-02-05"}],
+        [{"kind": "event", "id": str(uuid.uuid7()), "day": "2027-02-05", "title": "A race"}],
+        [{"kind": "activity", "id": str(uuid.uuid7()), "day": "2027-02-05", "title": 12}],
+    ],
+)
+def test_what_is_not_a_stored_workout_is_refused_when_read(value: object) -> None:
+    with pytest.raises(ValueError, match=r"a workout a message points at|stored as a list"):
+        about_from_json(value)
 
 
 def test_a_second_writer_that_read_the_same_last_number_gets_seq_taken(engine: Engine) -> None:

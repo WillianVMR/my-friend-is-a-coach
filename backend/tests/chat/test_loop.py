@@ -241,8 +241,9 @@ class World:
         bounds: Bounds = BOUNDS,
         before: Callable[[Event], None] = lambda event: None,
         should_stop: Callable[[], bool] | None = None,
+        about: tuple[store.About, ...] = (),
     ) -> Generator[TurnEvent]:
-        stop = {} if should_stop is None else {"should_stop": should_stop}
+        stop: dict[str, Any] = {} if should_stop is None else {"should_stop": should_stop}
         return run_turn(
             sessions=self.sessions,
             provider=Guarded(provider, self.sessions, before),
@@ -257,6 +258,7 @@ class World:
             bounds=bounds,
             clock=lambda: NOW,
             monotonic=self.ticker,
+            about=about,
             **stop,
         )
 
