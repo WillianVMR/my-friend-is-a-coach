@@ -18,8 +18,13 @@ figures, its sessions, time and load, are worked out when read from the
 sessions this answer lists, and its planned time in each zone is set beside
 the target of its phase in the methodology file the plan was made with
 (`app.planner.shares`, W-DIST's rule). When that file has changed or is gone,
-the shares come alone with the reason. Nothing pairs a session with an
-activity: the completed side counts only activities, as before.
+the shares come alone with the reason.
+
+Since step 2 of stage 4 the answer holds the match of its weeks beside them
+(`matches`, `missed`, `unplanned`), as `app.api.matched` gives it: the shared
+`PlanSession` and `CalendarActivity` do not change, and what a week adds up to
+still counts only activities. The coach's tool `get_week` reads this answer and
+takes none of the match: what the coach reads of it is step 10's.
 """
 
 import math
@@ -36,6 +41,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.matched import CalendarMatch, calendar_matching
 from app.api.planned import (
     EditViolation,
     PlanSession,
@@ -216,6 +222,13 @@ class Calendar(BaseModel):
     series_last_day: date | None
     # Every week that shares a day with the period asked for, oldest first.
     weeks: list[CalendarWeek]
+    # Every pair of which the session or the activity is on a day of the weeks, by the
+    # session's day, start and id (step 2 of stage 4).
+    matches: list[CalendarMatch]
+    # The planned sessions of the weeks whose class is missed.
+    missed: list[uuid.UUID]
+    # The activities of the weeks that are unplanned.
+    unplanned: list[uuid.UUID]
 
 
 @router.get("")
@@ -274,7 +287,15 @@ def read_calendar(
     # Version 1 has one athlete (decision D5); it exists after the first sync.
     athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
-        return Calendar(timezone=None, today=None, series_last_day=None, weeks=[])
+        return Calendar(
+            timezone=None,
+            today=None,
+            series_last_day=None,
+            weeks=[],
+            matches=[],
+            missed=[],
+            unplanned=[],
+        )
 
     weeks = weeks_touching(start, end)
     first_day, last_day = weeks[0].first_day, weeks[-1].last_day
@@ -338,6 +359,15 @@ def read_calendar(
     }
 
     today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+    matched = calendar_matching(
+        session,
+        athlete,
+        first_day,
+        last_day,
+        today=today,
+        titles={row.id: row.title for one in generated.values() for row in one.rows},
+        names={one.card.id: one.card.name for one in stored},
+    )
     return Calendar(
         timezone=athlete.timezone,
         today=today,
@@ -346,6 +376,9 @@ def read_calendar(
             _week(week, stored, series, generated.get(week.first_day), installed, today)
             for week in weeks
         ],
+        matches=matched.matches,
+        missed=matched.missed,
+        unplanned=matched.unplanned,
     )
 
 

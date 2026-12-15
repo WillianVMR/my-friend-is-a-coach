@@ -2,7 +2,9 @@
 
 The detail reads only stored columns: never the payload, which is large and
 holds more than a page shows. Every number is one the passes after a sync
-stored (spec 8.9); nothing is worked out here.
+stored (spec 8.9); nothing is worked out here. The planned session it carried
+out, and whether it is unplanned, are the matching's, as `app.api.matched` gives
+them (step 2 of stage 4).
 
 The one write is the athlete's choice about a recording and its copies. It is
 the first thing a screen writes to training data, and it is small on purpose:
@@ -19,10 +21,12 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.api.matched import ActivityPlanned, activity_planned
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import PACED, Source, load_brought
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
+from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
@@ -147,19 +151,27 @@ class ActivityDetail(BaseModel):
     copies: list[ActivityCopy]
     # What the stream checks flagged in the recording, in its own order.
     flags: list[FlaggedStretch]
+    # The planned session it carried out, with its class (`app.api.matched`); null for
+    # an activity with no pair (step 2 of stage 4).
+    planned: ActivityPlanned | None
+    # It is unplanned: no pair, on a day of a generated week; then `planned` is null. A
+    # copy set aside and an activity of another sport than bike, run and swim are neither.
+    unplanned: bool
 
 
 @router.get("/{activity_id}", responses={404: {"description": "No such activity is stored"}})
 def get_activity(
     activity_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> ActivityDetail:
-    """One activity with its numbers and the other recordings of the same workout.
+    """One activity with its numbers, the other recordings of the same workout and the
+    planned session it carried out.
 
     An activity that is gone from Intervals.icu is not found, like one that was
-    never stored: it is kept, but shown nowhere.
+    never stored: it is kept, but shown nowhere. Today is the route's clock.
     """
-    detail = read_activity(session, activity_id)
+    detail = read_activity(session, activity_id, now=request.app.state.clock())
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
@@ -210,17 +222,26 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     rebuild_daily_load(engine, now=now)
 
     with Session(engine) as session:
-        detail = read_activity(session, activity_id)
+        detail = read_activity(session, activity_id, now=now)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
 
 
-def read_activity(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
+def read_activity(
+    session: Session, activity_id: uuid.UUID, *, now: datetime | None = None
+) -> ActivityDetail | None:
     """The detail of an activity that is still at Intervals.icu, as `GET /activities/{id}`
-    answers it; None for any other. The coach's tools read it too."""
+    answers it; None for any other. The coach's tools read it too.
+
+    `now`, the route's clock, says what planned session it carried out (`planned`) and
+    whether it is unplanned, from the matching of its day and the days beside it
+    (`app.api.matched.activity_planned`); without it, as the coach's tools read,
+    `planned` is null and `unplanned` false: what the coach reads of the match is step
+    10's (step 2 of stage 4)."""
     found = session.execute(
         select(
+            Athlete,
             Athlete.timezone,
             Activity.athlete_id,
             Activity.id,
@@ -294,6 +315,17 @@ def read_activity(session: Session, activity_id: uuid.UUID) -> ActivityDetail | 
     # A heart-rate load of ours is shown whether it counts or not, with the
     # heart rates it used. Whether it counts is what `load_brought` said.
     has_hr_load = stored["load"] is not None and stored["load_hr_source"] is not None
+    planned, unplanned = (
+        (None, False)
+        if now is None
+        else activity_planned(
+            session,
+            stored["Athlete"],
+            stored["id"],
+            stored["local_date"],
+            today=today_of(stored["Athlete"], now),
+        )
+    )
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -334,6 +366,8 @@ def read_activity(session: Session, activity_id: uuid.UUID) -> ActivityDetail | 
         choice=stored["choice"],
         copies=_copies(session, stored),
         flags=_flags(session, stored["id"]),
+        planned=planned,
+        unplanned=unplanned,
     )
 
 

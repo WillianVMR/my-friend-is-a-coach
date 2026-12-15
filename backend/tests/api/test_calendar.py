@@ -146,6 +146,9 @@ def test_before_the_first_sync_there_is_nothing_to_show(api: TestClient) -> None
         "today": None,
         "series_last_day": None,
         "weeks": [],
+        "matches": [],
+        "missed": [],
+        "unplanned": [],
     }
 
 

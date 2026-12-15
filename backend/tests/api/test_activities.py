@@ -184,6 +184,9 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "choice": None,
         "copies": [],
         "flags": [],
+        # No plan: no pair, and not on a day of a generated week.
+        "planned": None,
+        "unplanned": False,
     }
 
 
