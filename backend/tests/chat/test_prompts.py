@@ -356,6 +356,8 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("remove_all", [ProposeSessionsArguments]),
         ("remove", [ProposeSessionsArguments]),
         ("add", [ProposeSessionsArguments]),
+        # The week a draft of sessions is for (the coach may change the week under way).
+        ("week", [ProposeSessionsArguments]),
         ("day", [WrittenSession]),
         ("start", [WrittenSession]),
         ("sport", [WrittenSession]),
