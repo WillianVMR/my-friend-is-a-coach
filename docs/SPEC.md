@@ -21408,7 +21408,44 @@ athlete on 2026-12-08).
     data; the image of the methodology on Settings was dropped, because the mock's
     methodologies are invented ones with made-up names, which would contradict the
     four real ones the page names.
-  - Checks and the athlete's read of the page: to be recorded by the checker
+  - **Checked by the checker** on 2026-12-15:
+    - The move: the old README from "Run it locally" to its end was 9,770 words,
+      and the five files hold 9,776; the only lines that differ are two added
+      titles and cross-references turned into links.
+    - The licence: `LICENSE.md` from its third line is byte for byte the official
+      text, fetched by the checker from the licence project's repository; its first
+      line is the Required Notice.
+    - The page: read whole against this document; "Why trust it" says what D1 and
+      D2 say; the four methodology names are those of the files.
+    - The images: every one looked at by the checker. Two were sent back: the
+      methodology on Settings was dropped for the plan's outline, and the coach's
+      draft was taken again so that the session the coach wrote shows. Two images
+      show the mock's word "Made-up" (the coach's card and the outline's goal),
+      which the page says of the demo.
+    - Links: the 34 relative links and image paths of `README.md`, `LICENSE.md`,
+      `CLAUDE.md` and the five files under `docs/` resolve (the checker's own
+      check, on the two branches merged, `9712b54`).
+    - The frontend's lint, format check and type check pass with the script in
+      place (on `fedf35b`; the merge changed no file under `frontend/` or
+      `docs/images/` after it). The type check does not cover the script, a plain
+      `.mjs` file.
+    - Not run: the backend's and the frontend's tests, since no application code
+      changed.
+  - **Admitted by the writer of the screenshots:** two debugging runs of the script
+    were piped into `head` and `grep`, which hid their exit status and left a mock
+    and a Chrome running, stopped afterwards by their process ids; the script then
+    gained a check of its port and a clean-up on signals. Five later runs of copies
+    of the script ended with an error while deleting Chrome's temporary profile,
+    after writing their images; the script now deletes the profile only once both
+    processes have exited.
+  - **The athlete's read:** the athlete read the page as rendered on 2026-12-15 and
+    approved it ("Awesome i LOVE IT, open the PR"), which is also the word for the
+    push.
+  - **What is left:**
+    - The pull request and its merge, the athlete's.
+    - Whether "Made-up" should show in the images: the mock's wording could change
+      and the images be made again.
+    - The Verify of R283.
   - **Risks:** R282 to R284 opened.
 
 ### Stage 4 — Adaptation and conversation
