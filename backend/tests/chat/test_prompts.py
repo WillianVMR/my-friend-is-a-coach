@@ -441,9 +441,13 @@ def test_the_prompt_says_sessions_can_be_drafted_for_the_week_under_way() -> Non
         "propose_sessions also takes week: generate for the week Generate makes now, under_way"
         " for the week that holds today, which can be drafted only once made:"
     ) in COACH
+    # get_week's planned is null for a week no plan made (app.chat.tools.week); get_plan's
+    # is about the week Generate makes, not the week under way.
     assert (
-        "get_week gives its sessions and their ids, and the tool refuses one never made." in COACH
-    )
+        "get_week says whether it is planned, its planned null when no plan made it, and gives"
+        " its sessions and their ids, and the tool refuses one never made."
+    ) in COACH
+    assert "get_plan says whether it is planned" not in COACH
     assert (
         "There the sessions of the days before today and the locked ones stay: naming one in"
         " remove, or adding a session on a day before today, is refused; today is still open."
