@@ -309,6 +309,15 @@ both sides on every push.
   ceiling adds nothing to the text or to the event (spec 14.2, 14.3): the
   route gives it as the step's `hr_ceiling`, and the page says it under the
   step.
+- Matching planned with done (`app/adaptation/`, spec 13.1) is a pure function of
+  stored fields (`matching.py`), worked out when read and stored nowhere: no table,
+  no pass, nothing to keep in step with an edit, a copy or a load. The read
+  (`reads.py`) takes the standing sessions of each generated week's newest plan
+  and the bike, run and swim activities that count, widens the period by three
+  days on each side (`REACH_DAYS`: a session's answer can turn on a day three
+  away), matches it whole and answers only the period, so a week read alone is
+  that week cut out of a month. An activity's load is `load_brought`'s, never
+  chosen here. The tolerances, 0.80 and 1.20, live in `matching.py` alone.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.

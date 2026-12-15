@@ -12495,11 +12495,76 @@ start times are the closest pair. Each match gets a class:
 For key sessions, compliance also measures the share of work-step time spent inside
 the target range.
 
+**As built** (step 1 of stage 4, 2026-12-15). A match is worked out when read and
+stored nowhere: no table, no migration, no pass. `match` in
+`app/adaptation/matching.py` is a pure function of a period's standing sessions,
+its activities, today and the days of its generated weeks; `matches` in
+`app/adaptation/reads.py` reads them and runs it. Nothing calls `matches` yet but
+its tests; step 2 puts it behind the Calendar. The rules marked a ruling are the
+checker's, approved by the athlete with the plan on 2026-12-15.
+
+- **What is read.** The sessions that stand (status `planned`) of the generated
+  weeks, each week from its newest plan (`app.planner.store.newest_plans`, which
+  `generated_weeks` reads too). A session skipped or deleted is not read: it is
+  never paired and never missed (a ruling). The activities that count (7.3) of
+  bike, run and swim; one of sport `other` is never read (a ruling). An
+  activity's day is its `local_date`, its start its start time in the athlete's
+  time zone, its time its moving time (the time from start to finish where the
+  device gave none, as the Calendar counts it), and its load the one
+  `load_brought` chooses (8.5), with the columns the Calendar hands it.
+- **The same day.** Within one sport and one day, every pair of a session and an
+  activity is ordered by how far apart their starts are, nearest first, and taken
+  when both are still free. Ties go to the earlier session start, then the earlier
+  activity start, then the session's id, then the activity's (a ruling).
+- **An adjacent day.** After the same-day pass of every day, a session still
+  unpaired whose own day is over (today is later than its day) and held no
+  activity of its sport at all, paired or not, names one activity of its sport on the day before or the day after that the
+  same-day pass left unpaired: the nearest in time, date and start together, a tie
+  to the earlier. An activity named by several sessions goes to the nearest, a tie
+  to the earlier session, then the session's id; a session that loses takes
+  nothing and has no second choice (a ruling). A session of today or of a day
+  still to come names nothing, so it contests no activity either: an extra ride
+  the day before is not read as its session done early, and stays free for another
+  session or unplanned (a ruling of the checker, told to the athlete on
+  2026-12-15, found in the review). A pair may cross a week's edge.
+- **The class of a pair.** Time ratio = the activity's time / the session's
+  planned time; load ratio = the load it brings / the planned load. 80% and 120%
+  (`LOW`, `HIGH`, in `matching.py` alone) are both within. Below 80% on either
+  ratio is partial, even when the other is above 120%; otherwise above 120% on
+  either is exceeded; otherwise done as planned (rulings). When the activity
+  brings no load, or the planned load is 0, the class is by time alone and the
+  load ratio is none. A session of no planned time is refused.
+- **Missed and unplanned.** A session with no pair is missed once today is later
+  than the day after its day; before that it has no class. An activity with no
+  pair is unplanned on a day of a generated week (a ruling), and has no class
+  otherwise.
+- **The edges.** What an activity is answered depends on nothing farther than two
+  days from its day, and what a session is answered on nothing farther than
+  three: a Wednesday session names Tuesday's ride, and so wins it from Monday's
+  session, only when Thursday holds nothing nearer for it. Whether a session may
+  look at all turns on its own day and today alone, so it reaches no farther. So the read takes three
+  days more on each side of the period (`REACH_DAYS`), matches it whole and answers
+  only the period, and a week read alone is that week cut out of a month. The plan
+  said two days; the third was found when the rule was written as code.
+- **Bricks and double days** need no rule of their own: each leg and each session
+  pairs by its sport and its start.
+- Three queries whatever the period's length, and no write. Today is the
+  caller's: no clock is read.
+- **Decided by the writer**, not by the plan: an activity with neither a moving
+  time nor a time from start to finish is judged by its load alone, and a pair
+  with no ratio at all has no class.
+
 ### 13.2 Rules
 
 The adaptation job runs at the end of each week and produces commands, which go
 through the same preview as any edit. In v1 the athlete confirms the adaptation as a
 whole from the report.
+
+The weekly job writes the report at the week's end; the responses of this table that
+act inside a week (a missed key session, a red readiness, a day marked unavailable)
+run when the athlete asks, from a button on Planning, "Adapt the rest of this week",
+through the editor's preview. No job changes a week under way by itself (decided by
+the athlete on 2026-12-15).
 
 | Situation | Response |
 |---|---|
@@ -21468,6 +21533,113 @@ every screen, in step C2 (4.6).
   number check lists it and the reply is shown with a warning (decided by the
   athlete on 2026-12-08, 15.2, 15.4).
 
+**The order** (planned on 2026-12-15, approved by the athlete that day, "Approve as
+written"): eleven steps, one pull request each.
+
+1. Matching, the rules and the read (13.1).
+2. Matching on the screens: the Calendar pairs a session with its activity and says
+   the class; the pages of a planned session and of an activity; the coach leaves a
+   session already trained alone (4.1, 16; R21, R265).
+3. Key sessions measured: the share of work time inside the target range, and the
+   heart rate ceiling checked (13.1, 9.5; R78).
+4. Recovery signals (8.7; R16, R21).
+5. Adaptation rules: the next week's target basis, each key template's level, a
+   threshold proposal named (13.2; R188).
+6. The report and the weekly job (13.3, 5.5; R24).
+7. The report on Planning, confirmed as a whole; the history names who and why
+   (4.2, 13.3; R105).
+8. Inside the week: a missed key session, a red readiness, a day marked unavailable
+   (13.2).
+9. The coach asks the editor: a request turned into commands and previewed (15.1,
+   15.3).
+10. The coach reads the report (15.1, 13.3).
+11. Close-out.
+
+**Decided by the athlete on 2026-12-15** with the plan:
+
+- The weekly job writes the report at the week's end; the responses of 13.2 that act
+  inside a week (a missed key session, a red readiness, a day marked unavailable)
+  run when the athlete asks, from a button on Planning, "Adapt the rest of this
+  week", through the editor's preview. No job changes a week under way by itself.
+  (13.2's "runs at the end of each week" and its within-week rows did not agree;
+  this settles it.)
+- The report proposes; the athlete confirms it as a whole, which generates the next
+  week. The job generates no week.
+- Readiness shows as one line on the Calendar's today and in the report, and the
+  coach reads it; no chart of it on Statistics (R21's open point).
+- The ceiling of the coach's prompt goes from 6,000 to 7,500 words, in the step that
+  adds its next tool (step 9).
+- A block of volume aimed at a distance over days that are not a week (the
+  athlete's example: 500 km from 24 to 31 December) is not part of stage 4; a step
+  of its own after it.
+- A correction of a match by hand is not built in step 1; the rules will take the
+  athlete's choices as an input, as the copies do, once use shows wrong pairs.
+
+**Built so far:**
+
+- Matching, the rules and the read (step 1; 13.1, 7.3, 8.5), on 2026-12-15. For a
+  period, each standing planned session paired with the activity that carried it
+  out, and a class for each: done as planned, partial, exceeded, missed or
+  unplanned. `match` in `app/adaptation/matching.py` is pure, with no database and
+  no clock, and holds the tolerances, 0.80 and 1.20; `matches` in
+  `app/adaptation/reads.py` reads the standing sessions of the generated weeks,
+  each from its newest plan, and the activities of bike, run and swim that count,
+  with the load `load_brought` chooses, in three queries whatever the period's
+  length, and writes nothing. The newest plan of each week of a period moved,
+  unchanged, out of `generated_weeks` into `newest_plans` in
+  `app/planner/store.py`, which both read. Nothing calls `matches` yet but its
+  tests (`backend/tests/adaptation/`); step 2 puts it behind the Calendar. The
+  rules as built are in 13.1, "As built".
+  - **Rulings of the checker, approved by the athlete with the plan** on
+    2026-12-15: ties on one day go to the earlier session start, then the earlier
+    activity start, then the session's id, then the activity's; an activity of an
+    adjacent day named by several sessions goes to the nearest, a tie to the
+    earlier session, then the session's id, and a session that loses takes
+    nothing; below 80% on either ratio is partial even when the other is above
+    120%, otherwise above 120% on either is exceeded, both ends within; an
+    activity with no pair is unplanned only on a day of a generated week; a
+    session skipped or deleted is not read, so never paired and never missed; an
+    activity of sport `other` is never read.
+  - **A ruling of the checker, told to the athlete on 2026-12-15, found in the
+    review:** a session looks at an adjacent day only once its own day is over,
+    when today is later than its day. Before that it has no pair and no class,
+    names nothing and contests nothing, and the activity it would have named is
+    free for another session or unplanned. Without it an extra ride on Tuesday
+    read at once as Wednesday's session done a day early.
+  - **Known of the rule:** a pair is worked out for today, so it may change from
+    one day to the next: an activity that goes to Monday's session on Wednesday
+    may go to Wednesday's session on Thursday, once that session's day is over and
+    it is the nearer, and Monday's session then reads as missed. What the weekly
+    report judged is kept by the report (step 6), not by the match.
+  - **Changed from the first plan:** a match is worked out when read and stored
+    nowhere, with no table, no migration, no pass, no route and no screen in this
+    step. A stored match would go stale with every edit of a week, every choice
+    about copies, every load worked out again, and at midnight, when a session
+    becomes missed.
+  - **Found when the rules were written as code:** the read widens the period by
+    three days on each side, not two. What an activity is answered reaches two
+    days, but what a session is answered can turn on a day three away (13.1, "The
+    edges"); with two, a week read alone could differ from the same week cut out of
+    a month. A test holds the case.
+  - **Decided by the writer:** an activity with no time is judged by its load
+    alone, and a pair with neither ratio has no class.
+  - **Risks:** R285 to R288 opened.
+  - **Checks** (the checker's own, 2026-12-15):
+    - The diff read whole by the checker. The reach of three days, found by the
+      writer, checked by reasoning: Monday's session and Wednesday's both name
+      Tuesday's ride, and which wins turns on Thursday.
+    - The whole backend suite once, on `4109e4f`: 9,572 passed, exit 0. After it
+      only `backend/app/adaptation/matching.py`, the two test files under
+      `backend/tests/adaptation/` and this document changed (the diff's own list),
+      and nothing but `reads.py` imports the module.
+    - On `9b9dfd1`: `ruff check`, `ruff format --check` and `mypy` exit 0;
+      `tests/adaptation`, `tests/planner/test_store.py` and
+      `tests/api/test_calendar.py`, 233 passed.
+    - Not run: the frontend's checks, nothing there having changed. No real read
+      of Intervals.icu, no write, no real data: every ride in the tests is made
+      up.
+    - The writer admitted no piped run.
+
 ### Stage 5 — Later
 
 Automatic threshold detection (including CSS from lap data, and the proposal of a
@@ -21739,6 +21911,10 @@ of it: it is stage 2.
 | R282 | The licence, PolyForm Noncommercial 1.0.0, is not an open-source licence (the README as the product's page, 17). Found when the licence was added | The code cannot be taken into open-source projects, nor into anything used for financial gain; the terms that some hosts and tools offer to "open source" projects do not apply to this repository; someone who reads "public" as "open source" may expect rights it does not give | By the athlete's choice (17). The README and `LICENSE.md` say "source available, free for noncommercial use", and nothing in the repository calls it open source. Open: whether a free tier this project uses (5.4) or a tool of its CI asks for an open-source licence was not looked at |
 | R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
 | R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The seven screenshots come from the mock by `frontend/scripts/screenshots.mjs` (`pnpm screenshots`), so they can be made again when a screen changes; they show the day they were made, since the mock follows the clock. The image of the methodology on Settings was left out, since the mock's methodologies have made-up names. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
+| R285 | Matching (13.1, step 1 of stage 4) is tested on made-up rides only, since the development copy of the data holds no planned session | A pair or a class that real recordings would get wrong is not seen by any test | Open: the first real evidence is the athlete's look at the Calendar once step 2 of stage 4 shows the pairs |
+| R286 | **Verify:** how a multisport recording reaches Intervals.icu, as one activity or as one per leg (13.1, step 1 of stage 4) | If one activity, of another type than the legs' sports, a brick's legs find nothing of their sport and read as missed | Open: look at a real brick recorded as one multisport activity once one is synced |
+| R287 | "Partial" wins over "exceeded" (13.1, rule of the class of a pair) | A session cut short and ridden much harder reads only as partial | Open, by the ruling approved with the plan; the key-session measures of step 3 of stage 4 may show what the class hides |
+| R288 | An adjacent-day pair (13.1) may join a session to an activity that was simply another one, done on the next or the day before | A session reads as done, and an activity as planned, when neither was | Since the review of step 1 of stage 4 a session looks at an adjacent day only once its own day is over, so an extra ride is not read at once as the next day's session done early; once that day has passed without a ride of its sport, it still is. Open: only a correction by hand could undo it, which is not built (decided by the athlete on 2026-12-15); the rules will take the athlete's choices as an input, as the copies do, once use shows wrong pairs |
 
 ---
 
