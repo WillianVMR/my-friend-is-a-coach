@@ -1024,6 +1024,7 @@ describe('the page of a planned session', () => {
   it('carries the mark, says what differs and offers both answers', async () => {
     stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [SESSION]: json(
         detail({
           kind: 'differs',
@@ -1052,6 +1053,7 @@ describe('the page of a planned session', () => {
   it('shows the mark, the sentence and what was answered, and neither answer, when the server says it takes none', async () => {
     stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [SESSION]: json(
         detail({
           kind: 'missing',
@@ -1076,7 +1078,11 @@ describe('the page of a planned session', () => {
   })
 
   it('says nothing of outside edits for a session not marked', async () => {
-    stubBackend({ [ME]: loggedIn, [SESSION]: json(detail(null)) })
+    stubBackend({
+      [ME]: loggedIn,
+      ...coachOffRoutes,
+      [SESSION]: json(detail(null)),
+    })
 
     renderApp(PAGE)
 
@@ -1090,6 +1096,7 @@ describe('the page of a planned session', () => {
     let answered = false
     const calls = stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [SESSION]: () =>
         Response.json(
           detail({

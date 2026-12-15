@@ -21,6 +21,7 @@ import {
   formatWatts,
   formatWeekday,
 } from '../format'
+import { AskAboutThis } from '../layout/coach/AskAboutThis'
 import styles from './calendar/activity.module.css'
 import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
@@ -117,6 +118,15 @@ function Detail({ activity }: { activity: ActivityDetail }) {
     <>
       <h1 className={titles.title}>{activity.name ?? UNTITLED}</h1>
       <p className={styles.what}>{what}</p>
+      <AskAboutThis
+        workout={{
+          kind: 'activity',
+          id: activity.id,
+          day: activity.day,
+          title: activity.name ?? UNTITLED,
+        }}
+        paragraph={styles.ask}
+      />
       {!activity.counts && (
         <p role="note" className={styles.setAside}>
           Not counted: another recording of this workout is.
