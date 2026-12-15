@@ -32,6 +32,10 @@ const SESSIONS_DRAFT_SAYS = {
   past: 'The week changed since this draft.',
 } as const
 
+/** What an offered draft of a week under way says under its heading. */
+const UNDER_WAY =
+  'This week has started. Days that have passed stay as they are.'
+
 /**
  * A draft of a week's sessions by the coach (step C4 of the coach), under the
  * reply of its turn, drawn from the conversation as stored: the coach's
@@ -39,8 +43,10 @@ const SESSIONS_DRAFT_SAYS = {
  * session the coach wrote open to its purpose and steps, the week's sums, the
  * rules it would break, and what can be done with it now.
  *
- * Where it stands is the server's, worked out at each read (`standing`): this
- * card judges nothing, and every number is the server's, formatted. "Use this
+ * Where it stands is the server's, worked out at each read (`standing`), and
+ * so is whether its week has started (`under_way`), which an offered draft
+ * says under its heading: this card judges nothing, and every number is the
+ * server's, formatted. "Use this
  * week" sends no body; the server reads the sessions from the stored draft
  * and lists what it takes away, so no question is asked first. A refusal is
  * the server's sentence, through `explain`, and stays until the next press,
@@ -86,6 +92,8 @@ export function SessionsDraftCard({
   return (
     <article aria-labelledby={headingId} className={styles.draft}>
       <h3 id={headingId}>The coach&apos;s sessions for {week}</h3>
+      {/* The server says whether the week has started; the card only says so. */}
+      {draft.under_way && draft.standing === 'offered' && <p>{UNDER_WAY}</p>}
       <p>
         <span className={styles.draftName}>Why:</span> {draft.why}
       </p>
