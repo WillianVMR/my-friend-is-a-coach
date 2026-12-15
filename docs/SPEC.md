@@ -4036,7 +4036,7 @@ quarter of an hour more. It adds a few minutes a day of runners.
   - **Confirmed on 2026-12-05** (it was marked **Verify**): Render applies a
     variable added to `render.yaml` to the service that already exists. Render
     asks for a `sync: false` value only when it first creates a service
-    (`render.yaml`, README); a variable with a `value`, as this one has, is a
+    (`render.yaml`, `docs/deploy.md`); a variable with a `value`, as this one has, is a
     different case. After the deploy of step 13,
     Planning's Publish block says whether writes are on (`writes_allowed` of
     `GET /publish/status`, 4.2, 16). On 2026-12-05 the athlete looked: writes
@@ -21366,6 +21366,88 @@ athlete on 2026-12-08).
   - **What is left:**
     - The athlete's first real turn with a workout attached (R276).
 
+- The README as the product's page (documents only; 18), on 2026-12-15. What was
+  asked: the athlete found the README written for a developer rather than saying
+  what the tool is, how it works and why it is good, with no pictures, and called it
+  the tool's selling point. What changed: `README.md` is a page for an athlete
+  deciding whether to run it: what it does, the screens with their screenshots, how
+  it works, why trust it (as D1 and D2 say it), what it needs, the demo, how to run
+  it for real, what it does not do yet, links for developers, and the licence. The
+  developer material moved out of it word for word, headings re-levelled and links
+  between the parts fixed: "Run it locally" to `docs/running-locally.md`; "Checks"
+  with the mock's scenes, "Database migrations", "Layout" and "Rules for this
+  repository" to `docs/development.md`; the whole "Intervals.icu" section to
+  `docs/using-it.md`; "The coach" to `docs/coach.md`; "Production image" and
+  "Deploy" with the scheduled sync and publish to `docs/deploy.md`. The Status
+  paragraph was dropped: this section holds the history. The comments and lines
+  that named the README for what moved (`CLAUDE.md`, `.env.example`,
+  `docker-compose.yml`, `render.yaml`, the CI and sync workflows, and three places
+  of this document that say in the present where something is documented) name
+  the file that holds it now. `LICENSE.md` holds the PolyForm Noncommercial License
+  1.0.0, word for word from its official repository, under the line
+  `Required Notice: Copyright WillianVMR (https://github.com/WillianVMR)`. The page
+  shows seven screenshots under `docs/images/`: `planning-week.png`,
+  `planning-outline.png`, `coach-draft.png`, `calendar-month.png`,
+  `planned-session.png`, `statistics-fitness.png` and `phone-planning.png`, the last
+  at phone width. They are made from the mock by `frontend/scripts/screenshots.mjs`
+  (`pnpm screenshots`, `docs/development.md`), which drives the Google Chrome
+  already installed and adds no dependency; since the mock follows the clock, the
+  images show the day they were made. No application code, no test and no
+  dependency changed.
+  - **Decided by the athlete** on 2026-12-15: the page is for athletes, to use it;
+    way 1 of the plan, a product page with the developer material moved to `docs/`;
+    the screenshots made by a script with no new dependency; the licence PolyForm
+    Noncommercial 1.0.0, free for personal use, and nobody may use the project, or
+    anything built on it, for financial gain. The project is source available, not
+    open source.
+  - **Rulings of the checker,** which the athlete may overrule: the copyright notice
+    names the account that owns the repository; the sentence the application shows,
+    "as the README explains" (4.4), stays, and the page keeps it true by naming the
+    coach's connection under "Run it for real" with a link to `docs/coach.md`; the
+    screenshots under `docs/images/` are made from the mock only, never from real
+    data; the image of the methodology on Settings was dropped, because the mock's
+    methodologies are invented ones with made-up names, which would contradict the
+    four real ones the page names.
+  - **Checked by the checker** on 2026-12-15:
+    - The move: the old README from "Run it locally" to its end was 9,770 words,
+      and the five files hold 9,776; the only lines that differ are two added
+      titles and cross-references turned into links.
+    - The licence: `LICENSE.md` from its third line is byte for byte the official
+      text, fetched by the checker from the licence project's repository; its first
+      line is the Required Notice.
+    - The page: read whole against this document; "Why trust it" says what D1 and
+      D2 say; the four methodology names are those of the files.
+    - The images: every one looked at by the checker. Two were sent back: the
+      methodology on Settings was dropped for the plan's outline, and the coach's
+      draft was taken again so that the session the coach wrote shows. Two images
+      show the mock's word "Made-up" (the coach's card and the outline's goal),
+      which the page says of the demo.
+    - Links: the 34 relative links and image paths of `README.md`, `LICENSE.md`,
+      `CLAUDE.md` and the five files under `docs/` resolve (the checker's own
+      check, on the two branches merged, `9712b54`).
+    - The frontend's lint, format check and type check pass with the script in
+      place (on `fedf35b`; the merge changed no file under `frontend/` or
+      `docs/images/` after it). The type check does not cover the script, a plain
+      `.mjs` file.
+    - Not run: the backend's and the frontend's tests, since no application code
+      changed.
+  - **Admitted by the writer of the screenshots:** two debugging runs of the script
+    were piped into `head` and `grep`, which hid their exit status and left a mock
+    and a Chrome running, stopped afterwards by their process ids; the script then
+    gained a check of its port and a clean-up on signals. Five later runs of copies
+    of the script ended with an error while deleting Chrome's temporary profile,
+    after writing their images; the script now deletes the profile only once both
+    processes have exited.
+  - **The athlete's read:** the athlete read the page as rendered on 2026-12-15 and
+    approved it ("Awesome i LOVE IT, open the PR"), which is also the word for the
+    push.
+  - **What is left:**
+    - The pull request and its merge, the athlete's.
+    - Whether "Made-up" should show in the images: the mock's wording could change
+      and the images be made again.
+    - The Verify of R283.
+  - **Risks:** R282 to R284 opened.
+
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
@@ -21469,9 +21551,9 @@ of it: it is stage 2.
 | R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide. Decided by the athlete on 2026-12-09, step 14 of stage 3: "Make again" reads the brief stored with the plan, which binds the rebuild; a changed brief still needs Generate again (R124) |
 | R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
 | R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%, since step 15 of stage 3 `STEP_PERCENT` and `LEAST_PERCENT` in `app/athlete/split.py`, which the athlete's own split is held to too (3.4); the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2). Since part 2 of step 15 of stage 3 a brief's key sessions are held to `keys_least` and `keys_most`, each one fewer for each B or C event of the week, and `long_planned` answers none for a sport whose first slot is on a lighter day (10.2) |
-| R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (12 since step C3 of the coach, 8 before; R134), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
+| R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (12 since step C3 of the coach, 8 before; R134), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (`docs/coach.md`). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
 | R67 | The number check is a net, not a proof (15.2, 15.4). Found in step C1 of the coach | A wrong number that happens to equal a number shown, such as a difference worked out from two numbers and found elsewhere, passes; a small whole number is supported by every value within a half of it; a number written in words, or after a word, is not read; the text kept from a turn that did not finish is not checked | Open. The prompt tells the coach to work out no number, and the check flags what it can; the athlete decided on 2026-12-08 that a flagged reply is shown with a warning, not hidden or regenerated. Changing what the check accepts changes that promise, and its rules are pinned by tests |
-| R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the reason given in a week's brief, since step C3 of the coach the coach's drafts with the week each builds, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows since step C2 (4.4), and in the README (15.3, 15.5). The coach notes sent since step C2 are public text of the application and hold nothing of the athlete, and the list says so. A new field of a tool is a new thing sent, and the list names each tool (16) |
+| R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the reason given in a week's brief, since step C3 of the coach the coach's drafts with the week each builds, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows since step C2 (4.4), and in `docs/coach.md` (15.3, 15.5). The coach notes sent since step C2 are public text of the application and hold nothing of the athlete, and the list says so. A new field of a tool is a new thing sent, and the list names each tool (16) |
 | R69 | How long the free host lets a request run, and whether its proxies pass server-sent events on at once, are not known, and the coach's turn is the application's first request meant to last (5.4, 7.2). Found in step C1 of the coach | The host could cut a turn, or hold its events and deliver the reply at once at the end | Open, **Verify** in 7.2. Step C2 of the coach built the panel without settling it: the athlete's own first turns on the deployed service after step C2 settle it, of which they report whether the text arrived in pieces or at once, whether a long answer finished, and any sentence the panel showed, and a documents follow-up records them (decided by the athlete on 2026-12-08; R90). No check run from Compose reaches the host. Meanwhile the stream sends a keep-alive after every 10 seconds of silence and says `X-Accel-Buffering: no`, the turn's time is a setting, and a turn the host cuts is continued by the same message sent again, losing what was not stored (15.5). Events held would still bring the whole reply at the end; the fix would be in the response's headers |
 | R70 | While the model thinks with nothing to show, the provider's library passes no event on, so a stop and the time bound take effect only at its next event (15.5). Found in step C1 of the coach | After Stop or a closed tab the conversation stays taken until then: in the worst case, a provider that sends nothing, about three times `COACH_TURN_SECONDS` and the library's pauses, about four and a half minutes with the defaults. A new message or a delete meanwhile is refused with "The coach is still answering in this conversation" | Open, **Verify** in 15.5: the check's second question, built in step C2 and not yet run for real, measures the longest silence of each call against the keep-alive of 10 seconds, on the athlete's yes for that run; the athlete's first turns show it in use. Meanwhile the panel reads the conversation again for about fifteen seconds after Stop and then shows the turn as stored (4.6, R89). If it is long, either ask the provider for summarized thinking, so deltas flow, or have the screen wait and try again |
 | R71 | One turn at a time per conversation is held by a lock in the process's memory (`CoachTurns`), which rests on the service being one process (5.4, 15.5). Found in step C1 of the coach | With several workers or instances, two turns could run in one conversation at once | The production image starts one uvicorn without `--workers`, and a test reads the Dockerfile's command and fails if it names them. The message's number, taken once in a conversation, makes a second writer fail rather than interleave (6). A lock every process sees would be needed before more than one runs |
@@ -21654,6 +21736,9 @@ of it: it is stage 2.
 | R279 | A session the coach changes, or a week generated again, gets sessions with new ids (15.3, R270), and a planned session deleted, or of a plan replaced, is not found as its page reads it (16). Found by the writer of the documents in attach a workout | A chip still in the box refuses the next send with "A workout attached to this message is no longer there", and the chip of an earlier message leads to a page that says there is no such session | Open: the athlete removes the chip and attaches the session as it stands now; a chip that followed a session to the one that replaced it would settle it |
 | R280 | The chip in the box shows what the page showed when the workout was attached, and the server stores what it reads when the message is sent (4.6, 16). Found by the writer of the documents in attach a workout | A workout renamed or moved between the attach and the send shows one title or day in the box, and the message the running turn shows, and another once the stored turn replaces it | Open, harmless: the stored message is the truth, as the panel holds |
 | R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
+| R282 | The licence, PolyForm Noncommercial 1.0.0, is not an open-source licence (the README as the product's page, 17). Found when the licence was added | The code cannot be taken into open-source projects, nor into anything used for financial gain; the terms that some hosts and tools offer to "open source" projects do not apply to this repository; someone who reads "public" as "open source" may expect rights it does not give | By the athlete's choice (17). The README and `LICENSE.md` say "source available, free for noncommercial use", and nothing in the repository calls it open source. Open: whether a free tier this project uses (5.4) or a tool of its CI asks for an open-source licence was not looked at |
+| R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
+| R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The seven screenshots come from the mock by `frontend/scripts/screenshots.mjs` (`pnpm screenshots`), so they can be made again when a screen changes; they show the day they were made, since the mock follows the clock. The image of the methodology on Settings was left out, since the mock's methodologies have made-up names. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
 
 ---
 

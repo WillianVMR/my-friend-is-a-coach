@@ -1,9 +1,9 @@
 # The scheduled sync (spec 5.5): every three hours, call the sync job of the
 # service, so that data arrives without anyone pressing Sync now.
 #
-# It needs two secrets of this repository's Actions (README, "The scheduled
-# sync"): SERVICE_URL, the address of the service, and JOB_SECRET, the same
-# value as on the service. That secret can start a job and read nothing.
+# It needs two secrets of this repository's Actions (docs/deploy.md, "The
+# scheduled sync"): SERVICE_URL, the address of the service, and JOB_SECRET,
+# the same value as on the service. That secret can start a job and read nothing.
 #
 # This repository is public, and so is the log of every run. The script
 # prints one sentence and takes the same time whatever the job did: see

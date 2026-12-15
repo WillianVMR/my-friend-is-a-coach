@@ -1,0 +1,196 @@
+# Development
+
+## Checks
+
+These are the commands CI runs. The backend needs [uv](https://docs.astral.sh/uv/);
+the frontend needs Node 24 and pnpm 10.
+
+Backend, from `backend/`. The tests need PostgreSQL: `docker compose up -d db`.
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+Frontend, from `frontend/`.
+
+```bash
+pnpm install
+pnpm lint
+pnpm format:check
+pnpm typecheck
+pnpm test
+```
+
+The database tests drop and recreate a database named `coach_test` on the server in
+`TEST_DATABASE_URL` (default: the Compose database). Tests that need no database run
+with `uv run pytest -m "not db"`.
+
+### Looking at the screens without real data
+
+```bash
+cd frontend
+pnpm dev:mock
+```
+
+This serves the frontend on <http://localhost:5174> with no backend behind it. A
+stand-in answers with a year of invented training, so a screen can be looked at, at
+phone width too, without a database, a login or anybody's real numbers. Use it for
+screenshots and for anything shown to someone else.
+
+What the rides show on **Settings** has a scene for each state, chosen in the
+address: <http://localhost:5174/settings?rides=below>. Without one, a new FTP is
+proposed.
+
+| Scene         | What it shows                                                        |
+| ------------- | -------------------------------------------------------------------- |
+| `proposed`    | A new FTP proposed; confirmed, it is in line                         |
+| `unsupported` | An estimate above the FTP that the shorter efforts do not support    |
+| `below`       | An estimate more than 2% under the FTP, and too few shorter efforts  |
+| `in-line`     | An estimate within 2% of the FTP                                     |
+| `none`        | No ride reaches 20 minutes, and one ride still waits                 |
+| `first`       | No FTP confirmed yet: the estimate is a candidate for the first one  |
+| `unnamed`     | The ride of the best 20 minutes has no name, and two rides wait      |
+
+A confirmation on the screen is kept for its scene until the stand-in restarts.
+
+The connection on **Settings** has scenes of the history too, chosen with `history=`:
+<http://localhost:5174/settings?history=first>. The two can be combined in one
+address, as in `/settings?history=first&rides=below`. Without one, the history was
+imported two days ago.
+
+| Scene          | What it shows                                                       |
+| -------------- | ------------------------------------------------------------------- |
+| (none)         | An import finds late history, then three batches of what waits      |
+| `first`        | Nothing has come in, no thresholds; an import brings 269 activities |
+| `cut`          | An import, after which every batch of streams fails                 |
+| `gone`         | An import finds 12 of 269 stored activities missing, and asks       |
+| `sync-refused` | The last sync was refused; an import asks about 11 and lifts it     |
+
+Each scene keeps its own state until the stand-in restarts.
+
+The goal, the availability and the preferences on **Settings** have scenes of their
+own, chosen with `inputs=`, which combines with the other two, as in
+`/settings?inputs=first&rides=below`. Without one, an event is in force. The profile
+goes by the same scenes: with an athlete, the bike alone in an invented time zone,
+unless `sports=` (below) says otherwise.
+
+| Scene         | What it shows                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| (none), `set` | An event in force, one past and one set aside; a week with limits; three days that differ; preferences set |
+| `first`       | An athlete and nothing set: the base, an empty week, no day that differs, the defaults                     |
+| `earlier`     | No event in force, one past and one set aside that can be taken back; one day that differs                 |
+| `none`        | No athlete yet: each of the four sections says to import the history first                                 |
+
+Each scene keeps what is saved on the screen until the stand-in restarts.
+
+The run's and the swim's thresholds on **Settings** have scenes of their own, chosen
+with `sports=`: <http://localhost:5174/settings?sports=all>. It combines with
+`rides=`, `history=` and `inputs=`, as in `/settings?sports=confirmed&rides=first`;
+the bike's thresholds go by `rides=`. Without one, the athlete practices the bike
+alone. In every scene Intervals.icu holds a value for each of the nine.
+
+| Scene       | What it shows                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| (none)      | The bike alone: the bike's group, and a sentence on where the run's and the swim's are                                         |
+| `all`       | Bike, run and swim practiced; the run's and the swim's thresholds not set                                                      |
+| `confirmed` | As `all`, with the run's three, the swim's CSS and LTHR confirmed, the CSS on a half second, and a heart-rate weighting chosen |
+
+Each scene keeps the sports saved under Profile, and the run's and the swim's
+thresholds, until the stand-in restarts. With the run practiced, `all` or
+`confirmed`, the Preferences section shows the day of the long run too: Thursday
+with `inputs=set` or none, none with `inputs=earlier` or `inputs=first`, as in
+`/settings?sports=all&inputs=first#preferences`.
+
+The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
+which combines with all the others, as in `/settings?methodology=chosen#methodology`.
+Five invented methodologies are installed. Without a scene, none is chosen.
+
+| Scene          | What it shows                                                       |
+| -------------- | ------------------------------------------------------------------- |
+| (none), `none` | Nothing chosen yet                                                  |
+| `chosen`       | Made-up polarized chosen, and what it holds under it                |
+| `gone`         | A methodology chosen before that is no longer installed             |
+| `not-meant`    | Made-up long distance chosen for a goal it is not meant for         |
+
+With no athlete (`inputs=none`, or `history=first` before an import) nothing is
+chosen and a choice is refused in the server's sentence. Each scene keeps its choice
+until the stand-in restarts.
+
+The plan on **Planning** has scenes of its own, chosen with `plan=`, as in
+<http://localhost:5174/planning?plan=marked>. Settings reads them too, for what is
+still missing: `/settings?plan=missing`. Without one, the scene is `planned`.
+
+| Scene             | What it shows                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| (none), `planned` | A plan whose week is next week: Generate again asks before it replaces it           |
+| `ready`           | Nothing missing and no plan: Generate makes one                                     |
+| `missing`         | A sync too old and no FTP, and no methodology while the methodology scene has none  |
+| `refused`         | Nothing missing and no plan; Generate is refused with the sentence of a failed week |
+| `marked`          | A week above its target, a phase with no possible week, thresholds and file changed |
+| `begun`           | The plan's week is the running one, with no event; next week is not planned         |
+| `no-athlete`      | Nothing has come in yet                                                             |
+
+Each scene keeps its plan until the stand-in restarts.
+
+The **Calendar** reads the same scenes for what is planned on it, as in
+<http://localhost:5174/calendar?plan=marked>; under `ready` nothing is generated.
+Every planned session that it or Planning shows has a page. The Over-unders of the
+`marked` scene's own week has targets of two kinds, and so no workout text.
+
+Publishing has scenes of its own, chosen with `publish=`, which combines with the
+plan scenes, as in <http://localhost:5174/planning?publish=replaced>. The page of a
+planned session reads it from its own address,
+`/calendar/planned/<id>?publish=other-length`. Without one, the scene is `on`.
+
+| Scene          | What it shows                                                                      |
+| -------------- | ---------------------------------------------------------------------------------- |
+| (none), `on`   | Writes on and nothing published: Publish sends the window, then nothing is left    |
+| `off`          | Writes off: no button, and a publish is refused with the server's sentence         |
+| `replaced`     | This week published, one session changed since; two events of a replaced week      |
+| `other-length` | Everything published; Intervals.icu read each Long intervals as 5 minutes shorter  |
+
+What a publish sent is kept for its scenes until the stand-in restarts.
+
+## The README's screenshots
+
+The images under `docs/images/` are made from the mock, never from real data, by
+`frontend/scripts/screenshots.mjs`. From `frontend/`:
+
+```bash
+pnpm screenshots                                    # every image
+SHOTS=coach-draft,calendar-month pnpm screenshots   # only those named
+```
+
+It needs Google Chrome installed; `CHROME` names another path to it. It starts the
+mock on port 5179 by itself and writes `docs/images/`. The mock follows the clock,
+so the images show the day they are made.
+
+## Database migrations
+
+From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:
+
+```bash
+uv run alembic upgrade head
+uv run alembic revision --autogenerate -m "describe the change"
+```
+
+A test fails when the models and the migrations describe different schemas.
+
+## Layout
+
+```text
+backend/        FastAPI application, tests, migrations (backend/app/db/migrations),
+                and the methodology files (backend/app/methodology/files)
+frontend/       React and TypeScript application
+docs/SPEC.md    the specification: source of truth
+```
+
+## Rules for this repository
+
+- This repository is public. Never commit secrets, personal data or health data.
+- Every training number comes from deterministic, tested code (decisions D1 and D2).
+- No paid services. The one paid thing is the coach's model API, from the athlete's
+  own credits (spec 1.4).

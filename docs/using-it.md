@@ -1,0 +1,461 @@
+# Intervals.icu
+
+The application reads training data through the Intervals.icu API. Generate a
+personal API key in Intervals.icu under Settings, then Developer Settings, and put it
+in `.env` as `INTERVALS_API_KEY`. Then check the connection from `backend/`:
+
+```bash
+uv run python -m app.ingestion.check
+```
+
+It calls each endpoint the application uses and reports what came back as counts and
+names of things. It prints no names and no measurements.
+
+To bring in what is new, log in, open **Settings** and press **Sync now**. A sync asks
+Intervals.icu about every day since two weeks before the last sync: the last 14 days
+when you sync often, more after a pause. The card there shows how the last sync
+went, from which day it asked and what is still waiting.
+A sync also fetches the streams (power, heart rate and so on, sample by sample) of
+the activities it brings in and works out their numbers; when more is waiting than
+one batch gets through, the button keeps going until nothing is. Running a sync
+again on the same data changes nothing.
+
+Behind the button are `POST /api/v1/sync/run`, `POST /api/v1/sync/streams` and
+`GET /api/v1/sync/status`, which the page at `/api/docs` can also send for you.
+
+## History
+
+The history backfill brings in the last 24 months, or as many as you ask for:
+activities, wellness days, and then the streams of every activity. It is safe to run
+again, and running it again picks up history that reached Intervals.icu later.
+
+**On a development database**, with Compose running:
+
+```bash
+docker compose exec backend python -m app.ingestion.backfill
+```
+
+It says which database it works on, then reports counts only, never a name or a
+measurement: among them how many activities had their load written, between our
+numbers and the daily series. Add `--months 6` for a shorter period.
+
+If stored activities are missing from Intervals.icu, the command stops before it
+changes anything and prints, for example, `Backfill stopped: 3 of 269 stored
+activities are missing from the reply. Nothing was changed. If they really are gone,
+run it again with --accept-deletions 3.` Run it again with that option if they
+really were deleted there: it then marks up to that many as deleted, and stops
+again if more are missing. `--accept-deletions N` replaced `--confirm-deletions`.
+
+**On the deployed service**, log in, open **Settings** and press **Import history**,
+under Sync now. It asks Intervals.icu about the last 24 months, says what came in,
+and then fetches the streams and works out the numbers of what waits, a batch at a
+time, saying how much is left. You can leave the page meanwhile: what is fetched
+stays, and every sync carries on with what waits. Only one of Sync now and Import
+history runs at a time. Before anything has come in, Settings says to start here.
+
+Behind the button are two calls, which `/api/docs` can also send:
+
+1. `POST /api/v1/sync/backfill` brings in activities and wellness, brings every
+   activity's load and the daily series up to date, and answers with what it did
+   and `streams_pending`. Add `?months=` for a period other than 24 months.
+2. `POST /api/v1/sync/streams` fetches one batch of streams, at most 50 activities or
+   about 20 seconds, then computes our own numbers (normalized power, power curve)
+   for the activities that have streams, and then every activity's load and the
+   daily series. It answers with `pending` and `model.pending`. Repeat it until
+   both are 0, or until a batch moves nothing.
+
+Every activity is stored on its own, so a batch that fails loses nothing fetched
+before it. `GET /api/v1/sync/status` shows how many activities still wait for streams
+and for their numbers.
+
+An import marks nothing as deleted that you did not accept. If any stored activity of
+the period is missing from Intervals.icu, it changes nothing and answers 409 with the
+code `deletions` and what it found: how many are missing of how many, the period,
+and the days of the first and the last one missing. On Settings this is a question,
+with those days as links to the Calendar. Accept sends the import again with
+`?confirm_deletions=<count>`, the count that was on the screen; with more missing by
+then, it asks again. Leave sends nothing, and the next import asks again. A record
+that comes back empty, such as a Strava stub, does not count as missing: the stored
+activity is left as it is.
+
+A sync that comes after a pause asks about more than 14 days, and is held to a guard
+of its own: if it would mark more than 10 activities and more than a quarter of those
+stored for its period as deleted, it changes nothing. It has nobody to ask, so every
+sync is refused until the reply is whole again or an import accepts the deletions.
+Settings shows the refusal with its period and days, and leads to Import history.
+
+## Duplicates
+
+The same workout can arrive twice: a trainer ride recorded by Zwift and by the watch,
+for one. Both are stored, and one is set aside so that it is not counted twice. This
+happens at the end of every sync and every backfill. `duplicates` in the replies and in
+`GET /api/v1/sync/status` says how many activities are set aside.
+
+The rules can be overruled. On the Calendar both recordings are shown, the one set
+aside marked as not counted. Its page offers to count it instead, or to say that it
+is no copy of anything, and either can be taken back. A choice holds through every
+later sync. Two recordings the rules did not link cannot be joined by hand: delete
+the extra one at Intervals.icu, and the next sync stops counting it.
+
+## What a recording cannot be trusted on
+
+A device can record what did not happen. After a sync, three checks run on the
+streams of every activity (spec 7.4) and flag the stretches they do not trust:
+
+- power above 2,000 W, on power that was measured;
+- no heart rate, or one under 30, for ten seconds or more between the first reading
+  and the last;
+- a jump in time across which the distance went on, which is a hole in the
+  recording and not a pause.
+
+A flagged activity carries a mark on the **Calendar**, and its page lists each
+stretch, from when to when. A power spike is left out of the ride's power curve,
+where it counts as no power. A heart-rate dropout and a gap are only marked. The
+load from heart rate has its own rule: a sample with no heart rate, or one under 30,
+counts nothing there, flagged or not.
+
+## Our numbers against Intervals.icu's
+
+After a sync or a stream batch, the application computes its own normalized power
+and power curve for every ride with trainer power, then each ride's load from its
+normalized power, its moving time and the FTP of its day, each run's and swim's from
+its moving time, its distance and the threshold pace or CSS of its day, a load from
+heart rate for every other activity, and from the loads its daily fitness, fatigue
+and form. To see how they compare with what Intervals.icu
+computed for the same rides and the same days, on a development database:
+
+```bash
+docker compose exec backend python -m app.athlete.check
+```
+
+It reports counts only: how many rides and how many days agree within the tolerances
+of spec 8.8, never a watt or a load. It makes one read-only call to Intervals.icu and
+writes nothing. A ride with a flagged power spike is set aside in the comparison of
+the power curve, where the two sides differ on purpose, and the command says how
+many are.
+
+The loads you see elsewhere use your own FTP where one holds, and would differ from
+Intervals.icu's wherever the two FTPs do. So the comparison works each ride's load
+out again with the FTP Intervals.icu used, and builds the fitness and fatigue it
+compares from those loads: what it tests is the formulas, not your FTP. It also
+says how many of the rides compared have a load worked out with another FTP than
+Intervals.icu's, and judges nothing by that count.
+
+Runs and swims are compared with Intervals.icu's load from pace, ours worked out with
+the threshold pace Intervals.icu recorded on each, and counted apart: the command
+reports how many agree and judges nothing by it. Intervals.icu's training load for a
+run or a swim comes from heart rate, a different formula, so it is not what is
+compared.
+
+Every activity with a load from heart rate at Intervals.icu is compared with ours,
+worked out with the LTHR, maximum and resting heart rate Intervals.icu recorded on
+it and your heart-rate weighting, counted apart for rides with power, outdoor rides,
+runs, swims and other activities, and judged against nothing. The command also says
+how many have a load of ours on other heart rates of yours. Until you choose a
+weighting it compares none, and it never prints which weighting you chose. In the
+daily fitness and fatigue the check builds, outdoor rides and other activities bring
+that load of ours.
+
+An activity without a load of our own brings Intervals.icu's into the daily series.
+So does a run or a swim whose load of ours is not worked out with your own threshold
+pace or CSS: it counts only from the first day of yours on (spec 8.5). So does an
+activity whose load from heart rate is not worked out with your own LTHR and maximum
+heart rate. The command says how many activities bring ours.
+
+The **Statistics** screen shows the same comparison, on whatever database the
+application runs on, the deployed one included: how many days and rides agree, how
+far apart the two sides are, and the days, rides, runs, swims and loads from heart
+rate outside a tolerance. Unlike the
+command it shows the numbers themselves, because it shows them only to you, behind
+the login. Its part on the power curve asks Intervals.icu when you open the screen,
+so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
+
+## Profile
+
+The second section of **Settings**, under the connection, is your profile. Tick the
+sports you practice, any of bike, run and swim, at least one, and press Save; the
+bike alone is ticked until you change it. Plans still train the bike alone: run and
+swim sessions come later in stage 3, with the triathlon weeks, and the section says
+so. Your time zone is shown and not set here: it comes from Intervals.icu at each
+sync, so change it there. The **heart-rate weighting** is the constant of the load
+from heart rate: choose one of the two published ones, 1.67 or 1.92, or none, which
+is where it starts. No load from heart rate of ours is worked out until one is
+chosen, and saving works every load out again before the screen says "Saved.". Units are metric. Before anything has come in there is no
+athlete, and the section says to import the history first.
+
+## Thresholds
+
+The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,
+LTHR and maximum heart rate, always; the run's threshold pace, LTHR and maximum
+heart rate, once Run is ticked under Profile; the swim's CSS, LTHR and maximum heart
+rate, once Swim is. A sport
+you untick keeps its values, and they show again when you tick it. A value holds
+only once you confirm it there, from today or from an earlier day you name, and
+what held before stays on record. You can type a value, or look up what
+Intervals.icu holds and confirm that; nothing is taken over from Intervals.icu by
+itself. The FTP is the trainer's, because power is only prescribed there: where
+Intervals.icu keeps an indoor FTP apart, that is the one it is asked for.
+
+A pace is typed as minutes and seconds, `4:05` for a threshold pace per kilometre
+and `1:40` for a CSS per 100 m, which may end in a half second, `1:40.5`; the
+server reads it, and says how it is written when it cannot. Units are metric. The
+CSS's form can also work it out from an all-out 400 m and 200 m timed on the same
+day: **Work out the CSS** puts the answer into the form, where you confirm it like
+any value, and the times are not kept. The run's LTHR and maximum heart rate are
+its own, apart from the bike's, and so are the swim's. There is no estimate of ours
+for them. The threshold pace is what a run's load of our own is worked out
+with, and the CSS a swim's, as the FTP is for a ride (below); their sessions come
+later in stage 3.
+
+Under the thresholds, **What your rides show** gives the application's own estimate
+of the FTP: 95% of the best 20 minutes of the last 90 days, with the ride it comes
+from. A second reading checks it, the critical power of the best efforts from 3 to
+15 minutes. Nothing about it is stored: it is worked out each time the screen asks,
+from the rides that are in.
+
+- An estimate is proposed only when it is more than 2% above the FTP that holds,
+  and the second reading is not more than 3% below it. An estimate below the FTP is
+  shown and never proposed: a best effort shows what you rode, not what you could
+  have.
+- With no FTP confirmed yet, the estimate is offered as a first one: your rides
+  show at least that much.
+- **Use this** puts the estimate into the FTP's form, where it is confirmed like
+  any other value, in every case, below the FTP too. The server checks that it is
+  still the estimate at that moment.
+
+The FTP is what a ride's load of our own is worked out with: the one that holds on
+the ride's day, and the one Intervals.icu recorded on the ride for the days before
+your first (spec 8.5). Confirming an FTP works out again the load of every ride from
+its first day on, and then the daily fitness, fatigue and form, before the screen
+says "Confirmed."; it then says how many rides had their load worked out again, and
+the Calendar and Statistics show the new numbers. A threshold pace or a CSS does the
+same for runs or swims. A run's or a swim's load of our own counts only from the
+first day of your own threshold pace or CSS on: before it, Intervals.icu's own load
+counts, and the activity's page shows ours as not counted. A week generated on
+Planning reads the FTP and the LTHR that hold on its Monday; a week already
+generated keeps the ones it was made with, and Planning says so.
+
+A load from heart rate reads the LTHR and maximum heart rate of its sport: the
+bike's for a ride without measured power and for any other activity, the run's for
+a run, the swim's for a swim, with the resting heart rate of that day's wellness
+record and your heart-rate weighting. It is the load of our own for an activity with
+no load from power, and no load from pace on your own threshold. It counts only once
+both of your heart rates hold on the activity's day; before, Intervals.icu's load
+counts, and the activity's page shows ours as not counted. Confirming any LTHR or
+maximum heart rate works the loads out again, as an FTP does, and says how many
+changed.
+
+When you confirm an FTP, set the same value in Zwift and in Intervals.icu: the
+application changes neither.
+
+**Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
+(`uv run alembic ...`, scripts) use whatever database that line names. The production
+connection string belongs only in the host's settings. As a safeguard, the
+application refuses a database on another machine unless `ALLOW_REMOTE_DATABASE=true`
+is set, which only the production image does.
+
+## Goal, availability, preferences and methodology
+
+The **Settings** screen also holds what plans are made from, and each of its sections
+says that the plan generated on **Planning** reads it.
+
+- **Goal.** One cycling event at a time, with its day, a distance, a duration or
+  both, and a priority, A, B or C. Without one, the plan follows a base. An event
+  can be changed, or set aside, and taken back while its day is still to come and
+  no other is in force. Nothing is deleted.
+- **Availability.** Windows of time on each day of the week, on your own clock,
+  each for any sport or for the sports you tick; at most one or two sessions a day
+  and, if you want, a most of hours in a week. Under the week, a single day from
+  today to 365 days ahead can have other windows, or none.
+- **Preferences.** The day of the long ride, a rest day, which the plan keeps when
+  the week allows, and whether easy rides go on the trainer or outdoors. If you run
+  (ticked under Profile), also the day of the long run, which cannot be the rest
+  day, the long ride's day or the day after it; plans train the bike alone for now,
+  so nothing plans by it yet.
+- **Methodology.** One of the methodologies installed, chosen by name. Under the one
+  chosen, what it holds opens on request: the shares of the week, the sessions, the
+  progression, the rules, the phases with the length of a build or a peak, and the
+  published sources behind the numbers. One ships so far, Polarized 80/20, for the
+  bike only. Its numbers are proposed from those sources, and the athlete reviewed
+  and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
+  2026-12-03, and the athlete reviewed and accepted it, and that the file has no
+  peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
+  as none chosen, and the screen says so.
+
+The server checks what you type and says what cannot be, and the form keeps it.
+Write decimals with a point, like 120.5.
+
+## Planning
+
+**Planning** generates a week of bike training from what Settings holds. Above the
+sections of Settings, and on Planning where the button would be, a list says what
+is still missing before a week can be generated, each item leading to where it is
+put right: a sync of today or yesterday, an FTP, an LTHR when a session needs one,
+a window that allows the bike, and a methodology. A goal is not needed: without an
+event the plan is eight weeks of base.
+
+- **Generate** makes the week from the coming Monday, or this week on a Monday when
+  it is not planned yet, with its outline to your event or eight weeks of base.
+  Every key session is at its first level for now.
+- The screen shows that week day by day, with each session's time, length, load
+  and why it is there; the outline as a table; and what the plan was made from. A
+  week above its target says so. A session's title leads to its page.
+- **Generate again** asks first, and replaces the week only while it has not
+  begun. The week it replaces stays on record, and so does every earlier plan.
+  Generating the same week again with nothing changed writes nothing, unless you
+  changed the week by hand: then it is made anew, and the question says that your
+  changes are dropped.
+- Since stage 3, Planning shows this week and next week and lets you change their
+  sessions by hand, each change previewed with what it does to the week before it
+  is applied. Under each week, **History** lists the changes made to it, newest
+  first: **Undo** takes back the newest and **Revert** an older one, each
+  previewed and applied like any change; a change that reaches a day that has
+  passed cannot be taken back.
+- **Make again** makes a generated week again around what you keep: the days gone
+  by, the locked sessions, the skipped ones and a brick with a locked leg stay as
+  they are, and the rest is planned anew with the brief the week was made with. It
+  is a change like any other, previewed, in the History and undoable, and it works
+  on a week under way. Generate again still refuses a week that holds a locked
+  session, and says to make it again or unlock it.
+- **Apply thresholds** stands in the notice of a week made with thresholds that no
+  longer hold: it sets every session of the week from today on, locked ones
+  included, on the thresholds in force, as one change, previewed with the
+  thresholds before and after, and undoable.
+- When no week can be built, Generate stores nothing and says why in one sentence.
+
+The **Calendar** shows each week generated, as its newest plan has it: every
+planned session on its day, before what was done, and the week's planned sessions,
+time and load beside the done ones, with its planned time in the three zones
+against the methodology's aim, or alone when the methodology file has changed or is
+gone since the plan was made. A week never generated shows nothing planned, and
+nothing pairs a planned session with an activity yet. A planned session's page,
+`/calendar/planned/<id>`, shows its steps with their targets in watts or beats per
+minute and the workout text that would be sent, marked "Not published", or
+"Published on" and when it was last sent once Publish has sent it (below).
+
+## Publishing
+
+**Publish**, on Planning under the week, sends the planned sessions to your
+Intervals.icu calendar as workouts (spec 14.2). Intervals.icu then passes them on
+to Zwift, the watch and Google Calendar, once the setup listed at the end of
+Settings, under **Destinations**, is done: connect Garmin Connect and Zwift to
+Intervals.icu directly, turn on its "Upload planned workouts", subscribe Google
+Calendar to its export address, and keep the FTP the same in Zwift, Intervals.icu
+and here.
+
+- **What it sends:** the sessions of each generated week, as the newest plan of
+  that week has them, from today to 13 days ahead. Sessions on days gone by, and
+  those further ahead, are not sent. Each is a ride, indoor on the trainer, named
+  after the session, with its workout text, its day and start time, and the
+  session's id as its `external_id`.
+- **Before you press it,** the block says how many sessions it would send, send
+  again because they changed, and leave as already sent, and how many events it
+  would remove. A session whose steps have targets of two kinds cannot be sent,
+  and the block says so. Publish is there only when writes are on and something is
+  to be sent or removed.
+- **Twice is safe:** what was sent and has not changed is not sent again, and two
+  publishes never run at once.
+- **Replacing a week:** the events of a published week that is generated again
+  are removed from Intervals.icu at the next Publish, whatever their days, and
+  those of its new sessions that are in the next 14 days are sent. Generate itself
+  sends nothing; its question says that if the week was published, its events are
+  removed from Intervals.icu at the next Publish.
+- **Changes made in Intervals.icu** are not looked at: an event you change or
+  delete there stays as it is.
+- **Once a day by itself:** Publish is not the only way a write is sent. The
+  scheduled publish ([Deploy](deploy.md#the-scheduled-publish)) does what Publish would at 09:27 UTC each day, where
+  writes are on and something is to be sent or removed.
+
+Only the production service may write. A development machine never sends a write:
+the client refuses every request that is not a read, before sending it, unless
+`ALLOW_INTERVALS_WRITES` is `true`, and only `render.yaml` sets it, for the Render
+service. A service that already exists takes it from there: the production
+service did, with nothing typed by hand, as seen on 2026-12-05 (spec 5.6). If one
+does not, see the deploy steps in [Deploy](deploy.md#deploy-render-and-neon-free-tiers). Nothing else in the repository may name it,
+and a test says so. Do not
+set it on your machine; there, Publish says that publishing is turned off on this
+service.
+
+**The probe.** Before the publisher was built, the probe,
+`backend/app/publishing/probe.py`, found out whether Intervals.icu matches and
+deletes events written with a personal API key (spec 14.2, R2), by writing two
+made-up test events on one day 60 to 90 days ahead and deleting them again. Its
+preview was run once, on 2026-12-02, and its one run that writes on 2026-12-04:
+events written with the personal key are matched and deleted by `external_id`, and
+the day was left as empty as it was found (spec 14.2, "How it is tried", point 4).
+It writes on the athlete's own calendar, so
+it writes only when it is given `--send`, and `--send` is used only after the
+athlete has read the preview and said yes for that run. A new run needs a new yes.
+No test, check or script sends a write to Intervals.icu: the tests run the probe
+against a stand-in calendar. The script of the scheduled workflows sends nothing
+to Intervals.icu itself either: the production service it calls publishes, as
+Publish does, and the script's tests run with writes off.
+
+The preview, from `backend/`, makes real reads of Intervals.icu and writes nothing;
+its client cannot write:
+
+```bash
+uv run python -m app.publishing.probe
+```
+
+It needs `INTERVALS_API_KEY`, from the environment or from a file named with
+`--env-file PATH`; the environment wins. No `.env` is read unless it is named, only
+that key is taken from it, and no database is touched. The preview prints:
+
+- the athlete's time zone and today's date there;
+- how many events lie between 90 days back and 30 ahead, per category, and which
+  field names they carry: they are read whole to see that real events can be read;
+- how many days of the window, 60 to 90 days ahead, hold an event, and the day it
+  chose, the first in the window that holds none;
+- every request a run on that day would send, in order and with its body, the
+  steps a run may leave out, the requests of the cleanup, and the command for that
+  run.
+
+When it cannot read what it needs, or no day of the window is free, it says so and
+offers no run. Whatever the mode, the probe prints counts, in all and per category
+under the API's own category names, field names, days, the time zone, yes or no,
+its own made-up events and ids, and what went wrong: the client's error sentence
+(method, path, HTTP status) with an event's id masked, a sentence of its own, or
+only the kind of an unexpected error. It prints no name, text, id or time of the
+athlete's, so its output can be shown to someone else.
+
+| Command, after `uv run python -m app.publishing.probe` | What it does                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| (nothing)                                              | The preview. Reads only                                                         |
+| `--clean --day YYYY-MM-DD`                             | Counts what of the probe's is on that day, from any run. Reads only             |
+| `--send --day YYYY-MM-DD`                              | A run. Writes: only after the athlete's yes for that run                        |
+| `--clean --send --day YYYY-MM-DD`                      | Deletes what of the probe's is on that day. Writes: only after a yes for it too |
+
+`--attempt N`, from 1 to 99, gives the preview and a run another set of the probe's
+own ids for the same day; it is 1 when left out. It does not go with `--clean`,
+which looks for every attempt.
+
+A run writes only on a day of the window that a read finds empty, and otherwise
+writes nothing. It takes at most ten steps of one write each, reads the day after
+each, and gives yes, no or not tried for each question. A run has begun once its
+day was read and found empty; from then on its cleanup runs after the last step,
+after a failed step and after Ctrl-C. A run refused or stopped before that wrote
+nothing and has no cleanup. The cleanup deletes by id only what the probe
+knows as its own: an event whose id an answer of the run gave for one of its events,
+one whose `external_id` or `uid` the probe makes for that day, or a workout whose
+name begins with `TEST my-friend-is-a-coach probe`. An event an answer gave that no
+read of the day showed is deleted by id all the same, and the run says that this
+cannot be confirmed from the day. Nothing else is changed or deleted.
+
+Its exit status says how it ended:
+
+- **0**: the preview chose a day; a run took or left out each step and left nothing
+  of the probe's on the day; or `--clean` found nothing of the probe's on the day,
+  or deleted all of it.
+- **1**: nothing was written, or what a run wrote is gone. There was no key or no
+  readable `--env-file`; the preview chose no day; the run refused, or was stopped,
+  before its first write; or a step failed or Ctrl-C stopped the run, and the
+  cleanup left nothing of the probe's on the day.
+- **2**: the command line was mistyped, or holds options that do not go together.
+  Nothing was asked.
+- **3**: something of the probe's is, or may be, on the calendar, and the last lines
+  say which day and what to do. The cleanup could not delete everything; the day
+  could not be read at the end, or Ctrl-C stopped the cleanup; an event an answer
+  gave never showed in a read of the day; a run found an earlier run's events on
+  its day, and wrote nothing; or `--clean` could not read the day or, without
+  `--send`, found events of the probe's.
