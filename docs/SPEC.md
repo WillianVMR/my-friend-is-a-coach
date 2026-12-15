@@ -21274,9 +21274,10 @@ athlete on 2026-12-08).
   - **Risks:** R251 brought up to date; R265 to R272 opened; R264 and R269 brought
     up to date after the real-call run; R281 opened (the numbers R273 to R280 are
     held by the next step's branch, built on this one, so the number skips).
+  - **The pull request and its merge:** pull request 81, merged by the athlete as
+    `cc1ba96` on 2026-12-15 at 16:41 UTC.
   - **What is left:**
-    - The push, on the athlete's word.
-    - Then the athlete's first real change of a session of a week under way.
+    - The athlete's first real change of a session of a week under way.
 
 - Attach a workout to a message to the coach (after the coach may change the week
   under way; 4.1, 4.2, 4.6, 6, 15.2, 15.4, 15.5, 16, 18), on 2026-12-15. What was
@@ -21327,7 +21328,10 @@ athlete on 2026-12-08).
     the answer (`08d8ff8`); the instructions on `stage-3/coach-attach-workout-prompt`.
     They were merged on `stage-3/coach-attach-workout` (`a74d7a9`, with the
     documents of the step before at `a38a8a4`), and these documents written on
-    `stage-3/coach-attach-workout-docs`.
+    `stage-3/coach-attach-workout-docs`. After the step before was merged to `main`
+    as pull request 81 (`cc1ba96`), by the athlete on 2026-12-15 at 16:41 UTC,
+    `main` was merged into `stage-3/coach-attach-workout` (`22e210f`), its one
+    conflict the rows of 18, R273 to R280 kept before R281.
   - **Checked:** the frontend's checks on the step's frontend, 1,331 tests passed
     and `pnpm lint`, `format:check` and `typecheck` clean; the mock looked at by the
     checker at 1,280 and 375 pixels wide.
