@@ -1946,6 +1946,10 @@ both sides on every push.
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
     blocks hold. Do not put the day, a count or anything that changes in them.
+    A workout a message points at (`about`, spec 15.5) is stored with the message
+    when it is sent, its kind, id, day and title, and its line (`about_line`) is
+    built from that alone: never read the workout again to write the line. A
+    replayed `client_id` keeps its stored `about`, and is not resolved again.
   - A provider's error carries nothing of the provider: it is mapped to a contract
     error and logged by class and status only. What the athlete reads is one of the
     fixed sentences of `app/chat/sentences.py` and the route's own; the coach's
@@ -1964,7 +1968,8 @@ both sides on every push.
     same notes, since the cache and the thinking blocks rest on that, and the same
     instructions go to the provider and to the number check.
   - The coach is not told which screen is open (decided by the athlete): the panel
-    sends what the athlete wrote and nothing else.
+    sends what the athlete wrote and the workouts the athlete attached, and nothing
+    else.
   - A tool of the coach reads; two draft, `propose_brief` and, since step C4,
     `propose_sessions`; none stores. The brief's draft
     (`app/planner/store.draft_week`) reads and makes the week as Generate does,
@@ -2099,10 +2104,19 @@ both sides on every push.
     again (`['coach', 'conversation']`), so a draft's standing follows Planning's
     Generate and an applied edit.
   - A screen asks for the coach through `useAskCoach`
-    (`src/layout/coach/askCoach.ts`), which the frame provides: the panel opens
-    with a sentence in the box, unsent, only while the box is empty and no turn
-    runs. Planning's closed brief reads `GET /coach`, so a test of Planning answers
-    it (`src/test/coach.ts`).
+    (`src/layout/coach/askCoach.ts`), which the frame provides: `ask` opens the
+    panel with a sentence in the box, unsent, only while the box is empty and no
+    turn runs; `attach` opens it with a workout attached to the next message, once
+    and three at most, even while a turn runs. A screen attaches only through
+    `attach` (`AskAboutThis.tsx`); the attached workouts belong to the box, as its
+    text does. Planning's closed brief, Planning's rows and the pages of a planned
+    session and of an activity read `GET /coach`, so their tests answer it
+    (`src/test/coach.ts`).
+  - `about` is on every `ShownMessage` and every `CoachSaid` (`ShownAbout`,
+    `CoachAbout` in `types.ts`): every message of every coach conversation example
+    carries it, filled on one athlete message of `coach-conversation.json`. The
+    chips of a stored message show what the server stored, not what the box held;
+    only the running turn's message shows the chips it was sent with.
 - A screen recognizes a refusal over deletions by `ApiError.deletions` (the code),
   never by the sentence; `explain.ts` still only repeats sentences. Every count and
   day in the question and in the refused sync's warning is the server's.
