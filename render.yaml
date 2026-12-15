@@ -2,7 +2,7 @@
 # The API serves the frontend from the same container (decision D21).
 #
 # The database is not here: it lives on Neon, and its connection string is
-# typed into the Render dashboard as DATABASE_URL. See the README.
+# typed into the Render dashboard as DATABASE_URL. See docs/deploy.md.
 services:
   - type: web
     name: my-friend-is-a-coach

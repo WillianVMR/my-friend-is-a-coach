@@ -1,6 +1,6 @@
 # Local development: PostgreSQL, the backend with reload, the frontend dev server.
 #
-#   cp .env.example .env      # then fill it in, see the README
+#   cp .env.example .env      # then fill it in, see docs/running-locally.md
 #   docker compose up
 #
 # Open http://localhost:5173. Ports are bound to localhost only.

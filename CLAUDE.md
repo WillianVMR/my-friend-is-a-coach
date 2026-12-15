@@ -8,6 +8,11 @@
 - Section 17 defines the stages and their acceptance criteria.
 - Section 18 lists risks and open items.
 
+`README.md` is the product's page for athletes and holds no developer material. That
+lives in `docs/`: `running-locally.md`, `development.md`, `using-it.md`, `coach.md`
+and `deploy.md`. The screenshots under `docs/images/` are made from the mock by the
+screenshot script and are never taken from real data.
+
 ## Project rules
 
 - Every derived training number comes from deterministic, tested code: targets in
@@ -37,9 +42,9 @@
 docker compose up            # db :5433, backend :8000, frontend :5173
 ```
 
-Needs a `.env` at the repository root (copy `.env.example`; the README explains the
-two secrets). Open <http://localhost:5173>. The backend container runs
-`alembic upgrade head` on start.
+Needs a `.env` at the repository root (copy `.env.example`;
+`docs/running-locally.md` explains the two secrets). Open <http://localhost:5173>.
+The backend container runs `alembic upgrade head` on start.
 
 ### Backend (run from `backend/`)
 

@@ -1,5 +1,5 @@
 # Lint, type check and tests for the backend and the frontend, on every push
-# (spec 5.2). The same commands are listed in CLAUDE.md and the README. The
+# (spec 5.2). The same commands are listed in CLAUDE.md and docs/development.md. The
 # backend's tests run as two jobs side by side: `backend` checks the code and runs
 # the tests that need no database, with none to reach, and `backend-db` runs the
 # tests marked `db` against a PostgreSQL service.
