@@ -15,19 +15,25 @@ stage 4, approved by the athlete with the plan on 2026-12-15.
    how far apart their starts are, nearest first, and a pair is taken when
    both are still free. Ties go to the earlier session start, then the earlier
    activity start, then the session id, then the activity id (a ruling).
-2. Then an adjacent day, for a session still unpaired whose own day holds no
-   activity of its sport at all: it names the one activity of its sport on the
+2. Then an adjacent day, for a session still unpaired whose own day is over
+   (`today` is later than its day) and held no activity of its sport at all: it
+   names the one activity of its sport on the
    day before or the day after that the same-day pass of that day left
    unpaired, nearest in time (date and start together), a tie to the earlier.
    An activity named by several sessions goes to the nearest, a tie to the
    earlier session, then the session id; a session that loses takes nothing
-   (a ruling).
+   (a ruling). A session of today or of a day still to come names nothing, so
+   it contests no activity either: a ride the day before is not yet its own
+   done early, and stays free for another session or unplanned (a ruling of
+   the checker, found in the review).
 
    What an activity is answered depends on nothing farther than two days from
    its day. What a session is answered can depend on a day three away: a
    session on Wednesday may name Tuesday's activity, and so win it from
    Monday's session, only because Thursday holds nothing nearer for it. So
    `REACH_DAYS` is three, not two (found when the rule was written as code).
+   Whether a session may look depends on its own day and `today` alone, so
+   the gate takes claimants away and reaches no farther.
 3. A pair's class: below `LOW` on either ratio is partial, even when the other
    is above `HIGH`; otherwise above `HIGH` on either is exceeded; otherwise done
    as planned. Both ends are within (rulings). The load ratio is left out when
@@ -164,7 +170,7 @@ def match(
     paired: dict[uuid.UUID, tuple[Done, bool]] = {}
     taken: set[uuid.UUID] = set()
     _same_day(sessions, activities, paired, taken)
-    _adjacent_day(sessions, activities, paired, taken)
+    _adjacent_day(sessions, activities, paired, taken, today=today)
 
     pairs = {
         one.id: _pair(one, paired[one.id][0], adjacent=paired[one.id][1])
@@ -267,8 +273,11 @@ def _adjacent_day(
     activities: Sequence[Done],
     paired: dict[uuid.UUID, tuple[Done, bool]],
     taken: set[uuid.UUID],
+    *,
+    today: date,
 ) -> None:
-    """Rule 2: a session whose day holds no activity of its sport looks at the next days."""
+    """Rule 2: a session whose day is over and held no activity of its sport looks at the
+    days beside it."""
     held = {(one.sport, one.day) for one in activities}
     free: dict[tuple[str, date], list[Done]] = defaultdict(list)
     for one in activities:
@@ -280,7 +289,8 @@ def _adjacent_day(
     )
     chosen: dict[uuid.UUID, Done] = {}
     for session in sessions:
-        if session.id in paired or (session.sport, session.day) in held:
+        # Only once its own day is over.
+        if session.day >= today or session.id in paired or (session.sport, session.day) in held:
             continue
         near = [
             one

@@ -208,23 +208,32 @@ def _a_month(engine: Engine, athlete: Athlete) -> None:
         ride(engine, athlete, monday + timedelta(days=7), "06:00", moving_seconds=7000)
 
 
+@pytest.mark.parametrize(
+    ("today", "sundays", "unplanned"),
+    [
+        # Wednesday 6 January: only Sunday 3 January is over, so only it looks at the
+        # next Monday; the Mondays of 11 and 18 January ride unplanned, beside the four
+        # Thursdays.
+        (WED, [MON - timedelta(days=1)], 6),
+        # Every day over: each of the four Sundays is paired with the next Monday's ride,
+        # the last one with a Monday after the period; the four Thursdays are unplanned.
+        (LATER, [MON - timedelta(days=1 + 7 * week) for week in (0, -1, -2, -3)], 4),
+    ],
+)
 def test_a_read_of_one_week_is_that_week_cut_out_of_a_read_of_four(
-    engine: Engine, athlete: Athlete
+    engine: Engine, athlete: Athlete, today: date, sundays: list[date], unplanned: int
 ) -> None:
     _a_month(engine, athlete)
-    month = read(engine, athlete, MON - timedelta(days=7), MON + timedelta(days=20), today=WED)
+    month = read(engine, athlete, MON - timedelta(days=7), MON + timedelta(days=20), today=today)
     for week in range(-1, 3):
         monday = MON + timedelta(days=7 * week)
-        alone = read(engine, athlete, monday, monday + timedelta(days=6), today=WED)
+        alone = read(engine, athlete, monday, monday + timedelta(days=6), today=today)
         assert alone == month.within(monday, monday + timedelta(days=6))
         assert alone.sessions
         assert alone.activities
-    # Each of the four Sundays is paired with the next Monday's ride, the last one
-    # with a Monday after the period.
     adjacent = [one.planned.day for one in month.sessions if one.pair and one.pair.adjacent]
-    assert adjacent == [MON - timedelta(days=1 + 7 * week) for week in (0, -1, -2, -3)]
-    # Thursday's ride is unplanned in each week.
-    assert sum(one.unplanned for one in month.activities) == 4
+    assert adjacent == sundays
+    assert sum(one.unplanned for one in month.activities) == unplanned
 
 
 @contextmanager

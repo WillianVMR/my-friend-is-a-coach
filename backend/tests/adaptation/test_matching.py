@@ -30,6 +30,8 @@ THU = MON + timedelta(days=3)
 SAT = MON + timedelta(days=5)
 SUN = MON + timedelta(days=6)
 WEEK = [MON + timedelta(days=offset) for offset in range(7)]
+# After every day of the made-up week and the next Monday: every session's day is over.
+LATER = MON + timedelta(days=14)
 
 
 def planned(
@@ -241,7 +243,7 @@ def test_a_double_day_pairs_morning_with_morning_and_evening_with_evening() -> N
 
 
 def test_a_session_whose_day_holds_nothing_of_its_sport_takes_the_next_days_ride() -> None:
-    (one,) = run([planned(1, TUE)], [done(1, WED, "08:00")]).sessions
+    (one,) = run([planned(1, TUE)], [done(1, WED, "08:00")], today=LATER).sessions
     assert one.pair is not None
     assert one.pair.done_id.int == 1001
     assert one.pair.adjacent is True
@@ -251,7 +253,7 @@ def test_a_session_whose_day_holds_nothing_of_its_sport_takes_the_next_days_ride
 def test_no_adjacent_day_when_the_sessions_own_day_holds_a_ride_paired_with_another() -> None:
     sessions = [planned(1, TUE, "07:00"), planned(2, TUE, "18:00")]
     activities = [done(1, TUE, "18:00"), done(2, WED, "07:00")]
-    matching = run(sessions, activities)
+    matching = run(sessions, activities, today=LATER)
     assert paired(matching) == {1: None, 2: 1}
     assert unplanned(matching) == {2}
 
@@ -259,13 +261,13 @@ def test_no_adjacent_day_when_the_sessions_own_day_holds_a_ride_paired_with_anot
 def test_of_the_day_before_and_the_day_after_the_nearer_wins() -> None:
     # Tuesday 12:00: Monday 10:00 is 26 hours before, Wednesday 06:00 18 hours after.
     activities = [done(1, MON, "10:00"), done(2, WED, "06:00")]
-    assert paired(run([planned(1, TUE, "12:00")], activities)) == {1: 2}
+    assert paired(run([planned(1, TUE, "12:00")], activities, today=LATER)) == {1: 2}
 
 
 def test_of_the_day_before_and_the_day_after_a_tie_goes_to_the_earlier() -> None:
     # Tuesday 12:00: Monday 18:00 and Wednesday 06:00 are both 18 hours away.
     activities = [done(2, WED, "06:00"), done(1, MON, "18:00")]
-    assert paired(run([planned(1, TUE, "12:00")], activities)) == {1: 1}
+    assert paired(run([planned(1, TUE, "12:00")], activities, today=LATER)) == {1: 1}
 
 
 def test_of_two_sessions_naming_one_ride_the_nearer_wins_and_the_other_takes_nothing() -> None:
@@ -275,18 +277,19 @@ def test_of_two_sessions_naming_one_ride_the_nearer_wins_and_the_other_takes_not
     sessions = [planned(1, MON, "07:00"), planned(2, WED, "07:00")]
     activities = [done(1, TUE, "10:00"), done(0, MON - timedelta(days=1), "01:00")]
     generated = [MON - timedelta(days=1), *WEEK]
-    matching = run(sessions, activities, generated=generated)
+    matching = run(sessions, activities, today=LATER, generated=generated)
     assert paired(matching) == {1: None, 2: 1}
     assert unplanned(matching) == {0}
 
 
 def test_of_two_sessions_as_near_to_one_ride_the_earlier_wins() -> None:
     sessions = [planned(2, WED, "10:00"), planned(1, MON, "10:00")]
-    assert paired(run(sessions, [done(1, TUE, "10:00")])) == {1: 1, 2: None}
+    assert paired(run(sessions, [done(1, TUE, "10:00")], today=LATER)) == {1: 1, 2: None}
 
 
 def test_sundays_session_done_on_monday_of_the_next_week_pairs() -> None:
-    (one,) = run([planned(1, SUN, "18:00")], [done(1, SUN + timedelta(days=1), "07:00")]).sessions
+    monday = SUN + timedelta(days=1)
+    (one,) = run([planned(1, SUN, "18:00")], [done(1, monday, "07:00")], today=LATER).sessions
     assert one.pair is not None
     assert one.pair.adjacent is True
 
@@ -297,9 +300,39 @@ def test_a_day_three_away_can_change_what_a_session_is_answered() -> None:
     # ride. Without Thursday, Wednesday names Tuesday's ride from 22 hours and wins it.
     sessions = [planned(1, MON, "12:00"), planned(2, WED, "10:00")]
     tuesday, thursday = done(1, TUE, "12:00"), done(2, THU, "06:00")
-    assert paired(run(sessions, [tuesday, thursday])) == {1: 1, 2: 2}
-    assert paired(run(sessions, [tuesday])) == {1: None, 2: 1}
+    assert paired(run(sessions, [tuesday, thursday], today=LATER)) == {1: 1, 2: 2}
+    assert paired(run(sessions, [tuesday], today=LATER)) == {1: None, 2: 1}
     assert REACH_DAYS == 3
+
+
+# --- an adjacent day only once the session's day is over ----------------------------------
+
+
+def test_a_session_of_tomorrow_does_not_take_todays_free_ride() -> None:
+    matching = run([planned(1, WED, "07:00")], [done(1, TUE, "18:00")], today=TUE)
+    (one,) = matching.sessions
+    assert (one.pair, one.kind) == (None, None)
+    assert unplanned(matching) == {1}
+
+
+def test_a_session_of_today_does_not_take_yesterdays_free_ride_until_its_day_is_over() -> None:
+    sessions, activities = [planned(1, WED, "07:00")], [done(1, TUE, "18:00")]
+    (today,) = run(sessions, activities, today=WED).sessions
+    assert (today.pair, today.kind) == (None, None)
+    (after,) = run(sessions, activities, today=THU).sessions
+    assert after.pair is not None
+    assert after.pair.adjacent is True
+    assert after.kind == "done_as_planned"
+
+
+def test_a_session_still_to_come_does_not_contest_a_ride_it_cannot_name() -> None:
+    # On Wednesday, Tuesday's 10:00 ride is 21 hours from Wednesday 07:00 and 27 hours
+    # from Monday 07:00. Wednesday's session may not look yet, so Monday's gets it;
+    # with both days over, Wednesday's would win it (above).
+    sessions = [planned(1, MON, "07:00"), planned(2, WED, "07:00")]
+    activities = [done(1, TUE, "10:00")]
+    assert paired(run(sessions, activities, today=WED)) == {1: 1, 2: None}
+    assert paired(run(sessions, activities, today=THU)) == {1: None, 2: 1}
 
 
 # --- missed -------------------------------------------------------------------------------
@@ -358,16 +391,18 @@ def inputs(draw: st.DrawFn) -> tuple[list[Planned], list[Done]]:
     return sessions, activities
 
 
-TODAY = FIRST + timedelta(days=DAYS // 2)
+# Today, drawn from before the first day to after the last, so that some days are
+# over and some still to come.
+todays = st.integers(-1, DAYS + 1).map(lambda offset: FIRST + timedelta(days=offset))
 ALL_DAYS = [FIRST + timedelta(days=offset) for offset in range(-4, DAYS + 4)]
 
 
-@given(inputs())
+@given(inputs(), todays)
 def test_no_session_and_no_activity_is_in_two_pairs(
-    drawn: tuple[list[Planned], list[Done]],
+    drawn: tuple[list[Planned], list[Done]], today: date
 ) -> None:
     sessions, activities = drawn
-    matching = run(sessions, activities, today=TODAY, generated=ALL_DAYS)
+    matching = run(sessions, activities, today=today, generated=ALL_DAYS)
     pairs = [one.pair for one in matching.sessions if one.pair is not None]
     assert len({pair.done_id for pair in pairs}) == len(pairs)
     assert {pair.done_id for pair in pairs} == {
@@ -382,23 +417,25 @@ def test_no_session_and_no_activity_is_in_two_pairs(
             activity = by_id[one.pair.done_id]
             assert activity.sport == one.planned.sport
             assert abs((activity.day - one.planned.day).days) == (1 if one.pair.adjacent else 0)
+            # A session looks at an adjacent day only once its own day is over.
+            assert not one.pair.adjacent or one.planned.day < today
 
 
-@given(inputs(), st.data())
+@given(inputs(), todays, st.data())
 def test_the_answer_does_not_depend_on_the_order_of_the_input(
-    drawn: tuple[list[Planned], list[Done]], data: st.DataObject
+    drawn: tuple[list[Planned], list[Done]], today: date, data: st.DataObject
 ) -> None:
     sessions, activities = drawn
     shuffled_sessions = data.draw(st.permutations(sessions))
     shuffled_activities = data.draw(st.permutations(activities))
-    assert run(sessions, activities, today=TODAY, generated=ALL_DAYS) == run(
-        shuffled_sessions, shuffled_activities, today=TODAY, generated=ALL_DAYS
+    assert run(sessions, activities, today=today, generated=ALL_DAYS) == run(
+        shuffled_sessions, shuffled_activities, today=today, generated=ALL_DAYS
     )
 
 
-@given(inputs(), st.integers(0, DAYS - 1))
+@given(inputs(), st.integers(0, DAYS - 1), todays)
 def test_the_answer_for_a_day_does_not_depend_on_days_farther_than_the_reach(
-    drawn: tuple[list[Planned], list[Done]], offset: int
+    drawn: tuple[list[Planned], list[Done]], offset: int, today: date
 ) -> None:
     sessions, activities = drawn
     day = FIRST + timedelta(days=offset)
@@ -406,19 +443,19 @@ def test_the_answer_for_a_day_does_not_depend_on_days_farther_than_the_reach(
     def near(one: Planned | Done) -> bool:
         return abs((one.day - day).days) <= REACH_DAYS
 
-    whole = run(sessions, activities, today=TODAY, generated=ALL_DAYS).within(day, day)
+    whole = run(sessions, activities, today=today, generated=ALL_DAYS).within(day, day)
     cut = run(
         [one for one in sessions if near(one)],
         [one for one in activities if near(one)],
-        today=TODAY,
+        today=today,
         generated=ALL_DAYS,
     ).within(day, day)
     assert whole == cut
 
 
-@given(inputs(), st.integers(0, DAYS - 1))
+@given(inputs(), st.integers(0, DAYS - 1), todays)
 def test_the_answer_for_an_activity_does_not_depend_on_days_farther_than_two(
-    drawn: tuple[list[Planned], list[Done]], offset: int
+    drawn: tuple[list[Planned], list[Done]], offset: int, today: date
 ) -> None:
     sessions, activities = drawn
     day = FIRST + timedelta(days=offset)
@@ -426,11 +463,11 @@ def test_the_answer_for_an_activity_does_not_depend_on_days_farther_than_two(
     def near(one: Planned | Done) -> bool:
         return abs((one.day - day).days) <= 2
 
-    whole = run(sessions, activities, today=TODAY, generated=ALL_DAYS).within(day, day)
+    whole = run(sessions, activities, today=today, generated=ALL_DAYS).within(day, day)
     cut = run(
         [one for one in sessions if near(one)],
         [one for one in activities if near(one)],
-        today=TODAY,
+        today=today,
         generated=ALL_DAYS,
     ).within(day, day)
     assert whole.activities == cut.activities
