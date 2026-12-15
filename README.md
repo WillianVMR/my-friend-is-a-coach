@@ -6,50 +6,52 @@ It reads your training from Intervals.icu, works out where your fitness stands, 
 plans your next week of bike, run and swim sessions under the methodology you
 choose, in the time you say you have.
 
-![The Planning screen with a generated week, day by day, and the plan's outline](docs/images/planning-week.png)
+![The Planning screen with a generated week: its phase, target and planned load, the time and load of each sport, then the sessions day by day, each with its sport, start, length, load and why it is there](docs/images/planning-week.png)
 
 ## What you get
 
-Every screenshot on this page shows invented training from the built-in demo. None
-of it is a real athlete's.
+Every screenshot on this page shows invented training from the built-in demo, which
+marks some of its invented text "Made-up". None of it is a real athlete's.
 
-**Planning.** Generate makes the coming week for you, day by day, with each
-session's time, length, load and why it is there, and the outline of the plan to
-your goal (above). You can change any session by hand, and see what a change does
-to the week before you apply it.
+**Planning.** Generate makes the coming week for you (above): its target load, the
+time and load of each sport, and the sessions day by day, each with its start,
+length, load and why it is there. You can change any session by hand, and see what
+a change does to the week before you apply it.
+
+The outline of the plan shows its phases and their weeks, from now to your goal.
+
+![The outline of the plan: its phases and their weeks toward the goal](docs/images/planning-outline.png)
 
 **The coach.** A panel on every screen where you talk about your training. It reads
 your data and explains it, and when you ask, it drafts a week's brief or writes the
 week's sessions for you to accept. You can attach a planned session or a done
 activity to your message to ask about that one.
 
-![The coach's panel with a draft of the week's sessions on a card, and a workout attached to the message](docs/images/coach-draft.png)
+![Planning with the coach's panel open beside the week: the athlete's message with a planned run attached, and the coach's card of sessions for the week, with its reason, what it takes away, the session it wrote and the week's totals](docs/images/coach-draft.png)
 
 **The Calendar.** What you planned next to what you did, a month at a time, with
 each week's planned time and load beside the done.
 
-![The Calendar showing a month, with planned sessions and completed activities on their days](docs/images/calendar-month.png)
+![The Calendar showing a month: done activities with their time and load, a copy set aside, flagged recordings, and the coming week's planned sessions in dashed boxes. Beside each week, its time, load, fitness, fatigue and form, and for the planned week its intensity against the methodology's aim](docs/images/calendar-month.png)
 
 **A session's page.** The steps of a planned session with their targets, in watts,
 pace or heart rate, and the workout text that is sent to Intervals.icu.
 
-![The page of a planned session, with its steps and their targets](docs/images/planned-session.png)
+![The page of a planned ride, Long intervals: its length, planned load and key-session mark, the FTP and LTHR behind its targets, and its steps with watts and percent of FTP](docs/images/planned-session.png)
 
 **Statistics.** Fitness, fatigue and form over time, all sports together or one at a
 time; your thresholds over time; your power curve over the last 90 days, the 90
 before them and all time.
 
-![The Statistics screen with fitness, fatigue and form over time](docs/images/statistics-fitness.png)
+![The Statistics screen with fitness, fatigue and form over six months, with a choice of sport and period and today's values](docs/images/statistics-fitness.png)
 
 **Your methodology.** You choose how you train, and can open what the methodology
 holds: the shares of the week, the sessions, the progression, the rules, the phases,
 and the published sources behind its numbers.
 
-![The methodology section of Settings, with a methodology chosen and what it holds](docs/images/settings-methodology.png)
-
 **On a phone.** The screens fit a phone. The Calendar shows one week there.
 
-<img src="docs/images/phone-planning.png" alt="The Planning screen at phone width, with the week's sessions one under the other" width="300">
+<img src="docs/images/phone-planning.png" alt="The Planning screen at phone width, with the tab bar at the bottom" width="300">
 
 ## How it works
 
@@ -82,7 +84,7 @@ may show on some Garmin watches as a note rather than a target.
 - **The numbers come from code.** Every derived number, the watts, paces and heart
   rates of a session, its load, the week's totals, your fitness, fatigue and form,
   is worked out by formulas that are tested.
-- **They are compared with Intervals.icu's own.** The Statistics screen sets our
+- **They are compared with Intervals.icu's own.** The Statistics screen sets its
   loads, fitness, fatigue, normalized power and power curve next to what
   Intervals.icu computed for the same days and activities, and shows where they
   differ.
@@ -159,7 +161,7 @@ Then open <http://localhost:5174>.
 - [docs/running-locally.md](docs/running-locally.md): run it locally.
 - [docs/development.md](docs/development.md): the checks, the demo and its scenes,
   database migrations, the layout and the rules of this repository.
-- [docs/using-it.md](docs/using-it.md): Intervals.icu, the history, duplicates, our
+- [docs/using-it.md](docs/using-it.md): Intervals.icu, the history, duplicates, its
   numbers against Intervals.icu's, the profile, thresholds, goal, planning and
   publishing.
 - [docs/coach.md](docs/coach.md): the coach, turning it on, what it costs and what
