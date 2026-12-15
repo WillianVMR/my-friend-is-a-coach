@@ -149,7 +149,7 @@ export function CoachPanel({
   }
 
   function send(text: string) {
-    const said = { text, client_id: clientIds.make() }
+    const said: CoachSaid = { text, client_id: clientIds.make(), about: [] }
     fromBox.current = said.client_id
     setDraft('')
     setRefusal(null)
@@ -165,6 +165,8 @@ export function CoachPanel({
     void turn.send(shownId, {
       text: message.text,
       client_id: message.client_id,
+      // The server keeps what it stored; sent as it was.
+      about: message.about.map(({ kind, id }) => ({ kind, id })),
     })
   }
 

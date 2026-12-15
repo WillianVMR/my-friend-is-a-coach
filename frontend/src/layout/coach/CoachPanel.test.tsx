@@ -125,6 +125,7 @@ function said(
     id: messageId(),
     role: 'athlete',
     text,
+    about: [],
     tools: [],
     unsupported_numbers: [],
     client_id: clientId,
@@ -145,6 +146,7 @@ function reply(
     id: messageId(),
     role: 'coach',
     text,
+    about: [],
     tools,
     unsupported_numbers: unsupported,
     client_id: null,
@@ -684,7 +686,7 @@ describe('what it shows', () => {
       await within(panel()).findByText('Sunday is your long ride.'),
     ).toBeInTheDocument()
     expect(asked(calls, TURN).map((call) => call.body)).toEqual([
-      { text: QUESTION, client_id: EARLIER_CLIENT_ID },
+      { text: QUESTION, client_id: EARLIER_CLIENT_ID, about: [] },
     ])
     expect(
       within(panel()).queryByRole('button', { name: 'Try again' }),
@@ -729,6 +731,7 @@ describe('a turn', () => {
     ).toEqual({
       text: 'Why is Sunday long?',
       client_id: CLIENT_ID,
+      about: [],
     })
 
     act(() => stream.send(TOOL))
@@ -952,6 +955,7 @@ describe('a turn', () => {
     ).toEqual({
       text: 'First line\nsecond line',
       client_id: CLIENT_ID,
+      about: [],
     })
 
     await user.type(box(), 'Another one{Enter}')
@@ -1159,8 +1163,8 @@ describe('a turn', () => {
       await within(panel()).findByText('Monday is a rest day.'),
     ).toBeInTheDocument()
     expect(asked(calls, TURN).map((call) => call.body)).toEqual([
-      { text: 'And Monday?', client_id: CLIENT_ID },
-      { text: 'And Monday?', client_id: CLIENT_ID },
+      { text: 'And Monday?', client_id: CLIENT_ID, about: [] },
+      { text: 'And Monday?', client_id: CLIENT_ID, about: [] },
     ])
     expect(
       within(panel()).queryByText('The answer was cut off before it finished.'),

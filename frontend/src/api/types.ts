@@ -2710,11 +2710,25 @@ export interface ShownSessionsDraft {
   by_sport: DraftSportSum[]
 }
 
+/** A workout a message pointed at, as it was when the message was sent. */
+export interface ShownAbout {
+  kind: 'planned_session' | 'activity'
+  id: string
+  /** The workout's day, YYYY-MM-DD, on the athlete's calendar. */
+  day: string
+  /** Its title or name then; never empty (the server writes what its page shows for
+   * one without a name). */
+  title: string
+}
+
 /** A message as the screen shows it. */
 export interface ShownMessage {
   id: string
   role: 'athlete' | 'coach'
   text: string
+  /** What the server stored when the message was sent: the workouts it pointed at.
+   * Empty on every coach message and on an athlete message that points at nothing. */
+  about: ShownAbout[]
   /** The labels of the tools a coach message read, in order; empty for the athlete's. */
   tools: string[]
   /** The numbers of a coach's reply nothing the application gave supports. */
@@ -2745,12 +2759,20 @@ export interface ConversationDetail {
   messages: ShownMessage[]
 }
 
+/** A workout a message to the coach points at. */
+export interface CoachAbout {
+  kind: 'planned_session' | 'activity'
+  id: string
+}
+
 /** What POST /coach/conversations/{id}/messages takes. */
 export interface CoachSaid {
-  /** 1 to 4,000 characters once trimmed. */
+  /** 1 to 4,000 characters once trimmed: a chip alone is not sent. */
   text: string
   /** A UUID the client made; sent again, the same turn is replayed or continued. */
   client_id: string
+  /** The workouts the message points at: none to three, none twice. */
+  about: CoachAbout[]
 }
 
 /** The data of a `text` event: a piece of the reply. */

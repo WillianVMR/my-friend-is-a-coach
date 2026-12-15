@@ -10972,6 +10972,7 @@ function athleteSaid(
     id: coachId(),
     role: 'athlete',
     text,
+    about: [],
     tools: [],
     unsupported_numbers: [],
     client_id: clientId,
@@ -10990,6 +10991,7 @@ function coachSaid(
     id: coachId(),
     role: 'coach',
     text,
+    about: [],
     tools,
     unsupported_numbers: unsupported,
     client_id: null,
@@ -12461,7 +12463,7 @@ function saidOf(sent: unknown): CoachSaid | null {
   if (trimmed.length < 1 || trimmed.length > 4_000 || clientId === '') {
     return null
   }
-  return { text: trimmed, client_id: clientId }
+  return { text: trimmed, client_id: clientId, about: [] }
 }
 
 /**
