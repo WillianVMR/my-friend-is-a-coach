@@ -318,6 +318,16 @@ both sides on every push.
   away), matches it whole and answers only the period, so a week read alone is
   that week cut out of a month. An activity's load is `load_brought`'s, never
   chosen here. The tolerances, 0.80 and 1.20, live in `matching.py` alone.
+  The match reaches the screens through one module, `app/api/matched.py`: the
+  Calendar, the page of a planned session and the page of an activity read it
+  there, with the route's clock for today, and nothing else works out a ratio or a
+  class (a ratio is rounded where the answer is made). The frontend shows the class
+  in one fixed word and works out none. The coach's tools do not read the match
+  yet (step 10 of stage 4): `get_week` selects its fields from the Calendar's
+  answer, and the pages' reads called without a clock give none of it. The one
+  place the coach meets it is the editor: `read_week` reads the week's trained
+  sessions once (`Editing.trained`), and only `WriteSessions` refuses to remove
+  one (`trained_session`, R265).
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
