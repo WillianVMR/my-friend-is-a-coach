@@ -1320,7 +1320,7 @@ function doneOn(
     }
   })
   if (twice) {
-    cards.splice(1, 0, {
+    cards.push({
       one: WATCH_COPY,
       card: card(day, number * 10 + 9, week, WATCH_COPY, {
         counts: false,
@@ -1328,6 +1328,10 @@ function doneOn(
       }),
     })
   }
+  // In the order they started, as the server lists a day; `afterChoices` then
+  // puts a copy set aside right after the one that counts. The ids keep the
+  // slot each was invented in.
+  cards.sort((a, b) => a.card.start_time.localeCompare(b.card.start_time))
   return afterChoices(cards)
 }
 
