@@ -15047,12 +15047,22 @@ reliably (R248), whether it misses a tool's schema often now that no tool is str
 `COACH_TURN_SECONDS`, hold a real week of more days (R249, R264). Each stays
 **Verify** until the athlete's first real turns.
 
-**Verify: the question of the week under way has not been run against the real API
-yet** (2026-12-15). It is written and tested against the stand-in provider only.
-The athlete runs `python -m app.chat.check --sessions` before the change is pushed
-(the fifth pick), and its counts are recorded here when it is. Until then, whether a
-real model asked to change a session of this week picks `week` `under_way` and
-writes the session again rightly is not known (R269).
+**The sessions question was run again, and the question of the week under way
+once,** by the athlete, on 2026-12-15, before the change was pushed (the fifth pick),
+with `python -m app.chat.check --sessions` on head `4965092`, against
+`claude-fable-5-2`, on made-up data only. All three questions held; the counts are
+in 17 ("The coach may change the week under way"). The sessions question, with the
+coach notes of `long_distance` (8,310 words): 4 calls; 1 draft, none refused before
+it stood; 3 sessions on 3 days; `W-LONG` 1; output 5,290 tokens; 56.9 seconds, the
+longest silence 31.5 seconds; the reply's numbers all supported; no tool called
+twice in one answer. The question of the week under way: 5 calls; 2 drafts, both for
+the week under way, none refused before one stood; the last that stood is for the
+week under way, Friday's run in it the length asked and the days before today as
+they were; output 2,648 tokens; 29.1 seconds, the longest silence 7.5 seconds; no
+tool called twice in one answer; the reply's numbers not all supported, which number
+not known, since the check prints yes or no only (R281). What one run shows: a real
+model picked `week` `under_way` and wrote the session again as asked, on one made-up
+question. It does not show how it does on the athlete's own weeks (R269).
 
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
@@ -21232,12 +21242,41 @@ athlete on 2026-12-08).
     and `pnpm lint`, `format:check` and `typecheck` clean; the mock looked at by the
     checker at 1,280 and 375 pixels wide. On the merged branch the backend's
     `ruff check`, `ruff format --check` and `mypy` (540 source files) clean.
-  - Whole suite and real-call run: to be recorded by the checker
-  - **Risks:** R251 brought up to date; R265 to R272 opened.
+  - **The whole backend suite,** by the checker on 2026-12-15, on the step's
+    frontend, backend and instructions merged (`a67315c`): 9,484 passed, 29 minutes
+    22 seconds. After it the documents and the one test row were merged (head
+    `4965092`): `tests/chat/test_prompts.py` 107 passed, `ruff check` and
+    `ruff format --check` clean; the whole suite was not run again.
+  - **Admitted by the backend's writer:** one of its test runs was made without
+    `TEST_DATABASE_URL` and fell back to the checker's test database, which a run
+    drops and makes again (nothing was running on it); and its first commit was
+    amended after a failing lint run, before anything was built on it. No check run
+    was piped.
+  - **The real-call run,** by the athlete on 2026-12-15,
+    `python -m app.chat.check --sessions` on head `4965092`, model
+    `claude-fable-5-2`; all three questions held (15.5):
+    - The first question: 2 calls, the tool call arrived and its name matched, the
+      final text holds 42, read from the cache on the second call, 2 seconds.
+    - The sessions question (the instructions with the coach notes of
+      `long_distance`, 8,310 words): 4 calls; `propose_sessions` called; 1 draft;
+      none refused before one stood; the last draft that stood: 3 sessions on 3
+      days, of the 3 days the made-up athlete can train; warnings `W-LONG` 1; output
+      5,290 tokens; 56.9 seconds; longest silence 31.5 seconds; the reply's numbers
+      all supported; no tool called twice in one answer.
+    - The question of the week under way: 5 calls; `propose_sessions` called; 2
+      drafts, both for the week under way; none refused before one stood; the last
+      draft that stood is for the week under way; Friday's run in it is the length
+      asked; the days before today in it as they were; output 2,648 tokens; 29.1
+      seconds; longest silence 7.5 seconds; no tool called twice in one answer. The
+      reply's numbers were not all supported: the check prints yes or no only, so
+      which number is not known; the number check is a warning beside the reply,
+      not a gate (15.4; R281).
+  - **Risks:** R251 brought up to date; R265 to R272 opened; R264 and R269 brought
+    up to date after the real-call run; R281 opened (the numbers R273 to R280 are
+    held by the next step's branch, built on this one, so the number skips).
   - **What is left:**
-    - The athlete's run of the real-call check with `--sessions`, before the push
-      (15.5, R269).
-    - The athlete's first real change of a session of a week under way.
+    - The push, on the athlete's word.
+    - Then the athlete's first real change of a session of a week under way.
 
 - Attach a workout to a message to the coach (after the coach may change the week
   under way; 4.1, 4.2, 4.6, 6, 15.2, 15.4, 15.5, 16, 18), on 2026-12-15. What was
@@ -21583,12 +21622,12 @@ of it: it is stage 2.
 | R261 | A short burst of hard work makes a written session a key session: the category is the highest zone a work step reaches (`category_of`, 10.2), so an easy run with a few strides written as work steps reaches the high zone, is called key, and the week's key-session rules warn. Found by the checker's look at the mock in step C4 of the coach | An easy session with strides counts as a key session, and the week may warn of too many key sessions or of hard days in a row | Open: a least time above low before a session counts as key would settle it, and that number is the athlete's to decide |
 | R262 | After the coach's sessions are used, Planning says "This week was changed by hand.", which is how the week's `edited` reads a change drafted by the coach and used by the athlete (12.4). Found by the checker's look at the mock in step C4 of the coach | The athlete reads that the week was changed by hand when the coach wrote it | Open |
 | R263 | No tool is sent strict since 2026-12-12 (15.5), so the provider no longer forces a call's arguments into the tool's schema. Found after step C4 of the coach, when the eleven tools sent strict together were refused | A call may miss its schema: the loop's own strict check answers "The arguments do not match the tool's schema", the tool does not run and the model tries again, at the cost of a round of the turn | Open, **Verify**: whether Fable misses a schema often is not known until real turns; the loop's check stays the guard. The one real run of the check's sessions question, on 2026-12-12, missed no schema (15.5), which settles nothing about how often |
-| R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5). Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
+| R264 | The bound of a turn is 90 seconds by default (`COACH_TURN_SECONDS`, held to 10 to 600; 5.6), and the one real run of the check's sessions question, on 2026-12-12, wrote a made-up week of three sessions over four calls in 49.9 seconds (15.5); its second run, on 2026-12-15, took 56.9 seconds over four calls, under the 90-second bound, with one silence of 31.5 seconds, the longest real turn seen. Found after step C4 of the coach | A real week of more days with more reads may pass the bound: the turn then ends with "The coach stopped here. Ask it to go on." (the loop's bound), or, after 90 seconds of silence on the connection, with "The model provider could not be reached" (the client's read timeout, which is the same number) | Open, not measured on a larger week. The athlete can raise the value in the host's settings without a deploy; whether the default changes is the athlete's decision, open |
 | R265 | Today counts as open in a draft of the week under way (the athlete's pick, 2026-12-15; 15.3), so today's session may be changed or taken away even when it is already done, since nothing matches an activity done to a planned session until stage 4. Found when the coach may change the week under way | The coach may rewrite or remove a session the athlete has already trained, and the week then no longer shows what was planned for it | Open, accepted with the pick: stage 4's matching of done to planned settles it |
 | R266 | No tool reads the windows of the week under way: `get_brief_options` gives those of the week Generate makes (a ruling of the checker, 2026-12-15; 15.3). Found when the coach may change the week under way | A session the coach moves or adds in the week under way may fall outside the athlete's availability; the coach cannot see it before the draft | Open: the coach keeps a session's day and start or says it could not check the time, and the draft's warnings name a session outside a window. A read of this week's windows would settle it |
 | R267 | A week under way that was never made cannot be drafted, as it cannot be generated (Generate's rule of 2026-12-04, the athlete's pick of 2026-12-15; 15.3). Found when the coach may change the week under way | An athlete with no plan this week, past its Monday, gets nothing from the coach or Generate until the coming week | Open, accepted with the pick: the tool refuses with `NOT_PLANNED` and the coach says so |
 | R268 | The coach's reply is read for `**` alone (4.6): any other Markdown the model writes, a heading, a table, a single asterisk, a link, still shows raw, and a bold run shows its asterisks while it streams, until its closing pair arrives. Found when the coach may change the week under way | A reply may show stray symbols, and bold flickers in while a turn runs | Open, accepted with the athlete's pick: the prompt names what the screen shows and what it does not |
-| R269 | Whether a real model asked to change a session of this week picks `week` `under_way` and writes the session again rightly is not seen: the real-call check's question of the week under way is tested only against a stand-in (15.5). Found when the coach may change the week under way | The coach may draft the coming week instead, or change what it was not asked to | Open, **Verify**: the athlete's run of `python -m app.chat.check --sessions` before the push, then the first real changes, settle it |
+| R269 | Whether a real model asked to change a session of this week picks `week` `under_way` and writes the session again rightly is not seen: the real-call check's question of the week under way is tested only against a stand-in (15.5). Found when the coach may change the week under way | The coach may draft the coming week instead, or change what it was not asked to | Open: one real run did, on 2026-12-15 (15.5): the model picked `under_way`, shortened Friday's run as asked and kept the days before today. One made-up question and one run settle nothing about how often, nor about the athlete's own weeks; the athlete's first real changes do |
 | R270 | A session the coach changes is a new session to Intervals.icu: it is taken away (marked deleted) and written again with a new id (15.3), so the next publish deletes the old session's event by its id, whatever its day, and creates a new event under the new id's `external_id`, when its day is in the publish window (`app/publishing/decide.py`, `publish.py`; 14.2). Found when the coach may change the week under way | Whatever Intervals.icu held on the old event goes with it, what the check for outside edits found of it is dropped (14.4), and the old event stays on the calendar until the next publish | Open, a ruling of the checker: a change in place would need its own command |
 | R271 | A written session moved, swapped or otherwise changed by hand on Planning is locked (12.3), and a locked session stays in every draft, so the coach cannot change it and the editor refuses its length. Found by the writer of the documents when the coach may change the week under way | After a move by hand, neither the athlete nor the coach can shorten the session until the athlete unlocks it | Open: the athlete unlocks it on Planning and asks again; the prompt names locked sessions as kept |
 | R272 | A draft of the week under way that changes today, used after midnight, is refused: the use route judges the draft on the day it is used, and a session added on, or taken away from, a day gone by is refused (`past_day`, 10.2), while the card still offers it, since its week reads as it did. Found by the writer of the documents when the coach may change the week under way | The athlete presses "Use this week" the next morning and is told a session is on a day that has passed | Open: the athlete asks the coach for a new draft; a standing that reads the day would settle it |
@@ -21600,6 +21639,7 @@ of it: it is stage 2.
 | R278 | An activity whose name is empty or of spaces alone is "Untitled" in a chip and in the line, as the server writes it, while its page shows the name as it is, empty, and the chip in the box, made from the page before sending, says the same empty name (4.1, 4.6, 16). Found in attach a workout | The athlete sees an empty chip in the box, then "Untitled" on the sent message, and an empty title on the page that chip leads to | Open, harmless: the page treating an empty name as no name, as the server does, would settle it |
 | R279 | A session the coach changes, or a week generated again, gets sessions with new ids (15.3, R270), and a planned session deleted, or of a plan replaced, is not found as its page reads it (16). Found by the writer of the documents in attach a workout | A chip still in the box refuses the next send with "A workout attached to this message is no longer there", and the chip of an earlier message leads to a page that says there is no such session | Open: the athlete removes the chip and attaches the session as it stands now; a chip that followed a session to the one that replaced it would settle it |
 | R280 | The chip in the box shows what the page showed when the workout was attached, and the server stores what it reads when the message is sent (4.6, 16). Found by the writer of the documents in attach a workout | A workout renamed or moved between the attach and the send shows one title or day in the box, and the message the running turn shows, and another once the stored turn replaces it | Open, harmless: the stored message is the truth, as the panel holds |
+| R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 
 ---
 
