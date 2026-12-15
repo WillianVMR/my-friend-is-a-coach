@@ -12517,12 +12517,16 @@ checker's, approved by the athlete with the plan on 2026-12-15.
   when both are still free. Ties go to the earlier session start, then the earlier
   activity start, then the session's id, then the activity's (a ruling).
 - **An adjacent day.** After the same-day pass of every day, a session still
-  unpaired whose own day holds no activity of its sport at all, paired or not,
-  names one activity of its sport on the day before or the day after that the
+  unpaired whose own day is over (today is later than its day) and held no
+  activity of its sport at all, paired or not, names one activity of its sport on the day before or the day after that the
   same-day pass left unpaired: the nearest in time, date and start together, a tie
   to the earlier. An activity named by several sessions goes to the nearest, a tie
   to the earlier session, then the session's id; a session that loses takes
-  nothing and has no second choice (a ruling). A pair may cross a week's edge.
+  nothing and has no second choice (a ruling). A session of today or of a day
+  still to come names nothing, so it contests no activity either: an extra ride
+  the day before is not read as its session done early, and stays free for another
+  session or unplanned (a ruling of the checker, told to the athlete on
+  2026-12-15, found in the review). A pair may cross a week's edge.
 - **The class of a pair.** Time ratio = the activity's time / the session's
   planned time; load ratio = the load it brings / the planned load. 80% and 120%
   (`LOW`, `HIGH`, in `matching.py` alone) are both within. Below 80% on either
@@ -12537,7 +12541,8 @@ checker's, approved by the athlete with the plan on 2026-12-15.
 - **The edges.** What an activity is answered depends on nothing farther than two
   days from its day, and what a session is answered on nothing farther than
   three: a Wednesday session names Tuesday's ride, and so wins it from Monday's
-  session, only when Thursday holds nothing nearer for it. So the read takes three
+  session, only when Thursday holds nothing nearer for it. Whether a session may
+  look at all turns on its own day and today alone, so it reaches no farther. So the read takes three
   days more on each side of the period (`REACH_DAYS`), matches it whole and answers
   only the period, and a week read alone is that week cut out of a month. The plan
   said two days; the third was found when the rule was written as code.
@@ -21595,6 +21600,12 @@ written"): eleven steps, one pull request each.
     activity with no pair is unplanned only on a day of a generated week; a
     session skipped or deleted is not read, so never paired and never missed; an
     activity of sport `other` is never read.
+  - **A ruling of the checker, told to the athlete on 2026-12-15, found in the
+    review:** a session looks at an adjacent day only once its own day is over,
+    when today is later than its day. Before that it has no pair and no class,
+    names nothing and contests nothing, and the activity it would have named is
+    free for another session or unplanned. Without it an extra ride on Tuesday
+    read at once as Wednesday's session done a day early.
   - **Changed from the first plan:** a match is worked out when read and stored
     nowhere, with no table, no migration, no pass, no route and no screen in this
     step. A stored match would go stale with every edit of a week, every choice
@@ -21884,7 +21895,7 @@ of it: it is stage 2.
 | R285 | Matching (13.1, step 1 of stage 4) is tested on made-up rides only, since the development copy of the data holds no planned session | A pair or a class that real recordings would get wrong is not seen by any test | Open: the first real evidence is the athlete's look at the Calendar once step 2 of stage 4 shows the pairs |
 | R286 | **Verify:** how a multisport recording reaches Intervals.icu, as one activity or as one per leg (13.1, step 1 of stage 4) | If one activity, of another type than the legs' sports, a brick's legs find nothing of their sport and read as missed | Open: look at a real brick recorded as one multisport activity once one is synced |
 | R287 | "Partial" wins over "exceeded" (13.1, rule of the class of a pair) | A session cut short and ridden much harder reads only as partial | Open, by the ruling approved with the plan; the key-session measures of step 3 of stage 4 may show what the class hides |
-| R288 | An adjacent-day pair (13.1) may join a session to an activity that was simply another one, done on the next or the day before | A session reads as done, and an activity as planned, when neither was | Open: only a correction by hand could undo it, which is not built (decided by the athlete on 2026-12-15); the rules will take the athlete's choices as an input, as the copies do, once use shows wrong pairs |
+| R288 | An adjacent-day pair (13.1) may join a session to an activity that was simply another one, done on the next or the day before | A session reads as done, and an activity as planned, when neither was | Since the review of step 1 of stage 4 a session looks at an adjacent day only once its own day is over, so an extra ride is not read at once as the next day's session done early; once that day has passed without a ride of its sport, it still is. Open: only a correction by hand could undo it, which is not built (decided by the athlete on 2026-12-15); the rules will take the athlete's choices as an input, as the copies do, once use shows wrong pairs |
 
 ---
 
