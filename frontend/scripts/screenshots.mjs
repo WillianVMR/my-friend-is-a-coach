@@ -52,7 +52,7 @@ const SHOTS = [
   {
     name: 'coach-draft',
     path: '/planning?plan=triathlon',
-    viewport: { width: 1280, height: 1150 },
+    viewport: { width: 1280, height: 1640 },
     steps: [
       { wait: `askAbout('Endurance run on the treadmill')` },
       { click: `askAbout('Endurance run on the treadmill')` },
@@ -111,17 +111,11 @@ const SHOTS = [
     clip: { from: `section('Fitness, fatigue and form')`, pad: 24 },
   },
   {
-    name: 'settings-methodology',
-    path: '/settings?methodology=chosen',
+    name: 'planning-outline',
+    path: '/planning?plan=triathlon',
     viewport: { width: 1280, height: 900 },
-    steps: [
-      { wait: `button('Change the methodology')` },
-      { click: `button('Change the methodology')` },
-      {
-        wait: `section('Methodology').querySelector('input[type="radio"]:checked')`,
-      },
-    ],
-    clip: { from: `section('Methodology')`, pad: 24 },
+    steps: [{ wait: `section('The outline')?.querySelector('tbody tr')` }],
+    clip: { from: `section('The outline')`, pad: 24 },
   },
   {
     name: 'phone-planning',
@@ -453,17 +447,24 @@ async function main() {
 
   const children = []
   let page
+  const stopped = (one) => one.exitCode !== null || one.signalCode !== null
   const stop = () => {
     page?.close()
-    for (const child of children) {
-      if (child.exitCode === null && child.signalCode === null) child.kill()
+    for (const child of children) if (!stopped(child)) child.kill()
+  }
+  // Chrome may still be writing its profile until it has stopped.
+  const forget = () => {
+    try {
+      rmSync(profile, { recursive: true, force: true })
+    } catch {
+      console.error(`The profile ${profile} was left behind.`)
     }
-    rmSync(profile, { recursive: true, force: true })
   }
   // Stopped from outside, the mock and Chrome stop too.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.once(signal, () => {
       stop()
+      forget()
       process.exit(1)
     })
   }
@@ -484,12 +485,10 @@ async function main() {
     stop()
     await until(
       'the mock and Chrome to stop',
-      () =>
-        children.every(
-          (one) => one.exitCode !== null || one.signalCode !== null,
-        ),
+      () => children.every(stopped),
       10_000,
     ).catch(() => children.forEach((one) => one.kill('SIGKILL')))
+    forget()
   }
 }
 
