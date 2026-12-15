@@ -21606,6 +21606,11 @@ written"): eleven steps, one pull request each.
     names nothing and contests nothing, and the activity it would have named is
     free for another session or unplanned. Without it an extra ride on Tuesday
     read at once as Wednesday's session done a day early.
+  - **Known of the rule:** a pair is worked out for today, so it may change from
+    one day to the next: an activity that goes to Monday's session on Wednesday
+    may go to Wednesday's session on Thursday, once that session's day is over and
+    it is the nearer, and Monday's session then reads as missed. What the weekly
+    report judged is kept by the report (step 6), not by the match.
   - **Changed from the first plan:** a match is worked out when read and stored
     nowhere, with no table, no migration, no pass, no route and no screen in this
     step. A stored match would go stale with every edit of a week, every choice
@@ -21619,7 +21624,21 @@ written"): eleven steps, one pull request each.
   - **Decided by the writer:** an activity with no time is judged by its load
     alone, and a pair with neither ratio has no class.
   - **Risks:** R285 to R288 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-15):
+    - The diff read whole by the checker. The reach of three days, found by the
+      writer, checked by reasoning: Monday's session and Wednesday's both name
+      Tuesday's ride, and which wins turns on Thursday.
+    - The whole backend suite once, on `4109e4f`: 9,572 passed, exit 0. After it
+      only `backend/app/adaptation/matching.py`, the two test files under
+      `backend/tests/adaptation/` and this document changed (the diff's own list),
+      and nothing but `reads.py` imports the module.
+    - On `9b9dfd1`: `ruff check`, `ruff format --check` and `mypy` exit 0;
+      `tests/adaptation`, `tests/planner/test_store.py` and
+      `tests/api/test_calendar.py`, 233 passed.
+    - Not run: the frontend's checks, nothing there having changed. No real read
+      of Intervals.icu, no write, no real data: every ride in the tests is made
+      up.
+    - The writer admitted no piped run.
 
 ### Stage 5 — Later
 
