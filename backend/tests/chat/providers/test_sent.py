@@ -2,12 +2,16 @@
 
 import json
 import time
+import uuid
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx2
 import pytest
 
 from app.chat.contract import Message, Text, ToolCall, ToolResult
+from app.chat.shown import shown
+from app.chat.store import About, StoredMessage
 from app.chat.tools import TOOLS
 from tests.chat.providers.conversations import thinking
 from tests.chat.providers.sse import (
@@ -172,3 +176,47 @@ def test_system_and_tools_are_the_same_bytes_as_the_conversation_grows(
 
     assert json.dumps(first["system"]).encode() == json.dumps(later["system"]).encode()
     assert json.dumps(first["tools"]).encode() == json.dumps(later["tools"]).encode()
+
+
+def test_a_message_that_points_at_workouts_is_still_one_text_message() -> None:
+    """Attach a workout changes nothing of the request but the text of a user message: the
+    lines that say the workouts are in its one text block."""
+    pointed = StoredMessage(
+        id=uuid.uuid7(),
+        seq=1,
+        message=QUESTION,
+        usage=None,
+        unsupported_numbers=None,
+        client_id="c-1",
+        turn_end=None,
+        turn_ended_at=None,
+        created_at=datetime(2027, 2, 3, 18, 0, tzinfo=UTC),
+        about=(
+            About(
+                kind="planned_session",
+                id=uuid.UUID("019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01"),
+                day=date(2027, 2, 5),
+                title="Easy run",
+            ),
+            About(
+                kind="activity",
+                id=uuid.UUID("019a5f80-2e31-7c20-8d32-4f5a6b7c8d02"),
+                day=date(2027, 1, 31),
+                title="Sunday long ride",
+            ),
+        ),
+    )
+    (message,) = shown([pointed], date(2027, 2, 3))
+
+    sent = json.loads(send((message,)).content)
+
+    assert sent["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": message.text, "cache_control": {"type": "ephemeral"}}
+            ],
+        }
+    ]
+    assert message.text.endswith("(id 019a5f80-2e31-7c20-8d32-4f5a6b7c8d02).\n\nHow was my week?")
+    assert sent["tools"] == json.loads(send((QUESTION,)).content)["tools"]

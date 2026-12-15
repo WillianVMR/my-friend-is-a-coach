@@ -4,9 +4,12 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
+import pytest
+
 from app.chat.contract import JSON, Message, StopReason, Text, ToolCall, ToolResult, Usage
-from app.chat.shown import shown, started_line
-from app.chat.store import StoredMessage, TurnEnd
+from app.chat.numbers import unsupported_numbers
+from app.chat.shown import about_line, shown, started_line
+from app.chat.store import About, StoredMessage, TurnEnd
 
 MODEL = "standin-model"
 NATIVE: JSON = [{"type": "thinking", "thinking": "made up", "signature": "abc"}]
@@ -38,8 +41,10 @@ class Conversation:
         )
         return message
 
-    def user(self, text: str, end: TurnEnd | None = "end") -> Message:
-        return self.add(Message(role="user", parts=(Text(text),)), turn_end=end)
+    def user(
+        self, text: str, end: TurnEnd | None = "end", about: tuple[About, ...] = ()
+    ) -> Message:
+        return self.add(Message(role="user", parts=(Text(text),)), turn_end=end, about=about)
 
     def says(self, text: str | None, stop: StopReason = "end", native: JSON = NATIVE) -> Message:
         parts = () if text is None else (Text(text),)
@@ -191,3 +196,97 @@ def test_the_results_of_one_round_are_shown_as_one_tool_message() -> None:
 
 def test_a_conversation_with_no_message_shows_nothing() -> None:
     assert shown([], STARTED_ON) == ()
+
+
+# --- the workouts a message points at -------------------------------------------------------
+
+SESSION = About(
+    kind="planned_session",
+    id=uuid.UUID("019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01"),
+    day=date(2027, 2, 5),  # a Friday
+    title="Easy run",
+)
+ACTIVITY = About(
+    kind="activity",
+    id=uuid.UUID("019a5f80-2e31-7c20-8d32-4f5a6b7c8d02"),
+    day=date(2027, 1, 31),  # a Sunday
+    title="Sunday long ride",
+)
+SESSION_LINE = (
+    'The athlete points at the planned session "Easy run" of Friday 2027-02-05 '
+    "(id 019a6b2f-1d20-7b10-9c21-3e4f5a6b7c01)."
+)
+ACTIVITY_LINE = (
+    'The athlete points at the activity "Sunday long ride" of Sunday 2027-01-31 '
+    "(id 019a5f80-2e31-7c20-8d32-4f5a6b7c8d02)."
+)
+
+
+def test_a_line_says_a_workout_by_its_kind_title_day_and_id() -> None:
+    assert about_line(SESSION) == SESSION_LINE
+    assert about_line(ACTIVITY) == ACTIVITY_LINE
+
+
+def test_the_lines_open_a_message_in_their_order_after_the_line_of_the_first() -> None:
+    conversation = Conversation()
+    conversation.user("Why is this so long?", about=(ACTIVITY, SESSION))
+    says = conversation.says("It is the long ride.")
+    conversation.user("And this one?", about=(SESSION,))
+    third = conversation.user("Thanks.", end=None)
+
+    assert shown(conversation.messages, STARTED_ON) == (
+        Message(
+            role="user",
+            parts=(Text(f"{LINE}\n\n{ACTIVITY_LINE}\n{SESSION_LINE}\n\nWhy is this so long?"),),
+        ),
+        says,
+        Message(role="user", parts=(Text(f"{SESSION_LINE}\n\nAnd this one?"),)),
+        third,
+    )
+
+
+@pytest.mark.parametrize(
+    ("title", "quoted"),
+    [
+        ('The "hard" one', "The 'hard' one"),
+        ('Ends here"', "Ends here'"),
+        ("Two\nlines", "Two lines"),
+        ("Two\r\nlines", "Two  lines"),
+        ("A\u2028B\u2029C\x85D\vE\fF\x1cG\x1dH\x1eI", "A B C D E F G H I"),
+        ("Tab\tand 'single' stay", "Tab\tand 'single' stay"),
+    ],
+)
+def test_a_title_ends_neither_its_line_nor_its_quotes(title: str, quoted: str) -> None:
+    line = about_line(About(kind="activity", id=ACTIVITY.id, day=ACTIVITY.day, title=title))
+
+    assert line == (
+        f'The athlete points at the activity "{quoted}" of Sunday 2027-01-31 '
+        "(id 019a5f80-2e31-7c20-8d32-4f5a6b7c8d02)."
+    )
+    assert line.splitlines() == [line]
+    assert line.count('"') == 2
+
+
+def test_the_lines_are_the_same_bytes_whenever_they_are_shown() -> None:
+    conversation = Conversation()
+    conversation.user("Why is this so long?", about=(SESSION,))
+
+    assert shown(conversation.messages, STARTED_ON) == shown(conversation.messages, STARTED_ON)
+
+
+def test_a_day_in_a_line_supports_that_number_in_a_reply() -> None:
+    """The number check reads the user messages as the provider was shown them: the day a
+    message points at supports the coach's "5"; a message that points at nothing does
+    not."""
+    reply = "That run on the 5th is easy."
+    pointed = Conversation()
+    pointed.user("Is this hard?", about=(SESSION,))
+    plain = Conversation()
+    plain.user("Is this hard?")
+
+    assert unsupported_numbers(reply, instructions="", shown=shown(plain.messages, STARTED_ON)) == (
+        "5",
+    )
+    assert (
+        unsupported_numbers(reply, instructions="", shown=shown(pointed.messages, STARTED_ON)) == ()
+    )
