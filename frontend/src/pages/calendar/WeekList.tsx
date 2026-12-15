@@ -2,6 +2,7 @@ import type { Calendar, CalendarWeek } from '../../api/calendar'
 import { formatDayOfWeek } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
 
@@ -20,6 +21,8 @@ export function WeekList({
   week: CalendarWeek
   calendar: Calendar
 }) {
+  // The answer's pairs, missed and unplanned, where each card finds its own.
+  const matching = matchingOf(calendar)
   return (
     <div className={styles.list}>
       <Summary week={week} />
@@ -49,6 +52,8 @@ export function WeekList({
                     <PlannedCard
                       key={session.id}
                       session={session}
+                      match={matching.bySession.get(session.id)}
+                      missed={matching.missed.has(session.id)}
                       compact={false}
                     />
                   ))}
@@ -62,6 +67,8 @@ export function WeekList({
                     <ActivityCard
                       key={activity.id}
                       activity={activity}
+                      match={matching.byActivity.get(activity.id)}
+                      unplanned={matching.unplanned.has(activity.id)}
                       timeZone={calendar.timezone}
                       compact={false}
                     />

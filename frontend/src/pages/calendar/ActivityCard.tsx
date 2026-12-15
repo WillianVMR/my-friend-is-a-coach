@@ -1,13 +1,15 @@
 import { Link } from 'react-router'
-import type { CalendarActivity } from '../../api/calendar'
+import type { CalendarActivity, CalendarMatch } from '../../api/types'
 import {
   formatActivityType,
   formatDistance,
   formatDuration,
   formatNumber,
   formatTimeOfDay,
+  formatWeekday,
 } from '../../format'
 import styles from './calendar.module.css'
+import { matchWords, UNPLANNED } from './match'
 
 /**
  * One completed activity: what it was, its title, how long it took and its load.
@@ -22,16 +24,33 @@ import styles from './calendar.module.css'
  *
  * A recording a stream check flagged part of says so: with a mark in the
  * month, in words in the list. Which part is on the activity's own page.
+ *
+ * Since stage 4 (spec 13.1) it says what it was to the plan, in words in the
+ * month and in the list: the class of its pair and the title of the planned
+ * session it carried out ("Planned as Short intervals"), with that session's
+ * short weekday when it was planned for the day before or after; or
+ * "Unplanned". All of it is the server's answer looked up by the activity's
+ * id; a long title is cut short in the month like the activity's own.
  */
 export function ActivityCard({
   activity,
   timeZone,
   compact,
+  match,
+  unplanned,
 }: {
   activity: CalendarActivity
   timeZone: string | null
   compact: boolean
+  /** Its pair in the Calendar's answer, if it has one. */
+  match: CalendarMatch | undefined
+  /** Whether the Calendar's answer names it unplanned. */
+  unplanned: boolean
 }) {
+  const plannedAs =
+    match === undefined
+      ? null
+      : `Planned as ${match.session_title}${match.adjacent ? `, ${formatWeekday(match.session_day)}` : ''}`
   const flagged = activity.flags.length > 0
   return (
     <li
@@ -87,6 +106,19 @@ export function ActivityCard({
       </span>
       {!compact && flagged && (
         <span className={styles.flaggedWords}>{FLAGGED}</span>
+      )}
+      {match !== undefined && (
+        <span className={styles.matched}>
+          <span className={styles.matchMark}>{matchWords(match.kind)}</span>
+          <span className={styles.plannedAs} title={plannedAs ?? undefined}>
+            {plannedAs}
+          </span>
+        </span>
+      )}
+      {unplanned && (
+        <span className={styles.matched}>
+          <span className={styles.matchMark}>{UNPLANNED}</span>
+        </span>
       )}
       {!activity.counts && (
         <span className={styles.setAside}>Copy, not counted</span>

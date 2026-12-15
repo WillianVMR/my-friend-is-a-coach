@@ -28,6 +28,28 @@
   white-space: nowrap;
 }
 
+/*
+ * The other half of a pair (spec 13.1): the activity that carried a session
+ * out, or the session an activity carried out, linked, with its day beside.
+ */
+.done {
+  margin: 0 0 0.875rem;
+}
+
+.done a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.done a:hover {
+  color: var(--lane-deep);
+}
+
+/* The planned number and the server's percent, on a line of their own under what was done. */
+.ofPlanned {
+  display: block;
+}
+
 /* A session the coach wrote: its purpose, the coach's words, under its marks. */
 .purpose {
   max-width: 40rem;

@@ -24,6 +24,8 @@ import {
 } from '../format'
 import { AskAboutThis } from '../layout/coach/AskAboutThis'
 import styles from './calendar/activity.module.css'
+import { MISSED } from './calendar/match'
+import { WhatWasDone } from './calendar/Matched'
 import own from './calendar/planned.module.css'
 import { StepList } from './calendar/Steps'
 import { useAnswerFocus } from './planning/answerFocus'
@@ -120,8 +122,8 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   const returnFocus = useAnswerFocus(plannedSessionKey(session.id), session)
   // Changed by hand, locked, skipped, breaking a rule, edited outside: words
   // read from the server's fields (rulings approved with the plan, step 12
-  // of stage 3).
-  const marks = sessionMarks(session)
+  // of stage 3). Missed, since stage 4, is the server's verdict too (13.1).
+  const marks = [...sessionMarks(session), ...(session.missed ? [MISSED] : [])]
   const what = [
     `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
     `${formatWeekday(session.day)} ${formatDay(session.day)}, ${session.start}`,
@@ -192,6 +194,15 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
           </p>
         )}
       </div>
+
+      {/* The activity that carried it out (spec 13.1); nothing when none did. */}
+      {session.done !== null && (
+        <WhatWasDone
+          done={session.done}
+          seconds={session.seconds}
+          load={session.load}
+        />
+      )}
 
       <section aria-labelledby={stepsId} className={styles.section}>
         <h2 id={stepsId} className={styles.heading}>

@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
-import type { PlanSession } from '../../api/types'
-import { formatDuration, formatNumber } from '../../format'
+import type { CalendarMatch, PlanSession } from '../../api/types'
+import { formatDuration, formatNumber, formatWeekday } from '../../format'
 import { doublePlace, SESSION_SPORTS, sessionMarks } from '../planning/words'
 import styles from './calendar.module.css'
+import { matchWords, MISSED } from './match'
 
 /**
  * One planned session of a generated week (spec 4.1, step 12): its title,
@@ -14,8 +15,7 @@ import styles from './calendar.module.css'
  *
  * It says "Planned" and its sport in words ("Planned ride", "Planned run",
  * "Planned swim"), not only in its outline and colour, and is drawn apart
- * from an activity: dashed and unfilled where an activity is filled. Nothing
- * pairs it with an activity, so a session whose day has passed stays planned.
+ * from an activity: dashed and unfilled where an activity is filled.
  *
  * In the list of a week it also says when it starts, "HH:MM" on the
  * athlete's clock as the server sends it; the month has no room for that.
@@ -25,15 +25,35 @@ import styles from './calendar.module.css'
  * the month and in the week, and a skipped one has its title struck through
  * (rulings approved with the plan, step 12 of stage 3). The month says them
  * in their short words, which fit its cell.
+ *
+ * Since stage 4 (spec 13.1) one more mark says what became of it, in the
+ * same words in the month and in the week: the class of its pair ("Done as
+ * planned", "Partial", "Exceeded", "Done" for a pair with no ratio), and for
+ * an activity done on the day before or after, a second mark with that day's
+ * short weekday ("Done on Mon"); or "Missed". All of it is the server's
+ * answer looked up by the session's id.
  */
 export function PlannedCard({
   session,
   compact,
+  match,
+  missed,
 }: {
   session: PlanSession
   compact: boolean
+  /** Its pair in the Calendar's answer, if it has one. */
+  match: CalendarMatch | undefined
+  /** Whether the Calendar's answer names it missed. */
+  missed: boolean
 }) {
-  const marks = sessionMarks(session, compact)
+  const marks = [
+    ...sessionMarks(session, compact),
+    ...(match === undefined ? [] : [matchWords(match.kind)]),
+    ...(match?.adjacent
+      ? [`Done on ${formatWeekday(match.activity_day)}`]
+      : []),
+    ...(missed ? [MISSED] : []),
+  ]
   return (
     <li className={styles.planned} data-sport={session.sport}>
       <span className={styles.kind}>
