@@ -518,6 +518,42 @@ export interface Calendar {
   series_last_day: string | null
   /** Every week that shares a day with the period asked for, oldest first. */
   weeks: CalendarWeek[]
+  /**
+   * Every pair of a planned session and the activity that carried it out of
+   * which either half is on a day of the weeks answered, by the session's day,
+   * start and id (spec 13.1). The other half may be on the day just outside.
+   */
+  matches: CalendarMatch[]
+  /** The ids of the planned sessions of the weeks answered that are missed. */
+  missed: string[]
+  /** The ids of the activities of the weeks answered that are unplanned. */
+  unplanned: string[]
+}
+
+/**
+ * The class of a pair (spec 13.1), the server's verdict. Null only for a pair
+ * with no ratio to judge by.
+ */
+export type MatchKind = 'done_as_planned' | 'partial' | 'exceeded'
+
+/** What a pair's two ratios and class are, as the server worked them out. */
+export interface MatchJudged {
+  kind: MatchKind | null
+  /** True when the activity is on the day before or after the session's. */
+  adjacent: boolean
+  /** The activity's time and load over the session's; null when there is none. */
+  time_ratio: number | null
+  load_ratio: number | null
+}
+
+/** A planned session paired with the activity that carried it out. */
+export interface CalendarMatch extends MatchJudged {
+  session_id: string
+  session_day: string
+  session_title: string
+  activity_id: string
+  activity_day: string
+  activity_name: string | null
 }
 
 /**
@@ -630,6 +666,22 @@ export interface ActivityDetail {
   copies: ActivityCopy[]
   /** What the stream checks flagged in the recording, in its own order. */
   flags: FlaggedStretch[]
+  /** The planned session it carried out (spec 13.1); null for one with no pair. */
+  planned: ActivityPlanned | null
+  /** True when it is unplanned; then `planned` is null. */
+  unplanned: boolean
+}
+
+/** The planned session an activity carried out, as the activity's page shows it. */
+export interface ActivityPlanned extends MatchJudged {
+  session_id: string
+  session_day: string
+  session_title: string
+  /** "HH:MM" on the athlete's clock. */
+  start: string
+  /** The session's planned time and load. */
+  seconds: number
+  load: number
 }
 
 /**
@@ -2099,6 +2151,24 @@ export interface PlannedSessionDetail extends PlanSession {
   test: SessionTest | null
   /** Why the session, as the coach wrote it; null unless `written`. */
   purpose: string | null
+  /** The activity that carried it out (spec 13.1); null for a session with no pair. */
+  done: SessionDone | null
+  /** True when the session is missed; then `done` is null. */
+  missed: boolean
+}
+
+/** The activity that carried a planned session out, as the session's page shows it. */
+export interface SessionDone extends MatchJudged {
+  activity_id: string
+  activity_day: string
+  activity_name: string | null
+  /** The activity's start, "HH:MM" on the athlete's own clock. */
+  start: string
+  /** Its moving time, or from start to finish where the device gave none. */
+  seconds: number | null
+  /** The load it brings and whose it is. */
+  load: number | null
+  load_source: LoadSource | null
 }
 
 /** A planned session that is a marker goal's threshold test. */

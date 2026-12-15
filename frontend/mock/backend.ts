@@ -26,6 +26,7 @@ import type {
   Backfill,
   Calendar,
   CalendarActivity,
+  CalendarMatch,
   CoachEvent,
   CoachSaid,
   CoachStatus,
@@ -48,6 +49,7 @@ import type {
   FlagKind,
   Goal,
   LoadSource,
+  MatchKind,
   GoalPriority,
   Goals,
   GoalState,
@@ -916,7 +918,8 @@ interface Invented {
   sport: Sport
   type: string
   name: string | null
-  minutes: number
+  /** Null for one with no time recorded at all, as an entry typed by hand. */
+  minutes: number | null
   km: number | null
   load: number | null
   /** A load of ours worked out from power: the rides on the trainer. */
@@ -1069,6 +1072,21 @@ const OPEN_WATER: Invented = {
   minutes: 40,
   km: 1.9,
   load: 30,
+}
+
+/**
+ * A ride typed in by hand with no time and no load: on the Wednesday two
+ * weeks before this one, where the `planned` scene's earlier week has a ride
+ * planned, so that a pair has no ratio to judge by (spec 13.1).
+ */
+const COMMUTE: Invented = {
+  at: '10:45',
+  sport: 'bike',
+  type: 'Ride',
+  name: 'Ride to work',
+  minutes: null,
+  km: null,
+  load: null,
 }
 
 /** The same ride as the watch recorded it: the copy that is set aside. */
@@ -1275,6 +1293,7 @@ function doneOn(
   if (weekday === 1 && week % 2 === 0) done.push(STRENGTH)
   if (weekday === 4 && week % 3 === 0) done.push(YOGA)
   if (weekday === 6 && week % 2 === 1) done.push(OPEN_WATER)
+  if (day === daysAfter(mondayOf(dayBefore(0)), -12)) done.push(COMMUTE)
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
@@ -1301,7 +1320,7 @@ function doneOn(
     }
   })
   if (twice) {
-    cards.splice(1, 0, {
+    cards.push({
       one: WATCH_COPY,
       card: card(day, number * 10 + 9, week, WATCH_COPY, {
         counts: false,
@@ -1309,6 +1328,10 @@ function doneOn(
       }),
     })
   }
+  // In the order they started, as the server lists a day; `afterChoices` then
+  // puts a copy set aside right after the one that counts. The ids keep the
+  // slot each was invented in.
+  cards.sort((a, b) => a.card.start_time.localeCompare(b.card.start_time))
   return afterChoices(cards)
 }
 
@@ -1338,7 +1361,7 @@ function card(
     sport: one.sport,
     type: one.type,
     name: one.name,
-    seconds: Math.round(one.minutes * vary) * 60,
+    seconds: one.minutes === null ? null : Math.round(one.minutes * vary) * 60,
     distance_m: one.km === null ? null : Math.round(one.km * vary * 1000),
     load: one.load === null ? null : round(one.load * vary),
     // A run's or a swim's is settled by `pacedLoads`.
@@ -1454,13 +1477,232 @@ function calendar(
   ) {
     weeks.push(calendarWeek(monday, planScene, sports, weighted, scene))
   }
+  const first = weeks[0]?.first_day ?? from
+  const last = weeks.at(-1)?.last_day ?? to
+  const { pairs, missed, unplanned } = matching(
+    first,
+    last,
+    planScene,
+    sports,
+    weighted,
+    scene,
+  )
+  const within = (day: string) => day >= first && day <= last
   return {
     timezone: 'America/Sao_Paulo',
     today: dayBefore(0),
     series_last_day: dayBefore(0),
     weeks,
+    matches: pairs
+      .filter(
+        ({ session, activity }) => within(session.day) || within(activity.day),
+      )
+      .map(calendarMatch),
+    missed: missed.filter((one) => within(one.day)).map((one) => one.id),
+    unplanned: unplanned
+      .filter((one) => within(one.day))
+      .map((one) => one.card.id),
   }
 }
+
+// --- matching planned with done (spec 13.1) ------------------------------------------------------
+
+/**
+ * The stand-in's pairs of a planned session and the activity that carried it
+ * out, by the rules of spec 13.1 as built: the same sport, the same day and
+ * the nearest starts first; then a session whose day is over and that held
+ * nothing of its sport names the nearest of the day before or after that is
+ * still free, the nearest such session winning it; the class by both ratios
+ * against 80% and 120%, partial first. A session with no pair is missed once
+ * the day after its day is over; an activity with no pair is unplanned on a
+ * day of a generated week. Rides, runs and swims that count are read, never
+ * one of sport `other`, nor a skipped session.
+ *
+ * Under `planned` (the default), with this week's Monday as M, the week of
+ * M - 14 holds one of each: Tuesday's Long intervals done as planned,
+ * Wednesday's ride typed in by hand with no time and no load (a pair with no
+ * ratio, "Done"), Friday's ride paired with Thursday's (adjacent, exceeded),
+ * Saturday's long ride partial, Sunday's ride missed, and the swim and the
+ * runs unplanned. This week, Saturday's ride is exceeded once it is done.
+ */
+interface Read {
+  card: CalendarActivity
+  day: string
+  /** "HH:MM" on the athlete's clock: three hours before the invented UTC. */
+  start: string
+  /** Its day and start together, in minutes, to measure how far apart. */
+  at: number
+}
+
+interface MockPair {
+  session: PlanSession
+  activity: Read
+  adjacent: boolean
+  kind: MatchKind | null
+  time_ratio: number | null
+  load_ratio: number | null
+}
+
+const LOW = 0.8
+const HIGH = 1.2
+/** How many days past the period the matching reads, as the server's `REACH_DAYS`. */
+const REACH_DAYS = 3
+
+const minutesOfDay = (start: string) =>
+  Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5))
+const atOf = (day: string, start: string) =>
+  (startOf(day) / DAY_MS) * 1440 + minutesOfDay(start)
+const sixDecimals = (value: number) => Math.round(value * 1e6) / 1e6
+
+function matching(
+  first: string,
+  last: string,
+  planScene: PlanScene,
+  sports: SportScene,
+  weighted: boolean,
+  scene: Scene,
+): { pairs: MockPair[]; missed: PlanSession[]; unplanned: Read[] } {
+  const from = daysAfter(first, -REACH_DAYS)
+  const to = daysAfter(last, REACH_DAYS)
+  const today = dayBefore(0)
+  const generated = new Set<string>()
+  const sessions: PlanSession[] = []
+  for (const [monday, week] of plannedOnCalendar(planScene)) {
+    for (let offset = 0; offset < 7; offset += 1) {
+      generated.add(daysAfter(monday, offset))
+    }
+    for (const one of week.sessions) {
+      if (!one.skipped && one.day >= from && one.day <= to) sessions.push(one)
+    }
+  }
+  const read: Read[] = []
+  for (let day = from; day <= to; day = daysAfter(day, 1)) {
+    for (const card of activitiesOn(day, sports, weighted, scene)) {
+      if (!card.counts || card.sport === 'other') continue
+      const local = new Date(Date.parse(card.start_time) - 3 * 3_600_000)
+      const start = local.toISOString().slice(11, 16)
+      read.push({ card, day, start, at: atOf(day, start) })
+    }
+  }
+  const sessionAt = (one: PlanSession) => atOf(one.day, one.start)
+  const paired = new Map<string, { activity: Read; adjacent: boolean }>()
+  const taken = new Set<string>()
+
+  // The same day: the nearest starts first.
+  const sameDay = sessions.flatMap((one) =>
+    read
+      .filter((each) => each.day === one.day && each.card.sport === one.sport)
+      .map((each) => ({ one, each })),
+  )
+  sameDay.sort(
+    (a, b) =>
+      Math.abs(sessionAt(a.one) - a.each.at) -
+        Math.abs(sessionAt(b.one) - b.each.at) ||
+      sessionAt(a.one) - sessionAt(b.one) ||
+      a.each.at - b.each.at ||
+      a.one.id.localeCompare(b.one.id) ||
+      a.each.card.id.localeCompare(b.each.card.id),
+  )
+  for (const { one, each } of sameDay) {
+    if (paired.has(one.id) || taken.has(each.card.id)) continue
+    paired.set(one.id, { activity: each, adjacent: false })
+    taken.add(each.card.id)
+  }
+
+  // An adjacent day: once the session's day is over and it held nothing of its sport.
+  const claims = sessions.flatMap((one) => {
+    if (paired.has(one.id) || today <= one.day) return []
+    const held = read.some(
+      (each) => each.day === one.day && each.card.sport === one.sport,
+    )
+    if (held) return []
+    const near = [daysAfter(one.day, -1), daysAfter(one.day, 1)]
+    const named = read
+      .filter(
+        (each) =>
+          near.includes(each.day) &&
+          each.card.sport === one.sport &&
+          !taken.has(each.card.id),
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(sessionAt(one) - a.at) - Math.abs(sessionAt(one) - b.at) ||
+          a.at - b.at,
+      )[0]
+    return named === undefined
+      ? []
+      : [{ one, each: named, gap: Math.abs(sessionAt(one) - named.at) }]
+  })
+  claims.sort(
+    (a, b) =>
+      a.gap - b.gap ||
+      sessionAt(a.one) - sessionAt(b.one) ||
+      a.one.id.localeCompare(b.one.id),
+  )
+  for (const { one, each } of claims) {
+    if (taken.has(each.card.id)) continue
+    paired.set(one.id, { activity: each, adjacent: true })
+    taken.add(each.card.id)
+  }
+
+  const pairs = sessions
+    .filter((one) => paired.has(one.id))
+    .map((one): MockPair => {
+      const { activity: each, adjacent } = paired.get(one.id)!
+      const time =
+        each.card.seconds === null ? null : each.card.seconds / one.seconds
+      const load =
+        each.card.load === null || one.load === 0
+          ? null
+          : each.card.load / one.load
+      const ratios = [time, load].filter((ratio) => ratio !== null)
+      const kind: MatchKind | null =
+        ratios.length === 0
+          ? null
+          : ratios.some((ratio) => ratio < LOW)
+            ? 'partial'
+            : ratios.some((ratio) => ratio > HIGH)
+              ? 'exceeded'
+              : 'done_as_planned'
+      return {
+        session: one,
+        activity: each,
+        adjacent,
+        kind,
+        time_ratio: time === null ? null : sixDecimals(time),
+        load_ratio: load === null ? null : sixDecimals(load),
+      }
+    })
+    .sort(
+      (a, b) =>
+        sessionAt(a.session) - sessionAt(b.session) ||
+        a.session.id.localeCompare(b.session.id),
+    )
+  return {
+    pairs,
+    missed: sessions.filter(
+      (one) => !paired.has(one.id) && today > daysAfter(one.day, 1),
+    ),
+    unplanned: read.filter(
+      (each) => !taken.has(each.card.id) && generated.has(each.day),
+    ),
+  }
+}
+
+/** A pair as the Calendar's answer lists it. */
+const calendarMatch = ({
+  session,
+  activity: each,
+  ...judged
+}: MockPair): CalendarMatch => ({
+  session_id: session.id,
+  session_day: session.day,
+  session_title: session.title,
+  activity_id: each.card.id,
+  activity_day: each.day,
+  activity_name: each.card.name,
+  ...judged,
+})
 
 const A_DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -1477,6 +1719,7 @@ function activity(
   scene: Scene,
   sports: SportScene = 'bike',
   weighted = false,
+  planScene: PlanScene = 'planned',
 ): ActivityDetail | undefined {
   const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
   if (Number.isNaN(serial)) return undefined
@@ -1486,7 +1729,7 @@ function activity(
   const found = all.find((done) => done.card.id === id)
   if (!found) return undefined
   const { card: listed, one, paced, heart } = found
-  const seconds = listed.seconds ?? 0
+  const seconds = listed.seconds
   const watts = one.ours ? 150 + (serial % 60) : null
   // The athlete's FTP from the first day of the one in force, and before it
   // the one Intervals.icu recorded on the ride.
@@ -1523,9 +1766,11 @@ function activity(
         : null,
     device: deviceOf(one),
     moving_seconds: listed.seconds,
-    elapsed_seconds: seconds + Math.round(seconds * 0.04),
+    elapsed_seconds:
+      seconds === null ? null : seconds + Math.round(seconds * 0.04),
     distance_m: listed.distance_m,
-    average_heartrate: 118 + (serial % 30),
+    // Nothing recorded of an entry typed in by hand.
+    average_heartrate: seconds === null ? null : 118 + (serial % 30),
     average_watts: watts,
     normalized_watts: watts === null ? null : watts + 12.4,
     intervals_normalized_watts: watts === null ? null : watts + 13,
@@ -1559,6 +1804,45 @@ function activity(
     choice: said.get(id)?.choice ?? null,
     copies,
     flags: flagged(serial, one),
+    ...plannedOf(id, day, planScene, sports, weighted, scene),
+  }
+}
+
+/** The planned session an invented activity carried out, or whether it is unplanned. */
+function plannedOf(
+  id: string,
+  day: string,
+  planScene: PlanScene,
+  sports: SportScene,
+  weighted: boolean,
+  scene: Scene,
+): Pick<ActivityDetail, 'planned' | 'unplanned'> {
+  const { pairs, unplanned } = matching(
+    day,
+    day,
+    planScene,
+    sports,
+    weighted,
+    scene,
+  )
+  const pair = pairs.find((one) => one.activity.card.id === id)
+  return {
+    planned:
+      pair === undefined
+        ? null
+        : {
+            session_id: pair.session.id,
+            session_day: pair.session.day,
+            session_title: pair.session.title,
+            start: pair.session.start,
+            seconds: pair.session.seconds,
+            load: pair.session.load,
+            kind: pair.kind,
+            adjacent: pair.adjacent,
+            time_ratio: pair.time_ratio,
+            load_ratio: pair.load_ratio,
+          },
+    unplanned: unplanned.some((one) => one.card.id === id),
   }
 }
 
@@ -9420,10 +9704,12 @@ function weekHistory(
  *
  * Under `planned` (the default) that is, with this week's Monday as M:
  *
- *   M - 14  four sessions, 75 + 60 + 150 + 60 = 345 min = 20,700 s, load
- *           82.5 + 45.5 + 125 + 42.5 = 295.5; low 51 + 60 + 150 + 60 = 321 min,
- *           moderate 0, high 24; shares 321/345 = 0.930, 0, 24/345 = 0.070;
- *           its target not shown: the file has changed since
+ *   M - 14  five sessions, 75 + 45 + 60 + 260 + 60 = 500 min = 30,000 s,
+ *           load 82.5 + 32 + 45.5 + 210 + 42.5 = 412.5; low
+ *           51 + 45 + 60 + 260 + 60 = 476 min, moderate 0, high 24; shares
+ *           476/500 = 0.952, 0, 24/500 = 0.048; its target not shown: the
+ *           file has changed since. Its pairs show every class (see
+ *           `matching`)
  *   M       four sessions, 45 + 75 + 60 + 90 = 270 min = 16,200 s, load
  *           32.5 + 82.5 + 71 + 75 = 261.0; low 45 + 51 + 28 + 90 = 214 min,
  *           moderate 32, high 24 (214 + 32 + 24 = 270); against the base
@@ -9505,25 +9791,38 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
           'key',
           82.5,
         ),
+        // A ride typed in by hand with no time and no load carries it out.
+        session(
+          before,
+          early + 5,
+          2,
+          '07:30',
+          45,
+          'Endurance ride outdoors',
+          'fill',
+          32,
+        ),
+        // Nothing on its Friday: Thursday's ride carries it out, a day early.
         session(
           before,
           early + 7,
-          3,
+          4,
           '06:00',
           60,
           'Endurance ride outdoors',
           'fill',
           45.5,
         ),
+        // Longer than the Saturday ride: partial.
         session(
           before,
           early + 8,
           5,
           '07:00',
-          150,
+          260,
           'Endurance ride outdoors',
           'long',
-          125,
+          210,
         ),
         session(
           before,
@@ -9796,10 +10095,12 @@ const OVER_UNDERS_TWO_KINDS = OVER_UNDERS_WORK(
  * each length a ride here has.
  */
 const OUTDOORS_TEXT: Record<number, string> = {
+  2700: '- 45m 69-83% LTHR',
   3600: '- 1h 69-83% LTHR',
   5400: '- 1h30m 69-83% LTHR',
   9000: '- 2h30m 69-83% LTHR',
   10800: '- 3h 69-83% LTHR',
+  15600: '- 4h20m 69-83% LTHR',
 }
 
 /** An easy ride on the trainer is one work step by power at 56–75% of FTP; its text by length. */
@@ -10262,6 +10563,9 @@ function plannedSession(
   id: string,
   asking: PlanScene,
   publishScene: PublishScene,
+  sports: SportScene = 'bike',
+  weighted = false,
+  rides: Scene = 'proposed',
 ): { status: number; body: unknown } {
   const scenes = [asking, ...PLAN_SCENES.filter((one) => one !== asking)]
   for (const scene of scenes) {
@@ -10296,11 +10600,50 @@ function plannedSession(
               : null,
           // The coach's purpose of a session it wrote (step C4 of the coach).
           purpose: writtenKept.get(one.id)?.purpose ?? null,
+          ...doneOf(one, scene, sports, weighted, rides),
         } satisfies PlannedSessionDetail,
       }
     }
   }
   return NO_SUCH_PLANNED_SESSION
+}
+
+/** The activity that carried an invented session out, or whether it is missed. */
+function doneOf(
+  one: PlanSession,
+  scene: PlanScene,
+  sports: SportScene,
+  weighted: boolean,
+  rides: Scene,
+): Pick<PlannedSessionDetail, 'done' | 'missed'> {
+  const { pairs, missed } = matching(
+    one.day,
+    one.day,
+    scene,
+    sports,
+    weighted,
+    rides,
+  )
+  const pair = pairs.find((each) => each.session.id === one.id)
+  return {
+    done:
+      pair === undefined
+        ? null
+        : {
+            activity_id: pair.activity.card.id,
+            activity_day: pair.activity.day,
+            activity_name: pair.activity.card.name,
+            start: pair.activity.start,
+            seconds: pair.activity.card.seconds,
+            load: pair.activity.card.load,
+            load_source: pair.activity.card.load_source,
+            kind: pair.kind,
+            adjacent: pair.adjacent,
+            time_ratio: pair.time_ratio,
+            load_ratio: pair.load_ratio,
+          },
+    missed: missed.some((each) => each.id === one.id),
+  }
 }
 
 // --- publishing ------------------------------------------------------------------------------
@@ -12943,6 +13286,7 @@ function answer(
       scene,
       sportScene,
       weightingSet(inputs, sportScene, history),
+      planScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
@@ -12953,6 +13297,9 @@ function answer(
         decodeURIComponent(aSession[1] ?? ''),
         planScene,
         publishScene,
+        sportScene,
+        weightingSet(inputs, sportScene, history),
+        scene,
       ),
       planScene,
       publishScene,

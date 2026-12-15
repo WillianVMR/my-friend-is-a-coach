@@ -78,5 +78,19 @@
   "remote_seconds": null,
   "length_agrees": null,
   "test": null,
-  "purpose": null
+  "purpose": null,
+  "done": {
+    "activity_id": "019ab2c0-0000-7000-8000-000000000002",
+    "activity_day": "2026-11-24",
+    "activity_name": "Sweet spot on the trainer",
+    "start": "06:05",
+    "seconds": 3600,
+    "load": 61.5,
+    "load_source": "ours",
+    "kind": "done_as_planned",
+    "adjacent": false,
+    "time_ratio": 0.952381,
+    "load_ratio": 0.848276
+  },
+  "missed": false
 }

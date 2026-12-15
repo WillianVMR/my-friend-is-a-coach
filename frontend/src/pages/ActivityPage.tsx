@@ -23,6 +23,9 @@ import {
 } from '../format'
 import { AskAboutThis } from '../layout/coach/AskAboutThis'
 import styles from './calendar/activity.module.css'
+import { UNPLANNED } from './calendar/match'
+import { PlannedAs } from './calendar/Matched'
+import own from './calendar/planned.module.css'
 import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
 
@@ -127,6 +130,12 @@ function Detail({ activity }: { activity: ActivityDetail }) {
         }}
         paragraph={styles.ask}
       />
+      {/* No planned session it carried out, as the server says (spec 13.1). */}
+      {activity.unplanned && (
+        <p className={own.marks}>
+          <span>{UNPLANNED}</span>
+        </p>
+      )}
       {!activity.counts && (
         <p role="note" className={styles.setAside}>
           Not counted: another recording of this workout is.
@@ -179,6 +188,9 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           </p>
         )}
       </div>
+
+      {/* The planned session it carried out (spec 13.1); nothing when none. */}
+      {activity.planned !== null && <PlannedAs planned={activity.planned} />}
 
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>
