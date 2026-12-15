@@ -34,12 +34,13 @@ from app.main import create_app
 from app.methodology.loader import Installed
 from app.planner import written
 from tests.api.coach_made_up import a_conversation
-from tests.api.test_plan import MONDAY, NOW, Clock, a_ready_athlete, a_threshold, weeks_of
+from tests.api.test_plan import MONDAY, NOW, Clock, a_ready_athlete, a_threshold, synced, weeks_of
 from tests.api.test_week_marks import one_of, preview_and_apply
 from tests.chat.standin import MODEL
 from tests.chat.tools.world import every_row
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
+from tests.planner.test_store import lock_one
 from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
@@ -314,6 +315,7 @@ def test_a_draft_of_sessions_is_offered_on_the_last_reply_with_the_tools_own_wee
             "week_start": "2027-01-18",
             "week_end": "2027-01-24",
             "standing": "offered",
+            "under_way": False,
             "why": WHY,
             "removed": draft["removed"],
             "sessions": draft["sessions"],
@@ -382,6 +384,8 @@ def test_a_draft_of_a_week_that_is_over_is_past(
     clock.now = FEBRUARY_NOW
 
     assert standing_of(api, conversation, row) == "past"
+    (shown_draft,) = shown(api, conversation)["messages"][-1]["sessions_drafts"]
+    assert shown_draft["under_way"] is False
 
 
 def test_a_refused_try_or_an_error_or_an_unreadable_row_is_no_draft(
@@ -442,6 +446,26 @@ def test_a_stored_draft_is_found_with_its_turn_and_the_editors_command(
     assert found.command.remove == ()
     assert found.command.remove_all is False
     assert found.command.add == (written.parse_session(a_session()),)
+
+
+def test_a_call_stored_before_the_week_was_an_argument_is_still_a_draft_of_the_week_generate_makes(
+    api: TestClient, drafting: Drafting, engine: Engine
+) -> None:
+    # Stored as the tool's calls were before `week` was one of its arguments (R141).
+    assert "week" not in A_DRAFT
+    conversation = drafting.conversation()
+    row = drafting.sessions(conversation, A_DRAFT)
+    with Session(engine) as session:
+        messages = store.read_conversation(session, drafting.athlete_id, conversation).messages
+    assert "week" not in next(call.arguments for one in messages for call in one.message.tool_calls)
+
+    (found,) = sessions_drafts_of(messages)
+
+    assert found.id == row
+    assert found.arguments.week == "generate"
+    assert found.result.week_start == MONDAY
+    assert standing_of(api, conversation, row) == "offered"
+    assert use(api, conversation, row).status_code == 200
 
 
 # --- using a draft ----------------------------------------------------------------------------
@@ -688,3 +712,114 @@ def test_what_is_sent_names_the_new_tool_and_fields() -> None:
     assert SENT_BY_TOOL["propose_sessions"] in sent_to_provider()
     assert "whether the coach wrote it" in SENT_BY_TOOL["get_week"]
     assert "the purpose it gave" in SENT_BY_TOOL["get_planned_session"]
+
+
+# --- a draft of the week under way -----------------------------------------------------------
+
+# Noon on Wednesday the 20th in São Paulo: the week of the 18th, generated the week before, is
+# under way.
+WEDNESDAY_NOW = datetime(2027, 1, 20, 15, 0, tzinfo=UTC)
+WEDNESDAY = "2027-01-20"
+# What a session of the week is compared by, before a draft is used and after.
+KEPT = ("id", "day", "start", "title", "load", "locked", "origin", "written")
+
+
+def as_kept(sessions: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    return [tuple(one[key] for key in KEPT) for one in sessions]
+
+
+def under_way_draft(
+    engine: Engine, api: TestClient, drafting: Drafting, clock: Clock
+) -> tuple[Any, ...]:
+    """The week of the 18th generated on the 13th with a ride of the coach's on Thursday,
+    Saturday and Sunday, its first session (the methodology's, on Tuesday) locked, then
+    Wednesday the 20th: the draft takes away the first session from today on and adds a
+    ride on Friday. The week's sessions before, the one taken away and the draft's
+    arguments."""
+    generated(api)
+    earlier = drafting.conversation()
+    rides = [
+        a_session(day=day, start="06:00", title=f"Made-up ride, day {day[-2:]}")
+        for day in ("2027-01-21", "2027-01-23", "2027-01-24")
+    ]
+    made = drafting.sessions(earlier, sessions_draft(add=rides))
+    assert use(api, earlier, made).status_code == 200
+    with Session(engine) as session:
+        plan_id = session.scalars(select(Plan.id)).one()
+    lock_one(engine, plan_id)
+    clock.now = WEDNESDAY_NOW
+    with Session(engine) as session, session.begin():
+        athlete_id = session.scalars(select(Plan.athlete_id)).one()
+        synced(session, athlete_id, WEDNESDAY_NOW)
+    before = the_week(api)["sessions"]
+    gone = next(one for one in before if one["day"] >= WEDNESDAY and not one["locked"])
+    arguments = sessions_draft(
+        week="under_way", remove=[gone["id"]], add=[a_session(day="2027-01-22", start="05:00")]
+    )
+    return before, gone, arguments
+
+
+def test_a_draft_of_the_week_under_way_is_offered_and_said_under_way(
+    api: TestClient, drafting: Drafting, engine: Engine, clock: Clock
+) -> None:
+    _, gone, arguments = under_way_draft(engine, api, drafting, clock)
+    conversation = drafting.conversation()
+
+    row = drafting.sessions(conversation, arguments)
+
+    (shown_draft,) = shown(api, conversation)["messages"][-1]["sessions_drafts"]
+    assert shown_draft["id"] == str(row)
+    assert (shown_draft["week_start"], shown_draft["week_end"]) == ("2027-01-18", "2027-01-24")
+    assert (shown_draft["standing"], shown_draft["under_way"]) == ("offered", True)
+    assert [one["id"] for one in shown_draft["removed"]] == [gone["id"]]
+
+
+def test_a_draft_of_the_week_under_way_is_used_and_the_days_that_passed_stay(
+    api: TestClient, drafting: Drafting, engine: Engine, clock: Clock
+) -> None:
+    before, gone, arguments = under_way_draft(engine, api, drafting, clock)
+    conversation = drafting.conversation()
+    row = drafting.sessions(conversation, arguments)
+
+    response = use(api, conversation, row)
+
+    assert response.status_code == 200, response.text
+    after = the_week(api)["sessions"]
+    # The days before today and the locked session as they were.
+    assert as_kept([one for one in after if one["day"] < WEDNESDAY]) == as_kept(
+        [one for one in before if one["day"] < WEDNESDAY]
+    )
+    assert any(one["locked"] for one in before)
+    assert as_kept([one for one in after if one["locked"]]) == as_kept(
+        [one for one in before if one["locked"]]
+    )
+    # The one taken away is gone, every other stays, and the coach's is added.
+    assert gone["id"] not in [one["id"] for one in after]
+    assert {one["id"] for one in after} == {
+        one["id"] for one in before if one["id"] != gone["id"]
+    } | {coach["id"] for coach in after if coach["day"] == "2027-01-22"}
+    (coach,) = [one for one in after if one["day"] == "2027-01-22"]
+    assert (coach["start"], coach["origin"], coach["written"]) == ("05:00", "coach", True)
+    *_, change = changes(engine)
+    assert change.drafted_by == COACH
+    assert standing_of(api, conversation, row) == "used"
+
+
+def test_a_draft_of_the_week_under_way_is_past_when_the_week_changes_under_it(
+    api: TestClient, drafting: Drafting, engine: Engine, clock: Clock
+) -> None:
+    before, gone, arguments = under_way_draft(engine, api, drafting, clock)
+    conversation = drafting.conversation()
+    row = drafting.sessions(conversation, arguments)
+    other = next(
+        one
+        for one in before
+        if one["day"] >= WEDNESDAY and not one["locked"] and one["id"] != gone["id"]
+    )
+    preview_and_apply(api, [one_of("skip_session", uuid.UUID(other["id"]))])
+    rows = every_row(engine)
+
+    (shown_draft,) = shown(api, conversation)["messages"][-1]["sessions_drafts"]
+    assert (shown_draft["standing"], shown_draft["under_way"]) == ("past", True)
+    assert refused(use(api, conversation, row)) == (409, WEEK_CHANGED.removesuffix("."))
+    assert every_row(engine) == rows

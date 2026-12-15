@@ -2,6 +2,7 @@
 strict and close for a provider's strict mode, and its result holds a draft or a refusal.
 Every value is made up."""
 
+import json
 from typing import Any
 
 import pytest
@@ -60,7 +61,8 @@ def test_the_arguments_close_for_a_strict_provider() -> None:
     schema = closed_schema(ProposeSessionsArguments)
 
     assert schema["additionalProperties"] is False
-    assert set(schema["required"]) == {"remove_all", "remove", "add", "why"}
+    assert set(schema["required"]) == {"week", "remove_all", "remove", "add", "why"}
+    assert schema["properties"]["week"]["enum"] == ["generate", "under_way"]
     session = schema["$defs"]["WrittenSession"]
     # A default is left out: every field is required, `long` included.
     assert "long" in session["required"]
@@ -89,6 +91,19 @@ def test_long_is_false_when_not_given() -> None:
     del session["long"]
 
     assert ProposeSessionsArguments.model_validate(arguments(add=[session])).add[0].long is False
+
+
+def test_a_call_stored_before_the_week_was_an_argument_reads_as_the_week_generate_makes() -> None:
+    # A call of the tool as stored before `week` was added: no key (R141).
+    stored = arguments()
+    assert "week" not in stored
+
+    # As the loop and the conversation's read validate a stored call.
+    read = ProposeSessionsArguments.model_validate_json(json.dumps(stored), strict=True)
+    assert read.week == "generate"
+    assert ProposeSessionsArguments.model_validate(arguments(week="under_way")).week == "under_way"
+    with pytest.raises(ValidationError):
+        ProposeSessionsArguments.model_validate(arguments(week="next"))
 
 
 @pytest.mark.parametrize(

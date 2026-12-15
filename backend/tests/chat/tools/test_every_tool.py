@@ -46,6 +46,7 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
         "why": "A made-up reason in plain words.",
     },
     "propose_sessions": {
+        "week": "generate",
         "remove_all": True,
         "remove": [],
         "add": [
@@ -112,10 +113,19 @@ def test_each_tools_arguments_are_closed(name: str) -> None:
         )
 
 
+# The arguments a call stored before they were added lacks, each read with its default
+# (R141): the schema sent requires them all the same.
+DEFAULTED = {("propose_sessions", "week"): "generate"}
+
+
 @pytest.mark.parametrize("name", [name for name, given in SOME_ARGUMENTS.items() if given])
 def test_each_tool_with_arguments_needs_all_of_them(name: str) -> None:
     for left_out in SOME_ARGUMENTS[name]:
         given = {key: value for key, value in SOME_ARGUMENTS[name].items() if key != left_out}
+        if (name, left_out) in DEFAULTED:
+            read = TOOLS[name].arguments.model_validate_json(json.dumps(given), strict=True)
+            assert getattr(read, left_out) == DEFAULTED[name, left_out]
+            continue
         with pytest.raises(ValidationError):
             TOOLS[name].arguments.model_validate_json(json.dumps(given), strict=True)
 
