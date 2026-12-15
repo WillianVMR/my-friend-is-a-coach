@@ -646,8 +646,24 @@ REFUSED_IN_WORDS: dict[str, str] = {
 }
 
 
+# The cases not yet in the prompt's words (a ruling of the checker of 2026-12-15, step 2 of
+# stage 4): `trained_session` (R265) came without a change of the prompt. The coach reads
+# its fixed sentence in the tool's result (`SessionsRefused.sentence`); the first later step
+# that changes the prompt (step 9 or 10 of stage 4, each with its real-call check) puts it
+# into words and removes it from here.
+NOT_YET_IN_WORDS = frozenset({"trained_session"})
+
+
+def test_only_the_trained_session_is_not_yet_in_the_prompts_words() -> None:
+    assert sorted(NOT_YET_IN_WORDS) == ["trained_session"]
+    assert set(typing.get_args(RefusedCase)) >= NOT_YET_IN_WORDS
+    assert NOT_YET_IN_WORDS.isdisjoint(REFUSED_IN_WORDS)
+    # Not in the prompt, by name or in words.
+    assert "trained" not in COACH
+
+
 def test_the_prompt_names_every_case_a_draft_of_sessions_is_refused_for() -> None:
-    assert set(REFUSED_IN_WORDS) == set(typing.get_args(RefusedCase))
+    assert set(REFUSED_IN_WORDS) == set(typing.get_args(RefusedCase)) - NOT_YET_IN_WORDS
     for case, words in REFUSED_IN_WORDS.items():
         assert words in COACH, case
         # The case's name is the engine's detail, not the prompt's (overlap is a word too).

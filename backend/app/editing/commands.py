@@ -495,6 +495,11 @@ class Editing:
     of that distance takes (`app.planner.distance.planned_phase`), never the
     event as it is now. A session's own key template is found by its id in the
     phase's whole list, so a stored session never loses it.
+
+    `trained` are the ids of the week's sessions paired with an activity today
+    (`app.adaptation.matching`), read with the week (`app.editing.store.read_week`);
+    none by default. Only the coach's draft reads them (`WriteSessions`, R265): every
+    other command is as it was (step 2 of stage 4).
     """
 
     week: Week
@@ -508,9 +513,14 @@ class Editing:
     thresholds: Snapshot | None = None
     tests: LoadedThresholdTests | None = None
     distance: NamedFormat | None = None
+    trained: frozenset[UUID] = frozenset()
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
+        if not isinstance(self.trained, frozenset) or not all(
+            isinstance(one, UUID) for one in self.trained
+        ):
+            raise ValueError("an editing's trained sessions are a frozenset of ids")
         if not isinstance(self.changes, Mapping) or not all(
             isinstance(key, UUID) and isinstance(value, Change)
             for key, value in self.changes.items()
@@ -1028,11 +1038,12 @@ class _Applying:
 
     def write_sessions(self, command: WriteSessions) -> None:
         """The coach's draft written into the week (step C4 of the coach): the week as
-        `week_as_written` leaves it, on the week's thresholds and `today`. Each session it
-        removes becomes `deleted`, every other field as it was; each it adds is appended,
-        the coach's, not locked and planned, titled with the coach's title, in the order
-        written. `draft_not_written`, carrying the written refusal, when the draft cannot
-        be written."""
+        `week_as_written` leaves it, on the week's thresholds, `today` and the sessions
+        already trained (`Editing.trained`). Each session it removes becomes `deleted`,
+        every other field as it was; each it adds is appended, the coach's, not locked
+        and planned, titled with the coach's title, in the order written.
+        `draft_not_written`, carrying the written refusal, when the draft cannot be
+        written."""
         editing = self.editing
         found = week_as_written(
             self.held,
@@ -1042,6 +1053,7 @@ class _Applying:
             week=editing.week,
             today=editing.today,
             snapshot=editing.snapshot,
+            trained=editing.trained,
         )
         if isinstance(found, WrittenRefusal):
             raise _Refused("draft_not_written", written=found)

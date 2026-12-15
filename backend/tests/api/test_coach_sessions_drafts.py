@@ -11,8 +11,9 @@ conversation, session and reason is made up.
 import json
 import uuid
 from collections.abc import Iterator, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,7 +28,7 @@ from app.chat.tool import ToolContext, ToolRefusal
 from app.chat.tools import TOOLS
 from app.chat.tools.propose_brief import PROPOSE_BRIEF
 from app.chat.tools.propose_sessions import PROPOSE_SESSIONS, UNMADE
-from app.db.models import Plan, PlanChange
+from app.db.models import Activity, Athlete, Plan, PlanChange
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.store import COACH, WEEK_CHANGED
 from app.main import create_app
@@ -823,3 +824,62 @@ def test_a_draft_of_the_week_under_way_is_past_when_the_week_changes_under_it(
     assert (shown_draft["standing"], shown_draft["under_way"]) == ("past", True)
     assert refused(use(api, conversation, row)) == (409, WEEK_CHANGED.removesuffix("."))
     assert every_row(engine) == rows
+
+
+# --- a session already trained (step 2 of stage 4, R265) -----------------------------------
+
+
+def a_ride_for(engine: Engine, athlete_id: uuid.UUID, planned: dict[str, Any]) -> None:
+    """A made-up ride that carries out the planned session `planned`: its sport, day and
+    start on the athlete's clock, an hour long."""
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, athlete_id)
+        local = datetime.combine(
+            date.fromisoformat(planned["day"]), time.fromisoformat(planned["start"])
+        ).replace(tzinfo=ZoneInfo(athlete.timezone))
+        session.add(
+            Activity(
+                athlete_id=athlete_id,
+                intervals_id="i900001",
+                start_time=local.astimezone(UTC),
+                local_date=local.date(),
+                sport=planned["sport"],
+                type="VirtualRide",
+                moving_seconds=3600,
+                intervals_load=50,
+                raw={},
+            )
+        )
+
+
+def test_a_draft_made_before_the_ride_and_used_after_it_is_refused(
+    api: TestClient, drafting: Drafting, engine: Engine, clock: Clock
+) -> None:
+    generated(api)
+    gone = the_week(api)["sessions"][0]
+    conversation = drafting.conversation()
+    arguments = sessions_draft(remove=[gone["id"]], add=[])
+    row = drafting.sessions(conversation, arguments)
+    # The session's day comes, and the athlete rides it.
+    clock.now = datetime.combine(date.fromisoformat(gone["day"]), time(15), tzinfo=UTC)
+    a_ride_for(engine, drafting.athlete_id, gone)
+    rows = every_row(engine)
+
+    assert standing_of(api, conversation, row) == "offered"
+    assert refused(use(api, conversation, row)) == (
+        422,
+        written.SENTENCES["trained_session"].removesuffix("."),
+    )
+    assert every_row(engine) == rows
+    # The same draft asked again, now of the week under way, is refused in the tool's result
+    # with the case's fixed sentence: the coach is told in words why (the prompt does not
+    # name the case yet).
+    answered = drafting.result(PROPOSE_SESSIONS.name, {**arguments, "week": "under_way"})
+    assert not answered.is_error, answered.content
+    result = json.loads(answered.content)
+    assert result["refused"] == {
+        "case": "trained_session",
+        "sentence": "A session to remove was already trained.",
+        "where": "remove[0]",
+    }
+    assert result["draft"] is None
