@@ -21275,7 +21275,11 @@ athlete on 2026-12-08).
     up to date after the real-call run; R281 opened (the numbers R273 to R280 are
     held by the next step's branch, built on this one, so the number skips).
   - **The pull request and its merge:** pull request 81, merged by the athlete as
-    `cc1ba96` on 2026-12-15 at 16:41 UTC.
+    `cc1ba96` on 2026-12-15 at 16:41 UTC. CI on `main` for that merge ended at
+    17:04 UTC. Seen live by public reads on 2026-12-15 at 17:09 UTC: `/health`
+    answered 200 and the public description of the API (`/api/openapi.json`) holds
+    the draft's `under_way`; looks at 16:44 and 17:04 UTC still showed the version
+    before.
   - **What is left:**
     - The athlete's first real change of a session of a week under way.
 
@@ -21352,6 +21356,12 @@ athlete on 2026-12-08).
     - Admitted by the writer of the backend: the migration's autogenerate command
       was piped through `grep`, so its exit status was not seen; the migration's
       tests pass.
+  - **The pull request and its merge:** pushed on the athlete's word on 2026-12-15
+    (head `9b8410a`), pull request 82, merged by the athlete as `ea22afb` on
+    2026-12-15 at 17:08 UTC. Seen live by public reads on 2026-12-15 at 17:37 UTC:
+    `/health` answered 200 and the public description of the API holds `about`.
+    Migration 0034 was not looked at directly: the image runs the migrations each
+    time it starts (5.4), and the service answers on the new version.
   - **Risks:** R273 to R280 opened.
   - **What is left:**
     - The athlete's first real turn with a workout attached (R276).
