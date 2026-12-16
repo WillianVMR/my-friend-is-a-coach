@@ -21967,6 +21967,9 @@ written"): eleven steps, one pull request each.
     `no_lthr`; the 5% is compared as an exact fraction, so exactly 5% is never
     over by a float's rounding; the page reads no channel for power not from a
     meter.
+  - **Added by the frontend writer:** `formatDurationToTheSecond`
+    (`frontend/src/format.ts`), because the formatter it had drops the seconds from
+    an hour up.
   - **The coach's tools are unchanged:** the page's read called without a clock
     gives `done` null as before, and no tool's schema, description or prompt
     changed, so no real-call run was needed;
@@ -21978,7 +21981,26 @@ written"): eleven steps, one pull request each.
   - **Left out:** a swim's work; a verdict on the share in range and any level held
     on the ceiling's verdict (step 5); the coach's reading of either (step 10).
   - **Risks:** R78 updated; R293 to R297 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-16):
+    - Checked on the two halves joined, merge `5d0d888` of backend `d9b30d5` and
+      frontend `4f3de00`.
+    - Backend: `ruff check`, `ruff format --check` and `mypy` exit 0; the whole
+      suite, 9,659 passed.
+    - Frontend: `pnpm lint`, `pnpm format:check` and `pnpm typecheck` exit 0; 1,389
+      tests passed.
+    - The page of a planned session looked at on the mock at 1,280 and at 375 wide:
+      a ride mostly in range with its ceiling over, a ride cut short with its
+      ceiling held, a run by pace with its ceiling not checked, a swim not measured;
+      no sideways scrolling.
+    - The measuring function read whole, and a made-up ride of the checker's own
+      worked by hand (a pause inside a repeat, a harder ending of one repeat, heart
+      rate above the ceiling at the end of each) gave the seconds expected: windows
+      at the four repeats, 918 s in range and 42 s above of 960 s, 160 s above the
+      ceiling, over.
+    - Found while building: two of the wire's sentences repeated the page's own
+      words (above).
+    - Not run: no real-call check, since no tool's schema, description or prompt
+      changed; nothing was looked at against a database.
 
 ### Stage 5 — Later
 
