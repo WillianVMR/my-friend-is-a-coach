@@ -191,6 +191,11 @@ both sides on every push.
   (`curve.py`), which is the best of the rides' stored curves over periods that end
   today, and the data check's loads and days on Intervals.icu's FTP, threshold
   pace and heart rates.
+- Readiness (`app/athlete/recovery.py`, spec 8.7) is one pure function of the
+  wellness days, worked out when the Calendar is read and stored nowhere. Its
+  numbers and its sentences live there and nowhere else. The frontend shows the
+  server's state, sentence and label and works out none. The coach's tools do not
+  read it yet (step 10 of stage 4).
 - The load of an activity (`app/athlete/activity_load.py`, spec 8.5) is derived:
   a ride's from the stored normalized power, the moving time and the FTP of its
   day; a run's or a swim's from the moving time, the distance and the threshold

@@ -1115,10 +1115,11 @@ session (below). Since step 12 of stage 3 a planned card carries its marks in
 words, a session changed by hand among them (below, "Edits"), and since step 21 of
 stage 3 a session edited outside the application (below, "Marks and warnings";
 14.4). Since step 2 of stage 4 the compliance mark, the class of 13.1's match (below,
-"Since step 2 of stage 4"). Still not built: the other markers (goals, phase boundaries); a link from a
-card to Planning, left out by the athlete on 2026-12-04 (step 12 of stage 2): the
-page of a planned session leads there instead; and readiness (8.7), which comes in
-stage 4 (17).
+"Since step 2 of stage 4"), and since step 4 of stage 4 readiness (8.7), one line
+with the Calendar (below, "Since step 4 of stage 4"). Still not built: the other
+markers (goals, phase boundaries); a link from a card to Planning, left out by the
+athlete on 2026-12-04 (step 12 of stage 2): the page of a planned session leads there
+instead.
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
 
@@ -1131,7 +1132,8 @@ stage 4 (17).
 - An activity with a flagged stream segment (7.4) carries a mark on its card,
   explained once under the month and said in words in the week list. What was
   flagged, from when to when, is on the activity's page. **Built.**
-- Where readiness is shown is still open, until stage 4.
+- Where readiness is shown is still open, until stage 4. **Settled by step 4 of
+  stage 4** (below).
 
 **Since step 2 of stage 4** (2026-12-15) the Calendar and the pages of a planned
 session and of an activity show the match of 13.1, as `GET /calendar`,
@@ -1142,6 +1144,18 @@ to judge by says "Done". A ratio is written as a percent by the number formatter
 which is formatting, and a ratio that is null is left out, not written as a dash.
 The compliance mark of the session card above is this class; R21's first half is
 closed by it.
+
+**Since step 4 of stage 4** (2026-12-16) the Calendar shows readiness (8.7), decided
+by the athlete on 2026-12-15 with stage 4's plan: one line, no chart. `GET /calendar`
+gives `readiness` when the weeks it answers hold the athlete's today (16). The line
+is shown with the Calendar when `readiness` is not null, at both widths. It begins
+with the state in words: "Readiness: green.", "Readiness: amber.", "Readiness: red.",
+"Readiness: not enough data." or "Readiness: no recent data."; then the server's
+`sentence`, then the server's `label`. When the day judged is yesterday, the line
+says the day it is of, as "From yesterday, Wed 25 Nov." (the day formatted by the
+formatter the screen has), between the state and the sentence. The state is a word; a
+color may go with it and never stands alone. The frontend shows the server's state,
+sentence and label and works out none (D1, D2).
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -5272,12 +5286,64 @@ Inputs: overnight HRV, resting HR and sleep duration from the wellness record.
 Readiness is a deterministic combination with defaults:
 
 - **Green:** no flag.
-- **Amber:** one flag.
-- **Red:** HRV and resting HR both flagged, or any flag on three consecutive days.
+- **Amber:** any other day with a flag.
+- **Red:** HRV and resting HR both flagged.
+
+The red rule was decided by the athlete on 2026-12-16 (step 4 of stage 4). The first
+draft's "or any flag on three consecutive days" is dropped: counted on the local copy
+on 2026-12-15 (counts only), of 345 judged days it made red 37 days and amber 14,
+because a 7-day mean stays outside its band for days, so almost every flag turned red
+on its third day; with the athlete's rule red is 18 days and amber 33.
 
 With fewer than 21 days of data a signal is "not enough data" and never raises a flag.
 Readiness feeds the adaptation rules (section 13) and is shown on the Calendar. It is
 decision support, not a medical judgment.
+
+**As built in step 4 of stage 4** (2026-12-16). One pure function, `readiness` in
+`app/athlete/recovery.py`, with no database and no clock, takes the wellness days up
+to the day judged and the athlete's today, and gives the three signals, readiness, the
+server's sentence and the label. Every number below is a constant there and nowhere
+else, and the sentences live there beside the states. It is worked out when the
+Calendar is read (`GET /calendar`, 4.1, 16) and stored nowhere: no table, no column,
+no migration, no pass. It changes nothing by itself in this step; the adaptation reads
+it from steps 5 and 8.
+
+- **Rulings of the checker, approved with the step's plan** on 2026-12-16:
+  - HRV is read as its natural logarithm. The baseline is the mean and the sample
+    standard deviation of the 60 days before the day judged; flagged when the mean of
+    the 7 days ending on the day judged is below the mean less 1 SD.
+  - Resting HR: the same windows; flagged when the 7-day mean is above the mean plus
+    1 SD.
+  - Sleep: the baseline is the mean of the 30 days before the day judged; flagged when
+    the night of the day judged (`sleep_seconds` of that day) is more than 90 minutes
+    below it.
+  - Not enough data: a signal with fewer than 21 values in its baseline never flags
+    and is `not_enough_data`. A 7-day mean needs at least 4 values, else
+    `not_enough_data`. A day judged with no sleep value has sleep `not_enough_data`.
+    A baseline of HRV or resting HR whose standard deviation is 0, or cannot be worked
+    out, is `not_enough_data`.
+  - A baseline ends the day before the day judged. A missing day or value is left out
+    of a mean, never counted as zero. An HRV of 0 or below is no value.
+  - Readiness is `not_enough_data` when no signal could be judged; else green with no
+    flag, red when HRV and resting HR are both flagged, amber on every other day with
+    a flag (sleep with one of the two among them).
+  - The day judged is the latest day with a wellness row holding at least one of the
+    three values that is today or yesterday on the athlete's calendar; with neither,
+    `no_recent_data`.
+  - Readiness changes nothing by itself in this step.
+- **The sentences**, fixed by the state and the flags (the wire of the step): green
+  "No signal outside your usual range."; HRV flagged "HRV below your usual range.";
+  resting HR flagged "Resting heart rate above your usual range."; sleep flagged "Last
+  night's sleep more than 90 minutes below your usual."; `not_enough_data` "Not
+  enough data yet: a signal needs 21 days."; `no_recent_data` "No wellness data for
+  today or yesterday.". Several flags give their sentences in the order HRV, resting
+  HR, sleep, joined by one space. The label is always "Decision support, not a medical
+  judgment." (R16).
+- **Decided by the writer:** the 7 days of the recent mean overlap the baseline on the
+  six days before the day judged, as the rulings say, and are not taken out of it; a
+  resting HR or a sleep of 0 is a value (only HRV has a rule for 0); a day after today
+  is never read; the read takes the days from 61 days before today to today, the
+  longest baseline of yesterday, in one query.
 
 ### 8.8 Validation against Intervals.icu
 
@@ -15354,7 +15420,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
-| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4) |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused) |
@@ -15416,6 +15482,19 @@ the weeks whose class is missed. `unplanned`: the ids of the activities of the w
 that are unplanned. Before the first sync the three are empty. A day's sessions and
 activities and what a week adds up to are as before. Today is the route's clock.
 The coach's `get_week` reads the same read and takes none of the three (step 10's).
+
+Since step 4 of stage 4 (2026-12-16) the answer has `readiness` after `unplanned`
+(8.7): an object when the weeks answered hold the athlete's today, null otherwise
+and before the first sync. It has `state` (`green`, `amber`, `red`,
+`not_enough_data` or `no_recent_data`); `day`, the day judged, today or yesterday on
+the athlete's calendar, null only with `no_recent_data`; `of_today`, true when `day`
+is today; `signals`, always the three in the order `hrv`, `resting_hr`, `sleep`, each
+with its `signal` and its `state` (`flagged`, `fine` or `not_enough_data`; all three
+`not_enough_data` with `no_recent_data`); `sentence`, the server's, fixed by the state
+and the flags (8.7, "As built"); and `label`, always "Decision support, not a medical
+judgment." (R16). It reads the athlete's wellness days from 61 days before today to
+today in one query more, only when the weeks hold today. Today is the route's clock.
+The coach's `get_week` reads the same read and takes none of it (step 10's).
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
@@ -22001,6 +22080,41 @@ written"): eleven steps, one pull request each.
       words (above).
     - Not run: no real-call check, since no tool's schema, description or prompt
       changed; nothing was looked at against a database.
+- Recovery signals (step 4; 8.7, 4.1, 16), on 2026-12-16. `GET /calendar` gives
+  `readiness` when the weeks it answers hold the athlete's today, null otherwise and
+  before the first sync: the state, the day judged and whether it is today, the three
+  signals each flagged, fine or not enough data, the server's sentence and the label
+  (16). One pure function, `readiness` in `app/athlete/recovery.py`, with no database
+  and no clock, holds every number of the rules and every sentence; the Calendar's
+  read reads the athlete's wellness days from 61 days before today to today in one
+  query, only when its weeks hold today. Worked out when read and stored nowhere: no
+  table, no column, no migration, no pass. The Calendar shows it as one line, at both
+  widths (4.1). The rules as built are in 8.7, "As built".
+  - **Decided by the athlete:** on 2026-12-15 with stage 4's plan (pick 3a),
+    readiness is one line on the Calendar's today and in the report, read by the coach
+    later, with no chart; on 2026-12-16, red only when HRV and resting HR are both
+    flagged, the spec's "or any flag on three consecutive days" dropped (8.7, with the
+    counts that settled it).
+  - **Rulings of the checker, approved with the plan:** the windows, the bands, the
+    least values, a missing value left out, an HRV of 0 or below no value, the
+    combination and the day judged, as 8.7 lists them; readiness changes nothing by
+    itself in this step.
+  - **Decided by the writer:** the recent mean is not taken out of the baseline; a
+    resting HR or a sleep of 0 is a value; a day after today is never read (8.7).
+  - **The coach's tools are unchanged:** `get_week` reads `read_calendar`, which now
+    holds readiness on the week of today, and still selects only the fields it did;
+    no tool's schema, description or prompt changed, so no real-call run was needed.
+    `test_the_coachs_week_is_unchanged_by_readiness` holds the tool's result on
+    today's week to be the same with the wellness days as without them, and to hold
+    nothing of readiness.
+  - **Cost**, measured by the writer on the made-up test: the Calendar's week holding
+    today reads 9 statements against 8 before; a week without today still reads 8
+    (R303).
+  - **Left out:** a chart of readiness (pick 3a); what the report, the adaptation and
+    the coach read of it (steps 5, 6, 8 and 10).
+  - **Closed:** R21's last open point, where readiness is shown.
+  - **Risks:** R16 updated; R298 to R303 opened.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -22035,12 +22149,12 @@ of it: it is stage 2.
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function. Set aside on 2026-12-08, decided by the athlete: the zero budget is for the infrastructure, and the coach runs on Claude's API, paid from the athlete's own credits (1.4, D10). The contract stays provider-neutral (15.5). What the paid API costs, and how it is bounded, is R66 |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report. Built in step 10 of stage 2 (10.2, 10.3): the week builder searches the amounts of easy riding and every count of key sessions down to the phase's least, each attempt judged by the checks of 11.1, and when no week passes it refuses in one of five fixed sentences, never with an exception, `no_week_passes` naming the invariants that stood in the way; a property holds that it never raises (11.2). Narrowed in step 11 of stage 2 (decided by the athlete on 2026-12-04): a refused Generate stores nothing, and Planning shows its one fixed sentence as an alert under the button; for `no_week_passes` the sentence goes on with "In the way:" and the check of each invariant that stood in the way, as table 11.1 writes it (4.2, 10.2). What is missing before the builder runs is listed on Planning and Settings, each item leading to where it is put right (4.4). Open: the sentence names the rules in the way, not which window or session to change |
-| R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
+| R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear. Since step 4 of stage 4 the label is part of readiness itself: `GET /calendar` gives it with every readiness (`label`, "Decision support, not a medical judgment."), from one constant of `app/athlete/recovery.py`, and the Calendar's line ends with it (4.1, 8.7, 16) |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved. Since step 4 of stage 3 heart-rate load is built: an outdoor ride and any activity of another sport, and a run or a swim with no load from pace on the athlete's own threshold, bring our heart-rate load once the athlete's own LTHR and maximum heart rate hold and a weighting is set, and Intervals.icu's otherwise (8.5). The series the check builds takes ours on Intervals.icu's heart rates for outdoor rides and other sports. Measured on 2026-12-07, with every heart-rate activity on our load on Intervals.icu's heart rates and the weighting set in the profile, fitness and fatigue agreed with Intervals.icu's daily values on 275 of 275 days, heart-rate loads making 38% of all load. So the load borrowed is now only where nothing of the athlete's is set, or nothing was recorded to compute one from |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown is open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4) |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown was open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4). Closed by step 4 of stage 4 (2026-12-16): `GET /calendar` gives readiness when its weeks hold today, and the Calendar shows it as one line, at both widths (4.1, 8.7, 16) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
@@ -22286,6 +22400,12 @@ of it: it is stage 2.
 | R295 | A work step's range is 5 to 9 points of FTP wide, and power outdoors varies from second to second with the road, even as a 30-second mean (13.1) | An outdoor ride read harshly: a low share in range for work done as meant | Open: the share gives no verdict in step 3, and whether a low share holds a level is step 5's question (13.2) |
 | R296 | Heart rate lags the effort, and a step by heart rate is read by the second, not corrected (a ruling of step 3 of stage 4) | The first minute of each repeat by heart rate reads as below its range | Open, as ruled; the share gives no verdict until step 5 |
 | R297 | Intervals.icu's record of an activity carries `paired_event_id` and a lap count, neither read. Found while building step 3 of stage 4 | Either could strengthen the pairing of 13.1 or the finding of the work (R293), and both are left unused | Open: worth a look when R293 or R285 finds a wrong pair or a wrong window; only counts may be taken from real records |
+| R298 | The baselines of 8.7 (60 days of HRV and resting HR, 30 of sleep, 1 SD), the 7-day mean that needs 4 values and the 21 days a baseline needs rest on no source beyond the spec's own defaults (step 4 of stage 4) | A band too narrow flags ordinary days, one too wide misses a real dip | Open: each is a named constant in `app/athlete/recovery.py`; to be looked at against the athlete's use, with counts only |
+| R299 | The red rule (HRV and resting HR both flagged, decided by the athlete on 2026-12-16) was measured on one athlete's year of the local copy: 18 red days and 33 amber of 345 judged | Another athlete, another watch or another year may give a different share of red | Open, harmless at one athlete (D5); measure again, as counts, when the rule acts (steps 5 and 8) |
+| R300 | A wellness day arrives with the sync, and the watch's night is known only after it; until the first sync of the morning the line is yesterday's, and says so ("From yesterday") | Before the morning's sync the Calendar shows the day before's readiness | Accepted: the line names its day; a "Sync now" brings today's |
+| R301 | Readiness acts on nothing in step 4 of stage 4: it is shown on the Calendar only. The adaptation reads it from steps 5 and 8, the report from step 6, the coach from step 10 | A red day changes no session until then | Open until steps 5 and 8 |
+| R302 | The 7 days of the recent mean overlap the baseline on the six days before the day judged (the rulings say both windows so; a decision of the writer not to take them out) | A dip that lasts several days pulls its own baseline toward it and is flagged a little later and for a little less | Open: to be looked at with R298 |
+| R303 | The coach's `get_week` reads the Calendar's read, so on the week that holds today it pays the one query of readiness without using it (as R291 for the match) | One query more on a free host and a free database (5.4) | Open, harmless: measured by the writer, the Calendar's week holding today went from 8 statements to 9 on the made-up test, and a week without today stays at 8 |
 
 ---
 
