@@ -2169,6 +2169,79 @@ export interface SessionDone extends MatchJudged {
   /** The load it brings and whose it is. */
   load: number | null
   load_source: LoadSource | null
+  /**
+   * A key session's planned work time against its target range (stage 4
+   * step 3); null when it was not measured, or for a session that is not key
+   * or has no work step.
+   */
+  work: SessionWork | null
+  /** Why a key session with work has no `work`; null otherwise. */
+  work_unmeasured: SessionWorkUnmeasured | null
+  /** The heart rate ceiling of its work steps, checked; null for a session without one. */
+  ceiling: SessionCeiling | null
+  /** Why a session with a ceiling has no `ceiling`; null otherwise. */
+  ceiling_unchecked: SessionCeilingUnchecked | null
+}
+
+/** What a session's work steps' target is read against: FTP, threshold pace, LTHR. */
+export type WorkChannel = 'power' | 'pace' | 'heart_rate'
+
+/**
+ * The planned work time of a key session against its target range, in whole
+ * seconds but the share. Below is less effort: lower power, lower heart rate,
+ * a slower pace.
+ */
+export interface SessionWork {
+  channel: WorkChannel
+  /** The planned work time, every work step counted, a repeat as many times as its count. */
+  seconds: number
+  /** Of them, the seconds laid on the recording; less when the session was cut short. */
+  found: number
+  in_range: number
+  below: number
+  above: number
+  /** Work not done or with no reading: the server gives it, so nothing is subtracted here. */
+  rest: number
+  /** `in_range` over `seconds`, the server's. */
+  in_share: number
+}
+
+/** Why a key session's work is not measured. */
+export type WorkUnmeasuredCase =
+  | 'swim'
+  | 'two_anchors'
+  | 'not_fetched'
+  | 'no_power'
+  | 'no_speed'
+  | 'no_heart_rate'
+
+export interface SessionWorkUnmeasured {
+  case: WorkUnmeasuredCase
+  /** The server's fixed sentence, shown as sent. */
+  sentence: string
+}
+
+/** The heart rate ceiling of a session's work steps against what was recorded. */
+export interface SessionCeiling {
+  /** The ceiling in beats per minute; null when the steps' ceilings differ. */
+  beats: number | null
+  /** The found work seconds of the steps that have a ceiling. */
+  seconds: number
+  /** Of them, the seconds above the step's ceiling. */
+  above: number
+  share_above: number
+  /** The server's verdict: above more than 5% of the seconds. */
+  over: boolean
+}
+
+/** Why a session with a heart rate ceiling has it not checked. */
+export type CeilingUncheckedCase =
+  'no_lthr' | 'work_not_found' | 'no_heart_rate'
+
+export interface SessionCeilingUnchecked {
+  case: CeilingUncheckedCase
+  /** The server's fixed sentence, shown as sent. */
+  sentence: string
 }
 
 /** A planned session that is a marker goal's threshold test. */
