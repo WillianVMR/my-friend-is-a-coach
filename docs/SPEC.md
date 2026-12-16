@@ -1407,8 +1407,26 @@ draft card reads too (4.6).
   Settings" (the bike's for a ride), to the thresholds of Settings, then "to see it
   in beats." When more than one step of a repeat has a ceiling and all have the
   same, it is said once, under the repeat's steps. Under "Targets worked out from" a
-  run names the run's LTHR as "LTHR" when its snapshot holds it. The ceiling is
-  shown, not checked (13.2, R78). The words are rulings of the step.
+  run names the run's LTHR as "LTHR" when its snapshot holds it. The words are
+  rulings of the step. Until step 3 of stage 4 the ceiling was shown and not
+  checked; since then the block "What was done" says whether a key session held it
+  (below; 13.1, 13.2, R78).
+- **A key session measured** (step 3 of stage 4, 2026-12-16; the words are the
+  wire's between the two writers, approved by the checker). In the block "What was
+  done", after "Load done", two rows from the server's `done` (16):
+  - "Work in range": the time in range "of" the planned work time, and the share
+    as a percent; under it, when not zero, "Below the range", "Above the range" and
+    "Not done or not read", each with its time. Said once beside the row, by what
+    it was read: "by power, as a 30-second mean", "by pace" or "by heart rate".
+    When the work is not measured the row says "Not measured." and the server's
+    sentence.
+  - "Heart rate ceiling", for a session whose work steps have one: "Held." or
+    "Over.", then the time "above 155 bpm" (or "above the ceiling" when the steps'
+    ceilings differ) and its share as a percent "of the work". When it is not
+    checked the row says "Not checked." and the server's sentence.
+  Times keep their seconds where there are any; a share is written by the share
+  formatter. The frontend formats and works out nothing, and nothing is said by
+  color alone. A session that is not key, or has no work step, shows neither row.
 - **A leg of a brick** (the brick step of stage 3; the words are a ruling of the
   step). Under the line under the title the page says the leg's place and the
   brick's kind, from the server's `brick`, as in "Leg 1 of 2 of a brick: bike, then
@@ -6545,9 +6563,11 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
   session is hill repeats; the file's is the VO2max session of the other two files,
   a pace target meaning nothing uphill. The sources' flat weeks are not followed
   either: the recovery week every fourth is copied (above).
-- **The ceiling's start above**, "checked afterwards" and "over-reached", is not
-  built: the ceiling is shown and not checked until a planned session is matched
-  with its activity (13.1, 13.2, stage 4; R78).
+- **The ceiling's start above**, "checked afterwards" and "over-reached": since step
+  3 of stage 4 the ceiling is checked on the page of a key session paired with its
+  activity, over when heart rate is above it for more than 5% of the work found
+  (13.1, "Key sessions measured"; R78). No template's level is held on it until
+  step 5 of stage 4 (13.2).
 - **Its sources**, each with the numbers it backs and how far it was read, said in
   the file. Read in full on 2026-12-08: Tønnessen 2024, Casado 2023, Haugen 2022,
   Talsnes 2024, Tjelta 2013, Rønnestad, Odden et al. 2025, and Nikitakis 2019.
@@ -6726,9 +6746,13 @@ to the coach's provider (15.3). The rest of this item is how it is built.
   ceiling under it; Planning's Made from names the run's LTHR of the week's
   thresholds, the plan's or that of an "Apply thresholds" that stands (12.1); Settings says a key template's ceiling in its sentence. The coach's
   `get_planned_session` gives it too (15.3).
-- **Not checked.** Whether a session stayed under its ceiling needs the planned
-  session matched with the activity that carried it out (13.1), in stage 4 (13.2,
-  R78). It is not on the watch or in Zwift: nothing of it is sent (14.2).
+- **Checked since step 3 of stage 4** (2026-12-16). Whether a key session stayed
+  under its ceiling is worked out when its page is read, on the activity paired with
+  it (13.1, "Key sessions measured"): over when heart rate is above the ceiling for
+  more than 5% of the work found, a share that rests on no source and is the
+  athlete's (R78). It is checked there alone, and no level is held on it until step
+  5 of stage 4 (13.2). It is not on the watch or in Zwift: nothing of it is sent
+  (14.2).
 
 ### 9.6 Pyramidal and Long distance
 
@@ -12607,6 +12631,68 @@ calendar. The rulings are the checker's, approved by the athlete with the plan o
   `planned` null. A draft of the coach that removes a session already trained is
   refused with `trained_session` (10.2, 15.3; R265).
 
+**Key sessions measured** (step 3 of stage 4, 2026-12-16; 16). The share of a key
+session's work time inside its target range, and its heart rate ceiling checked,
+are worked out by one pure function, `measure` in `app/adaptation/measured.py` (no
+database, no clock), when the session's page is read and nowhere else: not on the
+Calendar, not on the activity's page, not in a pass. Nothing is stored: no table, no
+column, no migration. `app/api/matched.py` decides the cases, reads the activity's
+channels in one query (`channels` in `app/adaptation/reads.py`), and rounds the
+shares to 6 decimals where the answer is made. The picks are the athlete's, made with
+the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
+
+- **What is measured.** A key session with at least one work step and a pair. Only
+  key sessions (a ruling). Its work steps are its steps of kind `work` in the order
+  they are done, a repeat unrolled, each with its seconds, the two ends of its
+  resolved target and its ceiling in beats.
+- **The recording on seconds.** A sample stands for the seconds until the next one
+  when that step is at most 10 s (`PAUSE_OVER`), and for one second when it is
+  longer (a pause, which is no time at all); the last sample stands for one second.
+  Every channel is laid the same way as the time channel. Counted on the local copy
+  on 2026-12-16 (counts only): every step between two samples of the time channel is
+  a whole second; on runs 69% of the clock time lies in steps of 2 to 10 s, the
+  watch's uneven recording, and steps of 11 to 30 s hold 0.3% of it or less in every
+  sport.
+- **Where the work was done** (pick 1a). The effort is power against FTP (a missing
+  sample counts as 0, and power not measured by a meter is not read, a ruling),
+  speed against threshold pace, heart rate against LTHR. Each work step is a window
+  of its own seconds, whole inside the recording; the windows keep the plan's order
+  and do not overlap, and a step may be left out when the recording has no room.
+  Of all such placements, the one whose effort inside the windows sums greatest; of
+  equal sums, the one that leaves out fewer steps; then the one whose windows start
+  earliest, compared in the steps' order, a step left out counting as later than any
+  start. Worked by dynamic programming over (step, second) with prefix sums; a test
+  holds it to every placement tried on small recordings. A hard finish after the
+  last repeat takes the last window only when its sum is greater.
+- **A second of found work** is read against its step's range, both ends inside:
+  power as a 30-second mean (a ruling), the mean of the window's own seconds from at
+  most 29 before it to it, never reaching before the window's start, missing samples
+  left out and no reading when all are, to a whole watt; pace as Intervals.icu
+  smooths the speed (a ruling), 1000 / speed in seconds per kilometre to a whole
+  second, a speed of 0 below, a missing sample no reading, the faster end the
+  smaller number; heart rate by the second (a ruling), a missing sample no reading.
+  Below is less effort: lower power, lower heart rate, a slower pace. Heart-rate
+  targets lag and are not corrected (a ruling).
+- **The ceiling** (pick 2a). In the windows of the steps that have one, the seconds
+  whose heart rate is above the step's beats (a missing sample is not above). Over
+  when those seconds are more than 5% of those windows' seconds
+  (`CEILING_OVER_SHARE`); never over with no such second. The 5% rests on no source:
+  it is the athlete's (R78).
+- **What the share says.** The share in range gives no verdict here: whether a low
+  share holds a template's level is step 5's question (a ruling). The ceiling's
+  verdict is the server's, and no level is held on it until step 5 (13.2).
+- **What is not measured, and why.** A swim's key session (pick 3a): its work is
+  measured by distance in a pool, where the speed channel is not the swim's pace
+  (R294). Work on two kinds of target, which no window could read on one channel.
+  An activity whose recording is not fetched yet, or without the channel its work is
+  read on. Each case has a fixed sentence (16), and the page says it.
+- **Cost.** Measured by the writer on 2026-12-16 on a made-up ride of four hours
+  sampled once a second with ten work steps of 4 min and a ceiling: about 45 ms for
+  the pure function on the writer's machine; the page reads one query more when it
+  measures (13 statements against 12 in the made-up test), none otherwise.
+- **The coach** reads none of it yet: the page's read without a clock gives `done`
+  null, as before.
+
 ### 13.2 Rules
 
 The adaptation job runs at the end of each week and produces commands, which go
@@ -12637,10 +12723,12 @@ read (8.2), so it is there as soon as the rides that raise it are. The report na
 proposal that stands, and confirming the adaptation as a whole never confirms a
 threshold: that is always the athlete's own confirmation (3.1).
 
-"Over the HR ceiling" waits for the matching of 13.1 (stage 4). Since step 19 of
-stage 3 the Norwegian file's heart rate ceiling is worked out and shown on the page
-of a planned session, and is not checked until then (9.5, "The heart rate ceiling as
-built"; R78).
+"Over the HR ceiling": since step 19 of stage 3 the Norwegian file's heart rate
+ceiling is worked out and shown on the page of a planned session (9.5, "The heart
+rate ceiling as built"), and since step 3 of stage 4 it is checked there, on the
+activity that carried a key session out: over when heart rate is above it for more
+than 5% of the work found (13.1, "Key sessions measured"; R78). No level is held on
+that verdict until step 5 of stage 4.
 
 ### 13.3 Report
 
@@ -13024,7 +13112,9 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   payload, and so its hash, read no ceiling, which a test holds, so a step's ceiling
   changes nothing published. Whether a line of the workout text could show it on a
   device is not known, and would take a real write to Intervals.icu to find out;
-  nothing is sent for it (R78).
+  nothing is sent for it (R78). Since step 3 of stage 4 it is checked afterwards, on
+  the page of a key session, from the recording of the activity paired with it
+  (13.1), not on the device.
 - **The hash** is the SHA-256, in lowercase hex, of the event's payload written as
   JSON with its keys sorted, no spare whitespace, characters outside ASCII as they
   are, in UTF-8 (a ruling of step 13). Any field that changes changes it. So a
@@ -13232,7 +13322,8 @@ athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
   line is the same with or without one, which
   `backend/tests/publishing/test_text.py` holds for each Norwegian template at its
   first and its last level. Whether a line could show it on a device is not known
-  (14.2, R78).
+  (14.2, R78); since step 3 of stage 4 it is checked afterwards on the page of a key
+  session, from the recording (13.1).
 - A marker goal's threshold test (step 16 of stage 3, part 2, 2026-12-10; 9.7) is
   written by the same renderer as any key session of its sport, from its steps:
   nothing in its text or its event says it is a test, so a test changes no rule of
@@ -16327,6 +16418,35 @@ as the Calendar's card gives them), and `kind`, `adjacent`, `time_ratio` and
 missed, `done` then null. A session skipped has `done` null and `missed` false. A
 session found only in the newest plan of its week is unchanged. Today is the
 route's clock.
+Since step 3 of stage 4 (2026-12-16) `done` has four fields more, each required
+(13.1, "Key sessions measured"). For a key session with at least one work step,
+exactly one of `work` and `work_unmeasured` is not null; for a key session whose
+work steps hold a heart rate ceiling, exactly one of `ceiling` and
+`ceiling_unchecked`; all four are null for any other session. `work` is
+`{"channel", "seconds", "found", "in_range", "below", "above", "rest", "in_share"}`:
+`channel` `power`, `pace` or `heart_rate`, by the work steps' anchor; `seconds` the
+planned work time, a repeat as many times as its count; `found` of them the seconds
+laid on the recording; `in_range`, `below` and `above` the found seconds inside the
+step's range, below it (less effort) and above it; `rest` the seconds left,
+`seconds - in_range - below - above`, given so that the frontend subtracts nothing;
+`in_share`, `in_range / seconds` to 6 decimals. `work_unmeasured` is
+`{"case", "sentence"}`, the first that holds of `swim` "A swim's recording gives no
+pace by the second.", `two_anchors` "Work with two kinds of target is not
+measured.", `not_fetched` "The activity's recording is not fetched yet.", then by
+the channel `no_power` "The activity has no measured power." (no power channel, or
+power not from a meter), `no_speed` "The activity has no speed recorded." and
+`no_heart_rate` "The activity has no heart rate recorded.". `ceiling` is
+`{"beats", "seconds", "above", "share_above", "over"}`: `beats` the ceiling when
+every work step that has one has the same, else null; `seconds` the found work
+seconds of the steps that have one; `above` of them the seconds above the step's
+ceiling; `share_above` to 6 decimals, 0 when `seconds` is 0; `over`, the server's
+verdict, true when `above` is more than 5% of `seconds`. `ceiling_unchecked` is
+`{"case", "sentence"}`, the first that holds of `no_lthr` "The plan held no LTHR, so
+the ceiling has no beats.", `work_not_found` "The work was not measured." and
+`no_heart_rate` "The activity has no heart rate recorded.". The page reads one query
+more when it measures, the activity's channels, and none otherwise; it still writes
+nothing. Called without a clock, as the coach's tools read it, `done` is null as
+before.
 
 **The commands** (12.1, "Commands as built"), built in step 11 of stage 3. Both
 routes are behind the login, and a request without a session is refused with 401
@@ -21807,6 +21927,58 @@ written"): eleven steps, one pull request each.
     - No real read of Intervals.icu, no write, no real model call, no real data:
       every ride and session in the tests and in the mock is made up.
     - Neither writer admitted a piped test run.
+- Key sessions measured (step 3; 13.1, 9.5, 13.2, 4.1, 16), on 2026-12-16. The page
+  of a planned session gives, inside `done`, a key session's work time against its
+  target range (`work`) and its heart rate ceiling checked (`ceiling`), or the fixed
+  sentence of why not (`work_unmeasured`, `ceiling_unchecked`). One pure function,
+  `measure` in `app/adaptation/measured.py`, lays the recording on seconds, finds
+  the work steps on it, reads each second against its step's range and checks the
+  ceiling; `app/api/matched.py` decides the cases, reads the activity's channels in
+  one query (`channels` in `app/adaptation/reads.py`) and rounds the shares. Worked
+  out when the page is read and stored nowhere: no table, no column, no migration,
+  no pass, nothing on the Calendar or the activity's page. The rules as built are in
+  13.1, "Key sessions measured".
+  - **Decided by the athlete with the step's plan** on 2026-12-16: the work is found
+    by laying the session's work steps over the recording where it was hardest, in
+    the plan's order (pick 1a); a session is over its ceiling when heart rate is
+    above it for more than 5% of the work time found (pick 2a); a swim's key session
+    is not measured, and the page says so (pick 3a).
+  - **Rulings of the checker, approved with the plan:** power as a 30-second mean,
+    run speed as Intervals.icu smooths it, heart rate by the second; only key
+    sessions are measured; the share in range gives no verdict here (step 5's
+    question); shown on the session's page only; estimated power is not read;
+    heart-rate targets lag and are not corrected.
+  - **Counted on the local copy** on 2026-12-16, counts only: every step between
+    two samples of the time channel is a whole second; on runs 69% of the clock time
+    lies in steps of 2 to 10 s, and steps of 11 to 30 s hold 0.3% of it or less in
+    every sport. So a step of more than 10 s is a pause (`PAUSE_OVER`).
+  - **Corrected by the checker during the build:** two sentences of the wire, so
+    that the page's "Not measured." and "Not checked." are not repeated by the
+    server's: `swim` "A swim's recording gives no pace by the second." and
+    `work_not_found` "The work was not measured.".
+  - **Decided by the writer:** a step of the time channel that is not a whole
+    second from 1 to 10 counts as one second, and one of 1 to 10 s is taken to its
+    nearest whole second; to place the windows the effort is counted in thousandths
+    of its unit as whole numbers, so equal stretches tie exactly, and a missing
+    speed or heart rate counts as 0 there, as a missing power does; a heart rate
+    is compared as recorded, not rounded; an activity whose recording is fetched
+    but holds no time channel has the case of its work's channel (`no_power`,
+    `no_speed`, `no_heart_rate`); a session whose ceilings are not all in beats has
+    `no_lthr`; the 5% is compared as an exact fraction, so exactly 5% is never
+    over by a float's rounding; the page reads no channel for power not from a
+    meter.
+  - **The coach's tools are unchanged:** the page's read called without a clock
+    gives `done` null as before, and no tool's schema, description or prompt
+    changed, so no real-call run was needed;
+    `test_the_coachs_tools_read_none_of_the_match` holds it, untouched.
+  - **Cost**, measured by the writer: the pure function on a made-up ride of four
+    hours sampled once a second with ten work steps and a ceiling, about 45 ms on
+    the writer's machine (a test bounds it at 500 ms); the page reads 13 statements
+    when it measures against 12 when it does not, the one more being the channels.
+  - **Left out:** a swim's work; a verdict on the share in range and any level held
+    on the ceiling's verdict (step 5); the coach's reading of either (step 10).
+  - **Risks:** R78 updated; R293 to R297 opened.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -21903,7 +22075,7 @@ of it: it is stage 2.
 | R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`). Long distance's order was measured on 2026-12-10 (9.6): in it the peak's long key ride and long key run fall in alternate weeks in every plan measured, and the file says so at its top; no test holds that alternation, but the reference fixtures pin where each fixture week's long key session stands (`backend/tests/planner/test_reference_long_distance_weeks.py`) |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
 | R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
-| R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). Stage 4 holds a template's level when a key session went over it (13.2) |
+| R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). The check is built since step 3 of stage 4 (2026-12-16): the page of a key session paired with its activity says whether heart rate stayed under the ceiling, over when it was above it for more than 5% of the work found (13.1, "Key sessions measured"). The 5% rests on no source: it was decided by the athlete with the step's plan. It stays open until step 5 of stage 4 holds a template's level on the verdict (13.2) |
 | R79 | What the Norwegian weeks hold that a coach might question (9.5). Found in step 19 of stage 3 | A recovery week keeps as many key sessions as its load allows, up to the file's three, a high one included (the builder's rule for every file, but the other two stop at two); the event week may hold a high session three days before the event; the 44 hours between key sessions rest on no source that states them and let Tuesday's session start 47 hours after Sunday's | Open, for the athlete. The 44 hours were the athlete's decision of 2026-12-08, against Stanley 2013's at least 48 hours after high-intensity work |
 | R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now, but the `W-RAMP` warning Generate stored since 2026-12-11 for a load the athlete typed above the most (10.2, "A load taken as typed"; R244). The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
 | R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week"). Since step 14 of stage 3 "Make again" makes the rest of such a week again, from today on, aiming at the week's target less what the days gone by were planned to carry (decided by the athlete on 2026-12-09, step 14 of stage 3; 12.1) |
@@ -22087,6 +22259,11 @@ of it: it is stage 2.
 | R290 | A mark is worked out for today (13.1), so it may change from one day to the next: an activity paired with Monday's session on Wednesday may go to Wednesday's on Thursday, and Monday's then reads as missed; a session not missed today is missed the day after next | The athlete sees a card's mark change with no edit and no sync, and may read it as a fault | Open, as the rule stands (step 1 of stage 4, "Known of the rule"); what the weekly report judged is kept by the report (step 6), not by the match |
 | R291 | Three routes read the matching since step 2 of stage 4 (16): `GET /calendar` three queries more, and one more a side when a pair crosses the edge of its weeks; each page three more and one more when it has a pair. The coach's `get_week` reads the Calendar's read and pays them too, without using them | A slower answer on a free host and a free database (5.4), most on the Calendar's month | Open, harmless at one athlete: the queries do not grow with the period (13.1); measured by the writer, the week of the made-up test went from 12 queries to 16 |
 | R292 | The coach is told of a session already trained only by the refusal's fixed sentence in its tool's result (`trained_session`), not by its instructions: the prompt does not change in step 2 of stage 4, and its test leaves the case out by name (`NOT_YET_IN_WORDS` in `backend/tests/chat/test_prompts.py`; a ruling of the checker, 2026-12-15) | The coach may draft the removal of a session already done, be refused, and only then learn why, at the cost of a turn | Open: closed by the first later step that changes the prompt (step 9 or 10 of stage 4, each with its real-call check), which puts the case into words and removes the exception |
+| R293 | How a key session's work is found on its recording (13.1, "Key sessions measured", pick 1a) was never measured on a real planned session beside its recording: the local copy holds none. Found in step 3 of stage 4 | Work found in the wrong place, a warm-up read as a repeat or a repeat missed, gives a share in range and a ceiling's verdict that say nothing of the session | Open: the athlete's look at the page of real key sessions after the deploy is the evidence |
+| R294 | A swim's key session is not measured (pick 3a, step 3 of stage 4): a swim is done by distance in a pool, and its recording gives no pace by the second to read against CSS | A swim's key sessions have no share in range and no check, so step 5 holds or advances a swim template's level on the class of 13.1 alone | Open, as decided by the athlete; a later step may measure a swim by its laps |
+| R295 | A work step's range is 5 to 9 points of FTP wide, and power outdoors varies from second to second with the road, even as a 30-second mean (13.1) | An outdoor ride read harshly: a low share in range for work done as meant | Open: the share gives no verdict in step 3, and whether a low share holds a level is step 5's question (13.2) |
+| R296 | Heart rate lags the effort, and a step by heart rate is read by the second, not corrected (a ruling of step 3 of stage 4) | The first minute of each repeat by heart rate reads as below its range | Open, as ruled; the share gives no verdict until step 5 |
+| R297 | Intervals.icu's record of an activity carries `paired_event_id` and a lap count, neither read. Found while building step 3 of stage 4 | Either could strengthen the pairing of 13.1 or the finding of the work (R293), and both are left unused | Open: worth a look when R293 or R285 finds a wrong pair or a wrong window; only counts may be taken from real records |
 
 ---
 
