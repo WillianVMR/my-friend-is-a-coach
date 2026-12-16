@@ -38,6 +38,7 @@ from app.adaptation.weekly import (
     last_planned,
     outcome_of,
     runs_of,
+    standing_level,
     week_load,
 )
 from app.athlete.week import Week, week_of
@@ -359,6 +360,31 @@ def test_a_level_past_the_last_stands_at_the_last_as_the_builder_takes_it() -> N
 
 def test_a_level_of_none_stands_at_the_first() -> None:
     assert only(climbed([DONE, DONE], level=None)) == (0, 2, 2, 1, "advances")
+
+
+def test_levels_of_none_and_zero_are_one_run_at_the_first() -> None:
+    # None, 0, None: each stands at level 0 (a level stored as none through an edit), so
+    # the three are one run, and two done of them advance.
+    history = [
+        key("a", None, weeks_back(3)),
+        key("a", 0, weeks_back(2)),
+        key("a", None, weeks_back(1)),
+    ]
+    found = adapted(history, {history[0].id: PARTIAL, history[1].id: DONE, history[2].id: DONE})
+    assert [one.id for one in found.templates[0].run] == [one.id for one in history]
+    assert only(found) == (0, 2, 2, 1, "advances")
+
+
+def test_two_levels_past_the_last_are_one_run_at_the_last() -> None:
+    # "a" has three levels, 0 to 2: 5 and 7 both stand at 2.
+    history = [key("a", 5, weeks_back(2)), key("a", 7, weeks_back(1))]
+    found = adapted(history, {one.id: DONE for one in history})
+    assert [one.id for one in found.templates[0].run] == [one.id for one in history]
+    assert only(found) == (2, 2, 2, 2, "at_top")
+
+
+def test_a_level_is_read_as_the_builder_takes_it() -> None:
+    assert [standing_level(one, 3) for one in (None, 0, 1, 2, 3, 9)] == [0, 0, 1, 2, 2, 2]
 
 
 def test_a_level_set_by_hand_or_in_a_brief_starts_a_new_run() -> None:

@@ -29,8 +29,9 @@ the checker's, approved with it.
    That is step 7's to apply: here it is `raise_held`.
 3. **Each key template's level.** For each key template of the methodology that has
    levels and a ladder, and of which the history holds a key session that stands: the
-   level it stands at, read as `levels_last_planned` reads it; its run, the trailing
-   sessions at that level, cut to the `RUN_WEEKS` weeks before the week to be made
+   level it stands at, read as `levels_last_planned` reads it and taken as `level_of`
+   takes it (`standing_level`); its run, the trailing sessions that stand at that
+   level, cut to the `RUN_WEEKS` weeks before the week to be made
    (ruling 10); each session's outcome (`outcome_of`); and the level after,
    `Ladder.level_after` itself with the outcomes of the sessions judged, whatever a
    file says (ruling 4). A level never goes down (ruling 3).
@@ -62,7 +63,9 @@ ABOVE = 1.15
 # on its recording was below the target range, on power or pace (pick 2a, decided by the
 # athlete on 2026-12-16; it rests on no source).
 BELOW_RANGE_HOLDS = 0.5
-# The weeks before the week to be made a template's run is read over (ruling 10).
+# A template's run is read over the 12 weeks before the week to be made: weeks of the
+# calendar, the Monday 84 days before it included (ruling 10 of the checker, told to the
+# athlete on 2026-12-16).
 RUN_WEEKS = 12
 
 # The channels pick 2a reads: heart rate lags (R296) and is left out.
@@ -339,12 +342,19 @@ class TemplateLevel:
 
 @dataclass(frozen=True)
 class Run:
-    """A template's latest level as stored, and its trailing sessions at it."""
+    """A template's level, read from its latest session, and its trailing sessions at it."""
 
-    # The level of its latest session, None when it has none.
-    level: int | None
+    # The level of its latest session as `standing_level` reads it.
+    level: int
     # Oldest first, within `RUN_WEEKS`; empty when the latest is older.
     sessions: tuple[KeySession, ...]
+
+
+def standing_level(level: int | None, levels: int) -> int:
+    """The level a stored level stands at, of a template of `levels` levels, as `level_of`
+    takes it: none is the first, one past the last is the last. What a run compares and
+    what a template stands at."""
+    return min(level or 0, levels - 1)
 
 
 def runs_of(
@@ -352,7 +362,8 @@ def runs_of(
 ) -> dict[str, Run]:
     """Each template's run, by template id: of each template of `climbs` the history holds
     before `week`, the level of its latest session by day, start and id, and its trailing
-    sessions at that level, oldest first, cut to the `RUN_WEEKS` weeks before `week`.
+    sessions that stand at that level, both read by `standing_level`, oldest first, cut to
+    the `RUN_WEEKS` weeks before `week`.
     What the read finds the outcomes of."""
     first_day = week.first_day - timedelta(days=DAYS_IN_A_WEEK * RUN_WEEKS)
     by_template: dict[str, list[KeySession]] = {}
@@ -361,12 +372,14 @@ def runs_of(
             by_template.setdefault(one.template_id, []).append(one)
     runs: dict[str, Run] = {}
     for template_id, sessions in sorted(by_template.items()):
-        latest = sessions[-1].level
+        levels = climbs[template_id].levels
+        latest = standing_level(sessions[-1].level, levels)
         run: list[KeySession] = []
         for one in reversed(sessions):
-            # A session at another level, a level set by hand or in a brief included,
-            # ends the run.
-            if one.level != latest or one.day < first_day:
+            # A session that stands at another level, a level set by hand or in a brief
+            # included, ends the run. Levels are compared as they are read, so none and 0
+            # are one level, and so are two past the last.
+            if standing_level(one.level, levels) != latest or one.day < first_day:
                 break
             run.append(one)
         runs[template_id] = Run(level=latest, sessions=tuple(reversed(run)))
@@ -377,8 +390,7 @@ def template_level(
     template_id: str, climb: Climb, run: Run, found: Mapping[uuid.UUID, Found]
 ) -> TemplateLevel:
     """The level after a template's run (rule 3)."""
-    # As `level_of` takes a level: none is the first, one past the last is the last.
-    level = min(run.level or 0, climb.levels - 1)
+    level = run.level
     sessions = tuple(
         RunSession(id=one.id, day=one.day, outcome=outcome_of(found.get(one.id)))
         for one in run.sessions
