@@ -41,7 +41,7 @@ from app.db.session import get_session
 from app.editing import commands as rules
 from app.editing.commands import sentence_of
 from app.editing.options import SessionCommand, WeekOptions, options
-from app.editing.preview import Side, changed
+from app.editing.preview import Preview, Side, changed
 from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
 from app.methodology.schema import Methodology, Sport
 from app.planner import store
@@ -160,6 +160,24 @@ CommandSent = Annotated[
 ]
 
 
+# The ten commands that edit sessions, which the coach may draft (step 9 of stage 4, ruling
+# 1): not a revert, a week made again or thresholds applied, which stay Planning's buttons.
+# The same shapes as the route takes them.
+SessionCommandSent = Annotated[
+    MoveSent
+    | SwapSent
+    | ReplaceSent
+    | ResizeSent
+    | ChangeLevelSent
+    | SkipSent
+    | DeleteSent
+    | LockSent
+    | UnlockSent
+    | AddSent,
+    Field(discriminator="type"),
+]
+
+
 class PreviewSent(BaseModel):
     # The Monday of the week generated.
     week_start: date
@@ -172,7 +190,9 @@ class ApplySent(PreviewSent):
     token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
-def _command(sent: CommandSent) -> rules.Command:
+def editor_command(sent: CommandSent) -> rules.Command:
+    """The editor's command of a command as sent: the one reading of it, for this route and
+    the coach's drafts of a change (step 9 of stage 4)."""
     match sent:
         case MoveSent():
             return rules.MoveSession(
@@ -374,29 +394,19 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
                 request.app.state.threshold_tests,
                 request.app.state.clock(),
                 said.week_start,
-                [_command(one) for one in said.commands],
+                [editor_command(one) for one in said.commands],
             )
         week_id = found.read.week.id
-        before = found.preview.before
-        after = found.preview.after
         editing = found.read.editing
         # The plan's file is installed as it was, or the store refused: a session says
         # its double threshold day (double-threshold days, stage 3).
         phase = editing.methodology.phase(editing.phase)
         applies = len(said.commands) == 1 and isinstance(said.commands[0], ApplyThresholdSent)
+        sides = preview_sides(found.preview, week_id, phase)
         return CommandsPreview(
             token=found.token,
-            # Nothing is new before the change.
-            before=_side(
-                before,
-                week_id,
-                (False,) * len(before.violations),
-                changed(before.sessions, after.sessions),
-                phase,
-            ),
-            after=_side(
-                after, week_id, found.preview.new, changed(after.sessions, before.sessions), phase
-            ),
+            before=sides[0],
+            after=sides[1],
             # The store read the thresholds in force for every week it read.
             thresholds=ThresholdsApplied(
                 before=_snapshot(editing.snapshot), after=_snapshot(editing.thresholds)
@@ -428,7 +438,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
                     request.app.state.threshold_tests,
                     now,
                     said.week_start,
-                    [_command(one) for one in said.commands],
+                    [editor_command(one) for one in said.commands],
                     said.token,
                 )
             plan = session.get_one(Plan, change.plan_id)
@@ -584,6 +594,27 @@ def _violations(violations: Sequence[Violation], new: Sequence[bool]) -> list[Ed
         edit_violation(one.where, one.invariant, one.case, one.sentence, is_new)
         for one, is_new in zip(violations, new, strict=True)
     ]
+
+
+def preview_sides(
+    found: Preview, week_id: uuid.UUID, phase: Methodology
+) -> tuple[PreviewSide, PreviewSide]:
+    """The week before a change and after it as `POST /commands/preview` answers them, of the
+    week's row `week_id` and its phase of the plan's file: the one making of both, which the
+    coach's drafts of a change ask too (step 9 of stage 4), so the two cannot differ."""
+    before = found.before
+    after = found.after
+    return (
+        # Nothing is new before the change.
+        _side(
+            before,
+            week_id,
+            (False,) * len(before.violations),
+            changed(before.sessions, after.sessions),
+            phase,
+        ),
+        _side(after, week_id, found.new, changed(after.sessions, before.sessions), phase),
+    )
 
 
 def _side(
