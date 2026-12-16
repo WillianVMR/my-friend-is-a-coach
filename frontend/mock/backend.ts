@@ -101,7 +101,10 @@ import type {
   RideCheck,
   SeriesName,
   SessionSnapshot,
+  SessionCeilingUnchecked,
+  SessionDone,
   SessionStep,
+  SessionWorkUnmeasured,
   ShownDraft,
   ShownAbout,
   ShownMessage,
@@ -1089,6 +1092,34 @@ const COMMUTE: Invented = {
   load: null,
 }
 
+/**
+ * A ride on the Monday two weeks before this one, in the evening, shorter
+ * than the key ride the `planned` scene's earlier week has that evening: it
+ * was cut short (spec 13.1, stage 4 step 3).
+ */
+const CUT_SHORT: Invented = {
+  at: '21:10',
+  sport: 'bike',
+  type: 'VirtualRide',
+  name: 'Threshold repeats, cut short',
+  minutes: 50,
+  km: 25.3,
+  load: 58,
+  ours: true,
+}
+
+/** A ride on the Saturday of that week, in the evening, for the key ride planned then. */
+const EVENING_REPEATS: Invented = {
+  at: '20:05',
+  sport: 'bike',
+  type: 'VirtualRide',
+  name: 'Evening threshold repeats',
+  minutes: 75,
+  km: 38.9,
+  load: 80,
+  ours: true,
+}
+
 /** The same ride as the watch recorded it: the copy that is set aside. */
 const WATCH_COPY: Invented = {
   at: '09:04',
@@ -1294,6 +1325,8 @@ function doneOn(
   if (weekday === 4 && week % 3 === 0) done.push(YOGA)
   if (weekday === 6 && week % 2 === 1) done.push(OPEN_WATER)
   if (day === daysAfter(mondayOf(dayBefore(0)), -12)) done.push(COMMUTE)
+  if (day === daysAfter(mondayOf(dayBefore(0)), -14)) done.push(CUT_SHORT)
+  if (day === daysAfter(mondayOf(dayBefore(0)), -9)) done.push(EVENING_REPEATS)
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
@@ -1522,8 +1555,11 @@ function calendar(
  * M - 14 holds one of each: Tuesday's Long intervals done as planned,
  * Wednesday's ride typed in by hand with no time and no load (a pair with no
  * ratio, "Done"), Friday's ride paired with Thursday's (adjacent, exceeded),
- * Saturday's long ride partial, Sunday's ride missed, and the swim and the
- * runs unplanned. This week, Saturday's ride is exceeded once it is done.
+ * Saturday's long ride partial, Sunday's ride missed, and Sunday's run
+ * unplanned. Its key sessions are paired too, each with what the server
+ * measured of it (see MEASURED_EARLIER): Monday's swim and the evening ride
+ * cut short, Tuesday's Long intervals, Wednesday's run, and Saturday's
+ * evening ride. This week, Saturday's ride is exceeded once it is done.
  */
 interface Read {
   card: CalendarActivity
@@ -9781,6 +9817,32 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
     const early = (startOf(before) / DAY_MS) * 10
     found.set(before, {
       sessions: [
+        // A key swim, its work not measured: a swim's never is.
+        {
+          ...session(
+            before,
+            early + 1,
+            0,
+            '06:30',
+            26.5,
+            'Short swim intervals',
+            'key',
+            35,
+          ),
+          sport: 'swim',
+          environment: 'pool',
+        },
+        // A key ride cut short: three of its four repeats, the ceiling held.
+        session(
+          before,
+          early + 2,
+          0,
+          '18:00',
+          75,
+          'Threshold 8-minute repeats',
+          'key',
+          78,
+        ),
         session(
           before,
           early + 6,
@@ -9791,6 +9853,21 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
           'key',
           82.5,
         ),
+        // A key run mostly faster than its range, its ceiling with no beats.
+        {
+          ...session(
+            before,
+            early + 3,
+            2,
+            '06:30',
+            53,
+            'Threshold 6-minute run repeats',
+            'key',
+            64,
+          ),
+          sport: 'run',
+          environment: 'outdoor',
+        },
         // A ride typed in by hand with no time and no load carries it out.
         session(
           before,
@@ -9823,6 +9900,17 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
           'Endurance ride outdoors',
           'long',
           210,
+        ),
+        // A key ride in the evening, its ceiling over.
+        session(
+          before,
+          early + 4,
+          5,
+          '17:00',
+          75,
+          'Threshold 8-minute repeats',
+          'key',
+          78,
         ),
         session(
           before,
@@ -10600,7 +10688,7 @@ function plannedSession(
               : null,
           // The coach's purpose of a session it wrote (step C4 of the coach).
           purpose: writtenKept.get(one.id)?.purpose ?? null,
-          ...doneOf(one, scene, sports, weighted, rides),
+          ...doneOf(one, monday, steps.steps, scene, sports, weighted, rides),
         } satisfies PlannedSessionDetail,
       }
     }
@@ -10611,6 +10699,8 @@ function plannedSession(
 /** The activity that carried an invented session out, or whether it is missed. */
 function doneOf(
   one: PlanSession,
+  monday: string,
+  steps: PlannedSessionDetail['steps'],
   scene: PlanScene,
   sports: SportScene,
   weighted: boolean,
@@ -10641,10 +10731,199 @@ function doneOf(
             adjacent: pair.adjacent,
             time_ratio: pair.time_ratio,
             load_ratio: pair.load_ratio,
+            ...measuredOf(one, monday, steps, scene),
           },
     missed: missed.some((each) => each.id === one.id),
   }
 }
+
+// --- a key session's work and ceiling (stage 4 step 3) -----------------------------------------
+
+type Measured = Pick<
+  SessionDone,
+  'work' | 'work_unmeasured' | 'ceiling' | 'ceiling_unchecked'
+>
+
+const NOTHING_MEASURED: Measured = {
+  work: null,
+  work_unmeasured: null,
+  ceiling: null,
+  ceiling_unchecked: null,
+}
+
+/** The server's sentences, copied from the wire of stage 4 step 3. */
+const WORK_UNMEASURED = {
+  swim: {
+    case: 'swim',
+    sentence: "A swim's recording gives no pace by the second.",
+  },
+  two_anchors: {
+    case: 'two_anchors',
+    sentence: 'Work with two kinds of target is not measured.',
+  },
+  not_fetched: {
+    case: 'not_fetched',
+    sentence: "The activity's recording is not fetched yet.",
+  },
+} as const satisfies Record<string, SessionWorkUnmeasured>
+
+const CEILING_UNCHECKED = {
+  no_lthr: {
+    case: 'no_lthr',
+    sentence: 'The plan held no LTHR, so the ceiling has no beats.',
+  },
+  work_not_found: {
+    case: 'work_not_found',
+    sentence: 'The work was not measured.',
+  },
+} as const satisfies Record<string, SessionCeilingUnchecked>
+
+/**
+ * What the server measured of the key sessions of the `planned` scene's
+ * earlier week (the week of M - 14), by their serial past the week's first.
+ * Every number is invented and worked out by hand, never here: in range,
+ * below, above and the rest add up to the planned work, the share is in range
+ * over the planned work to six decimals, and a ceiling is over when above is
+ * more than 5% of its seconds.
+ *
+ *   1  Short swim intervals, Monday: a swim's work is not measured.
+ *   2  Threshold 8-minute repeats, Monday, cut short: 4 × 480 = 1,920 s
+ *      planned, 1,440 found (three repeats); 1,302 in range, 96 below, 18
+ *      above, 504 not done; 1,302 / 1,920 = 0.678125. The ceiling of
+ *      160 bpm over the 1,440 s found: 29 s above, 29 / 1,440 = 0.020139,
+ *      not more than 72 s: held.
+ *   3  Threshold 6-minute run repeats, Wednesday, by pace, mostly faster:
+ *      4 × 360 = 1,440 s; 342 in range, 24 below, 1,074 above; 342 / 1,440
+ *      = 0.2375. The run's LTHR was not confirmed: its ceiling has no beats.
+ *   4  Threshold 8-minute repeats, Saturday: 1,920 s, all found; 1,680 in
+ *      range, 240 above; 1,680 / 1,920 = 0.875. The ceiling: 312 s above
+ *      160 bpm, 312 / 1,920 = 0.1625, more than 96 s: over.
+ *   6  Long intervals, Tuesday, mostly in range: 4 × 360 = 1,440 s; 1,236
+ *      in range, 132 below, 72 above; 1,236 / 1,440 = 0.858333. No ceiling.
+ */
+const MEASURED_EARLIER: Record<number, Measured> = {
+  1: { ...NOTHING_MEASURED, work_unmeasured: WORK_UNMEASURED.swim },
+  2: {
+    work: {
+      channel: 'power',
+      seconds: 1920,
+      found: 1440,
+      in_range: 1302,
+      below: 96,
+      above: 18,
+      rest: 504,
+      in_share: 0.678125,
+    },
+    work_unmeasured: null,
+    ceiling: {
+      beats: 160,
+      seconds: 1440,
+      above: 29,
+      share_above: 0.020139,
+      over: false,
+    },
+    ceiling_unchecked: null,
+  },
+  3: {
+    work: {
+      channel: 'pace',
+      seconds: 1440,
+      found: 1440,
+      in_range: 342,
+      below: 24,
+      above: 1074,
+      rest: 0,
+      in_share: 0.2375,
+    },
+    work_unmeasured: null,
+    ceiling: null,
+    ceiling_unchecked: CEILING_UNCHECKED.no_lthr,
+  },
+  4: {
+    work: {
+      channel: 'power',
+      seconds: 1920,
+      found: 1920,
+      in_range: 1680,
+      below: 0,
+      above: 240,
+      rest: 0,
+      in_share: 0.875,
+    },
+    work_unmeasured: null,
+    ceiling: {
+      beats: 160,
+      seconds: 1920,
+      above: 312,
+      share_above: 0.1625,
+      over: true,
+    },
+    ceiling_unchecked: null,
+  },
+  6: {
+    work: {
+      channel: 'power',
+      seconds: 1440,
+      found: 1440,
+      in_range: 1236,
+      below: 132,
+      above: 72,
+      rest: 0,
+      in_share: 0.858333,
+    },
+    work_unmeasured: null,
+    ceiling: null,
+    ceiling_unchecked: null,
+  },
+}
+
+/** The work steps of a session, a repeat's as written once. */
+const workSteps = (steps: PlannedSessionDetail['steps']): SessionStep[] =>
+  steps
+    .flatMap((item) => ('count' in item ? item.steps : [item]))
+    .filter((step) => step.kind === 'work')
+
+/**
+ * What the server says of a paired session's work and ceiling: nothing for one
+ * that is not key or has no work step; the table above for the earlier week's
+ * key sessions; and for any other key session, the reason it was not
+ * measured, as the server would give it for a recording not fetched yet.
+ */
+function measuredOf(
+  one: PlanSession,
+  monday: string,
+  steps: PlannedSessionDetail['steps'],
+  scene: PlanScene,
+): Measured {
+  const work = workSteps(steps)
+  if (!one.key || work.length === 0) return NOTHING_MEASURED
+  const before = daysAfter(mondayOf(dayBefore(0)), -14)
+  if (EARLIER_PLANS.includes(scene) && monday === before) {
+    const early = (startOf(before) / DAY_MS) * 10
+    const serial = Number(AN_INVENTED_SESSION.exec(one.id)?.[1]) - early
+    const found = MEASURED_EARLIER[serial]
+    if (found !== undefined) return found
+  }
+  const ceilings = work.filter((step) => step.hr_ceiling !== null)
+  return {
+    work: null,
+    work_unmeasured:
+      one.sport === 'swim'
+        ? WORK_UNMEASURED.swim
+        : twoKindsOf(scene, monday, one)
+          ? WORK_UNMEASURED.two_anchors
+          : WORK_UNMEASURED.not_fetched,
+    ceiling: null,
+    ceiling_unchecked:
+      ceilings.length === 0
+        ? null
+        : ceilings.some((step) => step.hr_ceiling?.beats === null)
+          ? CEILING_UNCHECKED.no_lthr
+          : CEILING_UNCHECKED.work_not_found,
+  }
+}
+
+const AN_INVENTED_SESSION = /^019b0c00-0000-7000-8000-(\d{12})$/
 
 // --- publishing ------------------------------------------------------------------------------
 

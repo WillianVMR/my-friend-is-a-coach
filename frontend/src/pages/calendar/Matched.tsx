@@ -1,10 +1,21 @@
-import { useId } from 'react'
+import { type ReactNode, useId } from 'react'
 import { Link } from 'react-router'
-import type { ActivityPlanned, SessionDone } from '../../api/types'
+import type {
+  ActivityPlanned,
+  SessionCeiling,
+  SessionCeilingUnchecked,
+  SessionDone,
+  SessionWork,
+  SessionWorkUnmeasured,
+  WorkChannel,
+} from '../../api/types'
 import {
   formatDay,
   formatDuration,
+  formatDurationToTheSecond,
+  formatHeartRate,
   formatNumber,
+  formatShare,
   formatWeekday,
   formatWeekdayAndDay,
 } from '../../format'
@@ -93,8 +104,135 @@ export function WhatWasDone({
             </span>
           </dd>
         </div>
+        {done.work !== null ? (
+          <Row name="Work in range" wide>
+            <WorkInRange work={done.work} />
+          </Row>
+        ) : (
+          done.work_unmeasured !== null && (
+            <Row name="Work in range" wide>
+              <Unsaid verdict="Not measured." why={done.work_unmeasured} />
+            </Row>
+          )
+        )}
+        {done.ceiling !== null ? (
+          <Row name="Heart rate ceiling">
+            <CeilingChecked ceiling={done.ceiling} />
+          </Row>
+        ) : (
+          done.ceiling_unchecked !== null && (
+            <Row name="Heart rate ceiling">
+              <Unsaid verdict="Not checked." why={done.ceiling_unchecked} />
+            </Row>
+          )
+        )}
       </dl>
     </section>
+  )
+}
+
+/**
+ * One row of what was done: its name and what it says. A wide one takes the
+ * whole width on a phone, where half of it would break its lines apart.
+ */
+function Row({
+  name,
+  wide = false,
+  children,
+}: {
+  name: string
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className={wide ? `${styles.number} ${own.wide}` : styles.number}>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+/** A time measured against the plan, to the second (48 s is never a minute), never broken in two. */
+const time = (seconds: number) => (
+  <span className={own.whole}>{formatDurationToTheSecond(seconds)}</span>
+)
+
+/** What the work's target was read against, said once beside the row. */
+const CHANNEL_WORDS: Record<WorkChannel, string> = {
+  power: 'by power, as a 30-second mean',
+  pace: 'by pace',
+  heart_rate: 'by heart rate',
+}
+
+/**
+ * The planned work time against its target range (stage 4 step 3): the time
+ * in range of the planned work time with the server's share, what it was read
+ * by, then below the range, above it, and not done or not read, each only
+ * when it is not zero. Every number is the server's, the rest included.
+ */
+function WorkInRange({ work }: { work: SessionWork }) {
+  const parts: [string, number][] = [
+    ['Below the range', work.below],
+    ['Above the range', work.above],
+    ['Not done or not read', work.rest],
+  ]
+  return (
+    <>
+      {time(work.in_range)}{' '}
+      <span className={`${styles.theirs} ${own.ofPlanned}`}>
+        of {time(work.seconds)}, {formatShare(work.in_share)}
+      </span>{' '}
+      <span className={`${styles.theirs} ${own.ofPlanned}`}>
+        {CHANNEL_WORDS[work.channel]}
+      </span>
+      {parts
+        .filter(([, seconds]) => seconds !== 0)
+        .map(([words, seconds]) => (
+          <span key={words} className={own.part}>
+            {' '}
+            {words} {time(seconds)}
+          </span>
+        ))}
+    </>
+  )
+}
+
+/**
+ * The heart rate ceiling of the work steps (stage 4 step 3): the server's
+ * verdict as a word, Held. or Over., then the time above the ceiling and its
+ * share of the work. "Over." is said, never shown by color alone.
+ */
+function CeilingChecked({ ceiling }: { ceiling: SessionCeiling }) {
+  const above =
+    ceiling.beats === null
+      ? 'above the ceiling'
+      : `above ${formatHeartRate(ceiling.beats)}`
+  return (
+    <>
+      {ceiling.over ? <strong className={own.over}>Over.</strong> : 'Held.'}{' '}
+      <span className={`${styles.theirs} ${own.ofPlanned}`}>
+        {time(ceiling.above)} {above}, {formatShare(ceiling.share_above)} of the
+        work
+      </span>
+    </>
+  )
+}
+
+/** A row the server did not measure: the screen's word, then the server's sentence as sent. */
+function Unsaid({
+  verdict,
+  why,
+}: {
+  verdict: string
+  why: SessionWorkUnmeasured | SessionCeilingUnchecked
+}) {
+  return (
+    <>
+      {verdict}{' '}
+      <span className={`${styles.theirs} ${own.ofPlanned}`}>
+        {why.sentence}
+      </span>
+    </>
   )
 }
 
