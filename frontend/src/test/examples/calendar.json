@@ -305,5 +305,17 @@
   "unplanned": [
     "019ab2c0-0000-7000-8000-000000000001",
     "019ab2c0-0000-7000-8000-000000000005"
-  ]
+  ],
+  "readiness": {
+    "state": "amber",
+    "day": "2026-11-26",
+    "of_today": true,
+    "signals": [
+      { "signal": "hrv", "state": "fine" },
+      { "signal": "resting_hr", "state": "flagged" },
+      { "signal": "sleep", "state": "fine" }
+    ],
+    "sentence": "Resting heart rate above your usual range.",
+    "label": "Decision support, not a medical judgment."
+  }
 }

@@ -149,6 +149,7 @@ def test_before_the_first_sync_there_is_nothing_to_show(api: TestClient) -> None
         "matches": [],
         "missed": [],
         "unplanned": [],
+        "readiness": None,
     }
 
 

@@ -528,6 +528,11 @@ export interface Calendar {
   missed: string[]
   /** The ids of the activities of the weeks answered that are unplanned. */
   unplanned: string[]
+  /**
+   * The athlete's readiness for today, the server's verdict. Null when the
+   * weeks answered do not hold the athlete's today, and before the first sync.
+   */
+  readiness: Readiness | null
 }
 
 /**
@@ -554,6 +559,34 @@ export interface CalendarMatch extends MatchJudged {
   activity_id: string
   activity_day: string
   activity_name: string | null
+}
+
+/** Readiness as a whole, the server's verdict. */
+export type ReadinessState =
+  'green' | 'amber' | 'red' | 'not_enough_data' | 'no_recent_data'
+
+/** One signal of readiness: HRV, resting heart rate or sleep. */
+export interface ReadinessSignal {
+  signal: 'hrv' | 'resting_hr' | 'sleep'
+  state: 'flagged' | 'fine' | 'not_enough_data'
+}
+
+/**
+ * The athlete's readiness from HRV, resting heart rate and sleep against their
+ * own usual range. Decision support, not a medical judgment.
+ */
+export interface Readiness {
+  state: ReadinessState
+  /** The day judged: today or yesterday. Null only with `no_recent_data`. */
+  day: string | null
+  /** True when `day` is today. */
+  of_today: boolean
+  /** Always the three, in the order hrv, resting_hr, sleep. */
+  signals: ReadinessSignal[]
+  /** The server's sentence, shown as sent. */
+  sentence: string
+  /** The server's label, shown wherever readiness is. */
+  label: string
 }
 
 /**

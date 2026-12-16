@@ -73,6 +73,58 @@
   white-space: nowrap;
 }
 
+/* --- readiness for today ------------------------------------------------ */
+
+/*
+ * One line above the month or the week. It is decision support, not a
+ * message of the app: plain ink on the surface, whatever the state.
+ */
+.readiness {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.9375rem;
+}
+
+.readiness p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A dot that goes with the state's word and never stands alone. Its dark
+ * ring keeps it visible on white whatever its fill, the buoy's yellow too.
+ */
+.readinessMark {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--line-strong);
+  vertical-align: -0.0625rem;
+}
+
+.readinessMark[data-state='green'] {
+  background: var(--good);
+}
+
+.readinessMark[data-state='amber'] {
+  background: var(--buoy);
+}
+
+.readinessMark[data-state='red'] {
+  background: var(--danger);
+}
+
+.readinessLabel {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
 /* --- the month ---------------------------------------------------------- */
 
 .frame {

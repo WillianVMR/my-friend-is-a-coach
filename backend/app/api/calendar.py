@@ -25,6 +25,12 @@ Since step 2 of stage 4 the answer holds the match of its weeks beside them
 `PlanSession` and `CalendarActivity` do not change, and what a week adds up to
 still counts only activities. The coach's tool `get_week` reads this answer and
 takes none of the match: what the coach reads of it is step 10's.
+
+Since step 4 of stage 4 the answer holds readiness (`readiness`) when its weeks
+hold the athlete's today: `app.athlete.recovery` works it out from the wellness
+days the answer reads in one query, and nothing is stored. The coach's tool
+`get_week` takes none of it either: what the coach reads of readiness is step
+10's.
 """
 
 import math
@@ -53,9 +59,17 @@ from app.api.planned import (
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
+from app.athlete.recovery import (
+    Signal,
+    SignalState,
+    State,
+    Wellness,
+    first_day_needed,
+    readiness,
+)
 from app.athlete.week import Done, Standing, Week, duration, summarize, weeks_touching
 from app.auth.session import require_session
-from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
+from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, WellnessDay
 from app.db.session import get_session
 from app.ingestion.sport import Sport
 from app.methodology.loader import LoadedMethodology
@@ -213,6 +227,28 @@ class CalendarWeek(BaseModel):
     days: list[CalendarDay]
 
 
+class ReadinessSignal(BaseModel):
+    signal: Signal
+    state: SignalState
+
+
+class Readiness(BaseModel):
+    """Readiness on the athlete's today, as `app.athlete.recovery` works it out (spec 8.7)."""
+
+    state: State
+    # The day judged: today, or yesterday without today's data. Null only when
+    # `state` is `no_recent_data`.
+    day: date | None
+    # True when `day` is today.
+    of_today: bool
+    # Always the three, HRV, resting heart rate and sleep, in that order.
+    signals: list[ReadinessSignal]
+    # The server's, fixed by the state and the flags.
+    sentence: str
+    # Always the same (R16).
+    label: str
+
+
 class Calendar(BaseModel):
     # The athlete's time zone, to write start times in. Null before the first sync.
     timezone: str | None
@@ -229,6 +265,9 @@ class Calendar(BaseModel):
     missed: list[uuid.UUID]
     # The activities of the weeks that are unplanned.
     unplanned: list[uuid.UUID]
+    # Null when the weeks do not hold the athlete's today, and before the first sync
+    # (step 4 of stage 4).
+    readiness: Readiness | None
 
 
 @router.get("")
@@ -295,6 +334,7 @@ def read_calendar(
             matches=[],
             missed=[],
             unplanned=[],
+            readiness=None,
         )
 
     weeks = weeks_touching(start, end)
@@ -379,6 +419,43 @@ def read_calendar(
         matches=matched.matches,
         missed=matched.missed,
         unplanned=matched.unplanned,
+        readiness=(
+            _readiness(session, athlete.id, today) if first_day <= today <= last_day else None
+        ),
+    )
+
+
+def _readiness(session: Session, athlete_id: uuid.UUID, today: date) -> Readiness:
+    """Readiness on `today`, from the athlete's wellness days it can read: one query."""
+    found = readiness(
+        (
+            Wellness(
+                day=row.local_date,
+                hrv=row.hrv,
+                resting_hr=row.resting_hr,
+                sleep_seconds=row.sleep_seconds,
+            )
+            for row in session.execute(
+                select(
+                    WellnessDay.local_date,
+                    WellnessDay.hrv,
+                    WellnessDay.resting_hr,
+                    WellnessDay.sleep_seconds,
+                ).where(
+                    WellnessDay.athlete_id == athlete_id,
+                    WellnessDay.local_date.between(first_day_needed(today), today),
+                )
+            )
+        ),
+        today,
+    )
+    return Readiness(
+        state=found.state,
+        day=found.day,
+        of_today=found.of_today,
+        signals=[ReadinessSignal(signal=signal, state=state) for signal, state in found.signals],
+        sentence=found.sentence,
+        label=found.label,
     )
 
 
