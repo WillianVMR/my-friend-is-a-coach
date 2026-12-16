@@ -354,6 +354,9 @@ describe('the page of a planned session', () => {
     expect(figures(done)).toEqual({
       'Time done': '1 h of 1 h 3 min planned, 95.2%',
       'Load done': '61.5 of 72.5 planned, 84.8%',
+      // The key session's work, which KeyMeasured.test.tsx reads in full.
+      'Work in range':
+        '13 min 12 s of 16 min, 82.5% by power, as a 30-second mean Below the range 2 min Above the range 48 s',
     })
     expect(done).not.toHaveTextContent('not on the day')
     expect(screen.queryByText('Missed')).toBeNull()
@@ -370,6 +373,8 @@ describe('the page of a planned session', () => {
           load: 40,
           load_source: 'intervals',
           load_ratio: 0.551724,
+          work: null,
+          work_unmeasured: null,
         },
       }),
     })

@@ -456,6 +456,11 @@ def test_a_planned_sessions_page_gives_what_was_done(
             "adjacent": False,
             "time_ratio": 0.952381,
             "load_ratio": 0.848276,
+            # Not a key session: nothing of its work (step 3 of stage 4).
+            "work": None,
+            "work_unmeasured": None,
+            "ceiling": None,
+            "ceiling_unchecked": None,
         },
         False,
     )

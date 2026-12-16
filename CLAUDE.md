@@ -328,6 +328,17 @@ both sides on every push.
   place the coach meets it is the editor: `read_week` reads the week's trained
   sessions once (`Editing.trained`), and only `WriteSessions` refuses to remove
   one (`trained_session`, R265).
+  The work of a key session is measured by one pure function,
+  `app/adaptation/measured.py` (no database, no clock; its rules and constants,
+  `PAUSE_OVER` and `CEILING_OVER_SHARE`, are there), only when the session's page
+  is read (`session_done` in `matched.py`) and nowhere else: not on the Calendar,
+  not on the activity's page, not in a pass. Nothing of it is stored. Its channels
+  are read in one query (`reads.channels`), and only once every case before them
+  has passed. Its cases and their fixed sentences live beside them in `matched.py`
+  (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the shares are rounded there. The
+  frontend shows the server's seconds, shares and verdict and works out none. The
+  coach's tools do not read it yet: the page's read without a clock gives `done`
+  null.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.

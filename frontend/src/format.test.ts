@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatDayOfInstant,
+  formatDurationToTheSecond,
   formatKilometres,
   formatPace,
   formatRange,
@@ -8,6 +9,25 @@ import {
   formatWeekdayAndDay,
   formatWeekdayInFull,
 } from './format'
+
+describe('a length of time to the second', () => {
+  it('writes seconds alone under a minute, never as minutes', () => {
+    expect(formatDurationToTheSecond(48)).toBe('48 s')
+    expect(formatDurationToTheSecond(0)).toBe('0 s')
+  })
+
+  it('writes minutes and seconds, leaving out the seconds when there are none', () => {
+    expect(formatDurationToTheSecond(1236)).toBe('20 min 36 s')
+    expect(formatDurationToTheSecond(1440)).toBe('24 min')
+  })
+
+  it('keeps the seconds of an hour or more, and leaves out each part that is zero', () => {
+    expect(formatDurationToTheSecond(3725)).toBe('1 h 2 min 5 s')
+    expect(formatDurationToTheSecond(3605)).toBe('1 h 5 s')
+    expect(formatDurationToTheSecond(3600)).toBe('1 h')
+    expect(formatDurationToTheSecond(7320)).toBe('2 h 2 min')
+  })
+})
 
 describe('a share with its direction', () => {
   it('writes a plus sign above zero', () => {

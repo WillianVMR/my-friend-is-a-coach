@@ -1219,7 +1219,16 @@ def read_planned_session(
     done, missed = (
         (None, False)
         if now is None
-        else session_done(session, athlete, row.id, row.local_date, today=today_of(athlete, now))
+        else session_done(
+            session,
+            athlete,
+            row.id,
+            row.local_date,
+            today=today_of(athlete, now),
+            key=row.is_key,
+            sport=row.sport,
+            steps=value.steps,
+        )
     )
     return PlannedSessionDetail.model_validate(
         {

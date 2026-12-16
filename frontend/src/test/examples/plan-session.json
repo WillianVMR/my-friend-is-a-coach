@@ -90,7 +90,20 @@
     "kind": "done_as_planned",
     "adjacent": false,
     "time_ratio": 0.952381,
-    "load_ratio": 0.848276
+    "load_ratio": 0.848276,
+    "work": {
+      "channel": "power",
+      "seconds": 960,
+      "found": 960,
+      "in_range": 792,
+      "below": 120,
+      "above": 48,
+      "rest": 0,
+      "in_share": 0.825
+    },
+    "work_unmeasured": null,
+    "ceiling": null,
+    "ceiling_unchecked": null
   },
   "missed": false
 }
