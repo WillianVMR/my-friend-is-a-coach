@@ -21777,6 +21777,11 @@ written"): eleven steps, one pull request each.
     the trained ids as a field, `trained`, empty by default, so the editor's other
     constructions (the history, a week not planned yet, the real-call check) are as
     they were.
+  - **Found while building:** the wire first gave the activity's start on a
+    session's page as an instant, which the page could not write on the athlete's
+    clock since that answer carries no time zone; the checker ruled `start` as
+    "HH:MM" in its place (above). And a fourth example, `plan-session-written.json`,
+    holds the same model, `PlannedSessionDetail`, and gained the two fields.
   - **Left out:** a correction of a match by hand (decided by the athlete on
     2026-12-15); the editor by hand may still change a session already trained,
     only the coach's draft is held (a test says so for a move and a delete); what a
@@ -21784,7 +21789,24 @@ written"): eleven steps, one pull request each.
     sessions' time in range (step 3).
   - **Closed:** R265, and R21's first half (the pairing and the compliance mark).
   - **Risks:** R289 to R292 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-15):
+    - Built by two writers at once, backend and frontend, each in its own
+      worktree, joined by a wire document that fixed every field, each example's
+      lines and the words of each class; joined by the checker in `f433efd`.
+    - Both diffs read by the checker; the frontend works out no class, no ratio and
+      no day.
+    - Frontend, on `96596d8`: lint, format check and type check exit 0; 1,362 tests
+      passed (run on `8466697`; after it only the mock changed, which no test
+      reads).
+    - The Calendar, the page of a planned session and the page of an activity
+      looked at on the mock at 1280 and at 375 wide. One finding, in the mock
+      alone: a day's activities out of start order, fixed in `96596d8`.
+    - Joined, on `f433efd`: `ruff check`, `ruff format --check` and `mypy` exit 0;
+      the whole backend suite once, 9,603 passed, exit 0, the examples against
+      their models among them.
+    - No real read of Intervals.icu, no write, no real model call, no real data:
+      every ride and session in the tests and in the mock is made up.
+    - Neither writer admitted a piped test run.
 
 ### Stage 5 — Later
 
