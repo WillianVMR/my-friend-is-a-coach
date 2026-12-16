@@ -10753,7 +10753,10 @@ const NOTHING_MEASURED: Measured = {
 
 /** The server's sentences, copied from the wire of stage 4 step 3. */
 const WORK_UNMEASURED = {
-  swim: { case: 'swim', sentence: "A swim's work is not measured." },
+  swim: {
+    case: 'swim',
+    sentence: "A swim's recording gives no pace by the second.",
+  },
   two_anchors: {
     case: 'two_anchors',
     sentence: 'Work with two kinds of target is not measured.',
@@ -10771,7 +10774,7 @@ const CEILING_UNCHECKED = {
   },
   work_not_found: {
     case: 'work_not_found',
-    sentence: 'The work was not measured, so the ceiling is not checked.',
+    sentence: 'The work was not measured.',
   },
 } as const satisfies Record<string, SessionCeilingUnchecked>
 

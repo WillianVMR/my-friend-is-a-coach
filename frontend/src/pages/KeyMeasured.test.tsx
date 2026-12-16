@@ -154,7 +154,7 @@ describe('the work of a key session, on its page', () => {
   }
 
   for (const [kind, sentence] of [
-    ['swim', "A swim's work is not measured."],
+    ['swim', "A swim's recording gives no pace by the second."],
     ['two_anchors', 'Work with two kinds of target is not measured.'],
     ['not_fetched', "The activity's recording is not fetched yet."],
     ['no_power', 'The activity has no measured power.'],
@@ -233,10 +233,7 @@ describe('the heart rate ceiling of a key session, on its page', () => {
 
   for (const [kind, sentence] of [
     ['no_lthr', 'The plan held no LTHR, so the ceiling has no beats.'],
-    [
-      'work_not_found',
-      'The work was not measured, so the ceiling is not checked.',
-    ],
+    ['work_not_found', 'The work was not measured.'],
     ['no_heart_rate', 'The activity has no heart rate recorded.'],
   ] as const) {
     it(`says Not checked. and the server's sentence when the case is ${kind}`, async () => {
