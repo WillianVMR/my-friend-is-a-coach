@@ -18,7 +18,7 @@ import math
 import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -1216,6 +1216,35 @@ def levels_last_planned(
     reads. On a file without the block the reading is exactly as before, query
     for query.
     """
+    latest: dict[str, int | None] = {}
+    for one in key_sessions_planned(session, athlete_id, week, methodology):
+        latest[one.template_id] = one.level
+    return {
+        template_id: level
+        for template_id, level in sorted(latest.items())
+        if level is not None and level > 0
+    }
+
+
+@dataclass(frozen=True)
+class KeyPlanned:
+    """A key session that stands, of a template, as `levels_last_planned` reads it."""
+
+    id: uuid.UUID
+    template_id: str
+    level: int | None
+    day: date
+    start: time
+
+
+def key_sessions_planned(
+    session: Session, athlete_id: uuid.UUID, week: Week, methodology: LoadedMethodology
+) -> list[KeyPlanned]:
+    """The key sessions `levels_last_planned` reads, by day, start and id: those that stand,
+    of a template, of the generated weeks before `week`, each week as its newest plan holds
+    it, a double day's left out on a file with the block. Two queries, as
+    `levels_last_planned` says; what the weekly rules read a template's level and its
+    run from too (step 5 of stage 4)."""
     newest: dict[date, uuid.UUID] = {}
     for plan_id, monday in session.execute(
         select(Plan.id, Plan.week_start)
@@ -1224,13 +1253,25 @@ def levels_last_planned(
     ):
         newest.setdefault(monday, plan_id)
     if not newest:
-        return {}
-    rows: Iterable[tuple[str | None, int | None]]
+        return []
     if methodology.methodology.key_sessions.double_days is not None:
-        rows = _levels_beside_double_days(session, newest.values(), methodology)
-    else:
-        rows = session.execute(
-            select(PlannedSessionRow.template_id, PlannedSessionRow.level)
+        return _levels_beside_double_days(session, newest.values(), methodology)
+    return [
+        KeyPlanned(
+            id=row.id,
+            template_id=row.template_id,
+            level=row.level,
+            day=row.local_date,
+            start=row.start_time,
+        )
+        for row in session.execute(
+            select(
+                PlannedSessionRow.id,
+                PlannedSessionRow.template_id,
+                PlannedSessionRow.level,
+                PlannedSessionRow.local_date,
+                PlannedSessionRow.start_time,
+            )
             .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
             .where(
                 PlanWeek.plan_id.in_(newest.values()),
@@ -1245,24 +1286,16 @@ def levels_last_planned(
                 PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id
             )
         )
-    latest: dict[str, int | None] = {}
-    for template_id, level in rows:
-        if template_id is not None:
-            latest[template_id] = level
-    return {
-        template_id: level
-        for template_id, level in sorted(latest.items())
-        if level is not None and level > 0
-    }
+    ]
 
 
 def _levels_beside_double_days(
     session: Session, plan_ids: Collection[uuid.UUID], methodology: LoadedMethodology
-) -> list[tuple[str | None, int | None]]:
-    """The template and level of each key session that stands of the plans `plan_ids`, by
-    day, start and id, but those of a double day (`double_days` over them, with the base
-    of `methodology`, which has the block): what `levels_last_planned` reads on a file
-    that plans double days (double-threshold days, stage 3)."""
+) -> list[KeyPlanned]:
+    """Each key session that stands of the plans `plan_ids`, of a template, by day, start and
+    id, but those of a double day (`double_days` over them, with the base of `methodology`,
+    which has the block): what `levels_last_planned` reads on a file that plans double
+    days (double-threshold days, stage 3)."""
     rows = session.scalars(
         select(PlannedSessionRow)
         .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
@@ -1277,7 +1310,13 @@ def _levels_beside_double_days(
     # Every row read is a key session, so a double day's two are all its day holds.
     days = double_days(session_values(rows), methodology.methodology)
     return [
-        (row.template_id, row.level)
+        KeyPlanned(
+            id=row.id,
+            template_id=row.template_id,
+            level=row.level,
+            day=row.local_date,
+            start=row.start_time,
+        )
         for row in rows
         if row.local_date not in days and row.template_id is not None
     ]
@@ -1294,15 +1333,48 @@ def _reference_load(
     """`reference_load` over the step cycle's weeks before the week, with the loads done of
     `sports` added up by `loads_done`, the series' last day `last_day`, the planned
     loads of those weeks (decided) and the Mondays of those set in a brief
-    (`_set_in_a_brief`)."""
+    (`_set_in_a_brief`), as `reference_inputs` reads them."""
+    found = reference_inputs(session, athlete_id, week, methodology, sports)
+    return reference_load(
+        week,
+        weeks=found.weeks,
+        done=found.done,
+        series_last_day=last_day,
+        planned=found.planned,
+        set_in_a_brief=found.set_in_a_brief,
+    )
+
+
+@dataclass(frozen=True)
+class ReferenceInputs:
+    """What `reference_load` takes, but the series' last day, as `_reference_load` reads it."""
+
+    # The step cycle's weeks looked back on (`cycle_weeks`).
+    weeks: int
+    # The loads done of the planned sports added up (`loads_done`), on the days of those
+    # weeks.
+    done: dict[date, float]
+    # The planned loads of those days (`planned_loads`).
+    planned: dict[date, float]
+    # The Mondays of those weeks set in a brief (`_set_in_a_brief`).
+    set_in_a_brief: set[date]
+
+
+def reference_inputs(
+    session: Session,
+    athlete_id: uuid.UUID,
+    week: Week,
+    methodology: LoadedMethodology,
+    sports: Sequence[Sport],
+) -> ReferenceInputs:
+    """The loads and the Mondays `reference_load` reads for `week`, read from the tables: what
+    Generate's reference load and the weekly rules (step 5 of stage 4) both read."""
     weeks = cycle_weeks(methodology)
     first_day = week.first_day - timedelta(days=DAYS_IN_A_WEEK * weeks)
     sunday = week.first_day - timedelta(days=1)
-    return reference_load(
-        week,
+    return ReferenceInputs(
         weeks=weeks,
         done=loads_done(sports, loads_by_sport(session, athlete_id, sports, first_day, sunday)),
-        series_last_day=last_day,
         planned=planned_loads(session, athlete_id, first_day, sunday),
         set_in_a_brief=_set_in_a_brief(session, athlete_id, week, weeks),
     )

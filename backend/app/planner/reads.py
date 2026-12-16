@@ -15,6 +15,7 @@ that the rule never reads is not judged.
 
 import math
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from app.athlete.availability import Weekday, Window, windows_on
@@ -146,21 +147,58 @@ def reference_load(
     load was set in a brief, and the weeks are looked back on from the nearest
     and stop with the first of them whose Monday is there, that week included.
     """
+    return reference_week(
+        week,
+        weeks=weeks,
+        done=done,
+        series_last_day=series_last_day,
+        planned=planned,
+        set_in_a_brief=set_in_a_brief,
+    ).load
+
+
+@dataclass(frozen=True)
+class ReferenceWeek:
+    """The reference load and the Monday of the week it comes from."""
+
+    load: float
+    monday: date
+
+
+def reference_week(
+    week: Week,
+    *,
+    weeks: int,
+    done: Mapping[date, float],
+    series_last_day: date | None,
+    planned: Mapping[date, float],
+    set_in_a_brief: Collection[date] = (),
+) -> ReferenceWeek:
+    """`reference_load`, with the Monday of the week it comes from (step 5 of stage 4).
+
+    The load is `reference_load`'s, which answers it from here. Of weeks of the same
+    load, the nearest to `week` is named, since the look-back starts there (decided by
+    the writer of step 5, not by its plan). Refused as `reference_load` refuses.
+    """
     if not isinstance(weeks, int) or isinstance(weeks, bool) or weeks < 1:
         raise ValueError("the weeks looked back on are a whole number from one")
     _a_whole_week(week)
-    loads = []
+    looked_at = []
     for back in range(1, weeks + 1):
         earlier = week_of(week.first_day - timedelta(days=DAYS_IN_A_WEEK * back))
-        loads.append(
-            math.fsum(
-                counted_load(day, done=done, series_last_day=series_last_day, planned=planned)
-                for day in earlier.days
+        looked_at.append(
+            ReferenceWeek(
+                load=math.fsum(
+                    counted_load(day, done=done, series_last_day=series_last_day, planned=planned)
+                    for day in earlier.days
+                ),
+                monday=earlier.first_day,
             )
         )
         if earlier.first_day in set_in_a_brief:
             break
-    return max(loads)
+    # `max` keeps the first of equal loads: the nearest week.
+    return max(looked_at, key=lambda one: one.load)
 
 
 def _planned(sports: Sequence[Sport]) -> None:
