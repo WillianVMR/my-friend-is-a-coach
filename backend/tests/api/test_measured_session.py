@@ -10,7 +10,7 @@ every expected number is worked out by hand from the rules of `app.adaptation.me
 """
 
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, time
 from typing import Any
@@ -94,7 +94,7 @@ def stored(
     *steps: Item,
     sport: str = "bike",
     key: bool = True,
-    channels: dict[str, Sequence[float]] | None = None,
+    channels: Mapping[str, Sequence[float]] | None = None,
     fetched: bool = True,
     measured_power: bool | None = True,
     paired: bool = True,
