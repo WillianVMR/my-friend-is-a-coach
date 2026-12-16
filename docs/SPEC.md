@@ -22503,7 +22503,25 @@ written"): eleven steps, one pull request each.
   - **Left out:** the report and the weekly job (step 6); Generate reading the rules
     (step 7); what acts inside a week, readiness among it (step 8).
   - **Risks:** R33, R78, R188 and R301 updated; R313 to R318 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-16):
+    - Checked on `829c075`, with `main` merged in, step 9 of stage 4 with it.
+    - Backend: `ruff check`, `ruff format --check` and `mypy` exit 0 (560 files); the
+      whole suite, 9,837 passed.
+    - The rules and the read read whole, and the move of the measuring decision out
+      of `app/api/matched.py` read line by line: the page's sentences and rounding
+      stay there.
+    - A made-up athlete of the checker's own worked by hand against `adapt`, 18
+      cases, all as worked: a week at 120% of its target holds the raise and builds
+      on what was done; one at 60% builds on the heaviest earlier week with no hold;
+      exactly 85% and exactly 115% are within; a series that ends on the Saturday, a
+      week not generated and a target of 0 are not judged; done, missed, exceeded at
+      one level move to the next; below range, exactly half below, over the ceiling
+      hold at 1 of 2; the top level stays; a level set by hand starts a new run;
+      below range on heart rate still counts; the mapping for Generate.
+    - Found in the review: a run compared raw levels (corrected, `5eab5bb`).
+    - Not run: the frontend's checks (no file of the frontend changed); no real-call
+      check (no tool, schema or prompt changed); nothing against real planned
+      sessions, which the local copy does not hold.
 - The coach asks the editor (step 9; 15.1, 15.2, 15.3, 12.1, 12.4, 4.6, 16), on
   2026-12-16. A new tool, `propose_changes`, drafts a change of a generated week
   with the editor's own commands, the ten that change sessions, one to eight applied
