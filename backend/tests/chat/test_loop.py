@@ -115,6 +115,10 @@ class Tools:
         self.ran.append(("draft", arguments.day.isoformat()))
         return Week(day=arguments.day, load=300)
 
+    def other_draft(self, context: ToolContext, arguments: DayArguments) -> Week:
+        self.ran.append(("other_draft", arguments.day.isoformat()))
+        return Week(day=arguments.day, load=200)
+
     def registry(self) -> Registry:
         return Registry(
             [
@@ -129,6 +133,14 @@ class Tools:
                     DayArguments,
                     "Drafting",
                     self.draft,
+                    once_an_answer=True,
+                ),
+                Tool(
+                    "other_draft",
+                    "Another kind of draft, at most once an answer with the first.",
+                    DayArguments,
+                    "Drafting otherwise",
+                    self.other_draft,
                     once_an_answer=True,
                 ),
             ]
@@ -783,6 +795,28 @@ def test_a_tool_run_once_an_answer_is_judged_on_the_whole_answer_when_a_turn_goe
         ToolResult("c2", error_result(ONE_BRIEF), True),
     ]
     assert world.tools.ran == []
+
+
+def test_the_tools_run_once_an_answer_are_counted_together(world: World) -> None:
+    # Step 9 of stage 4: a brief, sessions and a change are one draft a round between them.
+    world.run(
+        StandIn(
+            [
+                asks(
+                    "Two kinds of draft.",
+                    ToolCall(id="c1", name="other_draft", arguments={"day": "2027-02-08"}),
+                    draft_call("c2"),
+                ),
+                says("Done."),
+            ]
+        )
+    )
+
+    assert results(world.stored()) == [
+        ToolResult("c1", Week(day=date(2027, 2, 8), load=200).model_dump_json(), False),
+        ToolResult("c2", error_result(ONE_BRIEF), True),
+    ]
+    assert world.tools.ran == [("other_draft", "2027-02-08")]
 
 
 def test_a_tool_is_run_any_number_of_times_an_answer_unless_marked() -> None:

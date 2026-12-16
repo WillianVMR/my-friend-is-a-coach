@@ -41,13 +41,15 @@ def test_the_coach_reads_what_the_file_is_meant_for_and_each_key_templates_dista
         ]
 
 
-def test_the_coach_is_sent_no_template_id() -> None:
-    # The tool's templates are named, never by id, as before.
+def test_the_coach_is_sent_each_template_by_its_id_and_name() -> None:
+    # Named, and since step 9 of stage 4 given its id too, which `propose_changes`'s
+    # add_session and replace_session name a template by.
     result = methodology_result(LONG_DISTANCE).model_dump()
 
     for phase in result["phases"]:
         for one in phase["key_templates"] or []:
             assert set(one) == {
+                "id",
                 "name",
                 "description",
                 "kind",
