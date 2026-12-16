@@ -14,9 +14,13 @@ nothing. No clock is read here: `today` is the caller's.
   (`app.adaptation.matching`), so the period is read that much wider on each
   side, matched whole, and only what lies in the period is answered. A week
   read alone and the same week cut out of a month agree.
+
+`channels` reads one activity's stored channels, for the page of a key session
+whose work is measured (step 3 of stage 4): one query more, there alone.
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -27,8 +31,9 @@ from sqlalchemy.orm import Session
 from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
 from app.athlete.load import Source, load_brought
 from app.athlete.week import DAYS_IN_A_WEEK, duration, week_of
-from app.db.models import Activity, Athlete, Plan, PlanWeek
+from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
+from app.ingestion.encoding import decode_samples
 from app.planner.store import newest_plans
 
 # The sports a session can be of, and so the only activities read.
@@ -51,6 +56,23 @@ def matches(
     done = _done(session, athlete, lo, hi)
     found = match(planned, done, today=today, generated_days=generated_days)
     return found.within(first_day, last_day)
+
+
+def channels(
+    session: Session, activity_id: uuid.UUID, names: Collection[str]
+) -> dict[str, list[float]]:
+    """The activity's stored channels named, decoded (`decode_samples`, NaN for a missing
+    sample), in one query; a channel the activity does not have is not in the answer.
+    What `app.adaptation.measured` measures a key session's work on (step 3 of stage 4)."""
+    return {
+        row.channel: decode_samples(row.data)
+        for row in session.execute(
+            select(ActivityStream.channel, ActivityStream.data).where(
+                ActivityStream.activity_id == activity_id,
+                ActivityStream.channel.in_(sorted(names)),
+            )
+        )
+    }
 
 
 def _planned(session: Session, plan_ids: list[uuid.UUID], lo: date, hi: date) -> list[Planned]:
