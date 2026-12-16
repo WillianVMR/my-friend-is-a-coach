@@ -12884,9 +12884,11 @@ stage 4 a session over its ceiling does not count towards its template's next le
    no plan, route, answer, tool or prompt changes. Step 7 lets Generate use the
    rules.
 9. The proposal named is the bike's FTP, the only one 8.2 works out.
-10. Outcomes are read over at most the 12 generated weeks before the week
-    (`RUN_WEEKS`), so the read stays bounded; the level a template stands at is read
-    over the whole history, as before.
+10. Outcomes are read over the 12 weeks before the week to be made (`RUN_WEEKS`):
+    weeks of the calendar, the Monday 84 days before it included, so the read stays
+    bounded; the level a template stands at is read over the whole history, as
+    before. (The plan said "at most the 12 generated weeks before the week"; the
+    reading by the calendar is the checker's, told to the athlete on 2026-12-16.)
 
 **As built** (step 5 of stage 4, 2026-12-16). The rules are pure functions in one
 module, `app/adaptation/weekly.py`: no database, no clock, no I/O. Every number of
@@ -12918,9 +12920,11 @@ week, the methodology in use and a `today` given by the caller, and writes nothi
   stands at, that of its latest session by day, start and id, read as
   `levels_last_planned` reads it (both now read `key_sessions_planned` in
   `app/planner/store.py`), as `level_of` takes it (none is the first, past the last
-  is the last); its run, the trailing sessions at that level, oldest first, cut to
-  the 12 weeks before the week to be made, so a level set by hand or in a brief
-  starts a new run; each session's outcome; the level after,
+  is the last; `standing_level`); its run, the trailing sessions that stand at that
+  level, their levels compared as they are read, so a level of none and a level of 0
+  are one level and so are two past the last, oldest first, cut to the 12 weeks
+  before the week to be made (the Monday 84 days before it included), so a level set
+  by hand or in a brief starts a new run; each session's outcome; the level after,
   `ladder.level_after(level, outcomes, levels)` with the outcomes of the sessions
   judged, oldest first; and the rule: `advances`, `holds` (with the count reached,
   `counted`, and the count needed, `needed`, as fields) or `at_top`.
@@ -22468,6 +22472,13 @@ written"): eleven steps, one pull request each.
   - **Rulings of the checker, approved with the plan:** the ten of 13.2, among them
     that below 85% changes no number, that a level never goes down, that the ladder
     is `Ladder.level_after` itself, and that nothing is wired into Generate.
+  - **A ruling of the checker, told to the athlete on 2026-12-16:** the 12 weeks of
+    ruling 10 are weeks of the calendar back from the week to be made, the Monday 84
+    days before it included, not 12 generated weeks.
+  - **Found in the checker's review:** a run first compared the levels as stored, so
+    a template whose sessions stood at one level but were stored as none and 0, or as
+    two values past its last level, had its run cut; a run now compares levels as
+    they are read (`standing_level`).
   - **Moved, so that one place reads each thing:** whether and how a key session is
     measured, from `app/api/matched.py` into `key_work` in
     `app/adaptation/reads.py`, which the page asks (13.1); the key sessions
@@ -22484,8 +22495,7 @@ written"): eleven steps, one pull request each.
     level of none as its first, as `level_of` takes them; a session whose work is not
     measured is judged by its class alone; a session with no class is not judged
     even when its work would say over the ceiling; a template whose sessions are all
-    older than 12 weeks is answered at its level with an empty run; the 12 weeks are
-    weeks of the calendar back from the week to be made, not 12 generated weeks; the
+    older than 12 weeks is answered at its level with an empty run; the
     read takes the methodology in use from its caller, as Generate holds it.
   - **Cost**, counted on the made-up test: 37 statements for three generated weeks
     with two key templates and three sessions measured, 12 with nothing generated
