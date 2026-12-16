@@ -132,6 +132,7 @@ function said(
     ended,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 
@@ -153,6 +154,7 @@ function reply(
     ended: null,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 

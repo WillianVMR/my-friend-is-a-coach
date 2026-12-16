@@ -188,12 +188,47 @@ export async function generateFromDraft(
  * for again, since the refusal may say the week or the draft has moved on.
  * The error is thrown for `explain`.
  */
-export async function applySessionsDraft(
+export function applySessionsDraft(
   client: QueryClient,
   conversationId: string,
   draftId: string,
 ): Promise<Plan> {
-  const path = `${conversationPath(conversationId)}/sessions-drafts/${encodeURIComponent(draftId)}/use`
+  return sendDraftUse(
+    client,
+    conversationId,
+    `${conversationPath(conversationId)}/sessions-drafts/${encodeURIComponent(draftId)}/use`,
+  )
+}
+
+/**
+ * Apply the coach's draft of changes `draftId` in a conversation (step 9 of
+ * stage 4). No body: the server reads the editor's commands from the stored
+ * draft, applies them as one change of the week, which Undo and the History
+ * know, and answers the plan as it then stands, as a draft of sessions does.
+ *
+ * The same draft used twice stores one change and answers the same, so it is
+ * safe to send again and a sleeping server is waited for (spec 5.4). What is
+ * asked for again, answered or refused, is what a draft of sessions asks for
+ * again (`applySessionsDraft`). The error is thrown for `explain`.
+ */
+export function applyChangesDraft(
+  client: QueryClient,
+  conversationId: string,
+  draftId: string,
+): Promise<Plan> {
+  return sendDraftUse(
+    client,
+    conversationId,
+    `${conversationPath(conversationId)}/changes-drafts/${encodeURIComponent(draftId)}/use`,
+  )
+}
+
+/** Send the use of a draft at `path`, and ask again for what it changes. */
+async function sendDraftUse(
+  client: QueryClient,
+  conversationId: string,
+  path: string,
+): Promise<Plan> {
   try {
     const now = await whenAwake(() => postJson<Plan>(path))
     showGenerated(client, now)

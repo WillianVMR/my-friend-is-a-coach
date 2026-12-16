@@ -90,6 +90,7 @@ function answered(text: string, about: ShownAbout[]): ConversationDetail {
     ended: { end: 'end', sentence: null },
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
   const reply: ShownMessage = {
     ...athlete,

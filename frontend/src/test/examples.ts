@@ -55,6 +55,7 @@ import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
 import changes from './examples/changes.json'
 import coachConversationBriefWarned from './examples/coach-conversation-brief-warned.json'
+import coachConversationChanges from './examples/coach-conversation-changes.json'
 import coachConversation from './examples/coach-conversation.json'
 import coachConversationSessionsChange from './examples/coach-conversation-sessions-change.json'
 import coachConversationSessions from './examples/coach-conversation-sessions.json'
@@ -165,6 +166,8 @@ const checkedCoachConversationSessions: AsJson<ConversationDetail> =
   coachConversationSessions
 const checkedCoachConversationSessionsChange: AsJson<ConversationDetail> =
   coachConversationSessionsChange
+const checkedCoachConversationChanges: AsJson<ConversationDetail> =
+  coachConversationChanges
 const checkedCoachText: AsJson<CoachTextEvent> = coachText
 const checkedCoachTool: AsJson<CoachToolEvent> = coachTool
 const checkedCoachDone: AsJson<CoachDoneEvent> = coachDone
@@ -229,6 +232,9 @@ export const coachConversationSessionsExample =
 /** A conversation whose last message holds a draft of one change: one out, one in. */
 export const coachConversationSessionsChangeExample =
   checkedCoachConversationSessionsChange as ConversationDetail
+/** A conversation whose last message holds a draft of changes: a session moved and one added. */
+export const coachConversationChangesExample =
+  checkedCoachConversationChanges as ConversationDetail
 export const coachTextExample = checkedCoachText as CoachTextEvent
 export const coachToolExample = checkedCoachTool as CoachToolEvent
 export const coachDoneExample = checkedCoachDone as CoachDoneEvent
