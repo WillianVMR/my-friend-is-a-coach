@@ -1551,7 +1551,7 @@ function calendar(
  *   (none)        green: no signal outside the usual range
  *   amber         resting heart rate flagged
  *   red           HRV and resting heart rate flagged: two flags' sentence
- *   not-enough    not enough data yet
+ *   not-enough    not enough data yet: no signal can be judged
  *   no-recent     no wellness data for today or yesterday
  *   yesterday     amber, judged on yesterday: sleep flagged
  *
@@ -1622,7 +1622,11 @@ function readinessOf(scene: ReadinessScene): Readiness {
       return {
         ...today,
         state: 'not_enough_data',
-        signals: signalsOf('not_enough_data', 'not_enough_data', 'fine'),
+        signals: signalsOf(
+          'not_enough_data',
+          'not_enough_data',
+          'not_enough_data',
+        ),
         sentence: 'Not enough data yet: a signal needs 21 days.',
       }
     case 'no-recent':

@@ -61,7 +61,7 @@ const NOT_ENOUGH: Readiness = {
   state: 'not_enough_data',
   day: '2026-11-26',
   of_today: true,
-  signals: signals('not_enough_data', 'fine', 'fine'),
+  signals: signals('not_enough_data', 'not_enough_data', 'not_enough_data'),
   sentence: 'Not enough data yet: a signal needs 21 days.',
   label: LABEL,
 }
