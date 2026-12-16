@@ -73,6 +73,25 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? hours : `${hours} ${rest} min`
 }
 
+/**
+ * A length of time to the second, whatever its length, each part only when
+ * it is there: 0 s, 48 s, 20 min 36 s, 24 min, 1 h, 1 h 5 s, 1 h 2 min 5 s.
+ * For seconds measured against a plan, where a minute rounded away would be
+ * a minute claimed.
+ */
+export function formatDurationToTheSecond(seconds: number): string {
+  if (seconds === 0) return '0 s'
+  const parts = [
+    [Math.floor(seconds / 3600), 'h'],
+    [Math.floor((seconds % 3600) / 60), 'min'],
+    [seconds % 60, 's'],
+  ] as const
+  return parts
+    .filter(([count]) => count !== 0)
+    .map(([count, unit]) => `${count} ${unit}`)
+    .join(' ')
+}
+
 /** A moment in a recording, counted from its start: 0:10:15, 1:02:05. */
 export function formatClock(seconds: number): string {
   const passed = Math.floor(seconds)
