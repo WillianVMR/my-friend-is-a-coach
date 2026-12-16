@@ -15370,8 +15370,8 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   was called twice in one answer; and "The changes question held as the adapter
   expects." when it held. It holds when a draft stood that moves that session to
   that Saturday and the last answer ended with text. It is tested against a
-  stand-in provider only (`tests/chat/test_check_changes.py`); its real run is the
-  athlete's (R307).
+  stand-in provider (`tests/chat/test_check_changes.py`), and was run for real once
+  (below).
 
 It never prints the key, a header, a response body, the model's text, a value of a
 tool call's arguments, a draft's reason or an exception's message: only counts,
@@ -15484,6 +15484,18 @@ tool called twice in one answer; the reply's numbers not all supported, which nu
 not known, since the check prints yes or no only (R281). What one run shows: a real
 model picked `week` `under_way` and wrote the session again as asked, on one made-up
 question. It does not show how it does on the athlete's own weeks (R269).
+
+**The changes question was run once,** by the athlete, on 2026-12-16, with
+`python -m app.chat.check --changes` on the code of step 9 of stage 4 (17), on
+made-up data only. It held. Provider anthropic, the configured model answered. The
+changes question, with the coach's instructions and the coach notes of Long distance
+(8,738 words): 4 calls, every one accepted with the eleven tools sent, none strict;
+25,991 tokens written to the cache at the first call and read from it after; the
+first call asked a tool the question does not answer (which one is not printed) and
+got the fixed error, then `get_week`, then `propose_changes`; 1 draft, refused by
+nothing, which stood: one `move_session`, moving Thursday's intervals to the
+Saturday; output 1,336 tokens; 15.2 seconds; the reply's numbers all supported; no
+tool called twice in one answer. One run settles nothing about how reliably (R307).
 
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
@@ -22356,9 +22368,18 @@ written"): eleven steps, one pull request each.
   - **The real-call check** gains a question, `python -m app.chat.check --changes`:
     on a made-up planned week with key intervals on Thursday and the Saturday open,
     "Move Thursday's intervals to Saturday." holds when `propose_changes` moves that
-    session to that Saturday and is not refused. It was run against a stand-in only.
-    The real run is the athlete's, before the push, and it is owed: the tools' schema
-    and the prompt changed (R307).
+    session to that Saturday and is not refused. It is tested against a stand-in. On
+    2026-12-16 the athlete ran `python -m app.chat.check --changes` once on this code,
+    with made-up data only, and it held (15.5). It printed: provider anthropic, the
+    configured model answered; the instructions with Long distance's coach notes,
+    8,738 words; four calls, every one accepted with the eleven tools sent, none
+    strict, 25,991 tokens written to the cache at the first call and read from it
+    after; the first call asked a tool the question does not answer (which one is not
+    printed) and got the fixed error, then `get_week`, then `propose_changes`; one
+    draft, refused by nothing, which stood: one `move_session`, moving Thursday's
+    intervals to the Saturday; 1,336 output tokens, 15.2 seconds; the reply's numbers
+    all supported; no tool called twice in one answer. One run settles nothing about
+    how reliably (R307).
   - **Size:** the result on a made-up week of eight sessions is 10,537 characters
     written compact; `get_methodology` grew by 337 to 1,113 characters a methodology
     with the ids (15.3).
@@ -22366,7 +22387,23 @@ written"): eleven steps, one pull request each.
     change was the coach's (R312).
   - **Closed:** R292.
   - **Risks:** R306 to R312 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-16):
+    - Checked on the two halves joined (`cb864cd`) and again with `main` merged in,
+      step 4 of stage 4 with it (merge `49948b7`); the coach's code is the same in
+      both.
+    - Backend on `49948b7`: `ruff check`, `ruff format --check` and `mypy` exit 0
+      (557 files); the whole suite, 9,750 passed. A first run of it gave 259 errors
+      and no failure, every one a refused connection after the local database's
+      container stopped mid-run; run again whole.
+    - Frontend on `49948b7`: lint, format check and type check exit 0; 1,426 tests
+      passed.
+    - The card looked at on the mock at 1,280 and at 375 wide: the coach asked to
+      move a ride, the card read before and after, the change applied, the card then
+      saying the week has it and Planning showing the week changed; no sideways
+      scrolling.
+    - The tool's code, the store's `use_commands` and the prompt's changed text read
+      whole.
+    - Not run: the real-call check's `--sessions` question on this prompt.
 
 ### Stage 5 — Later
 
@@ -22646,7 +22683,7 @@ of it: it is stage 2.
 | R289 | The first real pairs are seen on the Calendar and the two pages that step 2 of stage 4 builds (13.1, 16): what the athlete sees after its deploy is the evidence R285 waits for | A pair or a class that real recordings get wrong is shown to the athlete before any test has seen it | Open: the athlete's look at the Calendar after the deploy; what it finds settles R285, R286 and R288 or opens rows of their own |
 | R290 | A mark is worked out for today (13.1), so it may change from one day to the next: an activity paired with Monday's session on Wednesday may go to Wednesday's on Thursday, and Monday's then reads as missed; a session not missed today is missed the day after next | The athlete sees a card's mark change with no edit and no sync, and may read it as a fault | Open, as the rule stands (step 1 of stage 4, "Known of the rule"); what the weekly report judged is kept by the report (step 6), not by the match |
 | R291 | Three routes read the matching since step 2 of stage 4 (16): `GET /calendar` three queries more, and one more a side when a pair crosses the edge of its weeks; each page three more and one more when it has a pair. The coach's `get_week` reads the Calendar's read and pays them too, without using them | A slower answer on a free host and a free database (5.4), most on the Calendar's month | Open, harmless at one athlete: the queries do not grow with the period (13.1); measured by the writer, the week of the made-up test went from 12 queries to 16 |
-| R292 | The coach is told of a session already trained only by the refusal's fixed sentence in its tool's result (`trained_session`), not by its instructions: the prompt does not change in step 2 of stage 4, and its test leaves the case out by name (`NOT_YET_IN_WORDS` in `backend/tests/chat/test_prompts.py`; a ruling of the checker, 2026-12-15) | The coach may draft the removal of a session already done, be refused, and only then learn why, at the cost of a turn | Closed in step 9 of stage 4: the prompt says the coach changes no session already trained and that either tool refuses a draft that names one, `trained_session` is in `REFUSED_IN_WORDS` and `NOT_YET_IN_WORDS` is gone. The step's real-call run, the athlete's, is still owed |
+| R292 | The coach is told of a session already trained only by the refusal's fixed sentence in its tool's result (`trained_session`), not by its instructions: the prompt does not change in step 2 of stage 4, and its test leaves the case out by name (`NOT_YET_IN_WORDS` in `backend/tests/chat/test_prompts.py`; a ruling of the checker, 2026-12-15) | The coach may draft the removal of a session already done, be refused, and only then learn why, at the cost of a turn | Closed in step 9 of stage 4: the prompt says the coach changes no session already trained and that either tool refuses a draft that names one, `trained_session` is in `REFUSED_IN_WORDS` and `NOT_YET_IN_WORDS` is gone. The athlete ran the step's real-call check (`--changes`) once on 2026-12-16, and it held (15.5) |
 | R293 | How a key session's work is found on its recording (13.1, "Key sessions measured", pick 1a) was never measured on a real planned session beside its recording: the local copy holds none. Found in step 3 of stage 4 | Work found in the wrong place, a warm-up read as a repeat or a repeat missed, gives a share in range and a ceiling's verdict that say nothing of the session | Open: the athlete's look at the page of real key sessions after the deploy is the evidence |
 | R294 | A swim's key session is not measured (pick 3a, step 3 of stage 4): a swim is done by distance in a pool, and its recording gives no pace by the second to read against CSS | A swim's key sessions have no share in range and no check, so step 5 holds or advances a swim template's level on the class of 13.1 alone | Open, as decided by the athlete; a later step may measure a swim by its laps |
 | R295 | A work step's range is 5 to 9 points of FTP wide, and power outdoors varies from second to second with the road, even as a 30-second mean (13.1) | An outdoor ride read harshly: a low share in range for work done as meant | Open: the share gives no verdict in step 3, and whether a low share holds a level is step 5's question (13.2) |
@@ -22659,7 +22696,7 @@ of it: it is stage 2.
 | R302 | The 7 days of the recent mean overlap the baseline on the six days before the day judged (the rulings say both windows so; a decision of the writer not to take them out) | A dip that lasts several days pulls its own baseline toward it and is flagged a little later and for a little less | Open: to be looked at with R298 |
 | R303 | The coach's `get_week` reads the Calendar's read, so on the week that holds today it pays the one query of readiness without using it (as R291 for the match) | One query more on a free host and a free database (5.4) | Open, harmless: measured by the writer, the Calendar's week holding today went from 8 statements to 9 on the made-up test, and a week without today stays at 8 |
 | R306 | The coach names a session by an id it read with `get_week`, and the editor applies the command to whichever session has that id. Found in step 9 of stage 4 | A command on the wrong session (the Tuesday ride moved for the Thursday intervals) that the editor accepts, since it is a valid command | Open: the card shows the week before and after, each touched session marked, and nothing is stored until the athlete applies it; the route refuses a draft whose week changed since |
-| R307 | Eleven tools go in every request since step 9 of stage 4, with `propose_changes`'s ten command shapes in one schema; none is sent strict (15.3, 15.5). Found in step 9 of stage 4 | A provider may refuse the request as it refused the strict grammar on 2026-12-12, or the larger schema may cost tokens and cache bytes on every turn | Open: the real-call check (`python -m app.chat.check --changes`) is the athlete's to run before the push, and it is owed |
+| R307 | Eleven tools go in every request since step 9 of stage 4, with `propose_changes`'s ten command shapes in one schema; none is sent strict (15.3, 15.5). Found in step 9 of stage 4 | A provider may refuse the request as it refused the strict grammar on 2026-12-12, or the larger schema may cost tokens and cache bytes on every turn | Open: the athlete ran the real-call check (`python -m app.chat.check --changes`) once on 2026-12-16, on made-up data: four calls, every one accepted with the eleven tools sent, none strict, and the draft stood (15.5). One run settles nothing about how reliably |
 | R308 | Two tools change a week, `propose_sessions` and `propose_changes`, and which one a request takes rests on the prompt alone: a session the coach wrote is resized by `propose_sessions` (the editor refuses it), a session of a template by `propose_changes` | The coach drafts with the wrong one, is refused, and tries again at the cost of a turn | Open: the editor's refusal ("Ask the coach to change this session") tells it which; the first real requests show whether the prompt is enough |
 | R309 | `propose_changes` gives the week before and after whole: 10,537 characters on a made-up week of eight sessions, under the 20,000 of the size test, and it grows with every session and every broken rule. Found in step 9 of stage 4 | A long real week, read with `get_week` first and drafted twice, fills a turn's context faster than the other tools | Open: measured on made-up rows only |
 | R310 | The editor by hand may change a session already trained, and the coach may not (ruling 4 of step 9 of stage 4) | The athlete can do on Planning what the coach refuses, and may read the coach's refusal as a fault | Open, as ruled; the prompt tells the coach to say the athlete can still change it by hand |
