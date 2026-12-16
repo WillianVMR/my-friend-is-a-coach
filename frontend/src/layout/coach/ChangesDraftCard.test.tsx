@@ -127,6 +127,8 @@ const lines = (card: HTMLElement, side: 'Now' | 'After') =>
     .map((one) => one.textContent)
 
 const APPLY_IT = { name: 'Apply this change' }
+const APPLY_ANYWAY =
+  'A broken rule is a warning. You can apply the change anyway.'
 const UNDER_WAY =
   'This week has started. Days that have passed stay as they are.'
 
@@ -214,6 +216,7 @@ describe('the card of a draft of changes', () => {
     expect(
       within(changes).queryByRole('heading', { name: 'Rules broken now' }),
     ).toBeNull()
+    expect(within(changes).getByText(APPLY_ANYWAY)).toBeInTheDocument()
     expect(within(card).getByRole('button', APPLY_IT)).toBeEnabled()
     expect(within(card).queryByText(UNDER_WAY)).toBeNull()
     expect(within(card).queryByRole('alert')).toBeNull()
@@ -335,6 +338,8 @@ describe('the card of a draft of changes', () => {
       ).toBeInTheDocument()
       expect(within(card).queryByRole('button')).toBeNull()
       expect(within(card).queryByRole('link')).toBeNull()
+      // It can no longer be applied, so it does not say it can.
+      expect(within(card).queryByText(APPLY_ANYWAY)).toBeNull()
     },
   )
 

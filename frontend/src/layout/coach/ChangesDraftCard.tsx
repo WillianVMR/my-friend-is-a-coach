@@ -49,7 +49,6 @@ export function ChangesDraftCard({
   onLeave: () => void
 }) {
   const headingId = useId()
-  const changesId = useId()
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
   const week = `the week of ${formatDay(draft.week_start)} to ${formatDay(draft.week_end)}`
@@ -87,12 +86,16 @@ export function ChangesDraftCard({
       </p>
       {/* A used draft's week is on Planning, as stored: the link leads there. */}
       {draft.standing !== 'used' && (
-        <section aria-labelledby={changesId}>
-          <h4 id={changesId}>What this changes</h4>
+        // Named and not headed: its parts have headings of their own.
+        <section aria-label="What this changes">
           <Sessions before={before} after={after} saysAddedAndDeleted />
           <Figures before={before} after={after} />
           <Zones before={before} after={after} />
-          <Rules before={before} after={after} />
+          <Rules
+            before={before}
+            after={after}
+            applicable={draft.standing === 'offered'}
+          />
         </section>
       )}
       {draft.standing === 'offered' && (

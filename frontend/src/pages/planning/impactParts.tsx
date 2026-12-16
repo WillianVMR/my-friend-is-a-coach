@@ -259,9 +259,14 @@ export function Zones({ before, after }: Sides) {
 /**
  * The rules broken after the change, a new one marked "New", and those broken
  * now when there are any; a broken rule warns and never blocks (decided in
- * step 11 of stage 3).
+ * step 11 of stage 3), which it says while the change can still be applied
+ * (`applicable`; a draft of the coach's no longer offered cannot be).
  */
-export function Rules({ before, after }: Sides) {
+export function Rules({
+  before,
+  after,
+  applicable = true,
+}: Sides & { applicable?: boolean }) {
   return (
     <div className={styles.impactPart}>
       <ViolationList
@@ -277,9 +282,11 @@ export function Rules({ before, after }: Sides) {
           violations={before.violations}
         />
       )}
-      <p className={styles.says}>
-        A broken rule is a warning. You can apply the change anyway.
-      </p>
+      {applicable && (
+        <p className={styles.says}>
+          A broken rule is a warning. You can apply the change anyway.
+        </p>
+      )}
     </div>
   )
 }
