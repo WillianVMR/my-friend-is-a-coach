@@ -71,6 +71,15 @@ _START, _FREE, _LEAVE = 0, 1, 2
 
 Channel = Literal["power", "pace", "heart_rate"]
 
+# Why a key session's work is not measured, in the order the cases are tried
+# (`app.adaptation.reads.key_work`); the page gives each its fixed sentence
+# (`app.api.matched`).
+WorkUnmeasuredCase = Literal[
+    "swim", "two_anchors", "not_fetched", "no_power", "no_speed", "no_heart_rate"
+]
+# Why a session whose work steps hold a ceiling has it unchecked, in the same way.
+CeilingUncheckedCase = Literal["no_lthr", "work_not_found", "no_heart_rate"]
+
 # The channel a work step's anchor is read against.
 CHANNEL_OF: dict[Anchor, Channel] = {
     "ftp": "power",

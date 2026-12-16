@@ -27,13 +27,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adaptation.matching import ActivityMatch, Matching, Pair
-from app.adaptation.measured import Channel, measure
-from app.adaptation.reads import channels, matches
+from app.adaptation.measured import CeilingUncheckedCase, Channel, WorkUnmeasuredCase
+from app.adaptation.reads import key_work, matches
 from app.athlete.availability import clock_text
 from app.athlete.load import Source, load_brought
 from app.db.models import Activity, Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
-from app.planner.model import Anchor, Item, flat_steps
+from app.planner.model import Item
 
 # The digits a ratio is answered with.
 RATIO_DIGITS = 6
@@ -97,11 +97,6 @@ class SessionCeiling(BaseModel):
     # The server's verdict: `above` is more than 5% of `seconds` (`CEILING_OVER_SHARE`).
     over: bool
 
-
-WorkUnmeasuredCase = Literal[
-    "swim", "two_anchors", "not_fetched", "no_power", "no_speed", "no_heart_rate"
-]
-CeilingUncheckedCase = Literal["no_lthr", "work_not_found", "no_heart_rate"]
 
 # Why a key session's work is not measured, each case with its fixed sentence, in the
 # order the cases are tried.
@@ -362,20 +357,6 @@ def session_done(
     )
 
 
-# The stored channel each anchor's work is read on (`app.ingestion.streams.CHANNELS`).
-_EFFORT_CHANNEL: dict[Anchor, str] = {
-    "ftp": "power",
-    "threshold_pace": "speed",
-    "lthr": "heart_rate",
-}
-# The case of each anchor's work when its channel is not there.
-_NO_CHANNEL: dict[Anchor, WorkUnmeasuredCase] = {
-    "ftp": "no_power",
-    "threshold_pace": "no_speed",
-    "lthr": "no_heart_rate",
-}
-
-
 def _work(
     session: Session,
     activity_id: uuid.UUID,
@@ -390,45 +371,21 @@ def _work(
     """A key session's work and ceiling as its page answers them, or why not (step 3 of
     stage 4). All four null for a session with no work step.
 
-    The cases are tried in the order of `WORK_UNMEASURED` and `CEILING_UNCHECKED`, and
-    the first that holds is answered. The activity's channels are read, in one query,
-    only when every case before the channel's has passed.
+    Whether and how the work is measured is decided by `key_work`
+    (`app.adaptation.reads`), the one place the weekly rules ask too; here its answer
+    is put as the page gives it, the shares rounded to `RATIO_DIGITS`.
     """
-    work_items = [step for step in flat_steps(steps) if step.kind == "work"]
-    if not work_items:
+    found = key_work(
+        session,
+        activity_id,
+        sport=sport,
+        steps=steps,
+        fetched=fetched,
+        measured_power=measured_power,
+    )
+    if found is None:
         return None, None, None, None
-    ceilings = [step.hr_ceiling for step in work_items if step.hr_ceiling is not None]
-    # A ceiling with no beats: the plan held no LTHR of the session's sport.
-    no_lthr = any(one.beats is None for one in ceilings)
-    anchors = {step.anchor for step in work_items}
-
-    unmeasured: WorkUnmeasuredCase | None = None
-    measured = None
-    if sport == "swim":
-        unmeasured = "swim"
-    elif len(anchors) > 1:
-        unmeasured = "two_anchors"
-    elif not fetched:
-        unmeasured = "not_fetched"
-    else:
-        (anchor,) = anchors
-        effort = _EFFORT_CHANNEL[anchor]
-        wanted = {"time", effort}
-        if ceilings and not no_lthr:
-            wanted.add("heart_rate")
-        read = (
-            {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
-        )
-        if "time" not in read or effort not in read:
-            unmeasured = _NO_CHANNEL[anchor]
-        else:
-            measured = measure(
-                steps,
-                time=read["time"],
-                effort=read[effort],
-                heart_rate=read.get("heart_rate"),
-            )
-
+    measured = found.measured
     work = (
         None
         if measured is None
@@ -445,41 +402,35 @@ def _work(
     )
     work_unmeasured = (
         None
-        if unmeasured is None
-        else WorkUnmeasured(case=unmeasured, sentence=WORK_UNMEASURED[unmeasured])
+        if found.unmeasured is None
+        else WorkUnmeasured(case=found.unmeasured, sentence=WORK_UNMEASURED[found.unmeasured])
     )
-    if not ceilings:
+    if not found.ceilings:
         return work, work_unmeasured, None, None
-    # The first case that holds; `measure` gave a ceiling when it was handed the heart
-    # rate, which it is only when every ceiling has its beats.
-    unchecked: CeilingUncheckedCase
-    if no_lthr:
-        unchecked = "no_lthr"
-    elif measured is None:
-        unchecked = "work_not_found"
-    elif measured.ceiling is None:
-        unchecked = "no_heart_rate"
-    else:
-        checked = measured.ceiling
+    if found.unchecked is not None:
         return (
             work,
             work_unmeasured,
-            SessionCeiling(
-                beats=checked.beats,
-                seconds=checked.seconds,
-                above=checked.above,
-                share_above=0.0
-                if checked.seconds == 0
-                else round(checked.above / checked.seconds, RATIO_DIGITS),
-                over=checked.over,
-            ),
             None,
+            CeilingUnchecked(case=found.unchecked, sentence=CEILING_UNCHECKED[found.unchecked]),
         )
+    # Checked: `key_work` answers no case only when `measure` gave the ceiling.
+    checked = None if measured is None else measured.ceiling
+    if checked is None:
+        raise ValueError("a ceiling with no case is one measured")
     return (
         work,
         work_unmeasured,
+        SessionCeiling(
+            beats=checked.beats,
+            seconds=checked.seconds,
+            above=checked.above,
+            share_above=0.0
+            if checked.seconds == 0
+            else round(checked.above / checked.seconds, RATIO_DIGITS),
+            over=checked.over,
+        ),
         None,
-        CeilingUnchecked(case=unchecked, sentence=CEILING_UNCHECKED[unchecked]),
     )
 
 

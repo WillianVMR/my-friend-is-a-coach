@@ -15,12 +15,15 @@ nothing. No clock is read here: `today` is the caller's.
   side, matched whole, and only what lies in the period is answered. A week
   read alone and the same week cut out of a month agree.
 
-`channels` reads one activity's stored channels, for the page of a key session
-whose work is measured (step 3 of stage 4): one query more, there alone.
+`channels` reads one activity's stored channels, for a key session whose work is
+measured (step 3 of stage 4): one query more. `key_work` is the one place that decides
+whether and how a key session's work is measured: the page of a planned session
+(`app.api.matched`) and the weekly rules of step 5 of stage 4 both ask it.
 """
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -29,11 +32,18 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
+from app.adaptation.measured import (
+    CeilingUncheckedCase,
+    Measured,
+    WorkUnmeasuredCase,
+    measure,
+)
 from app.athlete.load import Source, load_brought
 from app.athlete.week import DAYS_IN_A_WEEK, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.encoding import decode_samples
+from app.planner.model import Anchor, Item, flat_steps
 from app.planner.store import newest_plans
 
 # The sports a session can be of, and so the only activities read.
@@ -73,6 +83,114 @@ def channels(
             )
         )
     }
+
+
+# The stored channel each anchor's work is read on (`app.ingestion.streams.CHANNELS`).
+_EFFORT_CHANNEL: dict[Anchor, str] = {
+    "ftp": "power",
+    "threshold_pace": "speed",
+    "lthr": "heart_rate",
+}
+# The case of each anchor's work when its channel is not there.
+_NO_CHANNEL: dict[Anchor, WorkUnmeasuredCase] = {
+    "ftp": "no_power",
+    "threshold_pace": "no_speed",
+    "lthr": "no_heart_rate",
+}
+
+
+@dataclass(frozen=True)
+class KeyWork:
+    """A key session's work measured on its activity, or why not, and its heart rate
+    ceiling checked, or why not (step 3 of stage 4)."""
+
+    # Exactly one of the two.
+    measured: Measured | None
+    unmeasured: WorkUnmeasuredCase | None
+    # Whether some work step holds a heart rate ceiling.
+    ceilings: bool
+    # Why the ceiling is not checked; None when it is (`measured.ceiling`) or there is none.
+    unchecked: CeilingUncheckedCase | None
+
+    @property
+    def over_ceiling(self) -> bool:
+        """Whether the ceiling is checked and over (pick 2a of step 3)."""
+        return (
+            self.measured is not None
+            and self.measured.ceiling is not None
+            and self.unchecked is None
+            and self.measured.ceiling.over
+        )
+
+
+def key_work(
+    session: Session,
+    activity_id: uuid.UUID,
+    *,
+    sport: str,
+    steps: Sequence[Item],
+    fetched: bool,
+    measured_power: bool,
+) -> KeyWork | None:
+    """Whether and how the work of a key session carried out by the activity `activity_id`
+    is measured: the one place that decides it (steps 3 and 5 of stage 4). None for a
+    session with no work step.
+
+    `sport` and `steps` are the session's; `fetched` whether the activity's recording is
+    fetched, `measured_power` whether its power was measured by a meter. The cases are
+    tried in the order of `WorkUnmeasuredCase` and `CeilingUncheckedCase`, and the first
+    that holds is answered. The activity's channels are read, in one query, only when
+    every case before the channel's has passed.
+    """
+    work_items = [step for step in flat_steps(steps) if step.kind == "work"]
+    if not work_items:
+        return None
+    ceilings = [step.hr_ceiling for step in work_items if step.hr_ceiling is not None]
+    # A ceiling with no beats: the plan held no LTHR of the session's sport.
+    no_lthr = any(one.beats is None for one in ceilings)
+    anchors = {step.anchor for step in work_items}
+
+    unmeasured: WorkUnmeasuredCase | None = None
+    measured = None
+    if sport == "swim":
+        unmeasured = "swim"
+    elif len(anchors) > 1:
+        unmeasured = "two_anchors"
+    elif not fetched:
+        unmeasured = "not_fetched"
+    else:
+        (anchor,) = anchors
+        effort = _EFFORT_CHANNEL[anchor]
+        wanted = {"time", effort}
+        if ceilings and not no_lthr:
+            wanted.add("heart_rate")
+        read = (
+            {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
+        )
+        if "time" not in read or effort not in read:
+            unmeasured = _NO_CHANNEL[anchor]
+        else:
+            measured = measure(
+                steps,
+                time=read["time"],
+                effort=read[effort],
+                heart_rate=read.get("heart_rate"),
+            )
+
+    # The first case that holds; `measure` gave a ceiling when it was handed the heart
+    # rate, which it is only when every ceiling has its beats.
+    unchecked: CeilingUncheckedCase | None = None
+    if not ceilings:
+        unchecked = None
+    elif no_lthr:
+        unchecked = "no_lthr"
+    elif measured is None:
+        unchecked = "work_not_found"
+    elif measured.ceiling is None:
+        unchecked = "no_heart_rate"
+    return KeyWork(
+        measured=measured, unmeasured=unmeasured, ceilings=bool(ceilings), unchecked=unchecked
+    )
 
 
 def _planned(session: Session, plan_ids: list[uuid.UUID], lo: date, hi: date) -> list[Planned]:
