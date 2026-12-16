@@ -18,7 +18,10 @@ nothing. No clock is read here: `today` is the caller's.
 `channels` reads one activity's stored channels, for a key session whose work is
 measured (step 3 of stage 4): one query more. `key_work` is the one place that decides
 whether and how a key session's work is measured: the page of a planned session
-(`app.api.matched`) and the weekly rules of step 5 of stage 4 both ask it.
+(`app.api.matched`) and the weekly rules (`adaptation`, step 5 of stage 4) both ask it.
+
+`adaptation` gathers what the weekly rules (`app.adaptation.weekly`) take for a week to
+be made, and writes nothing.
 """
 
 import uuid
@@ -38,13 +41,32 @@ from app.adaptation.measured import (
     WorkUnmeasuredCase,
     measure,
 )
+from app.adaptation.weekly import (
+    Adaptation,
+    Found,
+    KeySession,
+    Proposal,
+    adapt,
+    climbs_of,
+    runs_of,
+)
 from app.athlete.load import Source, load_brought
-from app.athlete.week import DAYS_IN_A_WEEK, duration, week_of
+from app.athlete.profile import sports_of
+from app.athlete.thresholds import ftp_assessed
+from app.athlete.week import DAYS_IN_A_WEEK, Week, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.encoding import decode_samples
+from app.methodology.loader import LoadedMethodology
 from app.planner.model import Anchor, Item, flat_steps
-from app.planner.store import newest_plans
+from app.planner.store import (
+    key_sessions_planned,
+    newest_plan_of_week,
+    newest_plans,
+    reference_inputs,
+    series_last_day,
+    session_values,
+)
 
 # The sports a session can be of, and so the only activities read.
 SPORTS = ("bike", "run", "swim")
@@ -277,5 +299,163 @@ def _done(session: Session, athlete: Athlete, lo: date, hi: date) -> list[Done]:
                 ),
                 load=None if brought is None else brought.load,
             )
+        )
+    return found
+
+
+# The classes of a pair whose work is measured for the weekly rules: a partial or a
+# missed session does not count whatever its work says, and one with no class is not
+# judged.
+_MEASURED_KINDS = frozenset({"done_as_planned", "exceeded"})
+
+
+def adaptation(
+    session: Session,
+    athlete: Athlete,
+    week: Week,
+    methodology: LoadedMethodology,
+    *,
+    today: date,
+) -> Adaptation:
+    """The weekly rules for the week to be made, `week`, made with `methodology`, read from
+    the tables (spec 13.2; step 5 of stage 4). Writes nothing; `today` is the caller's.
+
+    No route calls it yet, and Generate does not read it (ruling 8): step 7 of stage 4
+    does. What it reads, each as what reads it already does:
+
+    - the planned sports (`sports_of`), and what `reference_load` takes
+      (`reference_inputs`, `series_last_day`), the loads done of the week before
+      among them;
+    - the stored target of the week before, from its newest plan's generated week;
+    - the key sessions `levels_last_planned` reads (`key_sessions_planned`); of the
+      runs (`runs_of`), the matching (`matches`) over the days from the oldest to
+      the Sunday before `week`, then, for each paired session done as planned or
+      exceeded, its work as its page measures it (`key_work`): the sessions' rows in
+      one query, their activities' in one, and the channels of each in one;
+    - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
+      the verdict is `proposed`.
+    """
+    athlete_id = athlete.id
+    sports = sports_of(athlete)
+    judged = week_of(week.first_day - timedelta(days=DAYS_IN_A_WEEK))
+    reference = reference_inputs(session, athlete_id, week, methodology, sports)
+    last_day = series_last_day(session, athlete_id)
+
+    newest = newest_plan_of_week(session, athlete_id, judged.first_day)
+    target = (
+        None
+        if newest is None
+        else session.scalars(
+            select(PlanWeek.target_load).where(
+                PlanWeek.plan_id == newest.id, PlanWeek.week_start == judged.first_day
+            )
+        ).one()
+    )
+
+    history = [
+        KeySession(
+            id=one.id, template_id=one.template_id, level=one.level, day=one.day, start=one.start
+        )
+        for one in key_sessions_planned(session, athlete_id, week, methodology)
+    ]
+    climbs = climbs_of(methodology)
+    in_runs = [one for run in runs_of(history, week, climbs).values() for one in run.sessions]
+    found = _found(session, athlete, in_runs, week, today=today)
+
+    assessed = ftp_assessed(session, athlete_id, today)
+    proposal = (
+        Proposal(value=assessed.assessment.estimate.value, in_force=assessed.held.value)
+        if assessed.assessment.verdict == "proposed"
+        and assessed.assessment.estimate is not None
+        and assessed.held is not None
+        else None
+    )
+    return adapt(
+        week,
+        target=target,
+        done=reference.done,
+        series_last_day=last_day,
+        planned=reference.planned,
+        set_in_a_brief=reference.set_in_a_brief,
+        cycle_weeks=reference.weeks,
+        history=history,
+        found=found,
+        climbs=climbs,
+        proposal=proposal,
+    )
+
+
+def _found(
+    session: Session,
+    athlete: Athlete,
+    in_runs: Sequence[KeySession],
+    week: Week,
+    *,
+    today: date,
+) -> dict[uuid.UUID, Found]:
+    """What is known of the sessions of the runs, by id; a session the matching gives no
+    class is not named. No query when there is no run."""
+    if not in_runs:
+        return {}
+    matching = matches(
+        session,
+        athlete,
+        min(one.day for one in in_runs),
+        week.first_day - timedelta(days=1),
+        today=today,
+    )
+    wanted = {one.id for one in in_runs}
+    by_id = {one.planned.id: one for one in matching.sessions if one.planned.id in wanted}
+    to_measure = {
+        planned_id: one.pair.done_id
+        for planned_id, one in by_id.items()
+        if one.pair is not None and one.kind in _MEASURED_KINDS
+    }
+    rows = (
+        {
+            row.id: row
+            for row in session.scalars(
+                select(PlannedSessionRow).where(PlannedSessionRow.id.in_(to_measure))
+            )
+        }
+        if to_measure
+        else {}
+    )
+    activities = (
+        {
+            row.id: row
+            for row in session.execute(
+                select(Activity.id, Activity.streams_fetched_at, Activity.measured_power).where(
+                    Activity.id.in_(to_measure.values())
+                )
+            )
+        }
+        if to_measure
+        else {}
+    )
+    found: dict[uuid.UUID, Found] = {}
+    for planned_id, one in by_id.items():
+        if one.kind is None:
+            continue
+        work = None
+        if planned_id in to_measure:
+            row = rows[planned_id]
+            (value,) = session_values([row])
+            activity = activities[to_measure[planned_id]]
+            work = key_work(
+                session,
+                activity.id,
+                sport=row.sport,
+                steps=value.steps,
+                fetched=activity.streams_fetched_at is not None,
+                measured_power=activity.measured_power is True,
+            )
+        measured = None if work is None else work.measured
+        found[planned_id] = Found(
+            kind=one.kind,
+            channel=None if measured is None else measured.channel,
+            found=0 if measured is None else measured.found,
+            below=0 if measured is None else measured.below,
+            over_ceiling=work is not None and work.over_ceiling,
         )
     return found
