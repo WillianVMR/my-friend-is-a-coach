@@ -10,7 +10,7 @@ import type {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDateTime } from '../../format'
-import { SessionLine } from './ImpactPanel'
+import { SessionLine } from './impactParts'
 import styles from './planning.module.css'
 import { ViolationList } from './violations'
 import { useEditor } from './weekEditor'
