@@ -1888,3 +1888,43 @@ def test_a_session_resized_changes_the_reading(
     resized = apply(week, [ResizeSession(EASY_RIDE, 2_700)], editing(three))
     assert isinstance(resized, tuple), resized
     assert reading_of(resized) != reading_of(week)
+
+
+# --- the sessions a command names (step 9 of stage 4, ruling 4) --------------------------------
+
+
+def test_the_sessions_a_command_names_and_whether_one_was_trained() -> None:
+    from uuid import uuid7
+
+    from app.editing.commands import (
+        AddSession,
+        DeleteSession,
+        LockSession,
+        MoveSession,
+        RevertChange,
+        SkipSession,
+        SwapSessions,
+        names_trained,
+        sessions_named,
+    )
+
+    one, other, third = uuid7(), uuid7(), uuid7()
+    swap = SwapSessions(one=one, other=other)
+    move = MoveSession(session=third, day=date(2027, 1, 20), start=time(6))
+    add = AddSession(
+        day=date(2027, 1, 20), start=time(6), template="made_up", level=None, seconds=3600
+    )
+
+    assert sessions_named(swap) == (one, other)
+    assert sessions_named(move) == (third,)
+    assert [sessions_named(kind(session=one)) for kind in (SkipSession, DeleteSession)] == [
+        (one,),
+        (one,),
+    ]
+    assert sessions_named(LockSession(session=other)) == (other,)
+    assert sessions_named(add) == ()
+    assert sessions_named(RevertChange(change=one)) == ()
+    assert names_trained([add, move], frozenset({third}))
+    assert names_trained([swap], frozenset({other}))
+    assert not names_trained([add, move], frozenset({one, other}))
+    assert not names_trained([], frozenset({one}))

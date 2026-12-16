@@ -109,6 +109,8 @@ import type {
   ShownAbout,
   ShownMessage,
   ShownSessionsDraft,
+  ShownChangesDraft,
+  ChangesDraftCommand,
   SessionsDraftSession,
   Sport,
   StreamsBatch,
@@ -11578,6 +11580,26 @@ function withOutside<T>(
  *     and the Calendar then show the coach's sessions, each with its page,
  *     and the History says "Used the coach's sessions".
  *   A newer draft of either kind replaces an older one of either kind.
+ *   Of the coach's changes (step 9 of stage 4), looked for before all the
+ *   words above but "refuse" and "ceiling", in a scene that holds the week
+ *   Generate makes now (`?plan=planned`, say; in one without it the coach
+ *   says it is not planned and leaves no draft):
+ *   - "move": a draft of changes, previewed by this stand-in's editor: the
+ *     week's first easy session not locked moved to the next evening at
+ *     20:30 and a short easy session added before it at 17:15. "Apply this
+ *     change" applies it on Planning as one change (the History lists it),
+ *     and the card says the week has this change. Changing the week on
+ *     Planning after the draft was made leaves it past; a later change
+ *     after it was applied leaves it no longer applied, and past.
+ *   - "move twice": two drafts of changes in one turn; the first is shown
+ *     as replaced by the second.
+ *   - "move stale": a draft whose "Apply this change" is refused with the
+ *     sentence of a week changed since the draft; the card then stands as
+ *     past.
+ *   - "move refused": a draft whose "Apply this change" is refused with an
+ *     editor's sentence (a 422), which the card shows until the next press;
+ *     every press is refused.
+ *   A newer draft of any of the three kinds replaces an older one.
  *   - "bold": a reply with bold runs ("**") in a line of its own, in
  *     paragraphs and in both kinds of list, and a "**" left unclosed.
  *   - "gone", with a workout attached: refused before any stream (404) with
@@ -11644,6 +11666,7 @@ const SENT_TO_PROVIDER = [
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
   "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, the rules the week breaks, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
   "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
+  "When it drafts a change of a week through the editor: the commands it chose with its reason, and the week before and after them, with each session's day, time, title, length and load, the week's sums, fitness, fatigue and form, and the rules it breaks. Nothing is stored until you apply the change.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
 ]
@@ -11664,6 +11687,7 @@ const READING = {
   briefOptions: "Reading what the week's brief may set",
   draft: "Drafting the week's brief",
   sessions: "Writing the week's sessions",
+  changes: 'Proposed a change',
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -11732,6 +11756,7 @@ function athleteSaid(
     ended,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 
@@ -11751,6 +11776,7 @@ function coachSaid(
     ended: null,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 
@@ -12128,6 +12154,10 @@ function withStanding(
     sessions_drafts: message.sessions_drafts.map((draft) => ({
       ...draft,
       standing: sessionsStanding(draft, newest),
+    })),
+    changes_drafts: message.changes_drafts.map((draft) => ({
+      ...draft,
+      standing: changesStanding(draft, newest),
     })),
   }))
 }
@@ -12864,12 +12894,16 @@ function answerSessionsDraftUse(
   }
 }
 
-/** The newest draft of either kind in a conversation, which alone may be offered. */
+/** The newest draft of any of the three kinds in a conversation, which alone may be offered. */
 function newestDraftOf(one: MockConversation): string | undefined {
   let newest: string | undefined
   let at = -1
   for (const message of one.messages) {
-    for (const draft of [...message.drafts, ...message.sessions_drafts]) {
+    for (const draft of [
+      ...message.drafts,
+      ...message.sessions_drafts,
+      ...message.changes_drafts,
+    ]) {
       const order = draftOrder.get(draft.id) ?? 0
       if (order > at) {
         at = order
@@ -12878,6 +12912,215 @@ function newestDraftOf(one: MockConversation): string | undefined {
     }
   }
   return newest
+}
+
+// --- the coach's drafts of changes (step 9 of stage 4) ---
+
+/** The drafts of changes a turn can leave, by the words that chose it. */
+type ChangesDraftKind =
+  'move' | 'move-first' | 'move-second' | 'move-stale' | 'move-refused'
+
+/** What the stand-in keeps of a draft of changes beside what the screen is shown. */
+interface ChangesDraftKept {
+  /** The commands on their week, as POST /commands/preview takes them. */
+  sent: PreviewSent
+  /** Its use is refused with the sentence of a week changed since it. */
+  stale: boolean
+  /** Its use is refused with the editor's sentence of a day that has passed. */
+  refused: boolean
+  /** Applied; or refused as stale, and past. */
+  used: boolean
+  past: boolean
+  /** The History's change its use stored; null until it is used. */
+  change: string | null
+  /**
+   * The scene, and its week as the draft read it: an edit replaces the week,
+   * so a week no longer the same object is no longer as the draft read it.
+   */
+  scene: PlanScene
+  read: PlannedWeek
+}
+
+const changesDraftsKept = new Map<string, ChangesDraftKept>()
+
+/**
+ * A draft of changes to the week Generate makes now in a scene, which must
+ * hold it, previewed by the stand-in's own editor (`previewOf`):
+ *
+ * - `move`, `move-second`, `move-stale`, `move-refused`: the week's first easy
+ *   session not locked moved to the next day (the day before, from a Sunday)
+ *   at 20:30, and the sport's first easy template added that day at 17:15 at
+ *   its shortest length; a week with no such session has only the add.
+ * - `move-first`: the move alone, the first of two drafts in one turn, which
+ *   the second replaces.
+ *
+ * Undefined when the scene does not hold the week, or the editor refuses.
+ */
+function changesDraftOf(
+  kind: ChangesDraftKind,
+  scene: PlanScene,
+  inputs: Inputs,
+): ShownChangesDraft | undefined {
+  const monday = nextMondayNow()
+  const week = planStateOf(scene).weeks.get(monday)
+  if (week === undefined) return undefined
+  const out = week.sessions.find(
+    (one) => !one.key && !one.locked && !one.skipped,
+  )
+  const offset =
+    out === undefined ? 4 : (startOf(out.day) - startOf(monday)) / DAY_MS
+  const day = daysAfter(monday, offset === 6 ? 5 : offset + 1)
+  const sport = out?.sport ?? 'bike'
+  const easy = editTemplatesOf(scene).find(
+    (one) => !one.key && one.sport === sport && one.lengths !== null,
+  )
+  const commands: ChangesDraftCommand[] = []
+  if (out !== undefined) {
+    commands.push({
+      type: 'move_session',
+      session: out.id,
+      day,
+      start: '20:30',
+    })
+  }
+  if (kind !== 'move-first' && easy !== undefined) {
+    commands.push({
+      type: 'add_session',
+      day,
+      start: '17:15',
+      template: easy.id,
+      level: null,
+      seconds: easy.lengths![0]!,
+    })
+  }
+  if (commands.length === 0) return undefined
+  const sent: PreviewSent = { week_start: monday, commands }
+  const found = previewOf(sent, scene, inputs)
+  if (!('preview' in found)) return undefined
+  const id = coachId()
+  madeNow(id)
+  changesDraftsKept.set(id, {
+    sent,
+    stale: kind === 'move-stale',
+    refused: kind === 'move-refused',
+    used: false,
+    past: false,
+    change: null,
+    scene,
+    read: week,
+  })
+  const today = dayBefore(0)
+  const sunday = daysAfter(monday, 6)
+  return {
+    id,
+    week_start: monday,
+    week_end: sunday,
+    standing: 'offered',
+    // As the server works it out: the week has begun and is not over.
+    under_way: monday < today && today <= sunday,
+    why:
+      kind === 'move-first'
+        ? 'Made-up: the easy ride moves to the evening of the next day, which is free this week.'
+        : 'Made-up: the next evening is free this week, so the easy session moves there and a short one goes before it.',
+    commands,
+    before: found.preview.before,
+    after: found.preview.after,
+  }
+}
+
+/** Where a draft of changes stands now, as the server works it out at each read. */
+function changesStanding(
+  draft: ShownChangesDraft,
+  newest: string | undefined,
+): ShownChangesDraft['standing'] {
+  const kept = changesDraftsKept.get(draft.id)
+  if (kept !== undefined && appliedStill(kept)) return 'used'
+  if (draft.id !== newest) return 'replaced'
+  if (
+    kept === undefined ||
+    draft.week_end < dayBefore(0) ||
+    kept.past ||
+    planStateOf(kept.scene).weeks.get(draft.week_start) !== kept.read
+  ) {
+    return 'past'
+  }
+  return 'offered'
+}
+
+/** Whether a draft of changes is applied: its change is still the newest of its week. */
+function appliedStill(kept: ChangesDraftKept): boolean {
+  if (!kept.used) return false
+  const week = planStateOf(kept.scene).weeks.get(kept.sent.week_start)
+  const newest =
+    week === undefined ? undefined : currentChanges(kept.scene, week)[0]
+  return newest?.id === kept.change
+}
+
+/** `POST /coach/conversations/{id}/changes-drafts/{draft_id}/use`, roughly as the server answers it. */
+const A_CHANGES_DRAFT_USE =
+  /^POST \/api\/v1\/coach\/conversations\/([^/]+)\/changes-drafts\/([^/]+)\/use$/
+
+/**
+ * The use of a draft of changes: refused in the server's order (no such
+ * conversation, no such draft, a newer draft, a week changed since), else
+ * its commands previewed and applied by the stand-in's own editor, as one
+ * change of the week, and the plan answered. Used again while its change is
+ * the week's newest, it answers the plan and writes nothing.
+ */
+function answerChangesDraftUse(
+  conversationId: string,
+  draftId: string,
+  scene: PlanScene,
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  const one = foundConversation(conversationId)
+  if (one === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchConversation } }
+  }
+  const found = one.messages
+    .flatMap((message) => message.changes_drafts)
+    .find((draft) => draft.id === draftId)
+  const kept = changesDraftsKept.get(draftId)
+  if (found === undefined || kept === undefined) {
+    return { status: 404, body: { detail: COACH_SAYS.noSuchDraft } }
+  }
+  if (draftId !== newestDraftOf(one)) {
+    return { status: 409, body: { detail: COACH_SAYS.newerDraft } }
+  }
+  if (kept.used) {
+    if (!appliedStill(kept)) {
+      return { status: 409, body: { detail: SESSIONS_STALE } }
+    }
+    return {
+      status: 200,
+      body: planAnswer(scene, methodology, inputs, history),
+    }
+  }
+  if (
+    kept.stale ||
+    kept.past ||
+    scene !== kept.scene ||
+    planStateOf(scene).weeks.get(found.week_start) !== kept.read
+  ) {
+    kept.past = true
+    return { status: 409, body: { detail: SESSIONS_STALE } }
+  }
+  if (kept.refused) {
+    return { status: 422, body: { detail: COMMAND_SENTENCES.past_day } }
+  }
+  const previewed = previewCommands(kept.sent, scene, inputs, history)
+  if (previewed.status !== 200) return previewed
+  const { token } = previewed.body as CommandsPreview
+  const applied = applyCommands({ ...kept.sent, token }, scene, inputs, history)
+  if (applied.status !== 200) return applied
+  kept.change = (applied.body as CommandsApplied).change
+  kept.used = true
+  return {
+    status: 200,
+    body: planAnswer(scene, methodology, inputs, history),
+  }
 }
 
 // --- a turn's scripts ---
@@ -12896,6 +13139,7 @@ type TurnClose =
       unsupported: string[]
       drafts?: DraftKind[]
       sessions?: SessionsDraftKind[]
+      changes?: ChangesDraftKind[]
     }
   | { how: 'max_tokens' }
   | { how: 'rate_limited' }
@@ -13129,10 +13373,84 @@ const REFUSED_SESSIONS: Beat[] = [
   { end: { how: 'done', unsupported: [] } },
 ]
 
+/** What a turn that proposes a change reads first (step 9 of stage 4). */
+const CHANGES_READS: Beat[] = [
+  { pause: 1_200 },
+  { write: 'Let me read what the week holds.', every: 90 },
+  { read: READING.week },
+  { pause: 900 },
+  { read: READING.changes },
+  { pause: 1_200 },
+]
+
+const MOVE: Beat[] = [
+  ...CHANGES_READS,
+  {
+    write:
+      'Here is the change: the easy session moves to the next evening, with a short one before it. Apply it from the card if that suits you.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], changes: ['move'] } },
+]
+
+const MOVE_TWICE: Beat[] = [
+  ...CHANGES_READS,
+  { write: 'A first change: the easy session moves alone.', every: 110 },
+  { read: READING.changes },
+  { pause: 1_200 },
+  {
+    write:
+      'On second thought, a short session before it keeps the week whole. This second change replaces the first.',
+    every: 110,
+  },
+  {
+    end: {
+      how: 'done',
+      unsupported: [],
+      changes: ['move-first', 'move-second'],
+    },
+  },
+]
+
+const MOVE_STALE: Beat[] = [
+  ...CHANGES_READS,
+  {
+    write:
+      'Here is the change. If the week changes before you apply it, ask me for a new one.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], changes: ['move-stale'] } },
+]
+
+const MOVE_REFUSED: Beat[] = [
+  ...CHANGES_READS,
+  {
+    write: 'Here is the change. Apply it from the card if that suits you.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [], changes: ['move-refused'] } },
+]
+
+/** The same asked in a scene that does not hold the week Generate makes now. */
+const MOVE_NOT_PLANNED: Beat[] = [
+  ...CHANGES_READS,
+  {
+    write:
+      'Next week is not planned, so there is nothing of it I can change. Generate it first, then ask me again.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [] } },
+]
+
 /** The words that choose a script, in the order they are looked for. */
 const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['refuse', 'refuse'],
   ['ceiling', 'ceiling'],
+  // Of the coach's changes (step 9 of stage 4), before the words of drafts.
+  ['move refused', MOVE_REFUSED],
+  ['move stale', MOVE_STALE],
+  ['move twice', MOVE_TWICE],
+  ['move', MOVE],
   // Of the coach's sessions (step C4 of the coach), before the brief's words.
   ['refused sessions', REFUSED_SESSIONS],
   ['started', STARTED],
@@ -13162,6 +13480,13 @@ function scriptOf(
     const thisWeek = mondayOf(dayBefore(0))
     if (script === STARTED && !planStateOf(planScene).weeks.has(thisWeek)) {
       return STARTED_NOT_PLANNED
+    }
+    // A change is proposed only of a week the scene holds.
+    if (
+      [MOVE, MOVE_TWICE, MOVE_STALE, MOVE_REFUSED].includes(script as Beat[]) &&
+      !planStateOf(planScene).weeks.has(nextMondayNow())
+    ) {
+      return MOVE_NOT_PLANNED
     }
     return script
   }
@@ -13281,6 +13606,7 @@ async function playTurn(
   beats: Beat[],
   response: ServerResponse,
   planScene: PlanScene,
+  inputs: Inputs,
 ): Promise<void> {
   coachState.running.add(one.id)
   response.writeHead(200, STREAM_HEADERS)
@@ -13327,7 +13653,16 @@ async function playTurn(
       write(eventOf({ event: 'tool', data: { label: beat.read } }))
       keep()
     } else {
-      endTurn(one, athlete, beat.end, said, writing, response, planScene)
+      endTurn(
+        one,
+        athlete,
+        beat.end,
+        said,
+        writing,
+        response,
+        planScene,
+        inputs,
+      )
       return
     }
   }
@@ -13348,6 +13683,7 @@ function endTurn(
   writing: string,
   response: ServerResponse,
   planScene: PlanScene,
+  inputs: Inputs,
 ): void {
   const last = coachSaid(writing)
   switch (close.how) {
@@ -13358,6 +13694,9 @@ function endTurn(
       last.sessions_drafts = (close.sessions ?? []).map((kind) =>
         sessionsDraftOf(kind, planScene),
       )
+      last.changes_drafts = (close.changes ?? [])
+        .map((kind) => changesDraftOf(kind, planScene, inputs))
+        .filter((draft) => draft !== undefined)
       one.messages.push(...said, last)
       athlete.ended = FINISHED
       addTokens(one.tokens, TURN_TOKENS)
@@ -13466,6 +13805,7 @@ function coachTurn(
   response: ServerResponse,
   planScene: PlanScene,
   findWorkout: FindWorkout,
+  inputs: Inputs,
 ): void {
   const one = foundConversation(id)
   if (one === undefined) {
@@ -13495,7 +13835,7 @@ function coachTurn(
       replayTurn(one, stored, response)
     } else {
       // Unfinished: continued, and this time it finishes.
-      void playTurn(one, stored, SHORT, response, planScene)
+      void playTurn(one, stored, SHORT, response, planScene, inputs)
     }
     return
   }
@@ -13546,7 +13886,7 @@ function coachTurn(
   const athlete = athleteSaid(said.text, null, said.client_id, found)
   one.messages.push(athlete)
   coachState.turnsToday += 1
-  void playTurn(one, athlete, script, response, planScene)
+  void playTurn(one, athlete, script, response, planScene, inputs)
 }
 
 /**
@@ -13597,6 +13937,7 @@ function coach(
       response,
       planScene,
       workoutFinder(referer),
+      inputsOf(referer),
     )
     return true
   }
@@ -13715,6 +14056,17 @@ function answer(
     return answerSessionsDraftUse(
       decodeURIComponent(usedDraft[1] ?? ''),
       decodeURIComponent(usedDraft[2] ?? ''),
+      planScene,
+      methodology,
+      inputs,
+      history,
+    )
+  }
+  const changedDraft = A_CHANGES_DRAFT_USE.exec(route)
+  if (changedDraft) {
+    return answerChangesDraftUse(
+      decodeURIComponent(changedDraft[1] ?? ''),
+      decodeURIComponent(changedDraft[2] ?? ''),
       planScene,
       methodology,
       inputs,
@@ -13962,7 +14314,8 @@ export function mockBackend(): Plugin {
           if (
             SLOW.has(route) ||
             A_DRAFT_GENERATE.test(route) ||
-            A_SESSIONS_DRAFT_USE.test(route)
+            A_SESSIONS_DRAFT_USE.test(route) ||
+            A_CHANGES_DRAFT_USE.test(route)
           ) {
             setTimeout(send, SLOW_MS)
           } else {

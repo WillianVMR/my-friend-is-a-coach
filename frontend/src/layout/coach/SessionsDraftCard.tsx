@@ -32,8 +32,11 @@ const SESSIONS_DRAFT_SAYS = {
   past: 'The week changed since this draft.',
 } as const
 
-/** What an offered draft of a week under way says under its heading. */
-const UNDER_WAY =
+/**
+ * What an offered draft of a week under way says under its heading; a draft
+ * of changes says it too (step 9 of stage 4).
+ */
+export const UNDER_WAY =
   'This week has started. Days that have passed stay as they are.'
 
 /**

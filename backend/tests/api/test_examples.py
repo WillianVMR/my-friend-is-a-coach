@@ -138,6 +138,9 @@ MODELS: dict[str, type[BaseModel]] = {
     # single change (step C4 of the coach).
     "coach-conversation-sessions.json": coach.ConversationDetail,
     "coach-conversation-sessions-change.json": coach.ConversationDetail,
+    # A conversation whose last message holds a draft of a change through the editor's
+    # commands (step 9 of stage 4).
+    "coach-conversation-changes.json": coach.ConversationDetail,
     "coach-event-text.json": coach.TextEvent,
     "coach-event-tool.json": coach.ToolEvent,
     "coach-event-done.json": coach.DoneEvent,

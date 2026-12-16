@@ -52,6 +52,7 @@ from app.editing.commands import (
     WriteSessions,
     apply,
     change_of,
+    names_trained,
 )
 from app.editing.preview import Checked, Preview, preview, reading_of, token
 from app.editing.stored import (
@@ -107,6 +108,10 @@ COACH = "coach"
 # The fixed sentence of a coach's draft used on a week whose sessions are no longer as
 # the draft read them (step C4 of the coach).
 WEEK_CHANGED = "The week changed since this draft. Ask the coach for a new one."
+
+# The fixed sentence of a change the coach drafts through the editor's commands that names a
+# session already trained (step 9 of stage 4, ruling 4; `names_trained`).
+TRAINED = "A session already trained is not changed by the coach."
 
 
 class CommandsRefused(Exception):
@@ -729,6 +734,46 @@ def use_written(
     )
 
 
+def use_commands(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+    week_start: date,
+    commands: Sequence[Command],
+    *,
+    read: str,
+) -> PlanChange:
+    """Apply the editor's commands the coach drafted to the week from `week_start`, as the
+    athlete accepted them, and store the change; the change (step 9 of stage 4).
+
+    The caller opens the transaction; this works inside it, under the lock an apply takes
+    (the athlete's row). The same draft used twice stores one change: when the plan's
+    newest change is the coach's with the same commands, it is the answer. Otherwise the
+    week is read as an edit reads it, and refused, having written nothing, with
+    `NOT_GENERATED` or `FILE_CHANGED` (`read_week`); `WEEK_CHANGED` when its sessions no
+    longer read as the draft read them (`read`, `reading_of` when it was made); `TRAINED`
+    when a command names a session paired with an activity today (`names_trained`); and
+    `CommandsRefused` when the editor refuses a command now. Written by the one path of a
+    change (`_stored`), as an apply writes, with `drafted_by` the coach.
+    """
+    lock_athlete(session, athlete)
+    plan = _plan_of(session, athlete, week_start)
+    stored = [command_to_json(one) for one in commands]
+    newest = newest_change(session, plan)
+    if newest is not None and newest.drafted_by == COACH and newest.commands == stored:
+        return newest
+    week = read_week(session, athlete, installed, tests, now, week_start)
+    if reading_of(week.held) != read:
+        raise Refused(WEEK_CHANGED)
+    if names_trained(commands, week.editing.trained):
+        raise Refused(TRAINED)
+    return _stored(
+        session, athlete, plan, now, _previewed(week, commands), stored, drafted_by=COACH
+    )
+
+
 def _stored(
     session: Session,
     athlete: Athlete,
@@ -740,8 +785,8 @@ def _stored(
     drafted_by: str | None,
 ) -> PlanChange:
     """Write the change previewed: every session changed in place, every one added as a
-    new row, and its `plan_change`; the one writer of both `apply_change` and
-    `use_written`."""
+    new row, and its `plan_change`; the one writer of `apply_change`, `use_written` and
+    `use_commands`."""
     read = found.read
     given = len(read.held)
     added: list[Held] = []

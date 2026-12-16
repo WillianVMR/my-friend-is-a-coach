@@ -648,6 +648,7 @@ def test_the_tool_is_registered_after_propose_brief_and_runs_once_an_answer() ->
     from app.chat.tools import TOOLS
 
     names = list(TOOLS)
-    assert names[-2:] == ["propose_brief", "propose_sessions"]
+    # Before propose_changes, registered last in step 9 of stage 4.
+    assert names[-3:] == ["propose_brief", "propose_sessions", "propose_changes"]
     assert TOOLS["propose_sessions"] is tool.PROPOSE_SESSIONS
     assert tool.PROPOSE_SESSIONS.once_an_answer

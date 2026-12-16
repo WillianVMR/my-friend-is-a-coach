@@ -87,6 +87,9 @@ made-up results and nothing run. It prints counts, timings, stop reasons, model
 names, the names of a draft's parts and yes or no, never text or an argument's
 value, and exits 0 when all three held, 1 when any did not, 2 when no provider or
 key is set. It is a real, paid call: run it only on the athlete's yes for that run.
+`--sessions` asks the sessions questions in place of the second and third, and
+`--changes` (step 9 of stage 4) a change of a made-up week through the editor's
+commands.
 
 ```bash
 docker compose exec backend python -m app.chat.check
@@ -1919,6 +1922,9 @@ both sides on every push.
     check of a call's arguments, which answers BAD_ARGUMENTS (R263). A change to a
     tool's schema or to what the adapter sends is not checked until the athlete
     runs `python -m app.chat.check` against the real provider; no test or CI does.
+    So a change to a tool's schema, a tool added or the prompt needs that
+    real-call check, the athlete's, before the push (`--changes` asks the question
+    of `propose_changes`).
   - `propose_sessions` writes into the week Generate makes or, by its argument
     `week`, the week under way once that week is made (`week_asked`, spec 15.3,
     since 2026-12-15); `next_week` stays Generate's rule alone, so do not widen it
@@ -2042,8 +2048,9 @@ both sides on every push.
     show `read` to the athlete, and change what `held_to_json` writes knowing it
     changes every reading.
   - Drafts of both kinds are found strictly by their tools' current models
-    (`drafts_of`, `sessions_drafts_of`), and their standings come from one
-    ordering of both: only the newest draft of either kind is offered. Each kind
+    (`drafts_of`, `sessions_drafts_of`, `changes_drafts_of`), and their standings
+    come from one ordering of all three: only the newest draft of any kind is
+    offered. Each kind
     has its example (`coach-conversation.json` for a brief's,
     `coach-conversation-sessions.json` and
     `coach-conversation-sessions-change.json` for sessions), and a written session
@@ -2058,6 +2065,17 @@ both sides on every push.
     number check's own reading): it is stored with the plan and shown on Planning,
     where no warning stands beside it. The instructions never write a zone as Z and
     a digit: the number check's support reads that digit as a number.
+- The coach's third draft (`propose_changes`, step 9 of stage 4, spec 15.3) is a
+  change through the editor's own commands, the ten that change sessions, found as
+  the other drafts are (`changes_drafts_of`). Its arguments are the preview route's
+  own command models (`SessionCommandSent` in `app/api/commands.py`), it is
+  previewed by the editor's own functions (`read_week`, `apply`, `preview`) and its
+  sides made by the route's (`preview_sides`), so it equals `POST /commands/preview`
+  field for field; applied, it goes through the editor's one path of a change
+  (`use_commands`, `_stored`), `drafted_by` `coach`. Do not give it a shape or a
+  preview of its own. A command naming a session already trained is refused at the
+  draft and at use by one function (`names_trained`); the editor by hand is not.
+  The three drafting tools are counted together by `once_an_answer`.
 - A session the coach wrote (`PlannedSession.written`, origin `coach`, migration
   0033, spec 10.2) has no template and no level: exactly one of `template_id` and
   `written` is set, and nothing may assume a template. What reads one (the

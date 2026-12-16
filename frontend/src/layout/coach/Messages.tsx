@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { ShownAbout, ShownMessage } from '../../api/types'
 import { SentChips } from './AboutChips'
+import { ChangesDraftCard } from './ChangesDraftCard'
 import styles from './coach.module.css'
 import { DraftCard } from './DraftCard'
 import { PlainText } from './PlainText'
@@ -80,6 +81,16 @@ export function Messages({
                 {conversationId !== null &&
                   reply.sessions_drafts.map((draft) => (
                     <SessionsDraftCard
+                      key={draft.id}
+                      conversationId={conversationId}
+                      draft={draft}
+                      onLeave={onLeave}
+                    />
+                  ))}
+                {/* And the drafts of changes of the turn, beside them (step 9 of stage 4). */}
+                {conversationId !== null &&
+                  reply.changes_drafts.map((draft) => (
+                    <ChangesDraftCard
                       key={draft.id}
                       conversationId={conversationId}
                       draft={draft}

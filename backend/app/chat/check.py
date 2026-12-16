@@ -2,6 +2,7 @@
 
     docker compose exec backend python -m app.chat.check
     docker compose exec backend python -m app.chat.check --sessions
+    docker compose exec backend python -m app.chat.check --changes
 
 Needs COACH_PROVIDER and its key. It builds the provider from the settings, as
 the application does, and asks it three made-up questions, one after the other.
@@ -111,6 +112,27 @@ answer. It holds when every call was accepted, the last draft that stood is for 
 under way, Friday's run in it is 15 minutes long, no session of a day before today
 changed in it, and the last answer ended with text.
 
+With `--changes` the first question is asked, and when it held the changes question (step 9
+of stage 4, "the coach asks the editor"). It shows that a model given the real instructions
+turns a request in plain language into the editor's commands through `propose_changes`. It
+is sent the instructions of the sessions question and the real tools' definitions, and a
+question that says it is a check with invented data and quotes the athlete: "Move
+Thursday's intervals to Saturday." The made-up week is planned and has not begun: today is
+the Friday before it, and it holds five sessions the coach wrote, each with a made-up id,
+threshold intervals on the Thursday and nothing on the Saturday (`changes_week`), on a
+rider's and a runner's made-up thresholds. `get_week` is answered with that week
+(`under_way_week_read`), whatever day it asked. The first draft of an answer, of
+`propose_changes`, is judged by the tool's own code (`reason_refusal`, `commands_of`,
+`judged_changes`) on that week; one for another week is refused as the editor refuses a
+week not generated. At most six calls. It prints, besides each call's lines: how many
+calls; whether `propose_changes` was called; how many drafts; how many were refused before
+one stood, by outcome (the schema, the reason, the week, the editor); whether one stood, and
+of the last that stood how many commands of each type it holds and whether it moves
+Thursday's intervals to the Saturday; the tokens and seconds; whether the reply's numbers
+are supported; and whether a tool was called twice in one answer. It holds when every call
+was accepted, the last draft that stood holds a `move_session` of Thursday's intervals to
+the Saturday, and the last answer ended with text.
+
 A real tool the model calls, other than those a question answers, is
 answered with a fixed error and nothing is run. The command opens no database
 connection and reads no stored data, asks nothing about the athlete and sends
@@ -196,6 +218,14 @@ from app.chat.tools.propose_brief import (
     DraftWeek,
     ProposeResult,
 )
+from app.chat.tools.propose_changes import (
+    PROPOSE_CHANGES,
+    ChangesWeek,
+    ProposeChangesArguments,
+    ProposeChangesResult,
+    commands_of,
+    judged_changes,
+)
 from app.chat.tools.propose_sessions import (
     NOT_PLANNED,
     PROPOSE_SESSIONS,
@@ -217,8 +247,9 @@ from app.chat.tools.week import (
     WeekDay,
     WeekResult,
 )
-from app.editing.commands import Editing, Held, Refusal, WriteSessions, apply
+from app.editing.commands import Editing, Held, MoveSession, Refusal, WriteSessions, apply
 from app.editing.preview import Checked, reading_of
+from app.editing.store import NOT_GENERATED
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_installed
 from app.methodology.schema import PhaseName, Sport
 from app.planner import written as planned_written
@@ -643,7 +674,31 @@ UNDER_WAY_NOT_ASKED = (
 )
 UNDER_WAY_HELD = "The question of the week under way held as the adapter expects."
 
-Scenario = Literal["brief", "sessions"]
+# --- the changes question ------------------------------------------------------------------------
+
+CHANGES_TOOL = PROPOSE_CHANGES.name
+CHANGES_QUESTION = (
+    "This is a check of a connection, with invented data only: nothing about a real athlete "
+    'is involved. The athlete writes: "Move Thursday\'s intervals to Saturday." Read the week '
+    "first, then draft the change."
+)
+# The reads, the draft, two more tries, and the final text.
+CHANGES_CALLS = 6
+# The Friday before the made-up week: every day of it is still to come.
+CHANGES_TODAY = _on(-3)
+# The session to move and the day the athlete asks for.
+CHANGES_INTERVALS = UNDER_WAY_SESSIONS[2][0]
+CHANGES_SATURDAY = _on(5)
+# The made-up week's own row, which a side's sessions name.
+CHANGES_WEEK_ID = uuid.UUID("01970000-0000-7000-8000-0000000000aa")
+CHANGES_ANSWERED = (WEEK_READ_TOOL, CHANGES_TOOL)
+OTHER_THAN_THE_CHANGES = json.dumps(
+    {"error": f"This check runs only {WEEK_READ_TOOL} and {CHANGES_TOOL}"}
+)
+CHANGES_NOT_ASKED = "The changes question was not asked, since the first did not hold."
+CHANGES_HELD = "The changes question held as the adapter expects."
+
+Scenario = Literal["brief", "sessions", "changes"]
 
 # A model's name is printed only when it is made of these.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
@@ -1288,6 +1343,226 @@ def under_way_week_read(read: ReadWeek) -> WeekResult:
     )
 
 
+def changes_week(methodology: LoadedMethodology) -> tuple[ReadWeek, ChangesWeek]:
+    """The made-up week of the changes question, held in memory as the editor holds a planned
+    week: the made-up sessions of the week under way's question but its long ride, so that
+    the Saturday is open, written by the editor's own command as the coach's, each given its
+    made-up id, read on the Friday before the week, judged against `methodology`'s build
+    phase. Nothing is read from a database. Given as `get_week` reads it (`ReadWeek`) and as
+    the change is judged on it (`ChangesWeek`)."""
+    editing = _editing(methodology, _MONDAY, CHANGES_TODAY, UNDER_WAY_SNAPSHOT, UNDER_WAY_SPORTS)
+    sessions = tuple(
+        one for one in UNDER_WAY_SESSIONS if one[1]["day"] != CHANGES_SATURDAY.isoformat()
+    )
+    written = tuple(planned_written.parse_session(one) for _, one in sessions)
+    made = apply((), (WriteSessions(remove=(), add=written),), editing)
+    if isinstance(made, Refusal):
+        raise RuntimeError(f"the made-up week of the check is refused as {made.case}")
+    held = tuple(
+        dataclasses.replace(one, id=one_id) for one, (one_id, _) in zip(made, sessions, strict=True)
+    )
+    checked = _checked(methodology, editing, dict.fromkeys(editing.week.days, UNDER_WAY_WINDOWS))
+    read = ReadWeek(
+        held=held,
+        editing=editing,
+        checked=checked,
+        target_load=UNDER_WAY_TARGET,
+        phase=methodology.phase(SESSIONS_PHASE),
+        read=reading_of(held),
+    )
+    return read, ChangesWeek(held=held, editing=editing, checked=checked, week_id=CHANGES_WEEK_ID)
+
+
+@dataclass
+class _Changed:
+    """What the changes question's drafts came to, in order: each draft's outcome (the
+    schema, the reason, the week, the editor, or that it stood), and the last that stood
+    with its commands' types and whether it moves Thursday's intervals to the Saturday."""
+
+    outcomes: list[str] = field(default_factory=list)
+    types: tuple[str, ...] = ()
+    moved: bool = False
+
+
+_WEEK = "the week"
+_EDITOR = "the editor"
+
+
+def _drafted_changes(
+    answer: _Answer, week: str, changes: ChangesWeek, changed: _Changed
+) -> tuple[Message, Message]:
+    """An answer of the changes question as the loop stores it, and the result of each of
+    its calls: the made-up week read, the first draft of the answer judged by the tool's own
+    code, the loop's "One brief at a time" for a second draft in one answer, and the fixed
+    error for any other tool."""
+    results: list[ToolResult] = []
+    drafted = False
+    for call in answer.calls:
+        if call.name == WEEK_READ_TOOL:
+            results.append(ToolResult(call_id=call.id, content=week, is_error=False))
+        elif call.name == CHANGES_TOOL and drafted:
+            results.append(_error(ONE_BRIEF, call))
+        elif call.name == CHANGES_TOOL:
+            drafted = True
+            results.append(_judge_changes(call, changes, changed))
+        else:
+            results.append(
+                ToolResult(call_id=call.id, content=OTHER_THAN_THE_CHANGES, is_error=True)
+            )
+    return _assistant(answer), Message(role="tool", parts=tuple(results))
+
+
+def _judge_changes(call: ToolCall, changes: ChangesWeek, changed: _Changed) -> ToolResult:
+    """A draft of a change as the tool answers it, on the made-up week; another week is
+    refused as the editor refuses a week not generated."""
+    try:
+        arguments = ProposeChangesArguments.model_validate_json(
+            json.dumps(call.arguments), strict=True
+        )
+    except ValidationError:
+        changed.outcomes.append(_SCHEMA)
+        return _error(BAD_ARGUMENTS, call)
+    why = arguments.why.strip()
+    asked = week_of(arguments.week_start)
+
+    def result(refused: str | None, found: ProposeChangesResult | None = None) -> ToolResult:
+        answered = found or ProposeChangesResult(
+            week_start=asked.first_day,
+            week_end=asked.last_day,
+            why=why,
+            refused=refused,
+            draft=None,
+        )
+        return ToolResult(call_id=call.id, content=answered.model_dump_json(), is_error=False)
+
+    refusal = reason_refusal(why)
+    if refusal is not None:
+        changed.outcomes.append(_REASON)
+        return result(refusal)
+    if arguments.week_start != changes.editing.week.first_day:
+        changed.outcomes.append(_WEEK)
+        return result(NOT_GENERATED.removesuffix("."))
+    commands = commands_of(arguments)
+    found = judged_changes(changes, commands)
+    if found.draft is None:
+        changed.outcomes.append(_EDITOR)
+    else:
+        changed.outcomes.append(_STOOD)
+        changed.types = tuple(one.type for one in arguments.commands)
+        changed.moved = any(
+            isinstance(one, MoveSession)
+            and one.session == CHANGES_INTERVALS
+            and one.day == CHANGES_SATURDAY
+            for one in commands
+        )
+    return result(
+        None,
+        ProposeChangesResult(
+            week_start=asked.first_day,
+            week_end=asked.last_day,
+            why=why,
+            refused=found.refused,
+            draft=found.draft,
+        ),
+    )
+
+
+def _changes_observed(
+    answers: Sequence[_Answer], changed: _Changed, supported: bool | None, out: TextIO
+) -> None:
+    """Print what the changes question's answers showed, as counts and verdicts only: never
+    a value of the arguments, a reason, a sentence or the model's text."""
+    called = any(call.name == CHANGES_TOOL for answer in answers for call in answer.calls)
+    print(f"{CHANGES_TOOL} called: {_yes(called)}", file=out)
+    outcomes = changed.outcomes
+    print(f"Drafts: {len(outcomes)}", file=out)
+    stood_at = outcomes.index(_STOOD) if _STOOD in outcomes else None
+    before = outcomes if stood_at is None else outcomes[:stood_at]
+    print(f"Refused before one stood: {len(before)} ({_counted(before)})", file=out)
+    print(f"A draft stood: {_yes(stood_at is not None)}", file=out)
+    if stood_at is not None:
+        print(
+            f"The last draft that stood, its commands by type: {_counted(changed.types)}", file=out
+        )
+        print(f"It moves Thursday's intervals to the Saturday: {_yes(changed.moved)}", file=out)
+    print(
+        "Tokens: input "
+        f"{sum(one.ended.usage.input_tokens for one in answers)}, output "
+        f"{sum(one.ended.usage.output_tokens for one in answers)}",
+        file=out,
+    )
+    print(f"Seconds: {sum(one.wall for one in answers):.1f}", file=out)
+    said = "not known" if supported is None else _yes(supported)
+    print(f"The reply's numbers all supported: {said}", file=out)
+    print(f"A tool called twice in one answer: {_yes(_twice(answers))}", file=out)
+
+
+def _changes_question(
+    provider: ChatProvider,
+    settings: Settings,
+    installed: Mapping[str, LoadedMethodology],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> bool:
+    """The changes question: whether it held. Drafts refused, warnings, a real tool called
+    and unsupported numbers are printed and fail nothing."""
+    methodology = _sessions_methodology(installed)
+    if methodology is None:
+        print(NO_METHODOLOGY, file=out)
+        return False
+    stable = _said("Changes", installed, out)
+    read, changes = changes_week(methodology)
+    week = under_way_week_read(read).model_dump_json()
+    sent = _Sent(
+        instructions=stable,
+        tools=TOOLS.specs,
+        max_output_tokens=settings.coach_max_output_tokens,
+    )
+    changed = _Changed()
+    failures: list[str] = []
+    provider_failed = False
+    answers: list[_Answer] = []
+    messages: tuple[Message, ...] = (Message(role="user", parts=(Text(CHANGES_QUESTION),)),)
+    number = 1
+    try:
+        while True:
+            answer = _ask(provider, sent, messages, clock)
+            answers.append(answer)
+            _report(number, answer, CHANGES_ANSWERED, out)
+            _timings(answer, out)
+            if not _asked_a_tool(answer) or number == CHANGES_CALLS:
+                break
+            messages = (*messages, *_drafted_changes(answer, week, changes, changed))
+            number += 1
+    except Exception as error:
+        print(f"Call {number}: failed, {_failure(error)}", file=out)
+        provider_failed = True
+    print(f"Calls made: {number}", file=out)
+    ended = not provider_failed and answers[-1].ended.stop_reason == "end"
+    supported = (
+        not unsupported_numbers(
+            reply_of(one.text for one in answers), instructions=stable, shown=messages
+        )
+        if ended
+        else None
+    )
+    _changes_observed(answers, changed, supported, out)
+    if provider_failed:
+        failures.append("the provider failed")
+    else:
+        if _STOOD not in changed.outcomes:
+            failures.append(f"no draft of {CHANGES_TOOL} stood")
+        elif not changed.moved:
+            failures.append("the last draft that stood does not move Thursday's intervals there")
+        if not ended:
+            failures.append("the last answer did not end with text")
+    if failures:
+        print(f"{NOT_AS_EXPECTED} in the changes question: {'; '.join(failures)}.", file=out)
+        return False
+    print(CHANGES_HELD, file=out)
+    return True
+
+
 @dataclass
 class _Written:
     """What a question's drafts of sessions came to, in order: each draft's outcome (the
@@ -1703,7 +1978,8 @@ def run_check(
     """Build the provider with `build` from `settings`, ask the first question, when it held
     the second, and when that held the third, both with the notes of `methodologies`; or,
     for the `sessions` scenario, the first question, when it held the sessions question,
-    and when that held the question of the week under way;
+    and when that held the question of the week under way; for the `changes` scenario, the
+    first question, and when it held the changes question;
     print what they showed to `out`, and give the exit status."""
     try:
         provider = build(settings)
@@ -1711,6 +1987,11 @@ def run_check(
         print(f"{FAILED['not_configured']}.", file=out)
         return 2
     print(f"Provider: {provider.name}, configured model {_name(settings.coach_model)}", file=out)
+    if scenario == "changes":
+        if not _first_question(provider, out, monotonic):
+            print(CHANGES_NOT_ASKED, file=out)
+            return 1
+        return 0 if _changes_question(provider, settings, methodologies, out, monotonic) else 1
     if scenario == "sessions":
         if not _first_question(provider, out, monotonic):
             print(SESSIONS_NOT_ASKED, file=out)
@@ -1732,12 +2013,17 @@ def main(argv: Sequence[str] = ()) -> int:
     """The check on the settings from the environment, the provider they name and the
     installed methodologies, loaded and checked as the application does, with the
     adapter's warnings let through to standard error. `--sessions` asks the sessions
-    question in place of the second and the third."""
+    question in place of the second and the third, and `--changes` the changes question."""
     said = list(argv)
-    if said not in ([], ["--sessions"]):
-        print("Usage: python -m app.chat.check [--sessions]", file=sys.stderr)
+    scenarios: dict[tuple[str, ...], Scenario] = {
+        (): "brief",
+        ("--sessions",): "sessions",
+        ("--changes",): "changes",
+    }
+    scenario = scenarios.get(tuple(said))
+    if scenario is None:
+        print("Usage: python -m app.chat.check [--sessions | --changes]", file=sys.stderr)
         return 2
-    scenario: Scenario = "sessions" if said else "brief"
     installed = load_installed(INSTALLED_DIR)
     check_notes(installed)
     handler = logging.StreamHandler(sys.stderr)
