@@ -138,6 +138,8 @@ const RUN: Partial<PlannedSessionDetail> = {
 
 /** A swim in the pool, made up: CSS 100 s plus 8 to 14 s, and 100 s less 4 to 1 s. */
 const SWIM: Partial<PlannedSessionDetail> = {
+  // Not done yet: the percentages of a pair are not the steps'.
+  done: null,
   title: 'Short swim intervals',
   start: '06:30',
   seconds: 744,

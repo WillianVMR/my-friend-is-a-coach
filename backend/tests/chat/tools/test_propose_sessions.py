@@ -163,9 +163,10 @@ def proposed_at(
 # --- one set of cases ----------------------------------------------------------------------
 
 
-def test_the_wire_and_the_planner_refuse_with_the_same_nine_cases_and_sentences() -> None:
+def test_the_wire_and_the_planner_refuse_with_the_same_ten_cases_and_sentences() -> None:
+    # Ten since step 2 of stage 4: `trained_session` (R265).
     assert get_args(RefusedCase) == get_args(written.RefusalCase)
-    assert len(get_args(RefusedCase)) == 9
+    assert len(get_args(RefusedCase)) == 10
     assert set(written.SENTENCES) == set(get_args(RefusedCase))
 
 

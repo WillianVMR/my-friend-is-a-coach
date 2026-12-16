@@ -13,9 +13,9 @@ template and no level (`PlannedSession.written`).
 What cannot be a session is refused here, whole, with one fixed sentence a case
 (`SENTENCES`): a shape the model or the workout text cannot hold, a threshold the
 snapshot lacks, a target outside S-TARGET's sane bounds, a day outside the week or
-passed, two sessions overlapping, a session to remove that is not there or is locked,
-and a draft that changes nothing. Everything else a week rule finds is a warning of
-the validator's, never a refusal.
+passed, two sessions overlapping, a session to remove that is not there, is locked or
+was already trained (step 2 of stage 4, R265), and a draft that changes nothing.
+Everything else a week rule finds is a warning of the validator's, never a refusal.
 
 The shapes check themselves when made and raise `Refused`; its `where` names the field
 inside the value refused (`steps[2].seconds`). `parse_session` reads a session from
@@ -25,7 +25,7 @@ table, no clock (today is given), no client.
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any, Literal, Protocol, get_args
@@ -78,6 +78,7 @@ RefusalCase = Literal[
     "overlap",
     "no_such_session",
     "locked_session",
+    "trained_session",
     "changes_nothing",
 ]
 
@@ -92,6 +93,7 @@ SENTENCES: dict[RefusalCase, str] = {
     "overlap": "Two sessions overlap in time.",
     "no_such_session": "A session to remove is not in the week.",
     "locked_session": "A session to remove is locked.",
+    "trained_session": "A session to remove was already trained.",
     "changes_nothing": "The draft changes nothing.",
 }
 
@@ -634,21 +636,25 @@ def week_as_written[H: HeldSession](
     week: Week,
     today: date,
     snapshot: Snapshot,
+    trained: Collection[UUID],
 ) -> WrittenWeek[H] | WrittenRefusal:
     """The week's sessions as they would stand after the draft, or why the draft cannot be.
 
     `held` are the week's stored sessions, deleted ones included (they are not in the
-    week and are passed over). `remove` names sessions by id; with `remove_all`, every
-    held session that is not deleted, not locked and not of a day before `today` goes
-    too, and those stay without an error. Each of `add` is built against `snapshot`
-    (`build`).
+    week and are passed over). `trained` are the ids of the week's sessions paired with
+    an activity (`app.adaptation.matching`): a session already trained is kept like a
+    day that has passed (step 2 of stage 4, R265). `remove` names sessions by id; with
+    `remove_all`, every held session that is not deleted, not locked, not of a day
+    before `today` and not trained goes too, and those stay without an error. Each of
+    `add` is built against `snapshot` (`build`).
 
     Checked in this order, the first found answered, its `where` named from the
     arguments:
 
     1. Each id of `remove`, in order: `no_such_session` when no held session that is
        not deleted has it (or it is named twice), `locked_session` when it is locked,
-       `past_day` when its day is before `today`.
+       `past_day` when its day is before `today`, `trained_session` when it is among
+       `trained`.
     2. Each session of `add`, in order: `outside_the_week` when its day is not one of
        the week's, `past_day` when it is before `today`, then `build`'s refusals.
     3. `overlap`, among the added and the held sessions that stay planned, on the
@@ -670,6 +676,8 @@ def week_as_written[H: HeldSession](
             return WrittenRefusal("locked_session", where)
         if found.session.day < today:
             return WrittenRefusal("past_day", where)
+        if session_id in trained:
+            return WrittenRefusal("trained_session", where)
         going[session_id] = found
     if remove_all:
         for one in standing:
@@ -677,6 +685,7 @@ def week_as_written[H: HeldSession](
                 one.id is not None
                 and not one.locked
                 and one.session.day >= today
+                and one.id not in trained
                 and one.id not in going
             ):
                 going[one.id] = one

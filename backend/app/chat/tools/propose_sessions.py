@@ -223,7 +223,7 @@ class ProposeSessionsArguments(_Closed):
 # --- the result -------------------------------------------------------------------------------
 
 # Why a draft cannot be, each with its fixed sentence (`app.planner.written.SENTENCES`); a
-# draft with one of them is refused whole. The planner's own nine: one set of cases and
+# draft with one of them is refused whole. The planner's own ten: one set of cases and
 # sentences for the tool, the draft and the command that writes it.
 RefusedCase = RefusalCase
 

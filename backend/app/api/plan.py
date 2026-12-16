@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
+from app.api.matched import SessionDone, session_done
 from app.api.planned import (
     EditViolation,
     MadeSession,
@@ -813,6 +814,11 @@ class PlannedSessionDetail(PlanSession):
     test: SessionTest | None
     # Why the session, as the coach wrote it; null unless `written` (step C4 of the coach).
     purpose: str | None
+    # The activity that carried it out, with its class (`app.api.matched`); null for a
+    # session with no pair (step 2 of stage 4).
+    done: SessionDone | None
+    # Its class is missed; then `done` is null. A skipped session is neither.
+    missed: bool
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -1125,7 +1131,12 @@ def read_planned_session(
 
     `tests`, the installed threshold tests, says whether the session is a test (`test`);
     without them, as the coach's tools read, `test` is null (step 16 of stage 3, part
-    2)."""
+    2).
+
+    `now` says too what carried the session out (`done`) and whether it is missed, from
+    the matching of its day and the days beside it (`app.api.matched.session_done`);
+    without it, as the coach's tools read, `done` is null and `missed` false: what the
+    coach reads of the match is step 10's (step 2 of stage 4)."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
@@ -1205,6 +1216,11 @@ def read_planned_session(
         # before it did could still have one.
         text = None
     published = row.remote_event_id is not None
+    done, missed = (
+        (None, False)
+        if now is None
+        else session_done(session, athlete, row.id, row.local_date, today=today_of(athlete, now))
+    )
     return PlannedSessionDetail.model_validate(
         {
             **session_fields(
@@ -1235,6 +1251,8 @@ def read_planned_session(
             # The coach's purpose of a session it wrote, null for any other (step C4 of
             # the coach); the table holds one exactly when it holds no template.
             "purpose": row.purpose,
+            "done": done,
+            "missed": missed,
         }
     )
 

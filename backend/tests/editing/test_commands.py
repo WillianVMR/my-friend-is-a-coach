@@ -1783,6 +1783,59 @@ def test_a_draft_is_written_in_a_change_of_its_own(
     assert sentence_of(answer) == "The coach's sessions are written in a change of their own"  # type: ignore[arg-type]
 
 
+# A session already trained (step 2 of stage 4, R265): the week's sessions paired with an
+# activity are given to the editing (`Editing.trained`). Which ones is the matching's; here
+# the Thursday ride is said to be trained, the rule being only that the draft keeps it.
+
+
+def trained(methodology: LoadedMethodology, *ids: UUID) -> Editing:
+    return dataclasses.replace(editing(methodology), trained=frozenset(ids))
+
+
+def test_a_draft_that_removes_a_trained_session_is_refused(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [WriteSessions(remove=(EASY_RIDE,), add=())], trained(three, EASY_RIDE))
+    written_refused(answer, "trained_session", "remove[0]")
+    assert sentence_of(answer) == "A session to remove was already trained"  # type: ignore[arg-type]
+
+
+def test_a_whole_week_written_keeps_a_trained_session(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(
+        week,
+        [WriteSessions(remove=(), add=(written_run(SUNDAY, "08:00"),), remove_all=True)],
+        trained(three, EASY_RIDE),
+    )
+    assert isinstance(answer, tuple), answer
+    # As the whole week above, but the Thursday ride stays as it was.
+    changed_only(answer, week, 2, 4, 6, 7)
+    assert by_id(answer, 1) == week[0]
+
+
+def test_another_command_is_as_it_was_on_a_trained_session(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    """Only the coach's draft reads the trained sessions: the editor by hand may still
+    change one (step 2 of stage 4, left out of it)."""
+    for command in (
+        MoveSession(EASY_RIDE, SATURDAY, time(17)),
+        DeleteSession(EASY_RIDE),
+    ):
+        answer = apply(week, [command], trained(three, EASY_RIDE))
+        assert isinstance(answer, tuple), answer
+        assert answer == apply(week, [command], editing(three))
+
+
+def test_an_editing_holds_its_trained_sessions_as_ids(three: LoadedMethodology) -> None:
+    assert editing(three).trained == frozenset()
+    with pytest.raises(ValueError, match="trained sessions"):
+        dataclasses.replace(editing(three), trained={EASY_RIDE})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="trained sessions"):
+        dataclasses.replace(editing(three), trained=frozenset({"x"}))  # type: ignore[arg-type]
+
+
 def test_a_write_sessions_command_refuses_what_cannot_be() -> None:
     with pytest.raises(ValueError, match="tuple of ids"):
         WriteSessions(remove=[EASY_RIDE], add=())  # type: ignore[arg-type]

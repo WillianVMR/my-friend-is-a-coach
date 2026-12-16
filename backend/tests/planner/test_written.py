@@ -264,6 +264,7 @@ def test_the_sentences_are_the_contracts() -> None:
         "overlap": "Two sessions overlap in time.",
         "no_such_session": "A session to remove is not in the week.",
         "locked_session": "A session to remove is locked.",
+        "trained_session": "A session to remove was already trained.",
         "changes_nothing": "The draft changes nothing.",
     }
 
@@ -474,6 +475,7 @@ def _week(
     add: list[dict[str, Any]] = [],  # noqa: B006
     *,
     remove_all: bool = False,
+    trained: frozenset[UUID] = frozenset(),
 ) -> WrittenWeek[Held] | WrittenRefusal:
     return week_as_written(
         held,
@@ -483,6 +485,7 @@ def _week(
         week=WEEK,
         today=TODAY,
         snapshot=SNAPSHOT,
+        trained=trained,
     )
 
 
@@ -541,6 +544,63 @@ def test_a_session_to_remove_must_be_there_unlocked_and_not_passed(
     assert _week(held, remove, [ride()]) == WrittenRefusal(case, where)
 
 
+# Step 2 of stage 4 (R265): a session paired with an activity is kept like a day that has
+# passed. Today is Wednesday 16 December; a ride this morning carried out TODAY_RIDE.
+TODAY_RIDE = UUID(int=5)
+
+
+def _with_today_ride() -> list[Held]:
+    return [
+        _held(ONE, date(2026, 12, 15), time(7, 0)),
+        _held(TWO, FRIDAY, time(7, 0), locked=True),
+        _held(THREE, date(2026, 12, 19), time(7, 0)),
+        _held(TODAY_RIDE, TODAY, time(6, 0)),
+    ]
+
+
+def test_a_session_already_trained_is_refused_by_id() -> None:
+    answer = _week(_with_today_ride(), [TODAY_RIDE], trained=frozenset({TODAY_RIDE}))
+    assert answer == WrittenRefusal("trained_session", "remove[0]")
+    assert answer.sentence == "A session to remove was already trained."
+    # Not trained, the same session of today goes.
+    untrained = _week(_with_today_ride(), [TODAY_RIDE])
+    assert isinstance(untrained, WrittenWeek)
+    assert [one.id for one in untrained.removed] == [TODAY_RIDE]
+
+
+@pytest.mark.parametrize(
+    ("remove", "case", "where"),
+    [
+        # Named twice: the first naming is refused before the second is read.
+        ([TODAY_RIDE, TODAY_RIDE], "trained_session", "remove[0]"),
+        # Locked and trained: locked_session first.
+        ([TWO], "locked_session", "remove[0]"),
+        # Passed and trained: past_day first.
+        ([ONE], "past_day", "remove[0]"),
+        # The first id refused is answered, in the order given.
+        ([THREE, TODAY_RIDE], "trained_session", "remove[1]"),
+        ([TODAY_RIDE, ONE], "trained_session", "remove[0]"),
+    ],
+)
+def test_trained_session_comes_after_past_day_in_the_order(
+    remove: list[UUID], case: RefusalCase, where: str
+) -> None:
+    trained = frozenset({ONE, TWO, TODAY_RIDE})
+    assert _week(_with_today_ride(), remove, trained=trained) == WrittenRefusal(case, where)
+
+
+def test_remove_all_leaves_a_trained_session_without_an_error() -> None:
+    answer = _week(
+        _with_today_ride(),
+        add=[ride(day="2026-12-17")],
+        remove_all=True,
+        trained=frozenset({TODAY_RIDE}),
+    )
+    assert isinstance(answer, WrittenWeek)
+    assert [one.id for one in answer.removed] == [THREE]
+    assert [one.id for one in answer.stays] == [ONE, TWO, TODAY_RIDE]
+
+
 def test_a_session_added_outside_the_week_or_on_a_past_day_is_refused() -> None:
     assert _week([], add=[ride(), ride(day="2026-12-21")]) == WrittenRefusal(
         "outside_the_week", "add[1].day"
@@ -562,6 +622,7 @@ def test_a_refusal_of_build_is_named_from_the_draft() -> None:
         week=WEEK,
         today=TODAY,
         snapshot=replace(SNAPSHOT, ftp=None),
+        trained=frozenset(),
     )
     assert lacking == WrittenRefusal("no_threshold", "add[1].steps[0].anchor")
 

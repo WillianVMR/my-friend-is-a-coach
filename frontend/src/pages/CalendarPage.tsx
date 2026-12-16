@@ -19,7 +19,8 @@ import titles from './Screen.module.css'
 /**
  * Training, day by day (spec 4.1): what was planned in the weeks that were
  * generated, what was done, and what each week adds up to on either side.
- * Nothing pairs a planned session with an activity until stage 4.
+ * Since stage 4 a planned session and the activity that carried it out say so
+ * on their cards, from the server's pairs (spec 13.1).
  *
  * A wide screen shows a month, a phone one week (decision D18). The address
  * names a day, `/calendar?day=2026-11-24`, and means the month or the week

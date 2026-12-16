@@ -2,6 +2,7 @@ import type { Calendar } from '../../api/calendar'
 import { formatDayInFull, formatDayNumber, formatWeekday } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
 
@@ -27,6 +28,8 @@ export function MonthGrid({
 }) {
   const [first] = calendar.weeks
   if (!first) return null
+  // The answer's pairs, missed and unplanned, where each card finds its own.
+  const matching = matchingOf(calendar)
 
   return (
     <div className={styles.frame}>
@@ -75,6 +78,8 @@ export function MonthGrid({
                           <PlannedCard
                             key={session.id}
                             session={session}
+                            match={matching.bySession.get(session.id)}
+                            missed={matching.missed.has(session.id)}
                             compact
                           />
                         ))}
@@ -86,6 +91,8 @@ export function MonthGrid({
                           <ActivityCard
                             key={activity.id}
                             activity={activity}
+                            match={matching.byActivity.get(activity.id)}
+                            unplanned={matching.unplanned.has(activity.id)}
                             timeZone={calendar.timezone}
                             compact
                           />

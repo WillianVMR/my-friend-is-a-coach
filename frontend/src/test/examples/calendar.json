@@ -286,5 +286,24 @@
         { "day": "2026-12-06", "planned": [], "activities": [] }
       ]
     }
+  ],
+  "matches": [
+    {
+      "session_id": "019ab2c0-0000-7000-8000-000000000101",
+      "session_day": "2026-11-24",
+      "session_title": "Short intervals",
+      "activity_id": "019ab2c0-0000-7000-8000-000000000002",
+      "activity_day": "2026-11-24",
+      "activity_name": "Sweet spot on the trainer",
+      "kind": "done_as_planned",
+      "adjacent": false,
+      "time_ratio": 0.952381,
+      "load_ratio": 0.848276
+    }
+  ],
+  "missed": [],
+  "unplanned": [
+    "019ab2c0-0000-7000-8000-000000000001",
+    "019ab2c0-0000-7000-8000-000000000005"
   ]
 }

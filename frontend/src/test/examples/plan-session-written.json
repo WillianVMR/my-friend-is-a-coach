@@ -78,5 +78,7 @@
   "remote_seconds": null,
   "length_agrees": null,
   "test": null,
-  "purpose": "Time just under and at threshold, to raise what you can hold for an hour."
+  "purpose": "Time just under and at threshold, to raise what you can hold for an hour.",
+  "done": null,
+  "missed": false
 }

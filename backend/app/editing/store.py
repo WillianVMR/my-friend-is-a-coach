@@ -31,6 +31,7 @@ from typing import Any, cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.adaptation.reads import matches
 from app.athlete.availability import overrides_between, stored_limits, stored_week
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.preferences import Preferences, stored_preferences
@@ -285,6 +286,7 @@ def _editing(
     rebuild: WeekInputs | None = None,
     thresholds: Snapshot | None = None,
     tests: LoadedThresholdTests | None = None,
+    trained: frozenset[uuid.UUID] = frozenset(),
 ) -> Editing:
     """What the commands are applied in, for the plan's generated week, its changes given
     oldest first: their snapshot is the week's thresholds (`_week_thresholds`), a test a
@@ -303,6 +305,7 @@ def _editing(
         thresholds=thresholds,
         tests=tests,
         distance=distance_planned(plan.parameters),
+        trained=trained,
     )
 
 
@@ -561,7 +564,10 @@ def read_week(
     read by Generate's own reader (`store.snapshot_in_force`, R10) with the plan's own
     methodology file, so that a plan whose file reads the run's LTHR reads it as
     Generate does (the Norwegian step of stage 3), and so that the options, a preview
-    and an apply all read them.
+    and an apply all read them. Since step 2 of stage 4 it holds the ids of the week's
+    sessions paired with an activity today (`trained_of`), read here once, so that a
+    preview, an apply and the coach's `propose_sessions` all judge the coach's draft
+    with them (R265).
     """
     plan = _plan_of(session, athlete, week_start)
     methodology = _methodology(plan, installed, tests)
@@ -585,6 +591,7 @@ def read_week(
             session, athlete.id, sports, today, methodology, distance_planned(plan.parameters)
         ),
         tests=tests,
+        trained=trained_of(session, athlete, week_of(week_row.week_start), today),
     )
     return WeekToEdit(
         plan=plan,
@@ -596,6 +603,14 @@ def read_week(
         # The newest is the last, as `newest_change` reads it.
         last_change=changes[-1].id if changes else None,
     )
+
+
+def trained_of(session: Session, athlete: Athlete, week: Week, today: date) -> frozenset[uuid.UUID]:
+    """The ids of the week's planned sessions paired with an activity today, from the
+    matching of the week (`app.adaptation.reads.matches`, three queries): those the coach's
+    draft keeps (step 2 of stage 4, R265)."""
+    found = matches(session, athlete, week.first_day, week.last_day, today=today)
+    return frozenset(one.planned.id for one in found.sessions if one.pair is not None)
 
 
 def _previewed(read: WeekToEdit, commands: Sequence[Command]) -> Previewed:

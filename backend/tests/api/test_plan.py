@@ -1598,6 +1598,9 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "test": None,
         # Not written by the coach (step C4 of the coach).
         "purpose": None,
+        # No ride on its day, which is still to come: neither done nor missed.
+        "done": None,
+        "missed": False,
     }
 
 

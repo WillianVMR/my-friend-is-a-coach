@@ -45,5 +45,18 @@
       "counts": false
     }
   ],
-  "flags": []
+  "flags": [],
+  "planned": {
+    "session_id": "019ab2c0-0000-7000-8000-000000000101",
+    "session_day": "2026-11-24",
+    "session_title": "Short intervals",
+    "start": "17:00",
+    "seconds": 3780,
+    "load": 72.5,
+    "kind": "done_as_planned",
+    "adjacent": false,
+    "time_ratio": 0.952381,
+    "load_ratio": 0.848276
+  },
+  "unplanned": false
 }
