@@ -12,6 +12,7 @@ import {
   today,
 } from './calendar/days'
 import { MonthGrid } from './calendar/MonthGrid'
+import { ReadinessLine } from './calendar/Readiness'
 import { useWide } from './calendar/useWide'
 import { WeekList } from './calendar/WeekList'
 import titles from './Screen.module.css'
@@ -20,7 +21,8 @@ import titles from './Screen.module.css'
  * Training, day by day (spec 4.1): what was planned in the weeks that were
  * generated, what was done, and what each week adds up to on either side.
  * Since stage 4 a planned session and the activity that carried it out say so
- * on their cards, from the server's pairs (spec 13.1).
+ * on their cards, from the server's pairs (spec 13.1). When the period holds
+ * today, one line above it gives the server's readiness for today.
  *
  * A wide screen shows a month, a phone one week (decision D18). The address
  * names a day, `/calendar?day=2026-11-24`, and means the month or the week
@@ -92,6 +94,9 @@ export function CalendarPage() {
           </p>
         ) : (
           <div className={asked.isPlaceholderData ? styles.waiting : undefined}>
+            {asked.data.calendar.readiness !== null && (
+              <ReadinessLine readiness={asked.data.calendar.readiness} />
+            )}
             {wide ? (
               <MonthGrid
                 calendar={asked.data.calendar}

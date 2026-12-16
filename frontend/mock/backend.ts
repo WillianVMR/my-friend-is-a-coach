@@ -130,6 +130,7 @@ import type {
   WindowSport,
   Zone,
 } from '../src/api/types.ts'
+import type { Readiness, ReadinessSignal } from '../src/api/types.ts'
 
 /**
  * A stand-in backend for looking at the screens: `pnpm dev:mock`.
@@ -1497,6 +1498,7 @@ function calendar(
   sports: SportScene,
   weighted: boolean,
   scene: Scene,
+  readinessScene: ReadinessScene,
 ): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
@@ -1535,6 +1537,120 @@ function calendar(
     unplanned: unplanned
       .filter((one) => within(one.day))
       .map((one) => one.card.id),
+    readiness: within(dayBefore(0)) ? readinessOf(readinessScene) : null,
+  }
+}
+
+// --- readiness for today (stage 4 step 4) ----------------------------------------------------
+
+/**
+ * Scenes of the athlete's readiness for today, the one line above the
+ * Calendar. Open the Calendar with one in the address,
+ * `/calendar?readiness=red`; it goes with any other scene.
+ *
+ *   (none)        green: no signal outside the usual range
+ *   amber         resting heart rate flagged
+ *   red           HRV and resting heart rate flagged: two flags' sentence
+ *   not-enough    not enough data yet: no signal can be judged
+ *   no-recent     no wellness data for today or yesterday
+ *   yesterday     amber, judged on yesterday: sleep flagged
+ *
+ * The Calendar answers it when the weeks answered hold today, null
+ * otherwise, as the real server does. Every value is invented.
+ */
+const READINESS_SCENES = [
+  'green',
+  'amber',
+  'red',
+  'not-enough',
+  'no-recent',
+  'yesterday',
+] as const
+type ReadinessScene = (typeof READINESS_SCENES)[number]
+
+function readinessSceneOf(referer: string | undefined): ReadinessScene {
+  if (referer === undefined) return 'green'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('readiness')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return READINESS_SCENES.find((one) => one === asked) ?? 'green'
+}
+
+/** The three signals, in the server's order, from the state of each. */
+const signalsOf = (
+  hrv: ReadinessSignal['state'],
+  restingHr: ReadinessSignal['state'],
+  sleep: ReadinessSignal['state'],
+): ReadinessSignal[] => [
+  { signal: 'hrv', state: hrv },
+  { signal: 'resting_hr', state: restingHr },
+  { signal: 'sleep', state: sleep },
+]
+
+const READINESS_LABEL = 'Decision support, not a medical judgment.'
+
+/** The stand-in's readiness in one scene, with the server's sentences as text. */
+function readinessOf(scene: ReadinessScene): Readiness {
+  const today = { day: dayBefore(0), of_today: true, label: READINESS_LABEL }
+  switch (scene) {
+    case 'green':
+      return {
+        ...today,
+        state: 'green',
+        signals: signalsOf('fine', 'fine', 'fine'),
+        sentence: 'No signal outside your usual range.',
+      }
+    case 'amber':
+      return {
+        ...today,
+        state: 'amber',
+        signals: signalsOf('fine', 'flagged', 'fine'),
+        sentence: 'Resting heart rate above your usual range.',
+      }
+    case 'red':
+      return {
+        ...today,
+        state: 'red',
+        signals: signalsOf('flagged', 'flagged', 'fine'),
+        sentence:
+          'HRV below your usual range. Resting heart rate above your usual range.',
+      }
+    case 'not-enough':
+      return {
+        ...today,
+        state: 'not_enough_data',
+        signals: signalsOf(
+          'not_enough_data',
+          'not_enough_data',
+          'not_enough_data',
+        ),
+        sentence: 'Not enough data yet: a signal needs 21 days.',
+      }
+    case 'no-recent':
+      return {
+        state: 'no_recent_data',
+        day: null,
+        of_today: false,
+        signals: signalsOf(
+          'not_enough_data',
+          'not_enough_data',
+          'not_enough_data',
+        ),
+        sentence: 'No wellness data for today or yesterday.',
+        label: READINESS_LABEL,
+      }
+    case 'yesterday':
+      return {
+        state: 'amber',
+        day: dayBefore(1),
+        of_today: false,
+        signals: signalsOf('fine', 'fine', 'flagged'),
+        sentence: "Last night's sleep more than 90 minutes below your usual.",
+        label: READINESS_LABEL,
+      }
   }
 }
 
@@ -13554,6 +13670,7 @@ function answer(
   planScene: PlanScene,
   publishScene: PublishScene,
   sportScene: SportScene,
+  readinessScene: ReadinessScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -13662,6 +13779,7 @@ function answer(
                 sportScene,
                 weightingSet(inputs, sportScene, history),
                 scene,
+                readinessScene,
               ),
               planScene,
               publishScene,
@@ -13807,6 +13925,7 @@ export function mockBackend(): Plugin {
         const planScene = planSceneOf(request.headers.referer)
         const publishScene = publishSceneOf(request.headers.referer)
         const sportScene = sportSceneOf(request.headers.referer)
+        const readinessScene = readinessSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           // The coach's routes write their own answers: a turn's is a stream.
           if (coach(method, url, sent, request.headers.referer, response)) {
@@ -13823,6 +13942,7 @@ export function mockBackend(): Plugin {
             planScene,
             publishScene,
             sportScene,
+            readinessScene,
           )
           if (found === undefined) {
             next()
