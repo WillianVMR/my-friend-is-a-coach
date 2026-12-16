@@ -22114,7 +22114,21 @@ written"): eleven steps, one pull request each.
     the coach read of it (steps 5, 6, 8 and 10).
   - **Closed:** R21's last open point, where readiness is shown.
   - **Risks:** R16 updated; R298 to R303 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-16):
+    - Checked on the two halves joined, merge `e4d45ca`.
+    - Backend: `ruff check`, `ruff format --check` and `mypy` exit 0 (554 files); the
+      whole suite, 9,703 passed.
+    - Frontend: lint, format check and type check exit 0; 1,409 tests passed.
+    - The Calendar's line looked at on the mock at 1,280 and at 375 wide: red, from
+      yesterday and no recent data; no sideways scrolling. One finding: the mock's
+      "not enough data" scene answered a signal as fine, which the server never does
+      with that state; corrected in the mock and its test.
+    - A made-up athlete worked by hand against the function in nine cases, among
+      them: sleep exactly 90 minutes below its baseline is not flagged; HRV with
+      sleep is amber; HRV with resting heart rate is red; 20 baseline days are not
+      enough data; with no day today the day judged is yesterday.
+    - Not run: nothing against real wellness days beyond the counts of 2026-12-15
+      that 8.7 records.
 
 ### Stage 5 — Later
 
