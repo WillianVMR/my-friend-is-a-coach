@@ -7,11 +7,11 @@ worked out when read (steps C3 and C4 of the coach, step 9 of stage 4); a week i
 generated from a draft of a brief by its own route, which asks no model and calls
 Generate's own function (`app.api.plan.generate_week`), and a draft of sessions or of a
 change is used by another, through the editor's one path of a change
-(`app.editing.store.use_written`, `app.editing.store.use_commands`). A turn is answered as server-sent events by
-`app.api.coach_stream`, which runs the loop in a thread of its own: this route
-holds no database session while the stream is open, and the loop opens its own
-short ones. The refusals before a stream are ordinary JSON errors with fixed
-sentences.
+(`app.editing.store.use_written`, `app.editing.store.use_commands`). A turn is
+answered as server-sent events by `app.api.coach_stream`, which runs the loop in a
+thread of its own: this route holds no database session while the stream is open,
+and the loop opens its own short ones. The refusals before a stream are ordinary
+JSON errors with fixed sentences.
 
 The provider comes from `app.state.coach_provider`, and the clock, the
 monotonic clock and the keep-alive interval from `app.state` too, so a test can
