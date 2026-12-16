@@ -72,6 +72,20 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
         ],
         "why": "A made-up reason in plain words.",
     },
+    "propose_changes": {
+        "week_start": "2027-01-18",
+        "why": "A made-up reason in plain words.",
+        "commands": [
+            {
+                "type": "add_session",
+                "day": "2027-01-23",
+                "start": "06:00",
+                "template": "bike_endurance_trainer",
+                "level": None,
+                "seconds": 3600,
+            }
+        ],
+    },
 }
 
 
@@ -87,13 +101,15 @@ def test_the_registry_holds_the_tools_in_their_order() -> None:
         ("get_brief_options", "Reading what the week's brief may set"),
         ("propose_brief", "Drafting the week's brief"),
         ("propose_sessions", "Writing the week's sessions"),
+        ("propose_changes", "Proposed a change"),
     ]
     assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
-    assert len(set(TOOLS)) == 10
-    # Only the drafts run at most once in one answer of the model.
+    assert len(set(TOOLS)) == 11
+    # Only the drafts run at most once in one answer of the model, counted together.
     assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == [
         "propose_brief",
         "propose_sessions",
+        "propose_changes",
     ]
 
 
@@ -218,6 +234,14 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "propose_sessions.draft.sessions.steps.steps.seconds",
             "propose_sessions.draft.planned_seconds",
             "propose_sessions.draft.by_sport.planned_seconds",
+            "propose_changes.draft.before.sessions.seconds",
+            "propose_changes.draft.before.seconds",
+            "propose_changes.draft.before.by_sport.seconds",
+            "propose_changes.draft.before.intensity.zones.seconds",
+            "propose_changes.draft.after.sessions.seconds",
+            "propose_changes.draft.after.seconds",
+            "propose_changes.draft.after.by_sport.seconds",
+            "propose_changes.draft.after.intensity.zones.seconds",
         ],
         "distance": [
             "get_week.days.done.distance_m",
@@ -280,6 +304,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
             ("get_brief_options", {}),
             ("propose_brief", SOME_ARGUMENTS["propose_brief"]),
             ("propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
+            ("propose_changes", SOME_ARGUMENTS["propose_changes"]),
         )
     ]
 
@@ -333,6 +358,7 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
             ("get_brief_options", "get_brief_options", {}),
             ("propose_brief", "propose_brief", SOME_ARGUMENTS["propose_brief"]),
             ("propose_sessions", "propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
+            ("propose_changes", "propose_changes", SOME_ARGUMENTS["propose_changes"]),
         )
     }
 

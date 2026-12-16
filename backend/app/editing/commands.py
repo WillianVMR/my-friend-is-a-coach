@@ -404,6 +404,36 @@ Command = (
 )
 
 
+def sessions_named(command: Command) -> tuple[UUID, ...]:
+    """The ids of the stored sessions a command names, in the order of its fields: none for
+    an add, a revert, a week made again, thresholds applied and the coach's written
+    sessions (whose removals the written rules judge themselves, `trained_session`)."""
+    match command:
+        case SwapSessions():
+            return (command.one, command.other)
+        case (
+            MoveSession()
+            | ReplaceSession()
+            | ResizeSession()
+            | ChangeLevel()
+            | SkipSession()
+            | DeleteSession()
+            | LockSession()
+            | UnlockSession()
+        ):
+            return (command.session,)
+        case _:
+            return ()
+
+
+def names_trained(commands: Sequence[Command], trained: frozenset[UUID]) -> bool:
+    """Whether any of the commands names a session already trained (`Editing.trained`, the
+    week's sessions paired with an activity today): a change the coach drafts through the
+    editor's commands is refused so, when it is drafted and again when it is used (step 9
+    of stage 4, ruling 4). The editor by hand never asks it."""
+    return any(one in trained for command in commands for one in sessions_named(command))
+
+
 @dataclass(frozen=True)
 class Change:
     """A stored change as the commands read it, from its `before` and `after` columns.

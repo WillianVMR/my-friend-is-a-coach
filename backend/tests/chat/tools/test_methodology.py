@@ -46,7 +46,15 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
     def template(
         name: str, description: str, kind: str, place: str, category: str, **shape: Any
     ) -> Any:
+        # The file's ids, which `propose_changes` names a template by (step 9 of stage 4).
+        ids = {
+            "Made-up intervals": "bike_made_up_intervals",
+            "Made-up tempo": "bike_made_up_tempo",
+            "Made-up easy ride indoors": "bike_made_up_easy_trainer",
+            "Made-up easy ride outdoors": "bike_made_up_easy_outdoor",
+        }
         return {
+            "id": ids[name],
             "name": name,
             "description": description,
             "kind": kind,
@@ -246,7 +254,7 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
 
     def template(one: dict[str, Any]) -> dict[str, Any]:
         # The heart rate ceiling's sentence is the page's and not the tool's.
-        return {key: value for key, value in one.items() if key not in ("id", "hr_ceiling")}
+        return {key: value for key, value in one.items() if key != "hr_ceiling"}
 
     distribution = page["distribution"]
     return {

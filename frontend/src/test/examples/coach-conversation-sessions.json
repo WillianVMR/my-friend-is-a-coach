@@ -21,6 +21,7 @@
       },
       "drafts": [],
       "sessions_drafts": [],
+      "changes_drafts": [],
       "id": "019a6c10-7c42-7a01-8b11-0a1b2c3d4e11",
       "role": "athlete",
       "text": "Write me next week with one quality session in each sport.",
@@ -33,6 +34,7 @@
       "ended": null,
       "drafts": [],
       "sessions_drafts": [],
+      "changes_drafts": [],
       "id": "019a6c10-7c43-7a02-8b12-0a1b2c3d4e12",
       "role": "coach",
       "text": "Let me read where you stand and what next week holds.",
@@ -362,6 +364,7 @@
           ]
         }
       ],
+      "changes_drafts": [],
       "id": "019a6c10-7c44-7a03-8b13-0a1b2c3d4e13",
       "role": "coach",
       "text": "Here is the week. The run comes the morning after the over-unders, so the engine warns about the spacing; the strides are short, so I kept it. Use it from the card if it suits you.",

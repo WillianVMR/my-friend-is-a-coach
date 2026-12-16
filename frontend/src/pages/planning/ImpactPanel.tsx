@@ -1,36 +1,25 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { explain } from '../../api/explain'
 import type { ThresholdKind } from '../../api/thresholds'
 import type {
   CommandSent,
-  EditedSession,
-  PlanSession,
-  PreviewSide,
   SessionSnapshot,
   ThresholdsApplied,
 } from '../../api/types'
-import {
-  formatDuration,
-  formatHours,
-  formatNumber,
-  formatShare,
-  formatWeekdayAndDay,
-} from '../../format'
-import { Intensity } from '../calendar/Intensity'
 import {
   SPOKEN,
   SPORT_NAMES as THRESHOLD_SPORTS,
   written,
 } from '../settings/thresholdWords'
+import { Figures, Rules, Sessions, Zones } from './impactParts'
 import styles from './planning.module.css'
-import { ViolationList } from './violations'
 import { useEditor } from './weekEditor'
-import { sessionMarks, SPORT_NAMES } from './words'
 
 /**
  * What a change previewed does to the week, shown in place under it (spec
  * 12.2, 4.2; step 12 of stage 3): the sessions it touches, the week's figures
- * now and after, its time in the zones, and the rules broken. It shows the
+ * now and after, its time in the zones, and the rules broken, each a part of
+ * `impactParts`, which the coach's panel shows too. It shows the
  * preview's two sides as the server answered them and computes and compares
  * nothing (a ruling approved with the plan): which sessions are touched is
  * the server's `changed`, which rules are new its `new`. A broken rule warns
@@ -75,24 +64,7 @@ export function ImpactPanel() {
       <Sessions before={before} after={after} />
       <Figures before={before} after={after} />
       <Zones before={before} after={after} />
-      <div className={styles.impactPart}>
-        <ViolationList
-          heading="Rules broken after the change"
-          level={4}
-          violations={after.violations}
-          marksNew
-        />
-        {before.violations.length > 0 && (
-          <ViolationList
-            heading="Rules broken now"
-            level={4}
-            violations={before.violations}
-          />
-        )}
-        <p className={styles.says}>
-          A broken rule is a warning. You can apply the change anyway.
-        </p>
-      </div>
+      <Rules before={before} after={after} />
       <div className={styles.questionButtons}>
         <button
           type="button"
@@ -199,207 +171,5 @@ function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
         ))}
       </tbody>
     </table>
-  )
-}
-
-interface Sides {
-  before: PreviewSide
-  after: PreviewSide
-}
-
-/** One part of the panel, under its own heading. */
-function Part({ name, children }: { name: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <div role="group" aria-labelledby={id} className={styles.impactPart}>
-      <h4 id={id} className={styles.warningsHeading}>
-        {name}
-      </h4>
-      {children}
-    </div>
-  )
-}
-
-/** The sessions the change touches on each side, as the server marks them. */
-function Sessions({ before, after }: Sides) {
-  return (
-    <Part name="Sessions">
-      <div className={styles.impactSides}>
-        <SessionsOf name="Now" sessions={before.sessions} />
-        <SessionsOf name="After" sessions={after.sessions} />
-      </div>
-    </Part>
-  )
-}
-
-function SessionsOf({
-  name,
-  sessions,
-}: {
-  name: string
-  sessions: EditedSession[]
-}) {
-  const id = useId()
-  const touched = sessions.filter((one) => one.changed)
-  return (
-    <div className={styles.impactSide}>
-      <p id={id} className={styles.impactSideName}>
-        {name}
-      </p>
-      {touched.length === 0 ? (
-        <p className={styles.says}>None.</p>
-      ) : (
-        <ul aria-labelledby={id} className={styles.sessions}>
-          {touched.map((one, index) => (
-            <SessionLine key={`${index} ${one.id}`} session={one} />
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-/**
- * A session as a week's line shows it: day and start, name, length, load and
- * its marks. The History writes a session of a change the same way (step 13
- * of stage 3).
- */
-export function SessionLine({
-  session,
-}: {
-  session: Pick<
-    PlanSession,
-    | 'key'
-    | 'skipped'
-    | 'title'
-    | 'day'
-    | 'start'
-    | 'seconds'
-    | 'load'
-    | 'origin'
-    | 'locked'
-    | 'warned'
-    | 'edited_outside'
-    | 'written'
-  >
-}) {
-  const marks = sessionMarks(session)
-  return (
-    <li className={session.key ? styles.keySession : styles.session}>
-      <p className={styles.sessionTitle}>
-        {session.skipped ? <s>{session.title}</s> : session.title}
-      </p>
-      {marks.length > 0 && (
-        <p className={styles.marks}>
-          {marks.map((mark) => (
-            <span key={mark} className={styles.mark}>
-              {mark}
-            </span>
-          ))}
-        </p>
-      )}
-      <p className={styles.sessionNumbers}>
-        <span>{formatWeekdayAndDay(session.day)}</span>
-        <span>{session.start}</span>
-        <span>{formatDuration(session.seconds)}</span>
-        <span>Load {formatNumber(session.load)}</span>
-      </p>
-    </li>
-  )
-}
-
-/**
- * The week's figures now and after, one row each, as the week writes them. A
- * sport's row is there only in a week of two sports or more, as the week's
- * own sums by sport (a ruling of step 10 of stage 3).
- */
-function Figures({ before, after }: Sides) {
-  const rows: { name: string; now: string; then: string }[] = [
-    {
-      name: 'Load',
-      now: formatNumber(before.load),
-      then: formatNumber(after.load),
-    },
-    {
-      name: 'Time',
-      now: formatHours(before.seconds),
-      then: formatHours(after.seconds),
-    },
-  ]
-  if (before.by_sport.length >= 2) {
-    for (const one of before.by_sport) {
-      const later = after.by_sport.find((each) => each.sport === one.sport)
-      rows.push({
-        name: SPORT_NAMES[one.sport],
-        now: `${formatHours(one.seconds)}, ${formatShare(one.share)} of the time`,
-        then:
-          later === undefined
-            ? '–'
-            : `${formatHours(later.seconds)}, ${formatShare(later.share)} of the time`,
-      })
-    }
-  }
-  rows.push(
-    {
-      name: 'Fitness on Sunday',
-      now: formatNumber(before.fitness),
-      then: formatNumber(after.fitness),
-    },
-    {
-      name: 'Fatigue on Sunday',
-      now: formatNumber(before.fatigue),
-      then: formatNumber(after.fatigue),
-    },
-    {
-      name: 'Form on Sunday',
-      now: formatNumber(before.form),
-      then: formatNumber(after.form),
-    },
-  )
-  return (
-    <table className={styles.impactTable}>
-      <caption>The week now and after the change</caption>
-      <thead>
-        <tr>
-          <td />
-          <th scope="col">Now</th>
-          <th scope="col">After</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((one) => (
-          <tr key={one.name}>
-            <th scope="row">{one.name}</th>
-            <td>{one.now}</td>
-            <td>{one.then}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-/** Each side's planned time in the zones, as the Calendar's week shows a planned week's. */
-function Zones({ before, after }: Sides) {
-  return (
-    <Part name="Time in the zones">
-      <div className={styles.impactSides}>
-        {[
-          { name: 'Now', side: before },
-          { name: 'After', side: after },
-        ].map(({ name, side }) =>
-          side.intensity === null ? (
-            <div key={name} className={styles.impactSide}>
-              <p className={styles.impactSideName}>{name}</p>
-              <p className={styles.says}>No planned time.</p>
-            </div>
-          ) : (
-            <div key={name} className={styles.impactSide}>
-              <Intensity intensity={side.intensity} name={name} />
-            </div>
-          ),
-        )}
-      </div>
-    </Part>
   )
 }

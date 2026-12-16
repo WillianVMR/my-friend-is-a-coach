@@ -155,6 +155,9 @@ class TemplateFill(BaseModel):
 
 
 class Template(BaseModel):
+    # What `propose_changes`'s add_session and replace_session name it by (step 9 of
+    # stage 4).
+    id: str
     name: str
     description: str
     # A key session, or an easy one that fills the week.
@@ -337,6 +340,7 @@ def _template(
     if raw.id != one.id:
         raise ValueError("the page's templates are the file's, in the file's order")
     page = {
+        "id": one.id,
         "name": one.name,
         "description": one.description,
         "kind": one.kind,

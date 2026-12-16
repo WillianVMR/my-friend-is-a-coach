@@ -515,18 +515,25 @@ class _Turn:
         """Run each call in order and store its result. `answer` holds every call of the
         answer that asked for them, those run before a cut too: of a tool that runs once an
         answer, only its first call there runs, and a later one is answered `ONE_BRIEF`
-        without running or being read out. The outcome is the event of a halt between two
-        calls, else None."""
-        first: dict[str, str] = {}
-        for one in answer:
-            first.setdefault(one.name, one.id)
+        without running or being read out. The tools that run once an answer are counted
+        together (the three that draft; step 9 of stage 4): of all of them, only the first
+        call of the answer runs. The outcome is the event of a halt between two calls, else
+        None."""
+        first = next(
+            (
+                one.id
+                for one in answer
+                if (drafting := self.registry.get(one.name)) is not None and drafting.once_an_answer
+            ),
+            None,
+        )
         for call in calls:
             halt = self._halt_reason()
             if halt is not None:
                 self._halt(halt)
                 return Stopped(halt)
             tool = self.registry.get(call.name)
-            if tool is not None and tool.once_an_answer and first.get(call.name) != call.id:
+            if tool is not None and tool.once_an_answer and first != call.id:
                 result = _error(ONE_BRIEF, call)
             else:
                 if tool is not None:
