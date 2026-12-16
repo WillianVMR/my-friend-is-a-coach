@@ -179,3 +179,33 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/*
+ * A key session's work and ceiling, under what was done (stage 4 step 3):
+ * each part of the work on a line of its own, and "Over." said as a word
+ * that stands out, never by color alone.
+ */
+.part {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.over {
+  color: var(--danger);
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+/* The work's row takes the whole width on a phone; one column of four from a tablet on. */
+.wide {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .wide {
+    grid-column: auto;
+  }
+}
