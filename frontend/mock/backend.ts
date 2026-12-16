@@ -11616,6 +11616,7 @@ function athleteSaid(
     ended,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 
@@ -11635,6 +11636,7 @@ function coachSaid(
     ended: null,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 

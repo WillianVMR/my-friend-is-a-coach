@@ -1,0 +1,353 @@
+{
+  "id": "019a6c30-1a00-7a10-8c20-0a1b2c3d4e40",
+  "title": "Can you move Wednesday's easy ride to Friday evening and…",
+  "started_at": "2027-01-15T18:10:00Z",
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "tokens": {
+    "input_tokens": 15230,
+    "output_tokens": 1840,
+    "cache_read_tokens": 12610,
+    "cache_write_tokens": 1950
+  },
+  "messages": [
+    {
+      "id": "019a6c30-1a01-7a11-8c21-0a1b2c3d4e41",
+      "role": "athlete",
+      "text": "Can you move Wednesday's easy ride to Friday evening and add a short spin before it?",
+      "about": [],
+      "tools": [],
+      "unsupported_numbers": [],
+      "client_id": "6f2d9a1c-3b4e-4c5d-8e7f-0a1b2c3d4e5f",
+      "ended": {
+        "end": "end",
+        "sentence": null
+      },
+      "drafts": [],
+      "sessions_drafts": [],
+      "changes_drafts": []
+    },
+    {
+      "id": "019a6c30-1a02-7a12-8c22-0a1b2c3d4e42",
+      "role": "coach",
+      "text": "Here is the change: the easy ride moves to Friday evening, with a short spin before it. The later ride ends outside Friday's window, so the engine warns about it. Apply it from the card if that suits you.",
+      "about": [],
+      "tools": ["Reading your week", "Proposed a change"],
+      "unsupported_numbers": [],
+      "client_id": null,
+      "ended": null,
+      "drafts": [],
+      "sessions_drafts": [],
+      "changes_drafts": [
+        {
+          "id": "0195f3a0-7c00-7000-8000-00000000d001",
+          "week_start": "2027-01-18",
+          "week_end": "2027-01-24",
+          "standing": "offered",
+          "under_way": false,
+          "why": "Friday evening is free this week, so the easy ride moves there and a short one goes before it.",
+          "commands": [
+            {
+              "type": "move_session",
+              "session": "0195f3a0-7c00-7000-8000-00000000a002",
+              "day": "2027-01-22",
+              "start": "20:30"
+            },
+            {
+              "type": "add_session",
+              "day": "2027-01-22",
+              "start": "17:15",
+              "template": "bike_endurance_trainer",
+              "level": null,
+              "seconds": 2700
+            }
+          ],
+          "before": {
+            "sessions": [
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a001",
+                "day": "2027-01-19",
+                "start": "17:30",
+                "seconds": 3900,
+                "title": "Long intervals",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 70.5,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": false
+              },
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a002",
+                "day": "2027-01-20",
+                "start": "17:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9025,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": true
+              },
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a003",
+                "day": "2027-01-23",
+                "start": "07:30",
+                "seconds": 10800,
+                "title": "Endurance ride outdoors",
+                "sport": "bike",
+                "environment": "outdoor",
+                "key": false,
+                "level": null,
+                "load": 128.7075,
+                "reason": {
+                  "case": "long",
+                  "sentence": "The week's long ride."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": false
+              }
+            ],
+            "load": 242.11,
+            "seconds": 18300,
+            "by_sport": [
+              {
+                "sport": "bike",
+                "seconds": 18300,
+                "load": 242.11,
+                "share": 1.0
+              }
+            ],
+            "intensity": {
+              "zones": [
+                {
+                  "zone": "low",
+                  "seconds": 16860,
+                  "share": 0.921311475409836,
+                  "target": 0.93,
+                  "min": 0.85,
+                  "max": 0.97,
+                  "verdict": "within"
+                },
+                {
+                  "zone": "moderate",
+                  "seconds": 0,
+                  "share": 0.0,
+                  "target": 0.0,
+                  "min": 0.0,
+                  "max": 0.05,
+                  "verdict": "within"
+                },
+                {
+                  "zone": "high",
+                  "seconds": 1440,
+                  "share": 0.07868852459016394,
+                  "target": 0.07,
+                  "min": 0.03,
+                  "max": 0.15,
+                  "verdict": "within"
+                }
+              ],
+              "no_target": null
+            },
+            "fitness": 41.5,
+            "fatigue": 52.25,
+            "form": -10.75,
+            "violations": []
+          },
+          "after": {
+            "sessions": [
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a001",
+                "day": "2027-01-19",
+                "start": "17:30",
+                "seconds": 3900,
+                "title": "Long intervals",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 70.5,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": false
+              },
+              {
+                "id": null,
+                "day": "2027-01-22",
+                "start": "17:15",
+                "seconds": 2700,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 32.176875,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": true
+              },
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a002",
+                "day": "2027-01-22",
+                "start": "20:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9025,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": true,
+                "edited_outside": null,
+                "written": false,
+                "changed": true
+              },
+              {
+                "id": "0195f3a0-7c00-7000-8000-00000000a003",
+                "day": "2027-01-23",
+                "start": "07:30",
+                "seconds": 10800,
+                "title": "Endurance ride outdoors",
+                "sport": "bike",
+                "environment": "outdoor",
+                "key": false,
+                "level": null,
+                "load": 128.7075,
+                "reason": {
+                  "case": "long",
+                  "sentence": "The week's long ride."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "changed": false
+              }
+            ],
+            "load": 274.286875,
+            "seconds": 21000,
+            "by_sport": [
+              {
+                "sport": "bike",
+                "seconds": 21000,
+                "load": 274.286875,
+                "share": 1.0
+              }
+            ],
+            "intensity": {
+              "zones": [
+                {
+                  "zone": "low",
+                  "seconds": 19560,
+                  "share": 0.9314285714285714,
+                  "target": 0.93,
+                  "min": 0.85,
+                  "max": 0.97,
+                  "verdict": "within"
+                },
+                {
+                  "zone": "moderate",
+                  "seconds": 0,
+                  "share": 0.0,
+                  "target": 0.0,
+                  "min": 0.0,
+                  "max": 0.05,
+                  "verdict": "within"
+                },
+                {
+                  "zone": "high",
+                  "seconds": 1440,
+                  "share": 0.06857142857142857,
+                  "target": 0.07,
+                  "min": 0.03,
+                  "max": 0.15,
+                  "verdict": "within"
+                }
+              ],
+              "no_target": null
+            },
+            "fitness": 42.25,
+            "fatigue": 55.5,
+            "form": -13.25,
+            "violations": [
+              {
+                "invariant": "S-WINDOW",
+                "case": "outside_window",
+                "sentence": "This session does not lie inside one of the day's windows.",
+                "day": "2027-01-22",
+                "start": "20:30",
+                "new": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

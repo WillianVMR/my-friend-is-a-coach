@@ -111,6 +111,7 @@ function said(text: string, ended: TurnEnded | null): ShownMessage {
     ended,
     drafts: [],
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 
@@ -129,6 +130,7 @@ function reply(
     ended: null,
     drafts,
     sessions_drafts: [],
+    changes_drafts: [],
   }
 }
 

@@ -2853,6 +2853,41 @@ export interface ShownSessionsDraft {
   by_sport: DraftSportSum[]
 }
 
+/**
+ * A command a draft of changes by the coach holds (step 9 of stage 4): one of
+ * the editor's own, in the shape POST /commands/preview takes it, of the ten
+ * that name sessions or add one.
+ */
+export type ChangesDraftCommand = Exclude<
+  CommandSent,
+  { type: 'revert_change' | 'regenerate_week' | 'apply_threshold' }
+>
+
+/**
+ * A draft of changes to a generated week by the coach, as its conversation
+ * shows it (step 9 of stage 4): the editor's commands and the editor's own
+ * preview of them on the week when the draft was made. It is used by POST
+ * /coach/conversations/{id}/changes-drafts/{draft_id}/use, which takes no
+ * body and answers a `Plan`, as a draft of sessions does.
+ */
+export interface ShownChangesDraft {
+  /** The id the route that uses it takes. */
+  id: string
+  week_start: string
+  week_end: string
+  /** With the meanings a draft of sessions has, worked out at each read. */
+  standing: SessionsDraftStanding
+  /** As on a draft of sessions: a day of this week is already before today. */
+  under_way: boolean
+  /** The coach's reason; it holds no number. */
+  why: string
+  /** One to eight, in the order applied. */
+  commands: ChangesDraftCommand[]
+  /** The preview's two sides, as POST /commands/preview answered them. */
+  before: PreviewSide
+  after: PreviewSide
+}
+
 /** A workout a message pointed at, as it was when the message was sent. */
 export interface ShownAbout {
   kind: 'planned_session' | 'activity'
@@ -2887,6 +2922,9 @@ export interface ShownMessage {
   /** The coach's drafts of sessions of its turn, placed and ordered as `drafts`;
    * empty on every other message. */
   sessions_drafts: ShownSessionsDraft[]
+  /** The coach's drafts of changes of its turn, placed and ordered as `drafts`;
+   * empty on every other message (step 9 of stage 4). */
+  changes_drafts: ShownChangesDraft[]
 }
 
 /** A conversation and its messages (GET /coach/conversations/{id}, and what POST
