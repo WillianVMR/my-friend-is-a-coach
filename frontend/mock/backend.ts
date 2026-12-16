@@ -1102,9 +1102,9 @@ const CUT_SHORT: Invented = {
   sport: 'bike',
   type: 'VirtualRide',
   name: 'Threshold repeats, cut short',
-  minutes: 60,
-  km: 30.4,
-  load: 66,
+  minutes: 50,
+  km: 25.3,
+  load: 58,
   ours: true,
 }
 
