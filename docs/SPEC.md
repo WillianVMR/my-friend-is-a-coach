@@ -6464,7 +6464,9 @@ every constraint names the invariant of 11.1 it bounds.
   athlete on 2026-12-04, step 11 of stage 2; R33). Since then Generate gives the
   level each key template was last planned at, else its first (decided by the
   athlete on 2026-12-08; 10.2, "The week brief as built"), and the ladder is still
-  called by nothing: no level rises by itself.
+  called by nothing: no level rises by itself. Since step 5 of stage 4 the weekly
+  rules call it with the outcomes of a template's sessions at its level (13.2, "As
+  built"); Generate reads what they answer from step 7 of stage 4.
 - **The six constraints**, each naming the invariant of 11.1 it bounds. Since step
   9 of stage 2 each is applied by the validator to a week, or to the outline, as
   11.1 says. Each week reads the rules of its own phase, merged (9.2), and a rule
@@ -6632,8 +6634,9 @@ every number (`backend/tests/methodology/test_norwegian.py`). It holds:
 - **The ceiling's start above**, "checked afterwards" and "over-reached": since step
   3 of stage 4 the ceiling is checked on the page of a key session paired with its
   activity, over when heart rate is above it for more than 5% of the work found
-  (13.1, "Key sessions measured"; R78). No template's level is held on it until
-  step 5 of stage 4 (13.2).
+  (13.1, "Key sessions measured"; R78). Since step 5 of stage 4 a session over it
+  does not count towards its template's next level (13.2, "As built"), which acts
+  on nothing until step 7.
 - **Its sources**, each with the numbers it backs and how far it was read, said in
   the file. Read in full on 2026-12-08: Tønnessen 2024, Casado 2023, Haugen 2022,
   Talsnes 2024, Tjelta 2013, Rønnestad, Odden et al. 2025, and Nikitakis 2019.
@@ -8667,7 +8670,10 @@ validator judges the result as any week (11.1, whose invariants did not change).
   brief step), so an athlete who never set a level reads none and every copy
   stored before compares as it did. Two queries. Generate passes it as
   `PlanInputs.levels`, and the copy of the inputs holds it as before. Nothing
-  raises a level by itself (R33).
+  raises a level by itself (R33). Since step 5 of stage 4 the weekly rules (13.2,
+  "As built") read the same sessions and the same reference load, with the week it
+  comes from, to work out which level advances and whether the next week's raise is
+  held; nothing calls them until step 7 of stage 4, so Generate reads as before.
 - **Stored** (`parameters`, `stored.py`; rulings approved with the plan). The copy
   writes `brief` (only the fields it sets: `load`; `split` sport to percent in the
   order bike, run, swim; `bricks` as `[weekday, kind]` pairs; `days` weekday to
@@ -12702,9 +12708,11 @@ session's work time inside its target range, and its heart rate ceiling checked,
 are worked out by one pure function, `measure` in `app/adaptation/measured.py` (no
 database, no clock), when the session's page is read and nowhere else: not on the
 Calendar, not on the activity's page, not in a pass. Nothing is stored: no table, no
-column, no migration. `app/api/matched.py` decides the cases, reads the activity's
-channels in one query (`channels` in `app/adaptation/reads.py`), and rounds the
-shares to 6 decimals where the answer is made. The picks are the athlete's, made with
+column, no migration. Whether and how a session is measured is decided in one place,
+`key_work` in `app/adaptation/reads.py`, which reads the activity's channels in one
+query (`channels`); `app/api/matched.py` asks it and rounds the shares to 6 decimals
+where the answer is made. Until step 5 of stage 4 the deciding lived in `matched.py`;
+it moved, unchanged, so that the weekly rules (13.2) ask the same place. The picks are the athlete's, made with
 the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
 
 - **What is measured.** A key session with at least one work step and a pair. Only
@@ -12744,9 +12752,12 @@ the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
   when those seconds are more than 5% of those windows' seconds
   (`CEILING_OVER_SHARE`); never over with no such second. The 5% rests on no source:
   it is the athlete's (R78).
-- **What the share says.** The share in range gives no verdict here: whether a low
-  share holds a template's level is step 5's question (a ruling). The ceiling's
-  verdict is the server's, and no level is held on it until step 5 (13.2).
+- **What the share says.** The share in range gives no verdict on the page (a
+  ruling). What a low share does is the athlete's pick 2a of step 5 of stage 4: a key
+  session with more than half of the work found below its range, on power or pace,
+  does not count towards its template's next level (13.2, "As built"). The
+  ceiling's verdict is the server's, and over the ceiling a session does not count
+  either (13.2).
 - **What is not measured, and why.** A swim's key session (pick 3a): its work is
   measured by distance in a pool, where the speed channel is not the swim's pace
   (R294). Work on two kinds of target, which no window could read on one channel.
@@ -12793,8 +12804,123 @@ threshold: that is always the athlete's own confirmation (3.1).
 ceiling is worked out and shown on the page of a planned session (9.5, "The heart
 rate ceiling as built"), and since step 3 of stage 4 it is checked there, on the
 activity that carried a key session out: over when heart rate is above it for more
-than 5% of the work found (13.1, "Key sessions measured"; R78). No level is held on
-that verdict until step 5 of stage 4.
+than 5% of the work found (13.1, "Key sessions measured"; R78). Since step 5 of
+stage 4 a session over its ceiling does not count towards its template's next level
+(below, "As built"); the level acts on nothing until step 7 lets Generate read it.
+
+**Decided by the athlete on 2026-12-16**, with the plan of step 5 of stage 4
+("Approve as written"):
+
+- **Pick 1a.** After a week whose load was above 115% of its target, the next build
+  week aims at what was done, with no raise, for one week. Done 120 on a target of
+  100: next 120, then the raise again the week after. The ramp and the ceiling still
+  cut. A recovery or a taper week is unchanged.
+- **Pick 2a.** A key session does not count towards its template's next level when
+  more than half of the work found on its recording was below the target range, on
+  power or pace only. Time above the range does not hold a level. Work read on heart
+  rate is left out of this rule (heart rate lags, R296). The half rests on no
+  source: it is the athlete's.
+- **Pick 3a.** A key session done above 120% of its time or load (exceeded) counts
+  as done, unless the ceiling or pick 2a holds it.
+
+**Rulings of the checker, approved with the plan:**
+
+1. Below 85% changes no number. Generate already builds on what was done: the
+   reference load is the heaviest of the last step cycle's weeks, each counted from
+   what was done (decided by the athlete on 2026-12-04, 10.2). The rule names it.
+2. The week's target is the stored target of its newest plan (`PlanWeek.target_load`
+   of the generated week), not the sum of the sessions that stand.
+3. A level never goes down by a rule.
+4. A partial or a missed session does not reset the count. The files' ladders all say
+   two completed sessions and `hold_on_miss: true`; the rule is `Ladder.level_after`
+   itself (9.4), called with real outcomes, whatever a file says.
+5. A session with no verdict yet (unpaired and not yet missed, or paired with no
+   class) is left out of the outcomes.
+6. Skipped and deleted sessions, the key sessions of a double day and sessions the
+   coach wrote (no template) are left out, exactly as `levels_last_planned` leaves
+   them.
+7. The weekly rules do not read readiness. A red day acts inside the week (step 8).
+8. Nothing is wired into Generate in step 5: `PlanInputs` is gathered as before, and
+   no plan, route, answer, tool or prompt changes. Step 7 lets Generate use the
+   rules.
+9. The proposal named is the bike's FTP, the only one 8.2 works out.
+10. Outcomes are read over at most the 12 generated weeks before the week
+    (`RUN_WEEKS`), so the read stays bounded; the level a template stands at is read
+    over the whole history, as before.
+
+**As built** (step 5 of stage 4, 2026-12-16). The rules are pure functions in one
+module, `app/adaptation/weekly.py`: no database, no clock, no I/O. Every number of
+the rules is a constant there and nowhere else: `BELOW` 0.85, `ABOVE` 1.15,
+`BELOW_RANGE_HOLDS` 0.5 and `RUN_WEEKS` 12. Every rule has an id from a closed list
+and one fixed sentence beside it; a sentence holds no number worked out from the
+athlete's data (85%, 115% and 50% are written from their constants), and the facts
+are fields. `adapt` answers, for a week to be made, one value, `Adaptation`, of four
+parts; `adaptation` in `app/adaptation/reads.py` reads its inputs for an athlete, a
+week, the methodology in use and a `today` given by the caller, and writes nothing.
+
+- **The week's load** (`week_load`). The week judged is the week before the week to
+  be made. Its target is the stored target of its newest plan; what was done is the
+  `math.fsum` of the planned sports' loads done on its seven days, the series
+  `reference_load` reads, never a planned load. Below 85% of the target is `below`,
+  above 115% is `above`, both ends within. No verdict, with a reason, in this order:
+  `not_generated`, the week was not generated; `no_target`, its target is 0;
+  `series_short`, the series does not hold its Sunday yet.
+- **What the next week builds on** (`Basis`). The reference load exactly as
+  `reference_load` gives it, and the Monday of the week it comes from
+  (`reference_week` in `app/planner/reads.py`, beside it; `reference_load` answers
+  from it, and of weeks of the same load the nearest is named, a decision of the
+  writer). `raise_held` is true only after a week `above`. The rule: `raise_held`
+  after `above`, `builds_on_done` after `below`, `builds_as_planned` after
+  `within`, `load_not_judged` with no verdict.
+- **Each key template's level** (`TemplateLevel`). For each key template of the
+  methodology in use that has levels and a ladder (`climbs_of`, its base and every
+  phase), and of which the history holds a key session that stands: the level it
+  stands at, that of its latest session by day, start and id, read as
+  `levels_last_planned` reads it (both now read `key_sessions_planned` in
+  `app/planner/store.py`), as `level_of` takes it (none is the first, past the last
+  is the last); its run, the trailing sessions at that level, oldest first, cut to
+  the 12 weeks before the week to be made, so a level set by hand or in a brief
+  starts a new run; each session's outcome; the level after,
+  `ladder.level_after(level, outcomes, levels)` with the outcomes of the sessions
+  judged, oldest first; and the rule: `advances`, `holds` (with the count reached,
+  `counted`, and the count needed, `needed`, as fields) or `at_top`.
+  `Adaptation.levels()` gives the mapping `PlanInputs.levels` takes: the levels
+  `levels_last_planned` answers, each template that advances at its level after, a
+  level of 0 left out; with no advance it equals `levels_last_planned`'s answer (a
+  test on the database holds it).
+- **The outcome of a session**, in this order of precedence: `missed` (does not
+  count); `partial` (does not count); `over_ceiling` (does not count: the ceiling
+  of 13.1 checked and over); `below_range` (does not count: pick 2a, more than half
+  of the work found below its range, on power or pace, with some work found);
+  `done` (counts: done as planned); `exceeded` (counts: pick 3a); `not_judged` (left
+  out: ruling 5). A session with no class is `not_judged` whatever its work says,
+  and the read measures none such. A session whose work is not measured (a swim, a
+  recording not fetched yet, no channel; 13.1) is judged by its class alone.
+- **The proposal.** The bike's FTP proposal that stands: the value the existing code
+  works out, handed in, with the FTP in force, or none. It stands when the verdict
+  of 8.2 is `proposed`. The read takes it from `ftp_assessed` in
+  `app/athlete/thresholds.py`, which `GET /athlete/threshold-proposals` now reads
+  too.
+- **The read.** Each part is read as what reads it already does: the planned sports;
+  what `reference_load` takes (`reference_inputs` in `app/planner/store.py`, which
+  `_reference_load` now reads too) and the series' last day; the stored target of
+  the week before; the key sessions of `levels_last_planned`; the matching of the
+  runs (`matches`, 13.1) over the days from the oldest session of a run to the
+  Sunday before the week; and the proposal. Only the sessions of the runs paired
+  and done as planned or exceeded are measured, by `key_work`, the one place that
+  decides whether and how a session is measured (13.1): their rows in one query,
+  their activities in one, and the channels of each in one. A session not paired,
+  partial, missed, or of a template without a ladder costs no channel read.
+- **Cost**, counted on the made-up test of three generated weeks with two key
+  templates (three sessions measured, one not fetched): 37 statements, of which 21
+  are what `reference_load` takes as Generate reads it, 3 the matching, 5 the
+  measuring and 3 the proposal. With nothing generated, 12. What grows with the
+  history: the reference load's reads with the generated weeks of one step cycle,
+  and one channel query for each session of a run measured, at most the key
+  sessions of 12 weeks.
+- **Nothing reaches Generate until step 7.** No route calls the read, `PlanInputs`
+  does not read it, and no plan, answer, tool or prompt changes. The weekly rules do
+  not read readiness (ruling 7).
 
 ### 13.3 Report
 
@@ -22129,6 +22255,49 @@ written"): eleven steps, one pull request each.
       enough data; with no day today the day judged is yesterday.
     - Not run: nothing against real wellness days beyond the counts of 2026-12-15
       that 8.7 records.
+- Adaptation rules (step 5; 13.2, 13.1, 9.4, 10.2, 8.2), on 2026-12-16. For a week to
+  be made, the weekly rules work out four parts: the load of the week before against
+  its target, what the next week builds on, each key template's level, and the FTP
+  proposal that stands. They are pure functions in one module,
+  `app/adaptation/weekly.py`, with their numbers (`BELOW`, `ABOVE`,
+  `BELOW_RANGE_HOLDS`, `RUN_WEEKS`) and, beside each rule's id, its one fixed
+  sentence; `adaptation` in `app/adaptation/reads.py` reads their inputs and writes
+  nothing. No route calls it and Generate does not read it: nothing changes for the
+  athlete until step 7. No migration. The rules as built are in 13.2, "As built".
+  - **Decided by the athlete with the step's plan** on 2026-12-16: after a week above
+    115% of its target the next build week aims at what was done, with no raise, for
+    one week (pick 1a); a key session with more than half of its work found below its
+    range, on power or pace, does not count towards its template's next level (pick
+    2a); a key session exceeded counts as done (pick 3a).
+  - **Rulings of the checker, approved with the plan:** the ten of 13.2, among them
+    that below 85% changes no number, that a level never goes down, that the ladder
+    is `Ladder.level_after` itself, and that nothing is wired into Generate.
+  - **Moved, so that one place reads each thing:** whether and how a key session is
+    measured, from `app/api/matched.py` into `key_work` in
+    `app/adaptation/reads.py`, which the page asks (13.1); the key sessions
+    `levels_last_planned` reads into `key_sessions_planned`, and what
+    `reference_load` takes into `reference_inputs`, both in `app/planner/store.py`;
+    the FTP proposal the route reads into `ftp_assessed` in
+    `app/athlete/thresholds.py`. `reference_week`, beside `reference_load` in
+    `app/planner/reads.py`, gives the week the reference load comes from, and
+    `reference_load` answers from it. The existing tests of `tests/api`,
+    `tests/adaptation` and `tests/planner` pass untouched; new tests hold
+    `reference_week` to `reference_load` on every case of its tests.
+  - **Decided by the writer:** of weeks of the same load the nearest is the one the
+    reference comes from; a level past a template's last is read as its last and a
+    level of none as its first, as `level_of` takes them; a session whose work is not
+    measured is judged by its class alone; a session with no class is not judged
+    even when its work would say over the ceiling; a template whose sessions are all
+    older than 12 weeks is answered at its level with an empty run; the 12 weeks are
+    weeks of the calendar back from the week to be made, not 12 generated weeks; the
+    read takes the methodology in use from its caller, as Generate holds it.
+  - **Cost**, counted on the made-up test: 37 statements for three generated weeks
+    with two key templates and three sessions measured, 12 with nothing generated
+    (13.2, "As built").
+  - **Left out:** the report and the weekly job (step 6); Generate reading the rules
+    (step 7); what acts inside a week, readiness among it (step 8).
+  - **Risks:** R33, R78, R188 and R301 updated; R313 to R318 opened.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -22180,7 +22349,7 @@ of it: it is stage 2.
 | R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32). Since part 2 of step 15 of stage 3 (2026-12-09) the event's week is still worked out by its planned days alone when no B or C event weighs it; a week with a B or a C event aims at its weights added up over its planned days, of the target it would have without them (10.2, "B and C events as built"), which does not touch the taper's concern here |
 | R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: both come from the bike's series. The reference load is the heaviest of the weeks of one step cycle before the week generated, four with the Polarized file; days the series does not hold yet count with what is planned on them, 0 where nothing is, for the running week and for carrying fitness to the Sunday before the week (8.6, 10.2). How the fitness on that Sunday is read in its three cases is a ruling of step 11, to review. What it leaves: R42, R43. Looked at again on 2026-12-07, decided by the athlete with the plan of step 9 of stage 3: a plan's fitness and reference load come from the daily series of the sports it is planned for, added up; for the bike alone that is the bike's series, the rule of 2026-12-04. The pure rules are `loads_done` and `fitness_of` (10.2). Since step 10 of stage 3 (2026-12-07) Generate reads the series of the planned sports from the tables through them, up to the last day of the series of all sports; a planned sport with no series adds 0 (a ruling of step 10, 10.2) |
 | R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
-| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1). Since step 11 of stage 3 a key session's level can be set by hand (`ChangeLevel`, or a replace or an add that names a level, 12.1): it holds for that session alone, and the next week's Generate still gives every template its first level (a ruling of step 11 of stage 3). Narrowed again on 2026-12-08, decided by the athlete with the plan of the week brief of stage 3: a key session's level, when the week's brief does not set it, is the level that template was last planned at, among the key sessions that stand of the generated weeks before, else its first (`levels_last_planned`, 10.2). So a level set by hand or in a brief carries on to the next weeks. Still open: nothing raises a level by itself; the ladder of 9.4 is called by nothing, and where a rise comes from once completed sessions can be matched with planned ones (13.1) is not decided |
+| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1). Since step 11 of stage 3 a key session's level can be set by hand (`ChangeLevel`, or a replace or an add that names a level, 12.1): it holds for that session alone, and the next week's Generate still gives every template its first level (a ruling of step 11 of stage 3). Narrowed again on 2026-12-08, decided by the athlete with the plan of the week brief of stage 3: a key session's level, when the week's brief does not set it, is the level that template was last planned at, among the key sessions that stand of the generated weeks before, else its first (`levels_last_planned`, 10.2). So a level set by hand or in a brief carries on to the next weeks. Narrowed on 2026-12-16 with the plan of step 5 of stage 4: a level rises by the ladder of 9.4, called by the weekly rules with the outcomes of the template's key sessions at its level, matched with their activities (13.1, 13.2 "As built"); a partial, a missed, an over-the-ceiling or a mostly-below-range session does not count. Still open: nothing raises a level by itself until step 7 of stage 4 lets Generate read the rules |
 | R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Closed by part 2 of step 15 of stage 3 (2026-12-09): a B event has 3 to 5 lighter days before it, chosen on the event, with no key session, no brick and every session at its least, and a B or a C event stands for one of its week's key sessions and weighs its week's target (10.2, "B and C events as built"). What is left of it is in R95 to R100. Part 1 of step 15 of stage 3 (2026-12-08) had left it as it was |
 | R35 | The ceiling of a phase is exact only with one easy-ride template in play (10.2) | With two easy-ride templates of different load an hour in one week, more easy riding is not always more load, so a week built for a target can pass its phase's ceiling by a little | Open. The outline never sets a target above the ceiling's share, and a week above its target says so. The property of 11.2 holds the ceiling only with one template |
 | R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: such a week is stored and shown marked, not refused (4.2, 10.2). Planning shows that it is above its target in place of what limited its easy riding (a ruling of step 11, to review) |
@@ -22225,7 +22394,7 @@ of it: it is stage 2.
 | R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone. Norwegian's order was measured too, on 2026-12-08 (9.5): in it a triathlete's week of three key sessions holds one of each sport, two threshold and one high, and tests on both reference plans hold that no week holds two high sessions and every week with a key session holds a threshold one (`backend/tests/planner/test_norwegian_weeks.py`). Long distance's order was measured on 2026-12-10 (9.6): in it the peak's long key ride and long key run fall in alternate weeks in every plan measured, and the file says so at its top; no test holds that alternation, but the reference fixtures pin where each fixture week's long key session stands (`backend/tests/planner/test_reference_long_distance_weeks.py`) |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
 | R77 | Double-threshold days are not planned. `W-SPACING`, `W-KEYS`, `W-CROSS` and the key cycle refuse them (11.1, 10.2). Found in step 19 of stage 3 (9.5) | The Norwegian file plans single threshold sessions only, which 9.5 already names as the method's fallback when a day has no two windows | Closed on 2026-12-09 by the double-threshold-days step of stage 3, its plan approved as written by the athlete that day: `norwegian.yaml` version 2 carries a `double_days` block (9.2, 9.5); a double day is known by what its day holds (`app/planner/doubles.py`) and judged by `W-DOUBLE`, `W-SPACING` measuring it as one unit from the start of its first session and `W-KEYS` counting it once (11.1); the week builder plans one on the weekdays the athlete names, in build weeks, never a ride and a run, and leaves out one it cannot hold, saying so (10.2, "Double threshold days as built"). What it does not reproduce is R142 to R149 |
-| R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). The check is built since step 3 of stage 4 (2026-12-16): the page of a key session paired with its activity says whether heart rate stayed under the ceiling, over when it was above it for more than 5% of the work found (13.1, "Key sessions measured"). The 5% rests on no source: it was decided by the athlete with the step's plan. It stays open until step 5 of stage 4 holds a template's level on the verdict (13.2) |
+| R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). The check is built since step 3 of stage 4 (2026-12-16): the page of a key session paired with its activity says whether heart rate stayed under the ceiling, over when it was above it for more than 5% of the work found (13.1, "Key sessions measured"). The 5% rests on no source: it was decided by the athlete with the step's plan. Since step 5 of stage 4 a key session over its ceiling does not count towards its template's next level (13.2, "As built"). It stays open until step 7 of stage 4 lets Generate read that level |
 | R79 | What the Norwegian weeks hold that a coach might question (9.5). Found in step 19 of stage 3 | A recovery week keeps as many key sessions as its load allows, up to the file's three, a high one included (the builder's rule for every file, but the other two stop at two); the event week may hold a high session three days before the event; the 44 hours between key sessions rest on no source that states them and let Tuesday's session start 47 hours after Sunday's | Open, for the athlete. The 44 hours were the athlete's decision of 2026-12-08, against Stanley 2013's at least 48 hours after high-intensity work |
 | R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now, but the `W-RAMP` warning Generate stored since 2026-12-11 for a load the athlete typed above the most (10.2, "A load taken as typed"; R244). The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
 | R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week"). Since step 14 of stage 3 "Make again" makes the rest of such a week again, from today on, aiming at the week's target less what the days gone by were planned to carry (decided by the athlete on 2026-12-09, step 14 of stage 3; 12.1) |
@@ -22320,7 +22489,7 @@ of it: it is stage 2.
 | R185 | The easy long session's cap stays Pyramidal's, at most 40% of the week's bike time for a long ride and 30% of the run's for a long run (decision 4), under long-distance practice: an Ironman finisher's longest ride is 70% or more of a week's riding by the coaches read (Odell 2014's five to seven hours beside Knechtle 2011's 7.1 weekly cycling hours). Found in step 20 of stage 3 (9.6) | An athlete with three rides or four runs a week has a shorter easy long session than long-distance practice; the 12-hour reference triathlete rides twice a week, so the cap does not bind her | Open, accepted with decision 4 on 2026-12-10. Closed by caps of the Long distance file's own, reviewed against those sources and accepted, a change of its hash (R58) |
 | R186 | A race pace is a range by distance of the athlete's own thresholds (pick 2), not the athlete's target for the event: an event holds one target time at most, for the whole race, and nothing read says how it splits over the legs. Found in step 20 of stage 3 (9.6) | A fast or a slow athlete for the distance trains at an end of the range, or outside what the race asks of them | Open, decided by the athlete with the plan on 2026-12-10. Closed by templates anchored to the event's target intensity, a step of its own, with a source for the split |
 | R187 | The race paces, the long key sessions' lengths and the race-pace swim sets rest on coaches only (Mosley, Friel, Gray, Odell, Fitzgerald, Swim Smooth): no study read gives a race pace as a share of FTP, of threshold pace or of CSS, tests race-pace work late in a long session, or gives the length of a long ride or run. Found in step 20 of stage 3 (9.6) | The race-specific half of the file is a coaches' consensus, not a tested prescription | Open, accepted with the numbers on 2026-12-10. Closed by a study that measures them, read and the numbers reviewed again |
-| R188 | Levels never rise by themselves: a key template is planned at the level it was last planned at (`level_of`, `levels_last_planned`), and only a change of level by hand or a level asked in a brief moves it. So in a generated plan the long key sessions stand at their first level, their shortest, through the eight weeks of the peak: the half's long key ride 2 hours 10 minutes, the full's 3 hours. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | The race-specific weeks do not lengthen their long sessions as the file's ladders say | Open, accepted with the weeks on 2026-12-10. Closed by a rule that moves a level by itself, a later step, or meanwhile by the athlete asking a level in a brief |
+| R188 | Levels never rise by themselves: a key template is planned at the level it was last planned at (`level_of`, `levels_last_planned`), and only a change of level by hand or a level asked in a brief moves it. So in a generated plan the long key sessions stand at their first level, their shortest, through the eight weeks of the peak: the half's long key ride 2 hours 10 minutes, the full's 3 hours. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | The race-specific weeks do not lengthen their long sessions as the file's ladders say | Open, accepted with the weeks on 2026-12-10. The rule that moves a level by itself is built in step 5 of stage 4 (13.2, "As built"): a template advances after the ladder's count of completed sessions at its level. It acts on nothing until step 7 of stage 4 lets Generate read it, which closes this row; meanwhile the athlete may ask a level in a brief |
 | R189 | The half's long key ride falls on Sunday, not on her long ride's day, in three of its four weeks for the reference triathlete: the week before ends with a key ride on Sunday at 07:00, 47 hours before her Tuesday window, one hour short of the 48 between key sessions, so with the ride held to Saturday only two key sessions fit and the builder takes the week of three. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | A long key ride on Sunday, with an easy ride, not called long, on Saturday the day before | Open, accepted with the weeks on 2026-12-10. Closed by a rule that prefers the long day to a third key session, a decision of the athlete's, or by windows that leave the 48 hours |
 | R190 | The peak's recovery weeks hold three key sessions, as many as its build weeks, since the peak's `per_week` is 1 to 3 and a recovery week only lowers the load. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | A recovery week of the peak is lighter in load but not in key sessions | Open, accepted with the weeks on 2026-12-10. Closed by a most of key sessions in a recovery week, a field no file has yet |
 | R191 | The full's swim key is set aside in the peak's build weeks that hold the long key ride, two of eight for the reference triathlete, by the builder's rule of choice (a margin of 0.0003 in M4). Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | Two weeks of the full's peak without race-pace swimming | Open, accepted with the weeks on 2026-12-10. Closed by a rule of choice that keeps one key session a sport in the peak, a decision of the athlete's |
@@ -22411,15 +22580,21 @@ of it: it is stage 2.
 | R292 | The coach is told of a session already trained only by the refusal's fixed sentence in its tool's result (`trained_session`), not by its instructions: the prompt does not change in step 2 of stage 4, and its test leaves the case out by name (`NOT_YET_IN_WORDS` in `backend/tests/chat/test_prompts.py`; a ruling of the checker, 2026-12-15) | The coach may draft the removal of a session already done, be refused, and only then learn why, at the cost of a turn | Open: closed by the first later step that changes the prompt (step 9 or 10 of stage 4, each with its real-call check), which puts the case into words and removes the exception |
 | R293 | How a key session's work is found on its recording (13.1, "Key sessions measured", pick 1a) was never measured on a real planned session beside its recording: the local copy holds none. Found in step 3 of stage 4 | Work found in the wrong place, a warm-up read as a repeat or a repeat missed, gives a share in range and a ceiling's verdict that say nothing of the session | Open: the athlete's look at the page of real key sessions after the deploy is the evidence |
 | R294 | A swim's key session is not measured (pick 3a, step 3 of stage 4): a swim is done by distance in a pool, and its recording gives no pace by the second to read against CSS | A swim's key sessions have no share in range and no check, so step 5 holds or advances a swim template's level on the class of 13.1 alone | Open, as decided by the athlete; a later step may measure a swim by its laps |
-| R295 | A work step's range is 5 to 9 points of FTP wide, and power outdoors varies from second to second with the road, even as a 30-second mean (13.1) | An outdoor ride read harshly: a low share in range for work done as meant | Open: the share gives no verdict in step 3, and whether a low share holds a level is step 5's question (13.2) |
-| R296 | Heart rate lags the effort, and a step by heart rate is read by the second, not corrected (a ruling of step 3 of stage 4) | The first minute of each repeat by heart rate reads as below its range | Open, as ruled; the share gives no verdict until step 5 |
+| R295 | A work step's range is 5 to 9 points of FTP wide, and power outdoors varies from second to second with the road, even as a 30-second mean (13.1) | An outdoor ride read harshly: a low share in range for work done as meant | Open: the share gives no verdict on the page. Since step 5 of stage 4 a session with more than half of its work found below its range does not count towards its template's next level (pick 2a, 13.2; R314), so an outdoor ride read harshly can hold a level |
+| R296 | Heart rate lags the effort, and a step by heart rate is read by the second, not corrected (a ruling of step 3 of stage 4) | The first minute of each repeat by heart rate reads as below its range | Open, as ruled. Work read on heart rate is left out of pick 2a of step 5 of stage 4 for this reason (13.2): it never holds a level by its share |
 | R297 | Intervals.icu's record of an activity carries `paired_event_id` and a lap count, neither read. Found while building step 3 of stage 4 | Either could strengthen the pairing of 13.1 or the finding of the work (R293), and both are left unused | Open: worth a look when R293 or R285 finds a wrong pair or a wrong window; only counts may be taken from real records |
 | R298 | The baselines of 8.7 (60 days of HRV and resting HR, 30 of sleep, 1 SD), the 7-day mean that needs 4 values and the 21 days a baseline needs rest on no source beyond the spec's own defaults (step 4 of stage 4) | A band too narrow flags ordinary days, one too wide misses a real dip | Open: each is a named constant in `app/athlete/recovery.py`; to be looked at against the athlete's use, with counts only |
 | R299 | The red rule (HRV and resting HR both flagged, decided by the athlete on 2026-12-16) was measured on one athlete's year of the local copy: 18 red days and 33 amber of 345 judged | Another athlete, another watch or another year may give a different share of red | Open, harmless at one athlete (D5); measure again, as counts, when the rule acts (steps 5 and 8) |
 | R300 | A wellness day arrives with the sync, and the watch's night is known only after it; until the first sync of the morning the line is yesterday's, and says so ("From yesterday") | Before the morning's sync the Calendar shows the day before's readiness | Accepted: the line names its day; a "Sync now" brings today's |
-| R301 | Readiness acts on nothing in step 4 of stage 4: it is shown on the Calendar only. The adaptation reads it from steps 5 and 8, the report from step 6, the coach from step 10 | A red day changes no session until then | Open until steps 5 and 8 |
+| R301 | Readiness acts on nothing in step 4 of stage 4: it is shown on the Calendar only. The weekly rules of step 5 do not read it (a ruling approved with that step's plan): a red day acts inside the week, from step 8; the report reads it from step 6, the coach from step 10 | A red day changes no session until then | Open until step 8 |
 | R302 | The 7 days of the recent mean overlap the baseline on the six days before the day judged (the rulings say both windows so; a decision of the writer not to take them out) | A dip that lasts several days pulls its own baseline toward it and is flagged a little later and for a little less | Open: to be looked at with R298 |
 | R303 | The coach's `get_week` reads the Calendar's read, so on the week that holds today it pays the one query of readiness without using it (as R291 for the match) | One query more on a free host and a free database (5.4) | Open, harmless: measured by the writer, the Calendar's week holding today went from 8 statements to 9 on the made-up test, and a week without today stays at 8 |
+| R313 | The weekly rules of step 5 of stage 4 act on nothing: the raise held and the level that advances are worked out and read by no route, and Generate gathers `PlanInputs` as before (ruling 8) | A week above its target is followed by a raise, and a template that earned its next level stays where it was, until step 7 | Open until step 7 of stage 4 lets Generate use the rules |
+| R314 | Pick 2a rests on the work found by a method never checked on a real session beside its recording (R293), and on a half that no source states: it is the athlete's | A level held for work done as meant, or advanced for work done too easily, when the work is found in the wrong place or the half is the wrong line | Open: the athlete's look at real key sessions (R293) is the evidence; `BELOW_RANGE_HOLDS` is one constant in `app/adaptation/weekly.py` |
+| R315 | A level that rises lengthens a key session (more repeats, longer work), and whether the week still fits the day's windows and the week's hours is seen only when Generate builds it | A week whose key session no longer fits: dropped, shortened or limited by the windows | Open: seen when step 7 lets Generate read the levels; the week builder's limits stand as they are |
+| R316 | How much of the Sunday of the week judged the series holds depends on when the weekly job runs and when the last sync was (R24): before the series holds the Sunday the load is not judged (`series_short`) | A job that runs before Sunday's ride is synced judges no load, or, run after a partial sync, a Sunday short of its ride | Open until step 6 sets the job's hour; the rule refuses a verdict rather than judge a week the series does not hold |
+| R317 | Outcomes are read over the 12 weeks before the week to be made (`RUN_WEEKS`, ruling 10): a template planned rarely, with its sessions at one level spread over more than 12 weeks, counts only those inside them | A level advances later than the ladder's count alone would say | Open, as ruled, to keep the read bounded; one constant |
+| R318 | A key session whose work is not measured (a swim, a recording not fetched yet, no channel of its anchor, power not from a meter) is judged by its class alone, so pick 2a and the ceiling cannot hold it; and a recording fetched after the rules were read may change an outcome (a decision of the writer of step 5 of stage 4) | A level advanced on sessions whose work was never read | Open: the report of step 6 keeps what it judged; the athlete sees which sessions were measured on their pages |
 
 ---
 
