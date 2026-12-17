@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from app.api.adaptation import adapt_once
 from app.api.publish import publish_once
 from app.api.sync import AlreadyRunning, sync_once
 from app.auth.job import require_job_secret
@@ -98,4 +99,34 @@ def publish(request: Request) -> Response:
         # The status says enough to act on; the sentence stays behind the login.
         # The headers go with it, so that a rate limit keeps its Retry-After.
         return Response(status_code=failure.status_code, headers=failure.headers)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# The weekly adaptation job's answers (ruling 7 of step 6 of stage 4): it asks nothing
+# of Intervals.icu, so it never answers 409, 502 or 503.
+_ADAPT_ANSWERS: dict[int | str, dict[str, Any]] = {
+    204: {
+        "description": "The run ended: it stored a report, found the same one stored, or had "
+        "nothing to write"
+    },
+    401: {"description": "The job secret is missing or wrong"},
+    403: {"description": "No job secret is set on the service"},
+}
+
+
+@router.post(
+    "/adapt",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_ADAPT_ANSWERS,
+)
+def adapt(request: Request) -> Response:
+    """Write the weekly adaptation report, as `POST /adaptation/run` does (spec 13.3). Safe
+    to repeat.
+
+    It works out the week it judges from the athlete's today, so a late run or a run by
+    hand judges the same week, and a report the same as the week's newest is not stored
+    again. It generates no week and changes none.
+    """
+    adapt_once(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

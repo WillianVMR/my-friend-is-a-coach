@@ -38,9 +38,15 @@ POLARIZED = reference.polarized()
 INSTALLED: dict[str, LoadedMethodology] = {POLARIZED.methodology.id: POLARIZED}
 
 
-def an_athlete(engine: Engine, name: str = "Made-up Athlete", *, choose: bool = True) -> Athlete:
+def an_athlete(
+    engine: Engine,
+    name: str = "Made-up Athlete",
+    *,
+    choose: bool = True,
+    timezone: str = "America/Sao_Paulo",
+) -> Athlete:
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        athlete = Athlete(name=name, intervals_athlete_id=None, timezone="America/Sao_Paulo")
+        athlete = Athlete(name=name, intervals_athlete_id=None, timezone=timezone)
         session.add(athlete)
         session.flush()
         if choose:
