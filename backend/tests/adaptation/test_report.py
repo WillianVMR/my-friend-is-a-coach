@@ -31,6 +31,7 @@ from app.adaptation.weekly import (
     PROPOSAL_SENTENCES,
     Adaptation,
     Basis,
+    BasisRule,
     Proposal,
     RunSession,
     TemplateLevel,
@@ -96,6 +97,13 @@ def matching(planned: list[Planned] = PLANNED, done: list[Done] = DONE) -> Match
     return found.within(JUDGED.first_day - timedelta(days=1), JUDGED.last_day + timedelta(days=1))
 
 
+RULE_OF: dict[str, BasisRule] = {
+    "above": "raise_held",
+    "within": "builds_as_planned",
+    "below": "builds_on_done",
+}
+
+
 def rules(*, done: float = 360.0, proposal: Proposal | None = None) -> Adaptation:
     """The weekly rules of the week to be made: a target of 300, `done` on the week's
     seven days, the short intervals at level 1 with two sessions done, which advance."""
@@ -110,9 +118,7 @@ def rules(*, done: float = 360.0, proposal: Proposal | None = None) -> Adaptatio
             reference_load=done,
             reference_monday=JUDGED.first_day,
             raise_held=verdict == "above",
-            rule={"above": "raise_held", "within": "builds_as_planned", "below": "builds_on_done"}[
-                str(verdict)
-            ],
+            rule=RULE_OF[str(verdict)],
         ),
         templates=(
             TemplateLevel(
