@@ -1,0 +1,58 @@
+# The scheduled adaptation (spec 5.5, 13.3): on Sunday night and on Monday and
+# Tuesday mornings, call the adaptation job of the service, which writes the
+# weekly report of the week that ended. It generates no week and changes none:
+# the athlete confirms the report on Planning.
+#
+# It needs the same two secrets of this repository's Actions as the scheduled
+# sync: SERVICE_URL, the address of the service, and JOB_SECRET, the same
+# value as on the service. That secret can start a job and read nothing.
+#
+# This repository is public, and so is the log of every run. The script
+# prints one sentence and takes the same time whatever the job did: see
+# .github/scripts/call-job.sh.
+#
+# GitHub runs a schedule as best it can. A run can start late or be dropped,
+# and the schedule stops after 60 days without activity in the repository,
+# until someone turns the workflow on again in the Actions tab. The job works
+# out the week it judges from the athlete's today, so a late run, or a run by
+# hand, judges the same week; and a second run writes a report only when
+# something changed, so a repeated run does no harm.
+name: Scheduled adaptation
+
+on:
+  schedule:
+    # In UTC; the `timezone` key is not relied on. Monday 00:27, ten minutes
+    # after the sync's run of 00:17, the day's last: 21:27 on Sunday in the
+    # default time zone, America/Sao_Paulo.
+    - cron: "27 0 * * 1"
+    # Monday and Tuesday at 09:37, ten minutes after the publish job of 09:27,
+    # while the service is still awake: a ride synced late is in the report.
+    - cron: "37 9 * * 1,2"
+  # By hand, from the Actions tab: the first run, or one after a failure.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. A run that starts late does not overtake the one before it.
+concurrency:
+  group: scheduled-adaptation
+  cancel-in-progress: false
+
+jobs:
+  adapt:
+    # A fork has neither the secrets nor the service.
+    if: github.repository == 'WillianVMR/my-friend-is-a-coach'
+    runs-on: ubuntu-latest
+    # A run takes four minutes by design, and up to five more while a
+    # sleeping service wakes.
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Call the adaptation job
+        env:
+          SERVICE_URL: ${{ secrets.SERVICE_URL }}
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+        run: bash .github/scripts/call-job.sh adapt

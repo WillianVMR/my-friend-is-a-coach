@@ -13,12 +13,21 @@ import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 
-# The job each workflow calls, its schedule in UTC, and its concurrency group.
+# The job each workflow calls, its schedule in UTC (one or more cron lines), and its
+# concurrency group.
 SCHEDULED = {
-    "sync.yml": ("Scheduled sync", "sync", "17 */3 * * *", "scheduled-sync"),
+    "sync.yml": ("Scheduled sync", "sync", ("17 */3 * * *",), "scheduled-sync"),
     # Ten minutes after the 09:17 sync, while the service is still awake (a
     # ruling of step 14 of stage 2).
-    "publish.yml": ("Scheduled publish", "publish", "27 9 * * *", "scheduled-publish"),
+    "publish.yml": ("Scheduled publish", "publish", ("27 9 * * *",), "scheduled-publish"),
+    # Ten minutes after the sync of 00:17 on Monday, and ten minutes after the publish
+    # job on Monday and Tuesday (pick 1a of step 6 of stage 4, the athlete's).
+    "adapt.yml": (
+        "Scheduled adaptation",
+        "adapt",
+        ("27 0 * * 1", "37 9 * * 1,2"),
+        "scheduled-adaptation",
+    ),
 }
 
 
@@ -43,13 +52,13 @@ def the_only_job(workflow: dict[Any, Any]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("name", list(SCHEDULED))
 def test_a_scheduled_workflow_calls_its_own_job_and_nothing_else(name: str) -> None:
-    title, job_name, cron, group = SCHEDULED[name]
+    title, job_name, crons, group = SCHEDULED[name]
     source, workflow = read(name)
     # YAML 1.1 reads the key `on` as true.
     triggers: dict[str, Any] = workflow["on"] if "on" in workflow else workflow[True]
 
     assert workflow["name"] == title
-    assert triggers["schedule"] == [{"cron": cron}]
+    assert triggers["schedule"] == [{"cron": cron} for cron in crons]
     # It can be started by hand too.
     assert "workflow_dispatch" in triggers
     assert workflow["permissions"] == {"contents": "read"}
@@ -75,10 +84,25 @@ def test_a_scheduled_workflow_calls_its_own_job_and_nothing_else(name: str) -> N
 
 
 def test_the_scheduled_workflows_differ_in_their_job_schedule_and_group_alone() -> None:
-    sync = read("sync.yml")[1]
-    publish = read("publish.yml")[1]
+    workflows = [read(name)[1] for name in SCHEDULED]
 
-    assert sync["concurrency"]["group"] != publish["concurrency"]["group"]
-    # The same checkout, at the same version.
-    assert the_only_job(sync)["steps"][0] == the_only_job(publish)["steps"][0]
-    assert the_only_job(sync)["runs-on"] == the_only_job(publish)["runs-on"] == "ubuntu-latest"
+    def apart_from_what_differs(workflow: dict[Any, Any]) -> dict[str, Any]:
+        """The workflow without its name, its schedule, its group and its job's name, and
+        the name and the job named in its call."""
+        job = dict(the_only_job(workflow))
+        checkout, call = job.pop("steps")
+        call = {key: value for key, value in call.items() if key not in ("name", "run")}
+        return {
+            "permissions": workflow["permissions"],
+            "cancel-in-progress": workflow["concurrency"]["cancel-in-progress"],
+            "job": job,
+            "steps": [checkout, call],
+        }
+
+    # Each in a concurrency group of its own.
+    assert len({one["concurrency"]["group"] for one in workflows}) == len(workflows)
+    # The rest the same: the checkout at the same version, the runner, the time out,
+    # the guard against forks and the two secrets.
+    first, *others = (apart_from_what_differs(one) for one in workflows)
+    assert all(one == first for one in others)
+    assert first["job"]["runs-on"] == "ubuntu-latest"
