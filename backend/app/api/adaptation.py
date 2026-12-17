@@ -3,9 +3,9 @@
 - `GET /adaptation/report`: the newest report of the latest week judged that has one,
   or, with `week`, of that week judged. Reads and writes nothing else.
 - `POST /adaptation/run`: a run now, through `adapt_once`, which the scheduled job
-  (`app.api.jobs`) shares, as Planning's Publish and the publish job share
-  `publish_once`; then the week's newest report, and whether this call stored it. Safe
-  to send twice: the same report is not stored again.
+  (`app.api.jobs`) shares, as Planning's Publish and the publish job share one
+  function; then the week's newest report, and whether this call stored it. Safe to
+  send twice: the same report is not stored again.
 
 Decided by the athlete on 2026-12-17 (pick 2a): a report on demand, behind the login.
 Its button on Planning comes with step 7, and so do the frontend's example and type.
