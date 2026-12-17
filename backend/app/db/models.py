@@ -725,6 +725,42 @@ class PublishCheck(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AdaptationReport(Base):
+    """One weekly adaptation report (spec 13.3; step 6 of stage 4).
+
+    Kept as plans are: a run adds a row only when its content differs from the newest
+    report of the same week judged, and no row is changed or deleted. A week's report is
+    its newest: the latest `made_at`, and of two at one instant the greater `id`. The
+    shape of `content` is `app.adaptation.report`'s.
+    """
+
+    __tablename__ = "adaptation_report"
+    __table_args__ = (
+        CheckConstraint(_a_monday("week_start"), name="week_start"),
+        CheckConstraint("methodology_hash ~ '^[0-9a-f]{64}$'", name="methodology_hash"),
+        # A week's reports, newest first; read backwards.
+        Index(
+            "ix_adaptation_report_athlete_id_week_start_made_at",
+            "athlete_id",
+            "week_start",
+            "made_at",
+            "id",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The Monday of the week judged.
+    week_start: Mapped[date]
+    # When the run made it, from the application's clock, so a test can set it.
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The methodology the rules were read with, as `plan` holds it.
+    methodology_id: Mapped[str] = mapped_column(Text)
+    methodology_hash: Mapped[str] = mapped_column(Text)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PlanChange(Base):
     """One change applied to the sessions of a generated week (spec 12.2; step 11 of stage 3).
 
