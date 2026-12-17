@@ -22702,7 +22702,34 @@ written"): eleven steps, one pull request each.
   - **Left out:** the report on Planning, confirmed as a whole, its button, the
     frontend's example and type (step 7); readiness in the report (step 7).
   - **Risks:** R24 closed; R316 and R318 updated; R319 to R322 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-17):
+    - Backend on `04a4e12`: `ruff check` and `ruff format --check` exit 0; `mypy`
+      exit 0 on `091caaa` (567 files), the fix after it changing a docstring alone.
+    - The whole suite on `091caaa`, on Compose's PostgreSQL 18: 9,910 passed and 1
+      failed, a guard of `tests/publishing/test_probe_isolation.py`: the routes'
+      docstring named `publish_once`, which only the publish routes and the job may
+      name. Corrected in `04a4e12`, three lines of a docstring. On `04a4e12`:
+      `tests/publishing`, `tests/adaptation`, `tests/db`, `tests/scripts`,
+      `tests/api/test_adaptation.py`, `tests/api/test_jobs.py` and
+      `tests/test_settings.py`, 1,172 passed. The whole suite was not run again after
+      a change of a docstring.
+    - The builder, the store, the routes, the job, the model, the migration, the
+      workflow and the script's change read whole.
+    - A made-up week of the checker's own worked by hand against `week_judged` and
+      `build`, 23 cases, all as worked: the week judged on seven days around two
+      Sundays; a session of each class; Saturday's ride done on Sunday paired as an
+      adjacent day; an activity no session planned; 230 done of a target of 280 is
+      below and the next week builds on what was done; a key template holds at 0 of
+      2; the changes in order, each with its rule and sentence; read back equal;
+      Monday's report the same as Sunday night's, and Tuesday's different, Sunday's
+      session only then missed; a proposal that stands is the last change.
+    - The writer's runs were on a stand-in PostgreSQL 15 while Docker was down, where
+      9 tests of files the step did not touch failed on that cluster's time zone;
+      none failed on Compose's database.
+    - Not run: the frontend's checks (no file of the frontend changed); no real-call
+      check (no tool, schema or prompt changed); the workflow itself, which runs only
+      from the default branch; nothing against real planned sessions, which the local
+      copy does not hold.
 - The coach asks the editor (step 9; 15.1, 15.2, 15.3, 12.1, 12.4, 4.6, 16), on
   2026-12-16. A new tool, `propose_changes`, drafts a change of a generated week
   with the editor's own commands, the ten that change sessions, one to eight applied
