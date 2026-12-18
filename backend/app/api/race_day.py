@@ -17,24 +17,33 @@ an id no goal of the athlete has, is not found, with one fixed sentence.
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Protocol, cast
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.athlete import goals as rules
+from app.athlete.inputs import the_athlete
+from app.athlete.thresholds import Kind, confirmed, in_force, today_of
 from app.auth.session import require_session
+from app.db.models import Athlete
+from app.db.models import Goal as StoredGoal
 from app.db.session import get_session
 from app.methodology.schema import Sport
 from app.planner import race
+from app.planner.model import Snapshot
 
 router = APIRouter(prefix="/api/v1", tags=["goals"], dependencies=[Depends(require_session)])
 
 # The fixed sentence of a goal with no race day: no such goal of the athlete's, a
 # marker goal, or an event that is past or set aside.
 NO_RACE_DAY = "There is no race day for that goal"
+
+# The fixed sentence when no event is named and none is in force (the coach's tool).
+NO_EVENT = "There is no event in force"
 
 # What a race day's numbers rest on, in one fixed sentence with no number.
 BASIS = (
@@ -165,7 +174,7 @@ class RaceGoal(race.RaceEvent, Protocol):
     def id(self) -> uuid.UUID: ...
 
     @property
-    def name(self) -> str | None: ...
+    def name(self) -> str: ...
 
     @property
     def event_date(self) -> date | None: ...
@@ -179,7 +188,7 @@ def race_day_answer(goal: RaceGoal, day: race.RaceDay) -> RaceDay:
     Copies and renames; works nothing out."""
     return RaceDay(
         id=goal.id,
-        name=cast(str, goal.name),
+        name=goal.name,
         date=cast(date, goal.event_date),
         # The table takes only A, B and C, the four disciplines and the five formats.
         priority=cast(rules.Priority, goal.priority),
@@ -248,13 +257,79 @@ def _warmup(warmup: race.RaceWarmup) -> RaceWarmup:
 @router.get("/goals/{goal_id}/race-day", responses={404: {"description": NO_RACE_DAY}})
 def get_race_day(
     goal_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> RaceDay:
     """The race day of an event in force, against the thresholds in force today. Writes
     nothing.
 
-    Not found, with `NO_RACE_DAY`, for an id no goal of the athlete has, a marker
-    goal, and an event that is past or set aside.
+    Not found, with `NO_RACE_DAY`, before the first sync, for an id no goal of the
+    athlete has, a marker goal, and an event that is past or set aside.
     """
-    # Phase 1 of step B2: the contract alone. The behaviour comes in phase 2.
-    raise HTTPException(status.HTTP_404_NOT_FOUND, NO_RACE_DAY)
+    try:
+        return read_race_day(session, the_athlete(session), goal_id, request.app.state.clock())
+    except NoRaceDay as missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, missing.sentence) from None
+
+
+class NoRaceDay(Exception):
+    """No race day to answer, with its fixed sentence."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+
+
+def read_race_day(
+    session: Session, athlete: Athlete | None, goal_id: uuid.UUID | None, now: datetime
+) -> RaceDay:
+    """The race day of the athlete's event `goal_id`, or of the next event in force when
+    `goal_id` is None (the coach's `get_race_day`), against the thresholds in force on the
+    athlete's today. Reads a goal and the confirmed thresholds; writes nothing.
+
+    Raises `NoRaceDay`: with `NO_RACE_DAY` for a goal named that has none, with
+    `NO_EVENT` when none is named and no event is in force, and with `NO_RACE_DAY`
+    before the first sync.
+    """
+    if athlete is None:
+        raise NoRaceDay(NO_RACE_DAY)
+    today = today_of(athlete, now)
+    if goal_id is None:
+        events = rules.all_in_force(
+            [one for one in rules.goals(session, athlete.id) if one.type == rules.EVENT], today
+        )
+        if not events:
+            raise NoRaceDay(NO_EVENT)
+        goal = events[0]
+    else:
+        found = session.scalars(
+            select(StoredGoal).where(StoredGoal.id == goal_id, StoredGoal.athlete_id == athlete.id)
+        ).first()
+        if (
+            found is None
+            or found.type != rules.EVENT
+            or rules.state_of(found.status, found.event_date, today=today) != "in_force"
+        ):
+            raise NoRaceDay(NO_RACE_DAY)
+        goal = found
+    return race_day_answer(goal, race.race_day(goal, thresholds_today(session, athlete.id, today)))
+
+
+def thresholds_today(session: Session, athlete_id: uuid.UUID, today: date) -> Snapshot:
+    """Every threshold a race day reads, in force on `today`, each None when none is
+    confirmed for it: the bike's FTP and LTHR, the run's threshold pace and LTHR, the
+    swim's CSS. Read for every sport, whatever the event: a race day is no plan, and a leg
+    says which of them it lacks."""
+
+    def held(sport: Sport, kind: Kind) -> float | None:
+        value = in_force(by_sport[sport].get(kind, []), today)
+        return None if value is None else value.value
+
+    by_sport = {sport: confirmed(session, athlete_id, sport) for sport in ("bike", "run", "swim")}
+    return Snapshot(
+        ftp=held("bike", "ftp"),
+        lthr=held("bike", "lthr"),
+        threshold_pace=held("run", "threshold_pace"),
+        css=held("swim", "css"),
+        run_lthr=held("run", "lthr"),
+    )

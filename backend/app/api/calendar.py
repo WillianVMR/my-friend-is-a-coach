@@ -58,7 +58,7 @@ from app.api.planned import (
     stored_violations,
 )
 from app.athlete.fitness import ALL_SPORTS
-from app.athlete.goals import Discipline, Priority
+from app.athlete.goals import EVENT, Discipline, Priority, state_of
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
 from app.athlete.recovery import (
@@ -71,7 +71,7 @@ from app.athlete.recovery import (
 )
 from app.athlete.week import Done, Standing, Week, duration, summarize, weeks_touching
 from app.auth.session import require_session
-from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, WellnessDay
+from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, Goal, WellnessDay
 from app.db.session import get_session
 from app.ingestion.sport import Sport
 from app.methodology.loader import LoadedMethodology
@@ -417,6 +417,7 @@ def read_calendar(
     }
 
     today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+    events = events_by_day(session, athlete.id, first_day, last_day, today)
     matched = calendar_matching(
         session,
         athlete,
@@ -431,7 +432,15 @@ def read_calendar(
         today=today,
         series_last_day=series_last_day,
         weeks=[
-            _week(week, stored, series, generated.get(week.first_day), installed, today)
+            _week(
+                week,
+                events,
+                stored,
+                series,
+                generated.get(week.first_day),
+                installed,
+                today,
+            )
             for week in weeks
         ],
         matches=matched.matches,
@@ -441,6 +450,38 @@ def read_calendar(
             readiness_on(session, athlete.id, today) if first_day <= today <= last_day else None
         ),
     )
+
+
+def events_by_day(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date, today: date
+) -> dict[date, list[CalendarEvent]]:
+    """The athlete's events from `first_day` to `last_day` that are not set aside, by day,
+    each day's by priority, A first, then name (step B2 of stage 5). A few columns, one
+    query; a marker goal is no event and is not listed."""
+    by_day: dict[date, list[CalendarEvent]] = defaultdict(list)
+    for row in session.execute(
+        select(Goal.id, Goal.name, Goal.priority, Goal.discipline, Goal.event_date, Goal.status)
+        .where(
+            Goal.athlete_id == athlete_id,
+            Goal.type == EVENT,
+            Goal.status != "set_aside",
+            Goal.event_date.between(first_day, last_day),
+        )
+        .order_by(Goal.event_date, Goal.priority, Goal.name, Goal.id)
+    ):
+        day = cast(date, row.event_date)
+        by_day[day].append(
+            CalendarEvent(
+                id=row.id,
+                name=row.name,
+                # The table takes only A, B and C, and the four disciplines.
+                priority=cast(Priority, row.priority),
+                discipline=cast(Discipline, row.discipline),
+                # Not set aside, so in force or past, by the goals' one rule.
+                state=cast(Literal["in_force", "past"], state_of(row.status, day, today=today)),
+            )
+        )
+    return by_day
 
 
 def readiness_on(session: Session, athlete_id: uuid.UUID, today: date) -> Readiness:
@@ -539,6 +580,7 @@ def _stored(
 
 def _week(
     week: Week,
+    events: Mapping[date, list[CalendarEvent]],
     stored: list[_Stored],
     series: dict[date, Standing],
     generated: store.GeneratedWeek | None,
@@ -584,8 +626,7 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
-                # Phase 1 of step B2: the contract alone; the events come in phase 2.
-                events=[],
+                events=events.get(day, []),
                 planned=[
                     plan_session(
                         row,
