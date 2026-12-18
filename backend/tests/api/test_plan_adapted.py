@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, inspect, select, update
 from sqlalchemy.orm import Session
 
 from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
@@ -40,7 +40,7 @@ from app.db.models import (
 )
 from app.main import create_app
 from app.methodology.loader import Installed
-from app.planner.store import NOT_THE_REPORT, what_generate_reads
+from app.planner.store import HOLDS_LOCKED, NOT_THE_REPORT, what_generate_reads
 from tests.adaptation.test_weekly_reads import LONG, SHORT, fill, key, ridden, statements
 from tests.api.made_up_plans import edited, store_plan
 from tests.api.test_plan import a_day, a_ready_athlete, synced
@@ -712,3 +712,42 @@ def test_made_from_names_no_template_when_its_file_is_no_longer_installed(
     ]
 
     assert (advances["template_id"], advances["name"]) == (SHORT, None)
+
+
+# --- a locked session survives the weekly side (stage 4, "Done when") ------------------------
+
+
+def row_of(engine: Engine, session_id: uuid.UUID) -> dict[str, Any]:
+    """Every column of the stored session, its steps among them."""
+    with Session(engine) as session:
+        row = session.get_one(PlannedSession, session_id)
+        return {one.key: getattr(row, one.key) for one in inspect(PlannedSession).column_attrs}
+
+
+def test_nothing_that_follows_the_report_changes_a_week_that_holds_a_locked_session(
+    api: TestClient, engine: Engine, clock: Clock
+) -> None:
+    """The report's run writes no week, and Generate, with the report's id or without it,
+    refuses a week that holds a locked session (`HOLDS_LOCKED`, `what_generate_answers`):
+    the locked session's row, its steps among its columns, is as it was."""
+    athlete = a_ready(engine)
+    the_history(engine, athlete)
+    # The week of the 18th generated already, its key session locked by hand. Sunday the
+    # 17th at 20:00 in São Paulo: the week judged is the 11th's, and the week Generate
+    # makes is the 18th's, not begun.
+    locked = a_generated_week(engine, athlete, TODAY, target=250.0)
+    edited(engine, locked, locked=True)
+    clock.now = datetime(2027, 1, 17, 23, 0, tzinfo=UTC)
+    before = row_of(engine, locked)
+    stored = len(plans(engine))
+
+    report = written(api)
+
+    assert report["next_week"] == TODAY.isoformat()
+    assert [one["rule"] for one in report["changes"]] == ["raise_held", "holds", "advances"]
+    for body in ({"report": report["id"]}, {"report": report["id"], "replace": True}, {}):
+        response = generate(api, **body)
+        assert response.status_code == 409, response.text
+        assert response.json() == {"detail": HOLDS_LOCKED.removesuffix(".")}
+    assert row_of(engine, locked) == before
+    assert len(plans(engine)) == stored

@@ -132,6 +132,7 @@ still missing: `/settings?plan=missing`. Without one, the scene is `planned`.
 | `marked`          | A week above its target, a phase with no possible week, thresholds and file changed |
 | `begun`           | The plan's week is the running one, with no event; next week is not planned         |
 | `no-athlete`      | Nothing has come in yet                                                             |
+| `under-way`       | This week under way: Adapt the rest of this week, and a History with its reasons    |
 
 Each scene keeps its plan until the stand-in restarts.
 
@@ -139,6 +140,20 @@ The **Calendar** reads the same scenes for what is planned on it, as in
 <http://localhost:5174/calendar?plan=marked>; under `ready` nothing is generated.
 Every planned session that it or Planning shows has a page. The Over-unders of the
 `marked` scene's own week has targets of two kinds, and so no workout text.
+
+Readiness, the line above the Calendar's today, has scenes of its own, chosen with
+`readiness=`, which combines with the others, as in
+<http://localhost:5174/calendar?readiness=red>. Planning's weekly report reads it
+too. Without one, the scene is `green`.
+
+| Scene           | What it shows                                |
+| --------------- | -------------------------------------------- |
+| (none), `green` | No signal outside the usual range            |
+| `amber`         | Resting heart rate flagged                   |
+| `red`           | HRV and resting heart rate flagged           |
+| `not-enough`    | Not enough data yet: no signal can be judged |
+| `no-recent`     | No wellness data for today or yesterday      |
+| `yesterday`     | Amber, judged on yesterday: sleep flagged    |
 
 Publishing has scenes of its own, chosen with `publish=`, which combines with the
 plan scenes, as in <http://localhost:5174/planning?publish=replaced>. The page of a
@@ -153,6 +168,44 @@ planned session reads it from its own address,
 | `other-length` | Everything published; Intervals.icu read each Long intervals as 5 minutes shorter  |
 
 What a publish sent is kept for its scenes until the stand-in restarts.
+
+The weekly report on **Planning** has scenes of its own, chosen with `report=`, which
+combines with the plan scenes and with `readiness=`, as in
+<http://localhost:5174/planning?report=made>. Without one, the scene is `generates`.
+
+| Scene               | What it shows                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| (none), `generates` | The week judged above its target, a template advancing, an FTP proposed; "Generate from the report" |
+| `made`              | The week after it was generated from this report; Made from says what the rules changed             |
+| `begun`             | The week after it is planned and has begun                                                          |
+| `passed`            | The week after it is under way and was never generated                                              |
+| `no-methodology`    | No report: no methodology chosen                                                                    |
+| `not-generated`     | No report: the week to judge was not generated                                                      |
+| `not-written`       | No report yet: "Write it now" writes one                                                            |
+| `changing`          | The run stores a newer report at the press, and Generate waits for a second press                   |
+
+A Generate sent the report shown makes its week from it, and the scene then says
+`made`. Each scene keeps its report until the stand-in restarts.
+
+**Adapt the rest of this week** has scenes of its own, chosen with `adapt=`, beside
+the plan scene whose week is under way, as in
+<http://localhost:5174/planning?plan=under-way&adapt=red-move>. Without one, the
+scene is `nothing`.
+
+| Scene             | What it shows                                                          |
+| ----------------- | ---------------------------------------------------------------------- |
+| (none), `nothing` | Nothing found, nothing to adapt                                        |
+| `closed-day`      | Today's session stands on a day with no window: the week made again    |
+| `red-move`        | Readiness red: today's key session moves; yesterday's, not done, waits |
+| `red-ease`        | Readiness red: the next key session becomes an easy ride               |
+| `made-up`         | Yesterday's key session not done: marked skipped and made up           |
+| `dropped`         | Yesterday's key session not done, and dropped: no day can take it      |
+| `refused`         | As `red-move`, and Apply is refused: the week is not as previewed      |
+
+Under `red-move`, `red-ease` and `refused` readiness is red on every screen that
+says it, whatever `readiness=` says. The stand-in's rules are its own and thinner
+than the server's, and its sentences are the server's. A change applied under one
+scene stays under the others until the stand-in restarts.
 
 ## The README's screenshots
 

@@ -2803,6 +2803,11 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 week" moves, adds or replaces lies inside one, and no
  *                 single day, preference or goal of its own
  *                 (`/planning?plan=under-way`)
+ *   closed-day    as under-way, but today's weekday has no window, so that
+ *                 the week's session of today stands on a day with no
+ *                 window, as the adapt scene `closed-day` says; the default
+ *                 under `plan=under-way&adapt=closed-day`
+ *                 (`/settings?plan=under-way&adapt=closed-day`)
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2832,6 +2837,7 @@ const INPUTS = [
   'season',
   'marker-event',
   'under-way',
+  'closed-day',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2848,7 +2854,9 @@ function inputsOf(referer: string | undefined): Inputs {
     const scene = planSceneOf(referer)
     if (scene === 'focus' || scene === 'test-week') return 'marker'
     if (scene === 'test-last-weeks') return 'marker-event'
-    if (scene === 'under-way') return 'under-way'
+    if (scene === 'under-way') {
+      return adaptSceneOf(referer) === 'closed-day' ? 'closed-day' : 'under-way'
+    }
   }
   return INPUTS.find((inputs) => inputs === asked) ?? 'set'
 }
@@ -3893,6 +3901,17 @@ function freshWeek(inputs: Inputs): StoredWeek {
         max_sessions_per_day: 2,
         weekly_minutes_max: null,
       }
+    case 'closed-day': {
+      // Today's weekday closed: the window of every other day stays.
+      const closed = WEEKDAYS[(startOf(dayBefore(0)) / DAY_MS + 3) % 7]
+      return {
+        week: openWeek().map((one) =>
+          one.day === closed ? { day: one.day, windows: [] } : one,
+        ),
+        max_sessions_per_day: 2,
+        weekly_minutes_max: null,
+      }
+    }
     case 'earlier':
       return {
         week: inventedWeek(),
@@ -10071,14 +10090,19 @@ function underWayChanges(week: PlannedWeek): ChangeEntry[] {
  * scene whose week is under way: `/planning?plan=under-way&adapt=red-move`.
  *
  *   (none), nothing  nothing found, nothing to adapt
- *   closed-day       today's session stands on a day with no window: the week made again
+ *   closed-day       today's session stands on a day with no window (the availability of this
+ *                    scene has none on today's weekday, as Settings shows under the same
+ *                    address): the week made again
  *   red-move         readiness red: the next key session, today's, moves to the next free day
  *                    with a window;
  *                    the key session of yesterday, not done, waits for another press
  *   red-ease         readiness red: the next key session becomes an easy ride of the same sport
  *   made-up          yesterday's key session not done: marked skipped and, in the same change,
- *                    made up on the next free day with a window, or in the place of an easy
- *                    ride when none is free
+ *                    made up on the first day after today that takes it: an empty day with a
+ *                    window, or a day whose only session is an easy ride that is not the
+ *                    week's long ride, not locked and not the coach's, which it replaces. The
+ *                    long ride is never replaced: on a Saturday no day is left, and it is
+ *                    dropped
  *   dropped          yesterday's key session not done, and dropped: no day can take it
  *   refused          as red-move, and Apply is refused: the week is no longer as previewed
  *
@@ -10304,36 +10328,61 @@ function previewAdaptation(
     }
     const level = missed.level ?? 0
     const skip: CommandSent = { type: 'skip_session', session: missed.id }
-    const place = placeAfter(today, missed.seconds, missed.sport)
+    // Day by day, earliest first, as `_made_up` in `app/adaptation/inweek.py`
+    // tries them: an empty day with a window the session fits takes it as a
+    // new session; a day whose only session is an easy one of the same
+    // sport, not the week's long session, not locked and not the coach's,
+    // has that one replaced by it. The long session is never replaced.
     const changes: AdaptCandidate[] = []
-    if (place !== null) {
-      changes.push({
-        case: 'add_missed',
-        commands: [
-          skip,
-          {
-            type: 'add_session',
-            day: place.day,
-            start: place.start,
-            template: template.id,
-            level,
-          },
-        ],
-      })
-    }
-    for (const easy of standing.filter((one) => !one.key && one.day > today)) {
-      changes.push({
-        case: 'replace_easy',
-        commands: [
-          skip,
-          {
-            type: 'replace_session',
-            session: easy.id,
-            template: template.id,
-            level,
-          },
-        ],
-      })
+    for (
+      let day = daysAfter(today, 1);
+      day <= week.week_end;
+      day = daysAfter(day, 1)
+    ) {
+      const listed = week.sessions.filter((one) => one.day === day)
+      const [easy, ...others] = listed
+      if (easy === undefined) {
+        const window = windowsOn(day, inputs).find(
+          (each) =>
+            (each.sports === null || each.sports.includes(missed.sport)) &&
+            minutesOf(each.end) - minutesOf(each.start) >= missed.seconds / 60,
+        )
+        if (window === undefined) continue
+        changes.push({
+          case: 'add_missed',
+          commands: [
+            skip,
+            {
+              type: 'add_session',
+              day,
+              start: window.start,
+              template: template.id,
+              level,
+            },
+          ],
+        })
+      } else if (
+        others.length === 0 &&
+        !easy.skipped &&
+        !easy.key &&
+        easy.reason.case !== 'long' &&
+        easy.sport === missed.sport &&
+        !easy.written &&
+        !easy.locked
+      ) {
+        changes.push({
+          case: 'replace_easy',
+          commands: [
+            skip,
+            {
+              type: 'replace_session',
+              session: easy.id,
+              template: template.id,
+              level,
+            },
+          ],
+        })
+      }
     }
     const chosen = firstClean(changes)
     if (chosen === null) found.push(note('not_done_no_day', missed))
@@ -10346,9 +10395,17 @@ function previewAdaptation(
     adaptScene === 'refused'
   switch (adaptScene) {
     case 'closed-day': {
-      const first = standing.find((one) => one.day >= today)
-      if (first !== undefined) {
-        found.push(note('on_closed_day', first))
+      // Every session that stands from today on, on a day of the
+      // availability with no window: a locked one stays and is named so.
+      const closed = standing.filter(
+        (one) => one.day >= today && windowsOn(one.day, inputs).length === 0,
+      )
+      for (const one of closed) {
+        found.push(
+          note(one.locked ? 'locked_on_closed_day' : 'on_closed_day', one),
+        )
+      }
+      if (closed.some((one) => !one.locked)) {
         const chosen = firstClean([
           { case: 'make_again', commands: [{ type: 'regenerate_week' }] },
         ])
@@ -12271,6 +12328,8 @@ function withOutside<T>(
  *   The message is stored with each workout's day and title as the
  *   stand-in's own sessions and activities hold them, under the scenes of
  *   the page that sent it.
+ *   - "report": the coach reads the weekly report ("Reading the weekly
+ *     report", `get_adaptation_report`) and says what it changes, in words.
  *   - anything else: a short reply after a pause, with one reading line.
  * - Stop, during any turn: the stop is stored about two seconds later, with
  *   the text sent so far, as the server stores it when it sees the closed
@@ -12349,6 +12408,7 @@ const READING = {
   draft: "Drafting the week's brief",
   sessions: "Writing the week's sessions",
   changes: 'Proposed a change',
+  report: 'Reading the weekly report',
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -13851,6 +13911,19 @@ const NUMBERS: Beat[] = [
   { end: { how: 'done', unsupported: ['3', '520'] } },
 ]
 
+const REPORT: Beat[] = [
+  { pause: 1_000 },
+  { write: 'Let me read the weekly report.', every: 90 },
+  { read: READING.report },
+  { pause: 1_200 },
+  {
+    write:
+      'Last week went above its target, so the next build week holds its load instead of raising it. Your short intervals move up a level, and the long intervals stay where they are until more of them count.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: [] } },
+]
+
 const LIMIT: Beat[] = [
   { pause: 1_000 },
   {
@@ -14128,6 +14201,7 @@ const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
   ['busy', BUSY],
   ['limit', LIMIT],
   ['numbers', NUMBERS],
+  ['report', REPORT],
   ['long', LONG],
 ]
 
@@ -14767,6 +14841,21 @@ function inventedReport(
   later = false,
 ): AdaptationReport {
   const doneLoad = later ? 490 : 450
+  // The week's days up to today: in a scene that judges the week under way,
+  // what was planned and done lies on its days from Monday to today, so that
+  // nothing trained is after today (the server judges a week once it is
+  // over; a scene shows its state on any day).
+  const last = Math.min(6, (startOf(dayBefore(0)) - startOf(monday)) / DAY_MS)
+  const on = (offset: number) => daysAfter(monday, Math.min(offset, last))
+  // The long ride done the day after it was planned, when a day before
+  // today is left for it; on a Monday, on its own day.
+  const longPlanned = daysAfter(monday, Math.max(0, Math.min(5, last - 1)))
+  const longDone = on(6)
+  // A session with no activity is called missed only once today is later
+  // than the day after its day; before that it has no class (the matching,
+  // 13.1).
+  const unpaired = (day: string) =>
+    dayBefore(0) > daysAfter(day, 1) ? ('missed' as const) : null
   return {
     id: reportId(serial),
     made_at: madeAt,
@@ -14785,7 +14874,7 @@ function inventedReport(
     sessions: [
       {
         id: reportSessionId(1),
-        day: daysAfter(monday, 1),
+        day: on(1),
         start: '06:30',
         sport: 'bike',
         title: 'Short intervals',
@@ -14796,7 +14885,7 @@ function inventedReport(
         kind: 'done_as_planned',
         done: {
           id: reportActivityId(1),
-          day: daysAfter(monday, 1),
+          day: on(1),
           seconds: 3660,
           load: 72,
           time_ratio: 3660 / 3600,
@@ -14806,7 +14895,7 @@ function inventedReport(
       },
       {
         id: reportSessionId(2),
-        day: daysAfter(monday, 3),
+        day: on(3),
         start: '06:30',
         sport: 'bike',
         title: 'Long intervals',
@@ -14817,7 +14906,7 @@ function inventedReport(
         kind: 'partial',
         done: {
           id: reportActivityId(2),
-          day: daysAfter(monday, 3),
+          day: on(3),
           seconds: 2700,
           load: 50,
           time_ratio: 0.6,
@@ -14827,7 +14916,7 @@ function inventedReport(
       },
       {
         id: reportSessionId(3),
-        day: daysAfter(monday, 5),
+        day: longPlanned,
         start: '09:00',
         sport: 'bike',
         title: 'Long ride',
@@ -14838,18 +14927,18 @@ function inventedReport(
         kind: 'exceeded',
         done: {
           id: reportActivityId(3),
-          day: daysAfter(monday, 6),
+          day: longDone,
           seconds: 16200,
           load: 216,
           time_ratio: 1.5,
           load_ratio: 1.6,
-          adjacent: true,
+          adjacent: longDone !== longPlanned,
         },
       },
       later
         ? {
             id: reportSessionId(4),
-            day: daysAfter(monday, 6),
+            day: on(6),
             start: '17:00',
             sport: 'bike',
             title: 'Endurance on the trainer',
@@ -14860,7 +14949,7 @@ function inventedReport(
             kind: 'done_as_planned',
             done: {
               id: reportActivityId(4),
-              day: daysAfter(monday, 6),
+              day: on(6),
               seconds: 2760,
               load: 40,
               time_ratio: 2760 / 2700,
@@ -14870,7 +14959,7 @@ function inventedReport(
           }
         : {
             id: reportSessionId(4),
-            day: daysAfter(monday, 6),
+            day: on(6),
             start: '17:00',
             sport: 'bike',
             title: 'Endurance on the trainer',
@@ -14878,14 +14967,14 @@ function inventedReport(
             key: false,
             seconds: 2700,
             load: 40,
-            kind: 'missed',
+            kind: unpaired(on(6)),
             done: null,
           },
     ],
     unplanned: [
       {
         id: reportActivityId(6),
-        day: daysAfter(monday, 4),
+        day: on(4),
         sport: 'bike',
         seconds: 4200,
         load: 60,
@@ -14913,7 +15002,7 @@ function inventedReport(
         run: [
           {
             id: reportSessionId(2),
-            day: daysAfter(monday, 3),
+            day: on(3),
             outcome: 'partial',
           },
         ],
@@ -14936,7 +15025,7 @@ function inventedReport(
           },
           {
             id: reportSessionId(1),
-            day: daysAfter(monday, 1),
+            day: on(1),
             outcome: 'done',
           },
         ],

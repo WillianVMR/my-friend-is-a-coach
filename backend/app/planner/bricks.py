@@ -38,8 +38,8 @@ from app.planner.fill import (
     _allows,
     _fit,
     _seconds,
-    _templates,
     _up,
+    fill_templates,
     later,
 )
 from app.planner.model import EventDay, PlannedSession, Snapshot
@@ -94,7 +94,7 @@ def brick_slots(
     no window.
 
     Each leg that is not the main one (`main_leg`) is of the first of its sport's
-    easy templates (`_templates`: a run outdoors before the treadmill, a swim in
+    easy templates (`fill_templates`: a run outdoors before the treadmill, a swim in
     the pool), lasting that template's least rounded up to a step; with no
     template, the brick has no window. In each window that allows every sport
     of the kind, the main leg has what the other legs leave of the window's
@@ -113,13 +113,13 @@ def brick_slots(
     for place, sport in enumerate(sports, start=1):
         if sport == main:
             continue
-        templates = _templates(phase, preferences, snapshot, sport)
+        templates = fill_templates(phase, preferences, snapshot, sport)
         if not templates:
             return None
         first = templates[0]
         fixed.append(Leg(sport=sport, template=first, seconds=_up(first.duration.min), brick=place))
     main_place = sports.index(main) + 1
-    main_templates = _templates(phase, preferences, snapshot, main)
+    main_templates = fill_templates(phase, preferences, snapshot, main)
     taken = sum(one.seconds for one in fixed)
     best: Slot | None = None
     for window in windows:

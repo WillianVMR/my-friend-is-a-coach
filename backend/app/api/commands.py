@@ -389,7 +389,7 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
         athlete = the_athlete(session)
         if athlete is None:
             raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
-        with _refusals():
+        with editor_refusals():
             found = preview_change(
                 session,
                 athlete,
@@ -433,7 +433,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             now = request.app.state.clock()
-            with _refusals():
+            with editor_refusals():
                 change = apply_change(
                     session,
                     athlete,
@@ -584,7 +584,7 @@ def _snapshot(snapshot: Snapshot) -> SessionSnapshot:
 
 
 @contextmanager
-def _refusals() -> Iterator[None]:
+def editor_refusals() -> Iterator[None]:
     """A refusal of the store as a 409 and one of the commands as a 422, each with its
     fixed sentence and no full stop at its end, as the other refusals of the
     application. A command's sentence is `sentence_of`'s, so a week made again that the

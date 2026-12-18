@@ -38,7 +38,7 @@ from app.adaptation.store import (
 )
 from app.adaptation.weekly import BasisRule, LevelRule, LoadUnjudged, LoadVerdict, Outcome
 from app.api.athlete import NO_ATHLETE
-from app.api.calendar import Readiness, _readiness
+from app.api.calendar import Readiness, readiness_on
 from app.athlete.availability import clock_text
 from app.athlete.inputs import the_athlete
 from app.athlete.methodology import standing, stored_choice
@@ -358,7 +358,7 @@ def get_planning(
         report=report,
         nothing=nothing,
         next=after,
-        readiness=_readiness(session, athlete.id, today),
+        readiness=readiness_on(session, athlete.id, today),
     )
 
 

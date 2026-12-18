@@ -1884,8 +1884,9 @@ both sides on every push.
   one place, `week_reading` in `app/planner/store.py` with `rules=True`, reached
   through `asked_reading` by Generate, the coach's drafts and the brief's options:
   the levels are `Adaptation.levels()` and `PlanInputs.raise_held` holds the first
-  build week's raise. Do not read the rules anywhere else, and keep `GET /plan` and
-  `GET /plan/weeks` on the reading without them, which is cheaper. What the rules
+  build week's raise. Do not read the weekly rules anywhere else (the rules inside a
+  week, below, are others), and keep `GET /plan` and `GET /plan/weeks` on the
+  reading without them, which is cheaper. What the rules
   changed is written beside the copy (`rules_changed`, and `adaptation_report` when
   Generate was sent one), never compared by `same_inputs`, so a plan stored before
   still answers for the same inputs; `raise_held` is compared. A brief's load or

@@ -7,20 +7,21 @@ nothing of it. Every athlete, plan, ride and secret is made up; the week judged 
 of Monday 11 January 2027, as in `tests/adaptation/test_report_store.py`.
 """
 
+import uuid
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, inspect, select
 from sqlalchemy.orm import Session
 
-from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
+from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES, PROPOSAL_SENTENCES
 from app.api.adaptation import NO_METHODOLOGY, NO_REPORT, NOT_A_MONDAY, NOT_GENERATED
 from app.api.athlete import NO_ATHLETE
-from app.db.models import AdaptationReport
+from app.db.models import AdaptationReport, PlannedSession
 from app.main import create_app
 from tests.adaptation.test_report_store import (
     MONDAY,
@@ -29,7 +30,7 @@ from tests.adaptation.test_report_store import (
     an_athlete,
     the_week,
 )
-from tests.adaptation.test_weekly_reads import SHORT, a_week, fill, ridden
+from tests.adaptation.test_weekly_reads import SHORT, a_week, fill, ridden, three_weeks
 from tests.api.test_jobs import JOB_SECRET, WITH_THE_SECRET
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -352,3 +353,68 @@ def test_a_week_named_by_another_day_than_its_monday_is_a_422(api: TestClient, w
 
 def test_a_week_that_is_not_a_day_is_the_frameworks_422(api: TestClient) -> None:
     assert api.get(REPORT, params={"week": "next"}).status_code == 422
+
+
+# --- every change of a report names its rule (stage 4, "Done when") ---------------------------
+
+# Each part of a report's changes, with the fixed sentence of each of its rules.
+SENTENCES_OF_PART: dict[str, Any] = {
+    "basis": BASIS_SENTENCES,
+    "template": LEVEL_SENTENCES,
+    "proposal": PROPOSAL_SENTENCES,
+}
+SWIM = "swim_short_intervals"
+
+
+def a_key_swim_at_its_top_level(engine: Engine, beside: uuid.UUID) -> None:
+    """A key swim of the short swim intervals at their last level (the fourth) on Wednesday
+    13 January, in the week generated beside `beside`, made from its row; no swim was done."""
+    with Session(engine) as session, session.begin():
+        row = session.get_one(PlannedSession, beside)
+        columns = {
+            one.key: getattr(row, one.key)
+            for one in inspect(PlannedSession).column_attrs
+            if one.key not in ("id", "created_at")
+        }
+        session.add(
+            PlannedSession(
+                **columns
+                | {
+                    "local_date": date(2027, 1, 13),
+                    "sport": "swim",
+                    "environment": "pool",
+                    "template_id": SWIM,
+                    "level": 3,
+                    "title": "A made-up key swim",
+                }
+            )
+        )
+
+
+def test_the_job_stores_a_report_whose_every_change_names_its_rule_and_its_sentence(
+    job: TestClient, engine: Engine
+) -> None:
+    """The made-up weeks of `tests.adaptation.test_weekly_reads.three_weeks`, with a key swim
+    at its top level beside them: the week judged done above its target holds the raise
+    (basis), the short intervals advance, the long ones hold and the swim stays at its top
+    (template), and an FTP proposal stands (proposal), every part and every rule of a
+    template a report can hold."""
+    athlete = an_athlete(engine)
+    sessions = three_weeks(engine, athlete)
+    a_key_swim_at_its_top_level(engine, sessions[SHORT][2])
+
+    assert_no_body(call(job))
+
+    (row,) = stored(engine)
+    changes = row.content["changes"]
+    for change in changes:
+        assert change["sentence"] == SENTENCES_OF_PART[change["part"]][change["rule"]]
+    found = [(one["part"], one["rule"], one.get("template_id")) for one in changes]
+    assert ("basis", "raise_held", None) in found
+    assert {(rule, template) for part, rule, template in found if part == "template"} == {
+        ("advances", SHORT),
+        ("holds", "bike_long_intervals"),
+        ("at_top", SWIM),
+    }
+    assert found[-1] == ("proposal", "proposal_stands", None)
+    assert {part for part, _, _ in found} == set(SENTENCES_OF_PART)

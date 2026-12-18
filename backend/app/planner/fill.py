@@ -96,7 +96,7 @@ LONG_SPORTS: frozenset[Sport] = frozenset({"bike", "run"})
 # The environments of the easy runs and swims, in the order they are tried: a
 # run outdoors, and on the treadmill only where no outdoor template fits; a
 # swim in the pool alone, since open water is not planned yet. A ride goes
-# where the athlete prefers first, then the other way (`_templates`).
+# where the athlete prefers first, then the other way (`fill_templates`).
 RUN_FILL_ENVIRONMENTS: tuple[Environment, ...] = ("outdoor", "treadmill")
 SWIM_FILL_ENVIRONMENTS: tuple[Environment, ...] = ("pool",)
 
@@ -203,7 +203,7 @@ def _down(seconds: int) -> int:
     return seconds // STEP * STEP
 
 
-def _templates(
+def fill_templates(
     phase: Methodology, preferences: Preferences, snapshot: Snapshot, sport: Sport = BIKE
 ) -> list[FillTemplate]:
     """The phase's fill templates of the sport that the snapshot can resolve, in the order
@@ -285,8 +285,8 @@ def _candidates(
     """Every window of `days` an easy session of the sport may take, were it free: not on
     the rest day, holding no key session (a key session sits in the window of its day
     that starts when it starts), allowing the sport, and fitted by one of the sport's
-    templates (`_templates`, `_slot`). Days in order, a day's windows as given."""
-    templates = _templates(phase, preferences, snapshot, sport)
+    templates (`fill_templates`, `_slot`). Days in order, a day's windows as given."""
+    templates = fill_templates(phase, preferences, snapshot, sport)
     found: list[Slot] = []
     if not templates:
         return found
@@ -399,7 +399,7 @@ def slots_by_sport(
     A candidate of a sport is a window that is not on the athlete's rest day,
     holds no key session (a key session sits in the window of its day that
     starts when it starts), allows the sport (a window naming no sports allows
-    any) and that one of the sport's templates fits (`_templates`, `_slot`).
+    any) and that one of the sport's templates fits (`fill_templates`, `_slot`).
     The rest day is a wish (spec 3.4): it gives way to a key session that fits
     nowhere else, never to an easy session.
 
@@ -570,7 +570,7 @@ def fill_slots(
     A window is a slot when it allows the bike (a window naming no sports
     allows any), holds no key session (a key session sits in the window of its
     day that starts when it starts), is not on the athlete's rest day, and one
-    of the templates fits it (`_templates`, `_slot`). The rest day is a wish
+    of the templates fits it (`fill_templates`, `_slot`). The rest day is a wish
     (spec 3.4): it gives way to a key session that fits nowhere else, never to
     an easy ride. A day holds at most `sessions_per_day_max` sessions, key
     sessions included (spec 3.3): of its slots it keeps as many as that leaves,
