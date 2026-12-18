@@ -31,7 +31,8 @@ coach to draft it** opens the panel with a request in the message box, unsent.
 Since step C4 it can write the week's sessions itself when you ask (spec 10.2, 15).
 It chooses the sessions, their days and times, sports, steps and intensities as
 shares of your thresholds, with a title and a purpose for each, for the week
-Generate makes now: a whole week, or a change of some of its sessions. The engine
+Generate makes now or for the week under way: a whole week, or a change of some of
+its sessions. The engine
 turns them into watts, paces and beats, works out every load and total, and checks
 the week, storing nothing. Only what cannot exist is refused; every rule the week
 breaks is a warning, listed on the card. The card shows the coach's reason, the
@@ -40,6 +41,35 @@ steps, and the rules it breaks. **Use this week** writes it into the week as one
 change, which the History calls "Used the coach's sessions" and which Undo takes
 back; it is refused if the week changed since the draft. A session the coach wrote
 says "Written by the coach"; to change its length or level, ask the coach.
+
+Since step 9 of stage 4 it can draft a change of a generated week with the editor's
+own commands when you ask in plain words, "move Thursday's intervals to Saturday"
+for one (spec 15): one to eight of the ten that change sessions, move, swap,
+replace, resize, change the level, skip, delete, lock, unlock and add, applied in
+order, with its reason. The editor applies them in memory and previews them as it
+previews a change by hand, storing nothing, so the card under the reply shows the
+week before and after, its figures, its zones and the rules it breaks as Planning's
+preview does. **Apply this change** on the card makes it one change, which the
+History says the coach drafted, with its reason, and which is undone as any change.
+It is refused if a newer draft replaced it, if the week changed since the draft, or
+if it names a session trained since. A revert, Make again and Apply thresholds stay
+buttons on Planning. A draft of sessions never removes a session already trained,
+and a draft of a change never names one.
+
+Since step 10 of stage 4 it reads what was done against what was planned, copied
+from the screens' own answers and worked out by none of its own (spec 13.1, 8.7,
+13.3). Reading a week, it gets each planned session's class and the activity that
+carried it out, each activity's session or that nothing planned it, and, for the
+week that holds today, your readiness: its verdict, the day judged, its sentence,
+its label and which signals are flagged, never a value. Reading a planned session,
+it gets what was done against it, with a key session's work in its target range
+and its heart rate ceiling, or that it was missed; reading an activity, the session
+it carried out. A twelfth tool, `get_adaptation_report`, reads a stored weekly
+report, the newest or that of a week named by its Monday. Its instructions say to
+sum a report up from its content alone, each change with its rule's sentence and no
+number or cause of its own, and that readiness is decision support, not a medical
+judgment, and changes nothing by itself. The coach writes no report and generates
+no week.
 
 **Turning it on.** The coach is off until two settings are set:
 
@@ -77,19 +107,93 @@ retention of 30 days: under zero data retention every turn fails, and setting
 `COACH_MODEL` and `COACH_EFFORT` are not set: a value typed on Render's Environment
 page wins over it.
 
-**What leaves the application.** Each turn sends Anthropic your message, the
-conversation so far, the coach's instructions with the coach notes of the methodology
-you chose (public text of this repository, nothing about you), and what the coach's
-tools read: where you stand (thresholds,
-fitness, fatigue and form, the methodology, your next event), your weeks, planned
-sessions, plan with the brief of its generated week, who filled it and the reason
-given, activities with their names and devices, training load, the methodology's
-file with its templates' steps, what a week's brief may set, and the coach's drafts
-with the week each builds, the sessions it wrote included.
-Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
-password or your Intervals.icu API key. Sleep, HRV, resting heart rate and the
-heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by
-tool, and the Coach section of Settings shows it.
+**What leaves the application.** Each turn sends Anthropic what this list says,
+word for word as `GET /api/v1/coach` gives it (`sent_to_provider` in
+`backend/app/api/coach.py`) and the Coach section of Settings shows it. With every
+turn:
+
+- Your messages to the coach, its earlier replies in the same conversation, and the
+  day the conversation started.
+- The coach's instructions, with the coach notes of the methodology you chose, which
+  are public text of the application and hold nothing about you.
+
+When the coach reads it, one sentence per tool:
+
+- When the coach reads where you stand: today's date, the sports you practice, your
+  thresholds in force with their first day and source, your fitness, fatigue, form and
+  ramp, the methodology you chose, every event in force with its name, day,
+  discipline, priority, a B event's lighter days, a triathlon's format and legs,
+  distance and duration, and which A event the plan aims at, and every marker goal in
+  force with its threshold and sport, its test week, focus block and target, whether
+  you reached it, whether you practice its sport and whether the plan reads it.
+- When it reads a week: the planned sessions with their titles, times, lengths and
+  loads, the activities done with their names, lengths, distances and loads, the
+  week's sums, whether a generated week was changed by hand and the rules it breaks,
+  each planned session's place in a double threshold day, who made it as it stands and
+  whether the coach wrote it, each planned session's class and the activity that
+  carried it out, each activity's session or that nothing planned it, and in the week
+  that holds today your readiness: its verdict, the day judged, its sentence and which
+  of sleep, HRV and resting heart rate are flagged, never their values.
+- When it reads a planned session: its title, day, steps and targets, the heart rate
+  ceiling of a step that has one, its template and level, its place in a double
+  threshold day, why it was planned, whether the coach wrote it and the purpose it
+  gave, the thresholds it was made with, the run's LTHR among them when the plan read
+  it, and what was done against it: the activity that carried it out with its name,
+  length and load, its time and load against the session's and its class, and for a
+  key session how much of its work was in, below and above its target range and
+  whether your heart rate went over its ceiling, or that it was missed.
+- When it reads your plan: its phases, each week's kind and target load, your event's
+  name and day, the other events it read and those of its generated week with their
+  days, priorities and lighter days, what the plan was made from, your own split if it
+  was made with one, whether your event changed since, the brief its generated week
+  was made with, who filled it and the reason given, the double threshold days you
+  wished of that week that it does not hold, the sport of a marker goal's focus on a
+  phase and on that week, whether it is the goal's test week with the test planned or
+  left out, and whether the week Generate makes now is planned and changed by hand.
+- When it reads an activity: its name, device, lengths, distance, average heart rate
+  and power, its loads and the thresholds behind them, its copies, and the planned
+  session it carried out with its title, length, load and class, or that nothing
+  planned it.
+- When it reads a weekly adaptation report: the week judged, its load against its
+  target, each planned session with its title, length, load and class and the activity
+  that carried it out, the activities nothing planned, the changes for the next week
+  each with its rule's sentence, an FTP proposal that stands, and the level of each
+  key template.
+- When it reads your training load: the daily load, fitness, fatigue, form and ramp of
+  a period of at most 180 days.
+- When it reads the methodology: the chosen methodology's file, with what it is meant
+  for, its phases, distribution, templates with the distance each is for and whether
+  it is its sport's long session, double threshold days, rules and sources.
+- When it reads what a week's brief may set: the week Generate makes now with its
+  phase, kind, planned days and sports, the load the methodology fills, the most it
+  would ask and what becomes of a load above it, the shares the week aims at with no
+  brief and whether they are your own split or the default, each planned day's hours
+  you can train and the sports each allows, and the splits, bricks, sports by day, key
+  sessions and long sessions a brief may choose from, with what the week holds in each
+  with no brief.
+- When it drafts a week's brief: the parts it chose with its reason, and the week the
+  engine builds from them, with each session's day, time, title, length and load, each
+  session's place in a double threshold day and the double threshold days you wished
+  that it does not hold, the rules the week breaks, and whether generating it would
+  replace a week planned or changed by hand. Nothing is stored until you generate the
+  week.
+- When it writes sessions of a week: the sessions it wrote with their titles, purposes
+  and steps, and its reason, and the week as they would leave it, with each session's
+  day, time, title, length, load, steps and targets in watts, beats per minute or pace
+  worked out from your thresholds, the sessions it removes, the week's sums and the
+  rules it breaks. Nothing is stored until you use the draft.
+- When it drafts a change of a week through the editor: the commands it chose with its
+  reason, and the week before and after them, with each session's day, time, title,
+  length and load, the week's sums, fitness, fatigue and form, and the rules it
+  breaks. Nothing is stored until you apply the change.
+
+And:
+
+- Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
+  password or your Intervals.icu API key.
+- Never sent: the values of your sleep, HRV and resting heart rate; only the readiness
+  verdict worked out from them, and which of them are flagged, is sent.
+- Not read at all yet: your heart-rate weighting.
 
 **Checking the connection.** Three made-up questions through the configured provider
 (spec 15.5). It is a real call and spends a little of the credits, so run it only
@@ -121,25 +225,47 @@ it has, and whether a tool was called twice in one answer. It prints no key, no
 header, no text of the model and no value of a draft. It exits 0 when all three
 questions held, 2 when the coach is not connected, and 1 otherwise.
 
+Three options ask another question in place of the second and the third, after the
+first held, each with made-up data, and print counts and yes or no as above:
+`--sessions` asks for the sessions of a made-up week, then a change of a session of
+a made-up week under way (step C4 of the coach); `--changes` asks "Move Thursday's
+intervals to Saturday." of a made-up week and holds when the coach's draft moves
+that session, among the rest (step 9 of stage 4); `--report` asks "How did last week go?" with a
+made-up weekly report and holds when the coach read it, among the rest (step 10 of stage 4). The
+exit status is the same.
+
 **Looking at the panel without a provider.** The mock (`pnpm dev:mock`, in [Development](development.md#looking-at-the-screens-without-real-data)) plays
 the coach with invented conversations and a scripted stream, connected by default;
 <http://localhost:5174/calendar?coach=off> shows it not connected. A word in a
-message chooses how its turn goes:
+message chooses how its turn goes. The words are looked for in the order of the
+table, and the first found chooses; a word of a change, or `started`, asked in a
+scene whose plan does not hold that week, is answered that the week is not planned:
 
-| Word      | What the turn does                                                      |
-| --------- | ----------------------------------------------------------------------- |
-| `refuse`  | Refused before any stream, as when a turn still runs; nothing is stored |
-| `ceiling` | The day's ceiling; nothing is stored                                    |
-| `cut`     | Some text, then the stream ends; Try again finishes it                  |
-| `busy`    | The provider's rate limit, with a wait; Try again follows               |
-| `limit`   | The reply stops at the length limit                                     |
-| `numbers` | A reply with numbers nothing supports, and its warning                  |
-| `long`    | A long reply in slow pieces, to scroll and to stop                      |
-| `draft`   | A draft of the week's brief, offered on a week not planned              |
-| `replace` | A draft offered on a week planned and changed by hand                   |
-| `refused` | A draft whose Generate is refused, a load above the most                |
-| `older`   | Two drafts in one turn, the first replaced by the second                |
-| (other)   | A short reply after a pause, with one reading line                      |
+| Word               | What the turn does                                                          |
+| ------------------ | --------------------------------------------------------------------------- |
+| `refuse`           | Refused before any stream, as when a turn still runs; nothing is stored     |
+| `ceiling`          | The day's ceiling; nothing is stored                                        |
+| `move refused`     | A draft of a change whose use is refused by the editor                      |
+| `move stale`       | A draft of a change whose use is refused: the week changed since            |
+| `move twice`       | Two drafts of a change in one turn, the first replaced by the second        |
+| `move`             | A draft of a change of next week, applied from its card                     |
+| `refused sessions` | No draft: the engine refused the sessions the coach wrote                   |
+| `started`          | A draft of sessions for this week, under way, changing only what is to come |
+| `stale`            | A draft of sessions whose use is refused: the week changed since            |
+| `swap`             | A draft of sessions that puts one written in the place of an easy one       |
+| `sessions`         | A draft of the week's sessions, one of them warned about its spacing        |
+| `replace`          | A draft offered on a week planned and changed by hand                       |
+| `refused`          | A draft whose Generate is refused, a load above the most                    |
+| `above`            | A draft whose load is above what the ramp allows, with its warning          |
+| `older`            | Two drafts in one turn, the first replaced by the second                    |
+| `draft`            | A draft of the week's brief, offered on a week not planned                  |
+| `bold`             | A reply with bold text, a list and a numbered list, and a pair left open    |
+| `cut`              | Some text, then the stream ends; Try again finishes it                      |
+| `busy`             | The provider's rate limit, with a wait; Try again follows                   |
+| `limit`            | The reply stops at the length limit                                         |
+| `numbers`          | A reply with numbers nothing supports, and its warning                      |
+| `long`             | A long reply in slow pieces, to scroll and to stop                          |
+| (other)            | A short reply after a pause, with one reading line                          |
 
 Stop is stored about two seconds later, as the server stores it. Everything is
 kept in memory while the mock runs.
