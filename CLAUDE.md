@@ -1880,6 +1880,16 @@ both sides on every push.
   (`app/api/adaptation.py`), so change what a run does there. Which week a report
   judges is decided in `week_judged` alone, from the athlete's today, never from the
   hour of the schedule.
+- Adapting the week under way (spec 13.2, "Inside the week as built") is three pure
+  rules in `app/adaptation/inweek.py` that propose one change of the editor's
+  commands at a press; the editor is their only judge (applied with no refusal, no
+  violation marked new), so never copy a spacing rule into them. Their read
+  (`app/adaptation/inweek_reads.py`) writes nothing, and it alone fills
+  `Editing.not_done`, the only way a skip may name a session of a day gone by. The
+  apply stores the change through `use_engine` (`app/editing/store.py`), drafted by
+  the engine, with the rule's sentence as its `why`; no job runs the rules. Who
+  drafted a change and why is stored by the store alone (`plan_change.drafted_by`
+  and `.why`), and a change made by hand has neither.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).

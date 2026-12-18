@@ -1533,10 +1533,16 @@ draft card reads too (4.6).
   confirmation (stage 4).
 - **History:** every change with who made it (engine, athlete, chat), when, and why.
   Any change can be undone. What stands since step 13 of stage 3 ("The history as
-  built", below): the athlete is the only one who makes changes yet, so the history
-  names no one, and a change made by hand stores no reason, so it says no "why"
-  (R105); a change is undone by its revert, and one that reaches a day that has
-  passed is not (12.4, R102).
+  built", below): the athlete is the only actor, so the history names no one by
+  actor; a change is undone by its revert, and one that reaches a day that has
+  passed is not (12.4, R102). Since step 8 of stage 4 a change says who drafted it,
+  the coach or the engine, and why, in the drafter's own sentence, and a plan made
+  from a brief says who wrote the brief and why; a change made by hand stores no
+  reason and says none (12.4, "Who and why as built"; R105 and R312 closed).
+- **Adapt the rest of this week** (step 8 of stage 4): on the week under way, a
+  button asks the rules of 13.2 for one change, shows it through the editor's
+  preview, and applies it only when the athlete confirms. No job changes a week
+  under way by itself (13.2, "Inside the week as built").
 
 Until stage 4 this screen works with manual editing only.
 
@@ -4228,6 +4234,21 @@ engine's or the athlete's, and every change was the athlete's own. The downgrade
 the old schema back and is refused, changing nothing, while a session the coach wrote
 or a change it drafted is stored, as 0030's and 0032's are (R220).
 
+**Who drafted a change, and why** (step 8 of stage 4, migration 0036,
+`0036_plan_change_why`, 2026-12-18). `plan_change` gains `why`, text, nullable: the
+reason the drafter gave. `drafted_by` takes `engine` beside `coach`
+(`ck_plan_change_drafted_by`: null, `coach` or `engine`). A new check,
+`ck_plan_change_why`, holds the two together: a reason only with a drafter, and a
+change the engine drafted always has one
+(`(why is null or drafted_by is not null) and (drafted_by <> 'engine' or why is not
+null)`). The actor stays `athlete`, the only one the table takes: the athlete
+confirmed every change. A change from the coach's draft stores the draft's reason;
+one the rules of 13.2 drafted stores the rule's fixed sentence; the athlete's own
+change stores none. No row changes in the upgrade: every change stored before is
+the athlete's own or the coach's, with no reason, which the new check takes. The
+downgrade drops `why` and puts the old check back, and is refused, changing nothing,
+while a change the engine drafted is stored (`RuntimeError`), as 0033's is.
+
 **Left for later steps.** The rows above once listed columns that step 11 of stage
 2 did not build, because nothing wrote them yet; what is still not built:
 
@@ -4248,8 +4269,9 @@ or a change it drafted is stored, as 0030's and 0032's are (R220).
   11 of stage 3, in migration 0023 (above, 12.1). The origin `coach`, a session's
   `purpose` and a nullable `template_id` came with step C4 of the coach, in
   migration 0033 (below).
-- `plan_change`: the actors `engine` and `chat`, with the stages that make such
-  changes. `reverted_by`, once listed here with undo, is not built and will not be
+- `plan_change`: the actors `engine` and `chat`. Since step 8 of stage 4 the
+  engine and the coach are drafters (`drafted_by`, above), the actor staying the
+  athlete who confirmed, and no step plans another actor. `reverted_by`, once listed here with undo, is not built and will not be
   (a ruling approved with the plan of step 13 of stage 3, 2026-12-08): rows of
   `plan_change` are only ever added, and whether a change is reverted is worked out
   when read (`app/editing/history.py`; 12.4, "Undo as built").
@@ -12022,7 +12044,11 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   is a ruling). What every command that names a session checks first: a session of
   the week with that id that is not deleted (`no_such_session`), not skipped
   (`skipped_session`; `DeleteSession` takes a skipped one), on a day that is not
-  before today (`past_session`). A day: inside the session's week
+  before today (`past_session`; since step 8 of stage 4 a `SkipSession` may name a
+  session of `Editing.not_done`, the standing sessions of days before today that no
+  activity carried out, which only the read of the rules of 13.2 fills: by hand and
+  from the coach it is empty, and nothing changes for them; a ruling of the checker,
+  provisional until the athlete confirms it, 13.2). A day: inside the session's week
   (`outside_the_week`), not before today (`past_day`). A template: a key or easy
   template of the week's phase in the plan's methodology file
   (`no_such_template`), of a sport the plan plans (`sport_not_planned`), that the
@@ -12224,9 +12250,12 @@ applied is the engine's (D1, D2).
   no other field; the routes take the same (16).
 - **What a week made again keeps** (R1, a ruling approved with the plan): every
   session of a day before today, whatever its status; from today on, every
-  standing session that is locked; every standing leg of a brick on a day where a
-  standing leg is locked (a brick is kept whole); every skipped and every deleted
-  session. Everything else that stands from today on is replaced; today is rebuilt,
+  standing session that is locked; since step 8 of stage 4 every standing session
+  already trained (`Editing.trained`: paired with an activity by the matching as of
+  today, decided by the athlete on 2026-12-18, pick 3a), by hand and from the button
+  of 13.2 alike, and counted by the builder as every kept session that stands; every
+  standing leg of a brick on a day where a standing leg is locked (a brick is kept
+  whole); every skipped and every deleted session. Everything else that stands from today on is replaced; today is rebuilt,
   as every edit reaches today (R2, a ruling approved with the plan).
 - **How it is made** (`RegenerateWeek`): by the week builder itself, from
   `Editing.rebuild` changed in three things only: the kept sessions that stand are
@@ -12517,9 +12546,22 @@ The commands of a draft of `propose_changes` are applied by the athlete from its
 as one change through the editor's one path (`use_commands`, 12.1), whose actor is
 the athlete and whose `drafted_by` is `coach`. `GET /changes` lists it as any change,
 by its commands' own kinds, and it is undone and reverted as any change; a test holds
-both. The History's answer has no field for `drafted_by`, so the entry does not say
-the coach proposed it: saying so would change the answer's shape, which the step did
-not do (R312).
+both. Until step 8 of stage 4 the History's answer had no field for `drafted_by`
+(R312, closed by step 8: below, "Who and why as built").
+
+**Who and why as built** (step 8 of stage 4, 2026-12-18; ruling 9 of the checker,
+approved with the plan). Each entry of `GET /changes` answers `drafted_by`, null
+(the athlete's own change), `coach` or `engine`, and `why`, the reason stored with
+it (6): the coach's draft's reason for a change from the coach's draft (its sessions
+or its commands; `app/api/coach.py` hands `draft.result.why` to the store), the
+rule's fixed sentence of 13.2 for a change the button drafted, and null for a change
+made by hand. Each plan answers `brief_by` (`athlete` or `coach`) and `brief_why`
+when a filled brief made it, both read from the plan's own copy of its brief
+(`brief_filled`), null otherwise. The actor is the athlete in every case. One store
+function writes each drafter's change (`app/editing/store.py`): `use_written` and
+`use_commands` for the coach's, with `why`; `use_engine` for the engine's, with
+`drafted_by` `engine` and `why` the sentence. Nothing else changed in how a change is
+undone or reverted. Closes R105 and R312.
 
 Every change can be reverted from the History list. Reverting is itself a recorded
 change, so history is never rewritten. Reverting an old change that later changes
@@ -12648,7 +12690,7 @@ migration.
   Generate stored for a load the athlete typed above the most (R80, R103; 10.2,
   "A load taken as typed").
 - **What was left.** No "why" is stored for a change made by hand, so the history
-  gives none (R105). Only this week's and next week's history is on a screen,
+  gives none (R105; since step 8 of stage 4 a drafted change gives one, above). Only this week's and next week's history is on a screen,
   since it is on Planning alone; the route answers any generated week (R104).
   `RegenerateWeek` and `ApplyThreshold` are step 14's, built since (below). The engine's and the chat's
   changes come with their stages. The coach's prompt
@@ -13001,6 +13043,155 @@ week, the methodology in use and a `today` given by the caller, and writes nothi
 - **Nothing reaches Generate until step 7.** No route calls the read, `PlanInputs`
   does not read it, and no plan, answer, tool or prompt changes. The weekly rules do
   not read readiness (ruling 7).
+
+**Inside the week as built** (step 8 of stage 4, 2026-12-18; the button on Planning
+in 4.2, the routes in 16).
+
+**Decided by the athlete on 2026-12-18**, with the plan of step 8 of stage 4:
+
+- **Pick 1a.** Readiness red: the next key session (today's or tomorrow's) moves 24
+  to 48 hours later when a day there has a window and breaks no rule; otherwise it
+  becomes an easy session of the same sport and length.
+- **Pick 2a.** A key session counts as not done, for the button, from the morning
+  after its day, when no activity carried it out.
+- **Pick 3a.** "Make again" (`RegenerateWeek`) keeps a session already trained, from
+  the button and by hand (12.1).
+
+**Rulings of the checker, approved with the plan:**
+
+1. One change at a press, the first that applies, in this order: (a) a session stands
+   on a closed day; (b) readiness is red; (c) a key session was not done. The answer
+   names what else it found, so the page can say to press again.
+2. (a) A closed day: a session that stands, from today on, on a day with no window.
+   The change is `RegenerateWeek`, alone. A locked or trained session on such a day
+   stays and is named as left. When the week cannot be made again, the editor's own
+   refusal answers.
+3. (b) Red: readiness as the Calendar reads it, state `red`. The next key session is
+   the first standing key session of today or tomorrow that is not locked and not
+   trained, whether the engine or the coach made it (corrected by the checker during
+   the build: "has a template" binds only where a template is needed, to ease it).
+   Moving tries the day after its day, then the one after that, inside the week. When
+   neither passes it is eased (`ReplaceSession`); a session the coach wrote that
+   cannot move is named as left.
+4. (c) A key session not done: a standing key session with a template, not the second
+   of a double day, on a day before today, with no pair in the matching. One is made
+   up in a week, the first in the order of the week that finds a day; every other is
+   dropped and named. When the week already holds an applied, not reverted, change of
+   this rule, every one is dropped. A day is tried from today on, earliest first: an
+   empty day with a window the session fits takes a new session (`AddSession`, the
+   same template and level); a day whose only session is an easy one of the same
+   sport, not locked, not trained and not the coach's, has it replaced
+   (`ReplaceSession`, the same template and level). Today counts only while the
+   window's start is still ahead of now on the athlete's clock. A session the coach
+   wrote is not made up (corrected by the checker during the build).
+5. "Passes" means the editor applies the commands with no refusal and its preview
+   marks no violation new. No spacing rule is copied.
+6. The rules never name, in a command, a locked session, a trained session, or (to
+   replace) a session the coach wrote.
+7. The rules are pure; the judge of ruling 5 is handed in.
+8. Two routes, the preview and the apply (16). Only the week under way is adapted.
+9. Who and why (12.4, "Who and why as built"; migration 0036, 6).
+10. `GET /commands/options` gains `adapts`.
+
+**A ruling of the checker during the build, provisional until the athlete confirms
+it** (2026-12-18). A key session not done counted among the week's key sessions, so
+a make-up broke `W-KEYS` (above its most) in any week already holding the phase's
+most key sessions. So making a key session up is two commands in one change:
+`SkipSession` of the session not done (it was not done: skipped is the truth), then
+the `AddSession` or the `ReplaceSession`. The validator leaves a skipped session out,
+so "passes" stays ruling 5 exactly. The editor refuses a skip of a day gone by
+(`past_session`); it is opened narrowly: `Editing.not_done`, the week's standing
+sessions of days before today that no activity carried out (`trained` being the
+ones that one did), empty by default, and a `SkipSession`, and only it, may name one
+of them. Only the read of these rules fills it (`adapting` in
+`app/adaptation/inweek_reads.py`); by hand, from the coach and on every other path
+it is empty, and nothing changes for them (tests hold it). A key session not done
+that is dropped is not skipped: nothing changes for it.
+
+What follows from a skipped session of a day gone by, each as the code already does
+it: the matching does not read it, so it is never called missed on the Calendar nor
+in the weekly report (13.1; a test holds the Calendar); the weekly rules leave it out
+of its template's outcomes (13.2, ruling 6 of step 5); Make again lowers the week's
+target by its planned load (12.1), where before, standing, it was kept and counted,
+so the target the builder is given is the same; the publisher does not look at it,
+since it does not stand (14.2); and the change cannot be reverted (`past_change`,
+12.4), so the History offers no Undo for it (a test holds it).
+
+**As built.** The rules are pure functions in `app/adaptation/inweek.py`: no
+database, no clock, no I/O. `adapt(week, passes)` answers one `Adaptation`: what was
+found (`found`, each a note with its session), the first proposal (`proposal`, a
+change with its commands), and the rules that would propose too (`waiting`). The
+read beside it, `app/adaptation/inweek_reads.py`, gathers the inputs from the week as
+an edit reads it (`read_week`) and one query of the plan's changes, and writes
+nothing. Every rule, change and note has an id from a closed list and one fixed
+sentence, with no number in it.
+
+- **Rules** (`RULES`): `closed_day`, `red_readiness`, `key_not_done`.
+- **Changes**, each with its rule and sentence:
+  - `make_again` (`closed_day`): "Sessions stand on days you have no window, so the
+    rest of the week is made again around what you keep."
+  - `move_key` (`red_readiness`): "Readiness is red, so the next key session moves
+    later in the week."
+  - `ease_key` (`red_readiness`): "Readiness is red and the next key session cannot
+    move, so it becomes an easy session of the same sport and length."
+  - `add_missed` (`key_not_done`): "A key session was not done, so it is marked
+    skipped and made up on a free day later in the week."
+  - `replace_easy` (`key_not_done`): "A key session was not done, so it is marked
+    skipped and takes the place of an easy session later in the week."
+- **Notes**, each with its rule and sentence:
+  - `on_closed_day` (`closed_day`): "This session stands on a day you have no
+    window."
+  - `locked_on_closed_day` (`closed_day`): "This session is locked, so it stays on a
+    day you have no window."
+  - `trained_on_closed_day` (`closed_day`): "This session was already trained, so it
+    stays on a day you have no window."
+  - `red_next_key` (`red_readiness`): "Readiness is red and this is the next key
+    session."
+  - `red_key_locked` (`red_readiness`): "This key session is locked, so it is left as
+    it is."
+  - `red_key_trained` (`red_readiness`): "This key session was already trained, so it
+    is left as it is."
+  - `red_key_written` (`red_readiness`): "The coach wrote this key session and it
+    cannot move, so it is left as it is."
+  - `red_key_stays` (`red_readiness`): "This key session can neither move nor become
+    an easy session, so it is left as it is."
+  - `red_no_key` (`red_readiness`): "Readiness is red, and no key session is planned
+    for today or tomorrow."
+  - `not_done` (`key_not_done`): "This key session was not done."
+  - `not_done_one_a_week` (`key_not_done`): "Another key session is made up this
+    week, so this one is dropped."
+  - `not_done_made_up` (`key_not_done`): "A key session was already made up this
+    week, so this one is dropped."
+  - `not_done_no_day` (`key_not_done`): "No day left this week can take this key
+    session, so it is dropped."
+  - `not_done_written` (`key_not_done`): "The coach wrote this key session, so it is
+    not made up and is dropped."
+- **Two more sentences:** `NOTHING`, "Nothing in this week needs adapting now.", when
+  nothing is found; `AGAIN`, "Something else was found: apply this change, then
+  adapt the week again.", when a rule waits.
+- **Trained** is `Editing.trained`, from `trained_of`: the ids of the week's
+  sessions that the matching as of today pairs with an activity (13.1), a session of
+  a day gone by among them.
+- **A move** (`move_key`) tries the day after the session's day, then the one after
+  that (`MOVE_DAYS`), inside the week, each day's windows in order of start, at the
+  window's start, the window allowing the sport and as long as the session.
+- **The easy template** (`ease_key`) is the first of the fill templates of the
+  session's sport, in the order the week builder tries them
+  (`app.planner.fill._templates`: for a ride, the athlete's preferred environment
+  first), whose range of length holds the session's seconds; the same seconds are
+  kept. No easy template holding them, or a session the coach wrote: `red_key_stays`
+  or `red_key_written`.
+- **"Already made up"** is told from the plan's changes: an applied change the engine
+  drafted, not reverted, whose commands hold an `add_session` or a `replace_session`
+  with a key template of the week's phase (`is_made_up`).
+- **A closed day's change is not judged** by the rules: `RegenerateWeek` is the
+  editor's own, and when it cannot make the week the preview's refusal answers.
+- **Cost:** one preview on the made-up week of the route's tests is 26 statements,
+  every one a select and none for update: the athlete, the wellness days of
+  readiness, the week as an edit reads it, the matching, and the plan's changes once
+  more for a session already made up. The apply reads the same under the athlete's
+  lock and writes one change.
+- **No job changes a week under way.** Nothing runs these rules but the two routes.
 
 ### 13.3 Report
 
@@ -15834,7 +16025,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused) |
-| Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4 |
+| Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4. `POST /adaptation/week/preview` (what the rules inside the week find and the one change they propose, previewed; writes nothing) and `POST /adaptation/week/apply` (stores that change). Built in step 8 of stage 4 |
 | Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed), `POST /coach/conversations/{id}/drafts/{draft_id}/generate` (the week of a coach's draft, since step C3 of the coach), `POST /coach/conversations/{id}/sessions-drafts/{draft_id}/use` (the coach's sessions written into their week, since step C4 of the coach), `POST /coach/conversations/{id}/changes-drafts/{draft_id}/use` (the coach's change applied to its week, since step 9 of stage 4). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). `sync`, `publish` and `adapt` are built, `publish` in step 14 of stage 2 and `adapt` in step 6 of stage 4 (204, 401 or 403 only). `drift` will not be: since step 21 of stage 3 the publish job runs the check for outside edits after its publish (5.5, 14.4) |
@@ -17049,7 +17240,10 @@ Intervals.icu nothing, and is behind the login like the other two. It answers:
 - `adds`: whether a session can be added, a day being open and a template there;
 - since step 14 of stage 3, `regenerates` and `applies_thresholds`: whether the
   week can be made again and set on the thresholds in force now, as the commands
-  themselves answer (12.3), both false when `refused` is set.
+  themselves answer (12.3), both false when `refused` is set;
+- since step 8 of stage 4, `adapts`: whether the week is the week under way, today
+  on the athlete's calendar being one of its days, so the button "Adapt the rest of
+  this week" is offered (13.2); false when `refused` is set.
 
 It answers 409, with a fixed sentence without its last full stop, "There is no
 athlete yet. Sync with Intervals.icu first" before the first sync and "That week
@@ -17210,6 +17404,42 @@ first" before the first sync; "No methodology is chosen, so there is no report t
 write" with no methodology chosen that is installed; "The week to judge was not
 generated, so there is no report to write" for a week judged no plan holds. It asks
 nothing of Intervals.icu.
+
+**Adapting the week under way** (13.2, "Inside the week as built"), built in step 8
+of stage 4 (2026-12-18), in `app/api/adapt_week.py`. Both routes need the session;
+the job secret opens neither. Neither asks Intervals.icu anything. The made-up
+examples of the preview's answer are `adaptation-week-preview.json` and
+`adaptation-week-preview-nothing.json`.
+
+**`POST /adaptation/week/preview`** takes `week_start`, the Monday of the week, and
+writes nothing. It answers `week_start`, `week_end` and `today` (the athlete's);
+`readiness`, today's, as `GET /calendar` gives it (8.7); `found`, what each rule
+found, each with its `rule`, its note's id as `case`, its `sentence`, and the
+`session`, `day` and `title` it speaks of, null where it speaks of none; `proposal`,
+null when nothing is proposed, else its `rule`, its change's id as `case`, its
+`sentence`, its `commands` as `POST /commands/preview` takes them, and `preview`,
+the editor's own answer for those commands (`CommandsPreview`, with its `token`);
+`nothing`, "Nothing in this week needs adapting now." when nothing was found, null
+otherwise; `waiting`, the rules that would propose a change after this one, in
+their order; and `again`, "Something else was found: apply this change, then adapt
+the week again." when `waiting` holds one, null otherwise.
+
+**`POST /adaptation/week/apply`** takes `week_start` and the preview's `token`. It
+works the proposal out again under the athlete's lock and stores it as one change,
+drafted by the engine, its `why` the change's sentence (12.4), answering as
+`POST /commands/apply` does (`CommandsApplied`). Sent twice with the same token it
+stores one change and answers it both times, as `POST /commands/apply` does: the
+plan's newest change, when it is the engine's with that token, is the answer. When
+the week is no longer as it was previewed, or the rules now propose nothing, it
+answers the editor's 409 "The week is no longer as it was previewed. Preview the
+change again".
+
+Both answer 409 with a fixed sentence without its last full stop: "There is no
+athlete yet. Sync with Intervals.icu first" before the first sync; "Only the week
+under way can be adapted" for any `week_start` but the Monday of the week that holds
+today on the athlete's calendar; and, for that week, the editor's own refusals, "That
+week has not been generated" among them. A token that is not 64 lowercase hex
+characters is the framework's own 422.
 
 **The coach** (15), built in step C1 of the coach (2026-12-08). Every route is
 behind the login, and a request without a session is refused with 401 "Not logged
@@ -22809,6 +23039,53 @@ written"): eleven steps, one pull request each.
     - The tool's code, the store's `use_commands` and the prompt's changed text read
       whole.
     - Not run: the real-call check's `--sessions` question on this prompt.
+- Inside the week, and who and why in the History (step 8; 13.2, 12.1, 12.4, 4.2, 6,
+  16), on 2026-12-18. A button on Planning, "Adapt the rest of this week", asks three
+  pure rules (`app/adaptation/inweek.py`) for one change on the week under way: a
+  session standing on a closed day makes the week again; readiness red moves the next
+  key session a day or two later or eases it; a key session not done is made up on
+  a free day or in the place of an easy session, and marked skipped in the same
+  change. The change is previewed by the editor and stored, when the athlete
+  confirms, as one change drafted by the engine with the rule's sentence as its
+  reason, through `POST /adaptation/week/preview` and `POST /adaptation/week/apply`.
+  Make again keeps a session already trained. Migration 0036 adds `plan_change.why`
+  and the drafter `engine`; the History answers who drafted a change and why, and who
+  wrote a plan's brief and why. As built in 13.2, "Inside the week as built", and
+  12.4, "Who and why as built".
+  - **Decided by the athlete with the step's plan** on 2026-12-18: picks 1a (red
+    moves the next key session 24 to 48 hours, else eases it), 2a (not done from the
+    morning after its day, with no activity) and 3a (Make again keeps a session
+    already trained).
+  - **Rulings of the checker, approved with the plan:** the ten of 13.2, among them
+    one change at a press in the order closed day, red, not done; the editor as the
+    only judge of a change; one key session made up in a week.
+  - **Rulings of the checker during the build:** the next key session for red need not
+    have a template, only to be eased, and a session the coach wrote that cannot move
+    is left (`red_key_written`); one the coach wrote that was not done is not made up
+    (`not_done_written`); a next key session that can neither move nor be eased is
+    left (`red_key_stays`); a make-up skips the session not done in the same change,
+    and a skip, only it, may name a session of a day gone by that no activity carried
+    out, which only the rules' read lists (`Editing.not_done`; provisional until the
+    athlete confirms it, R334); `adapts` is false when the week is refused.
+  - **Decided by the writer:** "the week under way" refuses any `week_start` but the
+    Monday of the week holding today, a day that is no Monday among them; today's
+    window counts only while its start is after now; a day is empty when no listed
+    session is on it, a skipped one occupying it; the closed day's change is not
+    judged by the rules, the editor's preview answering for it; the easy template is
+    the builder's first fill template of the sport whose range holds the length
+    (`app.planner.fill._templates`, private, imported), and readiness is the
+    Calendar's own function (`app.api.calendar._readiness`, private, imported; R338);
+    "already made up" is told from the engine's changes not reverted.
+  - **Cost:** one preview on the made-up week, 26 statements, all selects (13.2).
+  - **Found:** a day marked unavailable needs no rule of its own: the week's windows
+    as an edit reads them hold the overrides of single days and the days a B or C
+    event closes, so such a day is a closed day of rule (a).
+  - **Left out:** a job that runs the rules (none, as decided on 2026-12-15); the
+    second of a double day is left out by the code and not tested on a file that has
+    double days (R339).
+  - **Closed:** R105 and R312.
+  - **Risks:** R310 brought in line; R333 to R339 opened.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -22932,7 +23209,7 @@ of it: it is stage 2.
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
 | R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none but the warning Generate stored for a load the athlete typed above the most (R80, R244); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |
 | R104 | The history is on Planning alone, so only this week's and next week's is shown; an older week's stays stored and unshown, though `GET /changes` answers any generated week (4.2, 16). Found in step 13 of stage 3 | The changes of an older week cannot be read on a screen, nor reverted, which their days having passed would refuse anyway (R102) | Open: a place for an older week's history, the Calendar's week or a planned session's page, is for a later step |
-| R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules, where the plan said "as the impact panel shows a session" (12.4); the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change; the history's instants are written in the viewer's own time zone, not the athlete's calendar's as the plan said (12.4) | Open, harmless: the focus goes to the impact panel, which brings it into view; both statements are true; the rules broken are listed on the entry; the server's own states are held by tests; the two zones are the same unless the athlete looks from a device set to another. A reason comes with the engine's and the chat's changes, or when the athlete asks for one |
+| R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules, where the plan said "as the impact panel shows a session" (12.4); the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change; the history's instants are written in the viewer's own time zone, not the athlete's calendar's as the plan said (12.4) | Closed in step 8 of stage 4 (2026-12-18): a change drafted by the coach or by the engine stores its reason and the History answers who drafted it and why, and a plan made from a brief answers who wrote the brief and why (12.4, "Who and why as built"); a change made by hand still stores none, as decided. The small things of the History stand as they were, harmless as said |
 | R121 | The baseline of a week built around kept sessions (R5 of step 14 of stage 3; 10.2, "A week built around kept sessions, as built") counts a violation only when its invariant, case and where are not among those the kept sessions break alone. Found in step 14 of stage 3 | A fault the builder adds where the kept sessions alone already break the same rule at the same place is hidden: a run of hard days already too long may be lengthened (`W-HARDROW` is reported once, at the first day beyond the most); a key ride added between a kept key run and a kept key ride already too close (`W-CROSS` is reported once a run; `W-SPACING` still catches it where spacing is checked); a rule of the whole week the kept sessions break alone may be made worse. A day's count and its sports are checked explicitly beside kept sessions (`room_beside_kept`), so those two cannot be hidden | Open: whether to tighten. The week is stored with every violation it has and shows them as warnings (12.3, R80) |
 | R122 | The search for key sessions judges a placement against the baseline (R121). Found in step 14 of stage 3 | It may miss a placement that would stand when a run of hard days merges into one the kept sessions already made too long, and so refuse a week, or plan fewer key sessions, where one exists; it never answers a week that does not stand | Open, rare: the builder's refusal is said in its own sentence, and the athlete can unlock a session and make the week again |
 | R123 | Kept sessions count for `W-LONG` like any session (10.2). Found in step 14 of stage 3 | A week with a kept ride may get a shorter long ride than a free week, or no easy ride of that sport, and end under its target | Open: what the validator measures is the week as it will be; the athlete sees the load in the preview before applying |
@@ -23104,9 +23381,9 @@ of it: it is stage 2.
 | R307 | Eleven tools go in every request since step 9 of stage 4, with `propose_changes`'s ten command shapes in one schema; none is sent strict (15.3, 15.5). Found in step 9 of stage 4 | A provider may refuse the request as it refused the strict grammar on 2026-12-12, or the larger schema may cost tokens and cache bytes on every turn | Open: the athlete ran the real-call check (`python -m app.chat.check --changes`) once on 2026-12-16, on made-up data: four calls, every one accepted with the eleven tools sent, none strict, and the draft stood (15.5). One run settles nothing about how reliably |
 | R308 | Two tools change a week, `propose_sessions` and `propose_changes`, and which one a request takes rests on the prompt alone: a session the coach wrote is resized by `propose_sessions` (the editor refuses it), a session of a template by `propose_changes` | The coach drafts with the wrong one, is refused, and tries again at the cost of a turn | Open: the editor's refusal ("Ask the coach to change this session") tells it which; the first real requests show whether the prompt is enough |
 | R309 | `propose_changes` gives the week before and after whole: 10,537 characters on a made-up week of eight sessions, under the 20,000 of the size test, and it grows with every session and every broken rule. Found in step 9 of stage 4 | A long real week, read with `get_week` first and drafted twice, fills a turn's context faster than the other tools | Open: measured on made-up rows only |
-| R310 | The editor by hand may change a session already trained, and the coach may not (ruling 4 of step 9 of stage 4) | The athlete can do on Planning what the coach refuses, and may read the coach's refusal as a fault | Open, as ruled; the prompt tells the coach to say the athlete can still change it by hand |
+| R310 | The editor by hand may change a session already trained, and the coach may not (ruling 4 of step 9 of stage 4) | The athlete can do on Planning what the coach refuses, and may read the coach's refusal as a fault | Open, as ruled; the prompt tells the coach to say the athlete can still change it by hand. Since step 8 of stage 4 the rules inside the week never name a trained session either, and Make again keeps one, by hand and from the button (pick 3a; 12.1, 13.2), so the editor by hand is now the only path that changes a session already trained, one command at a time |
 | R311 | The coach proposes without reading the editor's options (`GET /commands/options`): which sessions take which commands, the levels and lengths offered. It learns what does not hold from the editor's refusal: "That template has no such level" and "A key session's length follows its level" name no allowed value, and a length outside the ones offered is not refused when it is whole minutes within a day (a ruling of the orchestrator, 2026-12-16) | A proposal refused and tried again, at the cost of a turn, or a length the athlete would not have been offered | Open: the first real requests show whether the coach needs the options |
-| R312 | The History (`GET /changes`) has no field for `drafted_by`, so a change the coach proposed through the editor's commands is listed as any change by its kinds, with nothing that says the coach proposed it (12.4). Found in step 9 of stage 4 | The athlete cannot tell in the History which changes came from the coach | Open: saying so changes the History's answer, its example and the frontend's type, which the step did not do |
+| R312 | The History (`GET /changes`) has no field for `drafted_by`, so a change the coach proposed through the editor's commands is listed as any change by its kinds, with nothing that says the coach proposed it (12.4). Found in step 9 of stage 4 | The athlete cannot tell in the History which changes came from the coach | Closed in step 8 of stage 4 (2026-12-18): `GET /changes` answers `drafted_by` and `why` for each change, with its example and the frontend's type (12.4, "Who and why as built") |
 | R313 | The weekly rules of step 5 of stage 4 act on nothing: the raise held and the level that advances are worked out and read by no route, and Generate gathers `PlanInputs` as before (ruling 8) | A week above its target is followed by a raise, and a template that earned its next level stays where it was, until step 7 | Open until step 7 of stage 4 lets Generate use the rules |
 | R314 | Pick 2a rests on the work found by a method never checked on a real session beside its recording (R293), and on a half that no source states: it is the athlete's | A level held for work done as meant, or advanced for work done too easily, when the work is found in the wrong place or the half is the wrong line | Open: the athlete's look at real key sessions (R293) is the evidence; `BELOW_RANGE_HOLDS` is one constant in `app/adaptation/weekly.py` |
 | R315 | A level that rises lengthens a key session (more repeats, longer work), and whether the week still fits the day's windows and the week's hours is seen only when Generate builds it | A week whose key session no longer fits: dropped, shortened or limited by the windows | Open: seen when step 7 lets Generate read the levels; the week builder's limits stand as they are |
@@ -23117,3 +23394,10 @@ of it: it is stage 2.
 | R320 | No real week planned against what was done exists in the local copy, so the report was tested on made-up weeks only (step 6 of stage 4) | A real week may show a case the tests did not hold | Open until the first real reports, which are the evidence; only the athlete can look at them, behind the login |
 | R321 | The workflow `adapt.yml` starts by itself once merged, on the default branch, and the service gains the job only when the deploy is live (5.5) | A run between the merge and the deploy fails once with 404, and the workflow's run says so | Open: accepted; the next run, or one by hand, works |
 | R322 | Nothing reads the report until step 7 of stage 4: no screen shows it and Generate does not take its levels (R313) | Reports are stored that nobody sees | Open until step 7 puts the report on Planning |
+| R333 | A key session counts as not done from the morning after its day when no activity carried it out (pick 2a), so one done but not yet synced is taken as not done; the button then proposes to make it up and to mark it skipped (13.2) | The athlete may confirm a make-up of a session already ridden; once the activity comes, the skipped session is not paired and the activity is unplanned, and the change cannot be reverted, reaching a day gone by (R336) | Open: the preview shows the change before it is applied and names the session as not done; syncing before pressing avoids it |
+| R334 | Making a key session up skips the session not done in the same change, and the editor lets a skip, and only a skip, name a session of a day gone by that no activity carried out, when the rules' read lists it (`Editing.not_done`). A ruling of the checker during step 8 of stage 4, provisional until the athlete confirms it: without it the session not done counted among the week's key sessions and `W-KEYS` refused every make-up in a week already holding the phase's most | If the athlete rules otherwise, rule (c) and the editor's opening change again | Open until the athlete confirms it. By hand, from the coach and on every other path `not_done` is empty and nothing changes (tests hold it) |
+| R335 | One change at a press (ruling 1 of step 8 of stage 4): a week with a closed day, a red readiness and a key session not done needs up to three presses, each previewed and confirmed | More presses than the athlete expects | Open, as ruled: the answer names the rules still waiting and says "Something else was found: apply this change, then adapt the week again." |
+| R336 | A make-up cannot be reverted: it reaches a day gone by, the skipped session not done (`past_change`, 12.4), so the History offers no Undo for it | A make-up confirmed by mistake stays; the session made up can still be changed by hand, and the skipped one stays skipped | Open: the preview is the moment to say no |
+| R337 | A session made up stands like any other: not done in its turn, the matching calls it missed and the button does not make it up again ("already made up"); and Make again replaces it, being neither locked nor trained, the week's target lowered by the skipped session's load | A second miss is dropped silently in the week; Make again after a make-up loses it | Open: one make-up a week is the ruling; locking the session made up keeps it through Make again |
+| R338 | The rules import two private functions: the builder's fill order (`app.planner.fill._templates`) and the Calendar's readiness (`app.api.calendar._readiness`), so the easy template and readiness are each decided in one place | A rename of either breaks the import, which mypy and the tests catch | Open, harmless |
+| R339 | The second of a double day is left out of rule (c) by `double_days`, but no installed methodology file the tests use for the rules has double days, so it is not tested on one (13.2) | A double day's second key session might be made up | Open: the code calls the planner's own `double_days`; a test on Norwegian's file would close it |
