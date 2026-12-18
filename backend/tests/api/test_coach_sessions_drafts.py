@@ -485,7 +485,7 @@ def test_a_draft_on_a_week_not_planned_generates_it_and_writes_the_coachs_sessio
     assert response.json() == api.get("/api/v1/plan").json()
     assert plan_count(engine) == 1
     (change,) = changes(engine)
-    assert (change.actor, change.drafted_by) == ("athlete", COACH)
+    assert (change.actor, change.drafted_by, change.why) == ("athlete", COACH, WHY)
     week = the_week(api)
     # The week stands as the draft showed it: the same sessions, now each with an id.
     assert [

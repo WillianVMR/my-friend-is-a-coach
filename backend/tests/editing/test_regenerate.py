@@ -112,6 +112,7 @@ def regenerating(
     snapshot: Snapshot = SNAPSHOT,
     sports: tuple[str, ...] = ("bike",),
     changes: dict[UUID, Change] | None = None,
+    trained: frozenset[UUID] = frozenset(),
 ) -> Editing:
     return Editing(
         week=WEEK,
@@ -122,6 +123,7 @@ def regenerating(
         sports=sports,  # type: ignore[arg-type]
         changes=changes or {},
         rebuild=rebuild if rebuild is not None else inputs(),
+        trained=trained,
     )
 
 
@@ -286,6 +288,44 @@ def test_a_written_session_locked_is_kept_when_the_week_is_made_again() -> None:
     assert isinstance(answer, tuple)
     assert answer[1] == week[1]
     assert all(one.session.written is None for one in answer[len(week) :])
+
+
+def _monday_closed() -> WeekInputs:
+    """The plain week's inputs with Monday's window gone: the builder plans nothing there."""
+    given = inputs()
+    return dataclasses.replace(given, windows={**given.windows, MONDAY: ()})
+
+
+def test_a_session_trained_today_is_kept_when_the_week_is_made_again() -> None:
+    # Pick 3a of step 8 of stage 4. Today the Monday, its short intervals already
+    # trained (paired with an activity), and Monday's window gone since. Kept as
+    # given, as a locked session is: standing, it is the builder's kept, so the week
+    # built around it is the plain week again, and nothing changes. Without it trained,
+    # the session is deleted (the test below).
+    assert apply(
+        plain(),
+        [RegenerateWeek()],
+        regenerating(MONDAY, _monday_closed(), trained=frozenset({an_id(1)})),
+    ) == Refusal(at=0, case="changes_nothing")
+
+
+def test_a_session_not_trained_is_replaced_where_its_day_has_no_window_left() -> None:
+    # The same week, nothing trained: Monday's short intervals are not kept, the
+    # builder cannot plan anything on Monday, so the stored session is deleted.
+    week = plain()
+
+    answer = apply(week, [RegenerateWeek()], regenerating(MONDAY, _monday_closed()))
+
+    assert isinstance(answer, tuple)
+    assert answer[0] == dataclasses.replace(week[0], status="deleted")
+    assert all(one.session.day != MONDAY for one in answer[len(week) :])
+
+
+def test_a_trained_session_of_a_day_gone_by_is_kept_as_every_session_there_is() -> None:
+    # Today the Wednesday: Monday's session, trained, was kept already for its day.
+    assert apply(
+        plain(), [RegenerateWeek()], regenerating(WEDNESDAY, trained=frozenset({an_id(1)}))
+    ) == Refusal(at=0, case="changes_nothing")
 
 
 def test_the_same_week_made_again_twice_changes_nothing_the_second_time() -> None:

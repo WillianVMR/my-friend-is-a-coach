@@ -281,6 +281,22 @@ export const CHANGE_KINDS: Record<
 }
 
 /**
+ * Who drafted a change of a week's History that the athlete confirmed (step 8
+ * of stage 4): the coach, or the rules that adapt the week under way. The
+ * athlete's own change says nothing of who.
+ */
+export const DRAFTED_BY: Record<'coach' | 'engine', string> = {
+  coach: 'Drafted by the coach.',
+  engine: 'Proposed by the rules.',
+}
+
+/** Whose brief a plan of a week's History was made with (step 8 of stage 4). */
+export const PLAN_BRIEF_BY: Record<BriefBy, string> = {
+  athlete: 'Made with your brief.',
+  coach: "Made with the coach's brief.",
+}
+
+/**
  * The commands a session takes, as the buttons of its actions on Planning
  * name them (step 12 of stage 3), in the order the server lists them.
  */

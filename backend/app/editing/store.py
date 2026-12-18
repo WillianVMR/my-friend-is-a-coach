@@ -23,7 +23,7 @@ since, does not stop an edit.
 
 import dataclasses
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, cast
@@ -102,8 +102,10 @@ NOT_AS_PREVIEWED = "The week is no longer as it was previewed. Preview the chang
 # Who a change is made by. The table takes only the athlete for now (spec 6).
 ATHLETE = "athlete"
 
-# Who drafted a change the athlete accepted: the coach (step C4 of the coach).
+# Who drafted a change the athlete accepted: the coach (step C4 of the coach), or the
+# engine, the rules that adapt the week under way (step 8 of stage 4).
 COACH = "coach"
+ENGINE = "engine"
 
 # The fixed sentence of a coach's draft used on a week whose sessions are no longer as
 # the draft read them (step C4 of the coach).
@@ -684,7 +686,7 @@ def apply_change(
     found = _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
-    return _stored(session, athlete, plan, now, found, stored, drafted_by=None)
+    return _stored(session, athlete, plan, now, found, stored, drafted_by=None, why=None)
 
 
 def use_written(
@@ -699,6 +701,7 @@ def use_written(
     add: Sequence[WrittenSession],
     remove_all: bool,
     read: str,
+    why: str,
 ) -> PlanChange:
     """Write the coach's draft into the week from `week_start`, as the athlete accepted it,
     and store the change; the change (step C4 of the coach, contract section 5).
@@ -715,7 +718,8 @@ def use_written(
     or `CommandsRefused` carrying the written refusal (`draft_not_written`). Written as
     an apply writes (`apply_change`): the sessions removed set `deleted` in place, the
     sessions added as new rows, the coach's, and one `plan_change` whose actor is the
-    athlete, `drafted_by` the coach, with the violations after it, the week's warnings.
+    athlete, `drafted_by` the coach, `why` the draft's reason (step 8 of stage 4), with
+    the violations after it, the week's warnings.
     """
     lock_athlete(session, athlete)
     plan = _plan_of(session, athlete, week_start)
@@ -730,7 +734,14 @@ def use_written(
     if reading_of(week.held) != read:
         raise Refused(WEEK_CHANGED)
     return _stored(
-        session, athlete, plan, now, _previewed(week, commands), stored, drafted_by=COACH
+        session,
+        athlete,
+        plan,
+        now,
+        _previewed(week, commands),
+        stored,
+        drafted_by=COACH,
+        why=why,
     )
 
 
@@ -744,6 +755,7 @@ def use_commands(
     commands: Sequence[Command],
     *,
     read: str,
+    why: str,
 ) -> PlanChange:
     """Apply the editor's commands the coach drafted to the week from `week_start`, as the
     athlete accepted them, and store the change; the change (step 9 of stage 4).
@@ -756,7 +768,8 @@ def use_commands(
     longer read as the draft read them (`read`, `reading_of` when it was made); `TRAINED`
     when a command names a session paired with an activity today (`names_trained`); and
     `CommandsRefused` when the editor refuses a command now. Written by the one path of a
-    change (`_stored`), as an apply writes, with `drafted_by` the coach.
+    change (`_stored`), as an apply writes, with `drafted_by` the coach and `why` the
+    draft's reason (step 8 of stage 4).
     """
     lock_athlete(session, athlete)
     plan = _plan_of(session, athlete, week_start)
@@ -770,8 +783,70 @@ def use_commands(
     if names_trained(commands, week.editing.trained):
         raise Refused(TRAINED)
     return _stored(
-        session, athlete, plan, now, _previewed(week, commands), stored, drafted_by=COACH
+        session,
+        athlete,
+        plan,
+        now,
+        _previewed(week, commands),
+        stored,
+        drafted_by=COACH,
+        why=why,
     )
+
+
+# What the engine proposes of a week read: the week as its commands are applied to (the
+# week read, its editing holding the sessions not done, `Editing.not_done`), its commands
+# and the reason they are stored with; or None when it proposes nothing
+# (`app.adaptation.inweek_reads`).
+Proposed = tuple[WeekToEdit, Sequence[Command], str] | None
+
+
+def use_engine(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    tests: LoadedThresholdTests,
+    now: datetime,
+    week_start: date,
+    sent_token: str,
+    propose: Callable[[WeekToEdit], Proposed],
+) -> PlanChange:
+    """Apply the change the engine proposes for the week from `week_start`, as the athlete
+    confirmed it, and store it; the change (step 8 of stage 4, ruling 8).
+
+    The caller opens the transaction; this works inside it, under the lock an apply
+    takes (the athlete's row). The same apply sent twice stores one change: when the
+    plan's newest change is the engine's with the token sent, it is the answer. Otherwise
+    the week is read as an edit reads it, `propose` works the proposal out again from
+    it, and it is refused, having written nothing, with `NOT_GENERATED` or
+    `FILE_CHANGED` (`read_week`), `CommandsRefused` when the editor refuses it now, and
+    `NOT_AS_PREVIEWED` when nothing is proposed now or its token is not the one sent.
+    Written by the one path of a change (`_stored`), with `drafted_by` the engine and
+    `why` the reason proposed.
+    """
+    lock_athlete(session, athlete)
+    plan = _plan_of(session, athlete, week_start)
+    newest = newest_change(session, plan)
+    if newest is not None and newest.drafted_by == ENGINE and newest.token == sent_token:
+        return newest
+    week = read_week(session, athlete, installed, tests, now, week_start)
+    proposed = propose(week)
+    if proposed is None:
+        raise Refused(NOT_AS_PREVIEWED)
+    adapting, commands, why = proposed
+    found = _previewed(adapting, commands)
+    if found.token != sent_token:
+        raise Refused(NOT_AS_PREVIEWED)
+    stored = [command_to_json(one) for one in commands]
+    return _stored(session, athlete, plan, now, found, stored, drafted_by=ENGINE, why=why)
+
+
+def previewed(read: WeekToEdit, commands: Sequence[Command]) -> Previewed:
+    """The preview of the commands on the week read, and its token, as `preview_change`
+    answers it: for the engine's proposal, whose week is read once for the rules and the
+    preview (step 8 of stage 4). Raises `CommandsRefused` when the commands cannot be
+    applied."""
+    return _previewed(read, commands)
 
 
 def _stored(
@@ -783,10 +858,11 @@ def _stored(
     stored: list[dict[str, Any]],
     *,
     drafted_by: str | None,
+    why: str | None,
 ) -> PlanChange:
     """Write the change previewed: every session changed in place, every one added as a
-    new row, and its `plan_change`; the one writer of `apply_change`, `use_written` and
-    `use_commands`."""
+    new row, and its `plan_change` with who drafted it and why; the one writer of
+    `apply_change`, `use_written`, `use_commands` and `use_engine`."""
     read = found.read
     given = len(read.held)
     added: list[Held] = []
@@ -817,6 +893,7 @@ def _stored(
         ],
         token=found.token,
         drafted_by=drafted_by,
+        why=why,
     )
     session.add(change)
     session.flush()

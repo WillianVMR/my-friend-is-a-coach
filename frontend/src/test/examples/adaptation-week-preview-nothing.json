@@ -1,0 +1,31 @@
+{
+  "week_start": "2027-01-18",
+  "week_end": "2027-01-24",
+  "today": "2027-01-21",
+  "readiness": {
+    "state": "green",
+    "day": "2027-01-21",
+    "of_today": true,
+    "signals": [
+      {
+        "signal": "hrv",
+        "state": "fine"
+      },
+      {
+        "signal": "resting_hr",
+        "state": "fine"
+      },
+      {
+        "signal": "sleep",
+        "state": "fine"
+      }
+    ],
+    "sentence": "No signal outside your usual range.",
+    "label": "Decision support, not a medical judgment."
+  },
+  "found": [],
+  "proposal": null,
+  "nothing": "Nothing in this week needs adapting now.",
+  "waiting": [],
+  "again": null
+}

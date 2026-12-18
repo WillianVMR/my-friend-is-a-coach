@@ -132,7 +132,15 @@ import type {
   WindowSport,
   Zone,
 } from '../src/api/types.ts'
-import type { Readiness, ReadinessSignal } from '../src/api/types.ts'
+import type {
+  AdaptChange,
+  AdaptNote,
+  AdaptRule,
+  Readiness,
+  ReadinessSignal,
+  WeekAdaptation,
+  WeekFound,
+} from '../src/api/types.ts'
 import type {
   AdaptationPlanning,
   AdaptationReport,
@@ -2789,6 +2797,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 (`/settings?inputs=marker-event#goal` and
  *                 `/settings?inputs=marker-event&sports=all#goal`). Its week,
  *                 its single days and its preferences are the first scene's
+ *   under-way     the week of the plan scene `under-way` (step 8 of stage
+ *                 4), and its default: a window for any sport from 06:00 to
+ *                 21:00 on every day, so that what "Adapt the rest of this
+ *                 week" moves, adds or replaces lies inside one, and no
+ *                 single day, preference or goal of its own
+ *                 (`/planning?plan=under-way`)
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2817,6 +2831,7 @@ const INPUTS = [
   'marker',
   'season',
   'marker-event',
+  'under-way',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2833,6 +2848,7 @@ function inputsOf(referer: string | undefined): Inputs {
     const scene = planSceneOf(referer)
     if (scene === 'focus' || scene === 'test-week') return 'marker'
     if (scene === 'test-last-weeks') return 'marker-event'
+    if (scene === 'under-way') return 'under-way'
   }
   return INPUTS.find((inputs) => inputs === asked) ?? 'set'
 }
@@ -3827,6 +3843,13 @@ interface StoredWeek {
 const emptyWeek = (): AvailabilityDay[] =>
   WEEKDAYS.map((day) => ({ day, windows: [] }))
 
+/** A window for any sport all day long on every day (`under-way`). */
+const openWeek = (): AvailabilityDay[] =>
+  WEEKDAYS.map((day) => ({
+    day,
+    windows: [{ start: '06:00', end: '21:00', sports: null }],
+  }))
+
 const inventedWeek = (): AvailabilityDay[] => [
   {
     day: 'mon',
@@ -3863,6 +3886,12 @@ function freshWeek(inputs: Inputs): StoredWeek {
         week: inventedWeek(),
         max_sessions_per_day: 2,
         weekly_minutes_max: 540,
+      }
+    case 'under-way':
+      return {
+        week: openWeek(),
+        max_sessions_per_day: 2,
+        weekly_minutes_max: null,
       }
     case 'earlier':
       return {
@@ -5768,6 +5797,13 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    Change length nor Change level on it, and the History
  *                    says "Used the coach's sessions"
  *                    (`/calendar/planned/<id>?plan=written`)
+ *   under-way        this week, under way, a plan of the bike alone with a
+ *                    key session yesterday and today (step 8 of stage 4; see
+ *                    `underWayWeek`): it offers "Adapt the rest of this
+ *                    week", whose answers are the scenes of `adapt=` (see
+ *                    `ADAPT_SCENES`), and its History holds a change drafted
+ *                    by the coach and one proposed by the rules, each with
+ *                    its reason
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -5855,6 +5891,7 @@ const PLAN_SCENES = [
   'test-week',
   'test-last-weeks',
   'written',
+  'under-way',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -7532,6 +7569,12 @@ function freshPlan(scene: PlanScene): PlanState {
     }
     case 'marked':
       return keep(planTowardsEvent(nextMonday, dayBefore(3), true), true)
+    case 'under-way': {
+      // The week under way, made on the Friday before it (step 8 of stage 4).
+      const plan = planOfBase(thisMonday, daysAfter(thisMonday, -3))
+      weeks.set(thisMonday, underWayWeek(thisMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'begun':
       // Made on the Friday before its week.
       return keep(planOfBase(thisMonday, daysAfter(thisMonday, -3)), false)
@@ -8538,6 +8581,7 @@ function editOptions(
         adds: false,
         regenerates: false,
         applies_thresholds: false,
+        adapts: false,
       } satisfies EditOptions,
     }
   }
@@ -8567,6 +8611,8 @@ function editOptions(
         scene === 'thresholds' &&
         planStateOf(scene).plan?.week_start === monday &&
         thresholdsOutdated(scene, planStateOf(scene)),
+      // The week holds today: it is the week under way (step 8 of stage 4).
+      adapts: week.week_start <= today && today <= week.week_end,
     } satisfies EditOptions,
   }
 }
@@ -9444,6 +9490,8 @@ function changeOf(
     id,
     made_at: madeAt,
     actor: 'athlete',
+    drafted_by: null,
+    why: null,
     kinds,
     reverts: null,
     reverted: false,
@@ -9456,6 +9504,18 @@ function changeOf(
     ...changes,
   }
 }
+
+/**
+ * Whose brief made a plan and why, as the History answers them (step 8 of
+ * stage 4): from the week's brief, the reason only for the coach's; both
+ * null for a week made with no brief.
+ */
+const briefOfPlan = (
+  week: PlannedWeek,
+): Pick<PlanHistory, 'brief_by' | 'brief_why'> => ({
+  brief_by: week.brief?.by ?? null,
+  brief_why: week.brief?.by === 'coach' ? week.brief.why : null,
+})
 
 /** A change of an earlier plan: to read only, as the server answers it. */
 const readOnly = (change: ChangeEntry): ChangeEntry => ({
@@ -9477,6 +9537,7 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
     plan: historyId(monday, 90),
     made_at: instantOf(week.made_on, '18:00'),
     current: true,
+    ...briefOfPlan(week),
     changes,
   })
   const history = (plans: PlanHistory[]): WeekHistory => ({
@@ -9620,6 +9681,8 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
           plan: historyId(monday, 80),
           made_at: instantOf(dayBefore(2), '18:00'),
           current: false,
+          brief_by: null,
+          brief_why: null,
           changes: [
             readOnly(
               changeOf(
@@ -9638,6 +9701,8 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
         },
       ])
     }
+    case 'under-way':
+      return history([plan(underWayChanges(week))])
     case 'written': {
       const now = writtenWeek(monday, week.made_on)
       const added = now.sessions.filter((one) => one.written)
@@ -9836,6 +9901,7 @@ function historyGenerated(
         plan: `019b0c00-0000-7000-8000-d${String(Date.now() % 1e11).padStart(11, '0')}`,
         made_at: new Date().toISOString(),
         current: true,
+        ...briefOfPlan(week),
         changes: [],
       },
       ...plans,
@@ -9854,6 +9920,589 @@ function weekHistory(
   const week = planStateOf(scene).weeks.get(monday)
   if (week === undefined) return NOT_GENERATED
   return { status: 200, body: changesOf(scene, week) }
+}
+
+// --- adapting the week under way (step 8 of stage 4) -------------------------------------------
+
+/**
+ * The week under way of `/planning?plan=under-way`, invented around today, a
+ * plan of the bike alone made on the Friday before it. With today the
+ * week's day `i` (Monday 0):
+ *
+ *   day i - 1  Short intervals, key, 17:30, 60 min, load 72.5 (none on a Monday)
+ *   day i      Long intervals, key, 17:30, 75 min, load 82.5
+ *   day i + 2  Endurance ride on the trainer, 18:00, 60 min, load 43 (when it is Saturday or before)
+ *   Sunday     Endurance ride outdoors, the long ride, 07:00, 180 min, load 150 (unless today is Sunday)
+ *
+ * Its History holds two changes, each with its reason, invented: the long
+ * ride made longer, drafted by the coach (not on a Sunday), and Long
+ * intervals moved from yesterday to today, proposed by the rules (not on a
+ * Monday). The week's load and time are the sums of its sessions'.
+ */
+function underWayWeek(monday: string, madeOn: string): PlannedWeek {
+  const index = (startOf(dayBefore(0)) - startOf(monday)) / DAY_MS
+  const serial = (startOf(monday) / DAY_MS) * 10
+  const sessions = [
+    ...(index >= 1
+      ? [
+          session(
+            monday,
+            serial + 1,
+            index - 1,
+            '17:30',
+            60,
+            'Short intervals',
+            'key',
+            72.5,
+          ),
+        ]
+      : []),
+    session(
+      monday,
+      serial + 2,
+      index,
+      '17:30',
+      75,
+      'Long intervals',
+      'key',
+      82.5,
+    ),
+    ...(index + 2 <= 5
+      ? [
+          session(
+            monday,
+            serial + 3,
+            index + 2,
+            '18:00',
+            60,
+            'Endurance ride on the trainer',
+            'fill',
+            43,
+          ),
+        ]
+      : []),
+    ...(index < 6
+      ? [
+          session(
+            monday,
+            serial + 4,
+            6,
+            '07:00',
+            180,
+            'Endurance ride outdoors',
+            'long',
+            150,
+          ),
+        ]
+      : []),
+  ]
+  const week = plannedWeek(monday, madeOn, false)
+  const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
+  const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
+  return {
+    ...week,
+    load,
+    seconds,
+    by_sport: [{ sport: 'bike', seconds, load, share: 1 }],
+    sessions,
+  }
+}
+
+/** The two changes of the week under way, newest first, each drafted by someone and with its reason. */
+function underWayChanges(week: PlannedWeek): ChangeEntry[] {
+  const monday = week.week_start
+  const today = dayBefore(0)
+  const yesterday = dayBefore(1)
+  const named = (title: string) =>
+    week.sessions.find((one) => one.title === title)
+  const changes: ChangeEntry[] = []
+  const key = named('Long intervals')
+  if (key !== undefined && yesterday >= monday) {
+    changes.push(
+      changeOf(
+        historyId(monday, 2),
+        instantOf(today, '06:40'),
+        ['move_session'],
+        [
+          {
+            before: asHistory({ ...key, day: yesterday }),
+            after: asHistory(key),
+          },
+        ],
+        {
+          newest: true,
+          drafted_by: 'engine',
+          why: ADAPT_CHANGE_SENTENCES.move_key,
+        },
+      ),
+    )
+  }
+  const long = named('Endurance ride outdoors')
+  if (long !== undefined) {
+    changes.push(
+      changeOf(
+        historyId(monday, 1),
+        instantOf(week.made_on, '20:15'),
+        ['resize_session'],
+        [
+          {
+            before: asHistory({
+              ...long,
+              seconds: 9000,
+              load: round((long.load * 9000) / long.seconds),
+            }),
+            after: asHistory(long),
+          },
+        ],
+        {
+          newest: changes.length === 0,
+          drafted_by: 'coach',
+          why: 'Made-up: you have more time on Sunday, so the long ride is three hours.',
+        },
+      ),
+    )
+  }
+  return changes
+}
+
+/**
+ * Scenes of "Adapt the rest of this week" (`POST /adaptation/week/preview`
+ * and `/apply`). Open Planning with one in the address, beside the plan's
+ * scene whose week is under way: `/planning?plan=under-way&adapt=red-move`.
+ *
+ *   (none), nothing  nothing found, nothing to adapt
+ *   closed-day       today's session stands on a day with no window: the week made again
+ *   red-move         readiness red: the next key session, today's, moves to the next free day
+ *                    with a window;
+ *                    the key session of yesterday, not done, waits for another press
+ *   red-ease         readiness red: the next key session becomes an easy ride of the same sport
+ *   made-up          yesterday's key session not done: marked skipped and, in the same change,
+ *                    made up on the next free day with a window, or in the place of an easy
+ *                    ride when none is free
+ *   dropped          yesterday's key session not done, and dropped: no day can take it
+ *   refused          as red-move, and Apply is refused: the week is no longer as previewed
+ *
+ * Under red-move, red-ease and refused, readiness is red on every screen that
+ * says it (the report's block, the Calendar), whatever `readiness=` says.
+ *
+ * The rules here are this stand-in's and thin: the next key session is a key
+ * session today or tomorrow, a key session not done is any key session before
+ * today, and a free day one with no session. What is moved or added is placed
+ * at the start of a window of its day, and, as on the server, a change whose
+ * preview breaks a rule anew is not proposed: the next of the rule's changes
+ * is tried, and a rule with none left says so in a note. When a scene finds nothing to
+ * speak of (on a Monday nothing was missed; on a Sunday nothing can move) it
+ * answers what the server would: a note, or nothing. The week is the plan
+ * scene's, kept while this server runs, so a change applied under one of
+ * these scenes stays under the others. The sentences are the server's,
+ * copied from `app/adaptation/inweek.py`. Every value is invented.
+ */
+const ADAPT_SCENES = [
+  'nothing',
+  'closed-day',
+  'red-move',
+  'red-ease',
+  'made-up',
+  'dropped',
+  'refused',
+] as const
+type AdaptScene = (typeof ADAPT_SCENES)[number]
+
+function adaptSceneOf(referer: string | undefined): AdaptScene {
+  if (referer === undefined) return 'nothing'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('adapt')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return ADAPT_SCENES.find((one) => one === asked) ?? 'nothing'
+}
+
+/** The server's sentences, copied from `app/adaptation/inweek.py` and `app/api/adapt_week.py`. */
+const ADAPT_CHANGE_SENTENCES: Record<AdaptChange, string> = {
+  make_again:
+    'Sessions stand on days you have no window, so the rest of the week is made again around what you keep.',
+  move_key:
+    'Readiness is red, so the next key session moves later in the week.',
+  ease_key:
+    'Readiness is red and the next key session cannot move, so it becomes an easy session of the same sport and length.',
+  add_missed:
+    'A key session was not done, so it is marked skipped and made up on a free day later in the week.',
+  replace_easy:
+    'A key session was not done, so it is marked skipped and takes the place of an easy session later in the week.',
+}
+const ADAPT_CHANGE_RULE: Record<AdaptChange, AdaptRule> = {
+  make_again: 'closed_day',
+  move_key: 'red_readiness',
+  ease_key: 'red_readiness',
+  add_missed: 'key_not_done',
+  replace_easy: 'key_not_done',
+}
+const ADAPT_NOTE_SENTENCES: Record<AdaptNote, string> = {
+  on_closed_day: 'This session stands on a day you have no window.',
+  locked_on_closed_day:
+    'This session is locked, so it stays on a day you have no window.',
+  trained_on_closed_day:
+    'This session was already trained, so it stays on a day you have no window.',
+  red_next_key: 'Readiness is red and this is the next key session.',
+  red_key_locked: 'This key session is locked, so it is left as it is.',
+  red_key_trained:
+    'This key session was already trained, so it is left as it is.',
+  red_key_written:
+    'The coach wrote this key session and it cannot move, so it is left as it is.',
+  red_key_stays:
+    'This key session can neither move nor become an easy session, so it is left as it is.',
+  red_no_key:
+    'Readiness is red, and no key session is planned for today or tomorrow.',
+  not_done: 'This key session was not done.',
+  not_done_one_a_week:
+    'Another key session is made up this week, so this one is dropped.',
+  not_done_made_up:
+    'A key session was already made up this week, so this one is dropped.',
+  not_done_no_day:
+    'No day left this week can take this key session, so it is dropped.',
+  not_done_written:
+    'The coach wrote this key session, so it is not made up and is dropped.',
+}
+const ADAPT_NOTE_RULE: Record<AdaptNote, AdaptRule> = {
+  on_closed_day: 'closed_day',
+  locked_on_closed_day: 'closed_day',
+  trained_on_closed_day: 'closed_day',
+  red_next_key: 'red_readiness',
+  red_key_locked: 'red_readiness',
+  red_key_trained: 'red_readiness',
+  red_key_written: 'red_readiness',
+  red_key_stays: 'red_readiness',
+  red_no_key: 'red_readiness',
+  not_done: 'key_not_done',
+  not_done_one_a_week: 'key_not_done',
+  not_done_made_up: 'key_not_done',
+  not_done_no_day: 'key_not_done',
+  not_done_written: 'key_not_done',
+}
+const ADAPT_NOTHING = 'Nothing in this week needs adapting now.'
+const ADAPT_AGAIN =
+  'Something else was found: apply this change, then adapt the week again.'
+const ADAPT_NOT_THIS_WEEK = {
+  status: 409,
+  body: { detail: 'Only the week under way can be adapted' },
+}
+
+/** The change each scene's last preview proposed, with its token, kept while this server runs. */
+const lastAdaptations = new Map<
+  PlanScene,
+  { token: string; commands: CommandSent[]; sentence: string }
+>()
+
+/** A rule's change, before its preview is worked out. */
+interface AdaptCandidate {
+  case: AdaptChange
+  commands: CommandSent[]
+}
+
+const isAdaptSent = (said: unknown): said is { week_start: string } =>
+  typeof said === 'object' &&
+  said !== null &&
+  typeof (said as { week_start?: unknown }).week_start === 'string'
+
+/**
+ * POST /adaptation/week/preview, roughly as the server answers it: what the
+ * scene's rules find in the week under way, and the first change one
+ * proposes, previewed as the editor previews it. Writes nothing but the
+ * preview's token, as `POST /commands/preview` does here.
+ */
+function previewAdaptation(
+  said: unknown,
+  scene: PlanScene,
+  adaptScene: AdaptScene,
+  readinessScene: ReadinessScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
+  if (!isAdaptSent(said)) {
+    return { status: 422, body: { detail: [{ msg: 'Not an adaptation' }] } }
+  }
+  const monday = said.week_start
+  const week = planStateOf(scene).weeks.get(monday)
+  if (week === undefined) return NOT_GENERATED
+  if (scene === 'file-changed') {
+    return { status: 409, body: { detail: EDIT_FILE_CHANGED } }
+  }
+  const today = dayBefore(0)
+  if (!(monday <= today && today <= week.week_end)) return ADAPT_NOT_THIS_WEEK
+
+  const standing = week.sessions.filter((one) => !one.skipped)
+  const tomorrow = daysAfter(today, 1)
+  const nextKey = standing.find(
+    (one) => one.key && (one.day === today || one.day === tomorrow),
+  )
+  const missed = standing.find((one) => one.key && one.day < today)
+  // The first day after `from` in the week with no session and a window of
+  // the day that holds `seconds` of the sport, and the window's start: what
+  // the rules move or add is placed inside a window.
+  const placeAfter = (from: string, seconds: number, sport: PlannedSport) => {
+    for (let day = daysAfter(from, 1); day <= week.week_end;) {
+      if (!standing.some((one) => one.day === day)) {
+        const window = windowsOn(day, inputs).find(
+          (each) =>
+            (each.sports === null || each.sports.includes(sport)) &&
+            minutesOf(each.end) - minutesOf(each.start) >= seconds / 60,
+        )
+        if (window !== undefined) return { day, start: window.start }
+      }
+      day = daysAfter(day, 1)
+    }
+    return null
+  }
+  const note = (
+    found: AdaptNote,
+    one: PlanSession | null = null,
+  ): WeekFound => ({
+    rule: ADAPT_NOTE_RULE[found],
+    case: found,
+    sentence: ADAPT_NOTE_SENTENCES[found],
+    session: one?.id ?? null,
+    day: one?.day ?? null,
+    title: one?.title ?? null,
+  })
+  /**
+   * The first of a rule's changes whose preview breaks no rule anew, with
+   * that preview: as on the server, a change whose preview lists a new
+   * broken rule is never proposed.
+   */
+  const firstClean = (changes: AdaptCandidate[]) => {
+    for (const one of changes) {
+      const worked = previewOf(
+        { week_start: monday, commands: one.commands },
+        scene,
+        inputs,
+      )
+      if (
+        'preview' in worked &&
+        !worked.preview.after.violations.some((each) => each.new)
+      ) {
+        return { ...one, preview: worked.preview }
+      }
+    }
+    return null
+  }
+  const found: WeekFound[] = []
+  // Each rule that proposes a change, in the order of the rules.
+  const proposed: (AdaptCandidate & { preview: CommandsPreview })[] = []
+
+  // The key session not done: marked skipped and made up on a free day, or in
+  // an easy one's place, in one change (the skip first).
+  const makeUp = () => {
+    if (missed === undefined) return
+    found.push(note('not_done', missed))
+    const template = templateOfSession(scene, missed)
+    if (template === undefined) {
+      found.push(note('not_done_no_day', missed))
+      return
+    }
+    const level = missed.level ?? 0
+    const skip: CommandSent = { type: 'skip_session', session: missed.id }
+    const place = placeAfter(today, missed.seconds, missed.sport)
+    const changes: AdaptCandidate[] = []
+    if (place !== null) {
+      changes.push({
+        case: 'add_missed',
+        commands: [
+          skip,
+          {
+            type: 'add_session',
+            day: place.day,
+            start: place.start,
+            template: template.id,
+            level,
+          },
+        ],
+      })
+    }
+    for (const easy of standing.filter((one) => !one.key && one.day > today)) {
+      changes.push({
+        case: 'replace_easy',
+        commands: [
+          skip,
+          {
+            type: 'replace_session',
+            session: easy.id,
+            template: template.id,
+            level,
+          },
+        ],
+      })
+    }
+    const chosen = firstClean(changes)
+    if (chosen === null) found.push(note('not_done_no_day', missed))
+    else proposed.push(chosen)
+  }
+
+  const red =
+    adaptScene === 'red-move' ||
+    adaptScene === 'red-ease' ||
+    adaptScene === 'refused'
+  switch (adaptScene) {
+    case 'closed-day': {
+      const first = standing.find((one) => one.day >= today)
+      if (first !== undefined) {
+        found.push(note('on_closed_day', first))
+        const chosen = firstClean([
+          { case: 'make_again', commands: [{ type: 'regenerate_week' }] },
+        ])
+        if (chosen !== null) proposed.push(chosen)
+      }
+      break
+    }
+    case 'red-move':
+    case 'red-ease':
+    case 'refused': {
+      if (nextKey === undefined) {
+        found.push(note('red_no_key'))
+      } else {
+        found.push(note('red_next_key', nextKey))
+        const place = placeAfter(nextKey.day, nextKey.seconds, nextKey.sport)
+        const easy = editTemplatesOf(scene).find(
+          (one) => !one.key && one.sport === nextKey.sport,
+        )
+        const changes: AdaptCandidate[] = []
+        if (adaptScene !== 'red-ease' && place !== null) {
+          changes.push({
+            case: 'move_key',
+            commands: [
+              {
+                type: 'move_session',
+                session: nextKey.id,
+                day: place.day,
+                start: place.start,
+              },
+            ],
+          })
+        }
+        if (easy !== undefined) {
+          changes.push({
+            case: 'ease_key',
+            commands: [
+              {
+                type: 'replace_session',
+                session: nextKey.id,
+                template: easy.id,
+              },
+            ],
+          })
+        }
+        const chosen = firstClean(changes)
+        if (chosen === null) found.push(note('red_key_stays', nextKey))
+        else proposed.push(chosen)
+      }
+      // What is left for another press: the key session not done.
+      makeUp()
+      break
+    }
+    case 'made-up':
+      makeUp()
+      break
+    case 'dropped':
+      if (missed !== undefined) found.push(note('not_done_no_day', missed))
+      break
+    case 'nothing':
+      break
+  }
+
+  const readiness = readinessOf(red ? 'red' : readinessScene)
+  const [first, ...rest] = proposed
+  if (first === undefined) {
+    return {
+      status: 200,
+      body: {
+        week_start: week.week_start,
+        week_end: week.week_end,
+        today,
+        readiness,
+        found,
+        proposal: null,
+        nothing: ADAPT_NOTHING,
+        waiting: [],
+        again: null,
+      } satisfies WeekAdaptation,
+    }
+  }
+  const rule = ADAPT_CHANGE_RULE[first.case]
+  const waiting = [
+    ...new Set(rest.map((one) => ADAPT_CHANGE_RULE[one.case])),
+  ].filter((one) => one !== rule)
+  lastPreviews.set(scene, first.preview.token)
+  lastAdaptations.set(scene, {
+    token: first.preview.token,
+    commands: first.commands,
+    sentence: ADAPT_CHANGE_SENTENCES[first.case],
+  })
+  return {
+    status: 200,
+    body: {
+      week_start: week.week_start,
+      week_end: week.week_end,
+      today,
+      readiness,
+      found,
+      proposal: {
+        rule,
+        case: first.case,
+        sentence: ADAPT_CHANGE_SENTENCES[first.case],
+        commands: first.commands,
+        preview: first.preview,
+      },
+      nothing: null,
+      waiting,
+      again: waiting.length > 0 ? ADAPT_AGAIN : null,
+    } satisfies WeekAdaptation,
+  }
+}
+
+/**
+ * POST /adaptation/week/apply: the change the scene's last preview proposed,
+ * applied as `POST /commands/apply` applies it here, and kept in the History
+ * as proposed by the rules, with its sentence as its reason. A token that is
+ * not that preview's is refused, as is every apply under `refused`.
+ */
+function applyAdaptation(
+  said: unknown,
+  scene: PlanScene,
+  adaptScene: AdaptScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
+  if (
+    !isAdaptSent(said) ||
+    typeof (said as { token?: unknown }).token !== 'string'
+  ) {
+    return { status: 422, body: { detail: [{ msg: 'Not an apply' }] } }
+  }
+  if (adaptScene === 'refused') return NOT_AS_PREVIEWED
+  const { token } = said as { week_start: string; token: string }
+  const held = lastAdaptations.get(scene)
+  const applied = lastApplied.get(scene)
+  if (applied?.token === token) return { status: 200, body: applied.body }
+  if (held === undefined || held.token !== token) return NOT_AS_PREVIEWED
+  const answer = applyCommands(
+    { week_start: said.week_start, commands: held.commands, token },
+    scene,
+    inputs,
+    history,
+  )
+  if (answer.status === 200) {
+    const now = planStateOf(scene).weeks.get(said.week_start)
+    const newest = now === undefined ? undefined : currentChanges(scene, now)[0]
+    if (newest !== undefined) {
+      newest.drafted_by = 'engine'
+      newest.why = held.sentence
+    }
+    lastAdaptations.delete(scene)
+  }
+  return answer
 }
 
 // --- what is planned on the Calendar -----------------------------------------------------------
@@ -14554,6 +15203,7 @@ function answer(
   sportScene: SportScene,
   readinessScene: ReadinessScene,
   reportScene: ReportScene,
+  adaptScene: AdaptScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -14814,6 +15464,17 @@ function answer(
       return previewCommands(sent, planScene, inputs, history)
     case 'POST /api/v1/commands/apply':
       return applyCommands(sent, planScene, inputs, history)
+    case 'POST /api/v1/adaptation/week/preview':
+      return previewAdaptation(
+        sent,
+        planScene,
+        adaptScene,
+        readinessScene,
+        inputs,
+        history,
+      )
+    case 'POST /api/v1/adaptation/week/apply':
+      return applyAdaptation(sent, planScene, adaptScene, inputs, history)
     case 'GET /api/v1/changes':
       return weekHistory(
         url.searchParams.get('week_start') ?? '',
@@ -14844,8 +15505,17 @@ export function mockBackend(): Plugin {
         const planScene = planSceneOf(request.headers.referer)
         const publishScene = publishSceneOf(request.headers.referer)
         const sportScene = sportSceneOf(request.headers.referer)
-        const readinessScene = readinessSceneOf(request.headers.referer)
         const reportScene = reportSceneOf(request.headers.referer)
+        const adaptScene = adaptSceneOf(request.headers.referer)
+        // A scene of adapting the week on red readiness makes readiness red
+        // on every screen that says it, the report's block among them, so
+        // the page says one readiness.
+        const readinessScene: ReadinessScene =
+          adaptScene === 'red-move' ||
+          adaptScene === 'red-ease' ||
+          adaptScene === 'refused'
+            ? 'red'
+            : readinessSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           // The coach's routes write their own answers: a turn's is a stream.
           if (coach(method, url, sent, request.headers.referer, response)) {
@@ -14864,6 +15534,7 @@ export function mockBackend(): Plugin {
             sportScene,
             readinessScene,
             reportScene,
+            adaptScene,
           )
           if (found === undefined) {
             next()

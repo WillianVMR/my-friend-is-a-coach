@@ -434,6 +434,37 @@ def test_a_session_of_a_day_that_has_passed_is_not_changed(
     refused(apply(week, [LockSession(PAST)], editing(three)), 0, "past_session")
 
 
+def test_a_session_of_a_day_that_has_passed_is_not_skipped_by_hand(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    # The editing by hand holds no session not done (step 8 of stage 4).
+    assert editing(three).not_done == frozenset()
+    refused(apply(week, [SkipSession(PAST)], editing(three)), 0, "past_session")
+
+
+def test_only_a_skip_may_name_a_session_not_done_of_a_day_gone_by(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    # The checker's ruling of step 8 of stage 4: the adaptation's read fills `not_done`,
+    # and a skip may name one of its sessions; no other command may.
+    adapting = dataclasses.replace(editing(three), not_done=frozenset({PAST}))
+
+    answer = apply(week, [SkipSession(PAST)], adapting)
+
+    assert by_id(answer, PAST.int) == dataclasses.replace(
+        week[[one.id for one in week].index(PAST)], status="skipped"
+    )
+    changed_only(answer, week, PAST.int)
+    refused(apply(week, [DeleteSession(PAST)], adapting), 0, "past_session")
+    refused(apply(week, [LockSession(PAST)], adapting), 0, "past_session")
+    refused(apply(week, [MoveSession(PAST, SUNDAY, time(6))], adapting), 0, "past_session")
+
+
+def test_a_session_trained_is_never_a_session_not_done(three: LoadedMethodology) -> None:
+    with pytest.raises(ValueError, match="not trained"):
+        dataclasses.replace(editing(three), trained=frozenset({PAST}), not_done=frozenset({PAST}))
+
+
 def test_the_first_checks_go_in_their_order(
     three: LoadedMethodology, week: tuple[Held, ...]
 ) -> None:
