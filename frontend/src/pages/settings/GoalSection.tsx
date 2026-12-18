@@ -8,6 +8,7 @@ import {
   type RefCallback,
   type RefObject,
 } from 'react'
+import { Link } from 'react-router'
 import { explain } from '../../api/explain'
 import { methodologiesKey } from '../../api/methodologies'
 import {
@@ -577,6 +578,16 @@ function EventDetails({ event }: { event: Goal }) {
       )}
       {event.not_planned_yet !== null && (
         <p className={styles.notPracticed}>{event.not_planned_yet}</p>
+      )}
+      {/* An event in force has a race day (step B2 of stage 5); the server says which is in force. */}
+      {event.id !== null && event.state === 'in_force' && (
+        <p className={styles.raceDay}>
+          <Link to={`/calendar/event/${event.id}`}>
+            {/* The space stands outside the hidden part, or the name runs together. */}
+            {'Race day '}
+            <span className={styles.unseen}>of {event.name}</span>
+          </Link>
+        </p>
       )}
     </>
   )
