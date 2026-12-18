@@ -134,9 +134,10 @@ function Estimates({
                 type="button"
                 className="button"
                 onClick={() => onUse(shorter.value)}
+                // Seen as the first's, inside its own block; heard apart from it.
+                aria-label="Use the estimate from shorter efforts as FTP"
               >
-                {/* Short enough for one line on a phone. */}
-                {'Use shorter efforts '}
+                {'Use this '}
                 <span className={styles.unseen}>as FTP</span>
               </button>
             </>

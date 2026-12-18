@@ -318,7 +318,7 @@ describe('what the rides show', () => {
       expect(within(block).getAllByRole('button')).toHaveLength(1)
       expect(
         within(block).getByRole('button', {
-          name: 'Use shorter efforts as FTP',
+          name: 'Use the estimate from shorter efforts as FTP',
         }),
       ).toBeEnabled()
     })
@@ -334,7 +334,7 @@ describe('what the rides show', () => {
       ])
       expect(
         within(block).getByRole('button', {
-          name: 'Use shorter efforts as FTP',
+          name: 'Use the estimate from shorter efforts as FTP',
         }),
       ).toBeEnabled()
     })
@@ -372,7 +372,7 @@ describe('what the rides show', () => {
 
       await user.click(
         within(block).getByRole('button', {
-          name: 'Use shorter efforts as FTP',
+          name: 'Use the estimate from shorter efforts as FTP',
         }),
       )
       const ftp = ftpGroup(section)
