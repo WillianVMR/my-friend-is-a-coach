@@ -3837,9 +3837,9 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` | 1 |
 | Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` | 2 |
 | Check for outside edits to published workouts | Daily, inside the publish job | `POST /api/internal/jobs/publish` (no endpoint of its own; `drift` is not built) | 3 |
-| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
+| Weekly adaptation | Monday 00:27 UTC, and Monday and Tuesday at 09:37 UTC | `POST /api/internal/jobs/adapt` | 4 |
 
-**Built so far:** the sync job and the publish job. The sync job's endpoint is
+**Built so far:** the sync job, the publish job and the weekly adaptation job. The sync job's endpoint is
 `POST /api/internal/jobs/sync`, and
 `.github/workflows/sync.yml` calls it every three hours, at minute 17 in UTC; the
 workflow can also be started by hand. The sync job is part of stage 1 (17; decided
@@ -3856,6 +3856,18 @@ concurrency group of its own. Minute 27 of an hour in which the sync runs was
 decided on 2026-12-01, with stage 2's plan (below); the hour, the run by hand, the
 group of its own and the sync's two secrets are rulings of step 14. A run once a
 day does not replace Planning's Publish (4.2) right after a Generate.
+
+The weekly adaptation job was built in step 6 of stage 4, on 2026-12-17. Its endpoint
+is `POST /api/internal/jobs/adapt`, and `.github/workflows/adapt.yml`, "Scheduled
+adaptation", calls it with two `cron` lines in UTC: `27 0 * * 1`, Monday at 00:27, ten
+minutes after the sync's run of 00:17, the day's last (21:27 on Sunday in the default
+time zone, America/Sao_Paulo); and `37 9 * * 1,2`, Monday and Tuesday at 09:37, ten
+minutes after the publish job, while the service is still awake. The hours were
+decided by the athlete on 2026-12-17 (pick 1a of the plan of step 6 of stage 4), and
+replace the "Sunday 20:00 athlete time" this table first said. The workflow can also
+be started by hand, runs the same script with the same two secrets, and has a
+concurrency group of its own, `scheduled-adaptation`. Its runs after the first add a
+newer report only when something changed, a ride synced late for one (13.3).
 
 **Planned** (decided on 2026-12-01, with stage 2's plan). The first three points
 were built in step 14 of stage 2:
@@ -3932,6 +3944,21 @@ were built in step 14 of stage 2:
     writes are off and Settings whether an API key is set, the two causes of its
     `409`; and Planning's "Last published on" is the latest time a session that is
     published now was sent, whether the job or the button sent it (4.2).
+  - The weekly adaptation job does what `POST /adaptation/run` does (13.3, 16),
+    through the same function, `adapt_once` in `app/api/adaptation.py`: in one
+    transaction, with the athlete's row held, it works out the athlete's today and
+    the week judged from it (13.3), reads the matching of that week and the weekly
+    rules of the week after it (13.2) with the methodology chosen now, builds the
+    report, and stores it only when it differs from the newest report of the same
+    week. It writes nothing before the first sync made an athlete, with no
+    methodology chosen that is installed, or for a week judged that was never
+    generated. It asks nothing of Intervals.icu, generates no week and changes none.
+    It answers `204` with no body whether it stored a report, found the same one
+    stored or had nothing to write; its other answers are the `401` and `403` of
+    every job. It never answers `409`, `502` or `503` (a ruling of the checker,
+    approved with the plan of step 6 of stage 4), so the script's sentence for its
+    `409` is the one of a job of any other name. A run that fails otherwise, a
+    `500`, fails the workflow's run.
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
@@ -3993,8 +4020,11 @@ Appendix B).
 - A failed run is reported to whoever created the workflow or last changed its
   schedule, if they have notifications for Actions turned on.
 - A schedule is in UTC unless it names a time zone: the workflow syntax has a
-  `timezone` key next to `cron`. **Verify** before the weekly adaptation relies on
-  it (R24).
+  `timezone` key next to `cron`. **Verify**, still unconfirmed: the weekly
+  adaptation does not rely on it. Its two `cron` lines are in UTC, and the job works
+  out the week it judges from the athlete's today, so a run on either side of the
+  athlete's midnight, a late run or a run by hand judges the same week (13.3; R24
+  closed).
 
 **What it costs.** Each run keeps the service awake for about a quarter of an hour.
 Eight a day come to some 70 of the month's 750 free hours (5.4), and to about half
@@ -4002,7 +4032,12 @@ an hour a day of GitHub's runners, which a public repository does not pay for. T
 publish job adds one run a day, ten minutes after the sync's run of 09:17, while the
 service is still awake from it, so no further hours on a day both start on time; a
 run that starts late, or follows a dropped sync, may keep the service awake about a
-quarter of an hour more. It adds a few minutes a day of runners.
+quarter of an hour more. It adds a few minutes a day of runners. The weekly
+adaptation adds three runs a week: the one of Monday 00:27 ten minutes after the
+sync's run of 00:17 and the two of 09:37 ten minutes after the publish job, each
+while the service is still awake, so no further hours when the runs before them start
+on time, and about a quarter of an hour more each when they do not; and a few minutes
+a week of runners.
 
 ### 5.6 Authentication and secrets
 
@@ -4149,6 +4184,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. Since step 13 of stage 3 a revert (12.4, "Undo as built") is a row like any other, whose `commands` hold the one `revert_change` naming, by its id, the change it reverts; its `before` and `after` are the sessions it set back, as they were and as they became, as for any change. `reverted_by` is not built and will not be (a ruling approved with the plan of step 13 of stage 3, 2026-12-08): rows are only ever added, and whether a change is reverted is worked out when read from the plan's changes (`reverted` in `app/editing/history.py`). No migration came with step 13. Since step 14 of stage 3 a week made again and thresholds applied (12.1) are rows like any other, whose `commands` hold the one `regenerate_week` or `apply_threshold`; a session a week made again adds is in `after` with its new id, and the week's thresholds are read from the newest applied change not reverted, nothing new being stored. No migration came with step 14 |
 | `planned_session_drift` | the published session (`planned_session_id`, its key), what was found (`kind`: differs, missing), what differs (`fields`), the hash of the event as found (`remote_hash`), when it was first found as it is (`found_at`), the athlete's answer (`answer`: acknowledged, overwrite) and when (`answered_at`) | What the check for outside edits found of a published session whose event is not as it was sent (14.4, "The drift check as built"). It came with migration 0029 (`0029_publish_drift`, step 21 of stage 3, 2026-12-09), empty. One row a session at most, and only while its event is found not as sent: a session found as sent has none. The athlete is reached through the session, and deleting the session deletes its row. `fields` is a JSON list of the codes that differ (`start`, `sport`, `title`, `text`, `indoor`, `category`), in that order. Five checks: the two kinds (`ck_planned_session_drift_kind`); `fields` a list, empty exactly when missing (`ck_planned_session_drift_fields`); `remote_hash` null exactly when missing (`ck_planned_session_drift_remote_hash`); the two answers (`ck_planned_session_drift_answer`); and `answered_at` set exactly with an answer (`ck_planned_session_drift_answered_at`). It has no `created_at` (a ruling of step 21 of stage 3). The check alone writes what was found, only where a column differs, and removes the row of a session it finds as sent; `app/publishing/answers.py` alone writes the answer; a publish removes the row of a session it sends or removes. The five published columns of `planned_session` stay the publisher's |
 | `publish_check` | athlete (its key), when the calendar was last read for the check (`checked_at`) | One row an athlete at most, migration 0029, empty to start with. Written by the check each time it reads the calendar, and shown on Planning (4.2). Deleting the athlete deletes it |
+| `adaptation_report` | athlete, the Monday of the week judged (`week_start`), when it was made (`made_at`), the methodology file the rules were read with (`methodology_id`, `methodology_hash`), the report (`content`) | One row for each weekly report a run of the adaptation stored (13.3). It came with migration 0035 (`0035_adaptation_report`, step 6 of stage 4, 2026-12-17), empty; no other table changed. Reports are kept as plans are (a ruling of the checker, approved with the plan of step 6): a run adds a row only when what it would store differs from the newest report of the same week judged, and no row is ever changed or deleted. A week's report is its newest: the latest `made_at`, and of two at one instant the greater id; read through the index `ix_adaptation_report_athlete_id_week_start_made_at` (athlete, week, made at, id). `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, as `plan` does. `content` is JSON of the shape `app/adaptation/report.py` writes and reads back, `shape` 1 (13.3). It has a `created_at` and no `updated_at`. Deleting the athlete deletes it; the downgrade drops the table and its reports with it |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
@@ -12972,6 +13008,93 @@ Each run stores a report: what was planned, what was done, each change made and 
 rule that caused it. The report appears on the Planning screen. In stage 4 the chat
 layer summarizes it in plain language, using only the report's content.
 
+**Decided by the athlete on 2026-12-17**, with the plan of step 6 of stage 4
+("Approved", picks 1a and 2a):
+
+- **Pick 1a.** The job runs on Sunday night right after the day's last sync, Monday
+  00:27 UTC (21:27 on Sunday in the default time zone), and again on Monday and
+  Tuesday mornings at 09:37 UTC, ten minutes after the publish job. The later runs
+  add a newer report only when something changed (5.5).
+- **Pick 2a.** A route behind the login, `POST /adaptation/run`, writes the report
+  now through the same function as the job and answers it (16). Step 7 puts its
+  button on Planning.
+
+Earlier, by the athlete on 2026-12-15: the job writes the report and generates no
+week; the athlete confirms the report as a whole, which generates the week (step 7);
+no job changes a week under way.
+
+**Rulings of the checker, approved with the plan:**
+
+1. The week judged is the latest week whose Sunday is the athlete's today or earlier:
+   on a Sunday the week that holds today, from Monday to Saturday the week before. The
+   week to be made is the one after it. The athlete's today comes from the athlete's
+   time zone and the application's clock. The workflow's `timezone` key is not relied
+   on (5.5; R24 closed).
+2. No report for a week that was never generated, before the first sync made an
+   athlete, or with no methodology chosen that is installed: the job answers 204 and
+   writes nothing; `POST /adaptation/run` answers 409 with one fixed sentence that says
+   which.
+3. The rules are read with the methodology chosen now, the one Generate would make
+   the next week with.
+4. Reports are kept as plans are: a run adds a report only when its content differs
+   from the newest report of the same week judged; no report is changed or deleted;
+   the week's report is its newest (latest `made_at`, of two at one instant the
+   greater id). When it was made is not compared; the methodology file's id and hash
+   are.
+5. Readiness is not stored in the report and no answer of step 6 carries it. Step 7
+   shows it.
+6. Nothing reaches Generate, a screen, the coach or the prompt in step 6.
+7. The job never answers 409, 502 or 503: it asks nothing of Intervals.icu.
+8. The hours of pick 1a replace "Sunday 20:00 athlete time" (5.5).
+
+**As built** (step 6 of stage 4, 2026-12-17).
+
+- **The builder** (`app/adaptation/report.py`) is pure: no database, no clock, no
+  I/O. `week_judged(today)` is ruling 1, the one place that decides it. `build` takes
+  the week judged, its matching (13.1) read a day wider on each side so that an
+  activity paired across the week's edge on an adjacent day is found, each planned
+  session's title and template id, and the weekly rules of the week after it (13.2,
+  `Adaptation`). It adds no number and no sentence of its own.
+- **What a report holds**, as stored (`report_to_json`, `shape` 1; days as ISO text,
+  ids as text, a start as "HH:MM:SS"): `week`, the Monday of the week judged;
+  `next_week`, the Monday of the week to be made; `load`, the week's load as the rules
+  judge it (`target`, `done`, `ratio`, `verdict`, `unjudged`); `sessions`, every
+  planned session of the week judged that stands, in the matching's order, each with
+  `id`, `day`, `start`, `sport`, `title`, `template_id` (null for a session the coach
+  wrote), `key`, `seconds`, `load`, `kind` (`done_as_planned`, `partial`, `exceeded`,
+  `missed`, or null while it has none) and `done`, null or the activity that carried
+  it out (`id`, `day`, `seconds`, `load`, `time_ratio`, `load_ratio`, `adjacent`);
+  `unplanned`, the activities of the week no session planned (`id`, `day`, `sport`,
+  `seconds`, `load`); `changes`, in order, each with its `part`, its rule's id
+  (`rule`) and that rule's fixed sentence (`sentence`) as `app/adaptation/weekly.py`
+  words it: the basis (`reference_load`, `reference_monday`, `raise_held`), each key
+  template's level (`template_id`, `level`, `after`, `counted`, `needed`, and `run`,
+  each session's `id`, `day` and `outcome`), and the FTP proposal only when one stands
+  (`value`, `in_force`); and `levels`, the levels Generate would take
+  (`Adaptation.levels()`). `report_from_json` reads it back; a report written and
+  read back from PostgreSQL equals the one built (a test on the database holds it).
+- **The comparison** (`same_report`) is of the JSON, sentences included, so a report
+  whose sentence changed with the code differs; numbers compare by value, so a load
+  stored as 50 is the load 50.0. A stored report of another shape is never the same.
+- **The run** (`write_report` in `app/adaptation/store.py`, reached through
+  `adapt_once` in `app/api/adaptation.py`, which the job and `POST /adaptation/run`
+  share), in one transaction, in this order: no athlete, nothing; the athlete's row
+  held (`lock_athlete`), so two runs at once store one report; the athlete's today;
+  the week judged; no methodology chosen that is installed, nothing; the week judged
+  not generated (no plan holds it), nothing; the matching and the rules
+  (`adaptation`); the report built; compared with the week's newest by content and by
+  the methodology file's id and hash; stored only when it differs. It answers the
+  week's newest report and whether this run stored it, or which of the three cases
+  had nothing to write.
+- **Cost**, counted on the made-up test of one generated week with two sessions, one
+  of them a key session measured: 37 statements, of which 27 are the weekly rules'
+  read, 3 the matching, and 1 each the athlete, its lock, the methodology chosen, the
+  newest plan of the week, the sessions' titles, the newest report and the insert.
+- **Known of the report:** it is right only as far as the data was in when it ran; a
+  pair can change from one day to the next (13.1), and a later run that sees it adds a
+  newer report. An activity of the week judged paired with a session of the next week
+  across the edge, on the Monday after, is in neither list of the week's report.
+
 ---
 
 ## 14. Publishing and destinations
@@ -15711,9 +15834,10 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused) |
+| Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4 |
 | Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed), `POST /coach/conversations/{id}/drafts/{draft_id}/generate` (the week of a coach's draft, since step C3 of the coach), `POST /coach/conversations/{id}/sessions-drafts/{draft_id}/use` (the coach's sessions written into their week, since step C4 of the coach), `POST /coach/conversations/{id}/changes-drafts/{draft_id}/use` (the coach's change applied to its week, since step 9 of stage 4). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
-| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` and `publish` are built, `publish` in step 14 of stage 2. `drift` will not be: since step 21 of stage 3 the publish job runs the check for outside edits after its publish (5.5, 14.4) |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). `sync`, `publish` and `adapt` are built, `publish` in step 14 of stage 2 and `adapt` in step 6 of stage 4 (204, 401 or 403 only). `drift` will not be: since step 21 of stage 3 the publish job runs the check for outside edits after its publish (5.5, 14.4) |
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
@@ -17060,6 +17184,32 @@ stand, is of an earlier plan of its week, or is on a day outside the window. The
 same answer twice writes nothing, and nothing is sent to Intervals.icu: an
 overwrite is sent at the next publish. All four publishing routes need the
 session.
+
+**The weekly report** (13.3), built in step 6 of stage 4 (2026-12-17). Both routes
+need the session; the job secret opens neither. The frontend's example and type of
+their answer come with the screen, in step 7.
+
+**`GET /adaptation/report`** answers the newest report of the latest week judged that
+has one; with `week`, a Monday as `YYYY-MM-DD`, the newest report of that week judged.
+It writes nothing. The answer is the report as stored (13.3, "As built"), with `id`,
+`made_at` (in UTC), `methodology_id`, `methodology_hash`, `week_start`, `week_end` and
+`next_week`, then `load`, `sessions` (each `start` written "HH:MM" on the athlete's
+clock), `unplanned`, `changes` (each with its `part`, `basis`, `template` or
+`proposal`, its `rule` and its `sentence`) and `levels`. No readiness. With no report,
+before the first sync included, it answers 404 "There is no adaptation report for
+that week"; a `week` that is a day but not a Monday is 422 "A week is named by its
+Monday", and one that is not a day the framework's own 422.
+
+**`POST /adaptation/run`** takes nothing and runs the weekly adaptation now, through
+`adapt_once`, the function the job `POST /api/internal/jobs/adapt` shares (5.5). It
+answers `stored`, whether this call stored the report, and `report`, the week's
+newest report as `GET /adaptation/report` gives it. Safe to send twice: the same
+report is not stored again. With nothing to write it answers 409, having written
+nothing, with one fixed sentence: "There is no athlete yet. Sync with Intervals.icu
+first" before the first sync; "No methodology is chosen, so there is no report to
+write" with no methodology chosen that is installed; "The week to judge was not
+generated, so there is no report to write" for a week judged no plan holds. It asks
+nothing of Intervals.icu.
 
 **The coach** (15), built in step C1 of the coach (2026-12-08). Every route is
 behind the login, and a request without a session is refused with 401 "Not logged
@@ -22522,6 +22672,64 @@ written"): eleven steps, one pull request each.
     - Not run: the frontend's checks (no file of the frontend changed); no real-call
       check (no tool, schema or prompt changed); nothing against real planned
       sessions, which the local copy does not hold.
+- The report and the weekly job (step 6; 13.3, 5.5, 6, 16), on 2026-12-17. A run of
+  the weekly adaptation works out the week judged from the athlete's today, builds the
+  report of it with a pure builder (`app/adaptation/report.py`) from the week's
+  matching and the weekly rules of the week after, and stores it in the new table
+  `adaptation_report` (migration 0035) only when it differs from the newest report of
+  that week; no report is changed or deleted. The job
+  `POST /api/internal/jobs/adapt` and the route `POST /adaptation/run` share
+  `adapt_once` (`app/api/adaptation.py`); `GET /adaptation/report` reads the newest
+  report. `.github/workflows/adapt.yml` calls the job. Nothing reaches Generate, a
+  screen, the coach or the prompt: the report on Planning is step 7. As built in
+  13.3, "As built", and 5.5.
+  - **Decided by the athlete with the step's plan** on 2026-12-17 ("Approved"): the
+    job runs on Monday at 00:27 UTC, right after the day's last sync, and on Monday
+    and Tuesday at 09:37 UTC, ten minutes after the publish job (pick 1a); a report on
+    demand behind the login, `POST /adaptation/run` (pick 2a).
+  - **Rulings of the checker, approved with the plan:** the eight of 13.3, among them
+    the week judged (R24), no report for a week never generated, reports kept as
+    plans are, and a job that never answers 409, 502 or 503.
+  - **Decided by the writer:** the matching is read a day wider on each side of the
+    week so that a pair across the week's edge is found; a report stores each change's
+    sentence and the comparison is of the JSON, sentences included; the proposal is a
+    change only when one stands; a run that finds the same report answers the stored
+    one; `made_at` is answered in UTC whatever the database session's time zone; a
+    session's `start` is answered "HH:MM" as the other routes write a start and stored
+    "HH:MM:SS"; the 404's and the 409's sentences and the 422 for a day that is not a
+    Monday; the 409 before the first sync is the athlete routes' own sentence.
+  - **Cost:** one run that stores a report on the made-up week, 37 statements (13.3).
+  - **Left out:** the report on Planning, confirmed as a whole, its button, the
+    frontend's example and type (step 7); readiness in the report (step 7).
+  - **Risks:** R24 closed; R316 and R318 updated; R319 to R322 opened.
+  - **Checks** (the checker's own, 2026-12-17):
+    - Backend on `04a4e12`: `ruff check` and `ruff format --check` exit 0; `mypy`
+      exit 0 on `091caaa` (567 files), the fix after it changing a docstring alone.
+    - The whole suite on `091caaa`, on Compose's PostgreSQL 18: 9,910 passed and 1
+      failed, a guard of `tests/publishing/test_probe_isolation.py`: the routes'
+      docstring named `publish_once`, which only the publish routes and the job may
+      name. Corrected in `04a4e12`, three lines of a docstring. On `04a4e12`:
+      `tests/publishing`, `tests/adaptation`, `tests/db`, `tests/scripts`,
+      `tests/api/test_adaptation.py`, `tests/api/test_jobs.py` and
+      `tests/test_settings.py`, 1,172 passed. The whole suite was not run again after
+      a change of a docstring.
+    - The builder, the store, the routes, the job, the model, the migration, the
+      workflow and the script's change read whole.
+    - A made-up week of the checker's own worked by hand against `week_judged` and
+      `build`, 23 cases, all as worked: the week judged on seven days around two
+      Sundays; a session of each class; Saturday's ride done on Sunday paired as an
+      adjacent day; an activity no session planned; 230 done of a target of 280 is
+      below and the next week builds on what was done; a key template holds at 0 of
+      2; the changes in order, each with its rule and sentence; read back equal;
+      Monday's report the same as Sunday night's, and Tuesday's different, Sunday's
+      session only then missed; a proposal that stands is the last change.
+    - The writer's runs were on a stand-in PostgreSQL 15 while Docker was down, where
+      9 tests of files the step did not touch failed on that cluster's time zone;
+      none failed on Compose's database.
+    - Not run: the frontend's checks (no file of the frontend changed); no real-call
+      check (no tool, schema or prompt changed); the workflow itself, which runs only
+      from the default branch; nothing against real planned sessions, which the local
+      copy does not hold.
 - The coach asks the editor (step 9; 15.1, 15.2, 15.3, 12.1, 12.4, 4.6, 16), on
   2026-12-16. A new tool, `propose_changes`, drafts a change of a generated week
   with the editor's own commands, the ten that change sessions, one to eight applied
@@ -22643,7 +22851,7 @@ of it: it is stage 2.
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown was open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4). Closed by step 4 of stage 4 (2026-12-16): `GET /calendar` gives readiness when its weeks hold today, and the Calendar shows it as one line, at both widths (4.1, 8.7, 16) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
-| R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
+| R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Closed in step 6 of stage 4 (2026-12-17) by ruling 1 of 13.3: the job works out the week it judges from the athlete's today, the latest week whose Sunday is today or earlier, so a run on either side of the athlete's midnight, a late run or a run by hand judges the same week (a test holds Monday 00:27 UTC for an athlete still on Sunday and one already on Monday). The cron lines are in UTC and the `timezone` key is not relied on; it stays unconfirmed (5.5) |
 | R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
 | R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Closed on 2026-12-03, decided by the athlete in the plan of step 9 of stage 2: the methodology file's taper rules, two weeks in the Polarized file, and the event's duration is not read. When the plan has fewer weeks than the taper, the taper keeps its last weeks (3.2, 9.4, 10.2) |
 | R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: the sports practiced are set on Settings and stored on the athlete's row, any of bike, run and swim, at least one, the bike alone to start with, and a save is just the new set (3.1, 4.4, 6, 16). What it left: nothing read them yet. Since step 9 of stage 3 the planner can plan any set of the three sports given it, and reads no profile. Since step 10 of stage 3 (2026-12-07) Generate plans the profile's sports, whatever the event, the base names them (3.2), and a practiced sport that no window allows is missing (4.4): the sports practiced decide which sessions a plan has. Nothing of this risk still stands; which models read them is said with each model (8) |
@@ -22902,102 +23110,10 @@ of it: it is stage 2.
 | R313 | The weekly rules of step 5 of stage 4 act on nothing: the raise held and the level that advances are worked out and read by no route, and Generate gathers `PlanInputs` as before (ruling 8) | A week above its target is followed by a raise, and a template that earned its next level stays where it was, until step 7 | Open until step 7 of stage 4 lets Generate use the rules |
 | R314 | Pick 2a rests on the work found by a method never checked on a real session beside its recording (R293), and on a half that no source states: it is the athlete's | A level held for work done as meant, or advanced for work done too easily, when the work is found in the wrong place or the half is the wrong line | Open: the athlete's look at real key sessions (R293) is the evidence; `BELOW_RANGE_HOLDS` is one constant in `app/adaptation/weekly.py` |
 | R315 | A level that rises lengthens a key session (more repeats, longer work), and whether the week still fits the day's windows and the week's hours is seen only when Generate builds it | A week whose key session no longer fits: dropped, shortened or limited by the windows | Open: seen when step 7 lets Generate read the levels; the week builder's limits stand as they are |
-| R316 | How much of the Sunday of the week judged the series holds depends on when the weekly job runs and when the last sync was (R24): before the series holds the Sunday the load is not judged (`series_short`) | A job that runs before Sunday's ride is synced judges no load, or, run after a partial sync, a Sunday short of its ride | Open until step 6 sets the job's hour; the rule refuses a verdict rather than judge a week the series does not hold |
+| R316 | How much of the Sunday of the week judged the series holds depends on when the weekly job runs and when the last sync was (R24): before the series holds the Sunday the load is not judged (`series_short`) | A job that runs before Sunday's ride is synced judges no load, or, run after a partial sync, a Sunday short of its ride | The job's hours are set (step 6 of stage 4, pick 1a): the run of Monday 00:27 UTC comes ten minutes after the sync's run of 00:17, and the runs of Monday and Tuesday at 09:37 after later syncs, each adding a newer report when the series then holds more. Open: a Sunday ride uploaded after the 00:17 sync is in the report only from the Monday morning run; the rule still refuses a verdict rather than judge a week the series does not hold |
 | R317 | Outcomes are read over the 12 weeks before the week to be made (`RUN_WEEKS`, ruling 10): a template planned rarely, with its sessions at one level spread over more than 12 weeks, counts only those inside them | A level advances later than the ladder's count alone would say | Open, as ruled, to keep the read bounded; one constant |
-| R318 | A key session whose work is not measured (a swim, a recording not fetched yet, no channel of its anchor, power not from a meter) is judged by its class alone, so pick 2a and the ceiling cannot hold it; and a recording fetched after the rules were read may change an outcome (a decision of the writer of step 5 of stage 4) | A level advanced on sessions whose work was never read | Open: the report of step 6 keeps what it judged; the athlete sees which sessions were measured on their pages |
-
----
-
-## Appendix A. Glossary
-
-| Term | Meaning |
-|---|---|
-| **FTP** | Functional threshold power: the highest power sustainable for about an hour. Anchor for bike targets |
-| **Threshold pace** | Run pace sustainable for about an hour. Anchor for run targets |
-| **CSS** | Critical swim speed, from a 400 m and a 200 m test. Anchor for swim targets |
-| **LTHR** | Heart rate at the lactate threshold |
-| **Normalized power** | Power average weighted toward hard efforts (30-second smoothing, fourth-power mean) |
-| **Load** | One number per session; one hour at threshold scores 100. Intervals.icu calls it training load |
-| **Fitness** | 42-day exponentially weighted average of daily load |
-| **Fatigue** | 7-day exponentially weighted average of daily load |
-| **Form** | Fitness minus fatigue |
-| **Ramp** | Change in fitness over seven days |
-| **Three-zone model** | Low, moderate and high intensity, split at the two physiological thresholds |
-| **Key session** | A session whose main set is in the moderate or high zone |
-| **Fill session** | A low-intensity session that completes the week's volume |
-| **Brick** | Two or three sessions of different sports done back to back, each leg starting when the one before it ends, in race order: bike then run, swim then bike, swim then run, or swim then bike then run (3.4) |
-| **Template** | A parametrized session defined in a methodology file |
-| **Level** | A step on a template's progression ladder. A key session takes the level its template was last planned at, else its first, unless the week's brief sets one (9.4, 10.2) |
-| **Week brief** | What the athlete may set for the one week Generate makes, each field optional and checked against limits the code works out: the load, the split by sport, the bricks, the sports of each day, the key sessions and their levels, and each long session's length. Targets and steps stay the code's (D1; 10.2, "The week brief as built"; 4.2) |
-| **Primitive** | A named, tested Python function that a methodology file can refer to |
-| **Invariant** | A check a plan must satisfy |
-| **Command** | The only way to change a plan's sessions by hand; previewable and recorded. Ten are built since step 11 of stage 3, on the server, and an eleventh, the revert of a stored change, since step 13, which is how a change is undone (12.1, 12.4); since step 14 of stage 3 two more, "Make again" and "Apply thresholds" (12.1) |
-| **Change** | A list of commands applied in order to the sessions of a generated week, recorded as one `plan_change` row (12.1, 6) |
-| **Locked session** | A session the engine will not change. A session changed by hand is locked; Generate again refuses a week that holds one, and since step 14 of stage 3 "Make again" makes such a week again around it (12.1, 10.2) |
-| **Kept session** | A session a week made again leaves exactly as it is: one of a day gone by, one locked, a leg of a brick with a locked leg, a skipped or a deleted one. The week builder builds the rest of the week around the kept sessions that stand (12.1; 10.2, "A week built around kept sessions, as built") |
-| **Make again** | The command that makes a generated week again around its kept sessions, as one change of the week, previewed and undoable (`RegenerateWeek`, 12.1, 4.2) |
-| **The week's thresholds** | The thresholds every edit of a week makes sessions with: those of the newest "Apply thresholds" of the week that is not reverted, else those the week was made with; worked out from the stored changes (12.1) |
-| **Skipped session** | A planned session kept and marked as not to be done: it is listed, adds nothing to its week and is not published (12.1, 14.2) |
-| **Readiness** | Green, amber or red, from HRV, resting HR and sleep |
-| **Coach** | The conversation layer of chapter 15: a model that reads the athlete's data through tools and explains it. Since step C1 of the coach it reads and explains; since step C3 it can draft a week's brief, which the athlete generates; it changes nothing itself (15.1) |
-| **Conversation** | The athlete's exchange with the coach, kept as numbered messages and pinned to the provider and model that started it (6, 15.5) |
-| **Turn** | One message of the athlete and everything the coach does to answer it, up to its end; at most `COACH_TURNS_PER_DAY` a day (15.5) |
-| **Tool round** | One answer of the model that asks for tools, and the results of those tools sent back; at most `COACH_TOOL_ROUNDS` in a turn, 12 by default since step C3 of the coach (15.5, 5.6) |
-| **Draft** | The coach's draft of a week's brief: a `propose_brief` call of an answer of the coach and its stored result, when the engine built a week from it; nothing else is stored. Shown as a card under the coach's reply, where the athlete generates its week, which is then recorded as set by the coach (15.5, 4.6). Since step C3 of the coach |
-| **Unsupported number** | A number in the coach's reply that nothing the model was shown supports, by the rules of the number check; the reply is shown with a warning (15.2, 15.4) |
-| **Stand-in provider** | The made-up model provider the tests talk to; no test, check or CI run reaches a real model (15.5) |
-
-## Appendix B. References
-
-Checked on 2026-11-29.
-
-**Intervals.icu**
-
-- API access, authentication and rate limits: <https://forum.intervals.icu/t/api-access-to-intervals-icu/609>
-- API integration cookbook (activities, wellness, webhooks): <https://forum.intervals.icu/t/intervals-icu-api-integration-cookbook/80090>
-- Uploading planned workouts (events, upsert, delete): <https://forum.intervals.icu/t/uploading-planned-workouts-to-intervals-icu/63624>
-- Workout builder syntax quick guide: <https://forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701>
-- Upload planned workouts to Garmin Connect: <https://forum.intervals.icu/t/upload-planned-workouts-to-garmin-connect/1521>
-- Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
-- Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
-- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
-- FAQ, kept by the community, on duplicates from several sources (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
-- Webhooks need an OAuth application; a webhook for API-key users is only being considered (checked on 2026-11-30): <https://forum.intervals.icu/t/132953>
-- OAuth support, with the online application form since 2026-08-28 (checked on 2026-11-30): <https://forum.intervals.icu/t/2759>
-- Garmin data through the API, in the first post of the API access topic above (checked on 2026-11-30)
-- API reference: <https://intervals.icu/api-docs.html>
-- OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
-
-**GitHub Actions** (checked on 2026-12-01)
-
-- Scheduled workflows disabled after 60 days without activity: <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows>
-- The `schedule` event (delays, dropped runs, default branch): <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule>
-- Workflow syntax, `on.schedule` (shortest interval, `timezone`): <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule>
-- Billing (standard runners are free for public repositories): <https://docs.github.com/en/billing/concepts/product-billing/github-actions>
-- Secrets are redacted in logs: <https://docs.github.com/en/actions/concepts/security/secrets>
-- Secrets are not passed to a workflow started from a fork: <https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets>
-- Notifications for workflow runs (who hears of a failed scheduled run): <https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs>
-
-**Hosting, provider pages** (checked on 2026-11-30)
-
-- Render free instances: <https://render.com/docs/free>
-- Render pricing: <https://render.com/pricing>
-- Render Blueprint reference: <https://render.com/docs/blueprint-spec>
-- Render deploys and pre-deploy command: <https://render.com/docs/deploys>
-- Render health checks: <https://render.com/docs/health-checks>
-- Render cron jobs, which have no free plan (checked on 2026-12-01): <https://render.com/docs/cronjobs>
-- Render web services (port, TLS): <https://render.com/docs/web-services>
-- Neon pricing: <https://neon.com/pricing>
-- Neon plans: <https://neon.com/docs/introduction/plans>
-- Neon scale to zero: <https://neon.com/docs/introduction/scale-to-zero>
-- Neon connection pooling: <https://neon.com/docs/connect/connection-pooling>
-
-**Hosting free tiers** (third-party comparisons; used only for providers not chosen)
-
-- <https://flaviocopes.com/hosting-free-tiers/>
-- <https://gregale.dev/articles/free-backend-hosting-tiers-compared>
-- <https://snapdeploy.dev/blog/free-cloud-deployment-platforms-2026-comparison>
-
-**Google OAuth**
-
-- App audience and publishing status: <https://support.google.com/cloud/answer/15549945>
+| R318 | A key session whose work is not measured (a swim, a recording not fetched yet, no channel of its anchor, power not from a meter) is judged by its class alone, so pick 2a and the ceiling cannot hold it; and a recording fetched after the rules were read may change an outcome (a decision of the writer of step 5 of stage 4) | A level advanced on sessions whose work was never read | Open. The report of step 6 keeps what it judged: a run that finds an outcome changed, a recording fetched since for one, adds a newer report, and the earlier one stays as it was (13.3). The report does not say whether a session's work was measured; the athlete sees that on the session's page |
+| R319 | A weekly report is right only as far as the data was in when it ran: a ride synced late, a recording fetched later, a copy set aside or a load worked out again change what the next run would build (13.3) | A report read before a later run judges a week on part of its data | Open, as built: a later run adds a newer report when anything differs, and the week's report is its newest; the runs of Monday and Tuesday mornings are there for it (pick 1a) |
+| R320 | No real week planned against what was done exists in the local copy, so the report was tested on made-up weeks only (step 6 of stage 4) | A real week may show a case the tests did not hold | Open until the first real reports, which are the evidence; only the athlete can look at them, behind the login |
+| R321 | The workflow `adapt.yml` starts by itself once merged, on the default branch, and the service gains the job only when the deploy is live (5.5) | A run between the merge and the deploy fails once with 404, and the workflow's run says so | Open: accepted; the next run, or one by hand, works |
+| R322 | Nothing reads the report until step 7 of stage 4: no screen shows it and Generate does not take its levels (R313) | Reports are stored that nobody sees | Open until step 7 puts the report on Planning |

@@ -1872,6 +1872,14 @@ both sides on every push.
   such as whether a day is within tolerance, comes from the API too. So does
   whether a typed value can be: a form checks nothing itself, and shows the
   server's sentence when a value is refused.
+- The weekly adaptation report (spec 13.3) is built by a pure function
+  (`app/adaptation/report.py`) from the week's matching and the weekly rules, and
+  adds no number or sentence of its own. Reports are kept as plans are: a run adds
+  one only when it differs from the week's newest, and none is changed in place or
+  deleted. The job and `POST /adaptation/run` share `adapt_once`
+  (`app/api/adaptation.py`), so change what a run does there. Which week a report
+  judges is decided in `week_judged` alone, from the athlete's today, never from the
+  hour of the schedule.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
