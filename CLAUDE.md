@@ -76,6 +76,7 @@ local database, and prints counts only:
 docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
 docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
+docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -197,6 +198,13 @@ both sides on every push.
   every revision since 0006 has, reading Intervals.icu's fields from `raw`, since
   the copy it is run on may be far behind. Intervals.icu's `gap` is kept as sent
   (`activity.intervals_gap`); its unit is a Verify.
+  A run's best efforts from 3 to 30 minutes (`run_curve.py`, spec 8.3) are stored
+  by the same pass as curves of kinds `run_distance` and `run_distance_flat`, as
+  recorded and flat-equivalent, for a run outdoors; on the clock, a pause counting
+  as time. The threshold pace proposed from critical speed (`critical_speed.py`) is
+  pure, takes which efforts feed it as an argument, proposes only a faster pace,
+  and nothing reads it yet. Its limits wait for the measurement `python -m
+  app.athlete.speed_check`, which is built like `grade_check`.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve

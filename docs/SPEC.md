@@ -4269,7 +4269,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
-| `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
+| `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
@@ -5068,6 +5068,64 @@ and prints, as counts and medians only, how many runs' grade-adjusted pace of ou
 runs Intervals.icu's load from pace agrees with the formula of 8.5 on the recorded
 distance and on the distance times Intervals.icu's own factor.
 
+Begun in step A2 of stage 5 (2026-12-18), first half: the **proposal from critical
+speed** is built and measured, and nothing reads it yet: no route, no screen, no
+threshold written. The proposals' route and screen belong to another step; this
+one's are added after it merges.
+
+- **A run's best efforts** (`app/athlete/run_curve.py`): the furthest distance in each
+  of 12 durations, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500 and 1800
+  seconds (the power curve's from 3 to 30 minutes), in two forms: as recorded, and
+  flat-equivalent, each step of distance times the cost ratio of its slope by the
+  curve above, read as the grade factor reads it (its total over the recorded total
+  is the run's grade factor). A run with no altitude profile has no flat-equivalent
+  form.
+  - On the clock, as the power curve: a pause is time that passes, so an effort across
+    a stop is slower, never dropped. Between two samples at most 10 s apart the
+    distance is a straight line, so an uneven run gives what the same run sampled each
+    second gives. A longer step across which the distance stood still is a pause,
+    held; one across which it went on (20 m or more at 0.5 m/s or more, the stream
+    checks' rule for a gap, 7.4) is a hole, a straight line up to 30 s.
+  - What refuses a recording: fewer than two samples with a time and a distance; a
+    distance that falls more than 1 m below the furthest before it (a smaller fall is
+    held at the furthest); a hole longer than 30 s. A run shorter than a duration has
+    no value there.
+  - The pass of 8.9 stores both, kinds `run_distance` and `run_distance_flat` (6), for
+    a run that is not indoor (one whose `indoor` is not known counts as outdoors) and
+    has a time and a distance stream; the second also needs an altitude profile.
+- **The fit** (`app/athlete/critical_speed.py`): the athlete's efforts are the best of
+  the runs' at each duration over the last 90 days (8.2's period, a tie going to the
+  later run); an ordinary least-squares line of distance on time, unweighted
+  (`distance = CS × t + D′`), over the stored durations from 3 to 30 minutes, gives
+  the critical speed in metres per second and D′ in metres. It stands with efforts at
+  3 durations at least, the shortest at most 6 minutes and the longest at least 15,
+  and a critical speed above zero.
+- **The proposal** is 1000 / CS in whole seconds per kilometre, a half going to the
+  slower second. Its verdict against the pace in force: `no_fit`; `candidate`, with
+  no pace in force; `faster`, more than 2% faster, the only one that is a proposal,
+  as only a higher FTP is (8.2); `in_line`, within 2% either way, both ends included;
+  `slower`, never proposed. Decided in whole seconds.
+- **Which efforts feed it** is an argument, settled by counts and accepted by the
+  athlete: `recorded_flat`, the recorded efforts of outdoor runs whose grade factor
+  lies from 0.98 to 1.02, both included ("flagged as flat enough"); or
+  `flat_equivalent`, the flat-equivalent efforts of every outdoor run. Both are built.
+- Every limit above (the hole's 30 s, the fall's 1 m, the band 0.98 to 1.02, 3
+  durations, 6 and 15 minutes, 2%) is proposed by the checker and waits for the
+  athlete's acceptance with the counts.
+- **The measurement** is `python -m app.athlete.speed_check`: read-only, on a
+  database as far behind as migration 0006 (it names only `activity`'s `id`,
+  `sport`, `local_date`, `indoor`, `raw`, `deleted_at` and `is_canonical`, and
+  `activity_stream`'s `activity_id`, `channel` and `data`), it works each run's
+  efforts and grade factor out from the stored streams, whatever is stored. It prints,
+  as counts only: the runs that count, outdoors, with a time and a distance, refused
+  and why, with efforts, with flat-equivalent efforts and flat enough; and for each
+  way, on how many of the 365 days that end on the latest day of a run a fit stands,
+  and on those days its proposal against Intervals.icu's threshold pace of the
+  latest run on or before the day (the payload's `threshold_pace` where it is a JSON
+  number, read as metres per second where it lies from 1000/600 to 1000/150) in bands
+  of 2% from 10% slower to 10% faster, and the verdicts with theirs as the pace in
+  force. Never a pace, a date or a name.
+
 ### 8.4 Swim
 
 - **Critical swim speed** from a 400 m and a 200 m best effort:
@@ -5802,6 +5860,10 @@ below).
   a run (8.3) and stores it where it differs; the pass reads the altitude channel
   for it. The version is 4 since then, so every activity with streams is due again.
   Since then a changed `indoor` flag makes an activity due again too (R350).
+- Since step A2 of stage 5 (2026-12-18) the pass also stores a run's best efforts from
+  3 to 30 minutes, as recorded and flat-equivalent (8.3), each written only where it
+  differs and removed where there is none. The version is 6 since then; 5 is the
+  second half of step A1, built on its own branch.
   - After such a change the activities are recomputed a batch at a time, by the
     scheduled sync or by Sync now. Until an activity's turn comes, its load of
     the older version is not used and Intervals.icu's stands in (see "Which load"
@@ -23888,6 +23950,23 @@ streams gets no factor; one number is stored per run, the factor; a planned pace
 the athlete's threshold pace do not change. A run's load does not change in this
 half.
 
+#### Step A2 — Threshold pace from critical speed
+
+Planned by the checker; the athlete asked on 2026-12-18 for stage 5 to be built in
+parallel. The first half, the backend, built on `stage-5/run-critical-speed` from step
+A1's branch: a run's best efforts as recorded and flat-equivalent
+(`app/athlete/run_curve.py`), stored by the pass under kinds `run_distance` and
+`run_distance_flat`, formula version 6 (6, 8.9); the fit of critical speed, its pace
+and its verdict, with the two ways of choosing the efforts
+(`app/athlete/critical_speed.py`); and the measuring command
+`app.athlete.speed_check` (8.3, 8.8). No migration: `activity_curve.kind` is held by no
+constraint. The checker's recommended picks, which the athlete has yet to confirm:
+which efforts feed the fit is settled by the measurement's counts and accepted by the
+athlete, so both are built; only a faster pace is ever proposed. Every limit of 8.3's
+entry waits for the same acceptance. No route, no screen and no threshold written in
+this half: the proposals' route and screen are another step's, and this step's are
+added after it merges.
+
 ---
 
 ## 18. Risks and open items
@@ -24204,3 +24283,7 @@ half.
 | R348 | A session a change of the rules inside a week touches is stored as one changed by hand, `manual` and locked: added, replaced, moved or eased (13.2, "Inside the week as built"; 12.4). Found in step 11 of stage 4 | The Calendar and Planning say "Changed by hand" of a change the rules proposed; a key session the rules moved is left on a second red day (`red_key_locked`) and cannot be moved by them again; Make again keeps every session they touched | Left as it is by the checker's ruling of step 11 of stage 4 (2026-12-18): the athlete applied the change, and a lock keeps it; the athlete can unlock a session on Planning. Told to the athlete on 2026-12-18; open for the athlete's word |
 | R349 | The unit of Intervals.icu's `gap` is not documented (7.1). The measuring command reads it as metres per second, and its facts about the unit compare each value with the run's own average speed; near 4 m/s a speed in metres per second and a pace in minutes per kilometre are the same size, so for a fast runner the two facts can both hold. Found in step A1 of stage 5 | A wrong reading would make every variant disagree with Intervals.icu, or one agree by chance | Open. The checker reads the facts against the agreement counts of the measurement before a variant is chosen; the seconds-per-kilometre fact cannot be confused with either |
 | R350 | A run whose `indoor` flag changes in Intervals.icu keeps the grade factor it had: `indoor` is not among the stored fields that make an activity due again (`_MODEL_INPUT_FIELDS` in `app/ingestion/sync.py`). Found in step A1 of stage 5 | A run marked indoor after the pass keeps a factor, or one marked outdoors none, until its streams are read again | Closed in step A1 of stage 5 (2026-12-18), by the checker's finding: `indoor` joined those fields, so a run whose flag changes is due again and its factor follows (8.9) |
+| R389 | A run's best efforts rest on its distance stream as stored. A jump of position that the stream carries as distance inside ordinary sampling (10 s or less) is not looked for: only a fall of the distance and a hole longer than 30 s refuse a recording (8.3). Found in step A2 of stage 5 | A false fast stretch would raise a best effort and could make a faster pace a proposal | Open. The measurement prints refusals as counts; a ceiling on speed between samples is the fix if the counts or a proposal show one |
+| R390 | The fit takes every stored duration from 3 to 30 minutes, each weighing the same. On the bike the 20-minute effort carried 57% of a fit's weight from 3 to 20 minutes (8.2), and the longest efforts here may carry as much | Critical speed may lean on the 20 to 30-minute efforts and largely repeat them | Open. To be read against the measurement's counts before the athlete accepts the limits |
+| R391 | Intervals.icu's threshold pace is read from the payload of the day's latest run as metres per second where it lies from 1000/600 to 1000/150 m/s. Its unit for a run is a Verify (R49); a value in minutes per kilometre from 2.5 to 6.67 lies in the same range | The measurement's tally could hold paces read in the wrong unit | Open. Settled with R49 |
+| R392 | The run's curves are stored for outdoor runs only, and neither way of the fit reads an indoor run. A treadmill run's distance is its foot pod's estimate | Best efforts run on a treadmill never inform the proposal | Open: the writer's choice in step A2 of stage 5, for the checker and the athlete to confirm; to be looked at if the athlete trains on a treadmill |
