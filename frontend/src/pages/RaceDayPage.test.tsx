@@ -1,7 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { RaceDay, RaceLeg, RaceTarget } from '../api/types'
+import type {
+  RaceDay,
+  RaceLeg,
+  RaceRepeat,
+  RaceStep,
+  RaceTarget,
+} from '../api/types'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { raceDay10kExample, raceDayHalfExample } from '../test/examples'
@@ -59,38 +65,47 @@ function lines(list: HTMLElement) {
 }
 
 /**
- * The 10K without the run's threshold pace, as the server answers it then:
- * the shares stand, no pace, no time, what is missing and its sentence.
+ * The 10K with the run's threshold pace set, as the server answers it then:
+ * the example's shares resolved, in whole seconds per kilometre, the faster
+ * end first, and the times at both ends. Made up, as the example held them
+ * before its threshold pace was taken out.
  */
-const unresolved = (target: RaceTarget): RaceTarget => ({
+const paced = (target: RaceTarget, pace: [number, number]): RaceTarget => ({
   ...target,
-  target_s_per_km: null,
+  target_s_per_km: pace,
 })
-const NO_PACE: RaceDay = {
+const [TEN_K_WARMUP] = TEN_K.warmups
+const [EASY, STRIDES] = TEN_K_WARMUP!.steps as [RaceStep, RaceRepeat]
+const PACED: RaceDay = {
   ...TEN_K,
   legs: TEN_K.legs.map((leg): RaceLeg => ({
     ...leg,
-    target: leg.target === null ? null : unresolved(leg.target),
-    time_seconds: null,
-    missing: ['threshold_pace'],
-    sentences: [
-      "The run's threshold pace is not set, so the run's paces are not worked out.",
-    ],
+    target: paced(leg.target!, [275, 289]),
+    time_seconds: [2750, 2890],
+    missing: [],
+    sentences: [],
   })),
-  warmups: TEN_K.warmups.map((warmup) => ({
-    ...warmup,
-    steps: warmup.steps.map((item) =>
-      'count' in item
-        ? {
-            ...item,
-            steps: item.steps.map((step) => ({
-              ...step,
-              target: unresolved(step.target),
-            })),
-          }
-        : { ...item, target: unresolved(item.target) },
-    ),
-  })),
+  warmups: [
+    {
+      ...TEN_K_WARMUP!,
+      steps: [
+        { ...EASY, target: paced(EASY.target, [318, 359]) },
+        {
+          ...STRIDES,
+          steps: [
+            {
+              ...STRIDES.steps[0]!,
+              target: paced(STRIDES.steps[0]!.target, [275, 289]),
+            },
+            {
+              ...STRIDES.steps[1]!,
+              target: paced(STRIDES.steps[1]!.target, [359, 431]),
+            },
+          ],
+        },
+      ],
+    },
+  ],
 }
 
 describe("the page of an event's race day, a triathlon", () => {
@@ -205,7 +220,7 @@ describe("the page of an event's race day, a triathlon", () => {
 
 describe("the page of an event's race day, a single sport", () => {
   it('shows its one leg with its length, its range and its times, and its warm-up', async () => {
-    await open(TEN_K)
+    await open(PACED)
 
     expect(screen.getByText('Race day').closest('p')).toHaveTextContent(
       'Race day · Saturday 5 December 2026 · Running · Priority C',
@@ -232,7 +247,7 @@ describe("the page of an event's race day, a single sport", () => {
   })
 
   it('says when the run’s threshold pace is not set, in the server’s sentence, and leads to Settings', async () => {
-    await open(NO_PACE)
+    await open(TEN_K)
 
     const [run] = legs()
     expect(legFigures(run!)).toEqual({
