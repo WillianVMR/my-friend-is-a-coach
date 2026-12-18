@@ -1703,6 +1703,11 @@ export interface MadeFromTemplate {
   /** The rule's fixed sentence, shown as sent. */
   sentence: string
   template_id: string
+  /**
+   * The template's name in the methodology file the plan names; null when
+   * that file is no longer installed or holds no such template.
+   */
+  name: string | null
   /** Indexes of levels from 0, before and after. */
   level: number
   after: number
@@ -3198,6 +3203,11 @@ export interface TemplateChange {
   rule: LevelRule
   sentence: string
   template_id: string
+  /**
+   * The template's name in the methodology file the report names; null when
+   * that file is no longer installed or holds no such template.
+   */
+  name: string | null
   level: number
   after: number
   counted: number

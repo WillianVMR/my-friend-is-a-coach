@@ -432,6 +432,30 @@ describe('the weekly report above Generate', () => {
     }
   })
 
+  it('names a template by its id when the server has no name for it', async () => {
+    await open({
+      [REPORT_READ]: json(
+        planning(GENERATES.next, {
+          report: {
+            ...REPORT,
+            changes: REPORT.changes.map((one) =>
+              one.part === 'template' ? { ...one, name: null } : one,
+            ),
+          },
+        }),
+      ),
+    })
+
+    expect(
+      within(reportBlock()).getByText(
+        'bike_short_intervals: level 2 to level 3.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(reportBlock()).getByText('bike_long_intervals: level 1.'),
+    ).toBeInTheDocument()
+  })
+
   it('says the server’s sentence when the report cannot be read, and Generate is as before', async () => {
     await open({
       [REPORT_READ]: () =>
@@ -699,8 +723,29 @@ describe('what the weekly rules changed, in Made from', () => {
         .map((one) => one.textContent),
     ).toEqual([
       'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
-      // Named as the report above names it.
+      // Named by the server's name for the template.
       'Short intervals: level 2 to level 3. Enough sessions at this level counted: the template moves to its next level.',
+    ])
+  })
+
+  it('names a template by its id when the server has no name for it', async () => {
+    await open({
+      [PLAN]: json(
+        withAdaptation({
+          report: null,
+          changes: planExample.plan!.made_from.adaptation!.changes.map((one) =>
+            one.part === 'template' ? { ...one, name: null } : one,
+          ),
+        }),
+      ),
+    })
+
+    expect(
+      within(madeFrom())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'bike_short_intervals: level 2 to level 3. Enough sessions at this level counted: the template moves to its next level.',
     ])
   })
 

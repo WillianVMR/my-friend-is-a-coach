@@ -3,7 +3,6 @@ import type {
   LoadVerdict,
   MadeFromTemplate,
   ReportClass,
-  ReportSession,
   TemplateChange,
 } from '../../api/types'
 import { MATCH_WORDS, MISSED, UNPLANNED } from '../calendar/match'
@@ -49,30 +48,17 @@ export function classWords(kind: ReportClass | null, carried: boolean): string {
 }
 
 /**
- * A key template by its name: the title of a session of the report that it
- * made, which is the template's name in the methodology file, as the brief
- * names it; its id when no session of the report holds it.
- */
-export function templateNamer(
-  sessions: readonly Pick<ReportSession, 'template_id' | 'title'>[],
-): (id: string) => string {
-  const names = new Map<string, string>()
-  for (const one of sessions) {
-    if (one.template_id !== null && !names.has(one.template_id)) {
-      names.set(one.template_id, one.title)
-    }
-  }
-  return (id) => names.get(id) ?? id
-}
-
-/**
- * A template's level now and after, by name: "Short intervals: level 2 to
- * level 3", or one level when it stays.
+ * A template's level now and after, by the server's name for it, or by its
+ * id when the server has none: "Short intervals: level 2 to level 3", or one
+ * level when it stays.
  */
 export function levelsInWords(
-  name: string,
-  change: Pick<TemplateChange | MadeFromTemplate, 'level' | 'after'>,
+  change: Pick<
+    TemplateChange | MadeFromTemplate,
+    'template_id' | 'name' | 'level' | 'after'
+  >,
 ): string {
+  const name = change.name ?? change.template_id
   const now = levelName(change.level).toLowerCase()
   return change.after === change.level
     ? `${name}: ${now}.`

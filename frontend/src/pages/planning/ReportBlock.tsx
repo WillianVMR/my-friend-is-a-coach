@@ -37,7 +37,6 @@ import {
   LOAD_UNJUDGED_WORDS,
   LOAD_VERDICT_WORDS,
   levelsInWords,
-  templateNamer,
 } from './reportWords'
 import { SESSION_SPORTS } from './words'
 
@@ -116,7 +115,6 @@ function Shown({ planning }: { planning: AdaptationPlanning }) {
 
 function Report({ report }: { report: AdaptationReport }) {
   const wide = useWide()
-  const nameOf = templateNamer(report.sessions)
   return (
     <>
       <p className={styles.says}>
@@ -145,7 +143,7 @@ function Report({ report }: { report: AdaptationReport }) {
       <h3 className={own.subheading}>Changes for next week</h3>
       <ul className={own.changes}>
         {report.changes.map((one) => (
-          <ChangeLine key={changeKey(one)} change={one} nameOf={nameOf} />
+          <ChangeLine key={changeKey(one)} change={one} />
         ))}
       </ul>
     </>
@@ -238,13 +236,7 @@ const changeKey = (change: ReportChange) =>
   change.part === 'template' ? `template ${change.template_id}` : change.part
 
 /** A change for the next week: what it is, with its numbers, then its rule's sentence as sent. */
-function ChangeLine({
-  change,
-  nameOf,
-}: {
-  change: ReportChange
-  nameOf: (id: string) => string
-}) {
+function ChangeLine({ change }: { change: ReportChange }) {
   switch (change.part) {
     case 'basis':
       return (
@@ -259,9 +251,7 @@ function ChangeLine({
     case 'template':
       return (
         <li>
-          <span className={own.what}>
-            {levelsInWords(nameOf(change.template_id), change)}
-          </span>{' '}
+          <span className={own.what}>{levelsInWords(change)}</span>{' '}
           {change.rule !== 'at_top' && (
             <>
               {change.counted} of {change.needed} counted.{' '}

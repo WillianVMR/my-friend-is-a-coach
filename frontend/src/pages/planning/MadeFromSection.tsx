@@ -1,5 +1,4 @@
 import { useId } from 'react'
-import { useAdaptationPlanning } from '../../api/adaptation'
 import type {
   MadeFromAdaptation,
   PlanMethodology,
@@ -15,7 +14,7 @@ import {
 } from '../../format'
 import styles from './planning.module.css'
 import own from './report.module.css'
-import { levelsInWords, templateNamer } from './reportWords'
+import { levelsInWords } from './reportWords'
 import { MADE_FOR_DISTANCE } from './words'
 
 /**
@@ -128,12 +127,9 @@ function methodologyInWords(methodology: PlanMethodology): string {
 /**
  * What the weekly rules did to the plan: the report it was confirmed from,
  * when Generate was sent one, then each change with its rule's sentence. A
- * template is named as the report above names it: the title of a session of
- * the report shown that it made, else its id.
+ * template is named by the server's name for it, else by its id.
  */
 function RulesChanged({ adaptation }: { adaptation: MadeFromAdaptation }) {
-  const shown = useAdaptationPlanning().data?.report ?? null
-  const nameOf = templateNamer(shown?.sessions ?? [])
   const { report, changes } = adaptation
   return (
     <div>
@@ -154,9 +150,7 @@ function RulesChanged({ adaptation }: { adaptation: MadeFromAdaptation }) {
               <li key="basis">{one.sentence}</li>
             ) : (
               <li key={one.template_id}>
-                <span className={own.what}>
-                  {levelsInWords(nameOf(one.template_id), one)}
-                </span>{' '}
+                <span className={own.what}>{levelsInWords(one)}</span>{' '}
                 {one.sentence}
               </li>
             ),
