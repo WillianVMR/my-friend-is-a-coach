@@ -166,7 +166,8 @@ def test_the_owner_is_not_bound_to_an_athlete_another_account_holds(engine: Engi
 def test_the_sync_that_makes_the_athlete_binds_the_owner(engine: Engine) -> None:
     brought_in(engine, WITH_ALICE)
     server = FakeIntervals()
-    for reply in (payloads.ATHLETE, [], []):
+    replies: list[Any] = [payloads.ATHLETE, [], []]  # the profile, no activity, no wellness
+    for reply in replies:
         server.reply(reply)
     client = IntervalsClient(
         API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep

@@ -13,7 +13,7 @@ from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner  # Starlette's signer of the session cookie
 
-from app.api import auth as auth_routes
+from app.auth import passwords
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, TEST_SESSION_SECRET, make_settings
 
@@ -80,13 +80,13 @@ def test_a_wrong_name_and_a_wrong_password_answer_alike(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     verified: list[str] = []
-    real = auth_routes.verify_password
+    real = passwords.verify_password
 
     def counted(password: str, encoded: str) -> bool:
         verified.append(encoded)
         return real(password, encoded)
 
-    monkeypatch.setattr(auth_routes, "verify_password", counted)
+    monkeypatch.setattr("app.api.auth.verify_password", counted)
 
     wrong_name = client.post(LOGIN, json={"name": "nobody", "password": ALICE_PASSWORD})
     wrong_password = client.post(LOGIN, json={"name": "alice", "password": "not the password"})
