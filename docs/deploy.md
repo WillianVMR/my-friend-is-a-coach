@@ -83,7 +83,8 @@ logging in.
 
 Set it up in this order. A run that starts before both sides have the secret fails.
 
-1. Make a secret. It can start a job, a sync or a publish, and read nothing.
+1. Make a secret. It can start a job, a sync, a publish or the weekly adaptation,
+   and read nothing.
 
    ```bash
    python3 -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -172,3 +173,48 @@ You can also call the job yourself from `/api/docs`, as the sync's, with
 | 409    | Writes are off, or no API key is set and something is to be sent or removed. Planning and Settings say which |
 | 502    | Intervals.icu refused the key or could not be reached, or answered without an event sent                     |
 | 503    | Intervals.icu limits the calls. `Retry-After` says for how many seconds                                      |
+
+### The scheduled adaptation
+
+A third workflow, [adapt.yml](../.github/workflows/adapt.yml), writes the weekly
+report (spec 5.5, 13.3) at 00:27 UTC on Monday, ten minutes after the sync's run of
+00:17, the day's last, and again at 09:37 UTC on Monday and Tuesday, ten minutes
+after the publish, while the service is still awake. It calls
+`POST /api/internal/jobs/adapt`, which does what **Write it again now** on Planning
+does, for a caller that sends the job secret instead of logging in. It generates no
+week and changes none: you confirm the report on Planning
+([The weekly report](using-it.md#the-weekly-report)).
+
+It needs nothing new: the same two Actions secrets as the scheduled sync,
+`JOB_SECRET` and `SERVICE_URL`, and the same `JOB_SECRET` on the service. To try
+it, choose **Scheduled adaptation** in the Actions tab, then **Run workflow**.
+
+What to expect of a run:
+
+- It judges the week that ended, worked out from your own today, so a run that
+  starts late, or one started by hand, judges the same week. A run that finds the
+  same report as the one stored writes nothing, so a second run does no harm; the
+  later runs add a newer report only when something changed, a ride synced late for
+  one.
+- It writes nothing, and passes, before the first sync, with no methodology chosen
+  that is installed, or for a week that was never generated.
+- It asks nothing of Intervals.icu, so it needs no API key and never fails on
+  Intervals.icu's side.
+- Like the sync's, a run takes four minutes and prints one sentence, which says
+  which side to look at when it fails.
+- GitHub may start it late, drop it, or turn its schedule off after 60 days without
+  activity in the repository; turn it on again with **Enable workflow**.
+
+**Turned off**, with **Disable workflow** in the Actions tab or by its schedule
+stopping, nothing writes the report by itself. Planning still works: **Write it
+now**, or **Write it again now** under a report, writes it at once, and Generate
+still follows the weekly rules, with or without a report written.
+
+You can also call the job yourself from `/api/docs`, as the sync's, with
+`POST /api/internal/jobs/adapt`. It answers with a status and no body:
+
+| Status | Meaning                                                                               |
+| ------ | ------------------------------------------------------------------------------------- |
+| 204    | The run ended: it stored a report, found the same one stored, or had nothing to write |
+| 401    | The secret sent is missing or wrong                                                   |
+| 403    | No `JOB_SECRET` is set on the service                                                 |
