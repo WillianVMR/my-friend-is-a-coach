@@ -409,7 +409,7 @@ describe('a change proposed', () => {
           rule: 'key_not_done',
           case: 'add_missed',
           sentence:
-            'A key session was not done, so it is made up on a free day later in the week.',
+            'A key session was not done, so it is marked skipped and made up on a free day later in the week.',
         }),
       }),
       lines: ['Monday 18 Jan, Short intervals: This key session was not done.'],
@@ -424,7 +424,7 @@ describe('a change proposed', () => {
           rule: 'key_not_done',
           case: 'replace_easy',
           sentence:
-            'A key session was not done, so it takes the place of an easy session later in the week.',
+            'A key session was not done, so it is marked skipped and takes the place of an easy session later in the week.',
         }),
       }),
       lines: ['Monday 18 Jan, Short intervals: This key session was not done.'],
@@ -483,6 +483,72 @@ describe('a change proposed', () => {
     expect(
       within(panel).getByRole('button', { name: 'Apply' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('a key session made up', () => {
+  /** The example's sessions, Monday's key session not done and touched. */
+  const MISSED = '0195f3a0-7c00-7000-8000-00000000b001'
+  const preview = adaptationWeekPreviewExample.proposal!.preview
+  const before = preview.before.sessions.map((one) => ({
+    ...one,
+    changed: one.id === MISSED,
+  }))
+  const missed = before.find((one) => one.id === MISSED)!
+  const MADE_UP: WeekAdaptation = adaptation({
+    readiness: GREEN,
+    found: [adaptationWeekPreviewExample.found[1]!],
+    proposal: proposal({
+      rule: 'key_not_done',
+      case: 'add_missed',
+      sentence:
+        'A key session was not done, so it is marked skipped and made up on a free day later in the week.',
+      commands: [
+        { type: 'skip_session', session: MISSED },
+        {
+          type: 'add_session',
+          day: '2027-01-22',
+          start: '17:30',
+          template: 'bike_short_intervals',
+          level: 0,
+        },
+      ],
+      preview: {
+        ...preview,
+        before: { ...preview.before, sessions: before },
+        after: {
+          ...preview.after,
+          sessions: [
+            { ...missed, skipped: true },
+            ...before.filter((one) => one.id !== MISSED),
+            { ...missed, id: null, day: '2027-01-22' },
+          ],
+        },
+      },
+    }),
+  })
+
+  it('shows the session not done as it is now, and after the change skipped, beside the session added', async () => {
+    const user = userEvent.setup()
+    const { region } = await openWeek({ [ADAPT]: json(MADE_UP) })
+
+    const panel = await adapt(user, region)
+    const sessions = within(panel).getByRole('group', { name: 'Sessions' })
+    const now = within(sessions).getByRole('list', { name: 'Now' })
+    const after = within(sessions).getByRole('list', { name: 'After' })
+    expect(within(now).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(now).getByRole('listitem')).toHaveTextContent(
+      'Short intervals',
+    )
+    expect(within(now).queryByText('Skipped')).toBeNull()
+    const [skipped, added] = within(after).getAllByRole('listitem')
+    // Struck through and said in words, on its own day.
+    expect(skipped!.querySelector('s')).toHaveTextContent('Short intervals')
+    expect(within(skipped!).getByText('Skipped')).toBeInTheDocument()
+    expect(skipped).toHaveTextContent('Monday 18 Jan')
+    expect(added!.querySelector('s')).toBeNull()
+    expect(added).toHaveTextContent('Friday 22 Jan')
+    expect(within(added!).queryByText('Skipped')).toBeNull()
   })
 })
 

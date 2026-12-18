@@ -2789,6 +2789,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 (`/settings?inputs=marker-event#goal` and
  *                 `/settings?inputs=marker-event&sports=all#goal`). Its week,
  *                 its single days and its preferences are the first scene's
+ *   under-way     the week of the plan scene `under-way` (step 8 of stage
+ *                 4), and its default: a window for any sport from 06:00 to
+ *                 21:00 on every day, so that what "Adapt the rest of this
+ *                 week" moves, adds or replaces lies inside one, and no
+ *                 single day, preference or goal of its own
+ *                 (`/planning?plan=under-way`)
  *
  * Each scene keeps its events and marker goals while this server runs, so
  * setting, changing, setting aside and taking back can be played through, for
@@ -2817,6 +2823,7 @@ const INPUTS = [
   'marker',
   'season',
   'marker-event',
+  'under-way',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2833,6 +2840,7 @@ function inputsOf(referer: string | undefined): Inputs {
     const scene = planSceneOf(referer)
     if (scene === 'focus' || scene === 'test-week') return 'marker'
     if (scene === 'test-last-weeks') return 'marker-event'
+    if (scene === 'under-way') return 'under-way'
   }
   return INPUTS.find((inputs) => inputs === asked) ?? 'set'
 }
@@ -3827,6 +3835,13 @@ interface StoredWeek {
 const emptyWeek = (): AvailabilityDay[] =>
   WEEKDAYS.map((day) => ({ day, windows: [] }))
 
+/** A window for any sport all day long on every day (`under-way`). */
+const openWeek = (): AvailabilityDay[] =>
+  WEEKDAYS.map((day) => ({
+    day,
+    windows: [{ start: '06:00', end: '21:00', sports: null }],
+  }))
+
 const inventedWeek = (): AvailabilityDay[] => [
   {
     day: 'mon',
@@ -3863,6 +3878,12 @@ function freshWeek(inputs: Inputs): StoredWeek {
         week: inventedWeek(),
         max_sessions_per_day: 2,
         weekly_minutes_max: 540,
+      }
+    case 'under-way':
+      return {
+        week: openWeek(),
+        max_sessions_per_day: 2,
+        weekly_minutes_max: null,
       }
     case 'earlier':
       return {
@@ -10041,17 +10062,22 @@ function underWayChanges(week: PlannedWeek): ChangeEntry[] {
  *
  *   (none), nothing  nothing found, nothing to adapt
  *   closed-day       today's session stands on a day with no window: the week made again
- *   red-move         readiness red: the next key session, today's, moves to the next free day;
+ *   red-move         readiness red: the next key session, today's, moves to the next free day
+ *                    with a window;
  *                    the key session of yesterday, not done, waits for another press
  *   red-ease         readiness red: the next key session becomes an easy ride of the same sport
- *   made-up          yesterday's key session not done: made up on the next free day, or in the
- *                    place of an easy ride when none is free
+ *   made-up          yesterday's key session not done: marked skipped and, in the same change,
+ *                    made up on the next free day with a window, or in the place of an easy
+ *                    ride when none is free
  *   dropped          yesterday's key session not done, and dropped: no day can take it
  *   refused          as red-move, and Apply is refused: the week is no longer as previewed
  *
  * The rules here are this stand-in's and thin: the next key session is a key
  * session today or tomorrow, a key session not done is any key session before
- * today, and a free day one with no session. When a scene finds nothing to
+ * today, and a free day one with no session. What is moved or added is placed
+ * at the start of a window of its day, and, as on the server, a change whose
+ * preview breaks a rule anew is not proposed: the next of the rule's changes
+ * is tried, and a rule with none left says so in a note. When a scene finds nothing to
  * speak of (on a Monday nothing was missed; on a Sunday nothing can move) it
  * answers what the server would: a note, or nothing. The week is the plan
  * scene's, kept while this server runs, so a change applied under one of
@@ -10089,9 +10115,9 @@ const ADAPT_CHANGE_SENTENCES: Record<AdaptChange, string> = {
   ease_key:
     'Readiness is red and the next key session cannot move, so it becomes an easy session of the same sport and length.',
   add_missed:
-    'A key session was not done, so it is made up on a free day later in the week.',
+    'A key session was not done, so it is marked skipped and made up on a free day later in the week.',
   replace_easy:
-    'A key session was not done, so it takes the place of an easy session later in the week.',
+    'A key session was not done, so it is marked skipped and takes the place of an easy session later in the week.',
 }
 const ADAPT_CHANGE_RULE: Record<AdaptChange, AdaptRule> = {
   make_again: 'closed_day',
@@ -10112,6 +10138,8 @@ const ADAPT_NOTE_SENTENCES: Record<AdaptNote, string> = {
     'This key session was already trained, so it is left as it is.',
   red_key_written:
     'The coach wrote this key session and it cannot move, so it is left as it is.',
+  red_key_stays:
+    'This key session can neither move nor become an easy session, so it is left as it is.',
   red_no_key:
     'Readiness is red, and no key session is planned for today or tomorrow.',
   not_done: 'This key session was not done.',
@@ -10121,6 +10149,8 @@ const ADAPT_NOTE_SENTENCES: Record<AdaptNote, string> = {
     'A key session was already made up this week, so this one is dropped.',
   not_done_no_day:
     'No day left this week can take this key session, so it is dropped.',
+  not_done_written:
+    'The coach wrote this key session, so it is not made up and is dropped.',
 }
 const ADAPT_NOTE_RULE: Record<AdaptNote, AdaptRule> = {
   on_closed_day: 'closed_day',
@@ -10130,11 +10160,13 @@ const ADAPT_NOTE_RULE: Record<AdaptNote, AdaptRule> = {
   red_key_locked: 'red_readiness',
   red_key_trained: 'red_readiness',
   red_key_written: 'red_readiness',
+  red_key_stays: 'red_readiness',
   red_no_key: 'red_readiness',
   not_done: 'key_not_done',
   not_done_one_a_week: 'key_not_done',
   not_done_made_up: 'key_not_done',
   not_done_no_day: 'key_not_done',
+  not_done_written: 'key_not_done',
 }
 const ADAPT_NOTHING = 'Nothing in this week needs adapting now.'
 const ADAPT_AGAIN =
@@ -10194,10 +10226,19 @@ function previewAdaptation(
     (one) => one.key && (one.day === today || one.day === tomorrow),
   )
   const missed = standing.find((one) => one.key && one.day < today)
-  // The first day after `from` in the week with no session.
-  const freeAfter = (from: string) => {
+  // The first day after `from` in the week with no session and a window of
+  // the day that holds `seconds` of the sport, and the window's start: what
+  // the rules move or add is placed inside a window.
+  const placeAfter = (from: string, seconds: number, sport: PlannedSport) => {
     for (let day = daysAfter(from, 1); day <= week.week_end;) {
-      if (!standing.some((one) => one.day === day)) return day
+      if (!standing.some((one) => one.day === day)) {
+        const window = windowsOn(day, inputs).find(
+          (each) =>
+            (each.sports === null || each.sports.includes(sport)) &&
+            minutesOf(each.end) - minutesOf(each.start) >= seconds / 60,
+        )
+        if (window !== undefined) return { day, start: window.start }
+      }
       day = daysAfter(day, 1)
     }
     return null
@@ -10213,44 +10254,77 @@ function previewAdaptation(
     day: one?.day ?? null,
     title: one?.title ?? null,
   })
+  /**
+   * The first of a rule's changes whose preview breaks no rule anew, with
+   * that preview: as on the server, a change whose preview lists a new
+   * broken rule is never proposed.
+   */
+  const firstClean = (changes: AdaptCandidate[]) => {
+    for (const one of changes) {
+      const worked = previewOf(
+        { week_start: monday, commands: one.commands },
+        scene,
+        inputs,
+      )
+      if (
+        'preview' in worked &&
+        !worked.preview.after.violations.some((each) => each.new)
+      ) {
+        return { ...one, preview: worked.preview }
+      }
+    }
+    return null
+  }
   const found: WeekFound[] = []
-  const candidates: AdaptCandidate[] = []
+  // Each rule that proposes a change, in the order of the rules.
+  const proposed: (AdaptCandidate & { preview: CommandsPreview })[] = []
 
-  // The key session not done, made up on a free day or in an easy one's place.
+  // The key session not done: marked skipped and made up on a free day, or in
+  // an easy one's place, in one change (the skip first).
   const makeUp = () => {
     if (missed === undefined) return
     found.push(note('not_done', missed))
     const template = templateOfSession(scene, missed)
-    const day = freeAfter(today)
-    const easy = standing.find((one) => !one.key && one.day > today)
-    if (template !== undefined && day !== null) {
-      candidates.push({
+    if (template === undefined) {
+      found.push(note('not_done_no_day', missed))
+      return
+    }
+    const level = missed.level ?? 0
+    const skip: CommandSent = { type: 'skip_session', session: missed.id }
+    const place = placeAfter(today, missed.seconds, missed.sport)
+    const changes: AdaptCandidate[] = []
+    if (place !== null) {
+      changes.push({
         case: 'add_missed',
         commands: [
+          skip,
           {
             type: 'add_session',
-            day,
-            start: missed.start,
+            day: place.day,
+            start: place.start,
             template: template.id,
-            level: missed.level ?? 0,
+            level,
           },
         ],
       })
-    } else if (template !== undefined && easy !== undefined) {
-      candidates.push({
+    }
+    for (const easy of standing.filter((one) => !one.key && one.day > today)) {
+      changes.push({
         case: 'replace_easy',
         commands: [
+          skip,
           {
             type: 'replace_session',
             session: easy.id,
             template: template.id,
-            level: missed.level ?? 0,
+            level,
           },
         ],
       })
-    } else {
-      found.push(note('not_done_no_day', missed))
     }
+    const chosen = firstClean(changes)
+    if (chosen === null) found.push(note('not_done_no_day', missed))
+    else proposed.push(chosen)
   }
 
   const red =
@@ -10262,10 +10336,10 @@ function previewAdaptation(
       const first = standing.find((one) => one.day >= today)
       if (first !== undefined) {
         found.push(note('on_closed_day', first))
-        candidates.push({
-          case: 'make_again',
-          commands: [{ type: 'regenerate_week' }],
-        })
+        const chosen = firstClean([
+          { case: 'make_again', commands: [{ type: 'regenerate_week' }] },
+        ])
+        if (chosen !== null) proposed.push(chosen)
       }
       break
     }
@@ -10276,24 +10350,26 @@ function previewAdaptation(
         found.push(note('red_no_key'))
       } else {
         found.push(note('red_next_key', nextKey))
-        const day = freeAfter(nextKey.day)
+        const place = placeAfter(nextKey.day, nextKey.seconds, nextKey.sport)
         const easy = editTemplatesOf(scene).find(
           (one) => !one.key && one.sport === nextKey.sport,
         )
-        if (adaptScene !== 'red-ease' && day !== null) {
-          candidates.push({
+        const changes: AdaptCandidate[] = []
+        if (adaptScene !== 'red-ease' && place !== null) {
+          changes.push({
             case: 'move_key',
             commands: [
               {
                 type: 'move_session',
                 session: nextKey.id,
-                day,
-                start: nextKey.start,
+                day: place.day,
+                start: place.start,
               },
             ],
           })
-        } else if (easy !== undefined) {
-          candidates.push({
+        }
+        if (easy !== undefined) {
+          changes.push({
             case: 'ease_key',
             commands: [
               {
@@ -10304,6 +10380,9 @@ function previewAdaptation(
             ],
           })
         }
+        const chosen = firstClean(changes)
+        if (chosen === null) found.push(note('red_key_stays', nextKey))
+        else proposed.push(chosen)
       }
       // What is left for another press: the key session not done.
       makeUp()
@@ -10320,7 +10399,7 @@ function previewAdaptation(
   }
 
   const readiness = readinessOf(red ? 'red' : readinessScene)
-  const [first, ...rest] = candidates
+  const [first, ...rest] = proposed
   if (first === undefined) {
     return {
       status: 200,
@@ -10337,19 +10416,13 @@ function previewAdaptation(
       } satisfies WeekAdaptation,
     }
   }
-  const worked = previewOf(
-    { week_start: monday, commands: first.commands },
-    scene,
-    inputs,
-  )
-  if (!('preview' in worked)) return worked
   const rule = ADAPT_CHANGE_RULE[first.case]
   const waiting = [
     ...new Set(rest.map((one) => ADAPT_CHANGE_RULE[one.case])),
   ].filter((one) => one !== rule)
-  lastPreviews.set(scene, worked.preview.token)
+  lastPreviews.set(scene, first.preview.token)
   lastAdaptations.set(scene, {
-    token: worked.preview.token,
+    token: first.preview.token,
     commands: first.commands,
     sentence: ADAPT_CHANGE_SENTENCES[first.case],
   })
@@ -10366,7 +10439,7 @@ function previewAdaptation(
         case: first.case,
         sentence: ADAPT_CHANGE_SENTENCES[first.case],
         commands: first.commands,
-        preview: worked.preview,
+        preview: first.preview,
       },
       nothing: null,
       waiting,
