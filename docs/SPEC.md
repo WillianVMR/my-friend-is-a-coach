@@ -5101,7 +5101,12 @@ one's are added after it merges.
   3 durations at least, the shortest at most 6 minutes and the longest at least 15,
   and a critical speed above zero.
 - **The proposal** is 1000 / CS in whole seconds per kilometre, a half going to the
-  slower second. Its verdict against the pace in force: `no_fit`; `candidate`, with
+  slower second. With no fit the answer names why, the first case that applies:
+  `no_efforts` (no run with efforts in the 90 days), `too_few_durations`,
+  `shortest_too_long`, `longest_too_short`, `not_above_zero`; the measurement and a
+  later screen read the same case. `shortest_too_long` cannot arise from stored
+  curves, since every run that reaches a duration holds 180 s, and is tested on
+  made-up efforts. Its verdict against the pace in force: `no_fit`; `candidate`, with
   no pace in force; `faster`, more than 2% faster, the only one that is a proposal,
   as only a higher FTP is (8.2); `in_line`, within 2% either way, both ends included;
   `slower`, never proposed. Decided in whole seconds.
@@ -5118,8 +5123,10 @@ one's are added after it merges.
   `activity_stream`'s `activity_id`, `channel` and `data`), it works each run's
   efforts and grade factor out from the stored streams, whatever is stored. It prints,
   as counts only: the runs that count, outdoors, with a time and a distance, refused
-  and why, with efforts, with flat-equivalent efforts and flat enough; and for each
-  way, on how many of the 365 days that end on the latest day of a run a fit stands,
+  and why, with efforts, with flat-equivalent efforts and flat enough; of those with
+  efforts, how many hold a value at each duration in each form, and how many lie on
+  one of the days assessed; and for each way, on how many of the 365 days that end on
+  the latest day of a run a fit stands, the other days by the case of no fit,
   and on those days its proposal against Intervals.icu's threshold pace of the
   latest run on or before the day (the payload's `threshold_pace` where it is a JSON
   number, read as metres per second where it lies from 1000/600 to 1000/150) in bands

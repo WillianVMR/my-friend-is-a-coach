@@ -40,8 +40,13 @@ from sqlalchemy.orm import Session
 
 from app.athlete.critical_speed import (
     FLAT_ENOUGH,
+    LONGEST_AT_LEAST,
+    MINIMUM_DURATIONS,
+    NO_FITS,
+    SHORTEST_AT_MOST,
     WAYS,
     Assessment,
+    NoFit,
     RunCurves,
     Verdict,
     Way,
@@ -51,7 +56,7 @@ from app.athlete.critical_speed import (
 )
 from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
 from app.athlete.pace import THRESHOLD_PACE_HIGHEST, THRESHOLD_PACE_LOWEST
-from app.athlete.run_curve import REFUSALS, Refusal, Refused, run_efforts
+from app.athlete.run_curve import CURVE_DURATIONS, REFUSALS, Refusal, Refused, run_efforts
 from app.db.models import Activity, ActivityStream
 from app.db.session import create_db_engine
 from app.ingestion.encoding import decode_samples
@@ -84,12 +89,22 @@ REFUSAL_NAMES: dict[Refusal, str] = {
 
 VERDICTS: tuple[Verdict, ...] = ("faster", "in_line", "slower")
 
+NO_FIT_NAMES: dict[NoFit, str] = {
+    "no_efforts": "no run with efforts in its 90 days",
+    "too_few_durations": f"fewer than {MINIMUM_DURATIONS} durations",
+    "shortest_too_long": f"the shortest longer than {SHORTEST_AT_MOST} s",
+    "longest_too_short": f"the longest shorter than {LONGEST_AT_LEAST} s",
+    "not_above_zero": "a critical speed of zero or less",
+}
+
 _CHANNELS = ("time", "distance", "altitude")
 
 
 @dataclass
 class WayCounts:
     days_with_fit: int = 0
+    # The days without a fit, by why (`app.athlete.critical_speed.fit_or_why`).
+    no_fit: Counter[NoFit] = field(default_factory=Counter)
     # Of those days, where Intervals.icu's threshold pace of the day stands.
     theirs_a_speed: int = 0
     theirs_not_a_speed: int = 0
@@ -107,6 +122,11 @@ class SpeedReport:
     with_efforts: int = 0
     with_flat_efforts: int = 0
     flat_enough: int = 0
+    # Of the runs with efforts, how many hold a value at each duration, in each form.
+    recorded_at: Counter[int] = field(default_factory=Counter)
+    flat_at: Counter[int] = field(default_factory=Counter)
+    # Of the runs with efforts, those whose day is one of the days assessed.
+    efforts_in_days: int = 0
     days: int = 0
     ways: dict[Way, WayCounts] = field(default_factory=lambda: {way: WayCounts() for way in WAYS})
 
@@ -154,6 +174,9 @@ def measure(session: Session) -> SpeedReport:
             continue
         report.with_efforts += 1
         report.with_flat_efforts += found.flat is not None
+        # One count for each duration a run holds, never its distance.
+        report.recorded_at.update(list(found.recorded))
+        report.flat_at.update(list(found.flat or {}))
         factor = (
             None
             if altitude is None
@@ -173,6 +196,9 @@ def measure(session: Session) -> SpeedReport:
         return report
     last = runs[-1].day
     report.days = DAYS
+    report.efforts_in_days = sum(
+        last - timedelta(days=DAYS - 1) <= curve.day <= last for curve in curves
+    )
     latest = 0
     for offset in range(DAYS - 1, -1, -1):
         today = last - timedelta(days=offset)
@@ -207,12 +233,18 @@ def print_report(report: SpeedReport, out: TextIO) -> None:
     print(f"  with efforts of 3 minutes or longer: {report.with_efforts}", file=out)
     print(f"    of those, with flat-equivalent efforts: {report.with_flat_efforts}", file=out)
     print(f"    of those, flat enough: {report.flat_enough}", file=out)
+    for name, held in (("as recorded", report.recorded_at), ("flat-equivalent", report.flat_at)):
+        at = ", ".join(f"{d} s: {held[d]}" for d in CURVE_DURATIONS)
+        print(f"    of those, holding a value at each duration, {name}: {at}", file=out)
     print(f"Days assessed, ending on the latest day of a run: {report.days}", file=out)
+    print(f"  runs with efforts on one of them: {report.efforts_in_days}", file=out)
     names = _band_names()
     for way in WAYS:
         counts = report.ways[way]
         print(f"{WAY_NAMES[way]}:", file=out)
         print(f"  a fit stands on {counts.days_with_fit} of {report.days} days", file=out)
+        why = ", ".join(f"{NO_FIT_NAMES[case]}: {counts.no_fit[case]}" for case in NO_FITS)
+        print(f"  days without a fit, under the first reason that applies: {why}", file=out)
         print(
             f"  Intervals.icu's threshold pace of the day's latest run: a speed "
             f"{counts.theirs_a_speed}, not where a speed lies {counts.theirs_not_a_speed}, "
@@ -240,6 +272,9 @@ def main(*, settings: Settings | None = None) -> int:
 
 def _count_day(counts: WayCounts, assessment: Assessment, theirs: float | None) -> None:
     """Count one day of one way, against Intervals.icu's threshold of the day."""
+    if assessment.no_fit is not None:
+        counts.no_fit[assessment.no_fit] += 1
+        return
     if assessment.pace is None:
         return
     counts.days_with_fit += 1

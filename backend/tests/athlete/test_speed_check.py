@@ -14,6 +14,7 @@ from sqlalchemy.exc import InternalError
 from sqlalchemy.orm import Session
 
 from app.athlete import speed_check
+from app.athlete.critical_speed import WAYS
 from app.athlete.speed_check import SpeedReport, main, run_check
 from app.ingestion.encoding import encode_samples
 from tests.conftest import alembic_config, make_settings
@@ -133,14 +134,19 @@ Runs that count: 9
   with efforts of 3 minutes or longer: 3
     of those, with flat-equivalent efforts: 2
     of those, flat enough: 1
+    of those, holding a value at each duration, as recorded: {recorded_at}
+    of those, holding a value at each duration, flat-equivalent: {flat_at}
 Days assessed, ending on the latest day of a run: 365
+  runs with efforts on one of them: 2
 Recorded efforts of runs flat enough (grade factor 0.98 to 1.02):
   a fit stands on 11 of 365 days
+  days without a fit, under the first reason that applies: {no_fit}
   Intervals.icu's threshold pace of the day's latest run: a speed 10, not where a speed lies 1, none 0
   (theirs - ours) / theirs, ours faster above 0: {recorded}
   verdicts against theirs to the whole second: faster: 0, in_line: 10, slower: 0
 Flat-equivalent efforts of every outdoor run:
   a fit stands on 11 of 365 days
+  days without a fit, under the first reason that applies: {no_fit}
   Intervals.icu's threshold pace of the day's latest run: a speed 10, not where a speed lies 1, none 0
   (theirs - ours) / theirs, ours faster above 0: {flat}
   verdicts against theirs to the whole second: faster: 5, in_line: 5, slower: 0
@@ -162,6 +168,25 @@ NAMES = (
 )
 
 
+DURATIONS = (180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800)
+TO_TWENTY = DURATIONS[:10]
+WHY = {
+    "no_efforts": "no run with efforts in its 90 days",
+    "too_few_durations": "fewer than 3 durations",
+    "shortest_too_long": "the shortest longer than 360 s",
+    "longest_too_short": "the longest shorter than 900 s",
+    "not_above_zero": "a critical speed of zero or less",
+}
+
+
+def at(counts: dict[int, int]) -> str:
+    return ", ".join(f"{d} s: {counts.get(d, 0)}" for d in DURATIONS)
+
+
+def why(counts: dict[str, int]) -> str:
+    return ", ".join(f"{name}: {counts.get(case, 0)}" for case, name in WHY.items())
+
+
 def bands(counts: dict[str, int]) -> str:
     return ", ".join(f"{name}: {counts.get(name, 0)}" for name in NAMES)
 
@@ -169,14 +194,20 @@ def bands(counts: dict[str, int]) -> str:
 def expected() -> str:
     """What the runs of `store_runs` print, worked out by hand.
 
-    The flat run holds the fit from its day, ten days before the last, to the last:
-    11 days. As recorded only it is flat enough: 250 s/km against Intervals.icu's
+    Of the runs with efforts, the flat run, the climb and the run without altitude
+    reach 20 minutes; the last has no flat-equivalent form and lies before the year.
+    The other 354 days have no run with efforts in their 90 days. The flat run
+    holds the fit from its day, ten days before the last, to the last: 11 days.
+    As recorded only it is flat enough: 250 s/km against Intervals.icu's
     250, on the 5 days the flat run is the latest and the 5 the climb is; on the last
     day the latest run is the indoor one, whose threshold is no speed. Flat-equivalent,
     the climb's efforts are the best from its day: 201 s/km against 250,
     (250 - 201) / 250 = 19.6% faster, on 5 days.
     """
     return EXPECTED.format(
+        recorded_at=at(dict.fromkeys(TO_TWENTY, 3)),
+        flat_at=at(dict.fromkeys(TO_TWENTY, 2)),
+        no_fit=why({"no_efforts": 354}),
         recorded=bands({"+0% to +2%": 10}),
         flat=bands({"+0% to +2%": 5, "+10% and above": 5}),
     )
@@ -256,3 +287,56 @@ def test_it_runs_on_a_database_as_far_behind_as_migration_0006(
     run_check(engine, out=out)
 
     assert out.getvalue() == expected()
+
+
+def store_one_per_reason(engine: Engine) -> None:
+    """Flat runs, each alone in the 90 days after its day, so each gives one reason."""
+
+    def flat(seconds: int, moving: int | None = None) -> dict[str, list[float]]:
+        time = [float(s) for s in range(seconds + 1)]
+        # At 3 m/s until `moving` seconds, then standing still with the watch on.
+        distance = [3.0 * min(s, moving if moving is not None else s) for s in time]
+        return {"time": time, "distance": distance, "altitude": [100.0] * len(time)}
+
+    with engine.begin() as connection:
+        athlete = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete}
+        )
+        # Under four minutes: one duration, 180 s.
+        add_run(connection, athlete, LAST - timedelta(days=300), flat(200))
+        # Under fifteen minutes: seven durations, from 180 to 600 s.
+        add_run(connection, athlete, LAST - timedelta(days=200), flat(700))
+        # Three minutes run, then twelve standing: the same distance at every duration.
+        add_run(connection, athlete, LAST - timedelta(days=100), flat(900, moving=180))
+        # Twenty minutes: a fit, from its day to the last.
+        add_run(connection, athlete, LAST - timedelta(days=10), flat(1200), threshold=4.0)
+        add_run(connection, athlete, LAST, {}, indoor=True)
+
+
+def test_each_day_without_a_fit_is_counted_under_its_first_reason(engine: Engine) -> None:
+    store_one_per_reason(engine)
+    out = io.StringIO()
+
+    report = run_check(engine, out=out)
+
+    # 64 days before the first run, and 10 after the 90 days of each of the next two.
+    expected = {
+        "no_efforts": 64 + 10 + 10,
+        "too_few_durations": 90,
+        "longest_too_short": 90,
+        "not_above_zero": 90,
+    }
+    durations = {180: 4, 240: 3, 300: 3, 360: 3, 420: 3, 480: 3, 600: 3, 720: 2, 900: 2, 1200: 1}
+    for way in WAYS:
+        counts = report.ways[way]
+        assert dict(counts.no_fit) == expected
+        # A day with a fit is counted under no reason: 365 days in all.
+        assert counts.days_with_fit == 11
+        assert counts.days_with_fit + sum(counts.no_fit.values()) == 365
+    assert dict(report.recorded_at) == durations
+    assert dict(report.flat_at) == durations
+    assert report.efforts_in_days == 4
+    printed = out.getvalue()
+    assert f"days without a fit, under the first reason that applies: {why(expected)}" in printed
+    assert f"holding a value at each duration, as recorded: {at(durations)}" in printed
