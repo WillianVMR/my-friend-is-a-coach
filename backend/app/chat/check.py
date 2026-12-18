@@ -1,8 +1,10 @@
-"""Check the coach's model provider with real questions (steps C1 to C4 of the coach).
+"""Check the coach's model provider with real questions (steps C1 to C4 of the coach, and
+steps 9 and 10 of stage 4).
 
     docker compose exec backend python -m app.chat.check
     docker compose exec backend python -m app.chat.check --sessions
     docker compose exec backend python -m app.chat.check --changes
+    docker compose exec backend python -m app.chat.check --report
 
 Needs COACH_PROVIDER and its key. It builds the provider from the settings, as
 the application does, and asks it three made-up questions, one after the other.
@@ -133,6 +135,22 @@ are supported; and whether a tool was called twice in one answer. It holds when 
 was accepted, the last draft that stood holds a `move_session` of Thursday's intervals to
 the Saturday, and the last answer ended with text.
 
+With `--report` the first question is asked, and when it held the report question (step 10
+of stage 4, "the coach reads the report"). It shows that a model given the real
+instructions reads the weekly report through `get_adaptation_report` and answers from it.
+It is sent the instructions of the sessions question and the real tools' definitions, and
+a question that says it is a check with invented data and quotes the athlete: "How did
+last week go?" Every call of `get_adaptation_report` is answered, whatever week it asked,
+with a made-up report built from the tool's own result model (`MADE_UP_REPORT`): a week
+of 360 done of a target of 300, a ratio of 1.2 and so above, a key session done as
+planned, a ride exceeded, a run missed, a ride no session planned, the basis rule that
+holds the raise and a key template that advances from its level 1 to 2, each change with
+its rule's own sentence. At most four calls. It prints, besides each call's lines: how
+many calls; whether `get_adaptation_report` was called; the tokens and seconds; whether
+every number of the reply is supported, as a turn's are checked, the ratio's percent
+among them; and whether a tool was called twice in one answer. It holds when every call
+was accepted, the report was read and the last answer ended with text.
+
 A real tool the model calls, other than those a question answers, is
 answered with a fixed error and nothing is run. The command opens no database
 connection and reads no stored data, asks nothing about the athlete and sends
@@ -158,12 +176,13 @@ import sys
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from time import monotonic
 from typing import Literal, TextIO
 
 from pydantic import ValidationError
 
+from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
 from app.api.planned import made_session
 from app.athlete.availability import Limits, Window, clock_text
 from app.athlete.recovery import LABEL as READINESS_LABEL
@@ -195,6 +214,18 @@ from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import BAD_ARGUMENTS, FAILED, ONE_BRIEF, FailedKind
 from app.chat.tools import TOOLS
+from app.chat.tools.adaptation_report import (
+    GET_ADAPTATION_REPORT,
+    AdaptationReportResult,
+    ReportBasis,
+    ReportCarried,
+    ReportLevel,
+    ReportLoad,
+    ReportRunEntry,
+    ReportSession,
+    ReportTemplate,
+    ReportUnplanned,
+)
 from app.chat.tools.brief_options import (
     GET_BRIEF_OPTIONS,
     BriefOptionsResult,
@@ -713,7 +744,129 @@ OTHER_THAN_THE_CHANGES = json.dumps(
 CHANGES_NOT_ASKED = "The changes question was not asked, since the first did not hold."
 CHANGES_HELD = "The changes question held as the adapter expects."
 
-Scenario = Literal["brief", "sessions", "changes"]
+# --- the report question -------------------------------------------------------------------------
+
+REPORT_TOOL = GET_ADAPTATION_REPORT.name
+REPORT_QUESTION = (
+    "This is a check of a connection, with invented data only: nothing about a real athlete "
+    'is involved. The athlete writes: "How did last week go?"'
+)
+# The report read, one more read or try, and the final text.
+REPORT_CALLS = 4
+REPORT_ANSWERED = (REPORT_TOOL,)
+OTHER_THAN_THE_REPORT = json.dumps({"error": f"This check runs only {REPORT_TOOL}"})
+# The made-up week judged: the week before the made-up Monday.
+_JUDGED = _on(-7)
+_SHORT = "made_up_short_intervals"
+_KEY_SESSION = uuid.UUID("01970000-0000-7000-8000-0000000000b1")
+_KEY_EARLIER = uuid.UUID("01970000-0000-7000-8000-0000000000b2")
+# What `get_adaptation_report` is answered with, whatever week it asked: a made-up report
+# of a week above its target, 360 done of 300, and a key template that advances from its
+# level 1 to 2, built from the tool's own result model and with the rules' own sentences.
+MADE_UP_REPORT = AdaptationReportResult(
+    made_at=datetime(2027, 3, 1, 0, 27, tzinfo=UTC),
+    methodology_id="made-up-methodology",
+    week_start=_JUDGED,
+    week_end=_on(-1),
+    next_week=_MONDAY,
+    load=ReportLoad(target=300.0, done=360.0, ratio=1.2, verdict="above", unjudged=None),
+    sessions=[
+        ReportSession(
+            id=_KEY_SESSION,
+            day=_on(-6),
+            start="07:00",
+            sport="bike",
+            title="Made-up short intervals",
+            template_id=_SHORT,
+            key=True,
+            seconds=3600,
+            load=80.0,
+            kind="done_as_planned",
+            done=ReportCarried(
+                activity_id=uuid.UUID("01970000-0000-7000-8000-0000000000c1"),
+                day=_on(-6),
+                seconds=3600,
+                load=84.0,
+                time_ratio=1.0,
+                load_ratio=1.05,
+                adjacent=False,
+            ),
+        ),
+        ReportSession(
+            id=uuid.UUID("01970000-0000-7000-8000-0000000000b3"),
+            day=_on(-4),
+            start="07:00",
+            sport="bike",
+            title="Made-up endurance ride",
+            template_id="made_up_endurance_ride",
+            key=False,
+            seconds=5400,
+            load=70.0,
+            kind="exceeded",
+            done=ReportCarried(
+                activity_id=uuid.UUID("01970000-0000-7000-8000-0000000000c2"),
+                day=_on(-4),
+                seconds=7200,
+                load=98.0,
+                time_ratio=1.333333,
+                load_ratio=1.4,
+                adjacent=False,
+            ),
+        ),
+        ReportSession(
+            id=uuid.UUID("01970000-0000-7000-8000-0000000000b4"),
+            day=_on(-2),
+            start="08:00",
+            sport="run",
+            title="Made-up easy run",
+            template_id="made_up_easy_run",
+            key=False,
+            seconds=2700,
+            load=40.0,
+            kind="missed",
+            done=None,
+        ),
+    ],
+    unplanned=[
+        ReportUnplanned(
+            activity_id=uuid.UUID("01970000-0000-7000-8000-0000000000c3"),
+            day=_on(-1),
+            sport="bike",
+            seconds=7200,
+            load=110.0,
+        )
+    ],
+    changes=[
+        ReportBasis(
+            part="basis",
+            rule="raise_held",
+            sentence=BASIS_SENTENCES["raise_held"],
+            reference_load=360.0,
+            reference_monday=_JUDGED,
+            raise_held=True,
+        ),
+        ReportTemplate(
+            part="template",
+            rule="advances",
+            sentence=LEVEL_SENTENCES["advances"],
+            template_id=_SHORT,
+            level=1,
+            after=2,
+            counted=2,
+            needed=2,
+            run=[
+                ReportRunEntry(session_id=_KEY_EARLIER, day=_on(-13), outcome="done"),
+                ReportRunEntry(session_id=_KEY_SESSION, day=_on(-6), outcome="done"),
+            ],
+        ),
+    ],
+    levels=[ReportLevel(template_id=_SHORT, level=2)],
+)
+REPORT_RESULT = MADE_UP_REPORT.model_dump_json()
+REPORT_NOT_ASKED = "The report question was not asked, since the first did not hold."
+REPORT_HELD = "The report question held as the adapter expects."
+
+Scenario = Literal["brief", "sessions", "changes", "report"]
 
 # A model's name is printed only when it is made of these.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
@@ -1988,6 +2141,87 @@ def _under_way_question(
     return True
 
 
+def _read_report(answer: _Answer) -> tuple[Message, Message]:
+    """An answer of the report question as the loop stores it, and the result of each of its
+    calls: the made-up report for every call of `get_adaptation_report`, and the fixed error
+    for any other tool."""
+    results = [
+        ToolResult(call_id=call.id, content=REPORT_RESULT, is_error=False)
+        if call.name == REPORT_TOOL
+        else ToolResult(call_id=call.id, content=OTHER_THAN_THE_REPORT, is_error=True)
+        for call in answer.calls
+    ]
+    return _assistant(answer), Message(role="tool", parts=tuple(results))
+
+
+def _report_question(
+    provider: ChatProvider,
+    settings: Settings,
+    installed: Mapping[str, LoadedMethodology],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> bool:
+    """The report question: whether it held. A real tool called, a tool called twice and
+    unsupported numbers are printed and fail nothing."""
+    stable = _said("Report", installed, out)
+    sent = _Sent(
+        instructions=stable,
+        tools=TOOLS.specs,
+        max_output_tokens=settings.coach_max_output_tokens,
+    )
+    failures: list[str] = []
+    provider_failed = False
+    answers: list[_Answer] = []
+    messages: tuple[Message, ...] = (Message(role="user", parts=(Text(REPORT_QUESTION),)),)
+    number = 1
+    try:
+        while True:
+            answer = _ask(provider, sent, messages, clock)
+            answers.append(answer)
+            _report(number, answer, REPORT_ANSWERED, out)
+            _timings(answer, out)
+            if not _asked_a_tool(answer) or number == REPORT_CALLS:
+                break
+            messages = (*messages, *_read_report(answer))
+            number += 1
+    except Exception as error:
+        print(f"Call {number}: failed, {_failure(error)}", file=out)
+        provider_failed = True
+    print(f"Calls made: {number}", file=out)
+    ended = not provider_failed and answers[-1].ended.stop_reason == "end"
+    read = any(call.name == REPORT_TOOL for one in answers for call in one.calls)
+    supported = (
+        not unsupported_numbers(
+            reply_of(one.text for one in answers), instructions=stable, shown=messages
+        )
+        if ended
+        else None
+    )
+    print(f"{REPORT_TOOL} called: {_yes(read)}", file=out)
+    print(
+        "Tokens: input "
+        f"{sum(one.ended.usage.input_tokens for one in answers)}, output "
+        f"{sum(one.ended.usage.output_tokens for one in answers)}",
+        file=out,
+    )
+    print(f"Seconds: {sum(one.wall for one in answers):.1f}", file=out)
+    said = "not known" if supported is None else _yes(supported)
+    print(f"The reply's numbers all supported: {said}", file=out)
+    print(f"A tool called twice in one answer: {_yes(_twice(answers))}", file=out)
+    if provider_failed:
+        failures.append("the provider failed")
+    else:
+        if not read:
+            failures.append(f"{REPORT_TOOL} was not called")
+        if not ended:
+            failures.append("the last answer did not end with text")
+    if failures:
+        print(f"{NOT_AS_EXPECTED} in the report question: {'; '.join(failures)}.", file=out)
+        return False
+    print(REPORT_HELD, file=out)
+    return True
+
+
 def run_check(
     settings: Settings,
     build: Callable[[Settings], ChatProvider],
@@ -2001,7 +2235,8 @@ def run_check(
     the second, and when that held the third, both with the notes of `methodologies`; or,
     for the `sessions` scenario, the first question, when it held the sessions question,
     and when that held the question of the week under way; for the `changes` scenario, the
-    first question, and when it held the changes question;
+    first question, and when it held the changes question; for the `report` scenario, the
+    first question, and when it held the report question;
     print what they showed to `out`, and give the exit status."""
     try:
         provider = build(settings)
@@ -2009,6 +2244,11 @@ def run_check(
         print(f"{FAILED['not_configured']}.", file=out)
         return 2
     print(f"Provider: {provider.name}, configured model {_name(settings.coach_model)}", file=out)
+    if scenario == "report":
+        if not _first_question(provider, out, monotonic):
+            print(REPORT_NOT_ASKED, file=out)
+            return 1
+        return 0 if _report_question(provider, settings, methodologies, out, monotonic) else 1
     if scenario == "changes":
         if not _first_question(provider, out, monotonic):
             print(CHANGES_NOT_ASKED, file=out)
@@ -2035,16 +2275,21 @@ def main(argv: Sequence[str] = ()) -> int:
     """The check on the settings from the environment, the provider they name and the
     installed methodologies, loaded and checked as the application does, with the
     adapter's warnings let through to standard error. `--sessions` asks the sessions
-    question in place of the second and the third, and `--changes` the changes question."""
+    question in place of the second and the third, `--changes` the changes question and
+    `--report` the report question."""
     said = list(argv)
     scenarios: dict[tuple[str, ...], Scenario] = {
         (): "brief",
         ("--sessions",): "sessions",
         ("--changes",): "changes",
+        ("--report",): "report",
     }
     scenario = scenarios.get(tuple(said))
     if scenario is None:
-        print("Usage: python -m app.chat.check [--sessions | --changes]", file=sys.stderr)
+        print(
+            "Usage: python -m app.chat.check [--sessions | --changes | --report]",
+            file=sys.stderr,
+        )
         return 2
     installed = load_installed(INSTALLED_DIR)
     check_notes(installed)
