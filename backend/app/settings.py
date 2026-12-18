@@ -5,6 +5,7 @@ Every secret lives in the environment. For local development the git-ignored
 win over it.
 """
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self, get_args
@@ -22,6 +23,11 @@ _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 type CoachEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
 DEFAULT_COACH_MODEL = "claude-fable-5-2"
+
+DEFAULT_OWNER_NAME = "owner"
+# An account's name: lower case letters, digits, `-` and `_`, starting with a
+# letter, 2 to 32 characters. It goes in a cookie and in a log line.
+ACCOUNT_NAME = re.compile(r"[a-z][a-z0-9_-]{1,31}")
 DEFAULT_COACH_EFFORT: CoachEffort = "high"
 
 # The coach's numbers and the range each is held to at start-up: the loop does
@@ -57,7 +63,14 @@ class Settings(BaseSettings):
     # database then fails requests instead of hanging them. libpq's floor is 2.
     database_connect_timeout_seconds: int = Field(default=10, ge=2)
     session_secret: SecretStr = Field(min_length=32)
+    # The owner's password (spec 5.6): the account of the first athlete, which a
+    # login without a name opens. OWNER_NAME is that account's name.
     password_hash: SecretStr
+    owner_name: str = DEFAULT_OWNER_NAME
+    # The other accounts, declared by hand like the owner's: `name:hash` entries
+    # separated by `;` (a hash holds `$` and `,`, never `:` or `;`). Read with
+    # `declared_accounts()`; empty or unset means none.
+    accounts: SecretStr | None = None
     session_cookie_secure: bool = True
     # The session ends this long after login; the cookie is not renewed by use.
     session_max_age_days: int = Field(default=30, ge=1)
@@ -149,16 +162,43 @@ class Settings(BaseSettings):
     @classmethod
     def _require_an_argon2id_hash(cls, value: SecretStr) -> SecretStr:
         """Fail at start-up, not at the first login, when the hash is unusable."""
-        try:
-            hash_type = extract_parameters(value.get_secret_value()).type
-        except InvalidHashError:
-            hash_type = None
-        if hash_type is not Type.ID:
+        if not _is_argon2id(value.get_secret_value()):
             raise ValueError(
                 "must be a complete Argon2id hash; generate one with `python -m app.auth.cli` "
                 "and keep it in single quotes in .env files"
             )
         return value
+
+    @field_validator("owner_name", mode="before")
+    @classmethod
+    def _owner_name_or_the_default(cls, value: object) -> object:
+        if value == "":
+            return DEFAULT_OWNER_NAME
+        if not isinstance(value, str) or ACCOUNT_NAME.fullmatch(value) is None:
+            raise ValueError(_NAME_RULE.format(what="OWNER_NAME"))
+        return value
+
+    @field_validator("accounts", mode="before")
+    @classmethod
+    def _empty_accounts_means_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and value.strip() == "" else value
+
+    @model_validator(mode="after")
+    def _accounts_well_formed(self) -> Self:
+        """Every declared account usable, or the start stops (spec 5.6).
+
+        A message names an account but never shows a hash: the variable is read
+        whole, so an entry cut wrong could put part of a hash where a name goes.
+        """
+        _parse_accounts(self.accounts, self.owner_name)
+        return self
+
+    def declared_accounts(self) -> dict[str, SecretStr]:
+        """Every account that may log in, by name: the owner's first, then ACCOUNTS'."""
+        return {
+            self.owner_name: self.password_hash,
+            **_parse_accounts(self.accounts, self.owner_name),
+        }
 
     @model_validator(mode="after")
     def _keep_to_a_local_database_unless_allowed(self) -> Self:
@@ -170,6 +210,49 @@ class Settings(BaseSettings):
             "For local development point it at the local database (see .env.example). "
             "Where a remote database is intended, set ALLOW_REMOTE_DATABASE=true."
         )
+
+
+_NAME_RULE = (
+    "{what}: an account's name is 2 to 32 characters of lower case letters, digits, "
+    "`-` and `_`, starting with a letter"
+)
+
+
+def _is_argon2id(encoded: str) -> bool:
+    try:
+        return extract_parameters(encoded).type is Type.ID
+    except InvalidHashError:
+        return False
+
+
+def _parse_accounts(raw: SecretStr | None, owner_name: str) -> dict[str, SecretStr]:
+    """ACCOUNTS read as name to hash. Raises ValueError without showing any hash."""
+    if raw is None:
+        return {}
+    accounts: dict[str, SecretStr] = {}
+    for number, entry in enumerate(raw.get_secret_value().split(";"), start=1):
+        entry = entry.strip()
+        if not entry:
+            continue
+        name, colon, encoded = entry.partition(":")
+        name = name.strip()
+        if not colon or ACCOUNT_NAME.fullmatch(name) is None:
+            # The entry's number, not its text: a malformed entry may be a hash.
+            raise ValueError(
+                _NAME_RULE.format(what=f"ACCOUNTS, entry {number}")
+                + ", followed by `:` and the account's Argon2id hash"
+            )
+        if name == owner_name:
+            raise ValueError(f"ACCOUNTS declares {name!r}, the owner's name (OWNER_NAME)")
+        if name in accounts:
+            raise ValueError(f"ACCOUNTS declares {name!r} twice")
+        if not _is_argon2id(encoded.strip()):
+            raise ValueError(
+                f"ACCOUNTS: the hash of {name!r} must be a complete Argon2id hash; "
+                "generate one with `python -m app.auth.cli NAME`"
+            )
+        accounts[name] = SecretStr(encoded.strip())
+    return accounts
 
 
 def _database_host(url: str) -> str | None:
