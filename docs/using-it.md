@@ -339,6 +339,17 @@ planned session is paired with what was done
 minute and the workout text that would be sent, marked "Not published", or
 "Published on" and when it was last sent once Publish has sent it (below).
 
+The Calendar also shows each event on its day, A events first, a past one marked as
+past and one set aside not at all. An event still to come, or on its day, has a race
+day: each leg in race order with the range to hold, by heart rate on the bike with the
+power it stands for beside it, by pace on the run and in the water, a run's heart rate
+ceiling where it has one, how long a swim or a run takes at the two ends of its range,
+and the warm-up before the start. The numbers are worked out from the thresholds in
+force today, so a threshold you confirm shows at once; a threshold not set leaves its
+range as shares of it and says so. They are ranges to hold, not a target time. The
+coach reads the same race day when you ask how to race an event. The race day is not
+a session of the week and is not published.
+
 ## Publishing
 
 **Publish**, on Planning under the week, sends the planned sessions to your

@@ -395,7 +395,9 @@ marker goal beside an A event, as built (part 2)", below).
   where it has one, a swim's and a run's time at the two ends of its range, and a
   warm-up (10.6; its numbers 9.8). A cycling event with only a distance and a
   swimming event with only a duration have no range: no speed is assumed (R373).
-  Nothing shows it or publishes it yet: the next step does.
+  Since step B2 of stage 5 its page shows it (`GET /goals/{id}/race-day`, 16), the
+  Calendar shows the event on its day (4.1), and the coach reads it (`get_race_day`,
+  15.3). Publishing it is part 2 of step B2, not built.
 - **Every discipline** (step 15 of stage 3, part 1, built on 2026-12-08; the
   athlete approved the step's plan that day). An event is of one of four
   disciplines: `cycling`, `running`, `swimming` or `triathlon`. The server sets
@@ -1125,8 +1127,9 @@ words, a session changed by hand among them (below, "Edits"), and since step 21 
 stage 3 a session edited outside the application (below, "Marks and warnings";
 14.4). Since step 2 of stage 4 the compliance mark, the class of 13.1's match (below,
 "Since step 2 of stage 4"), and since step 4 of stage 4 readiness (8.7), one line
-with the Calendar (below, "Since step 4 of stage 4"). Still not built: the other
-markers (goals, phase boundaries); a link from a card to Planning, left out by the
+with the Calendar (below, "Since step 4 of stage 4"). Since step B2 of stage 5 the
+Calendar shows events (below, "Since step B2 of stage 5"). Still not built: the other
+markers (marker goals, phase boundaries); a link from a card to Planning, left out by the
 athlete on 2026-12-04 (step 12 of stage 2): the page of a planned session leads there
 instead.
 
@@ -1165,6 +1168,14 @@ says the day it is of, as "From yesterday, Wed 25 Nov." (the day formatted by th
 formatter the screen has), between the state and the sentence. The state is a word; a
 color may go with it and never stands alone. The frontend shows the server's state,
 sentence and label and works out none (D1, D2).
+
+**Since step B2 of stage 5** (2026-12-18) a day of `GET /calendar` gives its events
+(`events`, 16): each event of the day that is not set aside, by priority, A first, then
+by name, with its id, name, priority, discipline and `state`. An event in force leads
+to its race day's page (10.6); a past one has no race day and leads nowhere, and the
+server says which by `state`, so the frontend compares no dates. A set-aside event and
+a marker goal are not listed. Decided by the checker on 2026-12-18 (B2's contract),
+which closes R99's part on the Calendar.
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -10541,8 +10552,28 @@ checker's ruling 2): it is not a `PlannedSession`, the validator does not read i
 is stored nowhere and worked out when asked, and 10.5's rule for a planned outdoor ride
 is unchanged. Its ride is outdoors by heart rate and mostly above low intensity by
 8.1, which 10.5 refuses only for a planned key ride (R374). It is no target time and no
-pacing plan: an event's target time is not read (R186). Nothing shows it or publishes
-it yet; no route, screen or migration came with it.
+pacing plan: an event's target time is not read (R186). Step B1 brought no route,
+screen or migration; step B2 shows it (below).
+
+**Shown and read** (step B2 of stage 5, 2026-12-18). `GET /goals/{id}/race-day` (16)
+answers the race day of an event in force against the thresholds in force on the
+athlete's today, read when asked and stored nowhere, so a threshold confirmed shows at
+once (the checker's ruling). Every threshold a race day reads is read whatever the
+athlete's sports, the bike's FTP and LTHR, the run's threshold pace and LTHR, the
+swim's CSS (`thresholds_today` in `app/api/race_day.py`); a leg says which of them it
+lacks. A goal that is not an event in force, a past or set-aside event, a marker goal,
+or an id no goal of the athlete has, is not found with one fixed sentence, "There is no
+race day for that goal". On its own day an event is still in force and has its race day;
+the day after it has none (R401). The answer's fields carry their units in their
+names (`target_bpm`, `target_s_per_km`, `target_s_per_100m`, `power_watts`,
+`time_seconds`, `distance_m`, `duration_seconds`), a range as shares (`share_of_anchor`,
+`power_share_of_ftp`, `share_of_run_lthr`) or, for a swim, an offset from the CSS
+(`css_offset_s_per_100m`); the frontend writes a share as a percent, which is
+formatting, and works out nothing (D1, D2; the checker's rulings 3 and 4 on B2's
+contract). `basis` is one fixed sentence: the ranges are those of the methodology's
+race-day file, proposed from the sources it names, and the numbers are worked out from
+the thresholds in force today. The coach reads the same answer (`get_race_day`, 15.3).
+Publishing a race day to Intervals.icu is part 2 of step B2, not built.
 
 **What it gives** (`RaceDay`): the event's discipline, its legs and its warm-ups.
 
@@ -14707,7 +14738,8 @@ Now, since step C1 of the coach, and on the screen since step C2 (4.6):
 
 ### 15.3 Tools
 
-The tools are twelve since step 10 of stage 4 (`get_adaptation_report`, after
+The tools are thirteen since step B2 of stage 5 (`get_race_day`, after
+`get_brief_options`), twelve since step 10 of stage 4 (`get_adaptation_report`, after
 `get_activity`), eleven since step 9 of stage 4 (`propose_changes`, last), ten since step C4 of the coach, nine since step C3, seven before, in a fixed order
 (`TOOLS`, `app/chat/tools/`), the two of step C3 last, so what a provider is told
 about them is the same bytes on every request; the change of step C3 changed them
@@ -14735,6 +14767,7 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below); since step C4 of the coach each template's steps, levels or fill (below) | `GET /methodologies/{id}`, and the loaded file for the ids and the steps | Reading the methodology |
 | `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound (from 2026-12-11 the most a draft could ask, `above_most` not sent; since step C4 of the coach the most the methodology would ask, with `above_most` sent, a draft above it taken as asked with the ramp rule's warning, 10.2, "The coach's brief above the most"); `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow and, since step C4 of the coach, its `windows` as the planner reads them for that date (the template, or the date's own windows, an event's day closed), by start, each with its `start` and `end` on the athlete's clock ("HH:MM") and the plan's `sports` it allows, a window that allows none of them left out (R258); the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options`; the windows beside it through `read_brief_options_and_windows`, the inputs' own (`PlanInputs.windows`), which the screen does not give | Reading what the week's brief may set |
+| `get_race_day` | `day`, an event's day from `get_athlete_state`, or null for the next event in force | Since step B2 of stage 5. An event's race day as its page shows it (10.6): name, day, priority, discipline, format; each leg in the order raced with its sport, row, `distance_m`, `duration_seconds`, target (anchor, the shares as `range_ratio` or a swim's `css_offset_s_per_100m`, the whole numbers in the field of their unit, a ride's `power_ftp_ratio` and `power_watts`), `hr_ceiling_bpm` and `hr_ceiling_run_lthr_ratio`, `time_seconds`, the thresholds missing and the fixed sentences; the warm-ups with their steps and repeats (`times`); and `basis`. A share is in a field ending `_ratio`, since a share above 1 supports its percent only as a ratio (15.4). An event is named by its day, since `get_athlete_state` gives no id and one day holds at most one event in force (R399); a day with none is refused with "There is no event in force on that day", and with no event in force "There is no event in force" | `GET /goals/{id}/race-day`, through `read_race_day` | Reading the race day |
 | `propose_brief` | `load`, `split`, `bricks`, `days`, `keys`, `long`, `why` (below) | Since step C3 of the coach. The week's Monday and Sunday; the brief as the engine read it, its reason trimmed and each part null when the draft left it unset; `refused`, the sentence of a brief or a week the engine refuses, else null; `in_the_way`, `replaces`, `edited` and `same_as_planned`, what Generate would answer now (below), each null when refused; and the week built, null when refused: its target load and what set it, its load and planned seconds, each of the plan's sports with its seconds, load and share, what stopped the easy training from being longer, the bricks asked that it does not hold with their sentences, and each session with its day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence and its brick (kind, leg, legs) | Generate's reading and plan, made in memory (`draft_week`, 10.2), and `made_week`, the functions `GET /plan/weeks` builds a stored week with | Drafting the week's brief |
 | `propose_sessions` | `week`, `remove_all`, `remove`, `add`, `why` (below) | Since step C4 of the coach. The week drafted, by `week` the week Generate makes now or, since 2026-12-15, the week under way: its Monday and Sunday; the reason trimmed; `refused`, `{case, sentence, where}`, when the draft cannot be, else null; and `draft`, null when refused: the sessions removed (`removed`: id, day, title), the week as it would stand (`sessions`, each with its id or null for one added, day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence, its brick, its place in a double day, `written`, `purpose`, `category` and `steps` as the session's page gives them), the rules it breaks (`warnings`, as `get_week` gives them), `target_load`, `load`, `planned_seconds`, each sport's sums (`by_sport`), and `read`, what the draft read of the week, which the athlete never sees | The editor's reading of the stored week, or Generate's week made in memory for a week not planned yet, `WriteSessions` previewed (10.2, 12.1) | Writing the week's sessions |
 | `propose_changes` | `week_start`, `why`, `commands` (below) | Since step 9 of stage 4. The week's Monday and Sunday; the reason trimmed; `refused`, the fixed sentence when the draft cannot be, else null; and `draft`, null when refused: `before` and `after`, each exactly the week side `POST /commands/preview` answers (`PreviewSide`: the listed sessions with `changed` marks, the load, seconds, sums by sport, intensity, fitness, fatigue and form on the week's Sunday, and the rules broken with `new` marks), and `read`, what the draft read of the week, which the athlete never sees | The editor's reading of the stored week (`read_week`), the commands applied (`apply`) and previewed (`preview`) by the editor's own functions, the sides made by the route's own function (`preview_sides`) (12.1, 12.2) | Proposed a change |
@@ -16519,7 +16552,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
 | Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `POST /athlete/thresholds/css-from-test` (the CSS of two test times; writes nothing), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). All are built: `GET/PUT /athlete`, the profile, in step 1 of stage 3; the run's and the swim's thresholds and `POST /athlete/thresholds/css-from-test` in step 2 of stage 3 |
-| Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal |
+| Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal. Since step B2 of stage 5, `GET /goals/{id}/race-day` (an event's race day, 10.6) |
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
@@ -16538,6 +16571,11 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
+
+Since step B2 of stage 5 each day of `GET /calendar` has `events`, first among its
+fields: the athlete's events of that day that are not set aside, by priority, A first,
+then by name, each with `id`, `name`, `priority`, `discipline` and `state`, `in_force`
+or `past` (4.1). One query more, of a few columns; a marker goal is not listed.
 
 **`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
 and both included, for a period of at most 92 days. The answer is always whole
@@ -16842,6 +16880,18 @@ preferences and the methodology chosen. Their routes share these terms:
   worked out.
 - Each write writes only what differs, so the same write twice writes nothing the
   second time.
+
+**`GET /goals/{id}/race-day`** (step B2 of stage 5) answers an event in force's race
+day (10.6) and writes nothing: `id`, `name`, `date`, `priority`, `discipline`,
+`format`; `legs`, in the order raced, each with `sport`, `row`, `distance_m`,
+`duration_seconds`, `target` (`anchor`, `share_of_anchor`, `css_offset_s_per_100m`,
+`target_bpm`, `target_s_per_km`, `target_s_per_100m`, `power_share_of_ftp`,
+`power_watts`, the fields not of its anchor null), `hr_ceiling` (`share_of_run_lthr`,
+`ceiling_bpm`), `time_seconds`, `missing` and `sentences`; `warmups`, each with `sport`,
+`seconds`, `steps` (a step's `kind`, `seconds` and `target`, a repeat's `count` and
+`steps`) and `sentences`; and `basis`. 404 with "There is no race day for that goal"
+before the first sync, for an id no goal of the athlete has, a marker goal and an event
+past or set aside. Its examples are `race-day-half.json` and `race-day-10k.json`.
 
 **`GET /goals`** answers with `today`, `last_day`, the latest day an event may be
 on (730 days on), the bounds of 3.2, `in_force`, the event in force or else the
@@ -24017,6 +24067,28 @@ Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
 of it: it is stage 2.
 
+**Step B2, part 1: a race day read by the screens and the coach** (begun on
+2026-12-18, built in parallel with other steps of stage 5, on
+`stage-5/race-day-screens` from step B1's branch). The athlete's picks of 2026-12-18
+stand (a race day for every event, the bike leg by heart rate with its power beside it,
+no target time); the checker's rulings: a race day is worked out when read from the
+event and the thresholds in force today and stored nowhere; it is no session of the
+week; an event past, a goal that is no event, or one not in force, has none. The
+checker's rulings on the contract (2026-12-18): past events are listed on the Calendar
+with a `state` and set-aside ones left out, A first then by name; shares only, a
+percentage being the frontend's formatting; units in the field names.
+
+- Built (backend): `GET /goals/{id}/race-day` (`app/api/race_day.py`, 10.6, 16); the
+  Calendar's `events` (4.1, 16); the coach's `get_race_day` and 59 words of the prompt
+  (15.3); the examples `race-day-half.json`, `race-day-10k.json` and `calendar.json`,
+  each race day's example worked out by `race_day_answer` from a made-up event, checked
+  by `tests/api/test_examples.py`. No migration. Tested in `tests/api/test_race_day.py`
+  and `tests/chat/tools/test_race_day.py`.
+- A new tool changes what every request to the provider holds: the athlete runs the
+  real-call check before the push (R402).
+- Not yet: the frontend's page and the Calendar's mark (another writer), the record of
+  the checks, and part 2 (publishing a race day).
+
 ---
 
 ## 18. Risks and open items
@@ -24121,7 +24193,7 @@ of it: it is stage 2.
 | R96 | The lighter days' numbers come from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): 3 to 5 lighter days before a B event, 3 by default, and a session on a lighter day held to its easy template's least rounded up to five minutes (`easy_least`; 30 minutes for a run or a swim, 45 or 60 for a ride in the Polarized file). Found in part 2 of step 15 of stage 3 | A B event's days before it may be too light or too heavy for the athlete; a lighter day cannot hold an easy session longer than its least, even where the week would carry it | Open, each a default until reviewed after a season |
 | R97 | A week with a B or a C event aims at its weights' share of the target it would have without them: a lighter day weighs the file's last taper factor (0.45 in the three shipped files), a use of the factor that is the checker's, not the file's sources'; a file with no taper factor weighs a lighter day 1 (ruling of the checker 9). The race's own load is planned nowhere and projected nowhere: the event's day weighs 0, so fitness projected through the week leaves the race out. Found in part 2 of step 15 of stage 3 | A week with a race aims lower than the race and its days make it, and the fitness projected after it is lower than the race will make it, so the week after may aim lower than it could | Open: the athlete reviews the eighth reference athlete's weeks (11.3) and the rule of the target, a review meant to come before the push of part 2 (PR 65, merged on 2026-12-09) and not recorded here |
 | R98 | An event has no sport and no hour: it counts in `W-KEYS` overall and not per sport, and `W-SPACING` and `W-CROSS` do not read it (rulings of the checker 2 and 3). A brief stored with a plan binds "Make again", so a week whose brief asks the most key sessions of its phase, with a B or a C event added after it was made, is not made again: `no_week_passes` with `W-KEYS` in the way, and the options do not offer it (ruling of the checker 20). Found in part 2 of step 15 of stage 3 | A key ride may be planned the day after a race run, or a key session a few hours after a race, with no warning; and an athlete who asked for the most key sessions in a week's brief cannot make that week again beside an event added since, but can generate it again or edit it by hand | Open. Ruling 20 waits for the athlete's choice between that refusal and a rebuild that gives up the brief's last key session; the rest waits for an event with a sport and an hour, with step 17 |
-| R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Narrowed on 2026-12-10: the follow-up to the coach's instructions corrected the five sentences of the prompt and says B and C events, their lighter days and the fields that give them (15.4). Open: follow-ups for the Calendar, for the three coach notes (each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models |
+| R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Narrowed on 2026-12-10: the follow-up to the coach's instructions corrected the five sentences of the prompt and says B and C events, their lighter days and the fields that give them (15.4). Open: follow-ups for the Calendar, for the three coach notes (each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models. Narrowed on 2026-12-18 by step B2 of stage 5: the Calendar shows each event on its day (4.1). Open: the three coach notes and a draft's events |
 | R100 | Few drawn weeks hold a session on a lighter day: about 7 in 300 of the weeks the properties draw with events, so the lighter days' rules (no key session, no brick, every session at its least, no long session there) are held mostly by tests worked out by hand and by the eighth reference athlete. Found in part 2 of step 15 of stage 3 | A fault of the lighter days in a shape no hand test has could pass the properties | Open: a strategy that draws a B event inside the week more often would hold them better |
 | R101 | Reverting an older change sets every session of it back to how it was before that change, so what later changes did to those same sessions is lost with it (decided by the athlete on 2026-12-08, step 13 of stage 3; 12.4). Found in step 13 of stage 3 | A revert of an older change can undo more than that change: the later work on its sessions | Open, accepted: the entry says so beside its Revert, "A later change also changed these sessions. Reverting this one sets them back to how they were before it, so that later change to them is lost too." (`changed_later`, 4.2), and the preview shows the week now and after like any change before anything is applied |
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
@@ -24338,3 +24410,7 @@ of it: it is stage 2.
 | R373 | A cycling event with only a distance has no range and no warm-up (the checker's ruling 4), and so has a swimming event with only a duration, a reading of that ruling by the step's writer: the proposal gave a swim by distance alone. Found in step B1 of stage 5 (10.6) | The athlete sees a sentence and no numbers until the event's duration, or distance, is given | Open: a confirmation of the reading for the swim is owed |
 | R374 | A race day is no planned session (the checker's ruling 2): its ride outdoors by heart rate above low intensity is refused by 10.5 only for a planned key ride, and nothing validates a race day. Its ride's FTP equivalent cannot be ridden by power on the athlete's road bike, which has no power meter (1.4). Heart rate lags in a short effort; a triathlon's ride has no known duration, so the sentence that says so is never on it. Found in step B1 of stage 5 (10.6) | In a sprint's ride, or a surge of a warm-up, the heart rate reads below its range in the first minutes whatever the effort | Open |
 | R375 | A warm-up says nothing of the time between it and the start, nor whether the course allows a swim before an open-water start (R51); a custom triathlon takes the warm-up of the row its ride takes, a pick no source gives. Found in step B1 of stage 5 (9.8) | A warm-up that cannot be done as written on the day | Open |
+| R399 | The coach names an event by its day, not by its id (step B2 of stage 5): `get_athlete_state` gives the events in force with no id, and one day holds at most one event in force by the goals' rule (3.2). A change of that rule would make a day name two events | The coach reads the race day of another event of the same day | `get_race_day` takes the first event in force of the day; a change of the rule changes the tool's argument, or `get_athlete_state` gives ids |
+| R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
+| R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
+| R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push |

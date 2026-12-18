@@ -266,6 +266,14 @@ both sides on every push.
   time from the first to the last day the server gives: it decides no start. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
+- An event's race day (`app/api/race_day.py`, spec 10.6, step B2 of stage 5) is
+  worked out when read by `app/planner/race.py` against the thresholds in force on
+  the athlete's today, and stored nowhere; it is no session of the week. Only an event
+  in force has one; anything else is not found with one sentence. Its fields carry
+  their units in their names, and `race_day_answer` is the one place that turns the
+  planner's `RaceDay` into words: the route and the coach's `get_race_day` both use it,
+  and the examples are made by it. The Calendar's days list their events (`state`
+  says whether one has a race day), so the frontend compares no dates.
 - The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
   only, read through `store.generated_weeks`, each as its newest plan stored it. A
   week's planned figures are worked out when read from the sessions that stand in
