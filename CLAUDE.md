@@ -75,6 +75,7 @@ local database, and prints counts only:
 ```bash
 docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
+docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -176,9 +177,9 @@ both sides on every push.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
   with the measurement that settled it. Change what normalized power, the power
-  curve, a stream check or the time at each heart rate
-  (`heart.time_at_heart_rate`) returns and you must raise `MODEL_VERSION` in
-  `compute.py`, which makes every activity due again (it is 3). The load is not
+  curve, a stream check, the time at each heart rate (`heart.time_at_heart_rate`)
+  or the grade factor (`grade.py`) returns and you must raise `MODEL_VERSION` in
+  `compute.py`, which makes every activity due again (it is 4). The load is not
   among them: a changed load formula needs no new version, because the rebuild of
   the loads brings every stored load in line. A run's and a swim's load are pure
   functions in `paced.py` and read no stream. The heart-rate load is
@@ -188,6 +189,13 @@ both sides on every push.
   out from that (`hr_load`), never from the streams again. Its weighting is one of
   the two published constants (`WEIGHTINGS`), chosen in the profile; no test,
   comment, commit or document may say which one is the athlete's or that one fits.
+  A run's grade factor (`grade.py`, spec 8.3) is stored by the same pass
+  (`activity.grade_factor`) for a run outdoors with a time, a distance and an
+  altitude stream, and no load reads it yet. How a descent counts and the window
+  (`DESCENTS`, `WINDOW_M`) wait for the measurement `python -m
+  app.athlete.grade_check`: read-only, counts only, and it runs on a database with
+  or without migration 0037. Intervals.icu's `gap` is kept as sent
+  (`activity.intervals_gap`); its unit is a Verify.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve
