@@ -169,6 +169,12 @@ entered in the application (Settings screen, section 4.4).
   the estimate at that moment, in whole watts (16). The claim says "this is our
   estimate now", whatever the estimate makes of the FTP in force. A value typed
   over the estimate counts as typed.
+  - Since step A5 of stage 5 there are two estimates (8.2), and the one held to is
+    the one the verdict of that moment rests on (its basis): the 20-minute one
+    wherever it leads, the one from shorter efforts where that one speaks. The
+    stored row says `estimated` and nothing more: the table's sources are three and
+    no migration was made, so which estimate was taken cannot be told from it
+    later (R379).
   - The first day is the athlete's statement, like for any value: an estimate may
     be confirmed to hold from an earlier day. It is always the estimate of the 90
     days that end today, whatever that day is.
@@ -176,7 +182,8 @@ entered in the application (Settings screen, section 4.4).
   candidate for the first one, next to what Intervals.icu holds and a value typed
   by hand. Nothing is called proposed then, because nothing holds to measure
   against. Once an FTP holds, the estimate is proposed only when it stands above
-  it (8.2).
+  it (8.2). Since step A5 of stage 5 that is either estimate, the 20-minute one
+  leading; neither ever proposes a lower FTP.
 - **From a day.** A confirmed value holds from a day on the athlete's calendar:
   today, or an earlier day the athlete names, never a day to come. The value
   that holds on a day is the one with the latest first day not after it.
@@ -2706,6 +2713,13 @@ between the two (below).
   supports it, with the efforts behind it as a table; how many rides of the
   period still wait for their numbers; and a sentence for the verdict. With no
   ride of the 90 days reaching 20 minutes, it says that there is no estimate.
+  - Since step A5 of stage 5 (backend built, the screen to follow): the estimate
+    from shorter efforts beside it, 95% of the critical power of the efforts from
+    3 to 15 minutes, with the efforts behind it and the server's fixed sentence of
+    what it assumes; the verdict says which of the two it rests on (`basis`), and
+    with no 20 minutes the estimate from shorter efforts stands alone. Use this
+    puts in the value of the estimate the verdict rests on. Its numbers are
+    proposed and not yet accepted by the athlete.
   - **Use this** puts the estimate into the FTP's form, to be confirmed there
     with the source `estimated`. It is there in every state that has an
     estimate, so lowering the FTP to it is the athlete's to choose.
@@ -5008,6 +5022,36 @@ are defaults the athlete has not reviewed (R9).
   - **Confirming it** is a confirmation like any other, with the source
     `estimated`, which the server holds to the estimate of that moment (3.1, 16).
     Rides that still wait do not block it.
+  - **The estimate from shorter efforts** (step A5 of stage 5, stage pick 2a; the
+    checker's pick 1a, which the athlete has yet to confirm: it may be taken as the
+    FTP with one confirmation). Its numbers are **proposed, not yet accepted by the
+    athlete**; they are named constants in `app/athlete/ftp.py` with their sources
+    beside them, and the tests read the constants.
+    - It is 95% of the critical power of the cross-check's own fit (the same nine
+      durations), worked out as watts × 19 / 20 and rounded as the first, a half
+      going up. The sources' range is 0.93 to 0.97.
+    - It stands only when the fit may stand alone: at least 3 of the nine durations,
+      the shortest 5 minutes or less and the longest 12 minutes or more. Efforts of
+      different days of the 90 may be mixed, as the 20-minute one and the
+      cross-check already are.
+    - **Which one speaks.** The 20-minute estimate leads wherever it exists. The one
+      from shorter efforts speaks only where there is no 20-minute estimate, or
+      where that one is not above the FTP in force (in line or below) and the other
+      is more than 2% above. Neither ever proposes a lower FTP. The answer says which
+      the verdict rests on, its basis: `twenty_minutes` or `shorter_efforts`.
+    - With the second estimate the verdicts read: `no_estimate`, neither estimate;
+      `candidate`, no FTP confirmed, the 20-minute estimate where it exists, the
+      other otherwise; `proposed`, the 20-minute estimate more than 2% above and
+      supported, or the other more than 2% above where it speaks (it has no
+      cross-check: it is the fit); `unsupported`, only of the 20-minute estimate;
+      `in_line` and `below`, of the estimate the verdict rests on.
+    - What it assumes is said in a fixed sentence the server gives: "This FTP comes
+      from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the
+      power they point to. It assumes each was ridden as hard as you could hold for
+      that long; if some were not, it can be too high or too low."
+    - How it would have stood on the local copy is measured by `python -m
+      app.athlete.ftp_check` (counts only, read-only, the columns of migration 0006
+      alone); the checker runs it, and its counts are recorded here once taken.
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -13477,7 +13521,10 @@ no job changes a week under way.
   words it: the basis (`reference_load`, `reference_monday`, `raise_held`), each key
   template's level (`template_id`, `level`, `after`, `counted`, `needed`, and `run`,
   each session's `id`, `day` and `outcome`), and the FTP proposal only when one stands
-  (`value`, `in_force`); and `levels`, the levels Generate would take
+  (`value`, `in_force`), its rule saying which estimate it rests on (8.2):
+  `proposal_stands` the best 20 minutes, `shorter_proposal_stands` the efforts shorter
+  than them (since step A5 of stage 5; a report stored before holds
+  `proposal_stands`, the only estimate there was, and reads back as such); and `levels`, the levels Generate would take
   (`Adaptation.levels()`). `report_from_json` reads it back; a report written and
   read back from PostgreSQL equals the one built (a test on the database holds it).
 - **The comparison** (`same_report`) is of the JSON, sentences included, so a report
@@ -16630,6 +16677,13 @@ holds one entry per threshold:
   with fewer than two of its durations: `critical_power`, `difference` from the
   unrounded estimate, `tolerance` (0.03), `supports`, and the `efforts` that
   entered the fit, each with its seconds, watts and day.
+- since step A5 of stage 5: `basis`, which estimate the verdict rests on
+  (`twenty_minutes` or `shorter_efforts`, null with neither); and `shorter`, null
+  when the fit may not stand alone: `value` in whole watts, `watts` unrounded,
+  `share` (0.95, proposed), `critical_power`, `difference` from the FTP in force
+  (null with none), `margin` (0.02), the `efforts` of the fit, and `assumes`, the
+  fixed sentence of what it assumes (8.2). `POST /athlete/thresholds` with the
+  source `estimated` holds the value to the estimate the basis names.
 
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
@@ -23832,6 +23886,16 @@ Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
 of it: it is stage 2.
 
+**Step A5, the FTP estimated from shorter efforts too** (begun 2026-12-18). Stage
+pick 2a. The backend is built on `stage-5/ftp-shorter-efforts`, not pushed: a
+second estimate (8.2), the verdict's basis, taking it (3.1, R379), the route's fields
+(16), the weekly report's rule (13.3) and the coach's `ReportProposal`, and the
+measuring command `python -m app.athlete.ftp_check`. The screen follows from the
+example. Open before it merges: the athlete accepts the numbers (the share 0.95, at
+least 3 durations, the shortest at most 5 minutes, the longest at least 12) and the
+checker's pick 1a; the checker runs the measure on the local copy and its counts are
+recorded in 8.2.
+
 ---
 
 ## 18. Risks and open items
@@ -23862,7 +23926,7 @@ of it: it is stage 2.
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Closed in step 6 of stage 4 (2026-12-17) by ruling 1 of 13.3: the job works out the week it judges from the athlete's today, the latest week whose Sunday is today or earlier, so a run on either side of the athlete's midnight, a late run or a run by hand judges the same week (a test holds Monday 00:27 UTC for an athlete still on Sunday and one already on Monday). The cron lines are in UTC and the `timezone` key is not relied on; it stays unconfirmed (5.5) |
-| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
+| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak. Since step A5 of stage 5 (built, numbers not yet accepted) an estimate from shorter efforts, 95% of the critical power of the efforts from 3 to 15 minutes, speaks where the 20-minute one is absent or not above, so the bike can show progress without an all-out 20 minutes; how it would have stood on the year is measured by `app.athlete.ftp_check` (8.2) |
 | R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Closed on 2026-12-03, decided by the athlete in the plan of step 9 of stage 2: the methodology file's taper rules, two weeks in the Polarized file, and the event's duration is not read. When the plan has fewer weeks than the taper, the taper keeps its last weeks (3.2, 9.4, 10.2) |
 | R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: the sports practiced are set on Settings and stored on the athlete's row, any of bike, run and swim, at least one, the bike alone to start with, and a save is just the new set (3.1, 4.4, 6, 16). What it left: nothing read them yet. Since step 9 of stage 3 the planner can plan any set of the three sports given it, and reads no profile. Since step 10 of stage 3 (2026-12-07) Generate plans the profile's sports, whatever the event, the base names them (3.2), and a practiced sport that no window allows is missing (4.4): the sports practiced decide which sessions a plan has. Nothing of this risk still stands; which models read them is said with each model (8) |
 | R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: `GET/PUT /athlete` is built (16), and the Profile section of Settings reads and sets the sports practiced (R27, 4.4). What it leaves: the time zone stays Intervals.icu's. The sync copies it at each sync, Settings shows it and says that it is changed there, and no route sets it. Units are metric and are not collected (3.1) |
@@ -24146,3 +24210,5 @@ of it: it is stage 2.
 | R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
 | R347 | A key session's measured work is sent as seconds in, below and above its range and missing (`missing_seconds`, the page's `rest` renamed: a key containing "rest" fails the tools' test of what is never returned), and as `in_share`; the ceiling as `share_above` and the server's `over` (15.3) | None known; the names differ from the page's, which a reader of both may trip on | Accepted: the rename is in the tool and its test only |
 | R348 | A session a change of the rules inside a week touches is stored as one changed by hand, `manual` and locked: added, replaced, moved or eased (13.2, "Inside the week as built"; 12.4). Found in step 11 of stage 4 | The Calendar and Planning say "Changed by hand" of a change the rules proposed; a key session the rules moved is left on a second red day (`red_key_locked`) and cannot be moved by them again; Make again keeps every session they touched | Left as it is by the checker's ruling of step 11 of stage 4 (2026-12-18): the athlete applied the change, and a lock keeps it; the athlete can unlock a session on Planning. Told to the athlete on 2026-12-18; open for the athlete's word |
+| R379 | An FTP taken from the estimate from shorter efforts is stored with the source `estimated`, like one from the best 20 minutes: the threshold table's check allows three sources, and step A5 of stage 5 made no migration (3.1, 8.2) | Which estimate an FTP came from cannot be told later from its row; a screen or the coach that lists the FTP's history cannot say "from shorter efforts" | Open. A fourth source, or a column for the basis, needs a migration and a ruling; until then the verdict's basis is said only while the proposal is read |
+| R380 | The estimate from shorter efforts rests on best efforts from rides, not on trials, and its numbers (0.95, 3 durations, 5 and 12 minutes) are proposed and not yet accepted (8.2) | An effort ridden below its limit moves the fit's critical power, in a direction no published source gives; the estimate can be too high or too low | Open. The screen says so in the server's fixed sentence; the athlete accepts the numbers or others; `app.athlete.ftp_check` measures how the estimate lies against the 20-minute one on the local copy |

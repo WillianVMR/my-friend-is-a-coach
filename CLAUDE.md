@@ -430,6 +430,17 @@ both sides on every push.
   athlete's, from the estimate shown with its evidence. What still waits is the
   sync's own two conditions (`streams.to_fetch`, `compute.to_compute`), not a
   third.
+- Since step A5 of stage 5 there are two estimates: the 20-minute one and one from
+  shorter efforts (`shorter_estimate`, a share of the cross-check's own fit, standing
+  only when `stands_alone`). The 20-minute one leads wherever it exists; the other
+  speaks only where there is none, or where that one is not above the FTP in force.
+  `Assessment.basis` says which a verdict rests on, and `Assessment.value` is what
+  taking it stores: `_hold_to_the_estimate` and the weekly report read those, never
+  `estimate.value` alone. The numbers of the second (`SHORTER_*`) are proposed and not
+  yet accepted by the athlete; tests read them, never their values. The stored row
+  says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
+  copy, counts only, read-only, on the columns of migration 0006 alone; never run it
+  yourself against a database with real training.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
