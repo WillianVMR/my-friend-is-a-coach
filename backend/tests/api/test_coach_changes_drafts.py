@@ -696,6 +696,8 @@ def test_a_chat_request_to_move_a_session_is_the_editors_preview_and_changes_not
     )
 
     assert asked.status_code == 200, asked.text
+    # The reply holds no number, and the number check lists none.
+    assert shown(api, conversation)["messages"][-1]["unsupported_numbers"] == []
     (draft,) = changes_shown(api, conversation)
     preview = api.post(PREVIEW, json={"week_start": MONDAY, "commands": [move]})
     assert preview.status_code == 200, preview.text
