@@ -6,6 +6,7 @@ swim, no intervals, and a swim whose intervals are refused.
 
 import io
 import re
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
@@ -14,7 +15,7 @@ import pytest
 from app.ingestion import check
 from app.ingestion.check import band, run_laps
 from app.ingestion.intervals import IntervalsClient, IntervalsRequestError
-from app.ingestion.schemas import Activity, ActivityIntervals
+from app.ingestion.schemas import Activity, ActivityInterval, ActivityIntervals
 from app.settings import Settings
 from tests.conftest import make_settings
 from tests.ingestion import payloads
@@ -71,6 +72,27 @@ def test_the_probe_says_what_the_intervals_of_the_pool_swims_are(
         "  an interval of 400 m or longer: 2",
         # The sets' rests have no moving time.
         "  every moving time above zero: 2 of 3",
+        # The WORK intervals alone: 100 of 100, 1450 of 1450, 987.5 of 1000.
+        "  the WORK intervals' distances alone add up to the swim's within 1%: 2 of 3",
+        "  every WORK distance a whole number of pool lengths: 2 of 3",
+        # 4 intervals against a lap count of 2; 7 against 7; 1 against 1.
+        "  not as many intervals as icu_lap_count: more on 1, fewer on 0",
+        # The sets hold 400, 200, 400 and 450.
+        "  a WORK interval of exactly 200 m and one of exactly 400 m: 1; either: 1",
+        "Intervals' distances by type: WORK above zero 9, zero 0, none 0; "
+        "RECOVERY above zero 0, zero 3, none 0; other above zero 0, zero 0, none 0",
+        "WORK intervals with a distance above zero: 9",
+        # 25 four times; 200; 400 twice; 450; 987.5.
+        "  by distance: under 100 m 4, 100 to under 200 m 0, 200 m 1, "
+        "over 200 to under 400 m 0, 400 m 2, over 400 to 800 m 1, over 800 m 1",
+        # 987.5 m is 12.5 m from 1000, within the 50 m pool's length.
+        "  in a swim with a pool length: 9; a whole number of pool lengths 8, not 1; "
+        "of those not, within a pool length of a whole number of 50 m 1",
+        "  average speed within 2% of distance over moving time: 9 of 9",
+        # Every made-up interval's elapsed time is its moving time and 7 s.
+        "Moving time equal to elapsed time: WORK 0 of 9, RECOVERY 0 of 3, other 0 of 0",
+        # Of the five pool swims, the one whose length came as text too.
+        "Pool lengths of the pool swims: 25 3, 50 1, not a number 1",
     ]
 
 
@@ -93,7 +115,12 @@ def test_the_probe_sends_nothing_but_reads_of_the_90_days_and_the_pool_swims(
 def test_the_probe_prints_no_value_id_label_date_or_name(
     client: IntervalsClient, server: FakeIntervals
 ) -> None:
-    output = "\n".join(run(client, server))
+    # A pool's length is the one number of a record printed, tallied: it is not personal.
+    lines = [line for line in run(client, server) if not line.startswith("Pool lengths of")]
+    output = "\n".join(lines)
+    # The fixed bands and names of distances are words of the probe, not values.
+    for words in (*check.DISTANCE_BANDS, "a whole number of 50 m"):
+        output = output.replace(words, "")
 
     for private in (
         "i700",
@@ -159,6 +186,20 @@ def test_without_any_swim_the_probe_asks_nothing_more(
         "  an interval of 200 m or longer: 0",
         "  an interval of 400 m or longer: 0",
         "  every moving time above zero: 0 of 0",
+        "  the WORK intervals' distances alone add up to the swim's within 1%: 0 of 0",
+        "  every WORK distance a whole number of pool lengths: 0 of 0",
+        "  not as many intervals as icu_lap_count: more on 0, fewer on 0",
+        "  a WORK interval of exactly 200 m and one of exactly 400 m: 0; either: 0",
+        "Intervals' distances by type: WORK above zero 0, zero 0, none 0; "
+        "RECOVERY above zero 0, zero 0, none 0; other above zero 0, zero 0, none 0",
+        "WORK intervals with a distance above zero: 0",
+        "  by distance: under 100 m 0, 100 to under 200 m 0, 200 m 0, "
+        "over 200 to under 400 m 0, 400 m 0, over 400 to 800 m 0, over 800 m 0",
+        "  in a swim with a pool length: 0; a whole number of pool lengths 0, not 0; "
+        "of those not, within a pool length of a whole number of 50 m 0",
+        "  average speed within 2% of distance over moving time: 0 of 0",
+        "Moving time equal to elapsed time: WORK 0 of 0, RECOVERY 0 of 0, other 0 of 0",
+        "Pool lengths of the pool swims: none",
     ]
 
 
@@ -295,16 +336,255 @@ def test_nothing_is_told_of_a_swim_with_no_pool_length_lap_count_or_distance() -
     assert facts.as_many_as_lengths is None
 
 
+def test_the_work_intervals_alone_are_told_when_a_rest_has_no_distance() -> None:
+    swim, answer = _swim_and_answer(
+        [(400.0, "WORK"), (None, "RECOVERY"), (600.0, "WORK")], distance=1000.0, pool_length=25.0
+    )
+
+    facts = check.swim_laps(swim, answer)
+
+    # Every interval: not told, and not whole; the WORK intervals alone: both yes.
+    assert (facts.adds_up, facts.whole_lengths) == (None, False)
+    assert (facts.work_adds_up, facts.work_whole_lengths) == (True, True)
+    assert facts.work_exactly_200_400 == (False, True)
+
+
+@pytest.mark.parametrize(
+    ("intervals", "adds_up", "whole"),
+    [
+        # A WORK interval without a distance: the sum is not told; the others are whole.
+        ([(500.0, "WORK"), (None, "WORK")], None, True),
+        # 525 of 500 is off by more than 1%, and 21 lengths; 512.5 is 20.5 lengths.
+        ([(525.0, "WORK"), (0.0, "RECOVERY")], False, True),
+        ([(512.5, "WORK")], False, False),
+        # A WORK interval of zero is left out of whole lengths; nothing above zero, not told.
+        ([(0.0, "WORK"), (500.0, "RECOVERY")], False, None),
+        # No WORK interval: neither is told.
+        ([(500.0, "RECOVERY")], None, None),
+    ],
+)
+def test_the_work_intervals_facts(
+    intervals: list[tuple[float | None, str]], adds_up: bool | None, whole: bool | None
+) -> None:
+    swim, answer = _swim_and_answer(intervals, distance=500.0, pool_length=25.0)
+
+    facts = check.swim_laps(swim, answer)
+
+    assert (facts.work_adds_up, facts.work_whole_lengths) == (adds_up, whole)
+
+
+@pytest.mark.parametrize(("lap_count", "beyond"), [(3, 0), (2, 1), (5, -2), (None, None)])
+def test_how_many_intervals_beyond_the_lap_count(lap_count: int | None, beyond: int | None) -> None:
+    swim, answer = _swim_and_answer([100.0, 100.0, 100.0], icu_lap_count=lap_count)
+
+    assert check.swim_laps(swim, answer).beyond_lap_count == beyond
+
+
+def test_swims_with_200_and_400_and_more_or_fewer_intervals_are_counted(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(
+        [
+            payloads.swim(
+                "i700011", "2026-11-11T06:00:00", 600.0, pool_length=25.0, icu_lap_count=1
+            ),
+            payloads.swim(
+                "i700012", "2026-11-10T06:00:00", 200.0, pool_length=25.0, icu_lap_count=5
+            ),
+            payloads.swim("i700013", "2026-11-09T06:00:00", 300.0, pool_length=25.0),
+        ]
+    )
+    server.reply(
+        {"icu_intervals": [payloads.interval(199.9, 200.0), payloads.interval(400.2, 400.0)]}
+    )
+    server.reply({"icu_intervals": [payloads.interval(200.0, 200.0, kind="RECOVERY")]})
+    server.reply({"icu_intervals": [payloads.interval(300.0, 300.0)]})
+    output = io.StringIO()
+
+    run_laps(client, today=TODAY, out=output)
+
+    lines = output.getvalue().splitlines()
+    assert "  not as many intervals as icu_lap_count: more on 1, fewer on 1" in lines
+    # A RECOVERY interval of 200 m is not one.
+    assert "  a WORK interval of exactly 200 m and one of exactly 400 m: 1; either: 1" in lines
+
+
+@pytest.mark.parametrize(
+    ("distance", "name"),
+    [
+        (25.0, "under 100 m"),
+        (99.9, "under 100 m"),
+        (100.0, "100 to under 200 m"),
+        (199.7, "100 to under 200 m"),
+        (199.75, "200 m"),
+        (200.25, "200 m"),
+        (200.3, "over 200 to under 400 m"),
+        (399.7, "over 200 to under 400 m"),
+        (400.0, "400 m"),
+        (400.3, "over 400 to 800 m"),
+        (800.0, "over 400 to 800 m"),
+        (800.1, "over 800 m"),
+    ],
+)
+def test_the_bands_of_a_work_intervals_distance(distance: float, name: str) -> None:
+    assert check.distance_band(distance) == name
+
+
+@pytest.mark.parametrize(
+    ("distance", "pool", "whole", "nearly"),
+    [
+        (100.0, 25.0, True, True),
+        # 112.5 m in a 25 m pool: 4.5 lengths, 12.5 m from 100.
+        (112.5, 25.0, False, True),
+        # A yard pool: 137.5 m is 6.015 lengths, 12.5 m from 150; 165 m, 15 m from 150.
+        (137.5, 22.86, False, True),
+        (165.0, 22.86, False, True),
+        # 85 m in a 10 m pool: 8.5 lengths, 15 m from 100, more than a length.
+        (85.0, 10.0, False, False),
+    ],
+)
+def test_whole_lengths_and_nearly_a_whole_number_of_50_m(
+    distance: float, pool: float, whole: bool, nearly: bool
+) -> None:
+    assert check.whole_lengths_of(distance, pool) is whole
+    assert check.nearly_fifties(distance, pool) is nearly
+
+
+@pytest.mark.parametrize(
+    ("distance", "kind"), [(None, "none"), (0.0, "zero"), (-1.0, "zero"), (0.1, "above zero")]
+)
+def test_what_an_intervals_distance_is(distance: float | None, kind: str) -> None:
+    assert check.distance_kind(distance) == kind
+
+
+def test_intervals_are_counted_by_type_and_distance(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([payloads.SWIM_LAPS_AS_SETS])
+    server.reply(
+        {
+            "icu_intervals": [
+                payloads.interval(None, 30.0),
+                payloads.interval(0.0, 30.0),
+                payloads.interval(None, 30.0, kind="RECOVERY"),
+                payloads.interval(50.0, 30.0, kind="WARMUP"),
+                payloads.interval(50.0, 30.0, kind=None),
+            ]
+        }
+    )
+    output = io.StringIO()
+
+    run_laps(client, today=TODAY, out=output)
+
+    assert (
+        "Intervals' distances by type: WORK above zero 0, zero 1, none 1; "
+        "RECOVERY above zero 0, zero 0, none 1; other above zero 2, zero 0, none 0"
+    ) in output.getvalue().splitlines()
+
+
+@pytest.mark.parametrize(
+    ("record", "agrees", "equal"),
+    [
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": 1.0}, True, None),
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": 1.019}, True, None),
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": 0.981}, True, None),
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": 1.021}, False, None),
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": 0.979}, False, None),
+        ({"distance": 100.0, "moving_time": 0.0, "average_speed": 1.0}, None, None),
+        ({"distance": 100.0, "moving_time": 100.0, "average_speed": None}, None, None),
+        ({"moving_time": 90.0, "elapsed_time": 90.0}, None, True),
+        ({"moving_time": 90.0, "elapsed_time": 97.0}, None, False),
+        ({"moving_time": None, "elapsed_time": 97.0}, None, None),
+    ],
+)
+def test_speed_agrees_and_moving_time_equals_elapsed_time(
+    record: dict[str, Any], agrees: bool | None, equal: bool | None
+) -> None:
+    interval = ActivityInterval.model_validate(record)
+
+    assert check.speed_agrees(interval) is agrees
+    assert check.moving_is_elapsed(interval) is equal
+
+
+def test_moving_time_equal_to_elapsed_time_and_speeds_are_counted_by_type(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([payloads.SWIM_LAPS_AS_SETS])
+    server.reply(
+        {
+            "icu_intervals": [
+                payloads.interval(100.0, 90.0, elapsed_time=90.0),
+                payloads.interval(100.0, 90.0, average_speed=2.0),
+                payloads.interval(0.0, 20.0, kind="RECOVERY", elapsed_time=20.0),
+                payloads.interval(50.0, 40.0, kind="DRILL"),
+            ]
+        }
+    )
+    output = io.StringIO()
+
+    run_laps(client, today=TODAY, out=output)
+
+    lines = output.getvalue().splitlines()
+    assert "  average speed within 2% of distance over moving time: 1 of 2" in lines
+    assert "Moving time equal to elapsed time: WORK 1 of 2, RECOVERY 1 of 1, other 0 of 1" in lines
+
+
+@pytest.mark.parametrize(
+    ("value", "name"),
+    [
+        (25, "25"),
+        (25.0, "25"),
+        (50.0, "50"),
+        (22.86, "22.86"),
+        (33.333, "33.333"),
+        (None, "none"),
+        ("25m", "not a number"),
+        (True, "not a number"),
+        (float("nan"), "not a number"),
+    ],
+)
+def test_a_pool_length_as_it_is_printed(value: object, name: str) -> None:
+    assert check.pool_length_name(value) == name
+
+
+def test_pool_lengths_are_tallied_numbers_first(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(
+        [
+            payloads.swim("i700021", "2026-11-11T06:00:00", 500.0, pool_length=50.0),
+            payloads.swim("i700022", "2026-11-10T06:00:00", 500.0, pool_length=22.86),
+            payloads.swim("i700023", "2026-11-09T06:00:00", 500.0, pool_length="x"),
+            payloads.swim("i700024", "2026-11-08T06:00:00", 500.0),
+            payloads.swim("i700025", "2026-11-07T06:00:00", 500.0, pool_length=25),
+            payloads.swim("i700026", "2026-11-06T06:00:00", 500.0, pool_length=25.0),
+        ]
+    )
+    for _ in range(6):
+        server.reply({"icu_intervals": []})
+    output = io.StringIO()
+
+    run_laps(client, today=TODAY, out=output)
+
+    assert output.getvalue().splitlines()[-1] == (
+        "Pool lengths of the pool swims: 22.86 1, 25 2, 50 1, none 1, not a number 1"
+    )
+
+
 def _swim_and_answer(
-    distances: list[float | None], **record: Any
+    distances: Sequence[float | tuple[float | None, str] | None], **record: Any
 ) -> tuple[Activity, ActivityIntervals]:
     distance = record.pop("distance", 1000.0)
     swim = Activity.model_validate(
         payloads.swim("i700009", "2026-11-11T06:00:00", distance, **record)
     )
-    answer = ActivityIntervals.model_validate(
-        {"icu_intervals": [payloads.interval(distance, 30.0) for distance in distances]}
-    )
+    intervals = [
+        payloads.interval(item[0], 30.0, kind=item[1])
+        if isinstance(item, tuple)
+        else payloads.interval(item, 30.0)
+        for item in distances
+    ]
+    answer = ActivityIntervals.model_validate({"icu_intervals": intervals})
     return swim, answer
 
 
