@@ -19,7 +19,9 @@ The three rules, tried in this order, the first that proposes a change answering
    moves 24 to 48 hours later, or becomes an easy session of the same sport and
    length (pick 1a).
 3. `key_not_done`: a key session of a day before today was not done (pick 2a); one
-   is made up in the week, on a free day or in the place of an easy session.
+   is made up in the week, on a free day or in the place of an easy session, and the
+   session not done is marked skipped in the same change (a ruling of the checker
+   during the build, provisional until the athlete confirms it).
 """
 
 from collections.abc import Callable, Mapping, Sequence

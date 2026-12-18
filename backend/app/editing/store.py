@@ -794,9 +794,11 @@ def use_commands(
     )
 
 
-# What the engine proposes of a week read: its commands and the reason they are stored
-# with, or None when it proposes nothing (`app.adaptation.inweek_reads`).
-Proposed = tuple[Sequence[Command], str] | None
+# What the engine proposes of a week read: the week as its commands are applied to (the
+# week read, its editing holding the sessions not done, `Editing.not_done`), its commands
+# and the reason they are stored with; or None when it proposes nothing
+# (`app.adaptation.inweek_reads`).
+Proposed = tuple[WeekToEdit, Sequence[Command], str] | None
 
 
 def use_engine(
@@ -831,8 +833,8 @@ def use_engine(
     proposed = propose(week)
     if proposed is None:
         raise Refused(NOT_AS_PREVIEWED)
-    commands, why = proposed
-    found = _previewed(week, commands)
+    adapting, commands, why = proposed
+    found = _previewed(adapting, commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
     stored = [command_to_json(one) for one in commands]
