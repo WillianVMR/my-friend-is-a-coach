@@ -163,6 +163,15 @@ both sides on every push.
   empty is what "still to fetch" means. Only the channels in `CHANNELS` are stored,
   and positions never are. A channel's bytes are written and read by
   `app/ingestion/encoding.py` (float64, NaN for a missing sample).
+- A pool swim's laps (`app/ingestion/laps.py`, spec 7.2) are fetched as the streams
+  are: one swim per transaction, a bounded batch, no cursor; `activity.laps_fetched_at`
+  and `activity.laps_error` both empty is what "still to fetch" means. Only pool swims
+  that count, by the one rule in `app/ingestion/sport.py` (`POOL_SWIM`) that the
+  probe `check --laps` reads too. They run wherever the streams' pass runs, and in
+  `POST /sync/streams` only in what the streams left of the batch's time. They are
+  stored as Intervals.icu gives them (`activity_lap`): its sets and rests, never its
+  lengths, a distance sometimes missing. The same laps twice write nothing; laps
+  that differ replace the swim's rows whole. Nothing reads them yet.
 - Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
   function of stored fields, applied to the athlete's whole history at the end of
   every reconciliation, and they write only what differs. Anything that sums or
