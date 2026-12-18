@@ -213,16 +213,20 @@ def assess(efforts: Sequence[RunEffort], in_force: int | None) -> Assessment:
     pace = pace_of(found.critical_speed)
     if in_force is None:
         return Assessment(found, pace, None, None, "candidate")
+    return Assessment(
+        found, pace, in_force, (pace - in_force) / in_force, verdict_of(pace, in_force)
+    )
+
+
+def verdict_of(pace: int, in_force: int) -> Verdict:
+    """Faster, in line or slower: `pace` against `in_force`, both in seconds per km."""
     # Both are whole seconds, so "more than 2%" is decided in whole numbers.
     apart = pace - in_force
-    verdict: Verdict
     if 100 * -apart > MARGIN_PERCENT * in_force:
-        verdict = "faster"
-    elif 100 * apart > MARGIN_PERCENT * in_force:
-        verdict = "slower"
-    else:
-        verdict = "in_line"
-    return Assessment(found, pace, in_force, apart / in_force, verdict)
+        return "faster"
+    if 100 * apart > MARGIN_PERCENT * in_force:
+        return "slower"
+    return "in_line"
 
 
 def assess_on(way: Way, runs: Sequence[RunCurves], today: date, in_force: int | None) -> Assessment:
