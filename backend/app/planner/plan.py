@@ -171,6 +171,10 @@ class PlanInputs:
     methodology carries, else None. The ceilings, the brief's limits and every week the plan
     builds read the key templates a plan of that distance takes
     (`app.planner.distance.planned_phase`).
+
+    `raise_held` holds the raise for the plan's first week when it is a build week
+    (`OutlineInputs.raise_held`; step 7 of stage 4): the weekly rules' `Basis.raise_held`
+    after a week above its target, as Generate reads it. False by default.
     """
 
     today: date
@@ -198,6 +202,7 @@ class PlanInputs:
     test: ThresholdTest | None = None
     tests_sha256: str | None = None
     distance: NamedFormat | None = None
+    raise_held: bool = False
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -476,6 +481,7 @@ def _held(inputs: PlanInputs) -> _Held:
         first_position=position,
         events=inputs.events,
         goal=inputs.goal,
+        raise_held=inputs.raise_held,
     )
     outline = build_outline(outline_inputs)
     first = first_week(outline_inputs)
@@ -729,6 +735,19 @@ def empty_phase_text(case: str, broken: Sequence[str]) -> str:
     if case not in _CASES:
         raise ValueError("a stored case is a refusal's or nothing_fits")
     return _with_what_is_in_the_way(SENTENCES[_CASES[case]], ids)
+
+
+def template_name(methodology: LoadedMethodology | None, template_id: str) -> str | None:
+    """The `name` of a key template of `methodology` by its id, found as `title_of` finds a
+    session's template (any phase's merged view); None with no file, or when the file
+    holds no key template of that id (step 7 of stage 4)."""
+    if methodology is None:
+        return None
+    for phase in PHASE_NAMES:
+        for one in methodology.phase(phase).key_sessions.templates:
+            if one.id == template_id:
+                return one.name
+    return None
 
 
 def title_of(

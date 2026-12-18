@@ -8,8 +8,8 @@ of the rules is a constant here and nowhere else, and every rule has an id from 
 closed list with one fixed sentence beside it. A sentence holds no number worked out
 from the athlete's data; the facts are fields.
 
-Nothing here reaches Generate yet: `PlanInputs` is gathered as before, and step 7 of
-stage 4 lets Generate use these rules.
+Since step 7 of stage 4 Generate uses these rules: `week_reading` in
+`app/planner/store.py` takes the levels and the raise held from them.
 
 The picks are the athlete's, made with the step's plan on 2026-12-16; the rulings are
 the checker's, approved with it.

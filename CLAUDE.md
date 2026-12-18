@@ -354,8 +354,7 @@ both sides on every push.
   a sentence holds no number of the athlete's. Their read (`reads.adaptation`)
   writes nothing and reads each input as what reads it already does
   (`key_sessions_planned`, `reference_inputs`, `matches`, `key_work`,
-  `ftp_assessed`). Generate does not read them until step 7 of stage 4: no route,
-  no `PlanInputs` field and no plan changes by them before that.
+  `ftp_assessed`). Generate reads them since step 7 of stage 4 (below).
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
@@ -1880,6 +1879,23 @@ both sides on every push.
   (`app/api/adaptation.py`), so change what a run does there. Which week a report
   judges is decided in `week_judged` alone, from the athlete's today, never from the
   hour of the schedule.
+- Generate follows the weekly rules (spec 13.2, step 7 of stage 4). They enter in
+  one place, `week_reading` in `app/planner/store.py` with `rules=True`, reached
+  through `asked_reading` by Generate, the coach's drafts and the brief's options:
+  the levels are `Adaptation.levels()` and `PlanInputs.raise_held` holds the first
+  build week's raise. Do not read the rules anywhere else, and keep `GET /plan` and
+  `GET /plan/weeks` on the reading without them, which is cheaper. What the rules
+  changed is written beside the copy (`rules_changed`, and `adaptation_report` when
+  Generate was sent one), never compared by `same_inputs`, so a plan stored before
+  still answers for the same inputs; `raise_held` is compared. A brief's load or
+  key level wins over the rules and is then not listed. Planning reads the report
+  through `GET /adaptation/planning`, which writes nothing and reads no rule.
+- The weekly report's block on Planning (`src/pages/planning/ReportBlock.tsx`,
+  words in `reportWords.ts`) stands above Generate and shows the server's report,
+  verdicts and sentences; a template is named by the server's `name`, else its id.
+  "Generate from the report" writes the report again and sends its id only when the
+  run answers the report shown. A test of Planning about something else answers the
+  block's read with `noReportRoutes` (`src/test/report.ts`).
 - Adapting the week under way (spec 13.2, "Inside the week as built") is three pure
   rules in `app/adaptation/inweek.py` that propose one change of the editor's
   commands at a press; the editor is their only judge (applied with no refusal, no

@@ -1672,6 +1672,56 @@ export interface MadeFrom {
    * null for a plan of no distance.
    */
   distance: NamedTriathlonFormat | null
+  /**
+   * What the weekly rules did to the plan (step 7 of stage 4); null for a plan
+   * stored before that step, whose copy holds none of it.
+   */
+  adaptation: MadeFromAdaptation | null
+}
+
+/** The weekly report Generate was sent and confirmed, as the plan's copy holds it. */
+export interface MadeFromReport {
+  id: string
+  /** The Monday of the week the report judged; the plan's week is the week after it. */
+  week_start: string
+  /** When the report was written, an instant. */
+  made_at: string
+}
+
+/** The raise held for the plan's first week, a build week no brief set a load for. */
+export interface MadeFromBasis {
+  part: 'basis'
+  rule: 'raise_held'
+  /** The rule's fixed sentence, shown as sent. */
+  sentence: string
+}
+
+/** A key template the rules moved to its next level, whose level no brief chose. */
+export interface MadeFromTemplate {
+  part: 'template'
+  rule: 'advances'
+  /** The rule's fixed sentence, shown as sent. */
+  sentence: string
+  template_id: string
+  /**
+   * The template's name in the methodology file the plan names; null when
+   * that file is no longer installed or holds no such template.
+   */
+  name: string | null
+  /** Indexes of levels from 0, before and after. */
+  level: number
+  after: number
+}
+
+/** What the weekly rules did to a plan. */
+export interface MadeFromAdaptation {
+  /**
+   * The report Generate was sent and confirmed; null when it was sent none
+   * (generated ahead, from the coach, or from no report shown).
+   */
+  report: MadeFromReport | null
+  /** Only what acted, the basis first, then the templates by id; empty when nothing did. */
+  changes: (MadeFromBasis | MadeFromTemplate)[]
 }
 
 /** The athlete's newest plan. */
@@ -1762,6 +1812,12 @@ export interface GenerateSent {
   replace: boolean
   /** The week's brief; none for the week as the methodology fills it. */
   brief?: BriefSent | null
+  /**
+   * The id of the weekly report Planning showed, which Generate confirms; the
+   * server refuses one that is not the newest of its week (step 7 of stage 4).
+   * None holds Generate to nothing.
+   */
+  report?: string | null
 }
 
 /** What stopped the easy training from being longer. */
@@ -3148,3 +3204,191 @@ export type CoachEvent =
   | { event: 'done'; data: CoachDoneEvent }
   | { event: 'stopped'; data: CoachStoppedEvent }
   | { event: 'error'; data: CoachErrorEvent }
+
+/* --- the weekly report (spec 13.3, stage 4 steps 6 and 7) ------------------- */
+
+/** How the week's load stands against its target, the server's verdict. */
+export type LoadVerdict = 'below' | 'within' | 'above'
+
+/** Why the week's load has no verdict. */
+export type LoadUnjudged = 'not_generated' | 'no_target' | 'series_short'
+
+/** The week's load against its target, as the rules judge it (spec 13.2). */
+export interface ReportLoad {
+  target: number | null
+  done: number | null
+  /** The load done over the target, the server's. */
+  ratio: number | null
+  /** Exactly one of the two is set. */
+  verdict: LoadVerdict | null
+  unjudged: LoadUnjudged | null
+}
+
+/** The activity that carried a planned session out. */
+export interface ReportCarried {
+  id: string
+  day: string
+  seconds: number | null
+  load: number | null
+  time_ratio: number | null
+  load_ratio: number | null
+  /** On the day before or after the session's. */
+  adjacent: boolean
+}
+
+/** The class of a planned session of the week judged (spec 13.1), the server's verdict. */
+export type ReportClass =
+  'done_as_planned' | 'partial' | 'exceeded' | 'missed' | 'unplanned'
+
+/** A planned session of the week judged, and what was done of it. */
+export interface ReportSession {
+  id: string
+  day: string
+  /** "HH:MM" on the athlete's own clock. */
+  start: string
+  sport: string
+  title: string
+  /** Null for a session the coach wrote. */
+  template_id: string | null
+  key: boolean
+  seconds: number
+  load: number
+  /** Null while it has none yet. */
+  kind: ReportClass | null
+  done: ReportCarried | null
+}
+
+/** An activity of the week judged that no session planned. */
+export interface ReportUnplanned {
+  id: string
+  day: string
+  sport: string
+  seconds: number | null
+  load: number | null
+}
+
+/** Which rule set what the next week builds on. */
+export type BasisRule =
+  'builds_on_done' | 'builds_as_planned' | 'raise_held' | 'load_not_judged'
+
+/** What the next week builds on. */
+export interface BasisChange {
+  part: 'basis'
+  rule: BasisRule
+  /** The rule's fixed sentence, shown as sent. */
+  sentence: string
+  reference_load: number
+  reference_monday: string
+  raise_held: boolean
+}
+
+/** What a key session of a template's run came to. */
+export type RunOutcome =
+  | 'missed'
+  | 'partial'
+  | 'over_ceiling'
+  | 'below_range'
+  | 'done'
+  | 'exceeded'
+  | 'not_judged'
+
+/** A session of a key template's run, with its outcome. */
+export interface RunEntry {
+  id: string
+  day: string
+  outcome: RunOutcome
+}
+
+/** Which rule set a key template's level. */
+export type LevelRule = 'advances' | 'holds' | 'at_top'
+
+/** A key template's level now and after, as indexes from 0. */
+export interface TemplateChange {
+  part: 'template'
+  rule: LevelRule
+  sentence: string
+  template_id: string
+  /**
+   * The template's name in the methodology file the report names; null when
+   * that file is no longer installed or holds no such template.
+   */
+  name: string | null
+  level: number
+  after: number
+  counted: number
+  needed: number
+  /** Oldest first. */
+  run: RunEntry[]
+}
+
+/** The bike's FTP proposal that stands. Only the athlete confirms a threshold. */
+export interface ProposalChange {
+  part: 'proposal'
+  rule: 'proposal_stands'
+  sentence: string
+  /** The FTP proposed and the one in force, in watts. */
+  value: number
+  in_force: number
+}
+
+export type ReportChange = BasisChange | TemplateChange | ProposalChange
+
+/** A weekly report as stored (GET /adaptation/report). */
+export interface AdaptationReport {
+  id: string
+  /** When it was written, an instant. */
+  made_at: string
+  methodology_id: string
+  methodology_hash: string
+  /** The week judged, and the Monday of the week to be made. */
+  week_start: string
+  week_end: string
+  next_week: string
+  load: ReportLoad
+  /** In the matching's order. */
+  sessions: ReportSession[]
+  unplanned: ReportUnplanned[]
+  /** The basis, each key template's level, the proposal when one stands. */
+  changes: ReportChange[]
+  /** The levels Generate would take, by template id. */
+  levels: Record<string, number>
+}
+
+/** A run of the weekly adaptation (POST /adaptation/run). */
+export interface AdaptationRun {
+  /** This run stored the report: it differs from the week's newest before it. */
+  stored: boolean
+  report: AdaptationReport
+}
+
+/** Why there is no report of the week judged now. */
+export type PlanningNothingCase =
+  'no_methodology' | 'not_generated' | 'not_written'
+
+export interface PlanningNothing {
+  case: PlanningNothingCase
+  /** The server's sentence, shown as sent. */
+  sentence: string
+}
+
+/** What the report's next week is to Generate now. */
+export type PlanningNextCase = 'generates' | 'made' | 'begun' | 'passed'
+
+export interface PlanningNext {
+  case: PlanningNextCase
+  /** The server's sentence, shown as sent. */
+  sentence: string
+}
+
+/** What Planning's report block shows (GET /adaptation/planning). */
+export interface AdaptationPlanning {
+  /** On the athlete's calendar. */
+  today: string
+  /** The newest report of the week judged now; null with `nothing` saying why. */
+  report: AdaptationReport | null
+  nothing: PlanningNothing | null
+  /** Null exactly when `report` is. */
+  next: PlanningNext | null
+  /** As the Calendar answers it, never null here. */
+  readiness: Readiness
+}

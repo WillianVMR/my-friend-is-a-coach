@@ -31,9 +31,11 @@ from app.adaptation.inweek import (
     NOTHING,
     RULES,
 )
+from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
 from app.api import (
     activities,
     adapt_week,
+    adaptation,
     athlete,
     availability,
     calendar,
@@ -82,7 +84,7 @@ from app.planner.model import (
     flat_steps,
     reason_sentence,
 )
-from app.planner.plan import NOTHING_FITS, empty_phase_text
+from app.planner.plan import NOTHING_FITS, empty_phase_text, template_name
 from app.planner.shares import shares_against
 from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY, limited_by_sentence
@@ -161,6 +163,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "coach-event-done.json": coach.DoneEvent,
     "coach-event-stopped.json": coach.StoppedEvent,
     "coach-event-error.json": coach.ErrorEvent,
+    # The weekly report (step 6 of stage 4), and Planning's read of it (step 7).
+    "adaptation-report.json": adaptation.AdaptationReportAnswer,
+    "adaptation-run.json": adaptation.AdaptationRun,
+    "adaptation-planning.json": adaptation.AdaptationPlanning,
 }
 
 
@@ -205,6 +211,7 @@ def test_every_example_has_a_model() -> None:
         changes,
         adapt_week,
         coach,
+        adaptation,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
@@ -1127,6 +1134,26 @@ def test_the_history_example_says_what_the_history_can_say() -> None:
                 for side in (pair["before"], pair["after"]):
                     if side is not None:
                         assert (side["brick"], side["warned"]) == (None, False)
+
+
+def test_the_adaptation_examples_name_templates_and_say_sentences_as_the_code_does() -> None:
+    """Each template change of the report's and the plan's examples carries the name the
+    installed Polarized file gives it (`template_name`), and each change its rule's
+    sentence (step 7 of stage 4)."""
+    polarized = load_file(INSTALLED_DIR / "polarized_80_20.yaml")
+    report = json.loads((_examples() / "adaptation-report.json").read_text())
+    made_from = json.loads((_examples() / "plan.json").read_text())["plan"]["made_from"]
+    for name in ("adaptation-run.json", "adaptation-planning.json"):
+        assert json.loads((_examples() / name).read_text())["report"] == report
+
+    templates = [one for one in report["changes"] if one["part"] == "template"]
+    templates += [one for one in made_from["adaptation"]["changes"] if one["part"] == "template"]
+    assert templates
+    for one in templates:
+        assert one["name"] == template_name(polarized, one["template_id"])
+        assert one["sentence"] == LEVEL_SENTENCES[one["rule"]]
+    (basis,) = [one for one in report["changes"] if one["part"] == "basis"]
+    assert basis["sentence"] == BASIS_SENTENCES[basis["rule"]]
 
 
 def test_the_adaptation_examples_say_what_the_rules_say() -> None:

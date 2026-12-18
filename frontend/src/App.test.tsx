@@ -24,6 +24,7 @@ import {
   thresholdsExample,
 } from './test/examples'
 import { nothingToOfferRoutes } from './test/editOptions'
+import { noReportRoutes } from './test/report'
 import { renderApp } from './test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -68,6 +69,7 @@ const PLANNING = {
   'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
   // Each week shown reads what an edit of it may hold (step 12 of stage 3).
   ...nothingToOfferRoutes,
+  ...noReportRoutes,
 }
 
 /** What the Statistics screen reads as soon as it opens. */

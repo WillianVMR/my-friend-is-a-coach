@@ -1,6 +1,11 @@
 import { useId } from 'react'
-import type { PlanMethodology, StoredPlan } from '../../api/types'
+import type {
+  MadeFromAdaptation,
+  PlanMethodology,
+  StoredPlan,
+} from '../../api/types'
 import {
+  formatDateTime,
   formatDay,
   formatHeartRate,
   formatNumber,
@@ -8,6 +13,8 @@ import {
   formatWatts,
 } from '../../format'
 import styles from './planning.module.css'
+import own from './report.module.css'
+import { levelsInWords } from './reportWords'
 import { MADE_FOR_DISTANCE } from './words'
 
 /**
@@ -19,6 +26,10 @@ import { MADE_FOR_DISTANCE } from './words'
  * other screens write a load, fitness as Statistics does. When the server says
  * the thresholds were applied, one sentence under the list says so; the screen
  * compares nothing.
+ *
+ * Under them, what the weekly rules changed in the plan, each with its rule's
+ * sentence, and the report Generate confirmed (stage 4 step 7); nothing for a
+ * plan made before that step.
  */
 export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
@@ -96,6 +107,9 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
           made.
         </p>
       )}
+      {from.adaptation !== null && (
+        <RulesChanged adaptation={from.adaptation} />
+      )}
     </section>
   )
 }
@@ -108,4 +122,41 @@ function methodologyInWords(methodology: PlanMethodology): string {
   return methodology.changed
     ? `${methodology.name}. Its file has changed since the plan was made.`
     : methodology.name
+}
+
+/**
+ * What the weekly rules did to the plan: the report it was confirmed from,
+ * when Generate was sent one, then each change with its rule's sentence. A
+ * template is named by the server's name for it, else by its id.
+ */
+function RulesChanged({ adaptation }: { adaptation: MadeFromAdaptation }) {
+  const { report, changes } = adaptation
+  return (
+    <div>
+      <h3 className={own.subheading}>The weekly rules</h3>
+      {report !== null && (
+        <p className={styles.says}>
+          Confirmed from the report of the week of{' '}
+          {formatDay(report.week_start)}, written{' '}
+          {formatDateTime(report.made_at)}.
+        </p>
+      )}
+      {changes.length === 0 ? (
+        <p className={styles.says}>They changed nothing in this plan.</p>
+      ) : (
+        <ul className={own.changes}>
+          {changes.map((one) =>
+            one.part === 'basis' ? (
+              <li key="basis">{one.sentence}</li>
+            ) : (
+              <li key={one.template_id}>
+                <span className={own.what}>{levelsInWords(one)}</span>{' '}
+                {one.sentence}
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+    </div>
+  )
 }

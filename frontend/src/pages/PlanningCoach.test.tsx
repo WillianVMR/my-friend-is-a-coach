@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Plan } from '../api/types'
 import { held, loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
+import { noReportRoutes } from '../test/report'
 import { nothingToOfferRoutes } from '../test/editOptions'
 import {
   coachConversationExample,
@@ -63,6 +64,7 @@ function backend(routes: Record<string, Handler> = {}) {
     'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13':
       json(planWeeksExample),
     ...nothingToOfferRoutes,
+    ...noReportRoutes,
     [LIST]: json(LISTED),
     [ONE]: json(coachConversationExample),
     ...routes,

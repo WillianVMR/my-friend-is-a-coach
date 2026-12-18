@@ -6,6 +6,7 @@ import type { ConversationDetail, ShownSessionsDraft } from '../../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../../test/backend'
 import { itIs } from '../../test/clock'
 import { nothingToOfferRoutes } from '../../test/editOptions'
+import { noReportRoutes } from '../../test/report'
 import {
   calendarExample,
   coachConversationSessionsChangeExample,
@@ -61,6 +62,7 @@ const PLANNING = {
     Response.json(planWeeksExample),
   'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
   ...nothingToOfferRoutes,
+  ...noReportRoutes,
 }
 
 /** The example's offered draft: a whole week of three sports. */
