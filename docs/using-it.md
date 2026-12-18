@@ -256,10 +256,16 @@ is set, which only the production image does.
 The **Settings** screen also holds what plans are made from, and each of its sections
 says that the plan generated on **Planning** reads it.
 
-- **Goal.** One cycling event at a time, with its day, a distance, a duration or
-  both, and a priority, A, B or C. Without one, the plan follows a base. An event
-  can be changed, or set aside, and taken back while its day is still to come and
-  no other is in force. Nothing is deleted.
+- **Goal.** Events and marker goals, several at once; without any, the plan follows
+  a base. An event has its day, up to two years ahead, a discipline, cycling,
+  running, swimming or a triathlon of a named format or legs you give, a distance,
+  a duration or both, and a priority, A, B or C; a B event has 3 to 5 lighter days
+  before it. Two events in force cannot share a day. A marker goal is a threshold
+  to raise, the FTP, the run's threshold pace or the CSS, with the day of its test,
+  a focus block of 6 to 8 weeks ending with the test's week, and a target if you
+  want one. The plan trains the sports you practice, whatever the event. A goal can
+  be changed, or set aside and taken back while its day is still to come, an event
+  only when no other in force is on its day. Nothing is deleted.
 - **Availability.** Windows of time on each day of the week, on your own clock,
   each for any sport or for the sports you tick; at most one or two sessions a day
   and, if you want, a most of hours in a week. Under the week, a single day from
@@ -273,9 +279,9 @@ says that the plan generated on **Planning** reads it.
   progression, the rules, the phases with the length of a build or a peak, and the
   published sources behind the numbers. Four ship: Polarized 80/20, Pyramidal,
   Norwegian and Long distance. Polarized 80/20's numbers are proposed from those
-  sources, and the athlete reviewed and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
-  2026-12-03, and the athlete reviewed and accepted it, and that the file has no
-  peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
+  sources, and the athlete reviewed and accepted them on 2026-12-02. The length of
+  its build, 7 weeks, was added on 2026-12-03, and the athlete reviewed and accepted
+  it, and that the file has no peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
   as none chosen, and the screen says so.
 
 The server checks what you type and says what cannot be, and the form keeps it.
