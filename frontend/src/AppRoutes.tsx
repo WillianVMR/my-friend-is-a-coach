@@ -6,6 +6,7 @@ import { CalendarPage } from './pages/CalendarPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlannedSessionPage } from './pages/PlannedSessionPage'
 import { PlanningPage } from './pages/PlanningPage'
+import { RaceDayPage } from './pages/RaceDayPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StatisticsPage } from './pages/StatisticsPage'
 
@@ -21,6 +22,7 @@ export function AppRoutes() {
             path="/calendar/planned/:id"
             element={<PlannedSessionPage />}
           />
+          <Route path="/calendar/event/:id" element={<RaceDayPage />} />
           <Route path="/planning" element={<PlanningPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
           <Route path="/settings" element={<SettingsPage />} />

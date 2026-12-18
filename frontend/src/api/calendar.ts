@@ -15,6 +15,7 @@ export type {
   Calendar,
   CalendarActivity,
   CalendarDay,
+  CalendarEvent,
   CalendarWeek,
   NoTarget,
   PlannedIntensity,

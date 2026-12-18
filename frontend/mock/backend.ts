@@ -26,6 +26,7 @@ import type {
   Backfill,
   Calendar,
   CalendarActivity,
+  CalendarEvent,
   CalendarMatch,
   CoachEvent,
   CoachSaid,
@@ -68,6 +69,12 @@ import type {
   GenerateSent,
   BriefSent,
   PlannedSport,
+  NamedTriathlonFormat,
+  RaceDay,
+  RaceLeg,
+  RaceTarget,
+  RaceThreshold,
+  RaceWarmup,
   WeekBriefOptions,
   WeekBriefSet,
   MissingCase,
@@ -1468,12 +1475,14 @@ function calendarWeek(
   sports: SportScene,
   weighted: boolean,
   scene: Scene,
+  inputs: Inputs,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
   const days = Array.from({ length: 7 }, (_, offset) => {
     const day = dayAt(monday + offset * DAY_MS)
     return {
       day,
+      events: eventsOnCalendar(inputs, day),
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
       activities: activitiesOn(day, sports, weighted, scene),
     }
@@ -1517,6 +1526,7 @@ function calendar(
   weighted: boolean,
   scene: Scene,
   readinessScene: ReadinessScene,
+  inputs: Inputs,
 ): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
@@ -1528,7 +1538,7 @@ function calendar(
     monday <= startOf(to);
     monday += 7 * DAY_MS
   ) {
-    weeks.push(calendarWeek(monday, planScene, sports, weighted, scene))
+    weeks.push(calendarWeek(monday, planScene, sports, weighted, scene, inputs))
   }
   const first = weeks[0]?.first_day ?? from
   const last = weeks.at(-1)?.last_day ?? to
@@ -2803,6 +2813,15 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 week" moves, adds or replaces lies inside one, and no
  *                 single day, preference or goal of its own
  *                 (`/planning?plan=under-way`)
+ *   race-day      events to look at a race day by (step B2 of stage 5): a
+ *                 half triathlon, A, in force two and a half weeks ahead with
+ *                 every threshold; a 10K run, C, in force some three weeks
+ *                 ahead, answered as if the run's threshold pace were not
+ *                 set; and a gran fondo, A, past, which has no race day. The
+ *                 Calendar lists them on their days
+ *                 (`/calendar?inputs=race-day`, and on a phone the week of
+ *                 one, `/calendar?inputs=race-day&day=<its day>`). Its week,
+ *                 its single days and its preferences are the first scene's
  *   closed-day    as under-way, but today's weekday has no window, so that
  *                 the week's session of today stands on a day with no
  *                 window, as the adapt scene `closed-day` says; the default
@@ -2838,6 +2857,7 @@ const INPUTS = [
   'marker-event',
   'under-way',
   'closed-day',
+  'race-day',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -3012,6 +3032,30 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         ),
         invented('Made-up Summer Classic', 238, null, 420, 'A', 'active'),
       ]
+    case 'race-day':
+      return [
+        invented(
+          'Made-up Bay Half',
+          17,
+          legsAddedUp(HALF),
+          null,
+          'A',
+          'active',
+          'triathlon',
+          'half',
+          HALF,
+        ),
+        invented(
+          'Made-up Riverside 10K',
+          24,
+          10,
+          null,
+          'C',
+          'active',
+          'running',
+        ),
+        invented('Made-up Autumn Gran Fondo', -26, 120, 300, 'A', 'active'),
+      ]
     case 'marker-event':
       // In the tenth or eleventh week after this one, whatever today is.
       return [
@@ -3023,6 +3067,7 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
 }
 
 const OLYMPIC: TriathlonLegs = { swim_km: 1.5, bike_km: 40, run_km: 10 }
+const HALF: TriathlonLegs = { swim_km: 1.9, bike_km: 90, run_km: 21.1 }
 
 /** A triathlon's legs added up, to the metre, as the server adds them. */
 const legsAddedUp = (legs: TriathlonLegs) =>
@@ -3144,6 +3189,436 @@ function markersOf(inputs: Inputs): StoredMarker[] {
     storedMarkers.set(inputs, found)
   }
   return found
+}
+
+// --- an event's race day (step B2 of stage 5) --------------------------------------------------
+
+/**
+ * The events of a day as the Calendar lists them: those not set aside, in
+ * force or past, by priority, A first, then name, as the server orders them.
+ */
+function eventsOnCalendar(inputs: Inputs, day: string): CalendarEvent[] {
+  return eventsOf(inputs)
+    .filter((one) => one.date === day && one.status === 'active')
+    .sort(
+      (a, b) =>
+        a.priority.localeCompare(b.priority) || a.name.localeCompare(b.name),
+    )
+    .map((one) => ({
+      id: one.id,
+      name: one.name,
+      priority: one.priority,
+      discipline: one.discipline,
+      state: stateOf(one) === 'in_force' ? 'in_force' : 'past',
+    }))
+}
+
+const A_RACE_DAY = /^GET \/api\/v1\/goals\/([^/]+)\/race-day$/
+
+/** The server's sentence, copied from `app/api/race_day.py`. */
+const NO_RACE_DAY = {
+  status: 404,
+  body: { detail: 'There is no race day for that goal' },
+}
+
+/** The server's fixed sentence of what the numbers rest on (`BASIS`). */
+const RACE_BASIS =
+  "The ranges are those of the methodology's race-day file, proposed from the sources it names; the numbers are worked out from the thresholds in force today."
+
+/** The server's fixed sentences, copied from `app/planner/race.py`. */
+const HEART_RATE_LAGS =
+  'Heart rate lags in the first minutes of an effort: the range of power says the effort.'
+const RIDE_NEEDS_A_DURATION =
+  "The ride's range needs the event's duration: no speed is assumed from its distance."
+const SWIM_NEEDS_A_DISTANCE =
+  "The swim's range needs the event's distance: no speed is assumed from its duration."
+const RACE_MISSING: Record<RaceThreshold, string> = {
+  ftp: "The FTP is not set, so the ride's range of power is not worked out.",
+  lthr: "The bike's LTHR is not set, so the ride's heart rates are not worked out.",
+  threshold_pace:
+    "The run's threshold pace is not set, so the run's paces are not worked out.",
+  run_lthr:
+    "The run's LTHR is not set, so the run's heart rate ceiling is not worked out.",
+  css: "The CSS is not set, so the swim's paces are not worked out.",
+}
+
+/** The thresholds a race day is worked out against, made up; null for one not set. */
+type RaceThresholds = Record<RaceThreshold, number | null>
+
+const RACE_THRESHOLDS: RaceThresholds = {
+  ftp: 240,
+  lthr: 158,
+  threshold_pace: 270,
+  run_lthr: 166,
+  css: 100,
+}
+
+/**
+ * The thresholds of an event's race day. The stand-in answers the 10K of the
+ * `race-day` scene as if the run's threshold pace were not set, so that a race
+ * day with a threshold missing and one with every threshold stand on one
+ * Calendar; the server has one set of thresholds for the athlete.
+ */
+const raceThresholdsOf = (event: StoredEvent): RaceThresholds =>
+  event.name === 'Made-up Riverside 10K'
+    ? { ...RACE_THRESHOLDS, threshold_pace: null }
+    : RACE_THRESHOLDS
+
+/** A row's range, made up: shares of the bike's LTHR (and of FTP), of the threshold speed, or seconds added to the CSS. */
+type RaceRange =
+  | { anchor: 'lthr'; range: [number, number]; power: [number, number] }
+  | { anchor: 'threshold_pace'; range: [number, number] }
+  | { anchor: 'css'; range: [number, number] }
+
+const whole = (value: number) => Math.round(value)
+
+function raceTarget(range: RaceRange, at: RaceThresholds): RaceTarget {
+  const [low, high] = range.range
+  const none = {
+    share_of_anchor: null,
+    css_offset_s_per_100m: null,
+    target_bpm: null,
+    target_s_per_km: null,
+    target_s_per_100m: null,
+    power_share_of_ftp: null,
+    power_watts: null,
+  }
+  switch (range.anchor) {
+    case 'lthr': {
+      const { lthr, ftp } = at
+      return {
+        ...none,
+        anchor: 'lthr',
+        share_of_anchor: range.range,
+        target_bpm:
+          lthr === null ? null : [whole(lthr * low), whole(lthr * high)],
+        power_share_of_ftp: range.power,
+        power_watts:
+          ftp === null
+            ? null
+            : [whole(ftp * range.power[0]), whole(ftp * range.power[1])],
+      }
+    }
+    case 'threshold_pace': {
+      const pace = at.threshold_pace
+      return {
+        ...none,
+        anchor: 'threshold_pace',
+        share_of_anchor: range.range,
+        // A share of the speed: the faster end is the larger share.
+        target_s_per_km:
+          pace === null ? null : [whole(pace / high), whole(pace / low)],
+      }
+    }
+    case 'css': {
+      const { css } = at
+      return {
+        ...none,
+        anchor: 'css',
+        css_offset_s_per_100m: range.range,
+        target_s_per_100m:
+          css === null ? null : [whole(css + low), whole(css + high)],
+      }
+    }
+  }
+}
+
+/** A triathlon's rows by format, made up; a custom one takes the half's. */
+const TRIATHLON_ROWS: Record<
+  NamedTriathlonFormat,
+  {
+    swim: [number, number]
+    bike: [number, number]
+    power: [number, number]
+    run: [number, number]
+    ceiling: number | null
+  }
+> = {
+  sprint: {
+    swim: [-1, 2],
+    bike: [0.9, 0.95],
+    power: [0.88, 0.95],
+    run: [0.95, 1],
+    ceiling: null,
+  },
+  olympic: {
+    swim: [0, 4],
+    bike: [0.87, 0.92],
+    power: [0.83, 0.9],
+    run: [0.92, 0.97],
+    ceiling: null,
+  },
+  half: {
+    swim: [2, 6],
+    bike: [0.81, 0.88],
+    power: [0.77, 0.83],
+    run: [0.86, 0.91],
+    ceiling: 0.92,
+  },
+  full: {
+    swim: [4, 8],
+    bike: [0.75, 0.82],
+    power: [0.7, 0.76],
+    run: [0.8, 0.85],
+    ceiling: 0.88,
+  },
+}
+
+/** What a leg needs and is not set, in the server's order. */
+function raceMissing(
+  sport: PlannedSport,
+  at: RaceThresholds,
+  ceiling: boolean,
+): RaceThreshold[] {
+  const needed: RaceThreshold[] =
+    sport === 'bike'
+      ? ['ftp', 'lthr']
+      : sport === 'run'
+        ? ['threshold_pace', ...(ceiling ? (['run_lthr'] as const) : [])]
+        : ['css']
+  return needed.filter((name) => at[name] === null)
+}
+
+function raceLeg(
+  sport: PlannedSport,
+  row: string,
+  range: RaceRange,
+  ceiling: number | null,
+  at: RaceThresholds,
+  metres: number | null,
+  seconds: number | null,
+): RaceLeg {
+  const target = raceTarget(range, at)
+  const missing = raceMissing(sport, at, ceiling !== null)
+  const paces = target.target_s_per_km ?? target.target_s_per_100m
+  const per = sport === 'swim' ? 100 : 1000
+  return {
+    sport,
+    row,
+    distance_m: metres,
+    duration_seconds: seconds,
+    target,
+    hr_ceiling:
+      ceiling === null
+        ? null
+        : {
+            share_of_run_lthr: ceiling,
+            ceiling_bpm:
+              at.run_lthr === null ? null : whole(at.run_lthr * ceiling),
+          },
+    time_seconds:
+      sport === 'bike' || metres === null || paces === null
+        ? null
+        : [whole((paces[0] * metres) / per), whole((paces[1] * metres) / per)],
+    missing,
+    sentences: missing.map((name) => RACE_MISSING[name]),
+  }
+}
+
+function noRaceLeg(
+  sport: PlannedSport,
+  metres: number | null,
+  seconds: number | null,
+  sentence: string,
+): RaceLeg {
+  return {
+    sport,
+    row: null,
+    distance_m: metres,
+    duration_seconds: seconds,
+    target: null,
+    hr_ceiling: null,
+    time_seconds: null,
+    missing: [],
+    sentences: [sentence],
+  }
+}
+
+/** A warm-up in one sport, made up: an easy stretch, then a few short efforts at the race's range. */
+function raceWarmup(
+  sport: PlannedSport,
+  race: RaceRange,
+  at: RaceThresholds,
+): RaceWarmup {
+  const easy: RaceRange =
+    race.anchor === 'lthr'
+      ? { anchor: 'lthr', range: [0.7, 0.8], power: [0.6, 0.7] }
+      : race.anchor === 'css'
+        ? { anchor: 'css', range: [8, 14] }
+        : { anchor: 'threshold_pace', range: [0.78, 0.88] }
+  const easier: RaceRange =
+    race.anchor === 'threshold_pace'
+      ? { anchor: 'threshold_pace', range: [0.65, 0.78] }
+      : easy
+  const shape: Record<PlannedSport, [number, number, number, number]> = {
+    // The easy stretch, the count, the effort and the rest after it, in seconds.
+    bike: [900, 3, 30, 90],
+    run: [600, 4, 20, 40],
+    swim: [360, 2, 15, 45],
+  }
+  const [first, count, work, rest] = shape[sport]
+  return {
+    sport,
+    seconds: first + count * (work + rest),
+    steps: [
+      { kind: 'warmup', seconds: first, target: raceTarget(easy, at) },
+      {
+        count,
+        steps: [
+          { kind: 'work', seconds: work, target: raceTarget(race, at) },
+          { kind: 'recovery', seconds: rest, target: raceTarget(easier, at) },
+        ],
+      },
+    ],
+    // An effort by heart rate this short is one the heart does not follow.
+    sentences: sport === 'bike' ? [HEART_RATE_LAGS] : [],
+  }
+}
+
+/** The race day of an event in force, made up the way the server shapes one. */
+function raceDayOf(event: StoredEvent): RaceDay {
+  const at = raceThresholdsOf(event)
+  const metres =
+    event.distance_km === null ? null : whole(event.distance_km * 1000)
+  const seconds = event.duration === null ? null : event.duration * 60
+  let legs: RaceLeg[]
+  let warmups: RaceWarmup[]
+  switch (event.discipline) {
+    case 'triathlon': {
+      const format = event.format ?? 'custom'
+      const named = format === 'custom' ? 'half' : format
+      const row = TRIATHLON_ROWS[named]
+      const lengths = event.legs ?? HALF
+      const swim: RaceRange = { anchor: 'css', range: row.swim }
+      const bike: RaceRange = {
+        anchor: 'lthr',
+        range: row.bike,
+        power: row.power,
+      }
+      const run: RaceRange = { anchor: 'threshold_pace', range: row.run }
+      legs = [
+        raceLeg(
+          'swim',
+          named,
+          swim,
+          null,
+          at,
+          whole(lengths.swim_km * 1000),
+          null,
+        ),
+        raceLeg(
+          'bike',
+          named,
+          bike,
+          null,
+          at,
+          whole(lengths.bike_km * 1000),
+          null,
+        ),
+        raceLeg(
+          'run',
+          named,
+          run,
+          row.ceiling,
+          at,
+          whole(lengths.run_km * 1000),
+          null,
+        ),
+      ]
+      // A triathlon's warm-up is a swim of 8 minutes alone, as the accepted
+      // numbers give it (the example `race-day-half.json`): strides before a
+      // start belong to the short single-sport races.
+      warmups = [raceWarmup('swim', swim, at)]
+      break
+    }
+    case 'running': {
+      const km = event.distance_km
+      const [row, range, ceiling]: [string, [number, number], number | null] =
+        km === null
+          ? ['by_duration', [0.9, 0.95], null]
+          : km <= 5.5
+            ? ['five_k', [1, 1.05], null]
+            : km <= 11
+              ? ['ten_k', [0.97, 1.02], null]
+              : km <= 22
+                ? ['half_marathon', [0.92, 0.96], null]
+                : ['marathon', [0.85, 0.89], 0.92]
+      const run: RaceRange = { anchor: 'threshold_pace', range }
+      legs = [raceLeg('run', row, run, ceiling, at, metres, seconds)]
+      warmups = [raceWarmup('run', run, at)]
+      break
+    }
+    case 'cycling': {
+      if (seconds === null) {
+        legs = [noRaceLeg('bike', metres, null, RIDE_NEEDS_A_DURATION)]
+        warmups = []
+        break
+      }
+      const [row, range, power]: [string, [number, number], [number, number]] =
+        seconds <= 3600
+          ? ['up_to_1h', [0.93, 0.98], [0.9, 0.97]]
+          : seconds <= 3 * 3600
+            ? ['up_to_3h', [0.85, 0.9], [0.8, 0.87]]
+            : ['over_3h', [0.78, 0.84], [0.7, 0.77]]
+      const bike: RaceRange = { anchor: 'lthr', range, power }
+      legs = [raceLeg('bike', row, bike, null, at, metres, seconds)]
+      warmups = [raceWarmup('bike', bike, at)]
+      break
+    }
+    case 'swimming': {
+      if (metres === null) {
+        legs = [noRaceLeg('swim', null, seconds, SWIM_NEEDS_A_DISTANCE)]
+        warmups = []
+        break
+      }
+      const swim: RaceRange = {
+        anchor: 'css',
+        range: metres <= 1500 ? [0, 4] : [3, 7],
+      }
+      legs = [
+        raceLeg(
+          'swim',
+          metres <= 1500 ? 'short' : 'long',
+          swim,
+          null,
+          at,
+          metres,
+          seconds,
+        ),
+      ]
+      warmups = [raceWarmup('swim', swim, at)]
+      break
+    }
+  }
+  return {
+    id: event.id,
+    name: event.name,
+    date: event.date,
+    priority: event.priority,
+    discipline: event.discipline,
+    format: event.format,
+    legs,
+    warmups,
+    basis: RACE_BASIS,
+  }
+}
+
+/**
+ * GET /goals/{id}/race-day. An event in force of any scene answers, so the
+ * page opened from the Calendar or from Settings finds it whatever its
+ * address says; a past or set-aside event, a marker goal and an id of no
+ * goal are not found, with the server's sentence.
+ */
+function raceDay(id: string): { status: number; body: unknown } {
+  for (const inputs of INPUTS) {
+    const found = eventsOf(inputs).find((one) => one.id === id)
+    if (found !== undefined) {
+      return stateOf(found) === 'in_force'
+        ? { status: 200, body: raceDayOf(found) }
+        : NO_RACE_DAY
+    }
+  }
+  return NO_RACE_DAY
 }
 
 /** Every goal in force, of both kinds, earliest day first, then in the order made. */
@@ -12383,6 +12858,7 @@ const SENT_TO_PROVIDER = [
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
+  "When it reads an event's race day: the event's name, day, priority, discipline and format, each leg's range in beats per minute, power or pace worked out from your thresholds in force today, a run's heart rate ceiling, a swim's and a run's times, the thresholds not set, and the warm-ups.",
   "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, the rules the week breaks, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
   "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
   "When it drafts a change of a week through the editor: the commands it chose with its reason, and the week before and after them, with each session's day, time, title, length and load, the week's sums, fitness, fatigue and form, and the rules it breaks. Nothing is stored until you apply the change.",
@@ -12409,6 +12885,7 @@ const READING = {
   sessions: "Writing the week's sessions",
   changes: 'Proposed a change',
   report: 'Reading the weekly report',
+  raceDay: 'Reading the race day',
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -15370,6 +15847,8 @@ function answer(
   }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  const raceAsked = A_RACE_DAY.exec(route)
+  if (raceAsked) return raceDay(decodeURIComponent(raceAsked[1] ?? ''))
   const changed = A_GOAL.exec(route)
   if (changed) {
     return changeGoal(changed[1] ?? '', sent, inputs, sportScene, history)
@@ -15415,6 +15894,7 @@ function answer(
                 weightingSet(inputs, sportScene, history),
                 scene,
                 readinessScene,
+                inputs,
               ),
               planScene,
               publishScene,
