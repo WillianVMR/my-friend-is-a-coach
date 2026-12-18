@@ -133,6 +133,14 @@ import type {
   Zone,
 } from '../src/api/types.ts'
 import type { Readiness, ReadinessSignal } from '../src/api/types.ts'
+import type {
+  AdaptationPlanning,
+  AdaptationReport,
+  AdaptationRun,
+  MadeFromAdaptation,
+  PlanningNextCase,
+  PlanningNothingCase,
+} from '../src/api/types.ts'
 
 /**
  * A stand-in backend for looking at the screens: `pnpm dev:mock`.
@@ -7463,6 +7471,8 @@ function planTowardsEvent(
       event_changed: marked,
       goal_changed: false,
       distance: null,
+      // Made before the weekly rules acted on a plan (stage 4 step 7).
+      adaptation: null,
     },
   }
 }
@@ -13985,6 +13995,533 @@ function coach(
   }
 }
 
+// --- the weekly report on Planning (stage 4 step 7) -------------------------------------------
+
+/**
+ * Scenes of the weekly report above Generate. Open Planning with one in the
+ * address, `/planning?report=made`; it goes with any plan scene, and with a
+ * readiness scene (`&readiness=red`).
+ *
+ *   (none)           generates: the report of the week before the one Generate
+ *                    makes, above its target, a template advancing and an FTP
+ *                    proposal standing; Generate reads "Generate from the report"
+ *   made             the week after it was generated from this report; the
+ *                    plan's Made from says what the rules changed
+ *   begun            the week after it is planned and has begun
+ *   passed           the week after it is under way and was never generated
+ *   no-methodology   no report: no methodology chosen
+ *   not-generated    no report: the week to judge was not generated
+ *   not-written      no report yet: "Write it now" writes one, which generates
+ *   changing         the report changes at the press: the run stores a newer
+ *                    one, and Generate waits for a second press
+ *
+ * A Generate sent the report shown makes its week from it: the scene's read
+ * says "made" afterwards. Each scene keeps its report while this server runs.
+ * Every value is invented.
+ */
+const REPORT_SCENES = [
+  'generates',
+  'made',
+  'begun',
+  'passed',
+  'no-methodology',
+  'not-generated',
+  'not-written',
+  'changing',
+] as const
+type ReportScene = (typeof REPORT_SCENES)[number]
+
+function reportSceneOf(referer: string | undefined): ReportScene {
+  if (referer === undefined) return 'generates'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('report')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return REPORT_SCENES.find((one) => one === asked) ?? 'generates'
+}
+
+/** The server's sentences, copied from `app/api/adaptation.py` and `app/planner/store.py`. */
+const PLANNING_NOTHING_SENTENCES: Record<PlanningNothingCase, string> = {
+  no_methodology: 'No methodology is chosen, so there is no report to write.',
+  not_generated:
+    'The week to judge was not generated, so there is no report to write.',
+  not_written:
+    'The week to judge was generated, and its report is not written yet.',
+}
+const PLANNING_NEXT_SENTENCES: Record<PlanningNextCase, string> = {
+  generates: 'Generate makes the week after it now, and follows this report.',
+  made: 'The week after it was generated from this report.',
+  begun:
+    'The week after it is planned and has begun, so this report changes nothing in it.',
+  passed:
+    'The week after it is under way and was never generated, so this report changes nothing in it.',
+}
+const NO_REPORT = {
+  status: 404,
+  body: { detail: 'There is no adaptation report for that week' },
+}
+const NOT_THE_REPORT = {
+  status: 409,
+  body: {
+    detail:
+      'That report is not the newest for the week Generate makes. Look at it again first.',
+  },
+}
+/** The sentences of a run with nothing to write, without their full stop, as the server sends them. */
+const NOTHING_TO_WRITE: Partial<
+  Record<ReportScene, { status: number; body: { detail: string } }>
+> = {
+  'no-methodology': {
+    status: 409,
+    body: {
+      detail: 'No methodology is chosen, so there is no report to write',
+    },
+  },
+  'not-generated': {
+    status: 409,
+    body: {
+      detail:
+        'The week to judge was not generated, so there is no report to write',
+    },
+  },
+}
+
+/** The rules' sentences, copied from `app/adaptation/weekly.py`. */
+const RAISE_HELD =
+  'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.'
+const ADVANCES =
+  'Enough sessions at this level counted: the template moves to its next level.'
+const HOLDS =
+  'Not enough sessions at this level counted yet: the template holds its level.'
+
+/** A made-up id of the report part, numbered. */
+const reportId = (serial: number) =>
+  `0192b0c4-7a30-7000-8000-${String(serial).padStart(12, '0')}`
+const reportSessionId = (serial: number) =>
+  `0192b0c4-7a10-7000-8000-${String(serial).padStart(12, '0')}`
+const reportActivityId = (serial: number) =>
+  `0192b0c4-7a20-7000-8000-${String(serial).padStart(12, '0')}`
+
+/**
+ * An invented report of the week from `monday`, written at `madeAt`; `later`
+ * is the same week once the missed session's ride has come in, as a report
+ * written again after a late sync.
+ */
+function inventedReport(
+  monday: string,
+  serial: number,
+  madeAt: string,
+  later = false,
+): AdaptationReport {
+  const doneLoad = later ? 490 : 450
+  return {
+    id: reportId(serial),
+    made_at: madeAt,
+    methodology_id: 'polarized_80_20',
+    methodology_hash: '3f'.repeat(32),
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    next_week: daysAfter(monday, 7),
+    load: {
+      target: 380,
+      done: doneLoad,
+      ratio: doneLoad / 380,
+      verdict: 'above',
+      unjudged: null,
+    },
+    sessions: [
+      {
+        id: reportSessionId(1),
+        day: daysAfter(monday, 1),
+        start: '06:30',
+        sport: 'bike',
+        title: 'Short intervals',
+        template_id: 'bike_short_intervals',
+        key: true,
+        seconds: 3600,
+        load: 70,
+        kind: 'done_as_planned',
+        done: {
+          id: reportActivityId(1),
+          day: daysAfter(monday, 1),
+          seconds: 3660,
+          load: 72,
+          time_ratio: 3660 / 3600,
+          load_ratio: 72 / 70,
+          adjacent: false,
+        },
+      },
+      {
+        id: reportSessionId(2),
+        day: daysAfter(monday, 3),
+        start: '06:30',
+        sport: 'bike',
+        title: 'Long intervals',
+        template_id: 'bike_long_intervals',
+        key: true,
+        seconds: 4500,
+        load: 85,
+        kind: 'partial',
+        done: {
+          id: reportActivityId(2),
+          day: daysAfter(monday, 3),
+          seconds: 2700,
+          load: 50,
+          time_ratio: 0.6,
+          load_ratio: 50 / 85,
+          adjacent: false,
+        },
+      },
+      {
+        id: reportSessionId(3),
+        day: daysAfter(monday, 5),
+        start: '09:00',
+        sport: 'bike',
+        title: 'Long ride',
+        template_id: 'bike_endurance_outdoor',
+        key: false,
+        seconds: 10800,
+        load: 135,
+        kind: 'exceeded',
+        done: {
+          id: reportActivityId(3),
+          day: daysAfter(monday, 6),
+          seconds: 16200,
+          load: 216,
+          time_ratio: 1.5,
+          load_ratio: 1.6,
+          adjacent: true,
+        },
+      },
+      later
+        ? {
+            id: reportSessionId(4),
+            day: daysAfter(monday, 6),
+            start: '17:00',
+            sport: 'bike',
+            title: 'Endurance on the trainer',
+            template_id: 'bike_endurance_trainer',
+            key: false,
+            seconds: 2700,
+            load: 40,
+            kind: 'done_as_planned',
+            done: {
+              id: reportActivityId(4),
+              day: daysAfter(monday, 6),
+              seconds: 2760,
+              load: 40,
+              time_ratio: 2760 / 2700,
+              load_ratio: 1,
+              adjacent: false,
+            },
+          }
+        : {
+            id: reportSessionId(4),
+            day: daysAfter(monday, 6),
+            start: '17:00',
+            sport: 'bike',
+            title: 'Endurance on the trainer',
+            template_id: 'bike_endurance_trainer',
+            key: false,
+            seconds: 2700,
+            load: 40,
+            kind: 'missed',
+            done: null,
+          },
+    ],
+    unplanned: [
+      {
+        id: reportActivityId(6),
+        day: daysAfter(monday, 4),
+        sport: 'bike',
+        seconds: 4200,
+        load: 60,
+      },
+    ],
+    changes: [
+      {
+        part: 'basis',
+        rule: 'raise_held',
+        sentence: RAISE_HELD,
+        reference_load: doneLoad,
+        reference_monday: monday,
+        raise_held: true,
+      },
+      {
+        part: 'template',
+        rule: 'holds',
+        sentence: HOLDS,
+        template_id: 'bike_long_intervals',
+        level: 0,
+        after: 0,
+        counted: 0,
+        needed: 2,
+        run: [
+          {
+            id: reportSessionId(2),
+            day: daysAfter(monday, 3),
+            outcome: 'partial',
+          },
+        ],
+      },
+      {
+        part: 'template',
+        rule: 'advances',
+        sentence: ADVANCES,
+        template_id: 'bike_short_intervals',
+        level: 1,
+        after: 2,
+        counted: 2,
+        needed: 2,
+        run: [
+          {
+            id: reportSessionId(99),
+            day: daysAfter(monday, -6),
+            outcome: 'done',
+          },
+          {
+            id: reportSessionId(1),
+            day: daysAfter(monday, 1),
+            outcome: 'done',
+          },
+        ],
+      },
+      {
+        part: 'proposal',
+        rule: 'proposal_stands',
+        sentence: 'An FTP proposal stands. Only you confirm a threshold.',
+        value: 262,
+        in_force: 250,
+      },
+    ],
+    levels: { bike_short_intervals: 2 },
+  }
+}
+
+/** What the rules changed in a plan made from a report, as Made from holds it. */
+const RULES_CHANGED: MadeFromAdaptation['changes'] = [
+  { part: 'basis', rule: 'raise_held', sentence: RAISE_HELD },
+  {
+    part: 'template',
+    rule: 'advances',
+    sentence: ADVANCES,
+    template_id: 'bike_short_intervals',
+    level: 1,
+    after: 2,
+  },
+]
+
+interface ReportState {
+  /** The week's newest report; null while none is written. */
+  report: AdaptationReport | null
+  /** The week after it was generated from that report. */
+  made: boolean
+  /** The changing scene's newer report, which its first run stores. */
+  newer: AdaptationReport | null
+}
+
+const reportStates = new Map<ReportScene, ReportState>()
+
+/** The Monday of the week the report of a scene judges: the week before its next week. */
+function judgedMonday(scene: ReportScene): string {
+  // The week after the report's is the one Generate makes, except where it
+  // is the week under way, as in `begun` and `passed`.
+  const thisMonday = mondayOf(dayBefore(0))
+  return scene === 'begun' || scene === 'passed'
+    ? daysAfter(thisMonday, -7)
+    : thisMonday
+}
+
+/**
+ * Written on the Sunday night after the week judged, as the job does, or
+ * early today when that night is still to come.
+ */
+function writtenAt(monday: string): string {
+  const night = daysAfter(monday, 7)
+  const today = dayBefore(0)
+  return `${night < today ? night : today}T00:27:00Z`
+}
+
+function reportStateOf(scene: ReportScene): ReportState {
+  let found = reportStates.get(scene)
+  if (found === undefined) {
+    const monday = judgedMonday(scene)
+    const withNone =
+      scene === 'no-methodology' ||
+      scene === 'not-generated' ||
+      scene === 'not-written'
+    found = {
+      report: withNone ? null : inventedReport(monday, 1, writtenAt(monday)),
+      made: scene === 'made',
+      newer:
+        scene === 'changing'
+          ? inventedReport(monday, 2, `${dayBefore(0)}T09:37:00Z`, true)
+          : null,
+    }
+    reportStates.set(scene, found)
+  }
+  return found
+}
+
+/** What the report's next week is to Generate now, in a scene. */
+function nextCaseOf(scene: ReportScene, state: ReportState): PlanningNextCase {
+  if (state.made) return 'made'
+  if (scene === 'begun' || scene === 'passed') return scene
+  return 'generates'
+}
+
+/** `GET /adaptation/planning` in a scene. */
+function adaptationPlanning(
+  scene: ReportScene,
+  planScene: PlanScene,
+  inputs: Inputs,
+  history: History,
+  readinessScene: ReadinessScene,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(planScene, inputs, history)) return NO_ATHLETE
+  const state = reportStateOf(scene)
+  const nothingCase: PlanningNothingCase | null =
+    state.report !== null
+      ? null
+      : scene === 'no-methodology'
+        ? 'no_methodology'
+        : scene === 'not-generated'
+          ? 'not_generated'
+          : 'not_written'
+  const nextCase = state.report === null ? null : nextCaseOf(scene, state)
+  const body: AdaptationPlanning = {
+    today: dayBefore(0),
+    report: state.report,
+    nothing:
+      nothingCase === null
+        ? null
+        : {
+            case: nothingCase,
+            sentence: PLANNING_NOTHING_SENTENCES[nothingCase],
+          },
+    next:
+      nextCase === null
+        ? null
+        : { case: nextCase, sentence: PLANNING_NEXT_SENTENCES[nextCase] },
+    readiness: readinessOf(readinessScene),
+  }
+  return { status: 200, body }
+}
+
+/** `GET /adaptation/report`: the scene's newest report, or none. */
+function adaptationReport(
+  scene: ReportScene,
+  planScene: PlanScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(planScene, inputs, history)) return NO_REPORT
+  const { report } = reportStateOf(scene)
+  return report === null ? NO_REPORT : { status: 200, body: report }
+}
+
+/** `POST /adaptation/run`: the week's newest report, and whether this run stored it. */
+function adaptationRun(
+  scene: ReportScene,
+  planScene: PlanScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(planScene, inputs, history)) return NO_ATHLETE
+  const refused = NOTHING_TO_WRITE[scene]
+  if (refused !== undefined) return refused
+  const state = reportStateOf(scene)
+  let stored = false
+  if (state.report === null) {
+    const monday = judgedMonday(scene)
+    state.report = inventedReport(monday, 1, `${dayBefore(0)}T09:37:00Z`)
+    stored = true
+  } else if (state.newer !== null) {
+    state.report = state.newer
+    state.newer = null
+    stored = true
+  }
+  const body: AdaptationRun = { stored, report: state.report }
+  return { status: 200, body }
+}
+
+/**
+ * The report part of a Generate: a report sent that is not the scene's newest
+ * is refused with the server's sentence; null lets Generate go on.
+ */
+function reportRefusal(
+  sent: unknown,
+  scene: ReportScene,
+): { status: number; body: unknown } | null {
+  const report = (sent as Partial<GenerateSent> | null)?.report ?? null
+  if (report === null) return null
+  return reportStateOf(scene).report?.id === report ? null : NOT_THE_REPORT
+}
+
+/**
+ * After a Generate the scene's plan says what the rules changed, and the
+ * report it was sent, when one; the report's week is then made from it.
+ */
+function afterGenerate(
+  sent: unknown,
+  scene: ReportScene,
+  planScene: PlanScene,
+) {
+  const plan = planStateOf(planScene).plan
+  if (plan === null) return
+  const report = (sent as Partial<GenerateSent> | null)?.report ?? null
+  const state = reportStateOf(scene)
+  const confirmed = report === null ? null : state.report
+  if (confirmed !== null) state.made = true
+  plan.made_from = {
+    ...plan.made_from,
+    adaptation: {
+      report:
+        confirmed === null
+          ? null
+          : {
+              id: confirmed.id,
+              week_start: confirmed.week_start,
+              made_at: confirmed.made_at,
+            },
+      changes: RULES_CHANGED,
+    },
+  }
+}
+
+/**
+ * The plan as a scene of the report shows it: in `made` the newest plan was
+ * generated from the report, and its Made from says so until a Generate
+ * stores another.
+ */
+function withReportMade(plan: Plan, scene: ReportScene): Plan {
+  if (scene !== 'made' || plan.plan === null) return plan
+  if (plan.plan.made_from.adaptation !== null) return plan
+  const { report } = reportStateOf(scene)
+  return {
+    ...plan,
+    plan: {
+      ...plan.plan,
+      made_from: {
+        ...plan.plan.made_from,
+        adaptation: {
+          report:
+            report === null
+              ? null
+              : {
+                  id: report.id,
+                  week_start: report.week_start,
+                  made_at: report.made_at,
+                },
+          changes: RULES_CHANGED,
+        },
+      },
+    },
+  }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -13992,6 +14529,7 @@ const SLOW = new Set([
   'POST /api/v1/sync/streams',
   'GET /api/v1/athlete/thresholds/intervals',
   'POST /api/v1/plan/generate',
+  'POST /api/v1/adaptation/run',
   'POST /api/v1/publish/run',
   'POST /api/v1/publish/check',
 ])
@@ -14012,6 +14550,7 @@ function answer(
   publishScene: PublishScene,
   sportScene: SportScene,
   readinessScene: ReadinessScene,
+  reportScene: ReportScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -14203,10 +14742,35 @@ function answer(
     case 'GET /api/v1/plan':
       return {
         status: 200,
+        body: withReportMade(
+          planAnswer(planScene, methodology, inputs, history),
+          reportScene,
+        ),
+      }
+    case 'POST /api/v1/plan/generate': {
+      if (!planHasAthlete(planScene, inputs, history)) return NO_ATHLETE
+      const refused = reportRefusal(sent, reportScene)
+      if (refused !== null) return refused
+      const made = generate(sent, planScene, methodology, inputs, history)
+      if (made.status !== 200) return made
+      afterGenerate(sent, reportScene, planScene)
+      return {
+        status: 200,
         body: planAnswer(planScene, methodology, inputs, history),
       }
-    case 'POST /api/v1/plan/generate':
-      return generate(sent, planScene, methodology, inputs, history)
+    }
+    case 'GET /api/v1/adaptation/planning':
+      return adaptationPlanning(
+        reportScene,
+        planScene,
+        inputs,
+        history,
+        readinessScene,
+      )
+    case 'GET /api/v1/adaptation/report':
+      return adaptationReport(reportScene, planScene, inputs, history)
+    case 'POST /api/v1/adaptation/run':
+      return adaptationRun(reportScene, planScene, inputs, history)
     case 'GET /api/v1/plan/brief':
       return weekBrief(
         url.searchParams.get('week_start') ?? '',
@@ -14278,6 +14842,7 @@ export function mockBackend(): Plugin {
         const publishScene = publishSceneOf(request.headers.referer)
         const sportScene = sportSceneOf(request.headers.referer)
         const readinessScene = readinessSceneOf(request.headers.referer)
+        const reportScene = reportSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           // The coach's routes write their own answers: a turn's is a stream.
           if (coach(method, url, sent, request.headers.referer, response)) {
@@ -14295,6 +14860,7 @@ export function mockBackend(): Plugin {
             publishScene,
             sportScene,
             readinessScene,
+            reportScene,
           )
           if (found === undefined) {
             next()
