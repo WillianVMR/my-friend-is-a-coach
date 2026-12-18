@@ -13083,7 +13083,12 @@ in 4.2, the routes in 16).
    sport, not locked, not trained and not the coach's, has it replaced
    (`ReplaceSession`, the same template and level). Today counts only while the
    window's start is still ahead of now on the athlete's clock. A session the coach
-   wrote is not made up (corrected by the checker during the build).
+   wrote is not made up (corrected by the checker during the build). The sport's
+   long session is never replaced: an easy session here is easy riding that brings
+   the week to its load, and the long session matters more than the session made up
+   (a ruling of the checker during the build, 2026-12-18). It is told as the
+   validator and the builder tell it (`is_long` in `app/validation/week.py`: the
+   reason `long`, or a key template marked long).
 5. "Passes" means the editor applies the commands with no refusal and its preview
    marks no violation new. No spacing rule is copied.
 6. The rules never name, in a command, a locked session, a trained session, or (to
@@ -23044,7 +23049,8 @@ written"): eleven steps, one pull request each.
   pure rules (`app/adaptation/inweek.py`) for one change on the week under way: a
   session standing on a closed day makes the week again; readiness red moves the next
   key session a day or two later or eases it; a key session not done is made up on
-  a free day or in the place of an easy session, and marked skipped in the same
+  a free day or in the place of an easy session that is not the long one, and marked
+  skipped in the same
   change. The change is previewed by the editor and stored, when the athlete
   confirms, as one change drafted by the engine with the rule's sentence as its
   reason, through `POST /adaptation/week/preview` and `POST /adaptation/week/apply`.
@@ -23063,7 +23069,8 @@ written"): eleven steps, one pull request each.
     have a template, only to be eased, and a session the coach wrote that cannot move
     is left (`red_key_written`); one the coach wrote that was not done is not made up
     (`not_done_written`); a next key session that can neither move nor be eased is
-    left (`red_key_stays`); a make-up skips the session not done in the same change,
+    left (`red_key_stays`); a make-up never replaces the sport's long session
+    (`is_long`); a make-up skips the session not done in the same change,
     and a skip, only it, may name a session of a day gone by that no activity carried
     out, which only the rules' read lists (`Editing.not_done`; provisional until the
     athlete confirms it, R334); `adapts` is false when the week is refused.
