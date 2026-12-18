@@ -1730,7 +1730,55 @@ history as built", below).
   the rules changed in the plan, each change with its rule's sentence and a
   template's name, and the report it was made from (`made_from.adaptation`, 16). A
   load typed or a key's level chosen in the brief wins, and Made from then does not
-  list it. What the screen shows of this is the frontend's half of step 7.
+  list it.
+  - **On the screen** (`src/pages/planning/ReportBlock.tsx`, `GenerateBlock.tsx`,
+    `MadeFromSection.tsx`, words in `reportWords.ts`; the words and the layout are
+    rulings of the step). A block "Weekly report" stands first on Planning, above
+    Generate. With a report it says "The week of" the week judged; "Load", what was
+    done "of a target of" the target, the server's ratio, and the verdict in words
+    ("Below its target.", "Within its target.", "Above its target.", or why none:
+    "Not judged: the week was not generated.", "Not judged: the week had no load to
+    aim at.", "Not judged yet: the load series does not reach its Sunday."); "Planned
+    and done", open on a wide screen and folded on a phone, each planned session with
+    its day, start, title (a link to its page), "Key session" when it is one, its
+    class in the Calendar's words ("Not judged yet" when it has none) and the
+    activity that carried it out (a link, ", not on the day it was planned for" when
+    adjacent, its time and load "of" the planned ones with the server's ratio), then
+    "Not planned", the activities nothing planned; "Changes for next week", each
+    change with its numbers and its rule's sentence as the server sent it: the basis
+    as "Builds on a load of" the reference load ", from the week of" its Monday; a
+    template as its name, its level and the level after ("Short intervals: level 2 to
+    level 3.", one level when it stays; levels shown counted from 1), and "N of M
+    counted." except at the top; a proposal as "FTP proposed:" the value ", in force"
+    the FTP in force, with "Look at it in Settings". A template is named by the
+    server's `name`, by its id when that is null. Under the changes stands the
+    server's sentence of what the report is to the week after it, except for
+    `generates`, then readiness as the Calendar shows it (`ReadinessLine`), then
+    "Written" with when, and a button "Write it again now" (`POST /adaptation/run`).
+    With no report the block says the server's sentence of why, readiness, and only
+    for `not_written` a button "Write it now"; a refusal of a run is the server's
+    sentence. While writing the button reads "Writing…".
+  - **Generate from the report.** When the report's next week is the week Generate
+    makes now (`generates`, and its Monday the plan's), Generate's button reads
+    "Generate from the report" in place of "Generate" or "Generate again". Pressed,
+    with the brief or without, and after the question of a week already planned, it
+    writes the report again first; when that run answers a report other than the one
+    shown, the block is read again and shows the newer one, Generate sends nothing,
+    and one sentence stands under the button: "The report changed when it was
+    written again. Read it above, then press Generate again." Otherwise it sends
+    Generate the id of the report shown (`generatePlan` in `src/api/plan.ts`), and
+    the block is read again, then says the week was made from it. Every other press
+    of Generate sends no report.
+  - **Made from** gains a group "The weekly rules" for a plan made since step 7:
+    "Confirmed from the report of the week of" its Monday ", written" when, if
+    Generate was sent one; each change, the basis by its sentence and a template as
+    in the report, by the server's `name` or its id; or "They changed nothing in this
+    plan." Nothing for a plan made before step 7.
+  - The mock's scenes `/planning?report=` `generates` (the default), `made`,
+    `begun`, `passed`, `no-methodology`, `not-generated`, `not-written` and
+    `changing` (the run stores a newer report at the press) show each case. A test
+    of Planning answers the block's read; one about something else answers it with
+    `noReportRoutes` (`src/test/report.ts`), no report, so Generate is as before.
 - **Runs and swims** (step 10 of stage 3, 2026-12-07). A generated week of more
   than one sport shows, as a group "The week by sport", each of the plan's sports
   with its time, its planned load and its share of the week's time, the server's
@@ -13219,8 +13267,13 @@ rulings of 13.2).
   athlete, of the week judged just before the week made, that is the newest report of
   its week (`report_to_confirm`). A refusal stores nothing. A request without
   `report` is not held to it. Planning writes the report again (`POST
-  /adaptation/run`) before it sends Generate, so the id is the newest unless the data
-  changed in between (R325).
+  /adaptation/run`) before it sends Generate, and when that run answers a report
+  other than the one shown it shows the newer one and sends nothing until pressed
+  again (4.2, "Generate from the report"), so the id is the newest unless the data
+  changed in the moment between the two requests (R325).
+- **On the screen** (4.2, "The weekly report"): the block "Weekly report" above
+  Generate, the button "Generate from the report", and "The weekly rules" in Made
+  from. The screen words the codes and computes nothing.
 - **Made from** gains `adaptation`: null for a plan stored before this step;
   otherwise `report`, the report confirmed (its `id`, `week_start`, the Monday of the
   week it judged, and `made_at`) or null when Generate was sent none, and `changes`,
@@ -22895,8 +22948,8 @@ written"): eleven steps, one pull request each.
       check (no tool, schema or prompt changed); the workflow itself, which runs only
       from the default branch; nothing against real planned sessions, which the local
       copy does not hold.
-- The report on Planning (step 7; 4.2, 10.2, 13.2, 13.3, 16), on 2026-12-18, the
-  backend's half. Generate reads the weekly rules where the inputs of a plan or a
+- The report on Planning (step 7; 4.2, 10.2, 13.2, 13.3, 16), on 2026-12-18.
+  Generate reads the weekly rules where the inputs of a plan or a
   draft are gathered (`week_reading`, `rules`): the levels are
   `Adaptation.levels()`, and the outline's first week, when a build week, holds its
   raise after a week above 115% of its target (`raise_held`). The plan's copy says
@@ -22906,6 +22959,21 @@ written"): eleven steps, one pull request each.
   `POST /plan/generate` takes the report's id and refuses one that is not the
   newest. No table, no column, no migration. As built in 10.2, 13.2 ("As built",
   step 7) and 13.3 ("On Planning").
+  - **The screen** (4.2, "The weekly report"): Planning shows the block "Weekly
+    report" first, above Generate: the week judged, its load against its target with
+    the verdict, "Planned and done" (open on a wide screen, folded on a phone), "Not
+    planned", "Changes for next week" with each rule's sentence, what the report is
+    to the week after it, readiness as the Calendar shows it, "Written" with when, and
+    "Write it again now" (or "Write it now" for a report not written yet). When the
+    report's next week is the one Generate makes now, Generate's button reads
+    "Generate from the report": it writes the report again, and sends Generate the
+    report's id, or, when a newer report was stored, shows it and says "The report
+    changed when it was written again. Read it above, then press Generate again."
+    Made from gains "The weekly rules": the report confirmed, each change, or "They
+    changed nothing in this plan." A template is named by the server's `name`, by
+    its id when that is null. The mock's scenes `/planning?report=` show each case;
+    tests of Planning that are not about the report answer its read with
+    `noReportRoutes` (`src/test/report.ts`).
   - **Decided by the athlete with the step's plan** on 2026-12-18 ("Approve as
     written"): Generate always follows the weekly rules, and the brief is how to
     depart from them (pick 1a); the report changes nothing in a week that has begun,
@@ -22929,10 +22997,32 @@ written"): eleven steps, one pull request each.
   - **Cost:** one Generate on the made-up athlete, 157 statements where it was 122;
     `GET /plan` unchanged, 69 (13.2, "As built", step 7).
   - **Left out:** what acts inside a week, readiness among it (step 8); the History
-    (ruling 7); the screen's half, in its own entry.
+    (ruling 7).
+  - **Known and left:** from Tuesday to Saturday the mock's `generates` scene judges
+    the week under way and can show an activity after today (invented data only);
+    `app/api/adaptation.py` imports the private `_readiness` of `app.api.calendar`,
+    for the close-out.
   - **Risks:** R78, R197 and R315 updated; R33, R188, R313 and R322 closed; R323 to
     R328 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, on `05c1362`, 2026-12-18):
+    - Backend: `ruff check .` exit 0; `ruff format --check .` exit 0 (578 files);
+      `mypy` exit 0 (571 source files); the whole suite, 9,972 passed in 30 min 58 s,
+      exit 0, on a local test database.
+    - Frontend: lint, format check and type check exit 0; tests, 46 files, 1,452
+      passed; build exit 0.
+    - The mock looked at by the checker at desktop width and at 375 px: the report's
+      block above Generate, "Planned and done" opened, nothing wider than the screen;
+      "Generate from the report" pressed in the `changing` scene, which wrote the
+      report again and stopped with its sentence.
+    - Read by the checker: the rules enter Generate's inputs in `week_reading`
+      through `asked_reading` alone, the page's reads do not read them, and a stored
+      copy is compared in one place, on a reading with the rules.
+    - The writers' own admissions: the backend writer's six-directory run had one
+      failure (the stored copy's new key in `test_store_events.py`), fixed, and those
+      directories were not rerun whole by the writer (the checker's whole run covers
+      it); scratch probes and interim single-file runs of both writers were piped
+      through grep, tail or head, and no check that counts was.
+    - Not run: the suite after the documents-only commit that records this.
 - The coach asks the editor (step 9; 15.1, 15.2, 15.3, 12.1, 12.4, 4.6, 16), on
   2026-12-16. A new tool, `propose_changes`, drafts a change of a generated week
   with the editor's own commands, the ten that change sessions, one to eight applied

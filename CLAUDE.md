@@ -1890,6 +1890,12 @@ both sides on every push.
   still answers for the same inputs; `raise_held` is compared. A brief's load or
   key level wins over the rules and is then not listed. Planning reads the report
   through `GET /adaptation/planning`, which writes nothing and reads no rule.
+- The weekly report's block on Planning (`src/pages/planning/ReportBlock.tsx`,
+  words in `reportWords.ts`) stands above Generate and shows the server's report,
+  verdicts and sentences; a template is named by the server's `name`, else its id.
+  "Generate from the report" writes the report again and sends its id only when the
+  run answers the report shown. A test of Planning about something else answers the
+  block's read with `noReportRoutes` (`src/test/report.ts`).
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
