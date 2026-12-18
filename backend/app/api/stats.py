@@ -374,6 +374,54 @@ class RunsAndSwimsCheck(BaseModel):
     activities: list[PacedActivityCheck]
 
 
+class GradeAdjustedRunCheck(BaseModel):
+    day: date
+    name: str | None
+    # The activity's id at Intervals.icu, to find it there.
+    intervals_id: str
+    # Our grade factor of the current formulas (spec 8.3).
+    grade_factor: float
+    # Ours: the run's pace over its grade factor, in seconds per kilometre.
+    grade_adjusted_pace: float
+    # Intervals.icu's `gap` read as metres per second, as a pace in seconds per
+    # kilometre; this and the next two null on a run that carries no `gap`.
+    intervals_grade_adjusted_pace: float | None
+    # Ours minus theirs, in seconds per kilometre.
+    pace_difference: float | None
+    pace_agrees: bool | None
+    # Intervals.icu's load from pace; this and the four after it null on a run that
+    # carries no load from pace and threshold pace of Intervals.icu's.
+    intervals_pace_load: float | None
+    # Our formula's load with Intervals.icu's threshold pace, on the recorded
+    # distance and on the distance times our grade factor, and whether each agrees
+    # with Intervals.icu's load from pace (the rides' rule).
+    load_on_recorded_distance: float | None
+    load_on_recorded_distance_agrees: bool | None
+    load_on_graded_distance: float | None
+    load_on_graded_distance_agrees: bool | None
+
+
+class GradeAdjustedPaceCheck(BaseModel):
+    """Our grade-adjusted pace of each run against Intervals.icu's (spec 8.3, 8.8).
+
+    Reported only: spec 8.8 asks for no share of them, so there is no `met`. The runs
+    compared count, are not indoors, hold a grade factor of the current formulas, and
+    carry Intervals.icu's `gap` or its load from pace and threshold pace.
+    """
+
+    # Paces agree within this share of Intervals.icu's.
+    pace_tolerance_share: float
+    # Loads agree within this share of Intervals.icu's or this many points,
+    # whichever is more: the rides' rule.
+    load_tolerance_share: float
+    load_tolerance_points: float
+    paces: Count
+    loads_on_recorded_distance: Count
+    loads_on_graded_distance: Count
+    # Every run compared, newest first.
+    runs: list[GradeAdjustedRunCheck]
+
+
 class HeartRateActivityCheck(BaseModel):
     day: date
     name: str | None
@@ -429,6 +477,7 @@ class DataCheck(BaseModel):
     daily: DailyCheck
     rides: RidesCheck
     runs_and_swims: RunsAndSwimsCheck
+    grade_adjusted_pace: GradeAdjustedPaceCheck
     heart_rate: HeartRateCheck
 
 
@@ -523,6 +572,16 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                 )
                 for one in paced
             ],
+        ),
+        # Step A1 of stage 5, phase 1: the contract; the comparison comes in phase 2.
+        grade_adjusted_pace=GradeAdjustedPaceCheck(
+            pace_tolerance_share=0.02,
+            load_tolerance_share=LOAD_SHARE,
+            load_tolerance_points=LOAD_POINTS,
+            paces=Count(compared=0, agreeing=0),
+            loads_on_recorded_distance=Count(compared=0, agreeing=0),
+            loads_on_graded_distance=Count(compared=0, agreeing=0),
+            runs=[],
         ),
         heart_rate=HeartRateCheck(
             weighting_set=hr_weighting_set(session),

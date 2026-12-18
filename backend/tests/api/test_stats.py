@@ -508,6 +508,15 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "on_another_threshold": 0,
             "activities": [],
         },
+        "grade_adjusted_pace": {
+            "pace_tolerance_share": 0.02,
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "paces": {"compared": 0, "agreeing": 0},
+            "loads_on_recorded_distance": {"compared": 0, "agreeing": 0},
+            "loads_on_graded_distance": {"compared": 0, "agreeing": 0},
+            "runs": [],
+        },
         "heart_rate": {
             "weighting_set": False,
             "load_tolerance_share": 0.03,

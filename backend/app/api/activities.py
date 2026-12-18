@@ -87,6 +87,15 @@ class ActivityDetail(BaseModel):
     moving_seconds: int | None
     elapsed_seconds: int | None
     distance_m: float | None
+    # A run's pace as recorded, in seconds per kilometre: its moving time over its
+    # distance (spec 8.3). Null on any other sport, and on a run without a moving
+    # time or a distance.
+    pace: float | None
+    # The same run's grade-adjusted pace, in seconds per kilometre: its pace over its
+    # grade factor, the pace it would have run on the flat for the same cost (spec
+    # 8.3). Null where `pace` is, and on a run indoors, one without a grade factor,
+    # and one whose factor is of older formulas.
+    grade_adjusted_pace: float | None
     average_heartrate: int | None
     # Only power that was measured: an estimate is not a measurement (decision D3).
     average_watts: int | None
@@ -341,6 +350,9 @@ def read_activity(
         moving_seconds=stored["moving_seconds"],
         elapsed_seconds=stored["elapsed_seconds"],
         distance_m=stored["distance_m"],
+        # Step A1 of stage 5, phase 1: the contract; the numbers come in phase 2.
+        pace=None,
+        grade_adjusted_pace=None,
         average_heartrate=stored["average_heartrate"],
         average_watts=stored["average_watts"] if measured else None,
         normalized_watts=stored["normalized_watts"] if current else None,

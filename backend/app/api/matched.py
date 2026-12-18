@@ -64,6 +64,22 @@ class CalendarMatch(BaseModel):
     load_ratio: float | None
 
 
+# By which pace a key run's work was read, each with its fixed sentence (step A1 of
+# stage 5): an outdoor run with altitude by grade-adjusted pace, any other as recorded.
+PaceReadCase = Literal["recorded", "grade_adjusted"]
+PACE_READ: dict[PaceReadCase, str] = {
+    "recorded": "Read by the pace as recorded.",
+    "grade_adjusted": "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+}
+
+
+class PaceRead(BaseModel):
+    """By which pace a key run's work was read: a case and its fixed sentence."""
+
+    case: PaceReadCase
+    sentence: str
+
+
 class SessionWork(BaseModel):
     """A key session's planned work time against its target range, in whole seconds
     (`app.adaptation.measured`; step 3 of stage 4)."""
@@ -81,6 +97,8 @@ class SessionWork(BaseModel):
     rest: int
     # `in_range / seconds`, rounded to `RATIO_DIGITS`.
     in_share: float
+    # Work read against a pace range: by which pace. Null on any other channel.
+    pace_read: PaceRead | None
 
 
 class SessionCeiling(BaseModel):
@@ -398,6 +416,8 @@ def _work(
             above=measured.above,
             rest=measured.seconds - measured.in_range - measured.below - measured.above,
             in_share=round(measured.in_range / measured.seconds, RATIO_DIGITS),
+            # Step A1 of stage 5, phase 1: the contract; the reading comes in phase 2.
+            pace_read=None,
         )
     )
     work_unmeasured = (

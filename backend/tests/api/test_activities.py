@@ -156,6 +156,9 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "moving_seconds": 3600,
         "elapsed_seconds": 3725,
         "distance_m": 31250.5,
+        # A ride has no pace.
+        "pace": None,
+        "grade_adjusted_pace": None,
         "average_heartrate": 141,
         "average_watts": 182,
         "normalized_watts": 195.4,

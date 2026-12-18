@@ -212,6 +212,7 @@ def test_a_ride_by_power(api: TestClient, engine: Engine, athlete: Athlete) -> N
             "above": 20,
             "rest": 0,
             "in_share": 0.333333,
+            "pace_read": None,
         },
         None,
         None,
@@ -243,6 +244,7 @@ def test_a_run_by_pace_cut_short(api: TestClient, engine: Engine, athlete: Athle
             "above": 0,
             "rest": 10,
             "in_share": 0.5,
+            "pace_read": None,
         },
         None,
         None,
@@ -270,6 +272,7 @@ def test_a_session_by_heart_rate(api: TestClient, engine: Engine, athlete: Athle
             "above": 4,
             "rest": 0,
             "in_share": 0.6,
+            "pace_read": None,
         },
         None,
         None,
@@ -393,6 +396,7 @@ ALL_IN_RANGE = {
     "above": 0,
     "rest": 0,
     "in_share": 1.0,
+    "pace_read": None,
 }
 
 
