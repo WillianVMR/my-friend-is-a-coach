@@ -36,6 +36,7 @@ import type {
   PublishChecked,
   PublishRun,
   PublishStatus,
+  RaceDay,
   SessionOutside,
   StreamsBatch,
   SyncRun,
@@ -92,6 +93,8 @@ import publishCheck from './examples/publish-check.json'
 import publishOutside from './examples/publish-outside.json'
 import publishRun from './examples/publish-run.json'
 import publishStatus from './examples/publish-status.json'
+import raceDay10k from './examples/race-day-10k.json'
+import raceDayHalf from './examples/race-day-half.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
@@ -189,6 +192,8 @@ const checkedCoachError: AsJson<CoachErrorEvent> = coachError
 const checkedAdaptationReport: AsJson<AdaptationReport> = adaptationReport
 const checkedAdaptationRun: AsJson<AdaptationRun> = adaptationRun
 const checkedAdaptationPlanning: AsJson<AdaptationPlanning> = adaptationPlanning
+const checkedRaceDayHalf: AsJson<RaceDay> = raceDayHalf
+const checkedRaceDay10k: AsJson<RaceDay> = raceDay10k
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -270,3 +275,7 @@ export const adaptationRunExample = checkedAdaptationRun as AdaptationRun
 /** Planning's read of the report: one whose next week Generate makes now (stage 4 step 7). */
 export const adaptationPlanningExample =
   checkedAdaptationPlanning as AdaptationPlanning
+/** An event's race day (step B2 of stage 5): a half triathlon, every threshold set. */
+export const raceDayHalfExample = checkedRaceDayHalf as RaceDay
+/** An event's race day: a 10K run, a single sport. */
+export const raceDay10kExample = checkedRaceDay10k as RaceDay
