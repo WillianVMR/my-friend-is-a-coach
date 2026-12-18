@@ -831,6 +831,10 @@ def test_the_prompt_says_what_planning_does_with_the_report_and_inside_the_week(
         "a session on a day the athlete closed has the rest of the week made again",
         "with readiness red, the next key session of today or tomorrow moves a day or two",
         "a key session not done is made up once on a day the rules allow, otherwise dropped",
+        # Step 8 as built (13.2, "Inside the week as built").
+        "though one you wrote is never eased",
+        "is marked skipped in the same change, which cannot be undone",
+        "One you wrote is never made up, and the week's long session is never replaced.",
         "The History names who drafted a change and why.",
         "Make again keeps a session already trained.",
     ):
