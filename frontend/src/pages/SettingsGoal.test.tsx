@@ -13,6 +13,7 @@ import {
   planExample,
   preferencesExample,
   profileExample,
+  raceDayHalfExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -2093,5 +2094,57 @@ describe('several goals in force (step 17 of stage 3)', () => {
     ]) {
       expect(groupOf(section, name).queryByText(/^The plan /)).toBeNull()
     }
+  })
+})
+
+describe("the way to an event's race day (step B2 of stage 5)", () => {
+  it('leads from an event in force to its race day', async () => {
+    const { section } = await open()
+
+    const event = within(section).getByRole('group', {
+      name: 'Made-up Gran Fondo',
+    })
+    expect(
+      within(event).getByRole('link', {
+        name: 'Race day of Made-up Gran Fondo',
+      }),
+    ).toHaveAttribute('href', `/calendar/event/${GRAN_FONDO.id}`)
+  })
+
+  it('leads from no earlier goal, past or set aside', async () => {
+    const { section } = await open()
+
+    expect(within(section).getAllByRole('link', { name: /^Race day/ })).toEqual(
+      [within(section).getByRole('link', { name: /Made-up Gran Fondo$/ })],
+    )
+    expect(
+      within(section).queryByRole('link', { name: /Autumn Century/ }),
+    ).toBeNull()
+    expect(
+      within(section).queryByRole('link', { name: /Hill Climb/ }),
+    ).toBeNull()
+  })
+
+  it('opens the race day', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [`GET /api/v1/goals/${GRAN_FONDO.id}/race-day`]: json({
+        ...raceDayHalfExample,
+        id: GRAN_FONDO.id,
+      }),
+    })
+
+    await user.click(
+      within(section).getByRole('link', {
+        name: 'Race day of Made-up Gran Fondo',
+      }),
+    )
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: raceDayHalfExample.name,
+      }),
+    ).toBeInTheDocument()
   })
 })
