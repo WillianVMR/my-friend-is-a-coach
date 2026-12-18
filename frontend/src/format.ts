@@ -308,6 +308,16 @@ export function formatActivityType(type: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+const factor = new Intl.NumberFormat('en-GB', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 3,
+})
+
+/** A factor the server gives, such as a run's grade factor: 1.04, 0.985, 1.00. */
+export function formatFactor(value: number): string {
+  return factor.format(value)
+}
+
 const hoursAsSent = new Intl.NumberFormat('en-GB', {
   maximumFractionDigits: 2,
 })
