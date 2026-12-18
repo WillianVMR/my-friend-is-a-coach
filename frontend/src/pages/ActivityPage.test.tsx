@@ -7,6 +7,7 @@ import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
   activityExample,
+  activityRunExample,
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
@@ -614,6 +615,55 @@ describe('the page of an activity', () => {
     expect(
       await screen.findByText('Ride · Tue 24 Nov 2026, 06:05 · Outdoor'),
     ).toBeInTheDocument()
+  })
+})
+
+describe("a run's pace", () => {
+  const RUN_ID = activityRunExample.id
+  const RUN = `GET /api/v1/activities/${RUN_ID}`
+  const RUN_PAGE = `/calendar/activity/${RUN_ID}`
+
+  it('shows a hilly run outdoors with its pace and its grade-adjusted pace, per km', async () => {
+    backend({ [RUN]: json(activityRunExample) })
+
+    renderApp(RUN_PAGE)
+
+    const shown = await numbers()
+    expect(shown.Pace).toBe('5:00/km')
+    expect(shown['Grade-adjusted pace']).toBe('4:48.5/km')
+    // Read in order: distance, then the two paces, then heart rate.
+    expect(Object.keys(shown).slice(2, 6)).toEqual([
+      'Distance',
+      'Pace',
+      'Grade-adjusted pace',
+      'Average heart rate',
+    ])
+  })
+
+  it('shows a run indoors with its pace and no grade-adjusted pace', async () => {
+    backend({
+      [RUN]: json({
+        ...activityRunExample,
+        indoor: true,
+        grade_adjusted_pace: null,
+      }),
+    })
+
+    renderApp(RUN_PAGE)
+
+    const shown = await numbers()
+    expect(shown.Pace).toBe('5:00/km')
+    expect(shown).not.toHaveProperty('Grade-adjusted pace')
+  })
+
+  it('shows no pace on a ride, where the server gives none', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown).not.toHaveProperty('Pace')
+    expect(shown).not.toHaveProperty('Grade-adjusted pace')
   })
 })
 
