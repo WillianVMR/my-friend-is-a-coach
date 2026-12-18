@@ -451,6 +451,12 @@
   white-space: nowrap;
 }
 
+/* An event is one of few, and its name says which: it wraps in a narrow cell rather than being cut short. */
+.event .name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* --- what a week adds up to --------------------------------------------- */
 
 .summary {
