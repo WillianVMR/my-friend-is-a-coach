@@ -34,7 +34,10 @@ the athlete.
     the nearest;
   - a field named `meters` or ending `_m` or `_meters`: its kilometres;
   - a share: a JSON number written with a fraction (`0.8`, `1.0`) from 0 to 1
-    supports its percent, whatever its field.
+    supports its percent, whatever its field;
+  - a ratio: a field named `ratio` or ending `_ratio` supports its percent whatever
+    its size, so a `load_ratio` of 1.2 supports 120 (step 10 of stage 4: the match's
+    and the weekly report's ratios, a week at 120% of its target).
 - Every number in the stable instructions (the prompt and, later, the notes).
 - Every number the athlete wrote in the conversation (the user messages as the
   provider was shown them, the line that opens the first one included).
@@ -265,6 +268,8 @@ class Support:
             self.add_number(value * 100)
         if key is None or not value.is_finite() or value < 0:
             return
+        if key == "ratio" or key.endswith("_ratio"):
+            self.add_number(value * 100)
         if key.endswith(("_s_per_km", "_s_per_100m")):
             for whole in _whole(value):
                 self._minutes_and_seconds(whole)
