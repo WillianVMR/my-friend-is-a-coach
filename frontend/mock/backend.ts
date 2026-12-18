@@ -675,6 +675,8 @@ interface SyncState {
   /** How many imports this scene has had since the server started. */
   imports: number
   streamsPending: number
+  /** Pool swims waiting for their laps: one in ten of what comes in, invented. */
+  lapsPending: number
   modelPending: number
   /** Activities stored here. */
   stored: number
@@ -700,6 +702,7 @@ function freshSync(history: History): SyncState {
       backfill: null,
       imports: 0,
       streamsPending: 0,
+      lapsPending: 0,
       modelPending: 0,
       stored: 0,
       missing: 0,
@@ -739,6 +742,7 @@ function freshSync(history: History): SyncState {
     },
     imports: 0,
     streamsPending: 0,
+    lapsPending: 0,
     modelPending: 0,
     stored: STORED,
     missing: history === 'gone' ? 12 : 0,
@@ -778,6 +782,8 @@ function syncStatus(history: History): SyncStatus {
     last_backfill: sync.backfill,
     streams_pending: sync.streamsPending,
     streams_failed: any ? 1 : 0,
+    laps_pending: sync.lapsPending,
+    laps_failed: 0,
     model_pending: sync.modelPending,
     daily_load_days: any ? DAYS : 0,
     duplicates: any ? 2 : 0,
@@ -816,10 +822,12 @@ function syncRun(history: History): { status: number; body: unknown } {
   sync.oldest = dayBefore(14 + Math.floor(sinceTheLast / 86_400_000))
   sync.lastSucceededAt = new Date().toISOString()
   sync.streamsPending = 120
+  sync.lapsPending = 12
   sync.modelPending = 120
   const run: SyncRun = {
     ...FOUND,
     streams: { fetched: BATCH, failed: 0, pending: sync.streamsPending },
+    laps: { fetched: 0, failed: 0, pending: sync.lapsPending },
     model: { computed: BATCH, pending: sync.modelPending },
     duplicates: 2,
   }
@@ -873,6 +881,7 @@ function syncBackfill(
   }
   // An import fetches no streams: what it brought in waits for a batch.
   sync.streamsPending += counts.activities_created
+  sync.lapsPending += Math.floor(counts.activities_created / 10)
   sync.modelPending += counts.activities_created
   const found: Backfill = {
     ...counts,
@@ -916,13 +925,18 @@ function syncStreams(history: History): { status: number; body: unknown } {
   const sync = syncOf(history)
   if (history === 'cut' && sync.imports > 0) return UNREACHABLE
   const fetched = Math.min(BATCH, sync.streamsPending)
+  // The laps have what the streams left of the batch's time: none while a
+  // whole batch of streams is fetched, as on the real server.
+  const laps = fetched < BATCH ? Math.min(BATCH, sync.lapsPending) : 0
   const computed = Math.min(BATCH, sync.modelPending)
   sync.streamsPending -= fetched
+  sync.lapsPending -= laps
   sync.modelPending -= computed
   const batch: StreamsBatch = {
     fetched,
     failed: 0,
     pending: sync.streamsPending,
+    laps: { fetched: laps, failed: 0, pending: sync.lapsPending },
     model: { computed, pending: sync.modelPending },
   }
   return { status: 200, body: batch }

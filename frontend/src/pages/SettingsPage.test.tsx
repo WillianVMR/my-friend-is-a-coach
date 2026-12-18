@@ -377,6 +377,38 @@ describe('the Intervals.icu connection', () => {
     expect(within(section).queryByText(/for their streams/)).toBeNull()
   })
 
+  it('says how many pool swims wait for their laps, and whose laps were refused', async () => {
+    const { section } = await open({
+      [STATUS]: status({
+        streams_pending: 0,
+        laps_pending: 3,
+        model_pending: 0,
+        laps_failed: 2,
+      }),
+    })
+
+    expect(
+      within(section).getByText('3 pool swims wait for their laps.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Intervals.icu refused the laps of 2 pool swims.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/^Nothing is waiting/)).toBeNull()
+  })
+
+  it('says one pool swim waits for its laps, and nothing of refused laps when none were', async () => {
+    const { section } = await open({
+      [STATUS]: status({ laps_pending: 1 }),
+    })
+
+    expect(
+      within(section).getByText('1 pool swim waits for its laps.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/refused the laps/)).toBeNull()
+  })
+
   it('says what it knows of refused streams, of copies and of the history import', async () => {
     const { section } = await open()
 
@@ -681,6 +713,104 @@ describe('Sync now', () => {
           fetched: 0,
           failed: 0,
           pending: 5,
+          model: { computed: 0, pending: 0 },
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(
+        'Synced, but not everything could be finished. Try again later.',
+      ),
+    ).toHaveRole('status')
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(1)
+  })
+
+  it('goes on while the laps wait, and says so', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, laps_pending: 0, model_pending: 0 }
+    const batches = [
+      {
+        fetched: 0,
+        failed: 0,
+        pending: 0,
+        laps: { fetched: 50, failed: 0, pending: 7 },
+      },
+      {
+        fetched: 0,
+        failed: 0,
+        pending: 0,
+        laps: { fetched: 6, failed: 1, pending: 0 },
+      },
+    ].map((batch) => ({ ...batch, model: { computed: 0, pending: 0 } }))
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 0, laps_pending: 57, model_pending: 0 }
+        return Response.json(syncRunExample)
+      },
+      [STREAMS]: () => Response.json(batches.shift()),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(2)
+  })
+
+  it('says how many pool swims wait for their laps while it fetches', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, laps_pending: 0, model_pending: 0 }
+    let release = () => {}
+    const { section } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 2, laps_pending: 4, model_pending: 0 }
+        return Response.json(syncRunExample)
+      },
+      [STREAMS]: () =>
+        new Promise<Response>((resolve) => {
+          release = () =>
+            resolve(
+              Response.json({
+                fetched: 2,
+                failed: 0,
+                pending: 0,
+                laps: { fetched: 4, failed: 0, pending: 0 },
+                model: { computed: 0, pending: 0 },
+              }),
+            )
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(
+        'Fetching what is left. 2 activities wait for their streams. 4 pool swims wait for their laps.',
+      ),
+    ).toHaveRole('status')
+    release()
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+  })
+
+  it('stops when a batch moves no laps', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, laps_pending: 0, model_pending: 0 }
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 0, laps_pending: 3, model_pending: 0 }
+        return Response.json(syncRunExample)
+      },
+      // Another batch is fetching laps: this one says nothing of them.
+      [STREAMS]: () =>
+        Response.json({
+          fetched: 0,
+          failed: 0,
+          pending: 0,
+          laps: null,
           model: { computed: 0, pending: 0 },
         }),
     })

@@ -292,6 +292,15 @@ export interface StreamCounts {
   pending: number
 }
 
+/** A batch of pool swims' laps, counted as the streams are. */
+export interface LapCounts {
+  /** Pool swims whose laps were read in this batch, and those refused. */
+  fetched: number
+  failed: number
+  /** Pool swims still waiting for their laps. */
+  pending: number
+}
+
 export interface ModelCounts {
   /** Activities whose numbers were worked out in this batch, and those still waiting. */
   computed: number
@@ -301,6 +310,8 @@ export interface ModelCounts {
 export interface SyncRun extends SyncCounts {
   /** Null when the streams could not be fetched this time. The sync itself went through. */
   streams: StreamCounts | null
+  /** Null when the laps could not be fetched this time; they stay waiting. */
+  laps: LapCounts | null
   model: ModelCounts | null
   duplicates: number
 }
@@ -313,6 +324,8 @@ export interface Backfill extends SyncCounts {
 }
 
 export interface StreamsBatch extends StreamCounts {
+  /** Null when another batch was fetching laps at the same moment. */
+  laps: LapCounts | null
   /** Null when another batch was computing at the same moment. */
   model: ModelCounts | null
 }
@@ -370,6 +383,9 @@ export interface SyncStatus {
   streams_pending: number
   /** Activities whose streams Intervals.icu refused. */
   streams_failed: number
+  /** Pool swims still waiting for their laps, and those whose laps Intervals.icu refused. */
+  laps_pending: number
+  laps_failed: number
   /** Activities with streams whose numbers of ours are still to be computed. */
   model_pending: number
   /** Days covered by the stored series of load, fitness, fatigue and form. */

@@ -74,6 +74,8 @@ def api(make_app_client: Callable[..., TestClient]) -> TestClient:
 
 NO_STREAMS = {"fetched": 0, "failed": 0, "pending": 0}
 NO_MODEL = {"computed": 0, "pending": 0}
+# No pool swim among the made-up activities here: the laps have nothing to do.
+NO_LAPS = {"fetched": 0, "failed": 0, "pending": 0}
 
 # A ride from March, far outside the 14 days a sync asks about.
 OLD_RIDE = {
@@ -137,6 +139,7 @@ def test_run_reconciles_and_reports_what_it_did(api: TestClient, server: FakeInt
         "wellness_created": 1,
         # New activities do not wait for a second call to get their streams.
         "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "laps": NO_LAPS,
         "model": {"computed": 2, "pending": 0},
         "duplicates": 0,
     }
@@ -155,6 +158,7 @@ def test_running_again_changes_nothing(api: TestClient, server: FakeIntervals) -
         "activities_unchanged": 2,
         "wellness_unchanged": 1,
         "streams": NO_STREAMS,
+        "laps": NO_LAPS,
         "model": NO_MODEL,
         "duplicates": 0,
     }
@@ -175,6 +179,7 @@ def test_a_sync_succeeds_even_when_the_streams_cannot_be_fetched(
         "activities_created": 2,
         "wellness_created": 1,
         "streams": None,
+        "laps": NO_LAPS,
         "model": NO_MODEL,
         "duplicates": 0,
     }
@@ -539,6 +544,7 @@ def test_run_says_how_many_copies_are_set_aside(api: TestClient, server: FakeInt
         **NOTHING,
         "activities_created": 2,
         "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "laps": NO_LAPS,
         "model": {"computed": 2, "pending": 0},
         "duplicates": 1,
     }
@@ -577,6 +583,7 @@ def test_streams_fetches_what_is_waiting_and_says_what_is_left(
         "fetched": 2,
         "failed": 0,
         "pending": 0,
+        "laps": NO_LAPS,
         "model": {"computed": 2, "pending": 0},
     }
     assert api.get(STATUS).json()["streams_pending"] == 0
@@ -610,7 +617,7 @@ def test_streams_with_nothing_waiting_asks_for_nothing(
 ) -> None:
     response = api.post(STREAMS)
 
-    assert response.json() == {**NO_STREAMS, "model": NO_MODEL}
+    assert response.json() == {**NO_STREAMS, "laps": NO_LAPS, "model": NO_MODEL}
     assert server.requests == []
 
 
@@ -1108,6 +1115,8 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "model_pending": 0,
         "daily_load_days": 0,
         "streams_failed": 0,
+        "laps_pending": 0,
+        "laps_failed": 0,
         "strava_stubs": None,
         "refused": None,
     }
@@ -1202,6 +1211,7 @@ def test_status_counts_the_activities_whose_streams_were_refused(
         "fetched": 1,
         "failed": 1,
         "pending": 0,
+        "laps": NO_LAPS,
         "model": {"computed": 1, "pending": 0},
     }
     status = api.get(STATUS).json()
@@ -1360,3 +1370,93 @@ def test_the_api_names_the_refusal_over_deletions_and_its_counts(api: TestClient
         "first_gone",
         "last_gone",
     }
+
+
+# --- a pool swim's laps (step A3 of stage 5) ----------------------------------------------------
+
+SWIMS = [payloads.SWIM_LAPS_AS_SETS, payloads.SWIM_REFUSED, payloads.OPEN_WATER_SWIM]
+
+
+def serve_the_swims_streams(server: FakeIntervals) -> None:
+    # The open-water swim is the newest, then the sets, then the refused one: none has streams.
+    for _ in SWIMS:
+        server.reply([])
+
+
+def test_streams_goes_on_to_the_laps_of_pool_swims_and_status_counts_them(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, SWIMS)
+    api.post(BACKFILL)
+    before = api.get(STATUS).json()
+    server.requests.clear()
+    serve_the_swims_streams(server)
+    server.reply(payloads.INTERVALS_AS_SETS)
+    server.reply({"error": "Invented pool swim refused"}, status=404)
+
+    response = api.post(STREAMS)
+
+    assert (before["laps_pending"], before["laps_failed"]) == (2, 0)
+    assert response.status_code == 200
+    assert response.json()["laps"] == {"fetched": 1, "failed": 1, "pending": 0}
+    # The streams first, then the laps of the two pool swims, the newer first.
+    assert [request.url.path.rsplit("/", 1)[-1] for request in server.requests] == [
+        "streams",
+        "streams",
+        "streams",
+        "intervals",
+        "intervals",
+    ]
+    assert server.requests[3].url.path == "/api/v1/activity/i700002/intervals"
+    status = api.get(STATUS).json()
+    assert (status["laps_pending"], status["laps_failed"]) == (0, 1)
+
+
+def test_a_sync_fetches_the_laps_of_the_pool_swims_it_brought_in(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply(SWIMS)
+    server.reply([payloads.WELLNESS_DAY])
+    serve_the_swims_streams(server)
+    server.reply(payloads.INTERVALS_AS_SETS)
+    server.reply(payloads.INTERVALS_NONE)
+
+    response = api.post(RUN)
+
+    assert response.status_code == 200
+    assert response.json()["laps"] == {"fetched": 2, "failed": 0, "pending": 0}
+
+
+def test_the_laps_have_only_what_the_streams_left_of_the_batchs_time(
+    api: TestClient, server: FakeIntervals, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve_a_backfill(server, SWIMS)
+    api.post(BACKFILL)
+    serve_the_swims_streams(server)
+    # No time at all: the streams still do their one activity each, the laps none.
+    monkeypatch.setattr("app.api.sync.BATCH_SECONDS", 0.0)
+
+    response = api.post(STREAMS)
+
+    assert response.json()["laps"] == {"fetched": 0, "failed": 0, "pending": 2}
+    assert "intervals" not in {request.url.path.rsplit("/", 1)[-1] for request in server.requests}
+
+
+def test_a_batch_says_nothing_of_the_laps_while_another_fetches_them(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, SWIMS)
+    api.post(BACKFILL)
+    serve_the_swims_streams(server)
+    engine = create_engine(migrated_database)
+    with engine.connect() as other:
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-laps'))"))
+
+        streams = api.post(STREAMS)
+        serve_a_backfill(server, SWIMS)
+        run = api.post(RUN)
+
+    engine.dispose()
+    assert (streams.status_code, streams.json()["laps"]) == (200, None)
+    assert (run.status_code, run.json()["laps"]) == (200, None)
