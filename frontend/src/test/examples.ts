@@ -1,5 +1,8 @@
 import type {
   ActivityDetail,
+  AdaptationPlanning,
+  AdaptationReport,
+  AdaptationRun,
   Availability,
   AvailabilityOverrides,
   Backfill,
@@ -44,6 +47,9 @@ import type {
   WeekHistory,
 } from '../api/types'
 import activity from './examples/activity.json'
+import adaptationPlanning from './examples/adaptation-planning.json'
+import adaptationReport from './examples/adaptation-report.json'
+import adaptationRun from './examples/adaptation-run.json'
 import profile from './examples/athlete.json'
 import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
@@ -173,6 +179,9 @@ const checkedCoachTool: AsJson<CoachToolEvent> = coachTool
 const checkedCoachDone: AsJson<CoachDoneEvent> = coachDone
 const checkedCoachStopped: AsJson<CoachStoppedEvent> = coachStopped
 const checkedCoachError: AsJson<CoachErrorEvent> = coachError
+const checkedAdaptationReport: AsJson<AdaptationReport> = adaptationReport
+const checkedAdaptationRun: AsJson<AdaptationRun> = adaptationRun
+const checkedAdaptationPlanning: AsJson<AdaptationPlanning> = adaptationPlanning
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -240,3 +249,11 @@ export const coachToolExample = checkedCoachTool as CoachToolEvent
 export const coachDoneExample = checkedCoachDone as CoachDoneEvent
 export const coachStoppedExample = checkedCoachStopped as CoachStoppedEvent
 export const coachErrorExample = checkedCoachError as CoachErrorEvent
+/** A weekly report as stored (stage 4 step 6). */
+export const adaptationReportExample =
+  checkedAdaptationReport as AdaptationReport
+/** A run of the weekly adaptation that stored its report. */
+export const adaptationRunExample = checkedAdaptationRun as AdaptationRun
+/** Planning's read of the report: one whose next week Generate makes now (stage 4 step 7). */
+export const adaptationPlanningExample =
+  checkedAdaptationPlanning as AdaptationPlanning

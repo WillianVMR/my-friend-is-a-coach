@@ -18,6 +18,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { noReportRoutes } from '../test/report'
 import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
@@ -82,6 +83,7 @@ function backend(routes: Record<string, Handler> = {}) {
     [PUBLISH_STATUS]: json(publishStatusExample),
     // Each week shown reads what an edit of it may hold (step 12 of stage 3).
     ...nothingToOfferRoutes,
+    ...noReportRoutes,
     ...routes,
   })
 }
@@ -1436,7 +1438,7 @@ describe('generating', () => {
 })
 
 describe('the page', () => {
-  it('has one title and its sections in order: Generate, the week, Publish, the outline, what it was made from', async () => {
+  it('has one title and its sections in order: the weekly report, Generate, the week, Publish, the outline, what it was made from', async () => {
     await open()
     await weekRegion()
 
@@ -1449,7 +1451,14 @@ describe('the page', () => {
       screen
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(['Generate', FIRST_WEEK, 'Publish', 'The outline', 'Made from'])
+    ).toEqual([
+      'Weekly report',
+      'Generate',
+      FIRST_WEEK,
+      'Publish',
+      'The outline',
+      'Made from',
+    ])
   })
 })
 
@@ -2184,6 +2193,7 @@ describe('this week and next week (step 12 of stage 3)', () => {
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
     ).toEqual([
+      'Weekly report',
       'Generate',
       FIRST_WEEK,
       NEXT_WEEK,

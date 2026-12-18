@@ -1,0 +1,121 @@
+/* The weekly report on Planning (stage 4 step 7). */
+
+.name {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.subheading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* The week's sessions: folded on a phone, open on a wide screen. */
+.week {
+  margin: 0.75rem 0 0;
+}
+
+/* Tall enough for a thumb. */
+.summary {
+  padding: 0.375rem 0;
+  color: var(--lane);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summary:hover {
+  color: var(--lane-deep);
+}
+
+.sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.session:first-child {
+  border-top: 0;
+}
+
+.session a,
+.changes a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.session a:hover,
+.changes a:hover {
+  color: var(--lane-deep);
+}
+
+/* A mark in words beside the title, not a colour alone. */
+.mark {
+  margin-left: 0.5rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* What was done, on a line of its own under the session. */
+.done {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.changes {
+  margin: 0;
+  padding-left: 1.125rem;
+}
+
+.changes li + li {
+  margin-top: 0.5rem;
+}
+
+.what {
+  font-weight: 600;
+}
+
+/* What the report is to the week after it: room above, before readiness. */
+.next {
+  margin: 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--paper);
+}
+
+.written {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.written .when {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.failed {
+  margin: 0;
+  color: var(--danger);
+}
+
+.written [role='alert'] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Readiness as the Calendar shows it, with room above it. */
+.readiness {
+  margin-top: 1rem;
+}

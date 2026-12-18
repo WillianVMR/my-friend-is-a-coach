@@ -320,8 +320,8 @@ def adaptation(
     """The weekly rules for the week to be made, `week`, made with `methodology`, read from
     the tables (spec 13.2; step 5 of stage 4). Writes nothing; `today` is the caller's.
 
-    No route calls it yet, and Generate does not read it (ruling 8): step 7 of stage 4
-    does. What it reads, each as what reads it already does:
+    Generate reads it through `week_reading` (step 7 of stage 4), and the weekly report
+    through `write_report`. What it reads, each as what reads it already does:
 
     - the planned sports (`sports_of`), and what `reference_load` takes
       (`reference_inputs`, `series_last_day`), the loads done of the week before

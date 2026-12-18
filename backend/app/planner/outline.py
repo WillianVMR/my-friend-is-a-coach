@@ -264,6 +264,14 @@ class OutlineInputs:
     stage 3, part 2), or from the event beside one. Beside an A event its test
     week is not after the event's week (`app.planner.focus.read_beside_event`,
     step 17 of stage 3, part 2).
+
+    `raise_held` holds the raise for the first week (step 7 of stage 4, ruling 2 of the
+    checker): when that week is a build week, the progression aims it at the reference
+    load itself, not the reference load raised by its cycle. The ramp and the ceiling
+    still cut it, a brief's `first_target` still wins, a recovery or a taper first week
+    is unchanged, and the weeks after build on the first week's target as always. False
+    by default. The weekly rules set it after a week above its target
+    (`app.adaptation.weekly.Basis.raise_held`).
     """
 
     methodology: LoadedMethodology
@@ -277,6 +285,7 @@ class OutlineInputs:
     first_target_as_typed: bool = False
     events: tuple[EventDay, ...] = ()
     goal: MarkerGoalRead | None = None
+    raise_held: bool = False
 
     def __post_init__(self) -> None:
         if not _a_whole_week(self.first_week):
@@ -303,6 +312,8 @@ class OutlineInputs:
             )
         if self.first_target is not None:
             _from_zero(self.first_target, "the first week's target")
+        if not isinstance(self.raise_held, bool):
+            raise ValueError("whether the first week's raise is held is true or false")
         if not isinstance(self.first_target_as_typed, bool):
             raise ValueError("whether the first week's target is taken as typed is true or false")
         if self.first_target_as_typed and self.first_target is None:
@@ -632,7 +643,9 @@ def _progression(
     event's, and the goal moves none (step 17 of stage 3, part 2, ruling 3). A first
     week that comes after an A event
     (`after_an_a_event`) and is not a taper week is a recovery week, whatever its
-    place, with or without an A event ahead or a marker goal."""
+    place, with or without an A event ahead or a marker goal. A first build week whose
+    raise is held (`OutlineInputs.raise_held`) aims at the last build week itself, the
+    reference load (step 7 of stage 4, ruling 2 of the checker)."""
     name = layout.names[index]
     kind: WeekKind
     factor = 1.0
@@ -663,7 +676,11 @@ def _progression(
             full = cycle.recovery_load(last_build)
         else:
             kind = "build"
-            full = cycle.next_build_load(last_build)
+            full = (
+                last_build
+                if index == 0 and inputs.raise_held
+                else cycle.next_build_load(last_build)
+            )
     return kind, full, factor
 
 

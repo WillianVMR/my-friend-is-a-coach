@@ -20,6 +20,7 @@ import {
 } from '../../test/backend'
 import { itIs } from '../../test/clock'
 import { nothingToOfferRoutes } from '../../test/editOptions'
+import { noReportRoutes } from '../../test/report'
 import {
   availabilityExample,
   availabilityOverridesExample,
@@ -91,6 +92,7 @@ const PLANNING = {
     Response.json(planWeeksExample),
   'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
   ...nothingToOfferRoutes,
+  ...noReportRoutes,
 }
 
 const STATISTICS = {

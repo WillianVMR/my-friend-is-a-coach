@@ -19,6 +19,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { coachOffRoutes } from '../test/coach'
+import { noReportRoutes } from '../test/report'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -97,6 +98,7 @@ function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
+    ...noReportRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),
