@@ -38,6 +38,7 @@ from app.editing.commands import (
     MoveSession,
     RegenerateWeek,
     ReplaceSession,
+    SkipSession,
 )
 from app.methodology.schema import FillTemplate
 from app.planner.doubles import double_days
@@ -71,9 +72,13 @@ CHANGE_SENTENCES: Mapping[Change, str] = {
         "Readiness is red and the next key session cannot move, so it becomes an easy"
         " session of the same sport and length."
     ),
-    "add_missed": "A key session was not done, so it is made up on a free day later in the week.",
+    "add_missed": (
+        "A key session was not done, so it is marked skipped and made up on a free day later"
+        " in the week."
+    ),
     "replace_easy": (
-        "A key session was not done, so it takes the place of an easy session later in the week."
+        "A key session was not done, so it is marked skipped and takes the place of an easy"
+        " session later in the week."
     ),
 }
 
@@ -409,12 +414,16 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
     """The first day from today on that takes the session missed, earliest first: an empty
     day with a window it fits, as a new session of the same template and level; or a day
     whose only session is an easy one of the same sport, not locked, not trained and not
-    the coach's, replaced by it. Today counts only from now on the athlete's clock."""
+    the coach's, replaced by it. Today counts only from now on the athlete's clock. The
+    session missed is skipped first, in the same change."""
     editing = week.editing
     session = missed.session
     template = session.template_id
     if template is None:
         raise ValueError("a session the coach wrote is not made up")
+    # The session not done is marked skipped in the same change: it was not done, and so
+    # it is no key session of the week any more (the checker's ruling of step 8 of stage 4).
+    skip = SkipSession(session=_id(missed))
     day = editing.today
     while day <= editing.week.last_day:
         listed = [one for one in week.held if one.status != "deleted" and one.session.day == day]
@@ -431,8 +440,8 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
                     level=session.level,
                     seconds=None,
                 )
-                if passes([add]):
-                    return Proposal("add_missed", (add,))
+                if passes([skip, add]):
+                    return Proposal("add_missed", (skip, add))
         elif len(listed) == 1:
             (easy,) = listed
             if (
@@ -445,8 +454,8 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
                 and (day > editing.today or easy.session.start > week.now)
             ):
                 replace = ReplaceSession(session=_id(easy), template=template, level=session.level)
-                if passes([replace]):
-                    return Proposal("replace_easy", (replace,))
+                if passes([skip, replace]):
+                    return Proposal("replace_easy", (skip, replace))
         day += timedelta(days=1)
     return None
 
