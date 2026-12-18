@@ -63,6 +63,10 @@ _RECORDING_FIELDS = frozenset(
 # follows at the loads rebuild after the sync (`app.athlete.activity_load`).
 _MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport"})
 
+# Stored fields after whose change a pool swim's laps are read again: the
+# recording's, and the pool's length (`app.ingestion.laps`).
+_LAP_FIELDS = _RECORDING_FIELDS | {"pool_length_m"}
+
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
 
@@ -411,10 +415,13 @@ def _store_activities(
             counts["activities_unchanged"] += 1
             continue
         row.raw = without_nul(item.raw)
-        # A changed activity gets another try if its streams were refused.
+        # A changed activity gets another try if its streams or laps were refused.
         row.streams_error = None
+        row.laps_error = None
         if changed & _RECORDING_FIELDS:
             row.streams_fetched_at = None
+        if changed & _LAP_FIELDS:
+            row.laps_fetched_at = None
         if changed & _MODEL_INPUT_FIELDS:
             row.model_version = None
         counts["activities_updated"] += 1
@@ -482,6 +489,7 @@ def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any]
         "source": clean_text(item.source),
         "device_name": clean_text(item.device_name),
         "external_id": clean_text(item.external_id),
+        "pool_length_m": item.pool_length,
     }
 
 

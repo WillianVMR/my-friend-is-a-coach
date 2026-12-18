@@ -23,9 +23,24 @@ _SPORTS = {
 }
 
 
+# The type Intervals.icu files a swim in a pool under. Both it and OpenWaterSwim
+# are a swim; only this one swims lengths of a pool, and only its laps are read
+# (stage 5, step A3). The probe of the laps and the pass that stores them both
+# read it here.
+POOL_SWIM = "Swim"
+
+
 def sport_of(activity_type: str) -> str:
     """bike, run, swim or other."""
     return _SPORTS.get(activity_type, "other")
+
+
+def is_pool_swim(activity_type: str | None) -> bool:
+    """A swim in a pool: of the types that are a swim, Swim, not OpenWaterSwim.
+
+    The record's `pool_length` is not part of the rule.
+    """
+    return activity_type == POOL_SWIM and sport_of(activity_type) == "swim"
 
 
 def clean_text(value: str | None) -> str | None:

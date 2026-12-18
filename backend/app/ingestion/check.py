@@ -31,6 +31,7 @@ from typing import TextIO
 
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.schemas import Activity, ActivityIntervals
+from app.ingestion.sport import is_pool_swim as is_pool_swim_type
 from app.ingestion.sport import sport_of
 from app.settings import get_settings
 
@@ -202,9 +203,6 @@ def _tally(values: Iterable[str | None]) -> str:
 LAPS_DAYS = 90
 # The most swims whose intervals are asked, the newest first, one call each.
 MOST_SWIMS_ASKED = 40
-# The type Intervals.icu files a swim in a pool under. Both it and OpenWaterSwim
-# are a swim (`sport.py`); only this one swims lengths of a pool.
-POOL_SWIM = "Swim"
 # The intervals' distances add up to the swim's when they are within 1% of it.
 ADDS_UP_WITHIN = 0.01
 # An interval is a whole number of pool lengths within a hundredth of a length.
@@ -224,12 +222,12 @@ def is_swim(activity: Activity) -> bool:
 
 
 def is_pool_swim(activity: Activity) -> bool:
-    """A swim in a pool: of the types that are a swim, Swim, not OpenWaterSwim.
+    """A swim in a pool, by the rule of `sport.py` the pass of the laps reads too.
 
     The record's `pool_length` is not part of the rule: the probe counts how many
     pool swims carry one, which says whether the type alone is enough.
     """
-    return is_swim(activity) and activity.type == POOL_SWIM
+    return is_pool_swim_type(activity.type)
 
 
 @dataclass(frozen=True)
