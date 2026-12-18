@@ -25,6 +25,7 @@ import {
   formatShare,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
+import { AdaptPanel, AdaptWeek } from './AdaptWeek'
 import { AddSession } from './AddSession'
 import { briefLines } from './briefLines'
 import { sessionName } from './editDraft'
@@ -208,15 +209,19 @@ function WeekSection({
          * The buttons in a row; what one opens goes under them. The week's
          * History stands after them (step 13 of stage 3), whether or not the
          * week takes an edit. "Make again" stands between "Add a session" and
-         * "Remove this week" (step 14 of stage 3).
+         * "Remove this week" (step 14 of stage 3), and "Adapt the rest of
+         * this week" after "Make again", where the options offer it (step 8
+         * of stage 4); what it answers opens where a preview opens.
          */}
         <div className={styles.weekEdits}>
           <AddSession />
           <MakeAgain />
+          <AdaptWeek />
           <RemoveWeek />
           <HistoryPart weekStart={week.week_start} />
         </div>
         <ImpactPanel />
+        <AdaptPanel />
       </EditorContext.Provider>
       {/* Hidden, so it is read only as the description of a button that waits. */}
       <p id={editor.waitsId} hidden>

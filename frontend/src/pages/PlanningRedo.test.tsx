@@ -180,7 +180,14 @@ describe('"Make again"', () => {
       within(row)
         .getAllByRole('button')
         .map((one) => one.textContent),
-    ).toEqual(['Add a session', 'Make again', 'Remove this week', 'History'])
+    ).toEqual([
+      'Add a session',
+      'Make again',
+      // The options example offers it too (step 8 of stage 4).
+      'Adapt the rest of this week',
+      'Remove this week',
+      'History',
+    ])
     expect(
       within(region).getByRole('button', { name: 'Make again' }),
     ).toBeEnabled()

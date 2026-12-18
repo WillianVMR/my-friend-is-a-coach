@@ -32,6 +32,9 @@ import { useEditor } from './weekEditor'
  * which names what is previewed, and the preview of an apply says the
  * thresholds before and after, as the server answers them (step 14 of stage
  * 3, R14, a ruling approved with the plan).
+ *
+ * A change the rules propose for the week under way is shown by its own
+ * panel (`AdaptPanel`), which holds the same parts and the same buttons.
  */
 export function ImpactPanel() {
   const editor = useEditor()
@@ -42,11 +45,15 @@ export function ImpactPanel() {
     if (answer !== undefined) heading.current?.focus()
   }, [answer])
 
-  if (editor === null || editor.shown === null || answer === undefined) {
+  if (
+    editor === null ||
+    editor.shown === null ||
+    answer === undefined ||
+    editor.opened?.kind === 'adapt'
+  ) {
     return null
   }
   const { before, after } = answer
-  const { pressed, failed } = editor
 
   return (
     <section aria-labelledby={headingId} className={styles.impact}>
@@ -65,6 +72,22 @@ export function ImpactPanel() {
       <Figures before={before} after={after} />
       <Zones before={before} after={after} />
       <Rules before={before} after={after} />
+      <ApplyOrCancel />
+    </section>
+  )
+}
+
+/**
+ * Apply and Cancel under a change previewed, and what went wrong with its
+ * apply or its Preview again, the server's sentence, with Preview again where
+ * it helps.
+ */
+export function ApplyOrCancel() {
+  const editor = useEditor()
+  if (editor === null) return null
+  const { pressed, failed } = editor
+  return (
+    <>
       <div className={styles.questionButtons}>
         <button
           type="button"
@@ -100,7 +123,7 @@ export function ImpactPanel() {
           )}
         </div>
       )}
-    </section>
+    </>
   )
 }
 

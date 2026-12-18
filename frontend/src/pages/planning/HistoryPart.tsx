@@ -14,7 +14,7 @@ import { SessionLine } from './impactParts'
 import styles from './planning.module.css'
 import { ViolationList } from './violations'
 import { useEditor } from './weekEditor'
-import { CHANGE_KINDS } from './words'
+import { CHANGE_KINDS, DRAFTED_BY, PLAN_BRIEF_BY } from './words'
 
 /**
  * "History" under a generated week on Planning (spec 4.2, 12.4; step 13 of
@@ -90,6 +90,9 @@ export function HistoryPart({ weekStart }: { weekStart: string }) {
  * revert where the server says so; an earlier plan's are to read only, as
  * the server answers them (decided by the athlete on 2026-12-08, step 13 of
  * stage 3).
+ *
+ * Whose brief made the plan, and why, is said when the server gives it (step
+ * 8 of stage 4), whether or not the plan has a line of its own.
  */
 function PlanPart({
   plan,
@@ -109,6 +112,10 @@ function PlanPart({
             : `Generated on ${when}, replaced since.`}
         </h3>
       )}
+      {plan.brief_by !== null && (
+        <p className={styles.historyWho}>{PLAN_BRIEF_BY[plan.brief_by]}</p>
+      )}
+      {plan.brief_why !== null && <Why why={plan.brief_why} />}
       {plan.current && plan.changes.length === 0 && (
         <p className={styles.says}>Nothing was changed in this week.</p>
       )}
@@ -145,7 +152,20 @@ function whatOf(entry: ChangeEntry): string {
   return words.join(', ')
 }
 
-/** One change: when, what, its sessions before and after, the rules broken after it, and its Undo or Revert. */
+/** A reason as the server stored it, after "Why:". */
+function Why({ why }: { why: string }) {
+  return (
+    <p className={styles.historyWho}>
+      <span className={styles.briefSetName}>Why:</span> {why}
+    </p>
+  )
+}
+
+/**
+ * One change: when, what, who drafted it and why when someone did (step 8 of
+ * stage 4), its sessions before and after, the rules broken after it, and its
+ * Undo or Revert.
+ */
 function Entry({ entry }: { entry: ChangeEntry }) {
   const editor = useEditor()
   const laterId = useId()
@@ -176,6 +196,10 @@ function Entry({ entry }: { entry: ChangeEntry }) {
           </>
         )}
       </p>
+      {entry.drafted_by !== null && (
+        <p className={styles.historyWho}>{DRAFTED_BY[entry.drafted_by]}</p>
+      )}
+      {entry.why !== null && <Why why={entry.why} />}
       <ul aria-label="Sessions" className={styles.historySessions}>
         {entry.sessions.map((one, index) => (
           <Changed key={`${index} ${one.after.id}`} changed={one} />
