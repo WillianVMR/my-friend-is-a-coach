@@ -1905,7 +1905,10 @@ both sides on every push.
   apply stores the change through `use_engine` (`app/editing/store.py`), drafted by
   the engine, with the rule's sentence as its `why`; no job runs the rules. Who
   drafted a change and why is stored by the store alone (`plan_change.drafted_by`
-  and `.why`), and a change made by hand has neither.
+  and `.why`), and a change made by hand has neither. On Planning the button and
+  its panel (`src/pages/planning/AdaptWeek.tsx`) are one of the week editor's kinds
+  (`adapt`), shown only where the options say `adapts`; they repeat the server's
+  sentences and preview, and word only their own labels.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).

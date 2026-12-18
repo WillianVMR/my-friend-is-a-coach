@@ -1538,11 +1538,44 @@ draft card reads too (4.6).
   passed is not (12.4, R102). Since step 8 of stage 4 a change says who drafted it,
   the coach or the engine, and why, in the drafter's own sentence, and a plan made
   from a brief says who wrote the brief and why; a change made by hand stores no
-  reason and says none (12.4, "Who and why as built"; R105 and R312 closed).
+  reason and says none (12.4, "Who and why as built"; R105 and R312 closed). On the
+  screen (`HistoryPart.tsx`, words in `src/pages/planning/words.ts`): under a plan's
+  line, "Made with your brief." or "Made with the coach's brief." when the server
+  gives `brief_by`, then "Why:" and the brief's reason when it gives `brief_why`;
+  under an entry's line of what it did, "Drafted by the coach." or "Proposed by the
+  rules." when the server gives `drafted_by`, then "Why:" and the reason when it
+  gives `why`. A change made by hand says neither.
 - **Adapt the rest of this week** (step 8 of stage 4): on the week under way, a
   button asks the rules of 13.2 for one change, shows it through the editor's
   preview, and applies it only when the athlete confirms. No job changes a week
-  under way by itself (13.2, "Inside the week as built").
+  under way by itself (13.2, "Inside the week as built"). As built
+  (`src/pages/planning/AdaptWeek.tsx`, `src/api/adaptWeek.ts`):
+  - **The button** "Adapt the rest of this week" stands in the row of the week's
+    buttons after "Make again" and before "Remove this week", only where the edit
+    options say `adapts` (16); the screen decides nothing by a date. While its
+    request is out it says "Previewing…" and is sent once; while another change is
+    previewed it waits, described by "One change at a time: apply or cancel the
+    change previewed first.", as the editor's other actions do. Pressed, it asks
+    `POST /adaptation/week/preview` at once, with no question first, through
+    `whenAwake`; a refusal is the server's sentence under the row
+    (`src/api/explain.ts`).
+  - **The panel** opens where the editor's preview opens, as one of the editor's
+    kinds (`adapt` in `weekEditor.ts`), one action at a time, under its heading
+    "Adapt the rest of this week", which takes the focus. It shows readiness's line
+    with its label when a rule of readiness speaks (the change is its, or it found
+    something); under "What was found", each finding, "weekday day, title: " before
+    the server's sentence when it names a session; then, with a change proposed,
+    "Why:" and the change's sentence, the editor's own parts of its preview (the
+    sessions before and after, the figures, the zones and the rules broken), the
+    server's `again` sentence when a rule waits, and the editor's Apply and Cancel;
+    with none, the server's `nothing` sentence when it gives one, and "Close", with
+    nothing to apply. Apply sends the preview's token to
+    `POST /adaptation/week/apply` through `whenAwake` (safe to send twice, 16); the
+    week, its options and its History are read again as after any change, and the
+    editor says "Changed.". A refusal of the apply is the server's sentence in the
+    panel, with the editor's "Preview again", which asks the rules again. Cancel
+    and Close send nothing and put the focus back on the button. Every sentence of
+    the rules is the server's; the screen words none and judges nothing.
 
 Until stage 4 this screen works with manual editing only.
 
@@ -12636,7 +12669,10 @@ when a filled brief made it, both read from the plan's own copy of its brief
 function writes each drafter's change (`app/editing/store.py`): `use_written` and
 `use_commands` for the coach's, with `why`; `use_engine` for the engine's, with
 `drafted_by` `engine` and `why` the sentence. Nothing else changed in how a change is
-undone or reverted. Closes R105 and R312.
+undone or reverted. Closes R105 and R312. The History on Planning says both (4.2,
+"History"): "Drafted by the coach." or "Proposed by the rules." under an entry,
+"Made with your brief." or "Made with the coach's brief." under a plan, each
+followed by "Why:" and the stored reason when there is one.
 
 Every change can be reverted from the History list. Reverting is itself a recorded
 change, so history is never rewritten. Reverting an old change that later changes
@@ -13237,7 +13273,8 @@ in 4.2, the routes in 16).
 10. `GET /commands/options` gains `adapts`.
 
 **A ruling of the checker during the build, provisional until the athlete confirms
-it** (2026-12-18). A key session not done counted among the week's key sessions, so
+it** (2026-12-18; the athlete was asked that day and had not answered when the step
+was pushed for review; the athlete's word closes or changes it, R334). A key session not done counted among the week's key sessions, so
 a make-up broke `W-KEYS` (above its most) in any week already holding the phase's
 most key sessions. So making a key session up is two commands in one change:
 `SkipSession` of the session not done (it was not done: skipped is the truth), then
@@ -23351,6 +23388,21 @@ written"): eleven steps, one pull request each.
   and the drafter `engine`; the History answers who drafted a change and why, and who
   wrote a plan's brief and why. As built in 13.2, "Inside the week as built", and
   12.4, "Who and why as built".
+  - **The frontend** (4.2, "Adapt the rest of this week" and "History"):
+    `src/api/adaptWeek.ts` (`previewAdaptation` and `applyAdaptation`, both through
+    `whenAwake`); `src/pages/planning/AdaptWeek.tsx` (the button and the panel);
+    `weekEditor.ts` (the opened kind `adapt`, one action at a time with the
+    editor's others); `HistoryPart.tsx` and `words.ts` (`DRAFTED_BY`,
+    `PLAN_BRIEF_BY`). The sentences the screen words itself: the button "Adapt the
+    rest of this week" ("Previewing…" while asked), the panel's heading "Adapt the
+    rest of this week", "What was found", "Why:", "Close", and the History's four
+    lines "Drafted by the coach.", "Proposed by the rules.", "Made with your
+    brief." and "Made with the coach's brief."; every other sentence is the
+    server's or the editor's own. Tests: `src/pages/PlanningAdapt.test.tsx`. The
+    mock's scenes, on Planning beside the plan's scene whose week is under way:
+    `/planning?plan=under-way&adapt=nothing|closed-day|red-move|red-ease|made-up|dropped|refused`;
+    under `red-move`, `red-ease` and `refused` readiness is red on every screen
+    that says it.
   - **Decided by the athlete with the step's plan** on 2026-12-18: picks 1a (red
     moves the next key session 24 to 48 hours, else eases it), 2a (not done from the
     morning after its day, with no activity) and 3a (Make again keeps a session
@@ -23365,8 +23417,11 @@ written"): eleven steps, one pull request each.
     left (`red_key_stays`); a make-up never replaces the sport's long session
     (`is_long`); a make-up skips the session not done in the same change,
     and a skip, only it, may name a session of a day gone by that no activity carried
-    out, which only the rules' read lists (`Editing.not_done`; provisional until the
-    athlete confirms it, R334); `adapts` is false when the week is refused.
+    out, which only the rules' read lists (`Editing.not_done`; the checker's,
+    provisional until the athlete confirms it, R334: the athlete was asked on
+    2026-12-18 and had not answered when the step was pushed for review, and the
+    athlete's word closes or changes it); `adapts` is false when the week is
+    refused.
   - **Decided by the writer:** "the week under way" refuses any `week_start` but the
     Monday of the week holding today, a day that is no Monday among them; today's
     window counts only while its start is after now; a day is empty when no listed
@@ -23383,9 +23438,47 @@ written"): eleven steps, one pull request each.
   - **Left out:** a job that runs the rules (none, as decided on 2026-12-15); the
     second of a double day is left out by the code and not tested on a file that has
     double days (R339).
+  - **Known and left:**
+    - The mock marks every session a change touches "Changed by hand" and "Locked",
+      which is how its preview works in every scene.
+    - Under `plan=under-way` every day has a window, so the `closed-day` scene's
+      sentence does not match the mock's availability (invented data only).
+    - The mock's rules are its own and thin: its `made-up` scene may take the place
+      of any later easy session, the long one among them, which the server never
+      does.
+    - `CLAUDE.md`'s line of step 7 "Do not read the rules anywhere else" means the
+      weekly rules, beside step 8's three rules of the week under way; the
+      close-out words it.
+    - The private imports (R338).
   - **Closed:** R105 and R312.
   - **Risks:** R310 brought in line; R333 to R339 opened.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, on `9b36fd6`, 2026-12-18):
+    - Backend: `ruff check .` exit 0; `ruff format --check .` exit 0 (584 files);
+      `mypy` exit 0 (577 source files); the whole suite, 10,028 passed in 31 min
+      39 s, exit 0, on a local test database.
+    - Frontend: lint, format check and type check exit 0; tests, 47 files, 1,472
+      passed; build exit 0.
+    - The mock looked at by the checker at desktop width and at 375 px, three
+      times: as first built; after the make-up became a skip and an add or a
+      replace (the session not done struck through and marked "Skipped" beside the
+      session added, "Rules broken after the change: None."); and as merged with
+      step 7, the report's block and the button on one page, an adaptation applied
+      in the `made-up` scene ("Changed."), nothing wider than the screen.
+    - Read by the checker: the editor's change (`Editing.not_done`, only a skip,
+      only filled by the adaptation's read), `inweek.py` whole, and `use_engine`
+      (the server works the proposal out again at the apply and takes only a
+      token).
+    - Found by the checker and fixed during the build: a make-up that never
+      passed, because the session not done still counted as a key session (now
+      skipped in the same change); a make-up that took the place of the week's
+      long session (never replaced now); the mock's proposals showing a rule
+      broken anew.
+    - Not run: the suite after the documents-only commit that records this.
+    - The writers' own admissions: two failed runs of the backend writer's own
+      (two runs at once on one database; three tests of `test_edit_options.py`
+      that lacked `adapts`), both fixed; the frontend writer piped an install and
+      some single-file runs through tail, grep or head with the exit status read
+      from `pipestatus`; no check that counts was piped.
 
 ### Stage 5 — Later
 
@@ -23701,7 +23794,7 @@ of it: it is stage 2.
 | R327 | The brief's options (`GET /plan/brief`, and the coach's tools that read them) and the coach's drafts now read the weekly rules, so the brief shows the level Generate would take | About 25 to 35 statements more on each of those reads (13.2, "As built", step 7) | Open, accepted: the page's own reads, `GET /plan` and `GET /plan/weeks`, do not pay for it |
 | R328 | What the rules changed lists a template that advanced whether or not the week built holds a session of it, since the ceilings read every level (a decision of the writer of step 7 of stage 4) | Made from names a change to a template the week does not show | Open: the level is the one the next session of it will take |
 | R333 | A key session counts as not done from the morning after its day when no activity carried it out (pick 2a), so one done but not yet synced is taken as not done; the button then proposes to make it up and to mark it skipped (13.2) | The athlete may confirm a make-up of a session already ridden; once the activity comes, the skipped session is not paired and the activity is unplanned, and the change cannot be reverted, reaching a day gone by (R336) | Open: the preview shows the change before it is applied and names the session as not done; syncing before pressing avoids it |
-| R334 | Making a key session up skips the session not done in the same change, and the editor lets a skip, and only a skip, name a session of a day gone by that no activity carried out, when the rules' read lists it (`Editing.not_done`). A ruling of the checker during step 8 of stage 4, provisional until the athlete confirms it: without it the session not done counted among the week's key sessions and `W-KEYS` refused every make-up in a week already holding the phase's most | If the athlete rules otherwise, rule (c) and the editor's opening change again | Open until the athlete confirms it. By hand, from the coach and on every other path `not_done` is empty and nothing changes (tests hold it) |
+| R334 | Making a key session up skips the session not done in the same change, and the editor lets a skip, and only a skip, name a session of a day gone by that no activity carried out, when the rules' read lists it (`Editing.not_done`). A ruling of the checker during step 8 of stage 4, provisional until the athlete confirms it: without it the session not done counted among the week's key sessions and `W-KEYS` refused every make-up in a week already holding the phase's most | If the athlete rules otherwise, rule (c) and the editor's opening change again | Open, the checker's ruling, provisional: the athlete was asked on 2026-12-18 and had not answered when the step was pushed for review; the athlete's word closes or changes it. By hand, from the coach and on every other path `not_done` is empty and nothing changes (tests hold it) |
 | R335 | One change at a press (ruling 1 of step 8 of stage 4): a week with a closed day, a red readiness and a key session not done needs up to three presses, each previewed and confirmed | More presses than the athlete expects | Open, as ruled: the answer names the rules still waiting and says "Something else was found: apply this change, then adapt the week again." |
 | R336 | A make-up cannot be reverted: it reaches a day gone by, the skipped session not done (`past_change`, 12.4), so the History offers no Undo for it | A make-up confirmed by mistake stays; the session made up can still be changed by hand, and the skipped one stays skipped | Open: the preview is the moment to say no |
 | R337 | A session made up stands like any other: not done in its turn, the matching calls it missed and the button does not make it up again ("already made up"); and Make again replaces it, being neither locked nor trained, the week's target lowered by the skipped session's load | A second miss is dropped silently in the week; Make again after a make-up loses it | Open: one make-up a week is the ruling; locking the session made up keeps it through Make again |
