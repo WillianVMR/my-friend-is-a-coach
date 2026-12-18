@@ -296,8 +296,9 @@ def test_the_tool_is_registered_last_runs_once_an_answer_and_says_what_leaves() 
     assert PROPOSE_CHANGES.once_an_answer
     assert PROPOSE_CHANGES.label == "Proposed a change"
     assert SENT_BY_TOOL["propose_changes"] in sent_to_provider()
-    # Twelve since step 10 of stage 4 added get_adaptation_report among the reads.
-    assert len(list(TOOLS)) == 12
+    # Twelve since step 10 of stage 4 added get_adaptation_report among the reads, thirteen
+    # since step B2 of stage 5 added get_race_day.
+    assert len(list(TOOLS)) == 13
 
 
 # --- what a conversation shows ------------------------------------------------------------------

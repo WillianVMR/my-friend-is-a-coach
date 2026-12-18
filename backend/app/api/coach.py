@@ -186,6 +186,12 @@ SENT_BY_TOOL: dict[str, str] = {
         "sessions and long sessions a brief may choose from, with what the "
         "week holds in each with no brief."
     ),
+    "get_race_day": (
+        "When it reads an event's race day: the event's name, day, priority, discipline and "
+        "format, each leg's range in beats per minute, power or pace worked out from your "
+        "thresholds in force today, a run's heart rate ceiling, a swim's and a run's times, "
+        "the thresholds not set, and the warm-ups."
+    ),
     "propose_brief": (
         "When it drafts a week's brief: the parts it chose with its reason, and the week the "
         "engine builds from them, with each session's day, time, title, length and load, "

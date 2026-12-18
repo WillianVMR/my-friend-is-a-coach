@@ -573,6 +573,21 @@
   font-size: 0.9375rem;
 }
 
+/* An event in force leads to its race day (step B2 of stage 5). */
+.raceDay {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.raceDay a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.raceDay a:hover {
+  color: var(--lane-deep);
+}
+
 .events {
   margin: 0;
   padding: 0;

@@ -2,6 +2,7 @@ import type { Calendar } from '../../api/calendar'
 import { formatDayInFull, formatDayNumber, formatWeekday } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { EventCard } from './EventCard'
 import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
@@ -48,7 +49,7 @@ export function MonthGrid({
         <tbody>
           {calendar.weeks.map((week) => (
             <tr key={week.first_day}>
-              {week.days.map(({ day, planned, activities }) => {
+              {week.days.map(({ day, events, planned, activities }) => {
                 const isToday = day === calendar.today
                 return (
                   <td
@@ -69,9 +70,18 @@ export function MonthGrid({
                       {isToday && <span className={styles.today}>Today</span>}
                     </p>
                     {/*
-                     * Two groups, the planned one first (spec 4.1). A day
-                     * with nothing planned shows nothing more than before.
+                     * The day's events first (step B2 of stage 5), then two
+                     * groups, the planned one first (spec 4.1). A day with
+                     * no event and nothing planned shows nothing more than
+                     * before.
                      */}
+                    {events.length > 0 && (
+                      <ul className={styles.cards}>
+                        {events.map((event) => (
+                          <EventCard key={event.id} event={event} />
+                        ))}
+                      </ul>
+                    )}
                     {planned.length > 0 && (
                       <ul className={styles.cards}>
                         {planned.map((session) => (

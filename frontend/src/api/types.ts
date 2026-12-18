@@ -491,8 +491,27 @@ export interface WeekPlanned {
   warnings: EditViolation[]
 }
 
+/**
+ * An event on its day, enough to show it and lead to its race day (step B2 of
+ * stage 5). A set-aside event is not listed.
+ */
+export interface CalendarEvent {
+  /** The goal's id, which GET /goals/{id}/race-day takes. */
+  id: string
+  name: string
+  priority: GoalPriority
+  discipline: GoalDiscipline
+  /** In force: its race day answers. Past: its day is over, and it has none. */
+  state: 'in_force' | 'past'
+}
+
 export interface CalendarDay {
   day: string
+  /**
+   * The day's events that are not set aside, in force or past, by priority, A
+   * first, then name. Empty on most days.
+   */
+  events: CalendarEvent[]
   /** The day's planned sessions by start, from its week's newest plan. */
   planned: PlanSession[]
   /** In the order they started, a copy set aside right after the one that counts. */
@@ -3431,4 +3450,112 @@ export interface AdaptationPlanning {
   next: PlanningNext | null
   /** As the Calendar answers it, never null here. */
   readiness: Readiness
+}
+
+// --- an event's race day (step B2 of stage 5) --------------------------------
+
+/** What a leg's range is set against: the bike's LTHR, the run's threshold pace, the CSS. */
+export type RaceAnchor = 'lthr' | 'threshold_pace' | 'css'
+
+/** A threshold a race day's numbers need, in the order the server lists them. */
+export type RaceThreshold =
+  'ftp' | 'lthr' | 'threshold_pace' | 'run_lthr' | 'css'
+
+/** What a step of a race day's warm-up is for. */
+export type RaceStepKind = 'warmup' | 'work' | 'recovery'
+
+/**
+ * A range as the race-day file gives it, and resolved against the thresholds
+ * in force. Exactly one of `share_of_anchor` and `css_offset_s_per_100m` is
+ * set, by the anchor, and at most one of `target_bpm`, `target_s_per_km` and
+ * `target_s_per_100m`: the one of the anchor's unit, null when that threshold
+ * is not set.
+ */
+export interface RaceTarget {
+  anchor: RaceAnchor
+  /** Shares of the anchor, the smaller first: of the bike's LTHR, of the threshold speed. Null against the CSS. */
+  share_of_anchor: [number, number] | null
+  /** Seconds per 100 m added to the CSS, the smaller first, below zero faster. Null against any other anchor. */
+  css_offset_s_per_100m: [number, number] | null
+  /** Whole beats per minute, the low end first. */
+  target_bpm: [number, number] | null
+  /** Whole seconds per kilometre, the faster end first. */
+  target_s_per_km: [number, number] | null
+  /** Whole seconds per 100 m, the faster end first. */
+  target_s_per_100m: [number, number] | null
+  /** A ride's power equivalent as shares of FTP, the smaller first; null for a run and a swim. */
+  power_share_of_ftp: [number, number] | null
+  /** The same in whole watts; null without an FTP, and for a run and a swim. */
+  power_watts: [number, number] | null
+}
+
+/** A run's heart rate ceiling: held at or below during the run. */
+export interface RaceCeiling {
+  /** A share of the run's LTHR, below 1. */
+  share_of_run_lthr: number
+  /** The same in whole beats per minute; null when the run's LTHR is not set. */
+  ceiling_bpm: number | null
+}
+
+/** One leg of the race, in the order raced. */
+export interface RaceLeg {
+  sport: PlannedSport
+  /** The row of the race-day file it takes; null only where no row can be chosen. */
+  row: string | null
+  /** Its length where the event gives one, in whole metres. */
+  distance_m: number | null
+  /** The event's duration in seconds, for a single-sport event that gives one. */
+  duration_seconds: number | null
+  /** Null only where `row` is. */
+  target: RaceTarget | null
+  /** A run's where its row has one; else null. */
+  hr_ceiling: RaceCeiling | null
+  /** The whole seconds the leg takes at the two ends of its paces, the faster first. */
+  time_seconds: [number, number] | null
+  /** The thresholds the leg's numbers need and that are not set. */
+  missing: RaceThreshold[]
+  /** The server's fixed sentences that apply, shown as given. */
+  sentences: string[]
+}
+
+/** A stretch of a warm-up, by time, at its target. */
+export interface RaceStep {
+  kind: RaceStepKind
+  seconds: number
+  target: RaceTarget
+}
+
+/** Steps done `count` times over. */
+export interface RaceRepeat {
+  count: number
+  steps: RaceStep[]
+}
+
+/** The warm-up in one sport, before the start. */
+export interface RaceWarmup {
+  sport: PlannedSport
+  /** Its whole length, a repeat as many times as its count. */
+  seconds: number
+  /** In the order they are done, a repeat once with its count. */
+  steps: (RaceStep | RaceRepeat)[]
+  /** The server's fixed sentences that apply, shown as given. */
+  sentences: string[]
+}
+
+/** An event's race day (GET /goals/{id}/race-day), worked out by the server when read. */
+export interface RaceDay {
+  id: string
+  name: string
+  /** The day of the event, on the athlete's calendar. */
+  date: string
+  priority: GoalPriority
+  discipline: GoalDiscipline
+  /** A triathlon's format; null for any other discipline. */
+  format: TriathlonFormat | null
+  /** In the order raced. */
+  legs: RaceLeg[]
+  /** In the order done. */
+  warmups: RaceWarmup[]
+  /** What the numbers rest on: the server's fixed sentence. */
+  basis: string
 }
