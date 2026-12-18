@@ -11,6 +11,7 @@ import type {
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
+import { noReportRoutes } from '../test/report'
 import {
   changesExample,
   commandsAppliedExample,
@@ -121,6 +122,7 @@ function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
+    ...noReportRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),

@@ -8,13 +8,15 @@ import { MadeFromSection } from './planning/MadeFromSection'
 import { OutlineSection } from './planning/OutlineSection'
 import styles from './planning/planning.module.css'
 import { PublishBlock } from './planning/PublishBlock'
+import { ReportBlock } from './planning/ReportBlock'
 import { WeekSections } from './planning/WeekSection'
 import titles from './Screen.module.css'
 
 /**
- * The plan (spec 4.2): Generate, this week and next week, each when it was
- * generated (step 12 of stage 3), Publish (step 13 of stage 2), and the
- * newest plan's outline and what it was made from.
+ * The plan (spec 4.2): the weekly report (spec 13.3, stage 4 step 7),
+ * Generate, this week and next week, each when it was generated (step 12 of
+ * stage 3), Publish (step 13 of stage 2), and the newest plan's outline and
+ * what it was made from.
  *
  * Every number, day and sentence is the server's; the screen writes them out
  * and computes none (decisions D1 and D2).
@@ -45,6 +47,7 @@ export function PlanningPage() {
         </p>
       ) : (
         <>
+          <ReportBlock />
           <GenerateBlock
             plan={asked.data}
             next={asked.data.next}

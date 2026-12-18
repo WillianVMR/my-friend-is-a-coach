@@ -12,6 +12,7 @@ import {
   type StreamPart,
 } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
+import { noReportRoutes } from '../test/report'
 import { nothingToOfferRoutes } from '../test/editOptions'
 import {
   activityExample,
@@ -113,6 +114,7 @@ function backend(routes: Record<string, Handler> = {}) {
     'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13':
       json(planWeeksExample),
     ...nothingToOfferRoutes,
+    ...noReportRoutes,
     [PLANNED]: json(planSessionExample),
     [ACTIVITY]: json(activityExample),
     [LIST]: json(LISTED),
