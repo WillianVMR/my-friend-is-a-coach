@@ -174,10 +174,8 @@ so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached
 
 The second section of **Settings**, under the connection, is your profile. Tick the
 sports you practice, any of bike, run and swim, at least one, and press Save; the
-bike alone is ticked until you change it. Plans still train the bike alone: run and
-swim sessions come later in stage 3, with the triathlon weeks, and the section says
-so. Your time zone is shown and not set here: it comes from Intervals.icu at each
-sync, so change it there. The **heart-rate weighting** is the constant of the load
+bike alone is ticked until you change it. Your time zone is shown and not set here:
+it comes from Intervals.icu at each sync, so change it there. The **heart-rate weighting** is the constant of the load
 from heart rate: choose one of the two published ones, 1.67 or 1.92, or none, which
 is where it starts. No load from heart rate of ours is worked out until one is
 chosen, and saving works every load out again before the screen says "Saved.". Units are metric. Before anything has come in there is no
@@ -204,8 +202,7 @@ day: **Work out the CSS** puts the answer into the form, where you confirm it li
 any value, and the times are not kept. The run's LTHR and maximum heart rate are
 its own, apart from the bike's, and so are the swim's. There is no estimate of ours
 for them. The threshold pace is what a run's load of our own is worked out
-with, and the CSS a swim's, as the FTP is for a ride (below); their sessions come
-later in stage 3.
+with, and the CSS a swim's, as the FTP is for a ride (below).
 
 Under the thresholds, **What your rides show** gives the application's own estimate
 of the FTP: 95% of the best 20 minutes of the last 90 days, with the ride it comes
@@ -270,14 +267,13 @@ says that the plan generated on **Planning** reads it.
 - **Preferences.** The day of the long ride, a rest day, which the plan keeps when
   the week allows, and whether easy rides go on the trainer or outdoors. If you run
   (ticked under Profile), also the day of the long run, which cannot be the rest
-  day, the long ride's day or the day after it; plans train the bike alone for now,
-  so nothing plans by it yet.
+  day, the long ride's day or the day after it.
 - **Methodology.** One of the methodologies installed, chosen by name. Under the one
   chosen, what it holds opens on request: the shares of the week, the sessions, the
   progression, the rules, the phases with the length of a build or a peak, and the
-  published sources behind the numbers. One ships so far, Polarized 80/20, for the
-  bike only. Its numbers are proposed from those sources, and the athlete reviewed
-  and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
+  published sources behind the numbers. Four ship: Polarized 80/20, Pyramidal,
+  Norwegian and Long distance. Polarized 80/20's numbers are proposed from those
+  sources, and the athlete reviewed and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
   2026-12-03, and the athlete reviewed and accepted it, and that the file has no
   peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
   as none chosen, and the screen says so.
@@ -287,7 +283,7 @@ Write decimals with a point, like 120.5.
 
 ## Planning
 
-**Planning** generates a week of bike training from what Settings holds. Above the
+**Planning** generates a week of training from what Settings holds. Above the
 sections of Settings, and on Planning where the button would be, a list says what
 is still missing before a week can be generated, each item leading to where it is
 put right: a sync of today or yesterday, an FTP, an LTHR when a session needs one,
@@ -296,7 +292,8 @@ event the plan is eight weeks of base.
 
 - **Generate** makes the week from the coming Monday, or this week on a Monday when
   it is not planned yet, with its outline to your event or eight weeks of base.
-  Every key session is at its first level for now.
+  It follows the weekly rules ([below](#the-weekly-report)): what the week's load
+  builds on and the level of each key session, unless the week's brief sets them.
 - The screen shows that week day by day, with each session's time, length, load
   and why it is there; the outline as a table; and what the plan was made from. A
   week above its target says so. A session's title leads to its page.
@@ -305,12 +302,14 @@ event the plan is eight weeks of base.
   Generating the same week again with nothing changed writes nothing, unless you
   changed the week by hand: then it is made anew, and the question says that your
   changes are dropped.
-- Since stage 3, Planning shows this week and next week and lets you change their
-  sessions by hand, each change previewed with what it does to the week before it
-  is applied. Under each week, **History** lists the changes made to it, newest
-  first: **Undo** takes back the newest and **Revert** an older one, each
-  previewed and applied like any change; a change that reaches a day that has
-  passed cannot be taken back.
+- Planning shows this week and next week and lets you change their sessions by
+  hand, each change previewed with what it does to the week before it is applied.
+  Under each week, **History** lists the changes made to it, newest first: **Undo**
+  takes back the newest and **Revert** an older one, each previewed and applied
+  like any change; a change that reaches a day that has passed cannot be taken
+  back. A change the coach drafted says "Drafted by the coach.", one the rules of
+  the week proposed says "Proposed by the rules.", each with its reason; a plan made
+  with a brief says whether it was yours or the coach's.
 - **Make again** makes a generated week again around what you keep: the days gone
   by, the locked sessions, the skipped ones and a brick with a locked leg stay as
   they are, and the rest is planned anew with the brief the week was made with. It
@@ -327,8 +326,9 @@ The **Calendar** shows each week generated, as its newest plan has it: every
 planned session on its day, before what was done, and the week's planned sessions,
 time and load beside the done ones, with its planned time in the three zones
 against the methodology's aim, or alone when the methodology file has changed or is
-gone since the plan was made. A week never generated shows nothing planned, and
-nothing pairs a planned session with an activity yet. A planned session's page,
+gone since the plan was made. A week never generated shows nothing planned. Each
+planned session is paired with what was done
+([below](#what-was-done-against-what-was-planned)). A planned session's page,
 `/calendar/planned/<id>`, shows its steps with their targets in watts or beats per
 minute and the workout text that would be sent, marked "Not published", or
 "Published on" and when it was last sent once Publish has sent it (below).
@@ -459,3 +459,138 @@ Its exit status says how it ended:
   gave never showed in a read of the day; a run found an earlier run's events on
   its day, and wrote nothing; or `--clean` could not read the day or, without
   `--send`, found events of the probe's.
+
+## What was done against what was planned
+
+Once you train, the **Calendar** pairs each planned session of a generated week, as
+its newest plan has it, with the activity that carried it out: one of the same
+sport, bike, run or swim, on the same day, the nearest start first. Once a
+session's day is over and nothing of its sport was done on it, the session may take
+an activity of the day before or the day after that no session of its own day took.
+Each pair says how it went, from the activity's time and load against the
+session's planned ones:
+
+- **Done as planned:** time and load both from 80% to 120% of the planned ones.
+- **Partial:** either below 80%.
+- **Exceeded:** either above 120%, and neither below 80%.
+
+A session with no activity is **Missed** once the day after its day is over. An
+activity that no session took, on a day of a generated week, is **Unplanned**. A
+session you skipped or deleted is never paired and never missed. A pair is worked
+out each time it is read, so it can change: an activity that went to the session
+of the day before may go, a day or two later, to the session of the day after, once
+that one's day is over and it is the nearer. A pair cannot be set by hand.
+
+The page of a planned session says **What was done**: the activity, with its day
+and start, how it went, and its time and load against the planned ones; done on
+the day before or after, it says so. The page of an activity says **Planned as**,
+the session it carried out, or that nothing planned it.
+
+For a key ride or run the session's page also measures the work, once the
+activity's recording is in:
+
+- **Work in range:** how much of the planned work time was inside its target
+  range, read by power as a 30-second mean, by pace or by heart rate, as the
+  session's targets are set; and how much was below it, above it, and not done or
+  not read. Only power from a meter is read.
+- **Heart rate ceiling**, for a session that has one: Held, or Over when your heart
+  rate was above it for more than 5% of the work time.
+
+Where it cannot measure, the page says "Not measured." or "Not checked." and why.
+The work of a swim's key session is not measured.
+
+## Readiness
+
+When the Calendar shows today, a line above it gives your readiness: green, amber,
+red, not enough data, or no recent data. It is worked out from the wellness days
+Intervals.icu holds, each signal against your own usual range:
+
+- **HRV:** its mean over the last 7 days below your usual range, the mean of the 60
+  days before less one standard deviation, both of its logarithm.
+- **Resting heart rate:** its mean over the last 7 days above your usual range, the
+  mean of the 60 days before plus one standard deviation.
+- **Sleep:** last night more than 90 minutes below your mean of the 30 days before.
+
+Green is no signal flagged, red is HRV and resting heart rate both flagged, and
+amber any other day with a flag. A signal with fewer than 21 days behind it is not
+enough data yet and flags nothing. The day judged is today, or yesterday when today
+has no wellness record yet, and the line then says so; with neither, there is no
+recent data.
+
+The line always ends "Decision support, not a medical judgment." Readiness changes
+nothing by itself. Of what changes a week, only **Adapt the rest of this week** reads
+it, when you press it ([below](#adapt-the-rest-of-this-week)); the weekly rules do
+not. The weekly report on Planning shows it too, and the coach reads it, never its
+values.
+
+## The weekly report
+
+At the end of each week a report judges the week that ended: on a Sunday the week
+that holds that day, from Monday to Saturday the week before. A scheduled job
+writes it at 00:27 UTC on Monday and again at 09:37 UTC on Monday and Tuesday, so
+that a ride synced late is in it ([Deploy](deploy.md#the-scheduled-adaptation)); it
+changes no week and generates none. A week that was never generated has no report.
+
+**Weekly report** is the first block on **Planning**, above Generate. It says:
+
+- the week judged, and its load done of its target: below it under 85%, above it
+  over 115%, within it between, or why it is not judged;
+- **Planned and done**: each planned session with how it went and the activity that
+  carried it out, then **Not planned**, the activities no session took;
+- **Changes for next week**, each with the sentence of the rule behind it: what the
+  next week's load builds on; each key session's level, and how many of the
+  sessions it needs to move up are counted; and an FTP your rides propose, with
+  **Look at it in Settings**;
+- what the report is to the week after it, your readiness, and when it was
+  written, with **Write it again now**.
+
+The rules behind the changes:
+
+- **Load below 85% of its target:** the next week is built from the load done. No
+  catching up.
+- **Load above 115% of its target:** the next build week aims at what was done, with
+  no raise, for one week.
+- **Load within:** the next week builds as planned.
+- **A key session's level** moves up once enough sessions at that level, as the
+  methodology asks, were done as planned or exceeded. A session that was missed or
+  partial, that had more than half of its work below its range, or that went over
+  its heart rate ceiling does not count. A level never goes down.
+- **An FTP proposal** is only named. Confirming the report never confirms a
+  threshold: that is always yours, in Settings.
+
+When the report's next week is the week Generate makes now, the button reads
+**Generate from the report**. Pressed, it writes the report again first; if that
+gives a newer report, Planning shows it and asks you to press again. Otherwise the
+week is made from the report, and **Made from** lists, under **The weekly rules**,
+the report it was confirmed from and each change it made. A load typed or a key
+session's level chosen in the week's brief wins over the rules. The report changes
+nothing in a week that has begun, and says so.
+
+## Adapt the rest of this week
+
+On the week under way, **Adapt the rest of this week** stands among the week's
+buttons on Planning. Pressed, it looks for one change, the first of these that
+applies:
+
+1. **A session on a day you have no window**, from today on, such as a single day
+   you closed or a day a B or C event closes: the rest of the week is made again
+   around what you keep. A locked session, or one already trained, stays.
+2. **Readiness red:** the next key session, today's or tomorrow's, moves a day or
+   two later in the week; when it cannot, it becomes an easy session of the same
+   sport and length.
+3. **A key session not done**, from the morning after its day, with no activity: it
+   is marked skipped and made up later in the week, on a free day with a window or
+   in the place of an easy session of the same sport. The week's long session is
+   never replaced. One key session is made up in a week; any other is dropped, and
+   the panel says so.
+
+A locked session, or one already trained, is never changed. A key session the coach
+wrote is never eased and never made up, and is left when it cannot move.
+
+The panel says what was found, why the change is proposed, and what it does to the
+week, previewed as any change. **Apply** makes it, and the History shows it as
+"Proposed by the rules." with its reason; **Cancel** changes nothing. When something
+else was found, the panel says to apply this change, then adapt the week again.
+When nothing needs adapting, it says so. A make-up marks a session of a day gone by
+skipped, so, like any change that reaches a day that has passed, it cannot be
+undone. No job adapts a week under way: only the button does, when you press it.
