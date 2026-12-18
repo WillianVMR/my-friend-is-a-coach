@@ -15533,11 +15533,11 @@ against the code.
   athlete with step C4 of the coach, 5,607 after it, and 5,879 since the coach may
   change the week under way, above; and 5,979 since a workout may be attached,
   above; the ceiling raised to 7,500 by the athlete with the plan of stage 4, 6,307
-  after step 9 of stage 4; and 7,151 after step 10 of stage 4, which says how to read
+  after step 9 of stage 4; and 7,185 after step 10 of stage 4, which says how to read
   the match, the measured work, readiness and the weekly report, how to summarize a
   report, and what Planning does with it on Generate and inside the week, steps 7
-  and 8 described, step 7 as built and step 8 from its contract (R343); with the
-  longest coach notes, Long distance's, the instructions are 9,582 words). The notes are held apart,
+  and 8 described as built, each read against them after it merged (R343); with the
+  longest coach notes, Long distance's, the instructions are 9,616 words). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -23585,7 +23585,14 @@ written"): eleven steps, one pull request each.
     copies it, so the coach names a template as Planning does and not by its id; the
     prompt says so, and the made-up report of `--report` carries a name. The prompt's
     paragraph on the weekly report on Planning was read against step 7 as built.
-  - **The prompt:** from 6,307 words to 7,151 of the 7,500 ceiling; 9,582 with Long
+  - **After step 8 merged first** (2026-12-18), the prompt's paragraph on Adapt the
+    rest of this week was read against step 8 as built (13.2, "Inside the week as
+    built"; 12.4, "Who and why as built") and corrected: a key session the coach
+    wrote is moved under red readiness but never eased and never made up; a key
+    session made up is marked skipped in the same change, which cannot be undone;
+    the week's long session is never replaced. No tool's description or result
+    changed.
+  - **The prompt:** from 6,307 words to 7,185 of the 7,500 ceiling; 9,616 with Long
     distance's notes. The pair and its class are the tools', never the coach's; the
     readiness paragraph replaces "you cannot judge recovery from them"; a new section,
     "The weekly report", says when to read it, how to summarize it, how to speak of a
@@ -23598,7 +23605,7 @@ written"): eleven steps, one pull request each.
   - **The real-call check** gains `python -m app.chat.check --report` (15.5).
   - The athlete's real-call run of `--report`: to be recorded.
   - **Closed:** R322's part for the coach.
-  - **Risks:** R343 to R347 opened; R252 narrowed.
+  - **Risks:** R343 to R347 opened, R343 closed again when steps 7 and 8 merged first; R252 narrowed.
   - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
@@ -23921,7 +23928,7 @@ of it: it is stage 2.
 | R337 | A session made up stands like any other: not done in its turn, the matching calls it missed and the button does not make it up again ("already made up"); and Make again replaces it, being neither locked nor trained, the week's target lowered by the skipped session's load | A second miss is dropped silently in the week; Make again after a make-up loses it | Open: one make-up a week is the ruling; locking the session made up keeps it through Make again |
 | R338 | The rules import two private functions: the builder's fill order (`app.planner.fill._templates`) and the Calendar's readiness (`app.api.calendar._readiness`), so the easy template and readiness are each decided in one place | A rename of either breaks the import, which mypy and the tests catch | Open, harmless |
 | R339 | The second of a double day is left out of rule (c) by `double_days`, but no installed methodology file the tests use for the rules has double days, so it is not tested on one (13.2) | A double day's second key session might be made up | Open: the code calls the planner's own `double_days`; a test on Norwegian's file would close it |
-| R343 | The prompt describes step 8 of stage 4 from its contract in the step's brief, not from its code: "Adapt the rest of this week" with what it offers (15.4). Step 10 lands before it. Found in step 10 of stage 4 | Until step 8 is deployed the coach may tell the athlete of a button that is not there yet, or describe it otherwise than it is built | Narrowed to step 8 on 2026-12-18: step 7 merged before step 10, and the prompt's paragraph on the weekly report on Planning was read against it as built (4.2, "The weekly report"; 13.2 and 13.3, step 7). Open for step 8: its paragraph is read again against it as built when it merges, and a test names each sentence (`test_the_prompt_says_what_planning_does_with_the_report_and_inside_the_week`) |
+| R343 | The prompt describes step 8 of stage 4 from its contract in the step's brief, not from its code: "Adapt the rest of this week" with what it offers (15.4). Step 10 lands before it. Found in step 10 of stage 4 | Until step 8 is deployed the coach may tell the athlete of a button that is not there yet, or describe it otherwise than it is built | Narrowed to step 8 on 2026-12-18: step 7 merged before step 10, and the prompt's paragraph on the weekly report on Planning was read against it as built (4.2, "The weekly report"; 13.2 and 13.3, step 7). Closed on 2026-12-18: step 8 merged before step 10 too, and the prompt's paragraph on Adapt the rest of this week was read against it as built and corrected (13.2, "Inside the week as built"; 12.4, "Who and why as built"); a test names each sentence (`test_the_prompt_says_what_planning_does_with_the_report_and_inside_the_week`) |
 | R344 | Whether the coach summarizes a report from its content alone, gives each change with its rule's sentence and adds no number of its own rests on the prompt and on the number check, which flags a number and not a reason. The real-call check's report question measures one made-up report (15.5) | A summary may add a cause or advice of the coach's own as if it were the report's, with no warning | Open: the athlete's run of `--report` before the push is the first evidence, and the first real summaries the athlete reads after the deploy are the rest |
 | R345 | The report holds a key template's level as an index from zero (`level`, `after`, `levels`); the prompt tells the coach to say that a template moves to its next level or holds, not to cite the index (15.4) | The coach may say "level 1" for what the athlete sees as the second level, a number the check supports since the report holds it | Open: the first real summaries are the evidence |
 | R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
