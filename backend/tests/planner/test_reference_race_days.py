@@ -25,4 +25,4 @@ def test_the_tables_for_a_person_hold_every_case() -> None:
 
     for name, _ in CASES:
         assert f"## {name}" in text
-    assert "not yet accepted by the athlete" in text
+    assert "accepted by the athlete on 2026-12-18" in text

@@ -1,7 +1,7 @@
 """The race day's numbers that ship (step B1 of stage 5).
 
 Every number is held against the proposal of 2026-12-18 (`b1-numbers-proposed.md`),
-not yet accepted by the athlete, as the checker's rulings built it: no run ceiling at
+accepted by the athlete on 2026-12-18 as built, with the checker's rulings: no run ceiling at
 or above the run's LTHR (1), no bike warm-up in a triathlon (5), a custom triathlon's
 cut points at the midpoints of the named formats' legs (6). The half's and the full's
 ranges are held to the Long distance file's, read from that file.
@@ -30,10 +30,10 @@ from tests.methodology.test_pyramidal import PYRAMIDAL_SHA256
 from tests.methodology.test_shipped import POLARIZED_SHA256
 from tests.methodology.test_shipped_threshold_tests import THRESHOLD_TESTS_SHA256
 
-# The SHA-256 of `race_day.yaml` as proposed on 2026-12-18, not yet accepted by the
-# athlete. A change to the file changes this constant: review it against the file's
-# sources, have the athlete accept the numbers, and write the day in the file's header.
-RACE_DAY_SHA256 = "daf38286e6bdc3fbccce784aeb1f2eb8cfc1603628495acaf1b62aa77c9ed87c"
+# The SHA-256 of `race_day.yaml` as the athlete accepted its numbers on 2026-12-18. A
+# change to the file changes this constant: review it against the file's sources, have
+# the athlete accept the numbers again, and write the day in the file's header.
+RACE_DAY_SHA256 = "c6f3c87a5144216c5c4e16239cc10f7a554710a28bf3819eee7be18ddc5c1a11"
 
 EASY_RUN = ("threshold_pace", (0.78, 0.88))
 RUN_RECOVERY = ("threshold_pace", (0.65, 0.78))
@@ -98,10 +98,10 @@ def test_the_shipped_file_is_the_one_pinned(shipped: LoadedRaceDay) -> None:
     assert shipped.file.version == 1
 
 
-def test_it_says_it_is_proposed_and_not_yet_accepted() -> None:
+def test_it_says_the_athlete_accepted_it() -> None:
     header = RACE_DAY_FILE.read_text(encoding="utf-8").split("\nversion:")[0]
 
-    assert "PROPOSED ON 2026-12-18 AND NOT YET ACCEPTED BY THE ATHLETE" in header
+    assert "ACCEPTED BY THE ATHLETE ON 2026-12-18" in header
 
 
 def test_no_methodology_file_nor_the_threshold_tests_changed() -> None:

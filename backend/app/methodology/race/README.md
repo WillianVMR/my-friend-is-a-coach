@@ -9,8 +9,9 @@ It lives here, apart from the methodology files in `../files/` and the threshold
 `../tests/`, so that no methodology file changes for it: a byte changed in a methodology
 file changes its hash, and every plan made with it loses its target and its edits (R58).
 
-**Proposed on 2026-12-18 and not yet accepted by the athlete.** Every number says its
-source beside it, or that no published source gives it (R9). The file is pinned by its
+**Accepted by the athlete on 2026-12-18, as built** ("Accept as built"), with the
+checker's eight rulings. Every number says its source beside it, or that no published
+source gives it (R9), a default no source backs, accepted as such. The file is pinned by its
 SHA-256 in `tests/methodology/test_shipped_race_day.py`, so a change to it is made on
 purpose: reviewed against its sources and accepted by the athlete.
 
