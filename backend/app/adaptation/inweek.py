@@ -49,6 +49,7 @@ from app.planner.doubles import double_days
 # the planner answers "the easy template for this sport and place" by itself, so the
 # rules take its order and the first template whose bounds hold the session's length.
 from app.planner.fill import _templates as fill_templates
+from app.validation.week import is_long, long_key_ids
 
 # The rules, in the order they are tried (ruling 1).
 Rule = Literal["closed_day", "red_readiness", "key_not_done"]
@@ -415,9 +416,12 @@ def _key_not_done(week: WeekNow, passes: Judge) -> _Answer:
 def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
     """The first day from today on that takes the session missed, earliest first: an empty
     day with a window it fits, as a new session of the same template and level; or a day
-    whose only session is an easy one of the same sport, not locked, not trained and not
-    the coach's, replaced by it. Today counts only from now on the athlete's clock. The
-    session missed is skipped first, in the same change."""
+    whose only session is an easy one of the same sport, not its sport's long session
+    (`is_long`, as the validator and the builder read it), not locked, not trained and
+    not the coach's, replaced by it. The long session is never replaced: it matters more
+    than the session made up (a ruling of the checker during step 8 of stage 4). Today
+    counts only from now on the athlete's clock. The session missed is skipped first, in
+    the same change."""
     editing = week.editing
     session = missed.session
     template = session.template_id
@@ -426,6 +430,7 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
     # The session not done is marked skipped in the same change: it was not done, and so
     # it is no key session of the week any more (the checker's ruling of step 8 of stage 4).
     skip = SkipSession(session=_id(missed))
+    long_ids = long_key_ids(editing.methodology.phase(editing.phase))
     day = editing.today
     while day <= editing.week.last_day:
         listed = [one for one in week.held if one.status != "deleted" and one.session.day == day]
@@ -449,6 +454,7 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
             if (
                 easy.status == "planned"
                 and not easy.session.key
+                and not is_long(easy.session, long_ids)
                 and easy.session.sport == session.sport
                 and easy.session.written is None
                 and not easy.locked

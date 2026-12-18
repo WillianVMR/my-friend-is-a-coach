@@ -177,9 +177,8 @@ def test_red_readiness_moves_tomorrows_key_session(api: TestClient, red: StoredW
     # Tomorrow's short intervals (63 min) are the next key session. Friday, the day
     # after, is empty, with a window of 17:00 to 20:00: they move there at 17:00, 71.5 h
     # after Tuesday's long intervals. Tuesday's were not done, and no day takes them:
-    # Wednesday's easy ride would end 24 h before Thursday's key session, Friday 17:00
-    # is 23.5 h after it, Saturday's long ride 37 h, and Sunday's easy ride at 07:30
-    # only 90 min long cannot hold... the editor says which; dropped, nothing waits.
+    # the editor marks a rule new on Wednesday, Friday and Sunday, and Saturday's long
+    # ride is never replaced. They are dropped, and nothing waits.
     answer = preview(api)
 
     assert (answer["week_start"], answer["week_end"], answer["today"]) == (

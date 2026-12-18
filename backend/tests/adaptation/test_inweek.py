@@ -370,29 +370,38 @@ def test_a_key_session_not_done_is_skipped_and_added_on_the_first_empty_day_that
 
 def test_todays_window_already_begun_is_passed_over_for_a_day_with_one_easy_ride() -> None:
     # The same at 07:00: Thursday's window began at 06:00. Friday has no window.
-    # Saturday's only session is the easy long ride, not locked, not trained: it is
-    # replaced by the short intervals at level 1.
+    # Saturday's only session is the long ride, never replaced (a ruling of the checker
+    # during step 8 of stage 4). Sunday's only session is an easy ride, not locked, not
+    # trained: it is replaced by the short intervals at level 1.
     answer = adapted(week_now(THURSDAY, held=_wednesday_skipped(), now=time(7, 0)))
 
     assert answer.proposal == Proposal(
         "replace_easy",
-        (SKIP_MONDAY, ReplaceSession(session=an_id(4), template=SHORT, level=1)),
+        (SKIP_MONDAY, ReplaceSession(session=an_id(5), template=SHORT, level=1)),
     )
 
 
-def test_a_day_that_breaks_spacing_is_passed_over() -> None:
+def test_the_long_session_is_never_replaced() -> None:
+    # As above with Sunday's easy ride locked: Saturday's long ride, the only session of
+    # its day, easy, of the same sport, not locked, not trained, still does not take the
+    # short intervals, and no other day does.
+    week = with_set(_wednesday_skipped(), 5, locked=True)
+
+    answer = adapted(week_now(THURSDAY, held=week, now=time(7, 0)), every_change_passes)
+
+    assert (found(answer), answer.proposal) == ([("not_done_no_day", 1)], None)
+
+
+def test_a_day_that_breaks_a_rule_is_passed_over() -> None:
     # Today the Tuesday at 05:00, the whole week standing, Monday's session not done.
     # Tuesday's only session is an easy ride at 06:00, but intervals there would end
     # 36 h before Wednesday's long intervals (W-SPACING asks 48 h); Wednesday holds a
-    # key session; Thursday 06:00 is 12 h after Wednesday's; Friday has no window. So
-    # Saturday's easy long ride takes them, 62 h after Wednesday's.
+    # key session; Thursday 06:00 is 12 h after Wednesday's; Friday has no window;
+    # Saturday's long ride is never replaced; and on Sunday the editor marks W-LONG
+    # above its most. So it is dropped.
     answer = adapted(week_now(TUESDAY))
 
-    assert found(answer) == [("not_done", 1)]
-    assert answer.proposal == Proposal(
-        "replace_easy",
-        (SKIP_MONDAY, ReplaceSession(session=an_id(4), template=SHORT, level=1)),
-    )
+    assert (found(answer), answer.proposal) == ([("not_done_no_day", 1)], None)
 
 
 def test_a_key_session_not_done_is_dropped_when_no_day_is_left() -> None:
@@ -403,12 +412,32 @@ def test_a_key_session_not_done_is_dropped_when_no_day_is_left() -> None:
     assert (found(answer), answer.proposal) == ([("not_done_no_day", 1)], None)
 
 
+def not_long(week: tuple[Held, ...], number: int) -> tuple[Held, ...]:
+    """The week with the session numbered an easy one that is not the long session."""
+    given = week[number - 1]
+    return with_set(week, number, session=dataclasses.replace(given.session, reason="fill"))
+
+
+def test_an_easy_session_that_is_not_the_long_one_is_replaced() -> None:
+    # As in the test of the long session, with Saturday's ride an easy one that is not
+    # the long session: it takes the short intervals (the stand-in judge passes all).
+    week = with_set(not_long(_wednesday_skipped(), 4), 5, locked=True)
+
+    answer = adapted(week_now(THURSDAY, held=week, now=time(7, 0)), every_change_passes)
+
+    assert answer.proposal == Proposal(
+        "replace_easy",
+        (SKIP_MONDAY, ReplaceSession(session=an_id(4), template=SHORT, level=1)),
+    )
+
+
 def test_a_locked_easy_ride_is_not_replaced() -> None:
-    week = with_set(_wednesday_skipped(), 4, locked=True)
+    # Saturday's ride, not the long one, is locked: Sunday's easy ride takes the
+    # short intervals.
+    week = with_set(not_long(_wednesday_skipped(), 4), 4, locked=True)
 
-    answer = adapted(week_now(THURSDAY, held=week, now=time(7, 0)))
+    answer = adapted(week_now(THURSDAY, held=week, now=time(7, 0)), every_change_passes)
 
-    # Saturday's long ride is locked; Sunday's easy ride takes the short intervals.
     assert answer.proposal == Proposal(
         "replace_easy",
         (SKIP_MONDAY, ReplaceSession(session=an_id(5), template=SHORT, level=1)),
@@ -416,15 +445,20 @@ def test_a_locked_easy_ride_is_not_replaced() -> None:
 
 
 def test_one_key_session_is_made_up_in_a_week_and_the_other_dropped() -> None:
-    # Today the Thursday, Monday's and Wednesday's not done. The first in the order of
-    # the week is made up: Thursday 06:00 is 12 h after Wednesday's session, which still
-    # stands; Saturday's long ride takes it. Wednesday's is dropped and not skipped.
+    # Today the Thursday at 05:00, Monday's and Wednesday's not done. They are tried in
+    # the order of the week. Monday's finds no day: Thursday 06:00 is 12 h after
+    # Wednesday's session, which still stands, Saturday's long ride is never replaced,
+    # and Sunday breaks a rule. Wednesday's, skipped first, is made up on Thursday at
+    # 06:00, the first empty day whose window is still ahead.
     answer = adapted(week_now(THURSDAY))
 
-    assert found(answer) == [("not_done", 1), ("not_done_one_a_week", 3)]
+    assert found(answer) == [("not_done_no_day", 1), ("not_done", 3)]
     assert answer.proposal == Proposal(
-        "replace_easy",
-        (SKIP_MONDAY, ReplaceSession(session=an_id(4), template=SHORT, level=1)),
+        "add_missed",
+        (
+            SkipSession(session=an_id(3)),
+            AddSession(day=THURSDAY, start=time(6, 0), template=LONG, level=0, seconds=None),
+        ),
     )
 
 
