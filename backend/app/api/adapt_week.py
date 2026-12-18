@@ -33,7 +33,7 @@ from app.api.commands import (
     RegenerateSent,
     ReplaceSent,
     SkipSent,
-    _refusals,
+    editor_refusals,
     preview_sides,
 )
 from app.api.plan import planned_week
@@ -165,7 +165,7 @@ def preview_adaptation(said: AdaptSent, request: Request) -> WeekAdaptation:
         today = today_of(athlete, now)
         _this_week(said.week_start, today)
         readiness = readiness_on(session, athlete.id, today)
-        with _refusals():
+        with editor_refusals():
             read = read_week(
                 session, athlete, state.methodologies, state.threshold_tests, now, said.week_start
             )
@@ -216,7 +216,7 @@ def apply_adaptation(said: AdaptApplySent, request: Request) -> CommandsApplied:
             _this_week(said.week_start, today)
             red = readiness_on(session, athlete.id, today).state == "red"
             known = athlete
-            with _refusals():
+            with editor_refusals():
                 change = use_engine(
                     session,
                     athlete,
