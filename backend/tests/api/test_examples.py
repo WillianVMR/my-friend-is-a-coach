@@ -12,6 +12,7 @@ import json
 import math
 import os
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -48,6 +49,7 @@ from app.api import (
     planned,
     preferences,
     publish,
+    race_day,
     stats,
     sync,
 )
@@ -72,7 +74,7 @@ from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
-from app.planner import bricks
+from app.planner import bricks, race
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
@@ -172,6 +174,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "adaptation-report.json": adaptation.AdaptationReportAnswer,
     "adaptation-run.json": adaptation.AdaptationRun,
     "adaptation-planning.json": adaptation.AdaptationPlanning,
+    # An event's race day (step B2 of stage 5): a half triathlon with every threshold, and
+    # a 10 km run without the run's threshold pace.
+    "race-day-half.json": race_day.RaceDay,
+    "race-day-10k.json": race_day.RaceDay,
 }
 
 
@@ -217,6 +223,7 @@ def test_every_example_has_a_model() -> None:
         adapt_week,
         coach,
         adaptation,
+        race_day,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
@@ -1062,6 +1069,92 @@ def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
     assert in_force["distance_km"] == 51.5
     # At least one earlier event is a cycling one.
     assert "cycling" in {one["discipline"] for one in example["earlier"]}
+
+
+@dataclass(frozen=True)
+class _RaceGoal:
+    """A made-up event, as a stored goal holds it, for the race day's examples."""
+
+    id: uuid.UUID
+    name: str
+    event_date: date
+    priority: str
+    discipline: str
+    format: str | None = None
+    swim_m: int | None = None
+    bike_m: int | None = None
+    run_m: int | None = None
+    distance_m: int | None = None
+    duration_s: int | None = None
+
+
+# The race day's examples (step B2 of stage 5), each a made-up event and made-up
+# thresholds: a half triathlon with every threshold, and a 10 km run without the run's
+# threshold pace, the Calendar example's event.
+RACE_DAYS: dict[str, tuple[_RaceGoal, Snapshot]] = {
+    "race-day-half.json": (
+        _RaceGoal(
+            id=uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20"),
+            name="Made-up Bay Half",
+            event_date=date(2027, 6, 13),
+            priority="A",
+            discipline="triathlon",
+            format="half",
+            swim_m=1_900,
+            bike_m=90_000,
+            run_m=21_100,
+            distance_m=113_000,
+        ),
+        Snapshot(ftp=240, lthr=158, threshold_pace=280, css=110, run_lthr=166),
+    ),
+    "race-day-10k.json": (
+        _RaceGoal(
+            id=uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d21"),
+            name="Made-up Riverside 10K",
+            event_date=date(2026, 12, 5),
+            priority="C",
+            discipline="running",
+            distance_m=10_000,
+        ),
+        Snapshot(ftp=240, lthr=158, threshold_pace=None, css=110, run_lthr=166),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(RACE_DAYS))
+def test_the_race_day_examples_are_what_the_race_day_gives(name: str) -> None:
+    """Each race day's example is the answer `race_day_answer` gives for its made-up event
+    and thresholds: the numbers are the planner's, not typed by hand."""
+    goal, snapshot = RACE_DAYS[name]
+
+    answer = race_day.race_day_answer(goal, race.race_day(goal, snapshot))
+
+    assert json.loads((_examples() / name).read_text()) == answer.model_dump(mode="json")
+
+
+def test_the_race_day_examples_show_what_they_are_for() -> None:
+    """The half has every number, its run a ceiling in beats; the 10 km run lacks the run's
+    threshold pace, so its target keeps its shares, resolves to nothing and says why; the
+    Calendar's event is the 10 km's."""
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+    ten = json.loads((_examples() / "race-day-10k.json").read_text())
+    calendar_example = json.loads((_examples() / "calendar.json").read_text())
+
+    assert [leg["sport"] for leg in half["legs"]] == ["swim", "bike", "run"]
+    assert all(leg["missing"] == [] for leg in half["legs"])
+    assert half["legs"][1]["target"]["power_watts"] is not None
+    assert half["legs"][2]["hr_ceiling"]["ceiling_bpm"] is not None
+    (run,) = ten["legs"]
+    assert run["missing"] == ["threshold_pace"]
+    assert run["sentences"] == [race.MISSING["threshold_pace"]]
+    assert run["target"]["share_of_anchor"] is not None
+    assert (run["target"]["target_s_per_km"], run["time_seconds"]) == (None, None)
+    events = [
+        one for week in calendar_example["weeks"] for day in week["days"] for one in day["events"]
+    ]
+    assert [(one["id"], one["name"], one["state"]) for one in events] == [
+        (ten["id"], ten["name"], "in_force")
+    ]
 
 
 def test_the_preferences_example_holds_its_split_to_the_rule() -> None:

@@ -2,6 +2,7 @@ import type { Calendar, CalendarWeek } from '../../api/calendar'
 import { formatDayOfWeek } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { EventCard } from './EventCard'
 import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
@@ -27,7 +28,7 @@ export function WeekList({
     <div className={styles.list}>
       <Summary week={week} />
       <ol className={styles.days}>
-        {week.days.map(({ day, planned, activities }) => {
+        {week.days.map(({ day, events, planned, activities }) => {
           const isToday = day === calendar.today
           return (
             <li
@@ -46,6 +47,14 @@ export function WeekList({
                * day with no activity still says so, planned or not: what was
                * done is said as before (a ruling of step 12).
                */}
+              {/* The day's events before anything else (step B2 of stage 5). */}
+              {events.length > 0 && (
+                <ul className={styles.cards}>
+                  {events.map((event) => (
+                    <EventCard key={event.id} event={event} />
+                  ))}
+                </ul>
+              )}
               {planned.length > 0 && (
                 <ul className={styles.cards}>
                   {planned.map((session) => (

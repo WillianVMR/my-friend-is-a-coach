@@ -38,6 +38,7 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
     "get_load_history": {"first_day": "2027-01-01", "last_day": "2027-01-13", "series": "all"},
     "get_methodology": {},
     "get_brief_options": {},
+    "get_race_day": {"day": None},
     "propose_brief": {
         "load": None,
         "split": None,
@@ -102,12 +103,13 @@ def test_the_registry_holds_the_tools_in_their_order() -> None:
         ("get_load_history", "Reading your training load"),
         ("get_methodology", "Reading the methodology"),
         ("get_brief_options", "Reading what the week's brief may set"),
+        ("get_race_day", "Reading the race day"),
         ("propose_brief", "Drafting the week's brief"),
         ("propose_sessions", "Writing the week's sessions"),
         ("propose_changes", "Proposed a change"),
     ]
     assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
-    assert len(set(TOOLS)) == 12
+    assert len(set(TOOLS)) == 13
     # Only the drafts run at most once in one answer of the model, counted together.
     assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == [
         "propose_brief",
@@ -243,6 +245,11 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_brief_options.long.most_seconds",
             "get_brief_options.long.lengths_seconds",
             "get_brief_options.long.methodology_seconds",
+            "get_race_day.legs.duration_seconds",
+            "get_race_day.legs.time_seconds",
+            "get_race_day.warmups.seconds",
+            "get_race_day.warmups.steps.seconds",
+            "get_race_day.warmups.steps.steps.seconds",
             "propose_brief.brief.long.length_seconds",
             "propose_brief.week.planned_seconds",
             "propose_brief.week.by_sport.planned_seconds",
@@ -266,6 +273,7 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_planned_session.steps.distance_m",
             "get_planned_session.steps.steps.distance_m",
             "get_activity.distance_m",
+            "get_race_day.legs.distance_m",
         ],
         "pace": [
             "get_athlete_state.thresholds.value_s_per_km",
@@ -286,6 +294,15 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_activity.grade_adjusted_pace_s_per_km",
             "get_activity.threshold_pace_s_per_km",
             "get_activity.css_s_per_100m",
+            "get_race_day.legs.target.css_offset_s_per_100m",
+            "get_race_day.legs.target.target_s_per_km",
+            "get_race_day.legs.target.target_s_per_100m",
+            "get_race_day.warmups.steps.target.css_offset_s_per_100m",
+            "get_race_day.warmups.steps.target.target_s_per_km",
+            "get_race_day.warmups.steps.target.target_s_per_100m",
+            "get_race_day.warmups.steps.steps.target.css_offset_s_per_100m",
+            "get_race_day.warmups.steps.steps.target.target_s_per_km",
+            "get_race_day.warmups.steps.steps.target.target_s_per_100m",
         ],
         # A ratio supports its percent whatever its size (step 10 of stage 4).
         "ratio": [
@@ -296,6 +313,13 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_adaptation_report.load.ratio",
             "get_adaptation_report.sessions.done.time_ratio",
             "get_adaptation_report.sessions.done.load_ratio",
+            "get_race_day.legs.target.range_ratio",
+            "get_race_day.legs.target.power_ftp_ratio",
+            "get_race_day.legs.hr_ceiling_run_lthr_ratio",
+            "get_race_day.warmups.steps.target.range_ratio",
+            "get_race_day.warmups.steps.target.power_ftp_ratio",
+            "get_race_day.warmups.steps.steps.target.range_ratio",
+            "get_race_day.warmups.steps.steps.target.power_ftp_ratio",
         ],
     }
 
@@ -334,6 +358,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
             ("get_load_history", SOME_ARGUMENTS["get_load_history"]),
             ("get_methodology", {}),
             ("get_brief_options", {}),
+            ("get_race_day", {"day": None}),
             ("propose_brief", SOME_ARGUMENTS["propose_brief"]),
             ("propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
             ("propose_changes", SOME_ARGUMENTS["propose_changes"]),
@@ -390,6 +415,7 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
             ),
             ("get_methodology", "get_methodology", {}),
             ("get_brief_options", "get_brief_options", {}),
+            ("get_race_day", "get_race_day", {"day": None}),
             ("propose_brief", "propose_brief", SOME_ARGUMENTS["propose_brief"]),
             ("propose_sessions", "propose_sessions", SOME_ARGUMENTS["propose_sessions"]),
             ("propose_changes", "propose_changes", SOME_ARGUMENTS["propose_changes"]),

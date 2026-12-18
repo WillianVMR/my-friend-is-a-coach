@@ -1,0 +1,357 @@
+# The numbers of a race day (step B1 of stage 5): for an event of each
+# discipline, the range each leg is raced at, the run's heart rate ceiling where
+# it has one, and the warm-up before the start.
+# ACCEPTED BY THE ATHLETE ON 2026-12-18, AS BUILT ("Accept as built"). Every
+# number in this file is proposed from the sources below, or says beside it that
+# no published source gives it ("no published source (R9)", a default no source
+# backs, accepted as such). A number changed is reviewed against its sources and
+# accepted again.
+# The athlete's picks of 2026-12-18: a race day for every event, A, B and C
+# alike; the bike leg outdoors by heart rate with the range of FTP beside it as
+# its equivalent (D3); no target time. The checker's recommendations on the
+# proposal's eight open points, accepted by the athlete with the numbers on
+# 2026-12-18, are what is built: a run's heart rate ceiling only where it is below the run's LTHR; a race
+# day apart from the week's planned sessions; a fixed sentence where heart rate
+# lags; no range for a cycling event with only a distance; no bike warm-up in a
+# triathlon; a custom triathlon's legs each by the named format nearest; the
+# extreme bands keep their ranges; whose LTHR the sources measured, a risk.
+# How a range is read: a run's is a share of threshold SPEED (a source's share
+# of pace is read as a share of speed, our reading); a ride's is a share of the
+# bike's LTHR, with power_equivalent the share of FTP it stands for; a swim's is
+# an offset from the CSS in seconds per 100 m, the smaller first, below zero
+# faster than the CSS. A run's hr_ceiling is a share of the run's LTHR.
+# Sources are named in the comments by first author and year, as listed below.
+# "(repo)" marks a source the repository's other files already cite.
+version: 1
+
+sources:
+  - title: An Introduction to TrainingPeaks Metrics
+    author: Friel J
+    year: 2019
+    url: https://www.trainingpeaks.com/learn/articles/an-introduction-to-trainingpeaks-metrics/
+    supports: the power equivalents of the sprint's and the olympic's bike legs (olympic and sprint triathlons 0.90 to 1.04) and of every cycling row (short time trial 1.05 to 1.15; long time trial 0.90 to 1.04; long road race 0.80 to 0.89; age-group half 0.70 to 0.79; age-group Ironman 0.60 to 0.70), intensity factors read as shares of FTP
+  - title: Power training levels
+    author: Coggan A
+    url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
+    supports: the cycling rows of 30 minutes to 4 hours by heart rate (level 4, 95 to 105% of threshold heart rate; level 3, 84 to 94%); the easy ride of a warm-up (level 2, the outdoor ride's 0.69 to 0.83 of LTHR and 0.56 to 0.75 of FTP)
+  - title: Joe Friel's Quick Guide to Setting Zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: the frame of the running rows by speed (zone 3, 88 to 94%; zone 4, 95 to 101%; zone 5a, 100 to 103%; zone 5b, 104 to 111%) and their ceilings by heart rate (zone 3 top 94%, zone 4 top 99%); the cycling row under 30 minutes by heart rate (zones 5a and 5b, 100 to 106% of LTHR); the easy run of a warm-up (zone 2, 0.78 to 0.88) and its easy steps (zone 1, 0.65 to 0.78)
+  - title: How To Pace a Half Distance Triathlon
+    author: Mosley P
+    year: 2016
+    url: https://www.myprocoach.net/blog/how-to-pace-your-next-half-ironman/
+    supports: the half's bike leg (77 to 83% of FTP, 81 to 88% of threshold heart rate) and run leg (86 to 91% of threshold run pace), as the Long distance file has them; the half's run ceiling (the top of 90 to 92% of threshold heart rate, for a finish under 5 hours)
+  - title: How To Pace an IRONMAN Triathlon
+    author: Mosley P
+    year: 2019
+    url: https://www.myprocoach.net/?p=17108
+    supports: the full's bike leg (68 to 74% of FTP, 78 to 83% of bike threshold heart rate), run leg (78 to 85% of threshold run pace) and swim leg, as the Long distance file has them; the full's run ceiling (85 to 87% of run threshold heart rate for 8 to 11 hours); the cycling row of 8 hours and over by heart rate (69 to 80% for 12 to 16 hours)
+  - title: Pacing strategies for short course triathlon
+    author: Strauss R
+    year: 2017
+    url: https://www.active.com/triathlon/articles/pacing-strategies-for-short-course-triathlon
+    supports: the sprint's and the olympic's bike legs by heart rate (low zone 4 to low zone 5; high zone 3 to high zone 4, in Friel's older table by % of LTHR), read by our cut points inside a zone; the olympic's run pace (a 10 km at race effort, or a little slower), as a frame only
+  - title: Triathlon bike pacing 101
+    author: Cooper R
+    year: 2026
+    url: https://www.bestbikesplit.com/blog/triathlon-bike-pacing-101
+    supports: the sprint's and the olympic's bike legs by power (sprint 95 to 105%, olympic 85 to 95% of FTP), with Friel 2019 the overlap taken
+  - title: Calculation of critical speed from raw training data in recreational marathon runners
+    author: Smyth B, Muniz-Pumares D
+    year: 2020
+    url: https://doi.org/10.1249/MSS.0000000000002412
+    supports: the marathon row by speed (recreational marathoners at 84.8% of critical speed on average, about 79 to 93% by finish time, slowing most above about 94%), critical speed read as the threshold speed, our reading
+  - title: Learn how to swim pace like a pro
+    author: Newsome P (Swim Smooth)
+    year: 2025
+    url: https://blog.swimsmooth.com/p/get-your-pace-right
+    supports: the olympic's swim leg's low end and the swimming rows from 800 m on (1500 m at CSS + 0; 5 km at + 2 to 4; 10 km at + 6 to 10; 20 km at + 10 to 20 with feed stops; the English Channel at + 20 to 30), a guideline in its own words
+  - title: "Red Mist vs. CSS Training — Why Both Are Vital"
+    author: Newsome P (Swim Smooth)
+    year: 2024
+    url: https://blog.swimsmooth.com/p/red-mist-vs-css-training-why-both
+    supports: the half's swim leg (CSS + 2 to + 6 s per 100 m), as the Long distance file has it (repo)
+  - title: Boost Your Swim Fitness With This Challenging Red Mist Session
+    author: Swim Smooth
+    year: 2017
+    url: https://swimsmoothtips.blogspot.com/2017/10/boost-your-swim-fitness-with-this.html
+    supports: the full's swim leg (CSS + 5 to + 9 s per 100 m), as the Long distance file has it (repo)
+  - title: Evaluation of race pace using critical swimming speed during 10 km open-water swimming competition
+    author: Fujito Y et al.
+    year: 2025
+    url: https://doi.org/10.3390/jfmk10030302
+    supports: beside the full's swim leg (repo), and beside the swimming row of 7.5 to 15 km (the top ten of an elite 10 km at 92.7% of critical speed, about CSS + 8 s at a CSS of 1:45)
+  - title: Intensity profile during an ultra-endurance triathlon in relation to testing and performance
+    author: Barrero A, Chaverri D, Erola P, Iglesias X, Rodríguez FA
+    year: 2014
+    url: https://doi.org/10.1055/s-0034-1374601
+    supports: the full's bike leg by heart rate (about 0.83 of the heart rate at the second ventilatory threshold), as the Long distance file has it (repo)
+  - title: Validity of critical velocity as swimming fatigue threshold in the competitive swimmer
+    author: Wakayoshi K, Yoshida T, Kasai T, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.2114/ahs1983.11.301
+    supports: no number; that a swim shorter than 1500 m is faster than the CSS, since the CSS is worked out from 400 m and 200 m times (repo)
+  - title: How to do your own FTP (Functional Threshold Power) test
+    author: Allen H
+    url: https://bikeraceinfo.com/training-fitness/Training/Functional-threshold-power-test.html
+    supports: the length of the cycling warm-up under 30 minutes, about the FTP test's 20 minutes before its efforts (repo)
+  - title: How to structure your race-day warm-up
+    author: Hodges A
+    year: 2023
+    url: https://usatriathlon.org/articles/training-tips/structure-race-day-warmup
+    supports: the warm-ups' lengths (run, bike and swim 10 to 15 minutes each for a sprint or an olympic; long course, light) and pick-ups (surges and sprints of 15 to 30 seconds at race pace)
+  - title: "The warm-up: what's your plan?"
+    author: Johnson M
+    year: 2014
+    url: https://archive.teamusa.com/usa-triathlon/news/blogs/multisport-lab/2014/june/07/warm-up.html
+    supports: the shorter the race, the longer the warm-up; 5 to 10 minutes each of jog, bike and swim; at a half or longer the race's first 15 minutes can be the warm-up
+  - title: How to warm up for long course triathlon
+    author: Vance J
+    year: 2014
+    url: https://www.trainingpeaks.com/blog/how-to-warm-up-for-long-course-triathlon/
+    supports: the longer the event, the less warm-up it needs; an Ironman raced to finish needs little
+
+# --- a triathlon -------------------------------------------------------------------
+# The rows are the named formats, in the order sprint, olympic, half, full (their
+# legs are FORMATS in app/athlete/goals.py). A custom triathlon's legs each take
+# the row of the band its own length is in (`bands`).
+triathlon:
+  rows:
+    - id: sprint
+      swim: {anchor: css, range: [-2, 2]}  # no published source (R9): shorter than Newsome 2025's 1500 m at CSS + 0, faster than the CSS by Wakayoshi 1992's reckoning; centred on the CSS
+      bike: {anchor: lthr, range: [0.93, 1.00], power_equivalent: [0.95, 1.04]}  # range: Strauss 2017, low zone 4 to low zone 5, cut at 1.00 a pick; power_equivalent: the overlap of Friel 2019's 0.90 to 1.04 and Cooper 2026's 0.95 to 1.05
+      run: {anchor: threshold_pace, range: [0.97, 1.02]}  # no published source (R9): between Friel 2012's zone 4 top and zone 5a by speed, a 5 km off the bike; the ends are picks
+      # No run ceiling: the proposal's 1.02 of the run's LTHR (Strauss 2017's
+      # zone 5 top) is at or above the LTHR, so none is given (ruling 1).
+      warmup:
+        - sport: run
+          steps:
+            - {type: warmup, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: the low end of Hodges 2023's 10 to 15; range: Friel 2012's zone 2
+        - sport: swim
+          steps:
+            - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # 6m: no published source (R9); range: the Long distance file's warm-up swim, no published source (R9)
+            - type: repeat
+              count: 4  # no published source (R9)
+              steps:
+                - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+                - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: olympic
+      swim: {anchor: css, range: [0, 3]}  # low end: Newsome 2025's 1500 m at CSS + 0; the + 3, room for open water or a crowded swim: no published source (R9)
+      bike: {anchor: lthr, range: [0.91, 0.98], power_equivalent: [0.90, 0.95]}  # range: Strauss 2017, high zone 3 to high zone 4, the cut points inside a zone our reading; power_equivalent: the overlap of Friel 2019's 0.90 to 1.04 and Cooper 2026's 0.85 to 0.95
+      run: {anchor: threshold_pace, range: [0.94, 0.99]}  # no published source (R9) for the ends: Strauss 2017's 10 km race effort, below Friel 2012's zone 4 (0.95 to 1.01), a step under the sprint
+      # No run ceiling: the proposal's 1.00 of the run's LTHR (Strauss 2017, low
+      # zone 5) is at the LTHR, so none is given (ruling 1).
+      warmup:
+        - sport: run
+          steps:
+            - {type: warmup, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: the low end of Hodges 2023's 10 to 15; range: Friel 2012's zone 2
+        - sport: swim
+          steps:
+            - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # 6m: no published source (R9); range: no published source (R9)
+            - type: repeat
+              count: 4  # no published source (R9)
+              steps:
+                - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+                - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: half
+      swim: {anchor: css, range: [2, 6]}  # Newsome 2024 (repo), as the Long distance file's swim_half_race_pace
+      bike: {anchor: lthr, range: [0.81, 0.88], power_equivalent: [0.77, 0.83]}  # Mosley 2016 (repo), as the Long distance file's bike_half_durability late block
+      run: {anchor: threshold_pace, range: [0.86, 0.91]}  # Mosley 2016 (repo), a share of pace read as speed, as the Long distance file's run_half_race_pace
+      hr_ceiling: 0.92  # Mosley 2016: the top of 90 to 92% of threshold heart rate, his fastest band, which the pace range reaches
+      warmup:
+        # No run: Hodges 2023 (long course, light), Johnson 2014 (the race's
+        # first 15 minutes), Vance 2014 (the longer, the less).
+        - sport: swim
+          steps:
+            - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # 6m: no published source (R9); range: no published source (R9)
+            - type: repeat
+              count: 2  # no published source (R9)
+              steps:
+                - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+                - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: full
+      swim: {anchor: css, range: [5, 9]}  # Swim Smooth 2017, Fujito 2025, Mosley 2019 (repo), as the Long distance file's swim_full_race_pace
+      bike: {anchor: lthr, range: [0.78, 0.84], power_equivalent: [0.68, 0.74]}  # Mosley 2019's 78 to 83% and Barrero 2014's about 0.83 (repo); the 0.84 one point above both, no published source (R9); as the Long distance file's bike_full_durability late block
+      run: {anchor: threshold_pace, range: [0.78, 0.84]}  # Mosley 2019 (repo); the 0.84 no published source (R9); as the Long distance file's run_full_durability late block
+      hr_ceiling: 0.87  # Mosley 2019: the top of 85 to 87% of run threshold heart rate for 8 to 11 hours, the faster band the pace range lies in
+      warmup:
+        # No run: Hodges 2023, Johnson 2014, Vance 2014, as the half's.
+        - sport: swim
+          steps:
+            - {type: warmup, duration: 5m, target: {anchor: css, range: [8, 14]}}  # 5m: no published source (R9); range: no published source (R9)
+  # A custom triathlon: each leg takes the row of the named format whose leg of
+  # the same sport is nearest to its own length. The cut points are the midpoints
+  # between the named formats' legs: no published source (R9) for the rule or any
+  # of the nine. A cut point itself falls in the longer band.
+  bands:
+    swim:
+      - {row: sprint, under_m: 1125}
+      - {row: olympic, at_least_m: 1125, under_m: 1700}
+      - {row: half, at_least_m: 1700, under_m: 2850}
+      - {row: full, at_least_m: 2850}
+    bike:
+      - {row: sprint, under_m: 30000}
+      - {row: olympic, at_least_m: 30000, under_m: 65000}
+      - {row: half, at_least_m: 65000, under_m: 135000}
+      - {row: full, at_least_m: 135000}
+    # The run's first two are the midpoints, 7,500 and 15,550 m: the proposal wrote
+    # 7,550 and 15,650, which are not, and its rule is built.
+    run:
+      - {row: sprint, under_m: 7500}
+      - {row: olympic, at_least_m: 7500, under_m: 15550}
+      - {row: half, at_least_m: 15550, under_m: 31650}
+      - {row: full, at_least_m: 31650}
+
+# --- a running event ---------------------------------------------------------------
+# By distance; an event with only a duration by the band its duration is in.
+running:
+  rows:
+    - id: five_k
+      run: {anchor: threshold_pace, range: [1.00, 1.06]}  # Friel 2012's zones 5a to the lower 5b by speed; that a 5 km race falls in them is our reading
+      # No ceiling: the proposal's 1.06 of the run's LTHR (Friel 2012's zone 5b
+      # top) is above the LTHR, so none is given (ruling 1).
+      warmup:
+        - {type: warmup, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: inside Hodges 2023's 10 to 15, the top of Johnson 2014's 5 to 10; range: Friel 2012's zone 2
+        - type: repeat
+          count: 4  # no published source (R9)
+          steps:
+            - {type: work, duration: 20s, race: true}  # 20s: no published source (R9)
+            - {type: recovery, duration: 40s, target: {anchor: threshold_pace, range: [0.65, 0.78]}}  # 40s: no published source (R9); range: Friel 2012's zone 1, the Long distance file's recovery
+    - id: ten_k
+      run: {anchor: threshold_pace, range: [0.97, 1.02]}  # Friel 2012, the top of zone 4 to zone 5a by speed; that a 10 km race falls in them is our reading
+      # No ceiling: the proposal's 1.02 (Friel 2012's zone 5a top) is above the
+      # LTHR, so none is given (ruling 1).
+      warmup:
+        - {type: warmup, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: as the 5 km's
+        - type: repeat
+          count: 4  # no published source (R9)
+          steps:
+            - {type: work, duration: 20s, race: true}  # 20s: no published source (R9)
+            - {type: recovery, duration: 40s, target: {anchor: threshold_pace, range: [0.65, 0.78]}}  # 40s: no published source (R9); range: Friel 2012's zone 1
+    - id: half_marathon
+      run: {anchor: threshold_pace, range: [0.92, 0.97]}  # no published source (R9): between Friel 2012's zones 3 and 4, picks
+      hr_ceiling: 0.99  # Friel 2012's zone 4 top by heart rate
+      warmup:
+        - {type: warmup, duration: 8m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 8m: no published source (R9); range: Friel 2012's zone 2
+        - type: repeat
+          count: 2  # no published source (R9)
+          steps:
+            - {type: work, duration: 20s, race: true}  # 20s: no published source (R9)
+            - {type: recovery, duration: 40s, target: {anchor: threshold_pace, range: [0.65, 0.78]}}  # 40s: no published source (R9); range: Friel 2012's zone 1
+    - id: marathon
+      run: {anchor: threshold_pace, range: [0.80, 0.90]}  # Smyth 2020, a study: inside its 79 to 93% of critical speed and under the 94% at which runners slowed most
+      hr_ceiling: 0.94  # Friel 2012's zone 3 top by heart rate
+      warmup:
+        - {type: warmup, duration: 5m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 5m: no published source (R9), by Johnson 2014's and Vance 2014's "the longer the less"; range: Friel 2012's zone 2
+    - id: ultra
+      run: {anchor: threshold_pace, range: [0.70, 0.80]}  # no published source (R9): at Friel 2012's zone 1/2 boundary by speed; to 1,000 km any number is a guess (R371)
+      hr_ceiling: 0.89  # no published source (R9): Friel 2012's zone 2 top by heart rate
+      warmup: []  # none: Johnson 2014, Vance 2014; that it is none, no published source (R9)
+  by_distance:  # no published source (R9) for the cut points
+    - {row: five_k, under_m: 7500}
+    - {row: ten_k, at_least_m: 7500, under_m: 15000}
+    - {row: half_marathon, at_least_m: 15000, under_m: 30000}
+    - {row: marathon, at_least_m: 30000, under_m: 50000}
+    - {row: ultra, at_least_m: 50000}
+  by_duration:  # no published source (R9) for the cut points: the hour the threshold stands for
+    - {row: five_k, under: 30m}
+    - {row: ten_k, at_least: 30m, under: 1h15m}
+    - {row: half_marathon, at_least: 1h15m, under: 2h45m}
+    - {row: marathon, at_least: 2h45m, under: 5h}
+    - {row: ultra, at_least: 5h}
+
+# --- a cycling event ---------------------------------------------------------------
+# By duration. An event with only a distance has no range: no speed is assumed
+# (ruling 4).
+cycling:
+  rows:
+    - id: under_30_min
+      bike: {anchor: lthr, range: [1.00, 1.06], power_equivalent: [1.05, 1.15]}  # range: Friel 2012's bike zones 5a and 5b; power_equivalent: Friel 2019's short time trial, its 1.05 also the FTP test's 1 / 0.95
+      warmup:
+        - {type: warmup, duration: 12m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 12m: no published source (R9), about the FTP test's 20 minutes before its efforts with what follows (Allen, repo); range: Coggan's level 2
+        - type: repeat
+          count: 3  # no published source (R9)
+          steps:
+            - {type: work, duration: 30s, race: true}  # 30s: the top of Hodges 2023's 15 to 30 s
+            - {type: recovery, duration: 1m30s, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 1m30s: no published source (R9); range: Coggan's level 2
+        - {type: warmup, duration: 3m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 3m: no published source (R9); range: Coggan's level 2
+    - id: to_1h30
+      bike: {anchor: lthr, range: [0.94, 1.02], power_equivalent: [0.90, 1.04]}  # range: Friel 2012's zones 4 and 5a, beside Coggan's level 4; power_equivalent: Friel 2019's long time trial
+      warmup:
+        - {type: warmup, duration: 10m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 10m: no published source (R9); range: Coggan's level 2
+        - type: repeat
+          count: 2  # no published source (R9)
+          steps:
+            - {type: work, duration: 30s, race: true}  # 30s: the top of Hodges 2023's 15 to 30 s
+            - {type: recovery, duration: 1m30s, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 1m30s: no published source (R9)
+        - {type: warmup, duration: 1m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 1m: no published source (R9); 15 minutes in all, the top of Hodges 2023's 10 to 15
+    - id: to_4h
+      bike: {anchor: lthr, range: [0.84, 0.93], power_equivalent: [0.80, 0.89]}  # range: Coggan's level 3 by heart rate cut at Friel 2012's zone 3 top; power_equivalent: Friel 2019's long road race
+      warmup:
+        - {type: warmup, duration: 10m, target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}}  # 10m: no published source (R9), by Johnson 2014's and Vance 2014's "the longer the less"; range: Coggan's level 2
+    - id: to_8h
+      bike: {anchor: lthr, range: [0.78, 0.86], power_equivalent: [0.70, 0.79]}  # range: no published source (R9), between Mosley 2016's half bike and Mosley 2019's full; power_equivalent: Friel 2019's age-group half
+      warmup: []  # none: Johnson 2014, Vance 2014; that it is none, no published source (R9)
+    - id: over_8h
+      bike: {anchor: lthr, range: [0.69, 0.80], power_equivalent: [0.60, 0.70]}  # range: Mosley 2019's full bike for 12 to 16 hours; power_equivalent: Friel 2019's age-group Ironman
+      warmup: []  # none: Johnson 2014, Vance 2014; that it is none, no published source (R9)
+  by_duration:  # no published source (R9) for the cut points: our reading of how long Friel 2019's races take an amateur
+    - {row: under_30_min, under: 30m}
+    - {row: to_1h30, at_least: 30m, under: 1h30m}
+    - {row: to_4h, at_least: 1h30m, under: 4h}
+    - {row: to_8h, at_least: 4h, under: 8h}
+    - {row: over_8h, at_least: 8h}
+
+# --- a swimming event --------------------------------------------------------------
+# By distance. An event with only a duration has no range: no speed is assumed.
+swimming:
+  rows:
+    - id: under_800_m
+      swim: {anchor: css, range: [-4, -1]}  # no published source (R9): faster than the CSS (Wakayoshi 1992); the ends are the Long distance file's swim_vo2_intervals offsets
+      warmup:
+        - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # 6m: no published source (R9), inside Hodges 2023's 5 to 10 minutes; range: no published source (R9)
+        - type: repeat
+          count: 4  # no published source (R9)
+          steps:
+            - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+            - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: to_2_5_km
+      swim: {anchor: css, range: [-1, 2]}  # Newsome 2025's 1500 m at CSS + 0, widened by a second below and two above: the widening, no published source (R9)
+      warmup:
+        - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # as the row before
+        - type: repeat
+          count: 4  # no published source (R9)
+          steps:
+            - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+            - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: to_7_5_km
+      swim: {anchor: css, range: [2, 4]}  # Newsome 2025's 5 km
+      warmup:
+        - {type: warmup, duration: 6m, target: {anchor: css, range: [8, 14]}}  # 6m: no published source (R9); range: no published source (R9)
+        - type: repeat
+          count: 2  # no published source (R9)
+          steps:
+            - {type: work, duration: 15s, race: true}  # 15s: the low end of Hodges 2023's 15 to 30 s
+            - {type: recovery, duration: 45s, target: {anchor: css, range: [8, 14]}}  # 45s: no published source (R9)
+    - id: to_15_km
+      swim: {anchor: css, range: [6, 10]}  # Newsome 2025's 10 km; beside it Fujito 2025, a study, about CSS + 8 s
+      warmup:
+        - {type: warmup, duration: 5m, target: {anchor: css, range: [8, 14]}}  # 5m: no published source (R9), the low end of Hodges 2023's 5 to 10 minutes; range: no published source (R9)
+    - id: to_30_km
+      swim: {anchor: css, range: [10, 20]}  # Newsome 2025's 20 km, with feed stops
+      warmup:
+        - {type: warmup, duration: 5m, target: {anchor: css, range: [8, 14]}}  # as the row before
+    - id: over_30_km
+      swim: {anchor: css, range: [20, 30]}  # Newsome 2025's English Channel, about 34 km; to 100 km any number is a guess (R371)
+      warmup:
+        - {type: warmup, duration: 5m, target: {anchor: css, range: [8, 14]}}  # as the row before
+  by_distance:  # no published source (R9) for the cut points between Newsome 2025's distances
+    - {row: under_800_m, under_m: 800}
+    - {row: to_2_5_km, at_least_m: 800, under_m: 2500}
+    - {row: to_7_5_km, at_least_m: 2500, under_m: 7500}
+    - {row: to_15_km, at_least_m: 7500, under_m: 15000}
+    - {row: to_30_km, at_least_m: 15000, under_m: 30000}
+    - {row: over_30_km, at_least_m: 30000}

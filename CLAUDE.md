@@ -283,6 +283,14 @@ both sides on every push.
   time from the first to the last day the server gives: it decides no start. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
+- An event's race day (`app/api/race_day.py`, spec 10.6, step B2 of stage 5) is
+  worked out when read by `app/planner/race.py` against the thresholds in force on
+  the athlete's today, and stored nowhere; it is no session of the week. Only an event
+  in force has one; anything else is not found with one sentence. Its fields carry
+  their units in their names, and `race_day_answer` is the one place that turns the
+  planner's `RaceDay` into words: the route and the coach's `get_race_day` both use it,
+  and the examples are made by it. The Calendar's days list their events (`state`
+  says whether one has a race day), so the frontend compares no dates.
 - The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
   only, read through `store.generated_weeks`, each as its newest plan stored it. A
   week's planned figures are worked out when read from the sessions that stand in
@@ -622,6 +630,14 @@ both sides on every push.
   being none, so the Preferences section always sends them: the stored days, as
   stored, while the part is hidden, which it is unless the server offers them.
   The form checks nothing.
+- An event's race day (`app/planner/race.py`, spec 10.6) is pure and stands apart from
+  the planned sessions: no `PlannedSession`, nothing the validator reads, nothing
+  stored. Its numbers are `app/methodology/race/race_day.yaml` (spec 9.8), pinned by its
+  SHA-256 like the threshold tests and kept out of `methodology/files/` so no plan's hash
+  moves; the athlete accepted them on 2026-12-18. A range becomes whole
+  numbers through `targets.resolve` only. Change a number and you change the pinned hash
+  and the reference race days (`tests/planner/race_days.py --write`), with the athlete's
+  acceptance.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).

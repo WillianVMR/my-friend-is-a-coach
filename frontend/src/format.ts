@@ -131,6 +131,41 @@ export function formatShare(share: number): string {
   return percent.format(share)
 }
 
+/** A share as a percentage without its sign: 0.97 as 97. */
+const percentNumber = (share: number) =>
+  percent
+    .formatToParts(share)
+    .filter((part) => part.type !== 'percentSign')
+    .map((part) => part.value)
+    .join('')
+
+/**
+ * Two shares the server gives as a range, the smaller first, as percentages
+ * with the sign once: 0.97 and 1.02 as 97–102%. Both ends the same: 92%.
+ */
+export function formatShareRange(low: number, high: number): string {
+  return low === high
+    ? formatShare(low)
+    : `${percentNumber(low)}–${formatShare(high)}`
+}
+
+const signedSeconds = new Intl.NumberFormat('en-GB', {
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+})
+
+/**
+ * Two numbers of seconds the server gives as a range, the smaller first, each
+ * with its direction and the unit once: +2 to +6 s, −3 to +1.5 s. Both ends
+ * the same: +4 s.
+ */
+export function formatSecondsChangeRange(low: number, high: number): string {
+  const signed = (seconds: number) => withMinus(signedSeconds.format(seconds))
+  return low === high
+    ? `${signed(low)} s`
+    : `${signed(low)} to ${signed(high)} s`
+}
+
 const signedPercent = new Intl.NumberFormat('en-GB', {
   style: 'percent',
   maximumFractionDigits: 1,
