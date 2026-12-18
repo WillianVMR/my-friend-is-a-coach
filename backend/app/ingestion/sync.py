@@ -477,6 +477,7 @@ def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any]
         "intervals_lthr": item.lthr,
         "intervals_max_hr": item.max_hr,
         "intervals_resting_hr": item.resting_hr,
+        "intervals_gap": item.gap,
         "indoor": item.trainer,
         "measured_power": item.device_watts,
         "source": clean_text(item.source),

@@ -63,6 +63,10 @@ class Activity(_ApiModel):
     lthr: float | None = None
     max_hr: float | None = Field(default=None, alias="athlete_max_hr")
     resting_hr: float | None = Field(default=None, alias="icu_resting_hr")
+    # Intervals.icu's grade-adjusted pace of a run. Its unit is not known (spec
+    # 7.1, a Verify), so it is kept as sent, and, like the fields above, only
+    # when sent as a JSON number, as migration 0037 fills it.
+    gap: float | None = None
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None
@@ -81,7 +85,14 @@ class Activity(_ApiModel):
         return value
 
     @field_validator(
-        "threshold_pace", "pace_load", "hr_load", "lthr", "max_hr", "resting_hr", mode="before"
+        "threshold_pace",
+        "pace_load",
+        "hr_load",
+        "lthr",
+        "max_hr",
+        "resting_hr",
+        "gap",
+        mode="before",
     )
     @classmethod
     def _a_json_number_or_none(cls, value: Any) -> Any:
