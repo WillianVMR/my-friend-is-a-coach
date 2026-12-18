@@ -74,6 +74,10 @@ def reading(engine: Engine, week: StoredWeek) -> str:
         return reading_of(found.held)
 
 
+# The coach's made-up reason for its draft, stored with the change (step 8 of stage 4).
+WHY = "Made up: a steadier week."
+
+
 def written(
     engine: Engine,
     week: StoredWeek,
@@ -97,6 +101,7 @@ def written(
             add=add,
             remove_all=remove_all,
             read=sent,
+            why=WHY,
         )
         return change.id
 
@@ -155,7 +160,7 @@ def test_a_single_change_deletes_what_it_removes_and_stores_the_coachs_session(
 
     change = change_of(engine, change_id)
     # The athlete made the change; the coach drafted it.
-    assert (change.actor, change.drafted_by) == ("athlete", "coach")
+    assert (change.actor, change.drafted_by, change.why) == ("athlete", "coach", WHY)
     assert change.commands[0]["type"] == "write_sessions"
     assert [one["id"] for one in change.before] == [str(week.short_intervals)]
     assert [one["id"] for one in change.after] == [str(week.short_intervals), str(added.id)]

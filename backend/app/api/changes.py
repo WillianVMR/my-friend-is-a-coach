@@ -214,8 +214,9 @@ def _entry(read: ChangeRead, week_id: uuid.UUID) -> ChangeEntry:
         actor=row.actor,
         # Checked by the table: null, the coach or the engine.
         drafted_by=_DRAFTED_BY[row.drafted_by],
-        # Stored from step 8 of stage 4 (phase 2); none before.
-        why=None,
+        # As stored: none for the athlete's own change and for one stored before
+        # migration 0036.
+        why=row.why,
         # Stored by `command_to_json`, which the store read back before this.
         kinds=[one["type"] for one in row.commands],
         reverts=None
