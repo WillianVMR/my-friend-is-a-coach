@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatDayOfInstant,
   formatDurationToTheSecond,
+  formatFactor,
   formatKilometres,
   formatPace,
   formatRange,
@@ -60,6 +61,14 @@ describe('a distance in kilometres, as the server gives it', () => {
 
   it('groups the thousands', () => {
     expect(formatKilometres(1000)).toBe('1,000 km')
+  })
+})
+
+describe('a factor, as the server gives it', () => {
+  it('keeps two decimals at least and three at most', () => {
+    expect(formatFactor(1.04)).toBe('1.04')
+    expect(formatFactor(1)).toBe('1.00')
+    expect(formatFactor(0.9851)).toBe('0.985')
   })
 })
 

@@ -282,6 +282,16 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
       value: formatDistance(activity.distance_m, activity.sport),
     })
   }
+  // A run's pace and grade-adjusted pace, both the server's; a null shows nothing.
+  if (activity.pace !== null) {
+    rows.push({ name: 'Pace', value: `${formatPace(activity.pace)}/km` })
+  }
+  if (activity.grade_adjusted_pace !== null) {
+    rows.push({
+      name: 'Grade-adjusted pace',
+      value: `${formatPace(activity.grade_adjusted_pace)}/km`,
+    })
+  }
   if (activity.average_heartrate !== null) {
     rows.push({
       name: 'Average heart rate',

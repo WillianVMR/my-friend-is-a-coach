@@ -25,6 +25,8 @@ export type {
   CurveWindow,
   DataCheck,
   DayCheck,
+  GradeAdjustedPaceCheck,
+  GradeAdjustedRunCheck,
   HeartRateActivityCheck,
   HeartRateCheck,
   HeartRateGroup,
