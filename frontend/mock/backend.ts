@@ -3525,8 +3525,10 @@ function raceDayOf(event: StoredEvent): RaceDay {
           null,
         ),
       ]
-      // A triathlon's run warm-up before its swim, as the server orders them.
-      warmups = [raceWarmup('run', run, at), raceWarmup('swim', swim, at)]
+      // A triathlon's warm-up is a swim of 8 minutes alone, as the accepted
+      // numbers give it (the example `race-day-half.json`): strides before a
+      // start belong to the short single-sport races.
+      warmups = [raceWarmup('swim', swim, at)]
       break
     }
     case 'running': {
