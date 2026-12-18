@@ -47,9 +47,10 @@ import re
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any, get_args
 
+from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES, Adaptation
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.markers import MARKERS, Marker
@@ -117,7 +118,20 @@ PARAMETERS_VERSION = 1
 # stored with "coach". The warnings of the week made (`"warnings"`, the load taken as
 # typed, 2026-12-11) are not inputs but what the week built found, which follows
 # from the other fields; the copy `parameters` writes holds none.
-NOT_COMPARED = frozenset({"today", "series_last_day", "brief_by", "brief_why", "warnings"})
+# The report Generate confirmed and what the weekly rules changed in the plan (step 7 of
+# stage 4, ruling 5 of the checker) are not inputs either: the rules' levels and the raise
+# held are, and are compared through `"levels"` and `"raise_held"`.
+NOT_COMPARED = frozenset(
+    {
+        "today",
+        "series_last_day",
+        "brief_by",
+        "brief_why",
+        "warnings",
+        "adaptation_report",
+        "rules_changed",
+    }
+)
 
 # The fields of a brief as stored, in the order they are written.
 _BRIEF_KEYS = ("load", "split", "bricks", "days", "keys", "long")
@@ -480,6 +494,12 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     3, part 2, ruling 7) `place` is null, since the places are the event's and the
     week after counts back from the event too. It is compared, so a changed goal,
     test or tests' file makes a new plan. Read back by `marker_planned`.
+
+    The raise held (step 7 of stage 4, ruling 5 of the checker), by the same rule:
+    `"raise_held": true` only for a plan made with it (`PlanInputs.raise_held`). It is
+    compared, so a plan made with the raise held and one made without never compare
+    equal. What the weekly rules changed and the report confirmed are not written here:
+    `adaptation_keys` adds them to the copy Generate stores.
     """
     inputs = made.inputs
     event = inputs.event
@@ -541,6 +561,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["load_as_typed"] = True
     if plan_reads_run_lthr(inputs.methodology, inputs.sports, inputs.distance):
         copy["reads_run_lthr"] = True
+    if inputs.raise_held:
+        copy["raise_held"] = True
     own = with_own_event((), None if event is None else event.day)
     events = sorted(
         (one for one in inputs.events if one not in own),
@@ -565,6 +587,100 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             else focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
         }
     return copy
+
+
+def rules_changed(made: MadePlan, rules: Adaptation) -> list[dict[str, Any]]:
+    """What the weekly rules changed in a plan made, as its copy stores it (step 7 of stage
+    4, ruling 5 of the checker): only what acted, each with its rule's id and its fixed
+    sentence, the empty list when nothing did.
+
+    - The basis's change, `{"part": "basis", "rule": "raise_held", "sentence"}`, when the
+      raise was held (`Basis.raise_held`), the plan's first week is a build week and no
+      brief set its load.
+    - Then each template that advanced (`TemplateLevel.rule` `advances`), by template id,
+      `{"part": "template", "rule": "advances", "sentence", "template_id", "level",
+      "after"}`, unless the brief chose that key's level (a `KeyChoice` of it with a
+      level).
+    """
+    brief = made.inputs.brief
+    found: list[dict[str, Any]] = []
+    load_set = brief is not None and brief.load is not None
+    if rules.basis.raise_held and made.outline.weeks[0].kind == "build" and not load_set:
+        found.append(
+            {"part": "basis", "rule": "raise_held", "sentence": BASIS_SENTENCES["raise_held"]}
+        )
+    chosen = (
+        set()
+        if brief is None or brief.keys is None
+        else {one.template for one in brief.keys if one.level is not None}
+    )
+    found.extend(
+        {
+            "part": "template",
+            "rule": "advances",
+            "sentence": LEVEL_SENTENCES["advances"],
+            "template_id": one.template_id,
+            "level": one.level,
+            "after": one.after,
+        }
+        for one in sorted(rules.templates, key=lambda one: one.template_id)
+        if one.rule == "advances" and one.template_id not in chosen
+    )
+    return found
+
+
+def adaptation_keys(
+    made: MadePlan,
+    rules: Adaptation,
+    report: tuple[uuid.UUID, date, datetime] | None,
+) -> dict[str, Any]:
+    """The keys Generate adds to the copy `parameters` wrote, which `same_inputs` does not
+    compare (step 7 of stage 4, ruling 5 of the checker): `"rules_changed"`
+    (`rules_changed`), on every plan Generate stores from this step on, empty included,
+    so a plan made before it is told by the key's absence; and `"adaptation_report"`,
+    `{"id", "week_start", "made_at"}` of the report confirmed (its id, the Monday of the
+    week it judged, when it was written, an instant in ISO text), only when Generate was
+    sent one."""
+    keys: dict[str, Any] = {"rules_changed": rules_changed(made, rules)}
+    if report is not None:
+        report_id, week_start, made_at = report
+        keys["adaptation_report"] = {
+            "id": str(report_id),
+            "week_start": week_start.isoformat(),
+            "made_at": made_at.isoformat(),
+        }
+    return keys
+
+
+@dataclass(frozen=True)
+class AdaptationPlanned:
+    """What the weekly rules did to a stored plan, from its copy (`adaptation_planned`)."""
+
+    # The report confirmed: its id, the Monday of the week it judged, when it was written.
+    report: tuple[uuid.UUID, date, datetime] | None
+    # As `rules_changed` stored them.
+    changes: tuple[Mapping[str, Any], ...]
+
+
+def adaptation_planned(copy: Mapping[str, Any]) -> AdaptationPlanned | None:
+    """What the weekly rules did to a stored plan, from its copy of the inputs, or None for
+    a plan made before step 7 of stage 4 (no `"rules_changed"`). A ValueError for keys
+    not of the shapes `adaptation_keys` writes."""
+    if "rules_changed" not in copy:
+        return None
+    changes = copy["rules_changed"]
+    if not isinstance(changes, list) or not all(isinstance(one, Mapping) for one in changes):
+        raise ValueError("a plan's rules changed are a list of mappings")
+    stored = copy.get("adaptation_report")
+    report = None
+    if stored is not None:
+        found = _shaped(stored, frozenset({"id", "week_start", "made_at"}), "a report confirmed")
+        report = (
+            uuid.UUID(found["id"]),
+            date.fromisoformat(found["week_start"]),
+            datetime.fromisoformat(found["made_at"]),
+        )
+    return AdaptationPlanned(report=report, changes=tuple(changes))
 
 
 def report_confirmed(copy: Mapping[str, Any]) -> uuid.UUID | None:

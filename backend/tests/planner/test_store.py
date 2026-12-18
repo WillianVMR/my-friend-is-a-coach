@@ -1347,7 +1347,8 @@ def test_a_plan_is_stored_whole(engine: Engine, with_an_event_and_a_series: uuid
             POLARIZED,
             INSTALLED[POLARIZED].sha256,
         )
-        assert plan.parameters == parameters(made)
+        # Beside the copy, what the weekly rules changed: nothing (step 7 of stage 4).
+        assert plan.parameters == parameters(made) | {"rules_changed": []}
         phases = session.scalars(
             select(PlanPhase).where(PlanPhase.plan_id == plan_id).order_by(PlanPhase.first_day)
         ).all()
@@ -1725,7 +1726,8 @@ def test_the_plan_stored_through_the_tables_is_make_plan_of_the_inputs_by_hand(
 
     with Session(engine) as session:
         plan = session.get_one(Plan, plan_id)
-        assert plan.parameters == parameters(made)
+        # Beside the copy, what the weekly rules changed: nothing (step 7 of stage 4).
+        assert plan.parameters == parameters(made) | {"rules_changed": []}
         phases = session.scalars(
             select(PlanPhase).where(PlanPhase.plan_id == plan_id).order_by(PlanPhase.first_day)
         ).all()
@@ -1952,7 +1954,8 @@ def test_a_triathletes_week_is_stored_with_runs_and_swims_and_read_back(
     assert {one.sport for one in read_back} == {"bike", "run", "swim"}
     with Session(engine) as session:
         plan = session.get_one(Plan, plan_id)
-        assert plan.parameters == parameters(made)
+        # Beside the copy, what the weekly rules changed: nothing (step 7 of stage 4).
+        assert plan.parameters == parameters(made) | {"rules_changed": []}
         assert plan.parameters["sports"] == ["bike", "run", "swim"]
         rows = session.scalars(
             select(PlannedSessionRow)
@@ -2787,7 +2790,7 @@ def test_the_athletes_load_above_the_most_is_stored_with_the_ramps_warning(
             violation_to_json(one, True) for one in made.built.warnings
         ]
         assert {key: one for key, one in plan.parameters.items() if key != "warnings"} == (
-            parameters(made)
+            parameters(made) | {"rules_changed": []}
         )
         first = session.scalars(
             select(PlanWeek).where(PlanWeek.plan_id == plan_id, PlanWeek.week_start == MONDAY)
