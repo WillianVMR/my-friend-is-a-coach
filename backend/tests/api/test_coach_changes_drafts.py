@@ -10,6 +10,7 @@ runs it. No model is asked. Every athlete, conversation, session and reason is m
 
 import json
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
 from typing import Any
 
@@ -20,14 +21,16 @@ from sqlalchemy.orm import Session
 
 from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT, SENT_BY_TOOL, sent_to_provider
 from app.chat import store
-from app.chat.contract import ToolResult
+from app.chat.contract import TextPiece, ToolCall, ToolCallReady, ToolResult
 from app.chat.drafts import changes_drafts_of
 from app.chat.tools import TOOLS
 from app.chat.tools.propose_changes import PROPOSE_CHANGES, TRAINED
-from app.db.models import Plan
+from app.db.models import Plan, PlannedSession
 from app.editing.commands import SENTENCES, MoveSession
 from app.editing.store import COACH, FILE_CHANGED, WEEK_CHANGED
+from app.main import create_app
 from app.methodology.loader import Installed
+from tests.api.coach_made_up import CONNECTED, join_turns, messages_url, provide
 from tests.api.test_coach_sessions_drafts import (
     A_BRIEF,
     A_DRAFT,
@@ -49,7 +52,9 @@ from tests.api.test_coach_sessions_drafts import (
 )
 from tests.api.test_plan import Clock
 from tests.api.test_week_marks import one_of, preview_and_apply
+from tests.chat.standin import end
 from tests.chat.tools.world import every_row
+from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
 
@@ -643,3 +648,72 @@ def test_the_change_is_in_history_as_any_change_and_reverts(
     assert standing_of(api, conversation, row) == "offered"
     with Session(engine) as session:
         assert session.scalars(select(Plan)).one() is not None
+
+
+# --- a chat request to move a session (stage 4, "Done when") -------------------------------------
+
+
+@pytest.fixture
+def connected(migrated_database: str, clock: Clock, installed: Installed) -> Iterator[TestClient]:
+    """The application with the coach connected and logged in; its provider is the stand-in
+    each test puts on it, never a model's API."""
+    app = create_app(make_settings(database_url=migrated_database, **CONNECTED))
+    app.state.clock = clock
+    app.state.methodologies = installed
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+        yield client
+        join_turns(app)
+
+
+def the_plans_rows(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
+    """Every row of the plan's tables: the plans, their weeks and sessions, the changes."""
+    return {name: rows for name, rows in every_row(engine).items() if name.startswith("plan")}
+
+
+def test_a_chat_request_to_move_a_session_is_the_editors_preview_and_changes_nothing_until_used(
+    connected: TestClient, drafting: Drafting, engine: Engine
+) -> None:
+    api = connected
+    generated(api)
+    move = a_move(api)
+    conversation = drafting.conversation()
+    rows = the_plans_rows(engine)
+    provide(
+        api.app,  # type: ignore[arg-type]
+        [
+            [
+                ToolCallReady(ToolCall("call-1", PROPOSE_CHANGES.name, changes_draft([move]))),
+                end("tool_use"),
+            ],
+            [TextPiece("Here is the move. Apply it from its card when you are ready."), end()],
+        ],
+    )
+
+    asked = api.post(
+        messages_url(conversation),
+        json={"text": "Move my ride to Sunday morning, please.", "client_id": str(uuid.uuid4())},
+    )
+
+    assert asked.status_code == 200, asked.text
+    (draft,) = changes_shown(api, conversation)
+    preview = api.post(PREVIEW, json={"week_start": MONDAY, "commands": [move]})
+    assert preview.status_code == 200, preview.text
+    assert (draft["standing"], draft["commands"]) == ("offered", [move])
+    assert draft["before"] == preview.json()["before"]
+    assert draft["after"] == preview.json()["after"]
+    # Neither the request nor the editor's preview changed a row of the plan.
+    assert the_plans_rows(engine) == rows
+
+    used = use(api, conversation, uuid.UUID(draft["id"]))
+
+    assert used.status_code == 200, used.text
+    assert the_plans_rows(engine) != rows
+    with Session(engine) as session:
+        moved = session.get_one(PlannedSession, uuid.UUID(move["session"]))
+        assert (moved.local_date.isoformat(), moved.start_time.isoformat("minutes")) == (
+            move["day"],
+            move["start"],
+        )
+    (change,) = changes(engine)
+    assert (change.drafted_by, change.why) == (COACH, WHY)
