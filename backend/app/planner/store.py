@@ -18,7 +18,8 @@ import math
 import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from dataclasses import replace as dataclass_replace
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -26,6 +27,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from app.adaptation.weekly import Adaptation
 from app.athlete import goals
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import Weekday, overrides_from, stored_limits, stored_week
@@ -39,6 +41,7 @@ from app.athlete.split import names_exactly
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.db.models import (
+    AdaptationReport,
     Athlete,
     DailyLoad,
     Goal,
@@ -104,6 +107,7 @@ from app.planner.reads import (
 )
 from app.planner.ready import MISSING, MissingCase, missing
 from app.planner.stored import (
+    adaptation_keys,
     doubles_left_out,
     marker_planned,
     parameters,
@@ -123,6 +127,13 @@ ALREADY_PLANNED = "That week is already planned. Generating it again replaces it
 
 # The fixed sentence of a Generate refused because it names a week Generate does not make now.
 NOT_THE_WEEK = "Generate does not make that week now."
+
+# The fixed sentence of a Generate refused because the report it was sent is not this
+# athlete's newest report of its week, or not of the week before the week made (ruling 4
+# of the checker, step 7 of stage 4).
+NOT_THE_REPORT = (
+    "That report is not the newest for the week Generate makes. Look at it again first."
+)
 
 # The fixed sentence of a Generate refused because its week is planned and has begun.
 ALREADY_BEGUN = "That week has begun. It is not generated again."
@@ -656,7 +667,10 @@ class GenerateReading:
 
     `week` is the week it makes; `planned` whether that week has been generated
     already; `missing` what still stands in the way (`app.planner.ready`);
-    `inputs` the plan's inputs, None when anything is missing.
+    `inputs` the plan's inputs, None when anything is missing. `rules` are the weekly
+    rules the inputs were read with (step 7 of stage 4), None when they were not read
+    (`week_reading`'s `rules`) or anything is missing; `report` the report Generate was
+    sent and confirmed (`asked_reading`), None when it was sent none.
     """
 
     today: date
@@ -664,6 +678,8 @@ class GenerateReading:
     planned: bool
     missing: tuple[MissingCase, ...]
     inputs: PlanInputs | None
+    rules: Adaptation | None = None
+    report: AdaptationReport | None = None
 
 
 def events_near(
@@ -1480,6 +1496,7 @@ def week_reading(
     why: str | None = None,
     *,
     by: BriefBy = "athlete",
+    rules: bool = False,
 ) -> GenerateReading:
     """What Generate would work with today to make `week`, read from the tables.
 
@@ -1526,7 +1543,15 @@ def week_reading(
     - the levels last planned (`levels_last_planned`): each key template at the
       level it was last planned at in a week before, else at its first
       (decided by the athlete on 2026-12-08), a double day's sessions left out on
-      a file with the block;
+      a file with the block; with `rules`, the weekly rules' levels instead
+      (`Adaptation.levels()`: the same, each template that advances at its level
+      after) and their raise held (`Basis.raise_held`), read by
+      `app.adaptation.reads.adaptation` (step 7 of stage 4, rulings 1 and 3 of the
+      checker; pick 1a of the athlete, 2026-12-18: Generate always follows the
+      weekly rules). Without `rules` no raise is held. Every reader of Generate's
+      inputs asks with `rules` (`asked_reading`) but the page's own reads, `GET
+      /plan` and `GET /plan/weeks` (`what_generate_reads`), which need no level and
+      do not pay for the rules' read;
     - the reference load and the fitness (`_reference_load`, `fitness_before`),
       from the series of the planned sports added up (R31), up to the last day
       of the series of all sports (`series_last_day`);
@@ -1565,6 +1590,12 @@ def week_reading(
     )
     overrides = {one.day: one.windows for one in overrides_from(session, athlete_id, today)}
     last_day = series_last_day(session, athlete_id)
+    adapted: Adaptation | None = None
+    if rules:
+        # Imported here: the rules' read imports this module.
+        from app.adaptation.reads import adaptation
+
+        adapted = adaptation(session, athlete, week, methodology, today=today)
     inputs = PlanInputs(
         today=today,
         week=week,
@@ -1575,7 +1606,9 @@ def week_reading(
         limits=stored_limits(session, athlete_id),
         preferences=preferences,
         snapshot=snapshot,
-        levels=levels_last_planned(session, athlete_id, week, methodology),
+        levels=levels_last_planned(session, athlete_id, week, methodology)
+        if adapted is None
+        else adapted.levels(),
         reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
         fitness=fitness_before(session, athlete_id, week, sports, last_day),
         series_last_day=last_day,
@@ -1591,8 +1624,11 @@ def week_reading(
         test=None if with_test is None else with_test[1],
         tests_sha256=None if with_test is None else tests.sha256,
         distance=distance,
+        raise_held=adapted is not None and adapted.basis.raise_held,
     )
-    return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+    return GenerateReading(
+        today=today, week=week, planned=planned, missing=(), inputs=inputs, rules=adapted
+    )
 
 
 # Text read from a goal, to the distances it stands for.
@@ -1638,11 +1674,18 @@ def asked_reading(
     why: str | None = None,
     *,
     by: BriefBy = "athlete",
+    report: uuid.UUID | None = None,
 ) -> tuple[GenerateReading, PlanInputs]:
     """What Generate reads today to make the week from `week_start`, and its inputs, or
     `Refused` in Generate's own order (the week brief, stage 3): `NOT_THE_WEEK` when
-    `week_start` names no week Generate makes now (`asked_week`), then the sentences of
-    what is missing, in order, joined by a space.
+    `week_start` names no week Generate makes now (`asked_week`); then, for a request
+    that names a `report`, `NOT_THE_REPORT` unless it is the report confirmed
+    (`report_to_confirm`; step 7 of stage 4, ruling 4 of the checker); then the
+    sentences of what is missing, in order, joined by a space.
+
+    The inputs are read with the weekly rules (`week_reading`'s `rules`; step 7 of
+    stage 4, ruling 1 of the checker), so Generate, a draft of the week and the
+    brief's options read the same levels and the same raise held.
 
     `generate` and the brief's reading (`GET /plan/brief`) both ask it, so the two
     name their week and refuse alike. It writes nothing and takes no lock: that is
@@ -1652,12 +1695,35 @@ def asked_reading(
     week = asked_week(today, mondays, week_start)
     if week is None:
         raise Refused(NOT_THE_WEEK)
+    confirmed = None if report is None else report_to_confirm(session, athlete.id, report, week)
     reading = week_reading(
-        session, athlete, installed, tests, today, mondays, week, brief, why, by=by
+        session, athlete, installed, tests, today, mondays, week, brief, why, by=by, rules=True
     )
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
-    return reading, reading.inputs
+    return dataclass_replace(reading, report=confirmed), reading.inputs
+
+
+def report_to_confirm(
+    session: Session, athlete_id: uuid.UUID, report: uuid.UUID, week: Week
+) -> AdaptationReport:
+    """The weekly report named `report`, which a Generate of `week` confirms, or `Refused`
+    with `NOT_THE_REPORT` (step 7 of stage 4, ruling 4 of the checker): unless it is a
+    report of this athlete, of the week judged just before `week` (its next week is
+    `week`), and the newest report of that week judged (`newest_report`). Planning
+    writes the report again before it sends Generate, so the id it shows is the newest
+    unless the data changed in between (R325)."""
+    # Imported here: the reports' store imports this module.
+    from app.adaptation.store import newest_report
+
+    row = session.get(AdaptationReport, report)
+    judged = week.first_day - timedelta(days=DAYS_IN_A_WEEK)
+    if row is None or row.athlete_id != athlete_id or row.week_start != judged:
+        raise Refused(NOT_THE_REPORT)
+    newest = newest_report(session, athlete_id, judged)
+    if newest is None or newest.id != row.id:
+        raise Refused(NOT_THE_REPORT)
+    return row
 
 
 # --- generating -----------------------------------------------------------------------------
@@ -1675,6 +1741,7 @@ def generate(
     brief: WeekBrief | None = None,
     why: str | None = None,
     by: BriefBy = "athlete",
+    report: uuid.UUID | None = None,
 ) -> Plan:
     """Make the plan of the week from `week_start` and store it; the stored plan.
 
@@ -1696,6 +1763,9 @@ def generate(
       (`asked_week`; a ruling of step 11: the request names the week it means,
       so the same request means the same week before and after it was carried
       out, and a page left open does not make a week it did not show);
+    - `NOT_THE_REPORT` when a `report` is named and is not this athlete's newest report
+      of the week just before (`report_to_confirm`; step 7 of stage 4, ruling 4 of the
+      checker); a request with no `report` is not held to it;
     - the sentences of what is missing (`MISSING`), in order, joined by a space;
     - `BriefRefused` with the first case of the brief `brief.check` finds, and
       its sentence (the week brief, stage 3);
@@ -1730,11 +1800,16 @@ def generate(
     second answers it. Otherwise a new plan is stored whole, and nothing of an
     earlier plan or its changes is changed or deleted (decided). A week above
     its target is stored like any other (decided, R36).
+
+    The inputs are read with the weekly rules (step 7 of stage 4: pick 1a of the
+    athlete, Generate always follows them). The copy stored holds, beside what
+    `parameters` writes, what the rules changed and the report confirmed
+    (`adaptation_keys`), neither compared.
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
     reading, inputs = asked_reading(
-        session, athlete, installed, tests, today, week_start, brief, why, by=by
+        session, athlete, installed, tests, today, week_start, brief, why, by=by, report=report
     )
     made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
@@ -1748,7 +1823,18 @@ def generate(
         raise Refused(answer.in_the_way)
     if answer.planned and not replace:
         raise Refused(ALREADY_PLANNED)
-    return _store(session, athlete, made, parameters(made), now, tests)
+    if reading.rules is None:
+        # `asked_reading` reads the rules whenever it answers inputs.
+        raise ValueError("Generate reads the weekly rules")
+    confirmed = reading.report
+    copy = parameters(made) | adaptation_keys(
+        made,
+        reading.rules,
+        None
+        if confirmed is None
+        else (confirmed.id, confirmed.week_start, confirmed.made_at.astimezone(UTC)),
+    )
+    return _store(session, athlete, made, copy, now, tests)
 
 
 @dataclass(frozen=True)

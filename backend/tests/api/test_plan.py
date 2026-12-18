@@ -559,6 +559,9 @@ def expected_plan(
             "goal_changed": False,
             # Polarized marks no key template for a distance (long distance, stage 3).
             "distance": None,
+            # Made by Generate after step 7 of stage 4 with no report sent; these athletes
+            # have no key session behind them and no week judged, so nothing acted.
+            "adaptation": {"report": None, "changes": []},
         },
     }
 

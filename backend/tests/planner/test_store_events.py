@@ -515,4 +515,6 @@ def test_a_plan_with_no_event_near_writes_no_events_and_its_copy_as_before(
     _, copy, _ = stored_week(engine, athlete_id)
     assert inputs.events == ()
     assert "events" not in copy
-    assert copy == parameters(made_from(replace(inputs, events=())))
+    # What the weekly rules changed is written beside the copy since step 7 of stage 4,
+    # and not compared: here nothing acted.
+    assert copy == parameters(made_from(replace(inputs, events=()))) | {"rules_changed": []}
