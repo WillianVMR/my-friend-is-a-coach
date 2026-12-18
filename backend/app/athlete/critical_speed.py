@@ -40,6 +40,18 @@ WAYS: tuple[Way, ...] = ("recorded_flat", "flat_equivalent")
 
 Verdict = Literal["no_fit", "candidate", "faster", "in_line", "slower"]
 
+# Why no fit stands, in the order the cases are tried: the first that applies.
+NoFit = Literal[
+    "no_efforts", "too_few_durations", "shortest_too_long", "longest_too_short", "not_above_zero"
+]
+NO_FITS: tuple[NoFit, ...] = (
+    "no_efforts",
+    "too_few_durations",
+    "shortest_too_long",
+    "longest_too_short",
+    "not_above_zero",
+)
+
 # A run is flat enough for its recorded efforts to count when its grade factor lies
 # within these, both ends included. Proposed, to be accepted by the athlete (step A2
 # of stage 5).
@@ -116,6 +128,8 @@ class Assessment:
     # (pace - in force) / in force: below zero for a faster pace.
     share: float | None
     verdict: Verdict
+    # Why no fit stands, with the verdict no_fit; None otherwise.
+    no_fit: NoFit | None = None
 
 
 def curves_for(way: Way, runs: Iterable[RunCurves]) -> list[DistanceCurve]:
@@ -158,12 +172,21 @@ def best_efforts(curves: Iterable[DistanceCurve]) -> list[RunEffort]:
 
 
 def fit(efforts: Sequence[RunEffort]) -> Fit | None:
-    """The fit of distance on time over the efforts at `FIT_SECONDS`, or None where none stands.
+    """The fit of `fit_or_why`, or None where none stands."""
+    found = fit_or_why(efforts)
+    return found if isinstance(found, Fit) else None
 
-    None with efforts at fewer than `MINIMUM_DURATIONS` of those durations, when the
-    shortest is longer than `SHORTEST_AT_MOST` or the longest shorter than
-    `LONGEST_AT_LEAST`, or when the critical speed is not above zero.
+
+def fit_or_why(efforts: Sequence[RunEffort]) -> Fit | NoFit:
+    """The fit of distance on time over the efforts at `FIT_SECONDS`, or why none stands.
+
+    The cases, the first that applies: no effort at all (no run of the period has
+    any); efforts at fewer than `MINIMUM_DURATIONS` of those durations; the shortest
+    longer than `SHORTEST_AT_MOST`; the longest shorter than `LONGEST_AT_LEAST`; a
+    critical speed not above zero.
     """
+    if not efforts:
+        return "no_efforts"
     used = tuple(
         sorted(
             (effort for effort in efforts if effort.seconds in FIT_SECONDS),
@@ -171,9 +194,11 @@ def fit(efforts: Sequence[RunEffort]) -> Fit | None:
         )
     )
     if len({effort.seconds for effort in used}) < MINIMUM_DURATIONS:
-        return None
-    if used[0].seconds > SHORTEST_AT_MOST or used[-1].seconds < LONGEST_AT_LEAST:
-        return None
+        return "too_few_durations"
+    if used[0].seconds > SHORTEST_AT_MOST:
+        return "shortest_too_long"
+    if used[-1].seconds < LONGEST_AT_LEAST:
+        return "longest_too_short"
     times = [float(effort.seconds) for effort in used]
     distances = [effort.metres for effort in used]
     mean_time = sum(times) / len(times)
@@ -184,7 +209,7 @@ def fit(efforts: Sequence[RunEffort]) -> Fit | None:
     spread = sum((t - mean_time) ** 2 for t in times)
     critical_speed = covariance / spread
     if critical_speed <= 0:
-        return None
+        return "not_above_zero"
     return Fit(
         efforts=used,
         critical_speed=critical_speed,
@@ -200,16 +225,16 @@ def pace_of(critical_speed: float) -> int:
 def assess(efforts: Sequence[RunEffort], in_force: int | None) -> Assessment:
     """The fit, its pace and the verdict against the pace in force (None: none).
 
-    - no_fit: no fit stands (`fit`).
+    - no_fit: no fit stands; `no_fit` says why (`fit_or_why`).
     - candidate: there is no pace in force; nothing to hold the pace against.
     - faster: more than MARGIN_PERCENT faster than the pace in force. The only
       verdict that is a proposal.
     - in_line: within MARGIN_PERCENT of it, either side, both ends included.
     - slower: more than MARGIN_PERCENT slower. Never proposed.
     """
-    found = fit(efforts)
-    if found is None:
-        return Assessment(None, None, in_force, None, "no_fit")
+    found = fit_or_why(efforts)
+    if not isinstance(found, Fit):
+        return Assessment(None, None, in_force, None, "no_fit", found)
     pace = pace_of(found.critical_speed)
     if in_force is None:
         return Assessment(found, pace, None, None, "candidate")

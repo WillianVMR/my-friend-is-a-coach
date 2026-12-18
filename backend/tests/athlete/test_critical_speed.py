@@ -13,6 +13,7 @@ from app.athlete.critical_speed import (
     best_efforts,
     curves_for,
     fit,
+    fit_or_why,
     in_last_90_days,
     pace_of,
 )
@@ -195,3 +196,30 @@ def test_a_day_is_assessed_from_its_own_90_days() -> None:
     assert (recorded.pace, recorded.verdict) == (250, "faster")
     assert (flat.pace, flat.verdict) == (222, "faster")
     assert assess_on("recorded_flat", runs, DAY - timedelta(days=11), 260).verdict == "no_fit"
+
+
+@pytest.mark.parametrize(
+    ("efforts", "case"),
+    [
+        ([], "no_efforts"),
+        (line(4.0, 100.0, (180, 900)), "too_few_durations"),
+        # Fewer durations comes first, whatever else holds.
+        (line(4.0, 100.0, (420, 600)), "too_few_durations"),
+        (line(4.0, 100.0, (420, 600, 900)), "shortest_too_long"),
+        # The shortest comes before the longest.
+        (line(4.0, 100.0, (420, 480, 600)), "shortest_too_long"),
+        (line(4.0, 100.0, (180, 300, 720)), "longest_too_short"),
+        (line(0.0, 540.0, (180, 600, 900)), "not_above_zero"),
+    ],
+)
+def test_a_day_without_a_fit_says_why_under_the_first_reason(
+    efforts: list[RunEffort], case: str
+) -> None:
+    assert fit_or_why(efforts) == case
+    found = assess(efforts, 250)
+    assert (found.verdict, found.no_fit, found.fit) == ("no_fit", case, None)
+
+
+def test_an_assessment_with_a_fit_has_no_reason() -> None:
+    assert assess(line(4.0, 100.0, THREE_TO_THIRTY), 250).no_fit is None
+    assert assess(line(4.0, 100.0, THREE_TO_THIRTY), None).no_fit is None

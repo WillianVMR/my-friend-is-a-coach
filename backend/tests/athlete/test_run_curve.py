@@ -201,3 +201,35 @@ def test_a_run_shorter_than_a_duration_has_no_value_there() -> None:
 
     assert found.recorded == pytest.approx({180: 540.0, 240: 720.0})
     assert efforts(*even(179, 3.0)).recorded == {}
+
+
+def test_a_run_as_a_watch_records_it_reaches_thirty_minutes_and_gives_a_fit() -> None:
+    # Made up the way a watch records: the clock starts late, the distance is missing
+    # for the first samples, the steps are 1 to 4 s, and a 40 s stop is paused.
+    time, distance, moved = [], [], 0.0
+    t = 7.0
+    while t < 7.0 + 2700:
+        time.append(t)
+        distance.append(moved if t > 12 else math.nan)
+        step = 1.0 + (len(time) % 4)
+        if 1200 <= t < 1200 + step:
+            step = 40.0
+        else:
+            moved += 3.2 * step
+        t += step
+
+    from datetime import date
+
+    from app.athlete.critical_speed import RunEffort, assess
+
+    found = efforts(time, distance, [50.0] * len(time))
+
+    assert list(found.recorded) == list(CURVE_DURATIONS)
+    day = date(2026, 6, 30)
+    assessed = assess([RunEffort(s, m, day) for s, m in found.recorded.items()], 330)
+    assert assessed.no_fit is None
+    # 3.2 m/s is 312.5 s/km. The 25 and 30-minute efforts cannot avoid the stop, which
+    # lowers them, so the line is a little less steep: 320 s/km.
+    assert found.recorded[1200] == pytest.approx(3.2 * 1200)
+    assert found.recorded[1800] == pytest.approx(3.2 * 1760)
+    assert assessed.pace == 320
