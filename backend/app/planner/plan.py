@@ -737,6 +737,19 @@ def empty_phase_text(case: str, broken: Sequence[str]) -> str:
     return _with_what_is_in_the_way(SENTENCES[_CASES[case]], ids)
 
 
+def template_name(methodology: LoadedMethodology | None, template_id: str) -> str | None:
+    """The `name` of a key template of `methodology` by its id, found as `title_of` finds a
+    session's template (any phase's merged view); None with no file, or when the file
+    holds no key template of that id (step 7 of stage 4)."""
+    if methodology is None:
+        return None
+    for phase in PHASE_NAMES:
+        for one in methodology.phase(phase).key_sessions.templates:
+            if one.id == template_id:
+                return one.name
+    return None
+
+
 def title_of(
     methodology: LoadedMethodology,
     session: PlannedSession,

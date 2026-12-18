@@ -47,6 +47,7 @@ from app.auth.session import require_session
 from app.db.models import AdaptationReport
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
+from app.planner.plan import template_name
 from app.planner.reads import next_week
 from app.planner.store import newest_plan_of_week, planned_mondays
 from app.planner.stored import report_confirmed
@@ -152,6 +153,10 @@ class TemplateChange(BaseModel):
     rule: LevelRule
     sentence: str
     template_id: str
+    # The template's name in the methodology file the report names, by its id and hash,
+    # as a session's title is (`app.planner.plan.template_name`); null when that file is
+    # not installed any more or holds no such template. Read when answered, not stored.
+    name: str | None
     level: int
     after: int
     counted: int
@@ -278,6 +283,7 @@ _NOT_THERE: dict[int | str, dict[str, Any]] = {
 
 @router.get("/report", responses=_NOT_THERE)
 def get_report(
+    request: Request,
     week: date | None = None,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> AdaptationReportAnswer:
@@ -296,7 +302,7 @@ def get_report(
     row = None if athlete is None or monday is None else newest_report(session, athlete.id, monday)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_REPORT)
-    return answer_of(row)
+    return answer_of(row, request.app.state.methodologies)
 
 
 _NOTHING_TO_WRITE: dict[int | str, dict[str, Any]] = {
@@ -314,7 +320,9 @@ def run(request: Request) -> AdaptationRun:
     done = adapt_once(request)
     if isinstance(done, Nothing):
         raise HTTPException(status.HTTP_409_CONFLICT, NOTHING[done.case])
-    return AdaptationRun(stored=done.stored, report=answer_of(done.row))
+    return AdaptationRun(
+        stored=done.stored, report=answer_of(done.row, request.app.state.methodologies)
+    )
 
 
 _NO_ATHLETE_YET: dict[int | str, dict[str, Any]] = {
@@ -342,7 +350,7 @@ def get_planning(
         case = _nothing_of(session, athlete.id, request.app.state.methodologies, week.first_day)
         nothing = PlanningNothing(case=case, sentence=PLANNING_NOTHING[case])
     else:
-        report = answer_of(row)
+        report = answer_of(row, request.app.state.methodologies)
         found = _next_of(session, athlete.id, row.id, report.next_week, today)
         after = PlanningNext(case=found, sentence=PLANNING_NEXT[found])
     return AdaptationPlanning(
@@ -384,12 +392,18 @@ def _next_of(
     return "begun" if plan is not None else "passed"
 
 
-def answer_of(row: AdaptationReport) -> AdaptationReportAnswer:
+def answer_of(
+    row: AdaptationReport, installed: Mapping[str, LoadedMethodology]
+) -> AdaptationReportAnswer:
     """A stored report as the routes answer it: its content as stored, sentences included,
-    a start written "HH:MM", and the week's last day beside its Monday."""
+    a start written "HH:MM", the week's last day beside its Monday, and each template's
+    name from the methodology file it names, when `installed` holds it under its hash."""
     content = row.content
     # Refuses a report of a shape this code does not read.
     report = report_from_json(content)
+    loaded = installed.get(row.methodology_id)
+    if loaded is not None and loaded.sha256 != row.methodology_hash:
+        loaded = None
     return AdaptationReportAnswer.model_validate(
         {
             "id": row.id,
@@ -407,7 +421,12 @@ def answer_of(row: AdaptationReport) -> AdaptationReportAnswer:
                 for one in content["sessions"]
             ],
             "unplanned": content["unplanned"],
-            "changes": content["changes"],
+            "changes": [
+                one
+                if one["part"] != "template"
+                else {**one, "name": template_name(loaded, one["template_id"])}
+                for one in content["changes"]
+            ],
             "levels": content["levels"],
         }
     )

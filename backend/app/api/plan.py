@@ -100,6 +100,7 @@ from app.planner.plan import (
     empty_phase_text,
     events_of,
     refusal_text,
+    template_name,
     title_of,
 )
 from app.planner.reads import next_week, week_span
@@ -261,6 +262,10 @@ class MadeFromTemplate(BaseModel):
     # The rule's fixed sentence (`app.adaptation.weekly.LEVEL_SENTENCES`).
     sentence: str
     template_id: str
+    # The template's name in the plan's methodology file, as a session's title is
+    # (`template_name`); null when that file, under the plan's hash, is not installed
+    # any more or holds no such template.
+    name: str | None
     level: int
     after: int
 
@@ -1615,13 +1620,19 @@ def _made_from(
             today,
         ),
         distance=made_with,
-        adaptation=_adaptation_of(copy),
+        adaptation=_adaptation_of(
+            copy, loaded if loaded is not None and loaded.sha256 == plan.methodology_hash else None
+        ),
     )
 
 
-def _adaptation_of(copy: Mapping[str, Any]) -> MadeFromAdaptation | None:
+def _adaptation_of(
+    copy: Mapping[str, Any], loaded: LoadedMethodology | None
+) -> MadeFromAdaptation | None:
     """What the weekly rules did to the plan, as its copy holds it (`adaptation_planned`;
-    step 7 of stage 4, ruling 5 of the checker): None for a plan made before that step."""
+    step 7 of stage 4, ruling 5 of the checker): None for a plan made before that step.
+    A template's name is read from `loaded`, the plan's own file as installed under the
+    plan's hash, or None, when answered; it is not stored."""
     planned = adaptation_planned(copy)
     if planned is None:
         return None
@@ -1630,7 +1641,14 @@ def _adaptation_of(copy: Mapping[str, Any]) -> MadeFromAdaptation | None:
         report=None
         if report is None
         else MadeFromReport(id=report[0], week_start=report[1], made_at=report[2]),
-        changes=[_RULES_CHANGED.validate_python(one) for one in planned.changes],
+        changes=[
+            _RULES_CHANGED.validate_python(
+                one
+                if one["part"] != "template"
+                else {**one, "name": template_name(loaded, one["template_id"])}
+            )
+            for one in planned.changes
+        ],
     )
 
 
