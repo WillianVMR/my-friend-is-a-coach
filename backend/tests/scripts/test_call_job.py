@@ -331,7 +331,12 @@ def test_every_run_takes_the_same_time_whatever_the_job_did(
 
     done = call(service, job, RUN_SECONDS="2")
 
-    assert time.monotonic() - started >= 2
+    # At least RUN_SECONDS less one second: the script waits RUN_SECONDS less bash's
+    # SECONDS, which counts the boundaries of whole seconds crossed since it started,
+    # not the time elapsed, so a run is short by under a second according to where in
+    # a second it began, whatever the job did. A run that does not wait at all, its
+    # call to the stand-in taking well under a second, still fails here.
+    assert time.monotonic() - started >= 2 - 1
     assert len(done.stdout.splitlines()) == 1
 
 

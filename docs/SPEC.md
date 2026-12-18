@@ -4089,7 +4089,9 @@ While no secret is set on the service, every job call is refused.
   works. It never prints the address, the secret, or anything the service or
   curl says: an error of curl's names the host, and GitHub hides a secret only
   where its whole value appears.
-- Every run takes the same time, four minutes. A sync that brings in a new
+- Every run takes the same time, four minutes, to within a second (bash's `SECONDS`
+  counts whole seconds crossed, so a run is short by under a second according to
+  when it began). A sync that brings in a new
   activity takes longer than one that finds nothing, by the time it takes to fetch
   its streams, so the length of a run would say in which three hours the athlete
   trained. A run that asked nothing of the service, because a secret is missing,

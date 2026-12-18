@@ -1700,7 +1700,7 @@ both sides on every push.
   `.github/workflows/publish.yml`; both run `.github/scripts/call-job.sh`, with the
   job's name. Their log is public: the script prints one sentence
   at the end, nothing the service or curl says, and takes the same time whatever
-  the job did. Keep it so. Its sentences are one set for every job but the `409`'s,
+  the job did, to within a second. Keep it so. Its sentences are one set for every job but the `409`'s,
   which gives the job's own reason. `backend/tests/scripts` runs it against a
   stand-in and against the application, and reads both workflows
   (`test_workflows.py`); it has to work in the bash of macOS (3.2) too. No file
