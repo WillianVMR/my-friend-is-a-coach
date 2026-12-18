@@ -170,7 +170,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "adaptation-run.json": adaptation.AdaptationRun,
     "adaptation-planning.json": adaptation.AdaptationPlanning,
     # An event's race day (step B2 of stage 5): a half triathlon with every threshold, and
-    # a 10 km run without the run's LTHR.
+    # a 10 km run without the run's threshold pace.
     "race-day-half.json": race_day.RaceDay,
     "race-day-10k.json": race_day.RaceDay,
 }
@@ -1085,7 +1085,7 @@ class _RaceGoal:
 
 # The race day's examples (step B2 of stage 5), each a made-up event and made-up
 # thresholds: a half triathlon with every threshold, and a 10 km run without the run's
-# LTHR, the Calendar example's event.
+# threshold pace, the Calendar example's event.
 RACE_DAYS: dict[str, tuple[_RaceGoal, Snapshot]] = {
     "race-day-half.json": (
         _RaceGoal(
@@ -1111,7 +1111,7 @@ RACE_DAYS: dict[str, tuple[_RaceGoal, Snapshot]] = {
             discipline="running",
             distance_m=10_000,
         ),
-        Snapshot(ftp=240, lthr=158, threshold_pace=280, css=110, run_lthr=None),
+        Snapshot(ftp=240, lthr=158, threshold_pace=None, css=110, run_lthr=166),
     ),
 }
 
@@ -1128,8 +1128,9 @@ def test_the_race_day_examples_are_what_the_race_day_gives(name: str) -> None:
 
 
 def test_the_race_day_examples_show_what_they_are_for() -> None:
-    """The half has every number, its run a ceiling in beats; the 10 km run's row has no
-    ceiling, so the run's LTHR it lacks is not missing; the Calendar's event is the 10 km's."""
+    """The half has every number, its run a ceiling in beats; the 10 km run lacks the run's
+    threshold pace, so its target keeps its shares, resolves to nothing and says why; the
+    Calendar's event is the 10 km's."""
     half = json.loads((_examples() / "race-day-half.json").read_text())
     ten = json.loads((_examples() / "race-day-10k.json").read_text())
     calendar_example = json.loads((_examples() / "calendar.json").read_text())
@@ -1139,7 +1140,10 @@ def test_the_race_day_examples_show_what_they_are_for() -> None:
     assert half["legs"][1]["target"]["power_watts"] is not None
     assert half["legs"][2]["hr_ceiling"]["ceiling_bpm"] is not None
     (run,) = ten["legs"]
-    assert (run["hr_ceiling"], run["missing"]) == (None, [])
+    assert run["missing"] == ["threshold_pace"]
+    assert run["sentences"] == [race.MISSING["threshold_pace"]]
+    assert run["target"]["share_of_anchor"] is not None
+    assert (run["target"]["target_s_per_km"], run["time_seconds"]) == (None, None)
     events = [
         one for week in calendar_example["weeks"] for day in week["days"] for one in day["events"]
     ]

@@ -16,15 +16,17 @@
         "share_of_anchor": [0.97, 1.02],
         "css_offset_s_per_100m": null,
         "target_bpm": null,
-        "target_s_per_km": [275, 289],
+        "target_s_per_km": null,
         "target_s_per_100m": null,
         "power_share_of_ftp": null,
         "power_watts": null
       },
       "hr_ceiling": null,
-      "time_seconds": [2750, 2890],
-      "missing": [],
-      "sentences": []
+      "time_seconds": null,
+      "missing": ["threshold_pace"],
+      "sentences": [
+        "The run's threshold pace is not set, so the run's paces are not worked out."
+      ]
     }
   ],
   "warmups": [
@@ -40,7 +42,7 @@
             "share_of_anchor": [0.78, 0.88],
             "css_offset_s_per_100m": null,
             "target_bpm": null,
-            "target_s_per_km": [318, 359],
+            "target_s_per_km": null,
             "target_s_per_100m": null,
             "power_share_of_ftp": null,
             "power_watts": null
@@ -57,7 +59,7 @@
                 "share_of_anchor": [0.97, 1.02],
                 "css_offset_s_per_100m": null,
                 "target_bpm": null,
-                "target_s_per_km": [275, 289],
+                "target_s_per_km": null,
                 "target_s_per_100m": null,
                 "power_share_of_ftp": null,
                 "power_watts": null
@@ -71,7 +73,7 @@
                 "share_of_anchor": [0.65, 0.78],
                 "css_offset_s_per_100m": null,
                 "target_bpm": null,
-                "target_s_per_km": [359, 431],
+                "target_s_per_km": null,
                 "target_s_per_100m": null,
                 "power_share_of_ftp": null,
                 "power_watts": null
