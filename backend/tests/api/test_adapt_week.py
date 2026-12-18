@@ -44,6 +44,7 @@ from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import (
     MONDAY,
     SUNDAY,
+    THURSDAY,
     TUESDAY,
     WEDNESDAY,
     StoredWeek,
@@ -607,3 +608,136 @@ def test_a_locked_easy_ride_does_not_take_the_place_of_a_key_session_not_done(
     assert status_of(engine, week.long_intervals) == (TUESDAY, time(17, 30), "skipped")
     *_, change = changes(engine)
     assert (change.drafted_by, change.why) == ("engine", CHANGE_SENTENCES[proposal["case"]])
+
+
+# --- what a change of the rules leaves on the sessions it touches (R337) ----------------------
+
+
+def held_as(engine: Engine, session_id: uuid.UUID) -> tuple[str, bool]:
+    row = row_of(engine, session_id)
+    return row["origin"], row["locked"]
+
+
+def made_again(api: TestClient) -> None:
+    by_hand(api, [{"type": "regenerate_week"}])
+
+
+def added_on(engine: Engine, day: date, template: str) -> uuid.UUID:
+    """The id of the one listed session of `template` on `day`."""
+    with Session(engine) as session:
+        (found,) = session.scalars(
+            select(PlannedSessionRow.id).where(
+                PlannedSessionRow.local_date == day,
+                PlannedSessionRow.template_id == template,
+                PlannedSessionRow.listed,
+            )
+        )
+        return found
+
+
+def red_on(engine: Engine, athlete_id: uuid.UUID, today: date) -> None:
+    """The wellness days written again so that readiness is red on `today`."""
+    with Session(engine) as session, session.begin():
+        session.execute(delete(WellnessDay).where(WellnessDay.athlete_id == athlete_id))
+    wellness(engine, athlete_id, today, red=True)
+
+
+# Thursday 21 January 2027 at 12:00 in São Paulo.
+THURSDAY_NOON = datetime(2027, 1, 21, 15, 0, tzinfo=UTC)
+
+
+def test_a_key_session_made_up_on_a_free_day_is_stored_manual_and_locked_and_make_again_keeps_it(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    """What the application does (R337): the session the rule adds is stored as one added by
+    hand, `manual` and locked, so Make again keeps its row as it is."""
+    skipped_by_hand(api, week.short_intervals)
+    lock(api, week.easy_indoors)
+    shown = preview(api)
+    assert shown["proposal"]["case"] == "add_missed"
+    assert apply(api, shown["proposal"]["preview"]["token"]).status_code == 200
+    added = added_on(engine, FRIDAY, "bike_long_intervals")
+    before = row_of(engine, added)
+
+    assert held_as(engine, added) == ("manual", True)
+    made_again(api)
+    assert row_of(engine, added) == before
+
+
+def test_a_key_session_made_up_in_place_of_an_easy_one_is_stored_manual_and_locked_and_kept(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    """As above for the easy ride replaced by the session made up: `manual` and locked, and
+    Make again keeps its row as it is (R337)."""
+    skipped_by_hand(api, week.short_intervals)
+    shown = preview(api)
+    assert shown["proposal"]["case"] == "replace_easy"
+    assert apply(api, shown["proposal"]["preview"]["token"]).status_code == 200
+    before = row_of(engine, week.easy_indoors)
+
+    assert held_as(engine, week.easy_indoors) == ("manual", True)
+    made_again(api)
+    assert row_of(engine, week.easy_indoors) == before
+
+
+def test_a_key_session_moved_under_red_is_stored_manual_and_locked_and_left_the_next_red_day(
+    api: TestClient, red: StoredWeek, engine: Engine, clock: Clock
+) -> None:
+    """Thursday's short intervals moved to Friday 17:00 are `manual` and locked; on Thursday,
+    readiness red again, they are the next key session and the rule leaves them as locked
+    (`red_key_locked`), proposing nothing."""
+    shown = preview(api)
+    assert shown["proposal"]["case"] == "move_key"
+    assert apply(api, shown["proposal"]["preview"]["token"]).status_code == 200
+
+    assert held_as(engine, red.short_intervals) == ("manual", True)
+    red_on(engine, red.athlete_id, THURSDAY)
+    clock.now = THURSDAY_NOON
+    later = preview(api)
+    assert later["readiness"]["state"] == "red"
+    assert [(one["case"], one["session"]) for one in later["found"]] == [
+        ("red_key_locked", str(red.short_intervals)),
+        ("not_done_no_day", str(red.long_intervals)),
+    ]
+    assert later["proposal"] is None
+
+
+def test_a_key_session_eased_under_red_is_stored_manual_and_locked_and_no_key_the_next_red_day(
+    api: TestClient, red: StoredWeek, engine: Engine, clock: Clock
+) -> None:
+    """Thursday's short intervals eased (Wednesday's ride replaced by hand with the long
+    intervals, as in the locked case above) are `manual`, locked and no key session; on
+    Thursday, readiness red again, red finds no key session today or tomorrow, and the rule
+    of a key session not done answers: Wednesday's long intervals, not ridden, are made up
+    on Friday at 17:00 and Tuesday's dropped."""
+    by_hand(
+        api,
+        [
+            {
+                "type": "replace_session",
+                "session": str(red.easy_indoors),
+                "template": "bike_long_intervals",
+                "level": 0,
+            }
+        ],
+    )
+    shown = preview(api)
+    assert shown["proposal"]["case"] == "ease_key"
+    assert apply(api, shown["proposal"]["preview"]["token"]).status_code == 200
+
+    assert held_as(engine, red.short_intervals) == ("manual", True)
+    assert row_of(engine, red.short_intervals)["is_key"] is False
+    red_on(engine, red.athlete_id, THURSDAY)
+    clock.now = THURSDAY_NOON
+    later = preview(api)
+    assert later["readiness"]["state"] == "red"
+    assert [(one["case"], one["session"]) for one in later["found"]] == [
+        ("red_no_key", None),
+        ("not_done_no_day", str(red.long_intervals)),
+        ("not_done", str(red.easy_indoors)),
+    ]
+    assert later["proposal"]["case"] == "add_missed"
+    assert later["proposal"]["commands"][0] == {
+        "type": "skip_session",
+        "session": str(red.easy_indoors),
+    }
