@@ -28,6 +28,7 @@ athlete's weighting. Until the athlete has chosen a weighting, nothing is
 compared and the check says so, never which weighting it is.
 """
 
+import math
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -42,7 +43,7 @@ from app.athlete.activity_load import a_ride_with_power
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, daily_series
 from app.athlete.heart import hr_load
-from app.athlete.load import PACED, load_brought, load_pace
+from app.athlete.load import PACED, factor_used, load_brought, load_pace, run_paces
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load as formula_load
 from app.db.models import (
@@ -71,6 +72,10 @@ CURVE_SHARE = 0.01
 # threshold.
 SAME_PACE_SECONDS = 0.5
 DAILY_POINTS = 1.0
+# Our grade-adjusted pace of a run agrees with Intervals.icu's within this share of
+# theirs (step A1 of stage 5, spec 8.3). Compared on the paces in seconds per km; the
+# measurement of 2026-12-18 that chose the variant compared the speeds.
+PACE_SHARE = 0.02
 WARM_UP_DAYS = 90
 
 # The durations at which the power curve is compared, and how they are named.
@@ -218,6 +223,152 @@ class PacedComparison:
     def load_agrees(self) -> bool:
         """The rule of the rides' load (`RideComparison.load_agrees`)."""
         return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_pace_load)
+
+
+def load_within(ours: float, theirs: float) -> bool:
+    """The rule of the rides' load, for any load compared with one of Intervals.icu's."""
+    return abs(ours - theirs) <= max(LOAD_POINTS, LOAD_SHARE * theirs)
+
+
+@dataclass(frozen=True)
+class GradeAdjustedComparison:
+    """Our grade-adjusted pace of one run next to Intervals.icu's, and its load from pace.
+
+    Step A1 of stage 5 (spec 8.3, 8.8). Intervals.icu's `gap` is read as metres per
+    second (R349). The loads are our formula's with the threshold pace Intervals.icu
+    recorded (`paced_comparison_load`), on the recorded distance and on the distance
+    times our grade factor: which one Intervals.icu's load from pace is (R52).
+    """
+
+    day: date
+    name: str | None
+    intervals_id: str
+    grade_factor: float
+    # Seconds per kilometre.
+    grade_adjusted_pace: float
+    # Intervals.icu's `gap` as a pace; None on a run that carries no `gap`.
+    intervals_grade_adjusted_pace: float | None
+    # None, with both loads, on a run that carries no load from pace and threshold
+    # pace of Intervals.icu's.
+    intervals_pace_load: float | None
+    load_on_recorded_distance: float | None
+    load_on_graded_distance: float | None
+
+    @property
+    def pace_difference(self) -> float | None:
+        """Ours minus theirs, in seconds per kilometre."""
+        if self.intervals_grade_adjusted_pace is None:
+            return None
+        return self.grade_adjusted_pace - self.intervals_grade_adjusted_pace
+
+    @property
+    def pace_agrees(self) -> bool | None:
+        """Within `PACE_SHARE` of Intervals.icu's pace."""
+        if self.pace_difference is None or self.intervals_grade_adjusted_pace is None:
+            return None
+        return abs(self.pace_difference) <= PACE_SHARE * self.intervals_grade_adjusted_pace
+
+    @property
+    def load_on_recorded_distance_agrees(self) -> bool | None:
+        return _agrees(self.load_on_recorded_distance, self.intervals_pace_load)
+
+    @property
+    def load_on_graded_distance_agrees(self) -> bool | None:
+        return _agrees(self.load_on_graded_distance, self.intervals_pace_load)
+
+
+def _agrees(ours: float | None, theirs: float | None) -> bool | None:
+    return None if ours is None or theirs is None else load_within(ours, theirs)
+
+
+def grade_adjusted_comparisons(session: Session) -> list[GradeAdjustedComparison]:
+    """Every run compared (`_grade_compared`), newest first."""
+    compared = []
+    for (
+        day,
+        name,
+        intervals_id,
+        seconds,
+        distance,
+        indoor,
+        factor,
+        model_version,
+        gap,
+        their_speed,
+        their_load,
+    ) in session.execute(
+        select(
+            Activity.local_date,
+            Activity.name,
+            Activity.intervals_id,
+            Activity.moving_seconds,
+            Activity.distance_m,
+            Activity.indoor,
+            Activity.grade_factor,
+            Activity.model_version,
+            Activity.intervals_gap,
+            Activity.intervals_threshold_pace,
+            Activity.intervals_pace_load,
+        )
+        .where(_grade_compared())
+        .order_by(Activity.start_time.desc(), Activity.id.desc())
+    ):
+        used = factor_used("run", indoor=indoor, grade_factor=factor, model_version=model_version)
+        paces = run_paces(
+            "run",
+            seconds,
+            distance,
+            indoor=indoor,
+            grade_factor=factor,
+            model_version=model_version,
+        )
+        # The query already asks for both; said again for the type checker.
+        if used is None or paces is None or paces.grade_adjusted_pace is None or not distance:
+            continue
+        theirs = 1000 / gap if gap is not None and math.isfinite(gap) and gap > 0 else None
+        on_recorded = on_graded = None
+        if their_load is not None:
+            on_recorded = _load_of(paced_comparison_load("run", seconds, distance, their_speed))
+            on_graded = _load_of(
+                paced_comparison_load("run", seconds, distance * used, their_speed)
+            )
+        if theirs is None and on_recorded is None:
+            continue
+        compared.append(
+            GradeAdjustedComparison(
+                day=day,
+                name=name,
+                intervals_id=intervals_id,
+                grade_factor=used,
+                grade_adjusted_pace=paces.grade_adjusted_pace,
+                intervals_grade_adjusted_pace=theirs,
+                intervals_pace_load=their_load if on_recorded is not None else None,
+                load_on_recorded_distance=on_recorded,
+                load_on_graded_distance=on_graded if on_recorded is not None else None,
+            )
+        )
+    return compared
+
+
+def _load_of(worked_out: tuple[float, float] | None) -> float | None:
+    return None if worked_out is None else worked_out[0]
+
+
+def count_grade_adjusted(
+    compared: list[GradeAdjustedComparison],
+) -> tuple[Agreement, Agreement, Agreement]:
+    """How many runs' paces, loads on the recorded distance and loads on the distance on
+    the flat were compared, and how many agree. Reported, not judged."""
+
+    def counted(verdicts: Iterable[bool | None]) -> Agreement:
+        given = [one for one in verdicts if one is not None]
+        return Agreement(len(given), sum(given))
+
+    return (
+        counted(one.pace_agrees for one in compared),
+        counted(one.load_on_recorded_distance_agrees for one in compared),
+        counted(one.load_on_graded_distance_agrees for one in compared),
+    )
 
 
 # What a heart-rate load is compared within: the load our heart-rate load
@@ -969,6 +1120,7 @@ def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: Text
         rides_met = _check_rides(session, client, today, out)
         # Reported only: nothing here changes what the check returns.
         _check_runs_and_swims(session, out)
+        _check_grade_adjusted(session, out)
         _check_heart_rate(session, out)
         days_met = _check_days(session, out)
     return rides_met and days_met
@@ -1004,6 +1156,20 @@ def _check_runs_and_swims(session: Session, out: TextIO) -> None:
     print(
         "Runs and swims whose stored load used another threshold than Intervals.icu's: "
         f"{count_paced_on_another_threshold(compared)}",
+        file=out,
+    )
+
+
+def _check_grade_adjusted(session: Session, out: TextIO) -> None:
+    paces, on_recorded, on_graded = count_grade_adjusted(grade_adjusted_comparisons(session))
+    print(
+        f"Runs' grade-adjusted pace within {PACE_SHARE:.0%} of Intervals.icu's: {paces}; "
+        "reported, judged against nothing",
+        file=out,
+    )
+    print(
+        f"Runs' pace load within {LOAD_SHARE:.0%} or {LOAD_POINTS:.0f} points, our formula "
+        f"on the recorded distance: {on_recorded}; on the distance on the flat: {on_graded}",
         file=out,
     )
 
@@ -1147,6 +1313,25 @@ def _paced_compared() -> ColumnElement[bool]:
         Activity.intervals_threshold_pace > 0,
         Activity.moving_seconds > 0,
         Activity.distance_m > 0,
+    )
+
+
+def _grade_compared() -> ColumnElement[bool]:
+    """Runs that count, not indoors, with a grade factor of the current formulas, a moving
+    time and a distance, that carry Intervals.icu's `gap` or its load from pace and
+    threshold pace."""
+    return and_(
+        Activity.counts,
+        Activity.sport == "run",
+        Activity.indoor.is_not(True),
+        Activity.grade_factor > 0,
+        Activity.model_version == MODEL_VERSION,
+        Activity.moving_seconds > 0,
+        Activity.distance_m > 0,
+        or_(
+            Activity.intervals_gap > 0,
+            and_(Activity.intervals_pace_load.is_not(None), Activity.intervals_threshold_pace > 0),
+        ),
     )
 
 

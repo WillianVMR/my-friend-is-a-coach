@@ -38,6 +38,7 @@ from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
 from app.adaptation.measured import (
     CeilingUncheckedCase,
     Measured,
+    PaceReadCase,
     WorkUnmeasuredCase,
     measure,
 )
@@ -50,6 +51,7 @@ from app.adaptation.weekly import (
     climbs_of,
     runs_of,
 )
+from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios
 from app.athlete.load import Source, load_brought
 from app.athlete.profile import sports_of
 from app.athlete.thresholds import ftp_assessed
@@ -133,6 +135,8 @@ class KeyWork:
     ceilings: bool
     # Why the ceiling is not checked; None when it is (`measured.ceiling`) or there is none.
     unchecked: CeilingUncheckedCase | None
+    # Work measured against a pace range: by which pace it was read. None otherwise.
+    pace_read: PaceReadCase | None = None
 
     @property
     def over_ceiling(self) -> bool:
@@ -153,13 +157,20 @@ def key_work(
     steps: Sequence[Item],
     fetched: bool,
     measured_power: bool,
+    indoor: bool | None,
 ) -> KeyWork | None:
     """Whether and how the work of a key session carried out by the activity `activity_id`
     is measured: the one place that decides it (steps 3 and 5 of stage 4). None for a
     session with no work step.
 
     `sport` and `steps` are the session's; `fetched` whether the activity's recording is
-    fetched, `measured_power` whether its power was measured by a meter. The cases are
+    fetched, `measured_power` whether its power was measured by a meter, `indoor`
+    whether it was recorded indoors (null where Intervals.icu does not say). A run's
+    work against a pace range is read by grade-adjusted pace where the activity is not
+    indoors and its recording has a distance and an altitude that make a profile
+    (`app.athlete.grade.cost_ratios`): each sample's speed times the cost ratio of the
+    slope there, 1 where it cannot be told (step A1 of stage 5); as recorded
+    otherwise. The cases are
     tried in the order of `WorkUnmeasuredCase` and `CeilingUncheckedCase`, and the first
     that holds is answered. The activity's channels are read, in one query, only when
     every case before the channel's has passed.
@@ -174,6 +185,7 @@ def key_work(
 
     unmeasured: WorkUnmeasuredCase | None = None
     measured = None
+    pace_read: PaceReadCase | None = None
     if sport == "swim":
         unmeasured = "swim"
     elif len(anchors) > 1:
@@ -186,16 +198,35 @@ def key_work(
         wanted = {"time", effort}
         if ceilings and not no_lthr:
             wanted.add("heart_rate")
+        graded = anchor == "threshold_pace" and sport == "run" and not indoor
+        if graded:
+            wanted |= {"distance", "altitude"}
         read = (
             {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
         )
         if "time" not in read or effort not in read:
             unmeasured = _NO_CHANNEL[anchor]
         else:
+            samples = read[effort]
+            if anchor == "threshold_pace":
+                ratios = (
+                    cost_ratios(
+                        read["time"],
+                        read["distance"],
+                        read["altitude"],
+                        descents=DESCENTS,
+                        window_m=WINDOW_M,
+                    )
+                    if graded and "distance" in read and "altitude" in read
+                    else None
+                )
+                pace_read = "recorded" if ratios is None else "grade_adjusted"
+                if ratios is not None:
+                    samples = [speed * ratio for speed, ratio in zip(samples, ratios, strict=False)]
             measured = measure(
                 steps,
                 time=read["time"],
-                effort=read[effort],
+                effort=samples,
                 heart_rate=read.get("heart_rate"),
             )
 
@@ -211,7 +242,11 @@ def key_work(
     elif measured.ceiling is None:
         unchecked = "no_heart_rate"
     return KeyWork(
-        measured=measured, unmeasured=unmeasured, ceilings=bool(ceilings), unchecked=unchecked
+        measured=measured,
+        unmeasured=unmeasured,
+        ceilings=bool(ceilings),
+        unchecked=unchecked,
+        pace_read=pace_read,
     )
 
 
@@ -425,9 +460,12 @@ def _found(
         {
             row.id: row
             for row in session.execute(
-                select(Activity.id, Activity.streams_fetched_at, Activity.measured_power).where(
-                    Activity.id.in_(to_measure.values())
-                )
+                select(
+                    Activity.id,
+                    Activity.streams_fetched_at,
+                    Activity.measured_power,
+                    Activity.indoor,
+                ).where(Activity.id.in_(to_measure.values()))
             )
         }
         if to_measure
@@ -449,6 +487,7 @@ def _found(
                 steps=value.steps,
                 fetched=activity.streams_fetched_at is not None,
                 measured_power=activity.measured_power is True,
+                indoor=activity.indoor,
             )
         measured = None if work is None else work.measured
         found[planned_id] = Found(

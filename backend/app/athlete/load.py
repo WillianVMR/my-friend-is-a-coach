@@ -181,21 +181,64 @@ def load_distance(
 ) -> float | None:
     """The distance a run's or a swim's load from pace is worked out on, in metres.
 
-    A run's recorded distance times its grade factor (spec 8.3), where the run is not
-    indoors and holds a factor of the current formulas; the recorded distance
-    otherwise, and for a swim. A factor missing, not finite or not above zero is none.
+    A run's recorded distance times its grade factor (spec 8.3), where the factor is
+    used (`factor_used`); the recorded distance otherwise, and for a swim.
     """
     if distance_m is None:
         return None
-    if (
-        sport == "run"
-        and not indoor
-        and grade_factor is not None
-        and _above_zero(grade_factor)
-        and model_version == MODEL_VERSION
-    ):
-        return distance_m * grade_factor
-    return distance_m
+    factor = factor_used(
+        sport, indoor=indoor, grade_factor=grade_factor, model_version=model_version
+    )
+    return distance_m if factor is None else distance_m * factor
+
+
+def factor_used(
+    sport: str, *, indoor: bool | None, grade_factor: float | None, model_version: int | None
+) -> float | None:
+    """The grade factor a run's load and grade-adjusted pace read, or None.
+
+    A run's factor where the run is not indoors and the factor is of the current
+    formulas, finite and above zero. None for a swim, an indoor run, and a run without
+    such a factor: that one keeps its recorded distance (a ruling of step A1 of stage 5).
+    """
+    if sport != "run" or indoor or grade_factor is None or not _above_zero(grade_factor):
+        return None
+    if model_version != MODEL_VERSION:
+        return None
+    return grade_factor
+
+
+@dataclass(frozen=True)
+class RunPaces:
+    # Seconds per kilometre: the run's moving time over its recorded distance, and
+    # the same over its grade factor (`factor_used`), None where none is used.
+    pace: float
+    grade_adjusted_pace: float | None
+
+
+def run_paces(
+    sport: str,
+    moving_seconds: int | None,
+    distance_m: float | None,
+    *,
+    indoor: bool | None,
+    grade_factor: float | None,
+    model_version: int | None,
+) -> RunPaces | None:
+    """A run's pace and its grade-adjusted pace: the pace over the factor its load reads.
+
+    None for another sport, and for a run without a moving time or a distance above
+    zero.
+    """
+    if sport != "run" or moving_seconds is None or moving_seconds <= 0:
+        return None
+    if distance_m is None or not _above_zero(distance_m):
+        return None
+    pace = moving_seconds / distance_m * 1000
+    factor = factor_used(
+        sport, indoor=indoor, grade_factor=grade_factor, model_version=model_version
+    )
+    return RunPaces(pace=pace, grade_adjusted_pace=None if factor is None else pace / factor)
 
 
 @dataclass(frozen=True)

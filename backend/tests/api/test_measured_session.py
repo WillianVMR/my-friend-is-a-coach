@@ -108,6 +108,7 @@ def stored(
     fetched: bool = True,
     measured_power: bool | None = True,
     paired: bool = True,
+    indoor: bool | None = None,
 ) -> uuid.UUID:
     """The session of Tuesday and, when `paired`, its activity with `channels` stored (a
     time channel of one sample a second as long as the first channel given)."""
@@ -143,6 +144,7 @@ def stored(
             moving_seconds=3600,
             intervals_load=60,
             measured_power=measured_power,
+            indoor=indoor,
             streams_fetched_at=NOW if fetched else None,
             raw={},
         )
@@ -244,12 +246,92 @@ def test_a_run_by_pace_cut_short(api: TestClient, engine: Engine, athlete: Athle
             "above": 0,
             "rest": 10,
             "in_share": 0.5,
-            "pace_read": None,
+            # No distance or altitude recorded: read as recorded.
+            "pace_read": {"case": "recorded", "sentence": "Read by the pace as recorded."},
         },
         None,
         None,
         None,
     )
+
+
+# Step A1 of stage 5: 140 s up a steady 2% slope at 2.85 m/s, 399 m. By the curve,
+# Cr(0.02) = 155.4 x 0.02^5 - 30.4 x 0.02^4 - 43.3 x 0.02^3 + 46.3 x 0.02^2 + 19.5 x 0.02
+# + 3.6 = 4.00817..., a ratio of 1.11338 to the flat. Recorded, 1000 / 2.85 = 350.9 s/km,
+# 351: slower than 338, below the range. On the flat, 2.85 x 1.11338 = 3.1731 m/s, 315.2
+# s/km, 315: inside 300 to 338.
+UPHILL = {
+    "speed": [2.85] * 140,
+    "distance": [2.85 * second for second in range(140)],
+    "altitude": [100.0 + 0.02 * 2.85 * second for second in range(140)],
+}
+
+
+def uphill_work(*, in_range: int, below: int, read: dict[str, str]) -> dict[str, Any]:
+    return {
+        "channel": "pace",
+        "seconds": 100,
+        "found": 100,
+        "in_range": in_range,
+        "below": below,
+        "above": 0,
+        "rest": 0,
+        "in_share": in_range / 100,
+        "pace_read": read,
+    }
+
+
+GRADE_ADJUSTED = {
+    "case": "grade_adjusted",
+    "sentence": "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+}
+RECORDED = {"case": "recorded", "sentence": "Read by the pace as recorded."}
+
+
+def test_a_key_run_uphill_is_inside_its_range_by_grade_adjusted_pace(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    session_id = stored(
+        engine, athlete, pace_work(100), sport="run", channels=UPHILL, measured_power=None
+    )
+
+    work = measured_of(done_of(api, session_id))[0]
+
+    assert work == uphill_work(in_range=100, below=0, read=GRADE_ADJUSTED)
+
+
+@pytest.mark.parametrize(
+    ("indoor", "channels"),
+    [
+        pytest.param(True, UPHILL, id="indoors"),
+        pytest.param(False, {"speed": UPHILL["speed"]}, id="without altitude or distance"),
+        pytest.param(
+            False,
+            {**UPHILL, "altitude": [NAN] * 140},
+            id="an altitude with no sample",
+        ),
+    ],
+)
+def test_a_key_run_that_cannot_be_graded_is_read_by_its_recorded_pace(
+    api: TestClient,
+    engine: Engine,
+    athlete: Athlete,
+    indoor: bool,
+    channels: Mapping[str, Sequence[float]],
+) -> None:
+    session_id = stored(
+        engine,
+        athlete,
+        pace_work(100),
+        sport="run",
+        channels=channels,
+        measured_power=None,
+        indoor=indoor,
+    )
+
+    work = measured_of(done_of(api, session_id))[0]
+
+    assert work == uphill_work(in_range=0, below=100, read=RECORDED)
 
 
 def test_a_session_by_heart_rate(api: TestClient, engine: Engine, athlete: Athlete) -> None:

@@ -31,6 +31,7 @@ from app.athlete.check import (
     LOAD_RIDES_REQUIRED,
     LOAD_SHARE,
     NORMALIZED_POWER_WATTS,
+    PACE_SHARE,
     WARM_UP_DAYS,
     HeartRateGroup,
     PacedSport,
@@ -41,6 +42,7 @@ from app.athlete.check import (
     count_agreeing_heart_rate,
     count_agreeing_paced,
     count_agreeing_rides,
+    count_grade_adjusted,
     count_load_sources,
     count_on_other_heart_rates,
     count_paced_on_another_threshold,
@@ -49,6 +51,7 @@ from app.athlete.check import (
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    grade_adjusted_comparisons,
     heart_rate_comparisons,
     hr_weighting_set,
     not_set_aside,
@@ -485,8 +488,9 @@ class DataCheck(BaseModel):
 def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
     """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
 
-    And the load of each run and swim, and the heart-rate load of each activity
-    that has one of Intervals.icu's, reported against nothing.
+    And the load of each run and swim, the grade-adjusted pace of each run outdoors,
+    and the heart-rate load of each activity that has one of Intervals.icu's,
+    reported against nothing.
 
     Everything here is compared from what is stored. The power curve needs
     Intervals.icu itself and has a route of its own.
@@ -498,6 +502,8 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
     normalized_power, load = count_agreeing_rides(rides)
     paced = paced_comparisons(session)
     paced_counted = count_agreeing_paced(paced)
+    graded = grade_adjusted_comparisons(session)
+    graded_paces, graded_on_recorded, graded_on_graded = count_grade_adjusted(graded)
     by_heart_rate = heart_rate_comparisons(session)
     heart_rate_counted = count_agreeing_heart_rate(by_heart_rate)
     return DataCheck(
@@ -573,15 +579,31 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                 for one in paced
             ],
         ),
-        # Step A1 of stage 5, phase 1: the contract; the comparison comes in phase 2.
         grade_adjusted_pace=GradeAdjustedPaceCheck(
-            pace_tolerance_share=0.02,
+            pace_tolerance_share=PACE_SHARE,
             load_tolerance_share=LOAD_SHARE,
             load_tolerance_points=LOAD_POINTS,
-            paces=Count(compared=0, agreeing=0),
-            loads_on_recorded_distance=Count(compared=0, agreeing=0),
-            loads_on_graded_distance=Count(compared=0, agreeing=0),
-            runs=[],
+            paces=_count(graded_paces),
+            loads_on_recorded_distance=_count(graded_on_recorded),
+            loads_on_graded_distance=_count(graded_on_graded),
+            runs=[
+                GradeAdjustedRunCheck(
+                    day=one.day,
+                    name=one.name,
+                    intervals_id=one.intervals_id,
+                    grade_factor=one.grade_factor,
+                    grade_adjusted_pace=one.grade_adjusted_pace,
+                    intervals_grade_adjusted_pace=one.intervals_grade_adjusted_pace,
+                    pace_difference=one.pace_difference,
+                    pace_agrees=one.pace_agrees,
+                    intervals_pace_load=one.intervals_pace_load,
+                    load_on_recorded_distance=one.load_on_recorded_distance,
+                    load_on_recorded_distance_agrees=one.load_on_recorded_distance_agrees,
+                    load_on_graded_distance=one.load_on_graded_distance,
+                    load_on_graded_distance_agrees=one.load_on_graded_distance_agrees,
+                )
+                for one in graded
+            ],
         ),
         heart_rate=HeartRateCheck(
             weighting_set=hr_weighting_set(session),

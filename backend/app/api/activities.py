@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.api.matched import ActivityPlanned, activity_planned
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
-from app.athlete.load import PACED, Source, load_brought
+from app.athlete.load import PACED, Source, load_brought, run_paces
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
@@ -266,6 +266,7 @@ def read_activity(
             Activity.moving_seconds,
             Activity.elapsed_seconds,
             Activity.distance_m,
+            Activity.grade_factor,
             Activity.average_heartrate,
             Activity.average_watts,
             Activity.normalized_watts,
@@ -297,6 +298,14 @@ def read_activity(
 
     measured = stored["measured_power"] is True
     current = stored["model_version"] == MODEL_VERSION
+    paces = run_paces(
+        stored["sport"],
+        stored["moving_seconds"],
+        stored["distance_m"],
+        indoor=stored["indoor"],
+        grade_factor=stored["grade_factor"],
+        model_version=stored["model_version"],
+    )
     brought = load_brought(
         sport=stored["sport"],
         ours=stored["load"],
@@ -350,9 +359,8 @@ def read_activity(
         moving_seconds=stored["moving_seconds"],
         elapsed_seconds=stored["elapsed_seconds"],
         distance_m=stored["distance_m"],
-        # Step A1 of stage 5, phase 1: the contract; the numbers come in phase 2.
-        pace=None,
-        grade_adjusted_pace=None,
+        pace=None if paces is None else paces.pace,
+        grade_adjusted_pace=None if paces is None else paces.grade_adjusted_pace,
         average_heartrate=stored["average_heartrate"],
         average_watts=stored["average_watts"] if measured else None,
         normalized_watts=stored["normalized_watts"] if current else None,
