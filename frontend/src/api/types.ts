@@ -2689,11 +2689,13 @@ export type AdaptNote =
   | 'red_key_locked'
   | 'red_key_trained'
   | 'red_key_written'
+  | 'red_key_stays'
   | 'red_no_key'
   | 'not_done'
   | 'not_done_one_a_week'
   | 'not_done_made_up'
   | 'not_done_no_day'
+  | 'not_done_written'
 
 /** What a rule found, with its note's fixed sentence. */
 export interface WeekFound {

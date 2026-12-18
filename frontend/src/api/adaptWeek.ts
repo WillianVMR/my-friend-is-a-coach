@@ -42,8 +42,10 @@ export function previewAdaptation(weekStart: string): Promise<WeekAdaptation> {
  * Apply the change proposed in the preview whose `token` this is, while the
  * week is as that preview showed it, as the editor's apply is sent
  * (`applyCommands`): the server works the change out again and stores it as
- * any change, drafted by the rules. A week no longer as previewed is a 409
- * with its fixed sentence. The answer is the editor's.
+ * any change, drafted by the rules. The same token sent twice is answered
+ * the same both times and stores one change, so it is safe to send again. A
+ * week no longer as previewed is a 409 with its fixed sentence. The answer is
+ * the editor's.
  */
 export function applyAdaptation(
   weekStart: string,
