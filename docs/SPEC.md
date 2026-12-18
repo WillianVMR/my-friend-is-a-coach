@@ -5405,6 +5405,16 @@ it from steps 5 and 8.
   is never read; the read takes the days from 61 days before today to today, the
   longest baseline of yesterday, in one query.
 
+**The coach reads the verdict** (step 10 of stage 4, 2026-12-18; pick 1a, decided by
+the athlete on 2026-12-18 with the step's plan, "Approve as written"). `get_week`
+gives readiness for the week that holds today, copied from the Calendar's answer:
+its state, the day judged, whether that is today, each signal's state (flagged,
+fine or `not_enough_data`), the sentence and the label; for any other week it is
+null. No value of HRV, resting HR or sleep, no baseline and no band is sent: the
+Calendar's answer holds none, and a test holds that the readiness the tool gives
+has no number in it (15.2, 15.3). The prompt says readiness is decision support,
+never medical advice, and changes nothing by itself (15.4).
+
 ### 8.8 Validation against Intervals.icu
 
 Stage 1 is accepted only when our numbers match Intervals.icu's.
@@ -13006,7 +13016,11 @@ week, the methodology in use and a `today` given by the caller, and writes nothi
 
 Each run stores a report: what was planned, what was done, each change made and the
 rule that caused it. The report appears on the Planning screen. In stage 4 the chat
-layer summarizes it in plain language, using only the report's content.
+layer summarizes it in plain language, using only the report's content. Since step 10
+of stage 4 (2026-12-18) the coach reads the stored report through its tool
+`get_adaptation_report`, which answers it as `GET /adaptation/report` does, and the
+prompt tells it to summarize it from its content alone, each change with its rule's
+fixed sentence and no number or reason of its own (15.3, 15.4).
 
 **Decided by the athlete on 2026-12-17**, with the plan of step 6 of stage 4
 ("Approved", picks 1a and 2a):
@@ -13967,15 +13981,23 @@ Now, since step C1 of the coach, and on the screen since step C2 (4.6):
   Apply thresholds, which stay the athlete's on Planning, nor change a session
   already trained (15.2).
 
-Still to come:
-
-- **Summarizes** the weekly adaptation report (13.3): stage 4, with the report.
+- **Reads the match and readiness, and summarizes** the weekly adaptation report,
+  since step 10 of stage 4 (2026-12-18; decided by the athlete with the stage's plan
+  on 2026-12-15, and pick 1a with the step's plan on 2026-12-18). Its tools give each
+  planned session's class and the activity that carried it out, a key session's
+  measured work and ceiling, the readiness of the week that holds today as a verdict
+  without a value (8.7), and the stored report (13.3, `get_adaptation_report`), which
+  it summarizes from its content alone, each change with its rule's sentence (15.3,
+  15.4). Readiness changes nothing by itself: the coach may point to Adapt the rest
+  of this week on Planning, or draft a change the athlete asks for with the editor's
+  commands.
 
 ### 15.2 What the LLM cannot do
 
 - **It changes nothing itself.** A tool's database session is closed without a
-  commit: eight tools read, one drafts a week's brief and, since step C4 of the
-  coach, one drafts a week's sessions (`propose_sessions`); the engine builds each
+  commit: nine tools read since step 10 of stage 4 (eight before), one drafts a
+  week's brief and, since step C4 of the coach, one drafts a week's sessions
+  (`propose_sessions`), and since step 9 of stage 4 one a change (`propose_changes`); the engine builds each
   draft in memory, taking no lock and storing nothing; a test holds every row of every
   table the same before and after each tool runs (15.3). The athlete generates a drafted week, by
   a request of the athlete's own from the card (4.6, 16): this is the first time
@@ -14024,6 +14046,10 @@ Still to come:
   pace, a heart rate, a load, a time or a total that a tool did not give it (15.4,
   R246). The ranges it writes are shares; a share above one said as a percent (1.1
   of FTP as 110%) is not supported by the number check and shows a warning (R252).
+  Since step 10 of stage 4 a field named `ratio` or ending in `_ratio` supports its
+  percent whatever its size, so a week at 1.2 of its target said as 120% is
+  supported; a share of a step's range is still read as a percent only from zero to
+  one (15.4, R252).
 - **What the number check cannot see**, by its own rules (`app/chat/numbers.py`):
   - A number is supported when any value shown in the conversation, rounded to the
     decimals the reply wrote, equals it. So a wrong number that happens to equal
@@ -14041,16 +14067,22 @@ Still to come:
     stopped at a bound, at the length limit of an answer or by the athlete's stop,
     or that the model refused, carries no list.
 - **It gives no medical advice.** The prompt says it is not a doctor and leaves pain,
-  illness, injury and medication to a professional. It is not given sleep, HRV or
-  resting heart rate (15.3).
+  illness, injury and medication to a professional. It is not given a value of
+  sleep, HRV or resting heart rate: since step 10 of stage 4 only the readiness
+  verdict worked out from them, its sentence and label, and which of them are flagged
+  (pick 1a, decided by the athlete on 2026-12-18; 8.7, 15.3). The prompt says
+  readiness is decision support, never medical advice, and that it changes nothing
+  by itself (15.4).
 
 ### 15.3 Tools
 
-The tools are eleven since step 9 of stage 4 (`propose_changes`, last), ten since step C4 of the coach, nine since step C3, seven before, in a fixed order
+The tools are twelve since step 10 of stage 4 (`get_adaptation_report`, after
+`get_activity`), eleven since step 9 of stage 4 (`propose_changes`, last), ten since step C4 of the coach, nine since step C3, seven before, in a fixed order
 (`TOOLS`, `app/chat/tools/`), the two of step C3 last, so what a provider is told
 about them is the same bytes on every request; the change of step C3 changed them
 once, so the thinking kept from conversations started before its deploy is dropped
-once, as each request asks (`drop_block`, 15.5, R72). Eight only read, and one,
+once, as each request asks (`drop_block`, 15.5, R72). Nine only read since step 10
+of stage 4 (eight before), and one,
 `propose_brief`, drafts (below). Each reads what a screen reads: it calls the public read of the route module behind that
 screen (a `read_*` function in `app/api/`), and selects and renames the fields of
 its answer. It works out no number (D1, D2), so the coach and the screens cannot
@@ -14064,10 +14096,11 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | Tool | Arguments | Returns | Shares the read of | Label |
 |---|---|---|---|---|
 | `get_athlete_state` | none | Today on the athlete's calendar; the sports practiced; each threshold that holds today, with its first day and its source (manual, imported, estimated); fitness, fatigue, form and ramp on the last stored day of the series of all sports and of each sport with a series, with that day; the methodology chosen, by name; the event in force (name, day, discipline, sports, a triathlon's format and its legs in kilometres, null for any other discipline, distance, duration as `h:mm`, priority) or null; since step 16 of stage 3 the marker goal in force (`marker_goal`, below) or null, `event` being null while one is; since step 17 of stage 3 every event in force (`events`) and every marker goal in force (`marker_goals`), `event` the first A event and `marker_goal` the first marker goal (below) | `GET /athlete`, `GET /athlete/thresholds`, `GET /stats/load`, `GET /methodologies`, `GET /goals` | Reading where you stand |
-| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`; with no change, since 2026-12-11, the `W-RAMP` warning Generate stored for a load the athlete typed above the most, else empty) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
-| `get_planned_session` | `session_id`, from `get_week` | One session as its page shows it: day, its week's Monday, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped, published, the thresholds it was made with, and its steps in order, repeats with their count, each step with its kind, length, anchor, target in the field of its unit, the target as whole percentages of the anchor, and a swim step's distance; since step 19 of stage 3 a work step's heart rate ceiling in beats per minute (`hr_ceiling_bpm`, null too when the LTHR of its sport was not confirmed) and in beats below LTHR (`hr_ceiling_beats_below_lthr`), both null for a step without one, and the run's LTHR among the thresholds (`run_lthr_bpm`), null unless the plan read one | `GET /plan/sessions/{id}` | Reading a planned session |
+| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`; with no change, since 2026-12-11, the `W-RAMP` warning Generate stored for a load the athlete typed above the most, else empty); since step 10 of stage 4 each planned session's class (`kind`: `done_as_planned`, `partial`, `exceeded`, `missed`, or null) and the activity paired with it (`done_by`), each activity the session it carried out (`carried_out`) or that no session planned it (`unplanned`), and `readiness` for the week that holds today, null for any other (state, day judged, `of_today`, each signal's state, sentence, label; never a value, 8.7) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
+| `get_planned_session` | `session_id`, from `get_week` | One session as its page shows it: day, its week's Monday, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped, published, the thresholds it was made with, and its steps in order, repeats with their count, each step with its kind, length, anchor, target in the field of its unit, the target as whole percentages of the anchor, and a swim step's distance; since step 19 of stage 3 a work step's heart rate ceiling in beats per minute (`hr_ceiling_bpm`, null too when the LTHR of its sport was not confirmed) and in beats below LTHR (`hr_ceiling_beats_below_lthr`), both null for a step without one, and the run's LTHR among the thresholds (`run_lthr_bpm`), null unless the plan read one; since step 10 of stage 4 what was done against it (`done`: the activity's id, day, name, start, seconds, load and whose, its class, whether on the day before or after, `time_ratio`, `load_ratio`, and for a key session its measured `work` with `missing_seconds` for the page's `rest`, or `work_unmeasured`, and its `ceiling` with `ceiling_bpm`, or `ceiling_unchecked`), or that it was missed (`missed`) | `GET /plan/sessions/{id}`, read with the clock | Reading a planned session |
 | `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it (`athlete`, or since step C3 of the coach `coach`, for a week the athlete generated from the coach's draft), the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null; since step C3, whether the week Generate makes now is planned and changed by hand (`next.edited`); since step 16 of stage 3, part 2, each phase's marker goal focus (`focus`) and the generated week's (`week_focus`) and test (`week_test`) | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
-| `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches | `GET /activities/{id}` | Reading an activity |
+| `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches; since step 10 of stage 4 the planned session it carried out (`planned`: id, day, title, start, seconds, load, class, whether on the day before or after, `time_ratio`, `load_ratio`) or that no session planned it (`unplanned`) | `GET /activities/{id}`, read with the clock | Reading an activity |
+| `get_adaptation_report` | `week`, the Monday of the week judged, or null | Since step 10 of stage 4. The stored report as `GET /adaptation/report` answers it, its id and the methodology file's hash left out: when it was made, the methodology's id, the week judged and the Monday of the week to be made (`next_week`); the load (target, done, `ratio`, verdict, or why `unjudged`); each planned session with its class and the activity that carried it out (`done`, with `time_ratio` and `load_ratio`); the activities nothing planned; the changes, each with its `part`, `rule` and the rule's fixed `sentence` (`basis` with its reference load, `template` with `level`, `after`, the sessions `counted` of `needed` and its `run`, `proposal` with `value_watts` and `in_force_watts`); and the level of each key template (`levels`). With null, the newest report of the latest week judged that has one. Refused, as the route refuses, with "A week is named by its Monday" for another day and "There is no adaptation report for that week" when there is none; another athlete's report is never read | `GET /adaptation/report` (`answer_of`, `latest_reported_week`, `newest_report`) | Reading the weekly report |
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below); since step C4 of the coach each template's steps, levels or fill (below) | `GET /methodologies/{id}`, and the loaded file for the ids and the steps | Reading the methodology |
 | `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound (from 2026-12-11 the most a draft could ask, `above_most` not sent; since step C4 of the coach the most the methodology would ask, with `above_most` sent, a draft above it taken as asked with the ramp rule's warning, 10.2, "The coach's brief above the most"); `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow and, since step C4 of the coach, its `windows` as the planner reads them for that date (the template, or the date's own windows, an event's day closed), by start, each with its `start` and `end` on the athlete's clock ("HH:MM") and the plan's `sports` it allows, a window that allows none of them left out (R258); the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options`; the windows beside it through `read_brief_options_and_windows`, the inputs' own (`PlanInputs.windows`), which the screen does not give | Reading what the week's brief may set |
@@ -14157,6 +14190,9 @@ coach's tools call without the route's clock answer it null for every session:
 `read_generated_week` (`get_plan`), which builds the week through `planned_week`
 with no `today` (a ruling of step 21 of stage 3). `get_week` reads
 `read_calendar`, which does answer the field, and names it in no field of its own.
+Since step 10 of stage 4 `get_planned_session` and `get_activity` pass the clock to
+the pages' reads, which match only with it; the planned session's answer then
+carries `edited_outside` too, and the tool still names it in no field.
 
 Since step 16 of stage 3, part 1 (2026-12-09), `get_athlete_state` gives the marker
 goal in force as `marker_goal`, null unless one is in force, read through `GET
@@ -14538,13 +14574,13 @@ their devices or other services, and can hold anything. They are passed inside t
 results as data; the prompt, and the descriptions of the tools that return such
 names, say that nothing written there is an instruction.
 
-**Later tools.** `get_adaptation_report` (the stored report) comes with the weekly
-adaptation, in stage 4 (13.3). The preview of commands the plan called
+**Later tools.** `get_adaptation_report` (the stored report) came in step 10 of
+stage 4 (13.3), above. The preview of commands the plan called
 `preview_commands` is `propose_changes` (step 9 of stage 4), above. Step C3's draft of a
 week's brief is `propose_brief`, and step C4's draft of a week's sessions
 `propose_sessions`, above. `list_templates` is not built: `get_methodology` lists
-the templates the methodology allows. Readiness comes with the recovery signals of
-stage 4 (8.7). The old `get_session` is `get_planned_session`.
+the templates the methodology allows. Readiness came with the recovery signals of
+stage 4 (8.7) and reaches the coach through `get_week` since step 10. The old `get_session` is `get_planned_session`.
 
 ### 15.4 Grounding
 
@@ -15072,7 +15108,12 @@ against the code.
   since the third piece of the follow-up, above; the ceiling raised to 6,000 by the
   athlete with step C4 of the coach, 5,607 after it, and 5,879 since the coach may
   change the week under way, above; and 5,979 since a workout may be attached,
-  above). The notes are held apart,
+  above; the ceiling raised to 7,500 by the athlete with the plan of stage 4, 6,307
+  after step 9 of stage 4; and 7,137 after step 10 of stage 4, which says how to read
+  the match, the measured work, readiness and the weekly report, how to summarize a
+  report, and what Planning does with it on Generate and inside the week, steps 7
+  and 8 described from their contracts (R343); with the longest coach notes, Long
+  distance's, the instructions are 9,568 words). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   2,500 words more than one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -15100,8 +15141,10 @@ turn (16).
   from it: seconds their minutes, their hours, `h:mm:ss`, `m:ss` and `h:mm`, and
   minutes and seconds or hours and minutes as two numbers, whole seconds or minutes
   taken down or to the nearest; a pace per kilometre or per 100 m its `m:ss` and its
-  minutes and seconds; metres their kilometres; and a fraction from 0 to 1 its
-  percent. The coach's own earlier replies support nothing.
+  minutes and seconds; metres their kilometres; a fraction from 0 to 1 its
+  percent; and since step 10 of stage 4 a field named `ratio` or ending in `_ratio`
+  its percent whatever its size, so `"ratio": 1.2` supports "120%" (R252). The
+  coach's own earlier replies support nothing.
 - **The numbers of the notes.** The notes are part of the stable instructions, so
   each number written in them supports the same number in a reply, as any number of
   the instructions does: as written, and a time's parts; not the forms a unit gives,
@@ -15625,6 +15668,28 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   that Saturday and the last answer ended with text. It is tested against a
   stand-in provider (`tests/chat/test_check_changes.py`), and was run for real once
   (below).
+- **The report question** (step 10 of stage 4), asked by
+  `python -m app.chat.check --report` after the first question held, in place of the
+  second and the third; otherwise the check prints "The report question was not
+  asked, since the first did not hold." It shows that a model given the real
+  instructions and the real tools reads the weekly report and answers from it. It is
+  sent the instructions of the sessions question, the twelve tools, and a question
+  that says it is a check with invented data and quotes the athlete: "How did last
+  week go?" Every call of `get_adaptation_report` is answered, whatever week it
+  asked, with a made-up report built from the tool's own result model
+  (`MADE_UP_REPORT`): 360 done of a target of 300, a ratio of 1.2 and so above; a key
+  session done as planned, a ride exceeded, a run missed and a ride nothing planned;
+  the basis rule that holds the raise and a key template that advances from its
+  level 1 to 2, each change with its rule's own sentence. Any other real tool is
+  answered with a fixed error. At most four calls. It prints, besides each call's
+  lines: how many calls; whether `get_adaptation_report` was called; the tokens and
+  seconds; whether every number of the reply is supported, as a turn's are checked,
+  the ratio's percent among them; whether a tool was called twice in one answer; and
+  "The report question held as the adapter expects." when it held. It holds when
+  every call was accepted, the report was read and the last answer ended with text;
+  unsupported numbers are printed and fail nothing. It is tested against a stand-in
+  provider (`tests/chat/test_check_report.py`). It has not been run for real: the
+  athlete runs it before the step is pushed, and it is recorded here then (17).
 
 It never prints the key, a header, a response body, the model's text, a value of a
 tool call's arguments, a draft's reason or an exception's message: only counts,
@@ -15633,7 +15698,8 @@ and yes or no. A failure is the class of the contract's error and its fixed
 sentence, and the adapter's warning line goes to standard error. Its exit status is
 0 when every question asked held (all three, or with `--sessions` the first, the
 sessions question and the question of the week under way, with `--changes` the
-first and the changes question), 1 when any did not (a
+first and the changes question, with `--report` the first and the report question),
+1 when any did not (a
 question is not asked when the one before did not hold), and 2 when no provider or
 key is set or the command is given another argument.
 
@@ -22809,6 +22875,56 @@ written"): eleven steps, one pull request each.
     - The tool's code, the store's `use_commands` and the prompt's changed text read
       whole.
     - Not run: the real-call check's `--sessions` question on this prompt.
+- The coach reads the report (step 10; 15.1, 15.2, 15.3, 15.4, 15.5, 8.7, 13.3, 16),
+  on 2026-12-18. A twelfth tool, `get_adaptation_report`, reads a stored weekly
+  report as `GET /adaptation/report` answers it, by the week judged's Monday or the
+  newest. `get_week` gives each planned session's class and paired activity, each
+  activity its session or that nothing planned it, and readiness in the week that
+  holds today; `get_planned_session` what was done against the session, with a key
+  session's measured work and ceiling, or that it was missed; `get_activity` the
+  session it carried out. Each copies the screens' own answers, the pages' read with
+  the clock, and works out nothing. The number check reads a ratio's percent
+  whatever its size. `GET /coach` says what is sent anew. No table, no column, no
+  migration.
+  - **Decided by the athlete with the step's plan** on 2026-12-18 ("Approve as
+    written"): pick 1a, of readiness the coach gets the verdict, the day judged, the
+    sentence and label and which signals are flagged, never a value.
+  - **Rulings of the step's brief:** twelve tools, the new one reading the stored
+    report or saying in a fixed sentence there is none (1); the match, the measured
+    work, the ceiling and readiness in the three reads, the page's `rest` renamed,
+    units in the names (2); a field named `ratio` or ending in `_ratio` supports its
+    percent whatever its size (3); the prompt says what each new field means, when to
+    read the report and how to summarize it, how to speak of a level, that readiness
+    is decision support and changes nothing by itself, and what steps 7 and 8 do,
+    from their contracts (4); what is sent names it all, and the values behind
+    readiness are never sent (5); the real-call check gains `--report` (6); the
+    tests that held the coach read none of the match and none of readiness replaced
+    (7).
+  - **Decided by the writer:** the report tool refuses with the route's own two
+    sentences, "A week is named by its Monday" and "There is no adaptation report
+    for that week", for a week named and for the newest alike; it leaves out the
+    report's id and the methodology file's hash; an FTP proposal's two numbers are
+    `value_watts` and `in_force_watts`; the levels are a list of template and level;
+    the made-up week of the real-call check's other questions gives readiness
+    `no_recent_data` in the week under way and null in the week to come, and no
+    class; the docstrings of `app/api/calendar.py`, `matched.py`, `plan.py` and
+    `activities.py` that left the coach's reading to this step say what was built
+    (ruling 7), with no code of theirs changed.
+  - **The prompt:** from 6,307 words to 7,137 of the 7,500 ceiling; 9,568 with Long
+    distance's notes. The pair and its class are the tools', never the coach's; the
+    readiness paragraph replaces "you cannot judge recovery from them"; a new section,
+    "The weekly report", says when to read it, how to summarize it, how to speak of a
+    level, and what Planning does with the report and inside the week. Written with
+    no number but the prompt's three, so the basis rule's band is "the band the rule
+    allows" and a key session moved by readiness moves "a day or two later" (R343).
+  - **Sizes** of the results on the tools' test world, written compact: a week done
+    1,687 characters, a week planned 1,911, a planned session 1,545, an activity 763,
+    a report 3,061; each under the test's limit of 20,000.
+  - **The real-call check** gains `python -m app.chat.check --report` (15.5).
+  - The athlete's real-call run of `--report`: to be recorded.
+  - **Closed:** R322's part for the coach.
+  - **Risks:** R343 to R347 opened; R252 narrowed.
+  - Checks: to be recorded by the checker
 
 ### Stage 5 — Later
 
@@ -23048,7 +23164,7 @@ of it: it is stage 2.
 | R249 | The token cost of a draft of sessions, and whether 32,000 output tokens hold a whole week at high effort, where thinking counts against them, are not measured (5.6). Found in step C4 of the coach | A turn stops at the length limit before its draft, or costs the athlete more than expected (R66) | Open, **Verify**: `COACH_MAX_OUTPUT_TOKENS` is 32000 by default, a setting from 1000 to 64000; the real-call check and the first real drafts measure it. The one real run of the check's sessions question, on 2026-12-12, took 4,807 output tokens over four calls, 2,050 in the call that held its draft of a made-up week of 3 sessions (15.5); a real week of more days is not measured |
 | R250 | A written session holds no brick, no heart-rate ceiling and no ramp (10.2), by the contract of step C4. Found in step C4 of the coach | A week the coach writes has no brick, and its threshold runs and rides no ceiling, unless the athlete takes the methodology's week | Open: a later step may add them; the prompt says so |
 | R251 | Change length and Change level are not offered on a session the coach wrote, which has no template to scale from (12.3). Found in step C4 of the coach | The athlete cannot resize a written session by hand | The panel says "Ask the coach to change this session." and the coach drafts a change; Replace, Move, Skip, Delete and the rest work. Until 2026-12-15 the coach could draft only the week Generate makes, so a written session of the week under way could not be resized by anyone; since then the coach may draft the week under way once made (15.3), except a session of a day gone by or a locked one (R271). Open, accepted with the design |
-| R252 | A share above one said as a percent (1.1 of FTP as 110%) is not supported by the number check, which reads a share as a percent only from zero to one (15.2). Found in step C4 of the coach | A reply that talks of a written step's intensity before the draft shows a warning | Open: `get_methodology`'s description says a share above one is said as given; after a draft the coach reads watts and paces from its answer |
+| R252 | A share above one said as a percent (1.1 of FTP as 110%) is not supported by the number check, which reads a share as a percent only from zero to one (15.2). Found in step C4 of the coach | A reply that talks of a written step's intensity before the draft shows a warning | Open: `get_methodology`'s description says a share above one is said as given; after a draft the coach reads watts and paces from its answer. Since step 10 of stage 4 a field named `ratio` or ending in `_ratio` (a match's and a report's) supports its percent whatever its size (15.4), so a week at 1.2 of its target said as 120% draws no warning; a written step's share of FTP above one still does, which stays open |
 | R253 | The four coach notes hold sentences the new design narrows or makes untrue (9.6, 15.4): Polarized's "Never suggest a week the file's rules forbid" and its list of what may move; Polarized's and Pyramidal's "a key session's level may rise" as the way to more intensity; Norwegian's "planned at the first level" for the sessions of a double day, true of the engine's alone; "A session's exact steps, targets and level are those of the planned session" in Pyramidal, Norwegian and Polarized, a written session having no level; and Long distance's long key sessions standing at their first level, which tells less than the whole now that the coach can write a longer one. Found in step C4 of the coach | The coach may refuse a week the athlete asks for that breaks a rule, or explain a written week by the engine's rules | Open: changing a notes file needs the athlete's acceptance |
 | R254 | `get_methodology`'s answer grew with the templates' steps, and goes to the model on every call of the tool (15.3): written compact, Polarized from 13,854 to 17,651 characters, Pyramidal from 15,789 to 19,659, Norwegian from 22,655 to 27,774 and Long distance from 32,576 to 42,681. Found in step C4 of the coach | A turn that reads the methodology costs more | Bounded: a level's values are the first and the last only, a field that does not apply is left out, and a template a phase repeats is given its steps once. Open, accepted |
 | R255 | Publishing a run or a swim the coach wrote rests on the same unverified pace text as the methodology's (14.3, the walk of 14.5). Found in step C4 of the coach | A written run or swim may reach the watch with wrong or missing targets | Open, as R4: the athlete's walk of 14.5 settles it for both |
@@ -23116,4 +23232,9 @@ of it: it is stage 2.
 | R319 | A weekly report is right only as far as the data was in when it ran: a ride synced late, a recording fetched later, a copy set aside or a load worked out again change what the next run would build (13.3) | A report read before a later run judges a week on part of its data | Open, as built: a later run adds a newer report when anything differs, and the week's report is its newest; the runs of Monday and Tuesday mornings are there for it (pick 1a) |
 | R320 | No real week planned against what was done exists in the local copy, so the report was tested on made-up weeks only (step 6 of stage 4) | A real week may show a case the tests did not hold | Open until the first real reports, which are the evidence; only the athlete can look at them, behind the login |
 | R321 | The workflow `adapt.yml` starts by itself once merged, on the default branch, and the service gains the job only when the deploy is live (5.5) | A run between the merge and the deploy fails once with 404, and the workflow's run says so | Open: accepted; the next run, or one by hand, works |
-| R322 | Nothing reads the report until step 7 of stage 4: no screen shows it and Generate does not take its levels (R313) | Reports are stored that nobody sees | Open until step 7 puts the report on Planning |
+| R322 | Nothing reads the report until step 7 of stage 4: no screen shows it and Generate does not take its levels (R313) | Reports are stored that nobody sees | Open until step 7 puts the report on Planning. The coach reads it since step 10 of stage 4 (`get_adaptation_report`, 15.3), so the coach's part is closed; the screen's and Generate's stay with step 7 |
+| R343 | The prompt describes steps 7 and 8 of stage 4 from their contracts in the step's brief, not from their code: the weekly report on Planning above Generate, what Generate takes from it, and "Adapt the rest of this week" with what it offers (15.4). Step 10 lands before them. Found in step 10 of stage 4 | Until step 7 and step 8 are deployed the coach may tell the athlete of a screen or a button that is not there yet, or describe it otherwise than it is built | Open: the prompt's paragraphs on Planning are read again against steps 7 and 8 as built when each merges, and a test names each sentence (`test_the_prompt_says_what_planning_does_with_the_report_and_inside_the_week`) |
+| R344 | Whether the coach summarizes a report from its content alone, gives each change with its rule's sentence and adds no number of its own rests on the prompt and on the number check, which flags a number and not a reason. The real-call check's report question measures one made-up report (15.5) | A summary may add a cause or advice of the coach's own as if it were the report's, with no warning | Open: the athlete's run of `--report` before the push is the first evidence, and the first real summaries the athlete reads after the deploy are the rest |
+| R345 | The report holds a key template's level as an index from zero (`level`, `after`, `levels`); the prompt tells the coach to say that a template moves to its next level or holds, not to cite the index (15.4) | The coach may say "level 1" for what the athlete sees as the second level, a number the check supports since the report holds it | Open: the first real summaries are the evidence |
+| R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
+| R347 | A key session's measured work is sent as seconds in, below and above its range and missing (`missing_seconds`, the page's `rest` renamed: a key containing "rest" fails the tools' test of what is never returned), and as `in_share`; the ceiling as `share_above` and the server's `over` (15.3) | None known; the names differ from the page's, which a reader of both may trip on | Accepted: the rename is in the tool and its test only |
