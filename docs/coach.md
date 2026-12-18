@@ -237,26 +237,35 @@ exit status is the same.
 **Looking at the panel without a provider.** The mock (`pnpm dev:mock`, in [Development](development.md#looking-at-the-screens-without-real-data)) plays
 the coach with invented conversations and a scripted stream, connected by default;
 <http://localhost:5174/calendar?coach=off> shows it not connected. A word in a
-message chooses how its turn goes:
+message chooses how its turn goes. The words are looked for in the order of the
+table, and the first found chooses; a word of a change, or `started`, asked in a
+scene whose plan does not hold that week, is answered that the week is not planned:
 
-| Word           | What the turn does                                                      |
-| -------------- | ----------------------------------------------------------------------- |
-| `refuse`       | Refused before any stream, as when a turn still runs; nothing is stored |
-| `ceiling`      | The day's ceiling; nothing is stored                                    |
-| `cut`          | Some text, then the stream ends; Try again finishes it                  |
-| `busy`         | The provider's rate limit, with a wait; Try again follows               |
-| `limit`        | The reply stops at the length limit                                     |
-| `numbers`      | A reply with numbers nothing supports, and its warning                  |
-| `long`         | A long reply in slow pieces, to scroll and to stop                      |
-| `draft`        | A draft of the week's brief, offered on a week not planned              |
-| `replace`      | A draft offered on a week planned and changed by hand                   |
-| `refused`      | A draft whose Generate is refused, a load above the most                |
-| `older`        | Two drafts in one turn, the first replaced by the second                |
-| `move`         | A draft of a change of next week, applied from its card                 |
-| `move twice`   | Two drafts of a change in one turn, the first replaced by the second    |
-| `move stale`   | A draft of a change whose use is refused: the week changed since        |
-| `move refused` | A draft of a change whose use is refused by the editor                  |
-| (other)        | A short reply after a pause, with one reading line                      |
+| Word               | What the turn does                                                          |
+| ------------------ | --------------------------------------------------------------------------- |
+| `refuse`           | Refused before any stream, as when a turn still runs; nothing is stored     |
+| `ceiling`          | The day's ceiling; nothing is stored                                        |
+| `move refused`     | A draft of a change whose use is refused by the editor                      |
+| `move stale`       | A draft of a change whose use is refused: the week changed since            |
+| `move twice`       | Two drafts of a change in one turn, the first replaced by the second        |
+| `move`             | A draft of a change of next week, applied from its card                     |
+| `refused sessions` | No draft: the engine refused the sessions the coach wrote                   |
+| `started`          | A draft of sessions for this week, under way, changing only what is to come |
+| `stale`            | A draft of sessions whose use is refused: the week changed since            |
+| `swap`             | A draft of sessions that puts one written in the place of an easy one       |
+| `sessions`         | A draft of the week's sessions, one of them warned about its spacing        |
+| `replace`          | A draft offered on a week planned and changed by hand                       |
+| `refused`          | A draft whose Generate is refused, a load above the most                    |
+| `above`            | A draft whose load is above what the ramp allows, with its warning          |
+| `older`            | Two drafts in one turn, the first replaced by the second                    |
+| `draft`            | A draft of the week's brief, offered on a week not planned                  |
+| `bold`             | A reply with bold text, a list and a numbered list, and a pair left open    |
+| `cut`              | Some text, then the stream ends; Try again finishes it                      |
+| `busy`             | The provider's rate limit, with a wait; Try again follows                   |
+| `limit`            | The reply stops at the length limit                                         |
+| `numbers`          | A reply with numbers nothing supports, and its warning                      |
+| `long`             | A long reply in slow pieces, to scroll and to stop                          |
+| (other)            | A short reply after a pause, with one reading line                          |
 
 Stop is stored about two seconds later, as the server stores it. Everything is
 kept in memory while the mock runs.
