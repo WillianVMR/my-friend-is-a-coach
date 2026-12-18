@@ -14851,6 +14851,11 @@ function inventedReport(
   // today is left for it; on a Monday, on its own day.
   const longPlanned = daysAfter(monday, Math.max(0, Math.min(5, last - 1)))
   const longDone = on(6)
+  // A session with no activity is called missed only once today is later
+  // than the day after its day; before that it has no class (the matching,
+  // 13.1).
+  const unpaired = (day: string) =>
+    dayBefore(0) > daysAfter(day, 1) ? ('missed' as const) : null
   return {
     id: reportId(serial),
     made_at: madeAt,
@@ -14962,7 +14967,7 @@ function inventedReport(
             key: false,
             seconds: 2700,
             load: 40,
-            kind: 'missed',
+            kind: unpaired(on(6)),
             done: null,
           },
     ],
