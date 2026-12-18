@@ -210,7 +210,9 @@ def test_every_session_of_the_week_with_its_class_and_what_carried_it_out() -> N
 
 
 def test_the_changes_in_their_order_with_the_rules_own_sentences() -> None:
-    stored = report_to_json(report(proposal=Proposal(value=266, in_force=250.0)))
+    stored = report_to_json(
+        report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
+    )
 
     assert stored["changes"] == [
         {
@@ -307,7 +309,7 @@ def test_a_session_with_no_row_is_refused() -> None:
 
 
 def test_a_report_reads_back_as_it_was_built_through_json_text() -> None:
-    built = report(proposal=Proposal(value=266, in_force=250.0))
+    built = report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
     stored = json.loads(json.dumps(report_to_json(built)))
 
     assert stored["shape"] == SHAPE == 1
@@ -315,10 +317,53 @@ def test_a_report_reads_back_as_it_was_built_through_json_text() -> None:
     assert same_report(stored, built)
 
 
+def test_a_proposal_from_shorter_efforts_is_stored_with_its_rule_and_reads_back() -> None:
+    built = report(proposal=Proposal(value=266, in_force=250.0, basis="shorter_efforts"))
+    stored = json.loads(json.dumps(report_to_json(built)))
+
+    assert stored["changes"][-1] == {
+        "part": "proposal",
+        "rule": "shorter_proposal_stands",
+        "sentence": PROPOSAL_SENTENCES["shorter_proposal_stands"],
+        "value": 266,
+        "in_force": 250.0,
+    }
+    assert report_from_json(stored) == built
+    assert same_report(stored, built)
+    # The same value from the other estimate is another report.
+    assert not same_report(
+        stored, report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
+    )
+
+
+def test_a_proposal_stored_before_there_were_two_estimates_rested_on_twenty_minutes() -> None:
+    # A report stored before step A5 of stage 5: the rule it holds was the only one, and
+    # its sentence the one of then. It reads as a proposal from the best 20 minutes, and
+    # is not the same as the report built now, whose sentence says so.
+    built = report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
+    stored = report_to_json(built)
+    stored["changes"][-1]["sentence"] = "An FTP proposal stands. Only you confirm a threshold."
+
+    assert report_from_json(stored) == built
+    assert not same_report(stored, built)
+
+
+def test_a_stored_proposal_of_no_known_rule_is_not_read() -> None:
+    stored = report_to_json(
+        report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
+    )
+    stored["changes"][-1]["rule"] = "some_other_rule"
+
+    with pytest.raises(UnknownShape, match="no known rule"):
+        report_from_json(stored)
+
+
 def test_a_report_that_differs_in_one_number_is_not_the_same() -> None:
     stored = report_to_json(report())
     assert not same_report(stored, report(done=350.0))
-    assert not same_report(stored, report(proposal=Proposal(value=266, in_force=250.0)))
+    assert not same_report(
+        stored, report(proposal=Proposal(value=266, in_force=250.0, basis="twenty_minutes"))
+    )
 
 
 def test_a_number_stored_as_a_whole_number_is_the_same_number() -> None:
