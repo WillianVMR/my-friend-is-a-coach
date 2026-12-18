@@ -15,8 +15,13 @@ the same cost, over the distance it covered: above 1 for a hilly run. Its
 grade-adjusted speed is its speed times the factor.
 
 How a descent counts, and over how many metres a slope is read, are measured
-choices (`DESCENTS`, `WINDOW_M`), to be settled by the measurement of step A1 of
-stage 5 (`app.athlete.grade_check`).
+choices (`DESCENTS`, `WINDOW_M`), settled by the measurement of step A1 of stage 5
+(`app.athlete.grade_check`) and accepted by the athlete; the counts are next to
+them.
+
+`cost_ratios` gives the ratio at each sample of a recording, for reading a key run's
+work by grade-adjusted pace (`app.adaptation.reads`): a sample's speed times its
+ratio is the speed on the flat for the same cost.
 
 How the recording is read:
 
@@ -58,10 +63,20 @@ DESCENT_WAYS: tuple[Descents, ...] = ("curve", "flat", "half")
 # The windows the measurement compares, in metres.
 WINDOWS_M = (20, 50, 100)
 
-# To be settled by the measurement of step A1 of stage 5.
+# Settled by the measurement of step A1 of stage 5, accepted by the athlete on
+# 2026-12-18 ("Accept the curve"): Minetti's curve as published, descents as the
+# curve gives them, over a window of 100 m. Measured that day on the local copy
+# (`app.athlete.grade_check`, counts only): 4 outdoor runs, every one with altitude
+# and Intervals.icu's `gap`, which lay where a speed in metres per second would on
+# 4 of 4. Our grade-adjusted pace by the curve agreed with Intervals.icu's within 2%
+# on 2 of 4 and within 5% on 3 of 4, the median of ours over theirs 1.007 at 100 m;
+# descents counted as the flat agreed within 2% on 1 of 4, half on 2 of 4. No run
+# carried Intervals.icu's load from pace. Four runs do not settle a variant: the
+# curve is taken as published. The window is the checker's ruling from the noise
+# test (`tests/athlete/test_grade.py`): over 100 m a noisy flat road reads within
+# 0.002 of 1 by the curve, over 50 m within 0.005.
 DESCENTS: Descents = "curve"
-# To be settled by the measurement of step A1 of stage 5.
-WINDOW_M = 50
+WINDOW_M = 100
 
 
 def running_cost(gradient: float) -> float:
@@ -98,25 +113,11 @@ def grade_factor(
     sample without a time is left out. None when no altitude is known, when no
     distance was gained, or when the profile spans less than one window.
     """
-    if window_m <= 0:
-        raise ValueError("the window must be longer than nothing")
-    n = min(len(time), len(distance), len(altitude))
-    # The samples whose distance rose: (distance, altitude or NaN).
-    rises: list[tuple[float, float]] = []
-    furthest = -math.inf
-    for k in range(n):
-        if not math.isfinite(time[k]):
-            continue
-        at = distance[k]
-        if not math.isfinite(at) or at <= furthest:
-            continue
-        furthest = at
-        rises.append((at, altitude[k]))
-
-    profile_at = [at for at, height in rises if math.isfinite(height)]
-    profile_height = [height for _, height in rises if math.isfinite(height)]
-    if len(profile_at) < 2 or profile_at[-1] - profile_at[0] < window_m:
+    rises = _rises(time, distance, altitude)
+    profile = _profile(rises, window_m)
+    if profile is None:
         return None
+    profile_at, profile_height = profile
 
     gained = 0.0
     flat_equivalent = 0.0
@@ -131,6 +132,65 @@ def grade_factor(
     if gained <= 0:
         return None
     return flat_equivalent / gained
+
+
+def cost_ratios(
+    time: Sequence[float],
+    distance: Sequence[float],
+    altitude: Sequence[float],
+    *,
+    descents: Descents,
+    window_m: float,
+) -> list[float] | None:
+    """The cost ratio at each sample, read as `grade_factor` reads the recording.
+
+    One item a sample of `time`: the ratio at the slope of the profile at the sample's
+    distance, and 1 where it cannot be told (no time, distance or altitude at the
+    sample, or past the end of a shorter channel). None where `grade_factor` is.
+    """
+    profile = _profile(_rises(time, distance, altitude), window_m)
+    if profile is None:
+        return None
+    at, height = profile
+    n = min(len(time), len(distance), len(altitude))
+    ratios = [1.0] * len(time)
+    for k in range(n):
+        if all(math.isfinite(value) for value in (time[k], distance[k], altitude[k])):
+            ratios[k] = cost_ratio(_slope(at, height, distance[k], window_m), descents)
+    return ratios
+
+
+def _rises(
+    time: Sequence[float], distance: Sequence[float], altitude: Sequence[float]
+) -> list[tuple[float, float]]:
+    """The samples whose distance rose above every one before it: (distance, altitude or NaN).
+
+    Read to the shortest of the three channels; a sample without a time is left out.
+    """
+    rises: list[tuple[float, float]] = []
+    furthest = -math.inf
+    for k in range(min(len(time), len(distance), len(altitude))):
+        if not math.isfinite(time[k]):
+            continue
+        at = distance[k]
+        if not math.isfinite(at) or at <= furthest:
+            continue
+        furthest = at
+        rises.append((at, altitude[k]))
+    return rises
+
+
+def _profile(
+    rises: Sequence[tuple[float, float]], window_m: float
+) -> tuple[list[float], list[float]] | None:
+    """The distances and altitudes of the profile; None when it spans less than a window."""
+    if window_m <= 0:
+        raise ValueError("the window must be longer than nothing")
+    at = [one for one, height in rises if math.isfinite(height)]
+    height = [one for _, one in rises if math.isfinite(one)]
+    if len(at) < 2 or at[-1] - at[0] < window_m:
+        return None
+    return at, height
 
 
 def _slope(at: Sequence[float], height: Sequence[float], middle: float, window_m: float) -> float:

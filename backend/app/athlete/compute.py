@@ -47,7 +47,9 @@ from app.ingestion.encoding import decode_samples, encode_hr_time
 #    heart-rate stream gets it, whatever its sport.
 # 4: the grade factor of a run (`app.athlete.grade`). Every run that is not
 #    indoor and has a time, a distance and an altitude stream gets it.
-MODEL_VERSION = 4
+# 5: the grade factor over the window the measurement settled, 100 m in place of
+#    50 m (`app.athlete.grade.WINDOW_M`).
+MODEL_VERSION = 5
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0

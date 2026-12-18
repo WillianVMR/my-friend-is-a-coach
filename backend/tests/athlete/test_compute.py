@@ -548,7 +548,7 @@ CLIMB = [
 UP_010 = 5.968214 / 3.6
 
 
-def test_a_run_outdoors_gets_its_grade_factor_and_its_load_does_not_change(
+def test_a_run_outdoors_gets_its_grade_factor_and_its_load_reads_it(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, CLIMB)
@@ -559,9 +559,9 @@ def test_a_run_outdoors_gets_its_grade_factor_and_its_load_does_not_change(
     run = activity(engine, EASY_RUN)
     assert run.grade_factor == pytest.approx(UP_010)
     assert run.model_version == compute.MODEL_VERSION
-    # The load is worked out on the recorded distance, as before: 0.75 h x
-    # (3 m/s / 4 m/s)^2 x 100, with Intervals.icu's threshold of 4 m/s.
-    assert run.load == pytest.approx(0.75 * 0.75**2 * 100)
+    # The load is worked out on the distance on the flat (step A1 of stage 5): 0.75 h
+    # x (3 m/s x UP_010 / 4 m/s)^2 x 100, with Intervals.icu's threshold of 4 m/s.
+    assert run.load == pytest.approx(0.75 * (3 * UP_010 / 4) ** 2 * 100)
 
 
 def test_a_run_indoors_gets_no_grade_factor(

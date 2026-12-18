@@ -2,7 +2,9 @@
 
 A load of ours follows from things already stored. A ride's from its
 normalized power and moving time and the FTP of its day; a run's or a swim's
-from its moving time and distance and the threshold pace of its day, the
+from its moving time and distance and the threshold pace of its day, a run's
+distance times its grade factor where it holds one of the current formulas
+(`app.athlete.load.load_distance`), the
 run's threshold pace or the swim's CSS; a heart-rate load from the time at
 each heart rate, the LTHR and maximum heart rate of its day, the resting heart
 rate of its day's wellness record and the athlete's weighting. The threshold
@@ -29,7 +31,14 @@ from app.athlete import thresholds
 from app.athlete.availability import Sport
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.heart import hr_load
-from app.athlete.load import Source, heart_rate_sport, load_ftp, load_heart_rates, load_pace
+from app.athlete.load import (
+    Source,
+    heart_rate_sport,
+    load_distance,
+    load_ftp,
+    load_heart_rates,
+    load_pace,
+)
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load
 from app.db.models import Activity, Athlete, WellnessDay
@@ -149,6 +158,8 @@ def _rebuild(session: Session, athlete: Athlete) -> int:
                 Activity.local_date,
                 Activity.moving_seconds,
                 Activity.distance_m,
+                Activity.indoor,
+                Activity.grade_factor,
                 Activity.measured_power,
                 Activity.normalized_watts,
                 Activity.intervals_ftp,
@@ -236,7 +247,14 @@ def _paced(held: _Held, activity: Activity) -> Worked:
     if pace is None:
         return _NONE
     formula = run_load if run else swim_load
-    found = formula(activity.moving_seconds, activity.distance_m, pace.pace)
+    distance = load_distance(
+        activity.sport,
+        activity.distance_m,
+        indoor=activity.indoor,
+        grade_factor=activity.grade_factor,
+        model_version=activity.model_version,
+    )
+    found = formula(activity.moving_seconds, distance, pace.pace)
     if found is None:
         return _NONE
     return Worked(load=found, pace=pace.pace, pace_source=pace.source)
