@@ -23,7 +23,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal, Protocol, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -100,11 +100,13 @@ from app.planner.plan import (
     empty_phase_text,
     events_of,
     refusal_text,
+    template_name,
     title_of,
 )
 from app.planner.reads import next_week, week_span
 from app.planner.ready import MISSING, MissingCase
 from app.planner.stored import (
+    adaptation_planned,
     bricks_asked,
     brief_filled,
     brief_planned,
@@ -260,6 +262,10 @@ class MadeFromTemplate(BaseModel):
     # The rule's fixed sentence (`app.adaptation.weekly.LEVEL_SENTENCES`).
     sentence: str
     template_id: str
+    # The template's name in the plan's methodology file, as a session's title is
+    # (`template_name`); null when that file, under the plan's hash, is not installed
+    # any more or holds no such template.
+    name: str | None
     level: int
     after: int
 
@@ -957,6 +963,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         brief=brief,
         why=why,
         by="athlete",
+        report=said.report,
     )
 
 
@@ -971,11 +978,13 @@ def generate_week(
     brief: WeekBrief | None,
     why: str | None,
     by: BriefBy,
+    report: uuid.UUID | None = None,
 ) -> Plan:
     """Generate the week from `week_start` with `brief`, filled by `by` for the reason
-    `why`, and answer what GET /plan answers afterwards. `POST /plan/generate` calls it
-    for the athlete's brief, and the coach's draft does for the coach's (step C3 of the
-    coach), so the two cannot store or refuse apart.
+    `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
+    otherwise; step 7 of stage 4), and answer what GET /plan answers afterwards. `POST
+    /plan/generate` calls it for the athlete's brief, and the coach's draft does for the
+    coach's (step C3 of the coach), so the two cannot store or refuse apart.
 
     It holds the transaction: the athlete is found and `store.generate` runs inside
     it, and a refusal stores nothing. No athlete is a 409 with `NO_ATHLETE`; a
@@ -999,6 +1008,7 @@ def generate_week(
                     brief=brief,
                     why=why,
                     by=by,
+                    report=report,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the
@@ -1610,9 +1620,39 @@ def _made_from(
             today,
         ),
         distance=made_with,
-        # Step 7 of stage 4 stores what the weekly rules did; read in its phase 2.
-        adaptation=None,
+        adaptation=_adaptation_of(
+            copy, loaded if loaded is not None and loaded.sha256 == plan.methodology_hash else None
+        ),
     )
+
+
+def _adaptation_of(
+    copy: Mapping[str, Any], loaded: LoadedMethodology | None
+) -> MadeFromAdaptation | None:
+    """What the weekly rules did to the plan, as its copy holds it (`adaptation_planned`;
+    step 7 of stage 4, ruling 5 of the checker): None for a plan made before that step.
+    A template's name is read from `loaded`, the plan's own file as installed under the
+    plan's hash, or None, when answered; it is not stored."""
+    planned = adaptation_planned(copy)
+    if planned is None:
+        return None
+    report = planned.report
+    return MadeFromAdaptation(
+        report=None
+        if report is None
+        else MadeFromReport(id=report[0], week_start=report[1], made_at=report[2]),
+        changes=[
+            _RULES_CHANGED.validate_python(
+                one
+                if one["part"] != "template"
+                else {**one, "name": template_name(loaded, one["template_id"])}
+            )
+            for one in planned.changes
+        ],
+    )
+
+
+_RULES_CHANGED: TypeAdapter[MadeFromBasis | MadeFromTemplate] = TypeAdapter(RulesChanged)
 
 
 def goal_changed(made_with: MarkerGoalRead | None, now: MarkerGoalRead | None, today: date) -> bool:
