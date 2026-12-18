@@ -1183,6 +1183,8 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
                     add=command.add,
                     remove_all=command.remove_all,
                     read=read,
+                    # The coach's reason, stored with the change (step 8 of stage 4).
+                    why=draft.result.why,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the frontend adds it.
@@ -1278,6 +1280,8 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
                     draft.result.week_start,
                     draft.commands,
                     read=draft.draft.read,
+                    # The coach's reason, stored with the change (step 8 of stage 4).
+                    why=draft.result.why,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the frontend adds it.
