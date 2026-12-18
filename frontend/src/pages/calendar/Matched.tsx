@@ -167,7 +167,7 @@ const CHANNEL_WORDS: Record<WorkChannel, string> = {
 /**
  * The planned work time against its target range (stage 4 step 3): the time
  * in range of the planned work time with the server's share, what it was read
- * by, then below the range, above it, and not done or not read, each only
+ * by (for a run, by which pace, in the server's sentence), then below the range, above it, and not done or not read, each only
  * when it is not zero. Every number is the server's, the rest included.
  */
 function WorkInRange({ work }: { work: SessionWork }) {
@@ -183,7 +183,10 @@ function WorkInRange({ work }: { work: SessionWork }) {
         of {time(work.seconds)}, {formatShare(work.in_share)}
       </span>{' '}
       <span className={`${styles.theirs} ${own.ofPlanned}`}>
-        {CHANNEL_WORDS[work.channel]}
+        {/* By which pace a run's work was read: the server's sentence as sent. */}
+        {work.pace_read === null
+          ? CHANNEL_WORDS[work.channel]
+          : work.pace_read.sentence}
       </span>
       {parts
         .filter(([, seconds]) => seconds !== 0)
