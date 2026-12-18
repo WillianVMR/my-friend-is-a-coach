@@ -531,6 +531,13 @@ class Editing:
     none by default. The coach's draft reads them (`WriteSessions`, R265; step 2 of
     stage 4), and a week made again keeps them (`RegenerateWeek`, pick 3a of step 8 of
     stage 4): every other command is as it was.
+
+    `not_done` are the ids of the week's standing sessions of days before today that
+    no activity carried out (the matching), none by default. A skip, and no other
+    command, may name one of them though its day has passed (`past_session` otherwise):
+    the rules that adapt the week under way mark a key session not done skipped as they
+    make it up (the checker's ruling of step 8 of stage 4). Only their read fills it:
+    the editing by hand and the coach's commands leave it empty.
     """
 
     week: Week
@@ -545,6 +552,7 @@ class Editing:
     tests: LoadedThresholdTests | None = None
     distance: NamedFormat | None = None
     trained: frozenset[UUID] = frozenset()
+    not_done: frozenset[UUID] = frozenset()
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -552,6 +560,12 @@ class Editing:
             isinstance(one, UUID) for one in self.trained
         ):
             raise ValueError("an editing's trained sessions are a frozenset of ids")
+        if not isinstance(self.not_done, frozenset) or not all(
+            isinstance(one, UUID) for one in self.not_done
+        ):
+            raise ValueError("an editing's sessions not done are a frozenset of ids")
+        if self.not_done & self.trained:
+            raise ValueError("a session not done was not trained")
         if not isinstance(self.changes, Mapping) or not all(
             isinstance(key, UUID) and isinstance(value, Change)
             for key, value in self.changes.items()
@@ -663,15 +677,18 @@ class _Applying:
 
     # --- what every command that names a session checks first --------------------------
 
-    def named(self, session: UUID, *, deleting: bool = False) -> int:
+    def named(self, session: UUID, *, deleting: bool = False, skipping: bool = False) -> int:
         """The index of the session the id names. Only a session given may be named, and
-        the first of them with the id, the ids of the table being unique."""
+        the first of them with the id, the ids of the table being unique. A skip may name
+        a session of a day gone by that is in `Editing.not_done`; nothing else may."""
         found = next((index for index in range(self.given) if self.held[index].id == session), None)
         if found is None or self.held[found].status == "deleted":
             raise _Refused("no_such_session")
         if self.held[found].status == "skipped" and not deleting:
             raise _Refused("skipped_session")
-        if self.held[found].session.day < self.editing.today:
+        if self.held[found].session.day < self.editing.today and not (
+            skipping and session in self.editing.not_done
+        ):
             raise _Refused("past_session")
         return found
 
@@ -743,7 +760,7 @@ class _Applying:
             case ChangeLevel():
                 self.change_level(command)
             case SkipSession():
-                index = self.named(command.session)
+                index = self.named(command.session, skipping=True)
                 self.held[index] = dataclasses.replace(self.held[index], status="skipped")
             case DeleteSession():
                 index = self.named(command.session, deleting=True)
