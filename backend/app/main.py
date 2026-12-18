@@ -14,6 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import (
     activities,
+    adapt_week,
     adaptation,
     athlete,
     auth,
@@ -143,6 +144,7 @@ def create_app(
     app.include_router(changes.router)
     app.include_router(publish.router)
     app.include_router(adaptation.router)
+    app.include_router(adapt_week.router)
     app.include_router(coach.router)
 
     if settings.frontend_dist_dir is not None:
