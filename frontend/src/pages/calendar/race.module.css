@@ -52,3 +52,8 @@
   display: grid;
   gap: 1.25rem;
 }
+
+/* A range, a number with its unit, an end of a range of times: never broken in two. */
+.whole {
+  white-space: nowrap;
+}

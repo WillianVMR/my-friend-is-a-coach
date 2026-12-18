@@ -153,6 +153,27 @@ function inWords(names: string[]): string {
 }
 
 /**
+ * What stays on one line inside a figure: a range of numbers with its unit
+ * ("185–199 W", "(77–83%"), a number with its unit ("153 bpm"), and each end
+ * of a range of times. A narrow column breaks between them, never inside one,
+ * as a browser otherwise may after an en dash.
+ */
+const WHOLE =
+  /(\S*–\S*(?: W| bpm| m)?|\d+ (?:h|min|s)(?: \d+ (?:h|min|s))*|\d+ (?:W|bpm))/
+
+function unbroken(value: string) {
+  return value.split(WHOLE).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className={own.whole}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  )
+}
+
+/**
  * One leg: its range, what it comes from, a ride's power beside it, a run's
  * ceiling, the times at the two ends of its paces; then the server's
  * sentences, and where a threshold that is missing is set.
@@ -200,7 +221,7 @@ function Leg({ leg }: { leg: RaceLeg }) {
           {figures.map(({ name, value }) => (
             <div key={name} className={styles.number}>
               <dt>{name}</dt>
-              <dd>{value}</dd>
+              <dd>{unbroken(value)}</dd>
             </div>
           ))}
         </dl>

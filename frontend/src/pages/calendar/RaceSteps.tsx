@@ -41,7 +41,7 @@ function Step({ step }: { step: RaceStep }) {
       {range !== null && (
         <>
           {' · '}
-          {range}
+          <span className={own.whole}>{range}</span>
         </>
       )}
       {' · '}
