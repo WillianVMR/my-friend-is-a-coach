@@ -48,7 +48,7 @@ from app.planner.doubles import double_days
 # The builder's own order of a sport's fill templates (`app.planner.fill`): no function of
 # the planner answers "the easy template for this sport and place" by itself, so the
 # rules take its order and the first template whose bounds hold the session's length.
-from app.planner.fill import _templates as fill_templates
+from app.planner.fill import fill_templates
 from app.validation.week import is_long, long_key_ids
 
 # The rules, in the order they are tried (ruling 1).

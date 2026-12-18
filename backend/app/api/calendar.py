@@ -421,12 +421,12 @@ def read_calendar(
         missed=matched.missed,
         unplanned=matched.unplanned,
         readiness=(
-            _readiness(session, athlete.id, today) if first_day <= today <= last_day else None
+            readiness_on(session, athlete.id, today) if first_day <= today <= last_day else None
         ),
     )
 
 
-def _readiness(session: Session, athlete_id: uuid.UUID, today: date) -> Readiness:
+def readiness_on(session: Session, athlete_id: uuid.UUID, today: date) -> Readiness:
     """Readiness on `today`, from the athlete's wellness days it can read: one query."""
     found = readiness(
         (

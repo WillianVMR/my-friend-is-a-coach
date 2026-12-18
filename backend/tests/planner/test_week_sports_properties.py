@@ -15,7 +15,7 @@ from hypothesis import given
 from app.athlete.availability import WEEKDAYS, Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.schema import Methodology
-from app.planner.fill import Slot, _largest, _slot, _templates, slots_by_sport
+from app.planner.fill import Slot, _largest, _slot, fill_templates, slots_by_sport
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import WeekContext, sessions_per_day_max, validate_week
@@ -106,7 +106,7 @@ def todays_slots(
     largest slots up to its room; the long ride's slot; the largest of each day with
     neither a key session nor the long ride's slot; every slot left; each part by
     `_largest`."""
-    templates = _templates(phase, preferences, snapshot)
+    templates = fill_templates(phase, preferences, snapshot)
     most_a_day = sessions_per_day_max(phase, limits)
     candidates: list[Slot] = []
     for day in days:

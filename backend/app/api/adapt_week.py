@@ -23,8 +23,7 @@ from sqlalchemy.orm import Session
 from app.adaptation.inweek import AGAIN, NOTHING, Change, Found, Note, Rule
 from app.adaptation.inweek_reads import adapted, adapting, proposed
 from app.api.athlete import NO_ATHLETE
-from app.api.calendar import Readiness
-from app.api.calendar import _readiness as calendar_readiness
+from app.api.calendar import Readiness, readiness_on
 from app.api.commands import (
     AddSent,
     CommandsApplied,
@@ -165,7 +164,7 @@ def preview_adaptation(said: AdaptSent, request: Request) -> WeekAdaptation:
         now = state.clock()
         today = today_of(athlete, now)
         _this_week(said.week_start, today)
-        readiness = calendar_readiness(session, athlete.id, today)
+        readiness = readiness_on(session, athlete.id, today)
         with _refusals():
             read = read_week(
                 session, athlete, state.methodologies, state.threshold_tests, now, said.week_start
@@ -215,7 +214,7 @@ def apply_adaptation(said: AdaptApplySent, request: Request) -> CommandsApplied:
             now = state.clock()
             today = today_of(athlete, now)
             _this_week(said.week_start, today)
-            red = calendar_readiness(session, athlete.id, today).state == "red"
+            red = readiness_on(session, athlete.id, today).state == "red"
             known = athlete
             with _refusals():
                 change = use_engine(
