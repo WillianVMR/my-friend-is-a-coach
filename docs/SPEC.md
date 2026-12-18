@@ -23760,7 +23760,8 @@ written"): eleven steps, one pull request each.
     - No table, no column, no migration.
   - **The order's pull requests:** step 1 PR 85, step 2 PR 86, step 3 PR 87, step 4
     PR 88, step 5 PR 90, step 6 PR 91, step 7 PR 92, step 8 PR 93, step 9 PR 89,
-    step 10 to be recorded, step 11 to be recorded.
+    step 10 PR 94 (merged on 2026-12-18 at 18:01 UTC, `a8fc36c`), step 11 this pull
+    request.
   - **Decided by the athlete on 2026-12-18 with the plan of step 11** ("Approve as
     written"): the README's pictures stay and only its words change (pick 1a); the
     stage is closed with this pull request, on the tests (pick 2a); the stage's
@@ -23782,7 +23783,32 @@ written"): eleven steps, one pull request each.
     History of the week under way shows the rules' move not locked.
   - **Closed:** R301 and R338. **Corrected:** R337. **Risks:** R348 opened; R291,
     R303 and R307 brought up to date.
-  - **Checks:** to be recorded.
+  - **Checks** (the checker's own, 2026-12-18):
+    - On `7fd3a0b` (the three branches of the step merged, before the last name and
+      the spec's record): the whole backend suite, 10,119 passed in 31 min 53 s, on a
+      local test database; frontend lint, format check, type check and build exit 0,
+      47 test files, 1,473 tests.
+    - On `b4730fc` (the mock's branch alone): the same five frontend checks exit 0,
+      1,473 tests; the mock looked at at desktop width and at 375 px: the make-up on a
+      free day with the session not done "Skipped", the closed day named and Settings
+      saying "No window" on it, the report's planned and done with nothing after
+      today, no console error.
+    - On `08270a0` (with `editor_refusals` and the spec's record): `ruff check`,
+      `ruff format --check` (587 files) and `mypy` (580 files) exit 0;
+      `tests/api/test_adapt_week.py`, `tests/api/test_commands.py`, `tests/editing`
+      and `tests/chat/test_prompts.py`, 592 passed.
+    - Read by the checker: the README's changes whole, the new sections of
+      `docs/using-it.md` and of `docs/deploy.md`, five of their numbers against the
+      spec and three constants against the code; one of the locked-session tests.
+    - Not run: the whole suite after `c048979` (the one rename) and after `main` was
+      taken in (`ec60948`, which brought no change of content); the real-call check,
+      the prompt having changed by two words and no tool's schema.
+    - The writers' own admissions: the mock's writer made one commit of four fixes
+      where small commits were asked; the documents' writer looked at no scene on a
+      screen (every row read from the stand-in's code); the backend's writer did not
+      repeat its five-directory run after the four tests of the lock (it ran their
+      file alone, 20 passed), and one of its test runs outlived its tool's wait and
+      finished in the background with exit 0; no run was piped by any of the three.
 
 **Stage 4 is closed** with the pull request of step 11, on the tests (pick 2a of
 step 11). What stays open is for real use, each by its risk:
