@@ -1,16 +1,16 @@
 # The numbers of a race day (step B1 of stage 5): for an event of each
 # discipline, the range each leg is raced at, the run's heart rate ceiling where
 # it has one, and the warm-up before the start.
-# PROPOSED ON 2026-12-18 AND NOT YET ACCEPTED BY THE ATHLETE. Every number in
-# this file is proposed from the sources below, or says beside it that no
-# published source gives it ("no published source (R9)", a default no source
-# backs). Until the athlete accepts them they are a proposal (R9). A number
-# changed is reviewed against its sources and accepted again.
+# ACCEPTED BY THE ATHLETE ON 2026-12-18, AS BUILT ("Accept as built"). Every
+# number in this file is proposed from the sources below, or says beside it that
+# no published source gives it ("no published source (R9)", a default no source
+# backs, accepted as such). A number changed is reviewed against its sources and
+# accepted again.
 # The athlete's picks of 2026-12-18: a race day for every event, A, B and C
 # alike; the bike leg outdoors by heart rate with the range of FTP beside it as
 # its equivalent (D3); no target time. The checker's recommendations on the
-# proposal's eight open points, which the athlete has yet to confirm, are what is
-# built: a run's heart rate ceiling only where it is below the run's LTHR; a race
+# proposal's eight open points, accepted by the athlete with the numbers on
+# 2026-12-18, are what is built: a run's heart rate ceiling only where it is below the run's LTHR; a race
 # day apart from the week's planned sessions; a fixed sentence where heart rate
 # lags; no range for a cycling event with only a distance; no bike warm-up in a
 # triathlon; a custom triathlon's legs each by the named format nearest; the

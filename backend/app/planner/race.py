@@ -4,8 +4,8 @@
 the order it is raced, the range it is raced at, the run's heart rate ceiling
 where it has one, the swim's and the run's times where the leg has a length, and
 the warm-up before the start. The numbers are the file's
-(`app.methodology.race.numbers`), proposed on 2026-12-18 and not yet accepted by
-the athlete; how a range becomes whole numbers is `app.planner.targets.resolve`,
+(`app.methodology.race.numbers`), accepted by the athlete on 2026-12-18 as
+built; how a range becomes whole numbers is `app.planner.targets.resolve`,
 the one place that does it for a planned session too.
 
 A race day stands apart from the week's planned sessions (the checker's ruling 2):

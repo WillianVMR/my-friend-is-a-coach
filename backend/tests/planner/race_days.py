@@ -163,7 +163,7 @@ def shown() -> str:
         "# Reference race days (step B1 of stage 5)",
         "",
         "Written by `tests/planner/race_days.py --show` from `race_day`, never by hand.",
-        "Proposed numbers of 2026-12-18, not yet accepted by the athlete.",
+        "Numbers accepted by the athlete on 2026-12-18, as built.",
         "",
         "The made-up athlete: an FTP of 250 W and a bike LTHR of 160 bpm, a threshold pace",
         "of 4:30 per km, a CSS of 1:45 per 100 m and a run LTHR of 168 bpm.",

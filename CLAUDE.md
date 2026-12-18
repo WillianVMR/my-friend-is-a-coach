@@ -617,7 +617,7 @@ both sides on every push.
   the planned sessions: no `PlannedSession`, nothing the validator reads, nothing
   stored. Its numbers are `app/methodology/race/race_day.yaml` (spec 9.8), pinned by its
   SHA-256 like the threshold tests and kept out of `methodology/files/` so no plan's hash
-  moves; they are proposed and not yet accepted by the athlete. A range becomes whole
+  moves; the athlete accepted them on 2026-12-18. A range becomes whole
   numbers through `targets.resolve` only. Change a number and you change the pinned hash
   and the reference race days (`tests/planner/race_days.py --write`), with the athlete's
   acceptance.
