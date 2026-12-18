@@ -63,7 +63,9 @@ before the code depends on it. Sources are listed in [Appendix B](#appendix-b-re
 Version 1 has exactly one user: the author, a developer and triathlete with a long
 competitive swimming background and more recent cycling and running. Every record is
 tied to an athlete from day one so that multi-user support later is an addition, not
-a rewrite.
+a rewrite. Since step D1 of stage 5 (phase 1, 2026-12-18) more than one account can be
+declared, each with its own password (5.6); until phase 2 every route still reads the
+first athlete, so only the owner's account is declared in production (R409).
 
 ### 1.3 Project goals
 
@@ -106,7 +108,7 @@ a rewrite.
 | D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1); since step C4 of the coach also write the sessions of the week Generate makes now, a whole week or a change, as a draft, and since 2026-12-15 (decided by the athlete) those of the week under way once it is made, its days gone by and locked sessions kept (15.3); since step 9 of stage 4 also a change of a generated week through the editor's own commands, previewed by the editor (15.1). It stores nothing itself: the athlete accepts a draft on its card (15.1, 15.2) | The LLM never states a derived number of its own: a watt, a pace, a load or a total is worked out by code and given back in the draft's answer (15.2, 15.4). What cannot exist is refused; every week rule a written week breaks is a warning the athlete accepts with the draft (D15; 10.2, "A session the coach wrote"). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
 | D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
-| D5 | Users | Single user, all data athlete-scoped | Simple now, cheap to extend |
+| D5 | Users | Single user, all data athlete-scoped. Since step D1 of stage 5 (the athlete's pick of 2026-12-18: the groundwork for more than one user, no sign-up page) accounts are declared in the host's environment, the owner's as before and others beside it, and each is bound to its own athlete (5.6, 6); phase 1 built the accounts and the session's athlete, phase 2 moves the routes to it | Simple now, cheap to extend |
 | D6 | Languages | Python backend; TypeScript + React frontend | Best data and LLM ecosystem; chosen by the author |
 | D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis; `anthropic` for the coach's provider (5.2, step C1 of the coach) | *Proposed, open to change*; `anthropic` approved by the athlete on 2026-12-08 |
 | D8 | Hosting | Free cloud tier from the start | Always reachable, can receive webhooks |
@@ -4143,12 +4145,60 @@ a week of runners.
 
 ### 5.6 Authentication and secrets
 
-- **Login:** one account, password only (no username). The password's Argon2id hash
-  is an environment secret. A successful login sets a signed session cookie
+- **Login:** password, and since step D1 of stage 5 (phase 1, 2026-12-18) an optional
+  account name. A login without a name opens the owner's account, so the login
+  screen and everything before it work unchanged; with a name, that account's.
+  Each password's Argon2id hash is an environment secret. A wrong name and a wrong
+  password answer alike (`401`, "Wrong password") and take alike as long: an
+  unknown name is verified against the owner's hash and then refused, so every
+  attempt costs one verification. The name is not logged. A successful login sets a signed session cookie
   (`HttpOnly`, `Secure`, `SameSite=Lax`) that lasts 30 days from login. `Secure` can be
   switched off by configuration for local development over plain HTTP and is on
   everywhere else. Because the API serves the frontend (D21), everything is
   same-origin and no CORS setup is needed.
+- **Accounts** (step D1 of stage 5, phase 1; the checker's picks of 2026-12-18, to be
+  confirmed by the athlete). An account is declared in the host's environment, typed
+  by hand as the one password was, since nothing can run a command against
+  production:
+  - `PASSWORD_HASH` stays and is the owner's. `OWNER_NAME` names the owner's account,
+    `owner` by default (an empty value is the default). Nobody has to change a
+    setting for today's account to keep working.
+  - `ACCOUNTS`, optional, declares the others: entries `name:hash` separated by `;`,
+    with spaces and line breaks allowed around them (an Argon2id hash holds `$` and
+    `,` but never `:` or `;`). Kept in single quotes in `.env` files, like the
+    owner's hash. `python -m app.auth.cli NAME` prints an entry; without a name it
+    prints the owner's `PASSWORD_HASH` line as before.
+  - Both are checked at start, as `PASSWORD_HASH` is, and one that fails stops the
+    start: a name is 2 to 32 characters of lower case letters, digits, `-` and `_`,
+    starting with a letter; names are unique; no account takes the owner's name;
+    every hash is a complete Argon2id hash. A message names the account, or the
+    entry's number when the name itself is wrong, and never shows a hash.
+  - The login and the session check the declared accounts held in memory and touch
+    no database, as before (a ruling of the checker of 2026-12-18): a login never
+    waits on a sleeping database (5.4). The session cookie holds the account's name
+    and nothing else. A session whose name is no longer declared (removed, or the
+    owner renamed), and one from before accounts, which names none, is refused with
+    `401`; its owner logs in again. `GET /auth/me` answers the account's name.
+  - The `account` table (6) ties an account to its athlete. The declared accounts
+    are brought into it once per running process, by the first request that needs
+    an account's row (`session_athlete`), not when the application is created: the
+    start opens no database connection (5.4). A bringing-in that fails (the
+    database asleep, a conflict) is logged and tried again by the next request. It
+    makes a declared account, updates a changed hash, renames the owner's row when
+    `OWNER_NAME` changes (so the owner keeps its athlete), and keeps a row no
+    longer declared as it is, with its athlete and its data: it opens nothing,
+    since a login never reads the table. A stored account that is not the owner's
+    and holds the owner's new name is a conflict, and nothing is changed. It
+    writes only what differs.
+  - The owner's account is bound to the athlete when there is exactly one and no
+    other account holds it: when the accounts are brought in, and by the sync that
+    makes the athlete. Another account's athlete is made in a later step; until
+    then it has none.
+  - `session_athlete`, the dependency phase 2 moves the routes to, gives the athlete
+    of the session's account, or none before there is one. The owner's account with
+    no athlete bound reads the only athlete there is, as the first athlete is read
+    today, unless another account holds it. In phase 1 no route uses it (R409).
+  - The rate limit stays by client address, whichever account is asked.
 - **Brute-force protection:** at most 5 login attempts per client address in any
   15 minutes; further attempts are answered `429` with `Retry-After`. A successful
   login clears the count. The count is held in memory, which is enough for the single
@@ -4161,8 +4211,8 @@ a week of runners.
 - **Security log:** refused logins are logged with the client address and the raw
   forwarded chain. Passwords are never logged. Refused job calls (5.5) are logged
   with the client address, and never with the secret they sent.
-- **Secrets** live in the host's environment settings: session signing key, password
-  hash, Intervals.icu API key, job secret, webhook secret, database URL, and since
+- **Secrets** live in the host's environment settings: session signing key, the
+  owner's password hash and the other accounts' (`ACCOUNTS`), Intervals.icu API key, job secret, webhook secret, database URL, and since
   step C1 of the coach the model provider's key. The repository carries only
   `.env.example`.
 - **The coach's settings** (step C1 of the coach, 2026-12-08). The application
@@ -4218,8 +4268,13 @@ a week of runners.
   secret, which the scheduled workflows have to send, is a GitHub Actions secret as
   well, next to the address of the service (5.5). It can start a job and read
   nothing. No other secret leaves the host.
-- **Multi-user later:** per-user credentials move into an encrypted database column
-  and Intervals.icu access switches from a personal API key to OAuth.
+- **Multi-user later:** step D1 of stage 5 began it: accounts and their passwords
+  (above). Still to come: the routes read the session's athlete (phase 2), each
+  athlete's Intervals.icu access, where per-user credentials move into an encrypted
+  database column and access switches from a personal API key to OAuth, and an
+  athlete made for an account that is not the owner's. There is no sign-up page
+  (the athlete's pick of 2026-12-18): an account is declared by whoever runs the
+  host.
 - **Health data** stays in the database. It is never logged and never committed.
 - **Local and production databases are kept apart.** The application refuses a
   database on another machine unless `ALLOW_REMOTE_DATABASE` is set, and only the
@@ -4257,7 +4312,9 @@ a week of runners.
 ## 6. Data model
 
 Every table carries `athlete_id` directly or through its parent. Timestamps are stored
-in UTC; "local date" always means the date in the athlete's time zone.
+in UTC; "local date" always means the date in the athlete's time zone. One table is
+not an athlete's but points at one: `account` (step D1 of stage 5), whose
+`athlete_id` is empty until the account has an athlete.
 
 Primary keys are UUIDv7 values generated by the application. Planned-session ids are
 published to Intervals.icu as `external_id` (section 14.2); ids that never repeat stay
@@ -4266,6 +4323,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | Entity | Key fields | Notes |
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row in v1. The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
+| `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound) | Migration 0040 (step D1 of stage 5, phase 1, 2026-12-18). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6). The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
@@ -23828,6 +23886,15 @@ stage 3 on 2026-12-07), race-day plan, own Google
 Calendar integration (14.6), grade-adjusted run pace, and the groundwork for more than
 one user (OAuth with Intervals.icu, per-user credentials).
 
+Step D1, accounts (begun on 2026-12-18 on the athlete's pick: the groundwork for more
+than one user, no sign-up page). Phase 1 built: accounts declared in the host's
+environment (`PASSWORD_HASH` and `OWNER_NAME` for the owner, `ACCOUNTS` for the others),
+an optional name on the login, a session that names its account, the `account` table
+(migration 0040) bound to the athlete, and `session_athlete` (5.6, 6; R409 to
+R413). Phase 2, after the other steps of stage 5 merge, moves every route from the
+first athlete to the session's. Until then a second account must not be declared in
+production (R409).
+
 Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
 of it: it is stage 2.
@@ -24146,3 +24213,8 @@ of it: it is stage 2.
 | R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
 | R347 | A key session's measured work is sent as seconds in, below and above its range and missing (`missing_seconds`, the page's `rest` renamed: a key containing "rest" fails the tools' test of what is never returned), and as `in_share`; the ceiling as `share_above` and the server's `over` (15.3) | None known; the names differ from the page's, which a reader of both may trip on | Accepted: the rename is in the tool and its test only |
 | R348 | A session a change of the rules inside a week touches is stored as one changed by hand, `manual` and locked: added, replaced, moved or eased (13.2, "Inside the week as built"; 12.4). Found in step 11 of stage 4 | The Calendar and Planning say "Changed by hand" of a change the rules proposed; a key session the rules moved is left on a second red day (`red_key_locked`) and cannot be moved by them again; Make again keeps every session they touched | Left as it is by the checker's ruling of step 11 of stage 4 (2026-12-18): the athlete applied the change, and a lock keeps it; the athlete can unlock a session on Planning. Told to the athlete on 2026-12-18; open for the athlete's word |
+| R409 | Until phase 2 of step D1 of stage 5, every route reads the first athlete (`the_athlete`), not the session's (5.6) | A second account declared in production would read and change the owner's training, plan and coach | Open until phase 2 moves the routes to `session_athlete`: no account but the owner's is declared in production before it. Phase 1 adds nothing a second account could use on its own |
+| R410 | The session holds the account's name and nothing else (the checker's ruling of 2026-12-18, so that a login never touches the database) | An account whose password is changed, or one removed and declared again under the same name, keeps its open sessions until they run out (30 days) | Accepted. Changing `SESSION_SECRET` ends every session, as before; removing the account (or renaming the owner) ends its sessions at the next request. Nothing derived from a hash goes in the cookie |
+| R411 | The declared accounts are brought into the table by the first request that needs an account's row, and in phase 1 none does (5.6) | In production the `account` table stays empty, and the owner unbound, until phase 2; the sync binds the owner only once the owner's row is there | Harmless in phase 1: nothing reads the table. Phase 2's first request brings the accounts in and binds the owner to the only athlete |
+| R412 | A session opened before step D1 names no account and is refused | The athlete is logged out once, at the deploy of phase 1, and logs in again | Accepted: one login; nothing else changes for the owner |
+| R413 | The `account` table keeps each declared hash, and a stored account that is not the owner's holding the owner's new name stops the bringing-in (5.6) | The hashes are in the database and its backups too, though nothing reads them back; the conflict answers `500` to the request that needed the accounts, logged, until `OWNER_NAME` is changed | Accepted: an Argon2id hash is made to be kept; the conflict comes only from renaming the owner onto a name an account had, and changes nothing |

@@ -57,7 +57,7 @@ uv run ruff format .               # format (CI runs: ruff format --check .)
 uv run mypy                        # type check, strict
 uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
-uv run python -m app.auth.cli      # print a PASSWORD_HASH line
+uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
@@ -1685,6 +1685,13 @@ both sides on every push.
   archive` into a directory of its own, not by drawing twice.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
+- Accounts (spec 5.6) are declared in the environment: `PASSWORD_HASH` and
+  `OWNER_NAME` for the owner, `ACCOUNTS` for the others. The login and the session
+  check them in memory and touch no database; the session holds the account's name
+  and nothing else. `app.auth.accounts` alone writes the `account` table, brought in
+  on the first need, never in `create_app`. `session_athlete` gives the session's
+  athlete; until phase 2 of step D1 moves the routes to it they read the first
+  athlete, so declare no second account in production (R409).
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
