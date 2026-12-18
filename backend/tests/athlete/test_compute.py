@@ -533,6 +533,123 @@ def test_an_activity_that_lost_its_streams_loses_its_time_at_each_heart_rate(
     assert hr_time(engine, OUTDOOR_RIDE) is None
 
 
+# --- the grade factor of a run --------------------------------------------------------------
+
+EASY_RUN = "i100005"
+
+# Made-up streams of a run: ten minutes at 3 m/s up a steady 10% slope. By the
+# curve of `app.athlete.grade`, Cr(0.10) / 3.6 = 5.968214 / 3.6.
+CLIMB = [
+    {"type": "time", "data": list(range(601))},
+    {"type": "distance", "data": [3.0 * s for s in range(601)]},
+    {"type": "altitude", "data": [100.0 + 0.3 * s for s in range(601)]},
+    {"type": "heartrate", "data": [150] * 601},
+]
+UP_010 = 5.968214 / 3.6
+
+
+def test_a_run_outdoors_gets_its_grade_factor_and_its_load_does_not_change(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.EASY_RUN, CLIMB)
+
+    compute_missing(engine)
+    rebuild_activity_loads(engine)
+
+    run = activity(engine, EASY_RUN)
+    assert run.grade_factor == pytest.approx(UP_010)
+    assert run.model_version == compute.MODEL_VERSION
+    # The load is worked out on the recorded distance, as before: 0.75 h x
+    # (3 m/s / 4 m/s)^2 x 100, with Intervals.icu's threshold of 4 m/s.
+    assert run.load == pytest.approx(0.75 * 0.75**2 * 100)
+
+
+def test_a_run_indoors_gets_no_grade_factor(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, {**payloads.EASY_RUN, "trainer": True}, CLIMB)
+
+    compute_missing(engine)
+
+    assert activity(engine, EASY_RUN).grade_factor is None
+
+
+def test_a_run_whose_place_is_not_known_counts_as_outdoors(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, {**payloads.EASY_RUN, "trainer": None}, CLIMB)
+
+    compute_missing(engine)
+
+    assert activity(engine, EASY_RUN).grade_factor == pytest.approx(UP_010)
+
+
+def test_a_run_without_an_altitude_stream_gets_no_grade_factor(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.EASY_RUN, CLIMB[:2] + CLIMB[3:])
+
+    compute_missing(engine)
+
+    run = activity(engine, EASY_RUN)
+    assert run.grade_factor is None
+    assert run.model_version == compute.MODEL_VERSION
+
+
+def test_a_ride_gets_no_grade_factor(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.OUTDOOR_RIDE, CLIMB)
+
+    compute_missing(engine)
+
+    assert activity(engine, OUTDOOR_RIDE).grade_factor is None
+
+
+def test_a_run_computed_again_writes_no_new_grade_factor(
+    engine: Engine,
+    client: IntervalsClient,
+    server: FakeIntervals,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store(engine, client, server, payloads.EASY_RUN, CLIMB)
+    compute_missing(engine)
+    first = activity(engine, EASY_RUN)
+
+    assert compute_missing(engine) == ModelResult()
+    assert activity(engine, EASY_RUN).updated_at == first.updated_at
+
+    written: list[object] = []
+    real = compute._grade_factor
+
+    def watched(one: Activity, channels: dict[str, list[float]]) -> float | None:
+        factor = real(one, channels)
+        written.append(factor)
+        return factor
+
+    monkeypatch.setattr(compute, "_grade_factor", watched)
+    monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
+    compute_missing(engine)
+
+    assert written == [first.grade_factor]
+    assert activity(engine, EASY_RUN).grade_factor == first.grade_factor
+
+
+def test_a_run_that_lost_its_altitude_loses_its_grade_factor(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.EASY_RUN, CLIMB)
+    compute_missing(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    server.reply(CLIMB[:2])
+    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+
+    compute_missing(engine)
+
+    assert activity(engine, EASY_RUN).grade_factor is None
+
+
 # --- which activities, and when again ----------------------------------------------------------
 
 

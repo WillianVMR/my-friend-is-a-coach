@@ -2,7 +2,8 @@
 
 Normalized power and the power curve of a ride come from its stored streams,
 and so do the flags of the stream checks and the time at each heart rate, for
-every activity that has streams, whatever its sport. Like the streams
+every activity that has streams, whatever its sport, and the grade factor of a
+run outdoors (`app.athlete.grade`). Like the streams
 themselves (`app.ingestion.streams`), they are worked out one activity at a
 time, each in its own transaction, in batches bounded in number and in time,
 because the host may cut a long request.
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Engine, func, select, text
 from sqlalchemy.orm import Session
 
+from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
 from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
@@ -32,8 +34,9 @@ from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples, encode_hr_time
 
 # Raise this whenever normalized power, the power curve (`app.athlete.power`),
-# a check in `app.athlete.quality` or the time at each heart rate
-# (`app.athlete.heart.time_at_heart_rate`) changes what it returns: those come from
+# a check in `app.athlete.quality`, the time at each heart rate
+# (`app.athlete.heart.time_at_heart_rate`) or the grade factor
+# (`app.athlete.grade`) changes what it returns: those come from
 # the streams, and every activity is computed again. A change to the load
 # formula needs nothing of the kind: the loads rebuild after the next batch
 # (`app.athlete.activity_load`) brings every stored load in line.
@@ -42,7 +45,9 @@ from app.ingestion.encoding import decode_samples, encode_hr_time
 #    and a power spike counts as no power in the curve.
 # 3: the time at each heart rate (`app.athlete.heart`). Every activity with a
 #    heart-rate stream gets it, whatever its sport.
-MODEL_VERSION = 3
+# 4: the grade factor of a run (`app.athlete.grade`). Every run that is not
+#    indoor and has a time, a distance and an altitude stream gets it.
+MODEL_VERSION = 4
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0
@@ -50,7 +55,7 @@ BATCH_SECONDS = 8.0
 POWER_CURVE = "power"
 
 # The channels the pass reads: for the numbers, and for the checks.
-_CHANNELS = ("time", "power", "heart_rate", "distance")
+_CHANNELS = ("time", "power", "heart_rate", "distance", "altitude")
 
 _LOCK_NAME = "athlete-model"
 
@@ -121,15 +126,19 @@ def _compute(session: Session, activity: Activity) -> None:
     """Set one activity's flags and numbers from its streams.
 
     Every activity gets its flags, and its time at each heart rate when it has
-    a heart-rate stream. The power numbers, normalized power and the curve,
-    are a trainer ride's; on any other activity they are cleared. The load
-    follows from them at the loads rebuild.
+    a heart-rate stream, and a run outdoors its grade factor. The power
+    numbers, normalized power and the curve, are a trainer ride's; on any
+    other activity they are cleared. The load follows from them at the loads
+    rebuild; it does not read the grade factor yet.
     """
     channels = _channels(session, activity)
     _store_flags(session, activity, _flags(activity, channels))
     hr_time = _hr_time(channels)
     if activity.hr_time != hr_time:
         activity.hr_time = hr_time
+    factor = _grade_factor(activity, channels)
+    if activity.grade_factor != factor:
+        activity.grade_factor = factor
 
     recording = _trainer_recording(activity, channels)
     if recording is None:
@@ -186,6 +195,25 @@ def _hr_time(channels: dict[str, list[float]]) -> bytes | None:
         return None
     return encode_hr_time(
         time_at_heart_rate(channels["time"], channels["heart_rate"], channels.get("distance"))
+    )
+
+
+def _grade_factor(activity: Activity, channels: dict[str, list[float]]) -> float | None:
+    """A run's grade factor, or None for another sport, a run indoors or one without the streams.
+
+    A run whose `indoor` is not known counts as outdoors: a treadmill run has
+    no altitude to read anyway.
+    """
+    if activity.sport != "run" or activity.indoor:
+        return None
+    if not all(channel in channels for channel in ("time", "distance", "altitude")):
+        return None
+    return grade_factor(
+        channels["time"],
+        channels["distance"],
+        channels["altitude"],
+        descents=DESCENTS,
+        window_m=WINDOW_M,
     )
 
 
