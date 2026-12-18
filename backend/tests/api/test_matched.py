@@ -42,8 +42,8 @@ from sqlalchemy.orm import Session
 from app.api.matched import calendar_matching
 from app.athlete.compute import MODEL_VERSION
 from app.chat.tool import Tool, ToolContext
-from app.chat.tools.activity import GET_ACTIVITY, ActivityResult
-from app.chat.tools.planned_session import GET_PLANNED_SESSION, PlannedSessionResult
+from app.chat.tools.activity import GET_ACTIVITY
+from app.chat.tools.planned_session import GET_PLANNED_SESSION
 from app.chat.tools.week import GET_WEEK
 from app.db.models import Activity, Athlete
 from app.main import create_app
@@ -617,11 +617,17 @@ def test_the_three_answers_agree_on_a_pair(
     ]
 
 
-# --- the coach's tools read none of it (step 10's) -------------------------------------------
+# --- what the coach's tools read of it (step 10 of stage 4) ---------------------------------
 
 
 def as_the_coach(
-    api: TestClient, engine: Engine, athlete: Athlete, tool: Tool[Any], arguments: dict[str, Any]
+    api: TestClient,
+    engine: Engine,
+    athlete: Athlete,
+    tool: Tool[Any],
+    arguments: dict[str, Any],
+    *,
+    now: datetime = NOW,
 ) -> Any:
     """The tool's result as the model reads it, at the same clock as the routes."""
     validated = tool.arguments.model_validate_json(json.dumps(arguments), strict=True)
@@ -629,11 +635,221 @@ def as_the_coach(
         context = ToolContext(
             session=session,
             athlete_id=athlete.id,
-            now=NOW,
+            now=now,
             methodologies=api.app.state.methodologies,  # type: ignore[attr-defined]
             threshold_tests=shipped_threshold_tests(),
         )
         return json.loads(tool.run(context, validated).model_dump_json())
+
+
+def coach_done(page: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A planned session's page's `done`, renamed as `get_planned_session` gives it."""
+    if page is None:
+        return None
+    work, ceiling = page["work"], page["ceiling"]
+    return {
+        "activity_id": page["activity_id"],
+        "day": page["activity_day"],
+        "name": page["activity_name"],
+        "start": page["start"],
+        "seconds": page["seconds"],
+        "load": page["load"],
+        "load_source": page["load_source"],
+        "kind": page["kind"],
+        "adjacent": page["adjacent"],
+        "time_ratio": page["time_ratio"],
+        "load_ratio": page["load_ratio"],
+        "work": None
+        if work is None
+        else {
+            "channel": work["channel"],
+            "seconds": work["seconds"],
+            "found_seconds": work["found"],
+            "in_range_seconds": work["in_range"],
+            "below_seconds": work["below"],
+            "above_seconds": work["above"],
+            "missing_seconds": work["rest"],
+            "in_share": work["in_share"],
+        },
+        "work_unmeasured": page["work_unmeasured"],
+        "ceiling": None
+        if ceiling is None
+        else {
+            "ceiling_bpm": ceiling["beats"],
+            "seconds": ceiling["seconds"],
+            "above_seconds": ceiling["above"],
+            "share_above": ceiling["share_above"],
+            "over": ceiling["over"],
+        },
+        "ceiling_unchecked": page["ceiling_unchecked"],
+    }
+
+
+def coach_planned(page: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An activity's page's `planned`, renamed as `get_activity` gives it."""
+    if page is None:
+        return None
+    return {
+        "session_id": page["session_id"],
+        "day": page["session_day"],
+        "title": page["session_title"],
+        "start": page["start"],
+        "seconds": page["seconds"],
+        "load": page["load"],
+        "kind": page["kind"],
+        "adjacent": page["adjacent"],
+        "time_ratio": page["time_ratio"],
+        "load_ratio": page["load_ratio"],
+    }
+
+
+def test_the_coachs_week_gives_each_sessions_class_and_pair_and_each_activitys_session(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    """`get_week` copies the Calendar's match: a class and the activity paired for each
+    planned session, and for each activity the session it carried out or that nothing
+    planned it."""
+    week = Week(engine, athlete)
+    calendar = api.get(CALENDAR, params=THE_WEEK).json()
+
+    found = as_the_coach(api, engine, athlete, GET_WEEK, {"day": "2026-11-25"})
+
+    assert found == as_the_tool(calendar)
+    planned = {one["id"]: one for day in found["days"] for one in day["planned"]}
+    assert {key: (one["kind"], one["done_by"]) for key, one in planned.items()} == {
+        # A pair with no ratio has no class.
+        str(week.mon): (None, str(week.mon_run)),
+        str(week.tue): ("done_as_planned", str(week.tue_ride)),
+        str(week.wed): ("partial", str(week.wed_run)),
+        str(week.thu): ("exceeded", str(week.thu_ride)),
+        # Carried out on the adjacent day.
+        str(week.fri): ("done_as_planned", str(week.sat_ride)),
+        # Skipped: neither paired nor missed.
+        str(week.fri_skipped): (None, None),
+        str(week.sat): ("missed", None),
+        # Carried out on the next week's Monday, outside this week.
+        str(week.sun): ("partial", str(week.next_mon_ride)),
+    }
+    done = {one["id"]: one for day in found["days"] for one in day["done"]}
+    assert {key: (one["carried_out"], one["unplanned"]) for key, one in done.items()} == {
+        str(week.mon_run): (str(week.mon), False),
+        str(week.tue_ride): (str(week.tue), False),
+        # A copy set aside and yoga are neither paired nor unplanned.
+        str(week.tue_copy): (None, False),
+        str(week.wed_run): (str(week.wed), False),
+        str(week.wed_yoga): (None, False),
+        str(week.thu_ride): (str(week.thu), False),
+        str(week.thu_swim): (None, True),
+        str(week.sat_ride): (str(week.fri), False),
+    }
+    # The ratios are on the pages, not in the week.
+    assert not keys_of(found) & {"time_ratio", "load_ratio", "adjacent"}
+
+
+def test_the_next_weeks_activity_names_the_session_it_carried_out_in_the_week_before(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    week = Week(engine, athlete)
+
+    found = as_the_coach(api, engine, athlete, GET_WEEK, {"day": "2026-12-01"})
+
+    (ride,) = [one for day in found["days"] for one in day["done"]]
+    assert (ride["id"], ride["carried_out"], ride["unplanned"]) == (
+        str(week.next_mon_ride),
+        str(week.sun),
+        False,
+    )
+
+
+def test_the_coachs_planned_session_gives_what_was_done_as_its_page_does(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    week = Week(engine, athlete)
+
+    for one in (week.mon, week.tue, week.wed, week.thu, week.fri, week.sun, week.sat):
+        page = session_page(api, one)
+        found = as_the_coach(api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(one)})
+        assert (found["done"], found["missed"]) == (coach_done(page["done"]), page["missed"])
+    tue = as_the_coach(api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(week.tue)})
+    assert tue["done"] == {
+        "activity_id": str(week.tue_ride),
+        "day": "2026-11-24",
+        "name": "Sweet spot on the trainer",
+        "start": "06:05",
+        "seconds": 3600,
+        "load": 61.5,
+        "load_source": "ours",
+        "kind": "done_as_planned",
+        "adjacent": False,
+        "time_ratio": 0.952381,
+        "load_ratio": 0.848276,
+        "work": None,
+        "work_unmeasured": None,
+        "ceiling": None,
+        "ceiling_unchecked": None,
+    }
+    sat = as_the_coach(api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(week.sat)})
+    assert (sat["done"], sat["missed"]) == (None, True)
+    skipped = as_the_coach(
+        api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(week.fri_skipped)}
+    )
+    assert (skipped["skipped"], skipped["done"], skipped["missed"]) == (True, None, False)
+
+
+def test_the_coachs_planned_session_not_yet_judged_has_neither(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    week = Week(engine, athlete)
+    # Saturday 28 November: the swim of today is not missed yet.
+    saturday = datetime(2026, 11, 28, 15, 0, tzinfo=UTC)
+
+    sat = as_the_coach(
+        api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(week.sat)}, now=saturday
+    )
+    found = as_the_coach(api, engine, athlete, GET_WEEK, {"day": "2026-11-28"}, now=saturday)
+
+    assert (sat["done"], sat["missed"]) == (None, False)
+    (swim,) = [one for one in found["days"][5]["planned"] if one["id"] == str(week.sat)]
+    assert (swim["kind"], swim["done_by"]) == (None, None)
+
+
+def test_the_coachs_activity_gives_the_session_it_carried_out_as_its_page_does(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    week = Week(engine, athlete)
+
+    for one in (
+        week.mon_run,
+        week.tue_ride,
+        week.tue_copy,
+        week.wed_run,
+        week.wed_yoga,
+        week.thu_ride,
+        week.thu_swim,
+        week.sat_ride,
+        week.next_mon_ride,
+    ):
+        page = activity_page(api, one)
+        found = as_the_coach(api, engine, athlete, GET_ACTIVITY, {"activity_id": str(one)})
+        assert (found["planned"], found["unplanned"]) == (
+            coach_planned(page["planned"]),
+            page["unplanned"],
+        )
+    tue = as_the_coach(api, engine, athlete, GET_ACTIVITY, {"activity_id": str(week.tue_ride)})
+    assert tue["planned"] == {
+        "session_id": str(week.tue),
+        "day": "2026-11-24",
+        "title": "Short intervals",
+        "start": "17:00",
+        "seconds": 3780,
+        "load": 72.5,
+        "kind": "done_as_planned",
+        "adjacent": False,
+        "time_ratio": 0.952381,
+        "load_ratio": 0.848276,
+    }
+    swim = as_the_coach(api, engine, athlete, GET_ACTIVITY, {"activity_id": str(week.thu_swim)})
+    assert (swim["planned"], swim["unplanned"]) == (None, True)
 
 
 def keys_of(value: Any) -> set[str]:
@@ -643,56 +859,3 @@ def keys_of(value: Any) -> set[str]:
     if isinstance(value, list):
         return {key for one in value for key in keys_of(one)}
     return set()
-
-
-# What the match adds to the three answers; none of it reaches the coach in this step.
-MATCH_KEYS = {
-    "matches",
-    "missed",
-    "unplanned",
-    "kind",
-    "adjacent",
-    "time_ratio",
-    "load_ratio",
-    "session_title",
-    "activity_name",
-    "session_id",
-    "activity_id",
-}
-
-
-def test_the_coachs_tools_read_none_of_the_match(
-    api: TestClient, engine: Engine, athlete: Athlete
-) -> None:
-    """`get_week` reads the Calendar's own read, which now holds the match: its result is
-    still the Calendar's week as the tool always selected it, and holds nothing of the
-    match. `get_planned_session` and `get_activity` read the pages' reads without a clock,
-    as before, and their results hold nothing of it either."""
-    week = Week(engine, athlete)
-    calendar = api.get(CALENDAR, params=THE_WEEK).json()
-    # Not vacuous: the Calendar's answer holds pairs, a missed session and an unplanned ride.
-    assert (len(calendar["matches"]), calendar["missed"], calendar["unplanned"]) == (
-        6,
-        [str(week.sat)],
-        [str(week.thu_swim)],
-    )
-
-    found = as_the_coach(api, engine, athlete, GET_WEEK, {"day": "2026-11-25"})
-    assert found == as_the_tool(calendar)
-    assert not keys_of(found) & MATCH_KEYS
-    # The week's "done" is the tool's own sums, as before; its "planned" its own sums too.
-    assert set(found) == {
-        "first_day",
-        "last_day",
-        "today",
-        "series_last_day",
-        "done",
-        "planned",
-        "days",
-    }
-    session = as_the_coach(api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(week.tue)})
-    assert set(session) == set(PlannedSessionResult.model_fields)
-    assert not set(session) & {"done", "missed"}
-    activity = as_the_coach(api, engine, athlete, GET_ACTIVITY, {"activity_id": str(week.tue_ride)})
-    assert set(activity) == set(ActivityResult.model_fields)
-    assert not set(activity) & {"planned", "unplanned"}

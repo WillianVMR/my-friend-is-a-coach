@@ -19,6 +19,7 @@ from app.chat.tools.planned_session import GET_PLANNED_SESSION
 from app.methodology.loader import Installed
 from app.planner.model import PlannedHrCeiling, PlannedStep, Snapshot, reason_sentence
 from tests.api.made_up_plans import Made, edited, ftp_step, repeat, store_plan
+from tests.api.test_matched import coach_done
 from tests.api.test_plan import an_athlete
 from tests.chat.tools.world import MONDAY, NOW, call, read, refusal
 
@@ -125,6 +126,9 @@ def test_a_session_is_its_page_with_each_target_in_the_field_of_its_unit(
             },
         ],
         "published": False,
+        # Its day is to come: nothing done, not missed.
+        "done": None,
+        "missed": False,
     }
 
 
@@ -186,6 +190,8 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
             for one in page["steps"]
         ],
         "published": page["published"],
+        "done": coach_done(page["done"]),
+        "missed": page["missed"],
     }
 
 

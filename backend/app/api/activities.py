@@ -236,9 +236,9 @@ def read_activity(
 
     `now`, the route's clock, says what planned session it carried out (`planned`) and
     whether it is unplanned, from the matching of its day and the days beside it
-    (`app.api.matched.activity_planned`); without it, as the coach's tools read,
-    `planned` is null and `unplanned` false: what the coach reads of the match is step
-    10's (step 2 of stage 4)."""
+    (`app.api.matched.activity_planned`); without it `planned` is null and `unplanned`
+    false (step 2 of stage 4). Since step 10 of stage 4 the coach's tool `get_activity`
+    passes its clock and copies both."""
     found = session.execute(
         select(
             Athlete,

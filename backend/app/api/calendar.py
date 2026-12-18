@@ -23,14 +23,15 @@ the shares come alone with the reason.
 Since step 2 of stage 4 the answer holds the match of its weeks beside them
 (`matches`, `missed`, `unplanned`), as `app.api.matched` gives it: the shared
 `PlanSession` and `CalendarActivity` do not change, and what a week adds up to
-still counts only activities. The coach's tool `get_week` reads this answer and
-takes none of the match: what the coach reads of it is step 10's.
+still counts only activities.
 
 Since step 4 of stage 4 the answer holds readiness (`readiness`) when its weeks
 hold the athlete's today: `app.athlete.recovery` works it out from the wellness
-days the answer reads in one query, and nothing is stored. The coach's tool
-`get_week` takes none of it either: what the coach reads of readiness is step
-10's.
+days the answer reads in one query, and nothing is stored.
+
+Since step 10 of stage 4 the coach's tool `get_week` copies both from this answer:
+each planned session's class and pair, each activity's session or that nothing
+planned it, and readiness with no value of a signal (the athlete's pick 1a).
 """
 
 import math

@@ -20,12 +20,22 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event, select
 from sqlalchemy.orm import Session
 
+from app.chat.tools.planned_session import GET_PLANNED_SESSION
 from app.db.models import Activity, ActivityStream, Athlete
 from app.ingestion.encoding import encode_samples
 from app.main import create_app
 from app.planner.model import Item, PlannedHrCeiling, PlannedStep, StepKind
 from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, store_plan
-from tests.api.test_matched import CALENDAR, MON, NOW, THRESHOLDS, day, one_step
+from tests.api.test_matched import (
+    CALENDAR,
+    MON,
+    NOW,
+    THRESHOLDS,
+    as_the_coach,
+    coach_done,
+    day,
+    one_step,
+)
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -562,3 +572,86 @@ def test_measuring_reads_one_query_more(api: TestClient, engine: Engine, athlete
     assert [one for one in reading if "activity_stream" in one] == [
         one for one in reading if one not in before
     ]
+
+
+# --- what the coach reads of it (step 10 of stage 4) ------------------------------------------
+
+
+def coach_measured(api: TestClient, engine: Engine, athlete: Athlete, session_id: uuid.UUID) -> Any:
+    found = as_the_coach(api, engine, athlete, GET_PLANNED_SESSION, {"session_id": str(session_id)})
+    return found["done"]
+
+
+def test_the_coach_reads_a_key_sessions_work_with_each_count_of_seconds_named_so(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    session_id = stored(
+        engine, athlete, *THREE_BY_TWENTY, channels={"power": three_by_twenty_ridden()}
+    )
+
+    done = coach_measured(api, engine, athlete, session_id)
+
+    assert done == coach_done(done_of(api, session_id))
+    assert measured_of(done) == (
+        {
+            "channel": "power",
+            "seconds": 60,
+            "found_seconds": 60,
+            "in_range_seconds": 20,
+            "below_seconds": 20,
+            "above_seconds": 20,
+            # The page's `rest`, renamed: no key of a result holds "rest" (world's guard).
+            "missing_seconds": 0,
+            "in_share": 0.333333,
+        },
+        None,
+        None,
+        None,
+    )
+
+
+def test_the_coach_reads_a_ceiling_over(api: TestClient, engine: Engine, athlete: Athlete) -> None:
+    session_id = stored(engine, athlete, *UNDER_A_CEILING, channels=ceiling_ridden(3))
+
+    done = coach_measured(api, engine, athlete, session_id)
+
+    assert done == coach_done(done_of(api, session_id))
+    assert done["ceiling"] == {
+        "ceiling_bpm": 155,
+        "seconds": 40,
+        "above_seconds": 3,
+        "share_above": 0.075,
+        "over": True,
+    }
+    assert done["ceiling_unchecked"] is None
+
+
+def test_the_coach_reads_why_a_ceiling_is_not_checked(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    session_id = stored(
+        engine,
+        athlete,
+        repeat(2, work(20, no_beats=True), easy("recovery", 3)),
+        channels=ceiling_ridden(3),
+    )
+
+    done = coach_measured(api, engine, athlete, session_id)
+
+    assert done == coach_done(done_of(api, session_id))
+    assert (done["ceiling"], done["ceiling_unchecked"]) == (
+        None,
+        unchecked("no_lthr", "The plan held no LTHR, so the ceiling has no beats."),
+    )
+
+
+def test_the_coach_reads_why_work_is_not_measured(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    session_id = stored(engine, athlete, work(4), fetched=False)
+
+    done = coach_measured(api, engine, athlete, session_id)
+
+    assert measured_of(done) == unmeasured(
+        "not_fetched", "The activity's recording is not fetched yet."
+    )

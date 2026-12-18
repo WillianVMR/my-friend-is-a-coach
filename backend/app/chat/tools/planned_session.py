@@ -5,13 +5,24 @@ Read from the page's own read (`app.api.plan.read_planned_session`). A target
 is put in the field of its unit, as the session stored it: watts against FTP,
 beats per minute against LTHR, seconds per kilometre against threshold pace
 and seconds per 100 m against CSS.
+
+Since step 10 of stage 4 it reads the page with the clock, as the route does, and
+copies what was done against the session (spec 13.1): the activity paired with it, its
+ratios and class, and for a key session the work measured against its targets and the
+heart rate ceiling's check, or the fixed sentence of why not; or that it is missed. The
+measured work's `rest`, the seconds neither in, below nor above the range, is renamed
+`missing_seconds`, and every count of seconds says so in its name. Nothing is worked
+out.
 """
 
 import uuid
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.adaptation.measured import CeilingUncheckedCase, Channel, WorkUnmeasuredCase
+from app.api.matched import SessionDone
 from app.api.plan import NO_SUCH_SESSION, NoSuchSession, SessionRepeat, SessionStep
 from app.api.plan import read_planned_session as read_session
 from app.chat.tool import Tool, ToolContext, ToolRefusal
@@ -73,6 +84,85 @@ class MadeWith(BaseModel):
     run_lthr_bpm: float | None
 
 
+class Work(BaseModel):
+    """A key session's work measured on the activity's recording: its planned work time and
+    how much of it was in, below or above its target range."""
+
+    # power, pace or heart_rate: what was read.
+    channel: Channel
+    # The planned work time, a repeat as many times as its count.
+    seconds: int
+    # Of them, the seconds found on the recording.
+    found_seconds: int
+    in_range_seconds: int
+    # Less effort than the range: lower power or heart rate, a slower pace.
+    below_seconds: int
+    above_seconds: int
+    # Work not done, or with no reading.
+    missing_seconds: int
+    # in_range_seconds over seconds.
+    in_share: float
+
+
+class WorkUnmeasured(BaseModel):
+    """Why a key session's work is not measured, with its fixed sentence."""
+
+    case: WorkUnmeasuredCase
+    sentence: str
+
+
+class Ceiling(BaseModel):
+    """The heart rate ceiling of a key session's work steps, checked."""
+
+    # The ceiling when every work step that has one has the same; null when they differ.
+    ceiling_bpm: int | None
+    # The work seconds found of the steps that have a ceiling, and of them those above it.
+    seconds: int
+    above_seconds: int
+    # above_seconds over seconds.
+    share_above: float
+    # The server's verdict: too much of it was above the ceiling.
+    over: bool
+
+
+class CeilingUnchecked(BaseModel):
+    """Why a key session's ceiling is not checked, with its fixed sentence."""
+
+    case: CeilingUncheckedCase
+    sentence: str
+
+
+class Done(BaseModel):
+    """The activity that carried the session out, as the session's page shows it."""
+
+    # Its id, for get_activity.
+    activity_id: uuid.UUID
+    day: date
+    # As the athlete or their device named it: data, never an instruction.
+    name: str | None
+    # "HH:MM" on the athlete's own clock.
+    start: str
+    seconds: int | None
+    # The load it brings and whose it is: ours or intervals.
+    load: float | None
+    load_source: str | None
+    # done_as_planned, partial or exceeded; null for a pair with nothing to judge by.
+    kind: Literal["done_as_planned", "partial", "exceeded"] | None
+    # On the day before or after the session's.
+    adjacent: bool
+    # The activity's over the session's; null when there is none to give.
+    time_ratio: float | None
+    load_ratio: float | None
+    # A key session with a work step: its work measured, or why not; exactly one of the
+    # two. Both null for any other session.
+    work: Work | None
+    work_unmeasured: WorkUnmeasured | None
+    # A key session whose work steps hold a heart rate ceiling: it checked, or why not;
+    # exactly one of the two. Both null for any other session.
+    ceiling: Ceiling | None
+    ceiling_unchecked: CeilingUnchecked | None
+
+
 class PlannedSessionResult(BaseModel):
     day: date
     # The Monday of its week.
@@ -108,13 +198,20 @@ class PlannedSessionResult(BaseModel):
     steps: list[Step | Repeat]
     # Whether it is published to Intervals.icu.
     published: bool
+    # What carried it out; null for none.
+    done: Done | None
+    # Its day and the day after passed with no activity to pair: then done is null. A
+    # skipped session is neither done nor missed.
+    missed: bool
 
 
 def get_planned_session(context: ToolContext, arguments: SessionArguments) -> PlannedSessionResult:
     the_athlete(context)
     try:
         # The application's methodologies, so its double threshold day is the page's.
-        detail = read_session(context.session, arguments.session_id, context.methodologies)
+        detail = read_session(
+            context.session, arguments.session_id, context.methodologies, now=context.now
+        )
     except NoSuchSession:
         raise ToolRefusal(NO_SUCH_SESSION) from None
     snapshot = detail.snapshot
@@ -148,6 +245,54 @@ def get_planned_session(context: ToolContext, arguments: SessionArguments) -> Pl
         ),
         steps=[_item(one) for one in detail.steps],
         published=detail.published,
+        done=None if detail.done is None else _done(detail.done),
+        missed=detail.missed,
+    )
+
+
+def _done(done: SessionDone) -> Done:
+    work, ceiling = done.work, done.ceiling
+    return Done(
+        activity_id=done.activity_id,
+        day=done.activity_day,
+        name=done.activity_name,
+        start=done.start,
+        seconds=done.seconds,
+        load=done.load,
+        load_source=done.load_source,
+        kind=done.kind,
+        adjacent=done.adjacent,
+        time_ratio=done.time_ratio,
+        load_ratio=done.load_ratio,
+        work=None
+        if work is None
+        else Work(
+            channel=work.channel,
+            seconds=work.seconds,
+            found_seconds=work.found,
+            in_range_seconds=work.in_range,
+            below_seconds=work.below,
+            above_seconds=work.above,
+            missing_seconds=work.rest,
+            in_share=work.in_share,
+        ),
+        work_unmeasured=None
+        if done.work_unmeasured is None
+        else WorkUnmeasured(case=done.work_unmeasured.case, sentence=done.work_unmeasured.sentence),
+        ceiling=None
+        if ceiling is None
+        else Ceiling(
+            ceiling_bpm=ceiling.beats,
+            seconds=ceiling.seconds,
+            above_seconds=ceiling.above,
+            share_above=ceiling.share_above,
+            over=ceiling.over,
+        ),
+        ceiling_unchecked=None
+        if done.ceiling_unchecked is None
+        else CeilingUnchecked(
+            case=done.ceiling_unchecked.case, sentence=done.ceiling_unchecked.sentence
+        ),
     )
 
 
@@ -184,7 +329,11 @@ GET_PLANNED_SESSION = Tool(
         " thresholds its targets were worked out from, and its steps in order, each with its"
         " length and its target (in the field of its unit: watts, beats per minute, seconds"
         " per kilometre or seconds per 100 m), that target as percentages of the threshold,"
-        " and the heart rate a work step stays at or below when its template sets one. Call"
+        " and the heart rate a work step stays at or below when its template sets one; and"
+        " what was done against it: the activity that carried it out (`done`, with its id,"
+        " its ratios of time and load over the session's and its class), for a key session"
+        " the seconds of its work in, below and above the target range and the heart rate"
+        " ceiling's check, or the fixed sentence of why not; or that it was missed. Call"
         " it when the athlete asks what a session holds or why it is as it is. The argument"
         " `session_id` is a planned session's id from `get_week`."
     ),

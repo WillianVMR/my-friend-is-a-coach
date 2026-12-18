@@ -166,6 +166,8 @@ from pydantic import ValidationError
 
 from app.api.planned import made_session
 from app.athlete.availability import Limits, Window, clock_text
+from app.athlete.recovery import LABEL as READINESS_LABEL
+from app.athlete.recovery import SIGNALS, STATE_SENTENCES
 from app.athlete.week import week_of
 from app.chat.contract import (
     JSON,
@@ -244,7 +246,9 @@ from app.chat.tools.week import (
     DoneSums,
     PlannedItem,
     PlannedSums,
+    ReadinessSignal,
     WeekDay,
+    WeekReadiness,
     WeekResult,
 )
 from app.editing.commands import Editing, Held, MoveSession, Refusal, WriteSessions, apply
@@ -509,6 +513,16 @@ THIRD_HELD = "The third question held as the adapter expects."
 
 # --- the sessions question -----------------------------------------------------------------------
 
+# Readiness as `get_week` gives it on a week that holds today with no wellness day stored.
+NO_WELLNESS = WeekReadiness(
+    state="no_recent_data",
+    day=None,
+    of_today=False,
+    signals=[ReadinessSignal(signal=one, state="not_enough_data") for one in SIGNALS],
+    sentence=STATE_SENTENCES["no_recent_data"],
+    label=READINESS_LABEL,
+)
+
 # What `get_week` is answered with, whatever day it asked: the made-up week, nothing planned
 # and nothing done, built from the tool's own result model.
 MADE_UP_WEEK_READ = WeekResult(
@@ -529,6 +543,7 @@ MADE_UP_WEEK_READ = WeekResult(
     ),
     planned=None,
     days=[WeekDay(day=_on(day), planned=[], done=[]) for day in range(7)],
+    readiness=None,
 )
 WEEK_READ_RESULT = MADE_UP_WEEK_READ.model_dump_json()
 WEEK_READ_TOOL = GET_WEEK.name
@@ -1305,8 +1320,12 @@ def under_way_week_read(read: ReadWeek) -> WeekResult:
             locked=one.locked,
             skipped=False,
             written=True,
+            # Made up: nothing of the week is judged.
+            kind=None,
+            done_by=None,
         )
 
+    today = read.editing.today
     return WeekResult(
         first_day=week.first_day,
         last_day=week.last_day,
@@ -1340,6 +1359,9 @@ def under_way_week_read(read: ReadWeek) -> WeekResult:
             )
             for day in week.days
         ],
+        # The week under way holds today, with no wellness day; the week of the changes
+        # question does not.
+        readiness=NO_WELLNESS if week.first_day <= today <= week.last_day else None,
     )
 
 

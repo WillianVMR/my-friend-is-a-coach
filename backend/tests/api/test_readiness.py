@@ -7,7 +7,8 @@ mean is 51.25, above the band's top of 51: amber, by resting heart rate alone.
 """
 
 import json
-from collections.abc import Iterator
+import math
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -195,7 +196,7 @@ def test_readiness_costs_one_query_and_only_when_the_weeks_hold_today(
     assert all(one.lstrip().upper().startswith("SELECT") for one in with_today)
 
 
-# --- the coach's tools read none of it (step 10's) ------------------------------------------
+# --- what the coach reads of it (step 10 of stage 4) ----------------------------------------
 
 
 def as_the_coach(api: TestClient, engine: Engine, athlete: Athlete, day: str) -> Any:
@@ -212,6 +213,22 @@ def as_the_coach(api: TestClient, engine: Engine, athlete: Athlete, day: str) ->
         return json.loads(GET_WEEK.run(context, validated).model_dump_json())
 
 
+def red_today() -> dict[int, Values]:
+    # Today's HRV below its band and resting heart rate above it (tests.athlete.test_recovery).
+    days = history()
+    days[0]["hrv"] = math.exp(3.75)
+    days[0]["resting_hr"] = 52
+    return days
+
+
+def leaves(value: Any) -> list[Any]:
+    if isinstance(value, dict):
+        return [leaf for one in value.values() for leaf in leaves(one)]
+    if isinstance(value, list):
+        return [leaf for one in value for leaf in leaves(one)]
+    return [value]
+
+
 def keys_of(value: Any) -> set[str]:
     if isinstance(value, dict):
         return set(value) | {key for one in value.values() for key in keys_of(one)}
@@ -220,19 +237,72 @@ def keys_of(value: Any) -> set[str]:
     return set()
 
 
-def test_the_coachs_week_is_unchanged_by_readiness(
-    api: TestClient, engine: Engine, athlete: Athlete
+@pytest.mark.parametrize(
+    ("days", "state"),
+    [
+        (history, "green"),
+        (amber_today, "amber"),
+        (red_today, "red"),
+        # One day alone: no baseline.
+        (lambda: {0: history()[0]}, "not_enough_data"),
+        (dict, "no_recent_data"),
+    ],
+)
+def test_the_coachs_week_that_holds_today_gives_readiness_as_the_calendar_does(
+    api: TestClient,
+    engine: Engine,
+    athlete: Athlete,
+    days: Callable[[], dict[int, Values]],
+    state: str,
 ) -> None:
-    """`get_week` reads the Calendar's read, which now holds readiness on today's week: its
-    result is the same with the wellness days as without them, is still the Calendar's week
-    as the tool always selected it, and holds nothing of readiness."""
-    before = as_the_coach(api, engine, athlete, "2026-12-01")
-    store(engine, athlete, amber_today())
+    """`get_week` copies the Calendar's readiness on today's week: the verdict, the day judged,
+    the sentence and label, and each signal's state, never a value (pick 1a, decided by the
+    athlete on 2026-12-18)."""
+    store(engine, athlete, days())
     calendar = api.get(CALENDAR, params=TODAYS_WEEK).json()
-    # Not vacuous: the Calendar's answer holds readiness.
-    assert calendar["readiness"]["state"] == "amber"
 
     found = as_the_coach(api, engine, athlete, "2026-12-01")
-    assert found == before
+
     assert found == as_the_tool(calendar)
-    assert not keys_of(found) & {"readiness", "signals", "of_today"}
+    assert found["readiness"] == calendar["readiness"]
+    assert found["readiness"]["state"] == state
+    assert set(found["readiness"]) == {"state", "day", "of_today", "signals", "sentence", "label"}
+    assert found["readiness"]["label"] == "Decision support, not a medical judgment."
+    # No value of a signal: readiness holds no number at all, and no key would hold one.
+    numbers = [
+        one
+        for one in leaves(found["readiness"])
+        if isinstance(one, int | float) and not isinstance(one, bool)
+    ]
+    assert numbers == []
+    assert not keys_of(found) & {"hrv", "resting_hr", "sleep_seconds", "value", "values"}
+
+
+def test_the_coachs_red_week_names_both_flags(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    store(engine, athlete, red_today())
+
+    readiness = as_the_coach(api, engine, athlete, "2026-12-01")["readiness"]
+
+    assert readiness == {
+        "state": "red",
+        "day": "2026-12-01",
+        "of_today": True,
+        "signals": [
+            {"signal": "hrv", "state": "flagged"},
+            {"signal": "resting_hr", "state": "flagged"},
+            {"signal": "sleep", "state": "fine"},
+        ],
+        "sentence": "HRV below your usual range. Resting heart rate above your usual range.",
+        "label": "Decision support, not a medical judgment.",
+    }
+
+
+def test_the_coachs_week_that_does_not_hold_today_has_no_readiness(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    store(engine, athlete, amber_today())
+
+    for day in ("2026-11-25", "2026-12-08"):
+        assert as_the_coach(api, engine, athlete, day)["readiness"] is None

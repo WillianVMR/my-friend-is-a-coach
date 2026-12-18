@@ -15,6 +15,7 @@ from app.athlete.compute import MODEL_VERSION
 from app.chat.tools.activity import GET_ACTIVITY
 from app.db.models import Activity
 from app.methodology.loader import Installed
+from tests.api.test_matched import coach_planned
 from tests.chat.tools.world import RIDE_DAY, Rows, add, call, read, refusal
 
 pytestmark = pytest.mark.db
@@ -59,6 +60,9 @@ def test_a_ride_is_its_page(engine: Engine, installed: Installed, rows: Rows) ->
         "choice": None,
         "copies": [],
         "flags": [{"kind": "power_spike", "start_seconds": 120.0, "end_seconds": 125.0}],
+        # No plan generated its week: nothing planned it, and it is not unplanned.
+        "planned": None,
+        "unplanned": False,
     }
 
 
@@ -108,6 +112,8 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
             {key: one[key] for key in ("kind", "start_seconds", "end_seconds")}
             for one in page["flags"]
         ],
+        "planned": coach_planned(page["planned"]),
+        "unplanned": page["unplanned"],
     }
 
 
