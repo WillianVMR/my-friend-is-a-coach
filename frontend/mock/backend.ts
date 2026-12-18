@@ -10082,6 +10082,9 @@ function underWayChanges(week: PlannedWeek): ChangeEntry[] {
  *   dropped          yesterday's key session not done, and dropped: no day can take it
  *   refused          as red-move, and Apply is refused: the week is no longer as previewed
  *
+ * Under red-move, red-ease and refused, readiness is red on every screen that
+ * says it (the report's block, the Calendar), whatever `readiness=` says.
+ *
  * The rules here are this stand-in's and thin: the next key session is a key
  * session today or tomorrow, a key session not done is any key session before
  * today, and a free day one with no session. What is moved or added is placed
@@ -15502,9 +15505,17 @@ export function mockBackend(): Plugin {
         const planScene = planSceneOf(request.headers.referer)
         const publishScene = publishSceneOf(request.headers.referer)
         const sportScene = sportSceneOf(request.headers.referer)
-        const readinessScene = readinessSceneOf(request.headers.referer)
         const reportScene = reportSceneOf(request.headers.referer)
         const adaptScene = adaptSceneOf(request.headers.referer)
+        // A scene of adapting the week on red readiness makes readiness red
+        // on every screen that says it, the report's block among them, so
+        // the page says one readiness.
+        const readinessScene: ReadinessScene =
+          adaptScene === 'red-move' ||
+          adaptScene === 'red-ease' ||
+          adaptScene === 'refused'
+            ? 'red'
+            : readinessSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           // The coach's routes write their own answers: a turn's is a stream.
           if (coach(method, url, sent, request.headers.referer, response)) {
