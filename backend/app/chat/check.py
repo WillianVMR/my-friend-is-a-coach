@@ -850,6 +850,7 @@ MADE_UP_REPORT = AdaptationReportResult(
             rule="advances",
             sentence=LEVEL_SENTENCES["advances"],
             template_id=_SHORT,
+            name="Made-up short intervals",
             level=1,
             after=2,
             counted=2,

@@ -36,6 +36,7 @@ def a_report(
     monday: date = LAST_MONDAY,
     *,
     made_at: datetime = MADE_AT,
+    methodology: tuple[str, str] = ("polarized", HASH),
     **kwargs: Any,
 ) -> uuid.UUID:
     """The made-up report stored for `athlete_id` as the week of `monday`, its week and the
@@ -48,8 +49,8 @@ def a_report(
             athlete_id=athlete_id,
             week_start=monday,
             made_at=made_at,
-            methodology_id="polarized",
-            methodology_hash=HASH,
+            methodology_id=methodology[0],
+            methodology_hash=methodology[1],
             content=content,
         )
         session.add(row)
@@ -182,6 +183,8 @@ def test_the_report_gives_the_week_its_sessions_and_its_changes_with_their_rules
         "rule": "advances",
         "sentence": LEVEL_SENTENCES["advances"],
         "template_id": SHORT,
+        # The file the report names is not installed (a made-up hash).
+        "name": None,
         "level": 1,
         "after": 2,
         "counted": 2,
@@ -284,3 +287,18 @@ def test_before_the_first_sync_the_tool_refuses(engine: Engine, installed: Insta
         refusal(engine, installed, uuid.uuid7(), GET_ADAPTATION_REPORT, {"week": None})
         == NO_ATHLETE
     )
+
+
+def test_a_templates_name_is_copied_from_the_file_the_report_names_when_installed(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # Since step 7 of stage 4 a template's change carries its name, as Planning shows it.
+    polarized = installed["polarized_80_20"]
+    a_report(engine, rows.athlete_id, methodology=("polarized_80_20", polarized.sha256))
+
+    found = call(engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, {"week": None})
+
+    (template,) = [one for one in found["changes"] if one["part"] == "template"]
+    assert (template["template_id"], template["name"]) == (SHORT, "Short intervals")
+    route = api.get("/api/v1/adaptation/report").json()
+    assert found == as_the_tool(route)

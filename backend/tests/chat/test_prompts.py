@@ -431,6 +431,8 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("levels", [AdaptationReportResult]),
         ("level", [ReportTemplate, ReportLevel]),
         ("after", [ReportTemplate]),
+        # Since step 7 of stage 4 a template change carries its name, as Planning shows it.
+        ("name", [ReportTemplate]),
         ("basis", []),
         ("template", []),
         ("proposal", []),

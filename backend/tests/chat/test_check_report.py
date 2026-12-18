@@ -24,7 +24,7 @@ from app.chat.check import (
     run_check,
 )
 from app.chat.contract import ChatProvider, ToolCall
-from app.chat.tools.adaptation_report import AdaptationReportResult
+from app.chat.tools.adaptation_report import AdaptationReportResult, ReportTemplate
 from app.methodology.loader import LoadedMethodology
 from tests.chat.standin import Script, StandIn
 from tests.chat.test_check import CALL, Clock, asks_the_tool, says, settings_of
@@ -91,6 +91,8 @@ def test_the_made_up_report_is_the_tools_own_model_above_its_target_with_a_templ
     basis, template = MADE_UP_REPORT.changes
     assert (basis.rule, basis.sentence) == ("raise_held", BASIS_SENTENCES["raise_held"])
     assert (template.rule, template.sentence) == ("advances", LEVEL_SENTENCES["advances"])
+    assert isinstance(template, ReportTemplate)
+    assert template.name == "Made-up short intervals"
     assert [one.kind for one in MADE_UP_REPORT.sessions] == [
         "done_as_planned",
         "exceeded",

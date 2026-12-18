@@ -128,6 +128,9 @@ class ReportTemplate(BaseModel):
     rule: LevelRule
     sentence: str
     template_id: str
+    # The template's name as the methodology file gives it, copied from the route's
+    # answer; null when that file is no longer installed.
+    name: str | None
     # Indexes of its levels, from 0.
     level: int
     after: int
@@ -185,7 +188,7 @@ def get_adaptation_report(
     row = None if monday is None else newest_report(context.session, context.athlete_id, monday)
     if row is None:
         raise ToolRefusal(NO_REPORT)
-    return _result(answer_of(row))
+    return _result(answer_of(row, context.methodologies))
 
 
 def _result(answer: AdaptationReportAnswer) -> AdaptationReportResult:
@@ -258,6 +261,7 @@ def _change(
             rule=one.rule,
             sentence=one.sentence,
             template_id=one.template_id,
+            name=one.name,
             level=one.level,
             after=one.after,
             counted=one.counted,
@@ -284,7 +288,8 @@ GET_ADAPTATION_REPORT = Tool(
         " planned, partial, exceeded or missed) and the activity that carried it out with"
         " its ratios, the activities no session planned, the changes for the next week each"
         " with its rule and the rule's fixed sentence (what the next week builds on, each key"
-        " template's level now and after with the sessions that counted, an FTP proposal"
+        " template's name, null when its file is gone, and its level now and after with the"
+        " sessions that counted, an FTP proposal"
         " that stands), and the level Generate would take for each key template. Call it"
         " when the athlete asks how a past week went or what the report says. The argument"
         " `week` is the Monday of the week judged, as YYYY-MM-DD, or null for the newest"
