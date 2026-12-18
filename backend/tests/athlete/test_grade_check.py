@@ -41,15 +41,23 @@ def add_run(
     threshold: float | None = None,
     pace_load: float | None = None,
 ) -> None:
-    """One made-up activity in columns every revision since 0018 has, and its streams."""
+    """One made-up activity in columns every revision since 0006 has, and its streams.
+
+    Intervals.icu's threshold pace and load from pace go into the payload, where
+    the command reads them.
+    """
     activity = uuid.uuid7()
+    raw = {
+        **raw,
+        **({} if threshold is None else {"threshold_pace": threshold}),
+        **({} if pace_load is None else {"pace_load": pace_load}),
+    }
     connection.execute(
         text(
             "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
-            "local_date, moving_seconds, distance_m, indoor, raw, deleted_at, "
-            "intervals_threshold_pace, intervals_pace_load) values (:id, :athlete, :name, "
-            ":sport, 'Run', now(), current_date, 600, 1800, :indoor, cast(:raw as jsonb), "
-            "case when :deleted then now() end, :threshold, :pace_load)"
+            "local_date, moving_seconds, distance_m, indoor, raw, deleted_at) values (:id, "
+            ":athlete, :name, :sport, 'Run', now(), current_date, 600, 1800, :indoor, "
+            "cast(:raw as jsonb), case when :deleted then now() end)"
         ),
         {
             "id": activity,
@@ -59,8 +67,6 @@ def add_run(
             "indoor": indoor,
             "raw": json.dumps(raw),
             "deleted": deleted,
-            "threshold": threshold,
-            "pace_load": pace_load,
         },
     )
     for channel, samples in channels.items():
@@ -221,10 +227,13 @@ def test_its_transaction_refuses_a_write(engine: Engine, monkeypatch: pytest.Mon
 
 
 @pytest.mark.fresh_schema
-def test_it_runs_on_a_database_without_migration_0037(
+def test_it_runs_on_a_database_as_far_behind_as_migration_0006(
     migrated_database: str, engine: Engine
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "0036")
+    # The local copy it is run on was at 0006: the activity table there has none
+    # of the columns 0018, 0020 and 0037 added. Downgraded for real, so a column
+    # named by any statement of the command that 0006 lacks fails here.
+    command.downgrade(alembic_config(migrated_database), "0006")
     store_runs(engine)
     out = io.StringIO()
 

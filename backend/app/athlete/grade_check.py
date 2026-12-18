@@ -10,10 +10,17 @@ counts and aggregates only: never a date, a name, an id, a pace, a distance or a
 load of one run.
 
 It prints which database it reads first, host and name, never a password. It opens
-a read-only transaction and writes nothing. It works on a database that does not
-have migration 0037 yet: it selects the columns it needs by name, reads
-Intervals.icu's `gap` from the stored payload, and works each factor out in memory
-from the stored streams, whatever factor is stored.
+a read-only transaction and writes nothing.
+
+The database it reads may be many migrations behind (the local copy it is run on
+was at 0006), so it relies only on columns that every revision since 0006 has, and
+names each one: of `activity`, `id`, `sport`, `indoor`, `moving_seconds`,
+`distance_m`, `raw`, `deleted_at` and `is_canonical` (the last two are what
+`Activity.counts` reads); of `activity_stream`, `activity_id`, `channel` and
+`data`. Intervals.icu's `gap`, `threshold_pace` and `pace_load` are read from the
+stored payload (`raw`), each only where it is a JSON number, as the sync and
+migrations 0018 and 0037 read them, never from the columns they later fill. Each
+factor is worked out in memory from the stored streams, whatever factor is stored.
 
 Intervals.icu's `gap` is read as a speed in metres per second (`GAP_READ_AS`), the
 unit of the other speeds of the same record. That is a Verify (spec 7.1): the facts
@@ -27,7 +34,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TextIO
 
-from sqlalchemy import Engine, Float, and_, case, cast, func, select, text
+from sqlalchemy import ColumnElement, Engine, Float, and_, case, cast, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -100,22 +107,18 @@ def measure(session: Session) -> GradeReport:
     report = GradeReport()
     on_distance = [0, 0]
     on_their_factor = [0, 0]
-    gap = case(
-        (
-            func.jsonb_typeof(Activity.raw["gap"]) == "number",
-            cast(Activity.raw["gap"].astext, Float),
-        ),
-        else_=None,
-    )
+    gap_sent = _a_json_number("gap")
+    threshold_sent = _a_json_number("threshold_pace")
+    pace_load_sent = _a_json_number("pace_load")
     rows = session.execute(
         select(
             Activity.id,
             Activity.indoor,
             Activity.moving_seconds,
             Activity.distance_m,
-            Activity.intervals_threshold_pace,
-            Activity.intervals_pace_load,
-            gap,
+            threshold_sent,
+            pace_load_sent,
+            gap_sent,
         ).where(and_(Activity.counts, Activity.sport == "run"))
     ).all()
     for activity_id, indoor, moving, distance, threshold, pace_load, their_gap in rows:
@@ -246,6 +249,14 @@ def main(*, settings: Settings | None = None) -> int:
     return 0
 
 
+def _a_json_number(name: str) -> ColumnElement[float | None]:
+    """A field of the stored payload as a number, or null where it is no JSON number."""
+    return case(
+        (func.jsonb_typeof(Activity.raw[name]) == "number", cast(Activity.raw[name].astext, Float)),
+        else_=None,
+    )
+
+
 def _average_speed(moving: int | None, distance: float | None) -> float | None:
     if moving is None or moving <= 0 or distance is None or distance <= 0:
         return None
@@ -268,7 +279,11 @@ def _near(read_as_speed: float, speed: float) -> bool:
 
 
 def _count_load(
-    counted: list[int], moving: int | None, distance: float, threshold: float, theirs: float
+    counted: list[int],
+    moving: int | None,
+    distance: float | None,
+    threshold: float,
+    theirs: float,
 ) -> None:
     worked_out = paced_comparison_load("run", moving, distance, threshold)
     if worked_out is None:
