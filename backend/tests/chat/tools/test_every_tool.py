@@ -15,6 +15,7 @@ from sqlalchemy import Engine
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
 from app.methodology.loader import Installed
+from tests.chat.tools.test_adaptation_report import a_report
 from tests.chat.tools.test_plan import BRIEF
 from tests.chat.tools.world import (
     MONDAY,
@@ -33,6 +34,7 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
     "get_planned_session": {"session_id": "01940000-0000-7000-8000-000000000000"},
     "get_plan": {},
     "get_activity": {"activity_id": "01940000-0000-7000-8000-000000000000"},
+    "get_adaptation_report": {"week": None},
     "get_load_history": {"first_day": "2027-01-01", "last_day": "2027-01-13", "series": "all"},
     "get_methodology": {},
     "get_brief_options": {},
@@ -96,6 +98,7 @@ def test_the_registry_holds_the_tools_in_their_order() -> None:
         ("get_planned_session", "Reading a planned session"),
         ("get_plan", "Reading your plan"),
         ("get_activity", "Reading an activity"),
+        ("get_adaptation_report", "Reading the weekly report"),
         ("get_load_history", "Reading your training load"),
         ("get_methodology", "Reading the methodology"),
         ("get_brief_options", "Reading what the week's brief may set"),
@@ -104,7 +107,7 @@ def test_the_registry_holds_the_tools_in_their_order() -> None:
         ("propose_changes", "Proposed a change"),
     ]
     assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
-    assert len(set(TOOLS)) == 11
+    assert len(set(TOOLS)) == 12
     # Only the drafts run at most once in one answer of the model, counted together.
     assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == [
         "propose_brief",
@@ -182,11 +185,13 @@ def unit_of(path: str) -> str | None:
         return "duration"
     if key == "meters" or key.endswith(("_m", "_meters")):
         return "distance"
+    if key == "ratio" or key.endswith("_ratio"):
+        return "ratio"
     return None
 
 
 def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
-    by_unit: dict[str, list[str]] = {"duration": [], "distance": [], "pace": []}
+    by_unit: dict[str, list[str]] = {"duration": [], "distance": [], "pace": [], "ratio": []}
     for path in every_field():
         unit = unit_of(path)
         if unit is not None:
@@ -202,11 +207,24 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_planned_session.seconds",
             "get_planned_session.steps.seconds",
             "get_planned_session.steps.steps.seconds",
+            "get_planned_session.done.seconds",
+            "get_planned_session.done.work.seconds",
+            "get_planned_session.done.work.found_seconds",
+            "get_planned_session.done.work.in_range_seconds",
+            "get_planned_session.done.work.below_seconds",
+            "get_planned_session.done.work.above_seconds",
+            "get_planned_session.done.work.missing_seconds",
+            "get_planned_session.done.ceiling.seconds",
+            "get_planned_session.done.ceiling.above_seconds",
             "get_plan.plan.brief.long.seconds",
             "get_activity.moving_seconds",
             "get_activity.elapsed_seconds",
             "get_activity.flags.start_seconds",
             "get_activity.flags.end_seconds",
+            "get_activity.planned.seconds",
+            "get_adaptation_report.sessions.seconds",
+            "get_adaptation_report.sessions.done.seconds",
+            "get_adaptation_report.unplanned.seconds",
             "get_methodology.distribution.short_week_under_seconds",
             "get_methodology.distribution.short_week_tolerance_seconds",
             "get_methodology.templates.steps.seconds",
@@ -267,6 +285,16 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_activity.threshold_pace_s_per_km",
             "get_activity.css_s_per_100m",
         ],
+        # A ratio supports its percent whatever its size (step 10 of stage 4).
+        "ratio": [
+            "get_planned_session.done.time_ratio",
+            "get_planned_session.done.load_ratio",
+            "get_activity.planned.time_ratio",
+            "get_activity.planned.load_ratio",
+            "get_adaptation_report.load.ratio",
+            "get_adaptation_report.sessions.done.time_ratio",
+            "get_adaptation_report.sessions.done.load_ratio",
+        ],
     }
 
 
@@ -278,8 +306,9 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
     """On rows that hold a stream, a raw payload with a position, ids of Intervals.icu, the
-    athlete's name, a heart-rate weighting and a resting heart rate, and a week generated
-    with a brief."""
+    athlete's name, a heart-rate weighting and a resting heart rate, a week generated with a
+    brief, and a weekly report."""
+    a_report(engine, rows.athlete_id)
     generated = api.post(
         "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
     )
@@ -299,6 +328,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
                 ("get_activity", {"activity_id": str(one)})
                 for one in (rows.ride_id, rows.run_id, rows.swim_id, rows.hr_run_id)
             ),
+            ("get_adaptation_report", {"week": None}),
             ("get_load_history", SOME_ARGUMENTS["get_load_history"]),
             ("get_methodology", {}),
             ("get_brief_options", {}),
@@ -323,6 +353,7 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
     model reads the numbers the Statistics screen reads."""
     first = TODAY - timedelta(days=179)
     a_long_series(engine, rows.athlete_id, TODAY, 180)
+    a_report(engine, rows.athlete_id)
     generated = api.post(
         "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
     )
@@ -345,6 +376,7 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
             ("get_planned_session", "get_planned_session", {"session_id": session_id}),
             ("get_plan", "get_plan", {}),
             ("get_activity", "get_activity", {"activity_id": str(rows.ride_id)}),
+            ("get_adaptation_report", "get_adaptation_report", {"week": None}),
             (
                 "get_load_history 180 days",
                 "get_load_history",
@@ -373,7 +405,8 @@ def test_no_tool_stores_anything(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient, name: str
 ) -> None:
     """Every table's rows are the same before and after the tool ran, on rows that hold a
-    week generated with a brief."""
+    week generated with a brief and a weekly report."""
+    a_report(engine, rows.athlete_id)
     generated = api.post(
         "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
     )

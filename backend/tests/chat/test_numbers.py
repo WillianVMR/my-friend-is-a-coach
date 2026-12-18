@@ -126,6 +126,24 @@ def test_a_share_supports_its_percent() -> None:
     assert check("100%.", {"weeks": 1}) == ("100",)
 
 
+def test_a_ratio_supports_its_percent_whatever_its_size() -> None:
+    # Step 10 of stage 4: the match's and the weekly report's ratios (ruling 3).
+    assert check("The week was at 120% of its target.", {"load": {"ratio": 1.2}}) == ()
+    assert check("Load 85%, time 150%.", {"load_ratio": 0.85, "time_ratio": 1.5}) == ()
+    assert check("Done at 95.2%.", {"done": {"time_ratio": 0.952381}}) == ()
+    # In a list, its items take the field's name.
+    assert check("At 130%.", {"load_ratio": [1.3]}) == ()
+    # Only a field named so: a number of another field above 1 is not a percent.
+    assert check("At 120%.", {"load": 1.2}) == ("120",)
+    assert check("At 120%.", {"ratios": 1.2, "ratio_of": 1.2}) == ("120",)
+
+
+def test_a_number_no_result_holds_is_still_listed_beside_a_ratio() -> None:
+    result = {"load": {"target": 400, "done": 480, "ratio": 1.2}}
+
+    assert check("You did 480 of 400, 120%, so 125% of the week before.", result) == ("125",)
+
+
 def test_the_length_of_a_list_is_a_count_the_application_gave() -> None:
     result = {"sessions": [{"title": "Endurance"}, {"title": "Endurance"}, {"title": "Rest"}]}
 

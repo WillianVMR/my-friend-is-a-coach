@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.adaptation.report import report_to_json
+from app.api.adaptation import NO_REPORT
 from app.chat import store
 from app.chat.contract import (
     JSON,
@@ -50,8 +52,10 @@ from app.chat.sentences import BAD_ARGUMENTS, NOT_RUN, ONE_BRIEF, TOOL_FAILED, U
 from app.chat.shown import started_line
 from app.chat.store import StoredMessage
 from app.chat.tool import Registry, Tool, ToolContext, ToolRefusal
-from app.db.models import Athlete
+from app.chat.tools import TOOLS
+from app.db.models import AdaptationReport, Athlete
 from app.methodology.loader import LoadedMethodology
+from tests.adaptation.test_report import report as made_up_report
 from tests.chat.standin import MODEL, USAGE, Fails, Script, StandIn, Stream, end
 from tests.strategies import shipped_threshold_tests
 
@@ -254,12 +258,13 @@ class World:
         before: Callable[[Event], None] = lambda event: None,
         should_stop: Callable[[], bool] | None = None,
         about: tuple[store.About, ...] = (),
+        registry: Registry | None = None,
     ) -> Generator[TurnEvent]:
         stop: dict[str, Any] = {} if should_stop is None else {"should_stop": should_stop}
         return run_turn(
             sessions=self.sessions,
             provider=Guarded(provider, self.sessions, before),
-            registry=self.tools.registry(),
+            registry=self.tools.registry() if registry is None else registry,
             instructions=INSTRUCTIONS,
             methodologies=METHODOLOGIES,
             threshold_tests=shipped_threshold_tests(),
@@ -1321,3 +1326,104 @@ def test_a_request_cut_while_storing_after_any_message_is_completed_by_the_next(
     events = world.run(StandIn(rest), text="Ignored.")
 
     assert_completed(world, events)
+
+
+# --- made-up conversations over what the coach reads since step 10 of stage 4 ------------------
+
+
+def a_stored_report(world: World) -> None:
+    """The made-up report of `tests.adaptation.test_report`, stored for the world's athlete:
+    the week of 11 January 2027, 360 done of a target of 300 (a ratio of 1.2, above), the
+    short intervals at level 1 advancing to 2 after 2 of 2 sessions counted."""
+    with Session(world.engine) as session, session.begin():
+        session.add(
+            AdaptationReport(
+                athlete_id=world.athlete_id,
+                week_start=date(2027, 1, 11),
+                made_at=datetime(2027, 1, 18, 0, 27, tzinfo=UTC),
+                methodology_id="polarized",
+                methodology_hash="b" * 64,
+                content=report_to_json(made_up_report()),
+            )
+        )
+
+
+def report_call(id_: str) -> ToolCall:
+    return ToolCall(id=id_, name="get_adaptation_report", arguments={"week": None})
+
+
+def test_a_summary_of_the_report_with_its_numbers_and_a_ratio_as_a_percent_is_not_flagged(
+    world: World,
+) -> None:
+    a_stored_report(world)
+    reply = (
+        "Last week you did 360 of a target of 300, 120% of it. The rule says: The week before"
+        " was above 115% of its target, so the next build week aims at the load done, with no"
+        " raise. Your short intervals counted 2 of 2 and move from level 1 to the next."
+        " Wednesday's ride was partial, at 67% of its planned time."
+    )
+
+    events = world.run(
+        StandIn([asks("Reading the report.", report_call("c1")), says(reply)]),
+        text="How did last week go?",
+        registry=TOOLS,
+    )
+
+    (result,) = results(world.stored())
+    assert not result.is_error
+    assert json.loads(result.content)["load"]["ratio"] == 1.2
+    assert events[-1] == Done(world.stored()[-1].id, (), summed(2))
+
+
+def test_a_summary_of_the_report_with_an_invented_number_is_flagged(world: World) -> None:
+    a_stored_report(world)
+    # Numbers with a decimal: the report's ids are random, and a run of digits in an id
+    # supports the same whole number, so an invented whole number could be supported.
+    reply = (
+        "Last week you did 360 of 300, 120% of it, so next week aims at 380.5, about 125.5%"
+        " of your target."
+    )
+
+    events = world.run(
+        StandIn([asks("Reading the report.", report_call("c1")), says(reply)]),
+        text="How did last week go?",
+        registry=TOOLS,
+    )
+
+    assert world.stored()[-1].unsupported_numbers == ("380.5", "125.5")
+    assert events[-1] == Done(world.stored()[-1].id, ("380.5", "125.5"), summed(2))
+
+
+def test_with_no_report_the_coach_is_told_so_in_the_tools_sentence(world: World) -> None:
+    world.run(
+        StandIn([asks("Reading the report.", report_call("c1")), says("There is no report yet.")]),
+        text="How did last week go?",
+        registry=TOOLS,
+    )
+
+    (result,) = results(world.stored())
+    assert result.is_error
+    assert json.loads(result.content) == {"error": NO_REPORT}
+
+
+def test_readiness_read_from_the_week_holds_no_number_to_support_a_value(world: World) -> None:
+    # With no wellness day stored the week that holds today says no_recent_data; a value of
+    # resting heart rate the coach wrote is flagged, since no result holds one.
+    events = world.run(
+        StandIn(
+            [
+                asks("Reading the week.", week_call("c1")),
+                says("No wellness data for today or yesterday, so your resting heart rate of 48"),
+            ]
+        ),
+        text="Am I ready to train?",
+        registry=TOOLS,
+    )
+
+    (result,) = results(world.stored())
+    readiness = json.loads(result.content)["readiness"]
+    assert (readiness["state"], readiness["label"]) == (
+        "no_recent_data",
+        "Decision support, not a medical judgment.",
+    )
+    assert events[-1] == Done(world.stored()[-1].id, ("48",), summed(2))

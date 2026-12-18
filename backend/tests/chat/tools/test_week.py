@@ -57,6 +57,9 @@ def test_a_week_done_holds_its_activities_by_day_and_what_they_add_up_to(
                     "load_source": "ours",
                     "counts": True,
                     "flags": [],
+                    # No plan generated this week: nothing paired, nothing unplanned.
+                    "carried_out": None,
+                    "unplanned": False,
                 },
             ),
             day(
@@ -72,6 +75,9 @@ def test_a_week_done_holds_its_activities_by_day_and_what_they_add_up_to(
                     "load_source": "ours",
                     "counts": True,
                     "flags": ["power_spike"],
+                    # No plan generated this week: nothing paired, nothing unplanned.
+                    "carried_out": None,
+                    "unplanned": False,
                 },
                 {
                     "id": str(rows.run_id),
@@ -85,6 +91,9 @@ def test_a_week_done_holds_its_activities_by_day_and_what_they_add_up_to(
                     "load_source": "ours",
                     "counts": True,
                     "flags": [],
+                    # No plan generated this week: nothing paired, nothing unplanned.
+                    "carried_out": None,
+                    "unplanned": False,
                 },
             ),
             day("2027-01-13"),
@@ -93,12 +102,34 @@ def test_a_week_done_holds_its_activities_by_day_and_what_they_add_up_to(
             day("2027-01-16"),
             day("2027-01-17"),
         ],
+        # The week holds today, and no wellness day is stored.
+        "readiness": {
+            "state": "no_recent_data",
+            "day": None,
+            "of_today": False,
+            "signals": [
+                {"signal": "hrv", "state": "not_enough_data"},
+                {"signal": "resting_hr", "state": "not_enough_data"},
+                {"signal": "sleep", "state": "not_enough_data"},
+            ],
+            "sentence": "No wellness data for today or yesterday.",
+            "label": "Decision support, not a medical judgment.",
+        },
     }
 
 
 def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
-    """The Calendar's answer for one week, its fields selected and renamed as the tool's."""
+    """The Calendar's answer for one week, its fields selected and renamed as the tool's: the
+    match beside its weeks copied on each session and activity, and readiness as it is (step
+    10 of stage 4)."""
     (week,) = calendar["weeks"]
+    kinds = dict.fromkeys(calendar["missed"], "missed")
+    kinds.update(
+        {one["session_id"]: one["kind"] for one in calendar["matches"] if one["kind"] is not None}
+    )
+    done_by = {one["session_id"]: one["activity_id"] for one in calendar["matches"]}
+    carried_out = {one["activity_id"]: one["session_id"] for one in calendar["matches"]}
+    readiness = calendar["readiness"]
     summary, planned = week["summary"], week["planned"]
     intensity = None if planned is None else planned["intensity"]
     return {
@@ -174,6 +205,8 @@ def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
                         "locked": session["locked"],
                         "skipped": session["skipped"],
                         "written": session["written"],
+                        "kind": kinds.get(session["id"]),
+                        "done_by": done_by.get(session["id"]),
                     }
                     for session in one["planned"]
                 ],
@@ -189,12 +222,24 @@ def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
                         "load_source": activity["load_source"],
                         "counts": activity["counts"],
                         "flags": activity["flags"],
+                        "carried_out": carried_out.get(activity["id"]),
+                        "unplanned": activity["id"] in calendar["unplanned"],
                     }
                     for activity in one["activities"]
                 ],
             }
             for one in week["days"]
         ],
+        "readiness": None
+        if readiness is None
+        else {
+            "state": readiness["state"],
+            "day": readiness["day"],
+            "of_today": readiness["of_today"],
+            "signals": readiness["signals"],
+            "sentence": readiness["sentence"],
+            "label": readiness["label"],
+        },
     }
 
 

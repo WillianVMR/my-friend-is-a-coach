@@ -128,6 +128,22 @@ describe('the coach, connected', () => {
     expect(sent(section)).toEqual(coachExample.sent_to_provider)
   })
 
+  it('says the readiness verdict is sent and the values it comes from are not', async () => {
+    const { section } = await open()
+
+    expect(sent(section)).toContain(
+      'Never sent: the values of your sleep, HRV and resting heart rate; only the readiness verdict worked out from them, and which of them are flagged, is sent.',
+    )
+    expect(sent(section)).not.toContain(
+      'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
+    )
+    expect(
+      sent(section).some((one) =>
+        one.startsWith('When it reads a weekly adaptation report:'),
+      ),
+    ).toBe(true)
+  })
+
   it('says what the coach is, and leads nowhere', async () => {
     const { section } = await open()
 

@@ -21,6 +21,18 @@ from app.chat.sentences import ONE_BRIEF
 from app.chat.shown import about_line
 from app.chat.store import About, AboutKind
 from app.chat.tools import TOOLS
+from app.chat.tools.activity import ActivityResult
+from app.chat.tools.activity import Planned as ActivityPlanned
+from app.chat.tools.adaptation_report import (
+    AdaptationReportResult,
+    ReportBasis,
+    ReportCarried,
+    ReportLevel,
+    ReportLoad,
+    ReportProposal,
+    ReportSession,
+    ReportTemplate,
+)
 from app.chat.tools.athlete_state import AthleteState, EventAimed, MarkerGoalAimed
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
 from app.chat.tools.methodology import KeySessions, MethodologyResult, TemplateFill, TemplateStep
@@ -28,7 +40,7 @@ from app.chat.tools.methodology import Phase as MethodologyPhase
 from app.chat.tools.methodology import Template as MethodologyTemplate
 from app.chat.tools.plan import MadeFrom, PlanOutline
 from app.chat.tools.plan import Phase as PlanPhase
-from app.chat.tools.planned_session import PlannedSessionResult
+from app.chat.tools.planned_session import Ceiling, Done, PlannedSessionResult, Work
 from app.chat.tools.propose_brief import (
     NO_REASON,
     PROPOSE_BRIEF,
@@ -49,7 +61,7 @@ from app.chat.tools.propose_sessions import (
     WrittenSession,
     WrittenStep,
 )
-from app.chat.tools.week import PlannedItem, PlannedSums
+from app.chat.tools.week import DoneItem, PlannedItem, PlannedSums, WeekResult
 from app.editing.commands import SENTENCES as EDITOR_REFUSALS
 from app.editing.options import SESSION_COMMANDS
 from app.methodology.schema import ANCHORS, ENVIRONMENTS
@@ -388,6 +400,42 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("refused", [ProposeChangesResult]),
         ("changed", [EditedSession]),
         ("new", [EditViolation]),
+        # What the coach reads of the match, the measured work, readiness and the weekly
+        # report (step 10 of stage 4).
+        ("kind", [PlannedItem, Done, ReportSession]),
+        ("done_by", [PlannedItem]),
+        ("carried_out", [DoneItem]),
+        ("unplanned", [DoneItem, ActivityResult, AdaptationReportResult]),
+        ("done", [PlannedSessionResult, ReportSession]),
+        ("missed", [PlannedSessionResult]),
+        ("planned", [ActivityResult]),
+        ("time_ratio", [Done, ActivityPlanned, ReportCarried]),
+        ("load_ratio", [Done, ActivityPlanned, ReportCarried]),
+        ("work", [Done]),
+        ("in_range_seconds", [Work]),
+        ("below_seconds", [Work]),
+        ("above_seconds", [Work]),
+        ("missing_seconds", [Work]),
+        ("in_share", [Work]),
+        ("ceiling", [Done]),
+        ("over", [Ceiling]),
+        ("work_unmeasured", [Done]),
+        ("ceiling_unchecked", [Done]),
+        ("readiness", [WeekResult]),
+        ("next_week", [AdaptationReportResult]),
+        ("ratio", [ReportLoad]),
+        ("verdict", [ReportLoad]),
+        ("unjudged", [ReportLoad]),
+        ("rule", [ReportBasis, ReportTemplate, ReportProposal]),
+        ("sentence", [ReportBasis, ReportTemplate, ReportProposal]),
+        ("levels", [AdaptationReportResult]),
+        ("level", [ReportTemplate, ReportLevel]),
+        ("after", [ReportTemplate]),
+        # Since step 7 of stage 4 a template change carries its name, as Planning shows it.
+        ("name", [ReportTemplate]),
+        ("basis", []),
+        ("template", []),
+        ("proposal", []),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
@@ -738,6 +786,59 @@ def test_the_prompt_says_when_to_ask_the_editor_and_what_it_cannot_propose() -> 
     assert "A session already trained, one the application paired with an activity" in COACH
     assert "either tool refuses a draft that names it." in COACH
     assert "Nothing in the application pairs a session with the activity" not in COACH
+
+
+def test_the_prompt_says_how_to_read_the_match_and_the_measured_work() -> None:
+    # Step 10 of stage 4: the tools give the pair and its class; the coach pairs nothing.
+    assert "Take the pair and its class from the tools; never pair them yourself." in COACH
+    assert "no tool gives you that pair" not in COACH
+    assert "When either was not measured, work_unmeasured or ceiling_unchecked" in COACH
+    assert "or a ratio of any size, as a percentage" in COACH
+
+
+def test_the_prompt_says_what_readiness_is_and_what_it_changes() -> None:
+    # The athlete's pick 1a (2026-12-18) and R16: a verdict, never a value; decision
+    # support, never medical advice; it changes nothing by itself.
+    assert "only the readiness the application works out from them" in COACH
+    assert "never a value" in COACH
+    assert "Readiness is decision support, not a medical judgment" in COACH
+    assert "never turn it into a diagnosis or medical advice" in COACH
+    assert "It changes nothing by itself, and you draft nothing because of it alone" in COACH
+    assert "so you cannot judge recovery from them" not in COACH
+    # Written in words: the capitals of the prompt are the thresholds' alone.
+    assert "HRV" not in COACH
+
+
+def test_the_prompt_says_how_to_read_and_summarize_the_weekly_report() -> None:
+    assert "# The weekly report" in COACH
+    assert "Summarize a report from its content alone" in COACH
+    assert "give each change with its rule's sentence" in COACH
+    assert "add no number, cause or advice of your own" in COACH
+    assert "The report proposes and changes no week itself." in COACH
+
+
+def test_the_prompt_says_what_planning_does_with_the_report_and_inside_the_week() -> None:
+    # The contracts of steps 7 and 8 of stage 4, which the prompt describes before they
+    # land (R343).
+    for said in (
+        "On Planning the weekly report shows above Generate.",
+        "a key session whose template earned its next level is planned at it",
+        "the next build week is not raised",
+        "A load the athlete types and a key session's level chosen in the brief win",
+        "A week that has begun is not changed by the report.",
+        "the week under way has a button, Adapt the rest of this week",
+        "It offers one change at a press, in the editor's preview, and changes nothing until",
+        "a session on a day the athlete closed has the rest of the week made again",
+        "with readiness red, the next key session of today or tomorrow moves a day or two",
+        "a key session not done is made up once on a day the rules allow, otherwise dropped",
+        # Step 8 as built (13.2, "Inside the week as built").
+        "though one you wrote is never eased",
+        "is marked skipped in the same change, which cannot be undone",
+        "One you wrote is never made up, and the week's long session is never replaced.",
+        "The History names who drafted a change and why.",
+        "Make again keeps a session already trained.",
+    ):
+        assert said in COACH, said
 
 
 def test_the_prompt_ends_with_one_line_break() -> None:

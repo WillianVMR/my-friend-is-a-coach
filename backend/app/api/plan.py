@@ -1190,8 +1190,8 @@ def read_planned_session(
     it, so the two say the same place (double-threshold days, stage 3).
 
     `now` is the route's clock, from which whether an overwrite is taken is worked
-    out; without it, as the coach's tools read, `edited_outside` is null (step 21 of
-    stage 3).
+    out; without it `edited_outside` is null (step 21 of stage 3). The coach's tool
+    passes its own clock and gives no `edited_outside`.
 
     `tests`, the installed threshold tests, says whether the session is a test (`test`);
     without them, as the coach's tools read, `test` is null (step 16 of stage 3, part
@@ -1199,8 +1199,8 @@ def read_planned_session(
 
     `now` says too what carried the session out (`done`) and whether it is missed, from
     the matching of its day and the days beside it (`app.api.matched.session_done`);
-    without it, as the coach's tools read, `done` is null and `missed` false: what the
-    coach reads of the match is step 10's (step 2 of stage 4)."""
+    without it `done` is null and `missed` false (step 2 of stage 4). Since step 10 of
+    stage 4 the coach's tool `get_planned_session` passes its clock and copies both."""
     athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession

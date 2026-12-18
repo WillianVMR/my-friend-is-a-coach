@@ -197,8 +197,9 @@ both sides on every push.
 - Readiness (`app/athlete/recovery.py`, spec 8.7) is one pure function of the
   wellness days, worked out when the Calendar is read and stored nowhere. Its
   numbers and its sentences live there and nowhere else. The frontend shows the
-  server's state, sentence and label and works out none. The coach's tools do not
-  read it yet (step 10 of stage 4).
+  server's state, sentence and label and works out none. Since step 10 of stage 4
+  `get_week` copies the Calendar's readiness for the week that holds today, the
+  verdict and which signals are flagged, never a value (the athlete's pick 1a).
 - The load of an activity (`app/athlete/activity_load.py`, spec 8.5) is derived:
   a ride's from the stored normalized power, the moving time and the FTP of its
   day; a run's or a swim's from the moving time, the distance and the threshold
@@ -330,10 +331,10 @@ both sides on every push.
   Calendar, the page of a planned session and the page of an activity read it
   there, with the route's clock for today, and nothing else works out a ratio or a
   class (a ratio is rounded where the answer is made). The frontend shows the class
-  in one fixed word and works out none. The coach's tools do not read the match
-  yet (step 10 of stage 4): `get_week` selects its fields from the Calendar's
-  answer, and the pages' reads called without a clock give none of it. The one
-  place the coach meets it is the editor: `read_week` reads the week's trained
+  in one fixed word and works out none. Since step 10 of stage 4 the coach's tools
+  copy the match from the same answers: `get_week` from the Calendar's, and
+  `get_planned_session` and `get_activity` from the pages' reads, called with the
+  clock. The coach also meets it in the editor: `read_week` reads the week's trained
   sessions once (`Editing.trained`), and only `WriteSessions` refuses to remove
   one (`trained_session`, R265).
   The work of a key session is measured by one pure function,
@@ -346,8 +347,8 @@ both sides on every push.
   `reads.key_work`, which the page and the weekly rules both ask; the cases' fixed
   sentences live in `matched.py` (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the
   shares are rounded there. The frontend shows the server's seconds, shares and
-  verdict and works out none. The coach's tools do not read it yet: the page's read
-  without a clock gives `done` null.
+  verdict and works out none. Since step 10 of stage 4 `get_planned_session` copies
+  it from the page's read with the clock, the page's `rest` named `missing_seconds`.
   The weekly rules (spec 13.2) are pure functions in one module,
   `app/adaptation/weekly.py`, which holds every number of them (`BELOW`, `ABOVE`,
   `BELOW_RANGE_HOLDS`, `RUN_WEEKS`) and each rule's id with its one fixed sentence;
@@ -1699,7 +1700,7 @@ both sides on every push.
   `.github/workflows/publish.yml`; both run `.github/scripts/call-job.sh`, with the
   job's name. Their log is public: the script prints one sentence
   at the end, nothing the service or curl says, and takes the same time whatever
-  the job did. Keep it so. Its sentences are one set for every job but the `409`'s,
+  the job did, to within a second. Keep it so. Its sentences are one set for every job but the `409`'s,
   which gives the job's own reason. `backend/tests/scripts` runs it against a
   stand-in and against the application, and reads both workflows
   (`test_workflows.py`); it has to work in the bash of macOS (3.2) too. No file
@@ -1961,7 +1962,7 @@ both sides on every push.
     runs `python -m app.chat.check` against the real provider; no test or CI does.
     So a change to a tool's schema, a tool added or the prompt needs that
     real-call check, the athlete's, before the push (`--changes` asks the question
-    of `propose_changes`).
+    of `propose_changes`, `--report` that of `get_adaptation_report`).
   - `propose_sessions` writes into the week Generate makes or, by its argument
     `week`, the week under way once that week is made (`week_asked`, spec 15.3,
     since 2026-12-15); `next_week` stays Generate's rule alone, so do not widen it
@@ -2024,11 +2025,16 @@ both sides on every push.
     draft stored before reads exactly as written, which tests hold with an older
     draft written out by hand and a none written out being no draft. No
     tool gives the preferences. No tool names a session's
-    `edited_outside` either (step 21 of stage 3, pick 7): `read_planned_session`
-    without `now` and `read_generated_week` (`planned_week` without `today`)
-    answer it null, and naming it in a tool is a decision of the athlete's. The prompt says what they mean
-    since step C3 of the coach, within its ceiling of 6,000 words (raised from
-    4,000 by the athlete's pick of 2026-12-11, step C4; from 2,900 on
+    `edited_outside` either (step 21 of stage 3, pick 7), though
+    `get_planned_session` reads the page with the clock since step 10 of stage 4;
+    naming it in a tool is a decision of the athlete's. Since step 10 of stage 4
+    there are twelve tools: `get_adaptation_report` answers the stored weekly
+    report as `GET /adaptation/report` does, and the number check reads a field
+    named `ratio` or ending in `_ratio` as a percent whatever its size. No value of
+    sleep, HRV or resting heart rate is sent, only readiness's verdict. The prompt says what they mean
+    since step C3 of the coach, within its ceiling of 7,500 words (raised from
+    6,000 with the plan of stage 4; from 4,000 by the athlete's pick of
+    2026-12-11, step C4; from 2,900 on
     2026-12-10); a test holds the ceiling, and raising it is the athlete's ruling.
     Since step C4 `get_methodology` gives each template's steps in the shape of a
     step the coach writes, its first and last level as lists of a name and a

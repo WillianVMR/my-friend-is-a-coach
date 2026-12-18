@@ -14,7 +14,8 @@
 # - never prints the address, the secret, or anything the service or curl
 #   says. An error of curl's names the host, and GitHub hides a secret only
 #   where its whole value appears;
-# - takes the same time whatever the job did (RUN_SECONDS). A sync that brings
+# - takes the same time whatever the job did (RUN_SECONDS), to within a second
+#   (bash's SECONDS counts whole seconds crossed). A sync that brings
 #   in a new activity takes longer than one that finds nothing, and a run's
 #   length would say in which hours the athlete trained.
 #

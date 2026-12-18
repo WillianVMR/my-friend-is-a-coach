@@ -12,8 +12,8 @@ answer names of the other half of a pair in one more: a title, a name, the load
 an activity brings (`app.athlete.load.load_brought`, as the Calendar's card
 takes it). Nothing is written.
 
-The coach's tools read none of this yet: what the coach reads of the match is
-step 10's.
+The coach's tools read it through the same three answers since step 10 of stage 4:
+`get_week` copies the Calendar's, `get_planned_session` and `get_activity` the pages'.
 """
 
 import uuid

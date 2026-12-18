@@ -129,14 +129,20 @@ SENT_BY_TOOL: dict[str, str] = {
         "loads, the activities done with their names, lengths, distances and loads, the "
         "week's sums, whether a generated week was changed by hand and the rules it "
         "breaks, each planned session's place in a double threshold day, who made it as it "
-        "stands and whether the coach wrote it."
+        "stands and whether the coach wrote it, each planned session's class and the activity "
+        "that carried it out, each activity's session or that nothing planned it, and in the "
+        "week that holds today your readiness: its verdict, the day judged, its sentence and "
+        "which of sleep, HRV and resting heart rate are flagged, never their values."
     ),
     "get_planned_session": (
         "When it reads a planned session: its title, day, steps and targets, the heart rate "
         "ceiling of a step that has one, its template and level, its place in a double "
         "threshold day, why it was planned, whether the coach wrote it and the purpose it "
-        "gave, and the thresholds it was made with, the run's LTHR among them when the plan "
-        "read it."
+        "gave, the thresholds it was made with, the run's LTHR among them when the plan "
+        "read it, and what was done against it: the activity that carried it out with its "
+        "name, length and load, its time and load against the session's and its class, and "
+        "for a key session how much of its work was in, below and above its target range "
+        "and whether your heart rate went over its ceiling, or that it was missed."
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
@@ -151,7 +157,16 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
-        "rate and power, its loads and the thresholds behind them, and its copies."
+        "rate and power, its loads and the thresholds behind them, its copies, and the "
+        "planned session it carried out with its title, length, load and class, or that "
+        "nothing planned it."
+    ),
+    "get_adaptation_report": (
+        "When it reads a weekly adaptation report: the week judged, its load against its "
+        "target, each planned session with its title, length, load and class and the "
+        "activity that carried it out, the activities nothing planned, the changes for the "
+        "next week each with its rule's sentence, an FTP proposal that stands, and the level "
+        "of each key template."
     ),
     "get_load_history": (
         "When it reads your training load: the daily load, fitness, fatigue, form and "
@@ -197,7 +212,9 @@ SENT_BY_TOOL: dict[str, str] = {
 NEVER_SENT = (
     "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, "
     "your password or your Intervals.icu API key.",
-    "Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.",
+    "Never sent: the values of your sleep, HRV and resting heart rate; only the readiness "
+    "verdict worked out from them, and which of them are flagged, is sent.",
+    "Not read at all yet: your heart-rate weighting.",
 )
 
 
