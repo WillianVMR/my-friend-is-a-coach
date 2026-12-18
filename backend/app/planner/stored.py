@@ -44,6 +44,7 @@ of stage 3, part 2; step 17 of stage 3, part 2). The plan's distance is read bac
 
 import math
 import re
+import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -564,6 +565,19 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             else focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
         }
     return copy
+
+
+def report_confirmed(copy: Mapping[str, Any]) -> uuid.UUID | None:
+    """The id of the weekly report Generate was sent and confirmed for a stored plan, from
+    its copy of the inputs, or None when it was sent none or was made before step 7 of
+    stage 4. A ValueError for a `"adaptation_report"` that is not a mapping holding an id
+    as text."""
+    stored = copy.get("adaptation_report")
+    if stored is None:
+        return None
+    if not isinstance(stored, Mapping) or not isinstance(stored.get("id"), str):
+        raise ValueError("a plan's report confirmed is stored with its id as text")
+    return uuid.UUID(stored["id"])
 
 
 def brief_to_json(brief: WeekBrief) -> dict[str, Any]:

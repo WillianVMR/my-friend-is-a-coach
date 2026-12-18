@@ -124,6 +124,13 @@ ALREADY_PLANNED = "That week is already planned. Generating it again replaces it
 # The fixed sentence of a Generate refused because it names a week Generate does not make now.
 NOT_THE_WEEK = "Generate does not make that week now."
 
+# The fixed sentence of a Generate refused because the report it was sent is not this
+# athlete's newest report of its week, or not of the week before the week made (ruling 4
+# of the checker, step 7 of stage 4).
+NOT_THE_REPORT = (
+    "That report is not the newest for the week Generate makes. Look at it again first."
+)
+
 # The fixed sentence of a Generate refused because its week is planned and has begun.
 ALREADY_BEGUN = "That week has begun. It is not generated again."
 

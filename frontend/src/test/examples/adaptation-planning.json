@@ -1,0 +1,212 @@
+{
+  "today": "2026-12-07",
+  "report": {
+    "id": "0192b0c4-7a30-7000-8000-000000000001",
+    "made_at": "2026-12-07T00:27:00Z",
+    "methodology_id": "polarized_80_20",
+    "methodology_hash": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "week_start": "2026-11-30",
+    "week_end": "2026-12-06",
+    "next_week": "2026-12-07",
+    "load": {
+      "target": 380.0,
+      "done": 450.0,
+      "ratio": 1.1842105263157894,
+      "verdict": "above",
+      "unjudged": null
+    },
+    "sessions": [
+      {
+        "id": "0192b0c4-7a10-7000-8000-000000000001",
+        "day": "2026-12-01",
+        "start": "06:30",
+        "sport": "bike",
+        "title": "Short intervals",
+        "template_id": "bike_short_intervals",
+        "key": true,
+        "seconds": 3600,
+        "load": 70.0,
+        "kind": "done_as_planned",
+        "done": {
+          "id": "0192b0c4-7a20-7000-8000-000000000001",
+          "day": "2026-12-01",
+          "seconds": 3660,
+          "load": 72.0,
+          "time_ratio": 1.0166666666666666,
+          "load_ratio": 1.0285714285714285,
+          "adjacent": false
+        }
+      },
+      {
+        "id": "0192b0c4-7a10-7000-8000-000000000002",
+        "day": "2026-12-02",
+        "start": "18:00",
+        "sport": "bike",
+        "title": "Endurance on the trainer",
+        "template_id": "bike_endurance_trainer",
+        "key": false,
+        "seconds": 3600,
+        "load": 50.0,
+        "kind": "done_as_planned",
+        "done": {
+          "id": "0192b0c4-7a20-7000-8000-000000000002",
+          "day": "2026-12-02",
+          "seconds": 3540,
+          "load": 52.0,
+          "time_ratio": 0.9833333333333333,
+          "load_ratio": 1.04,
+          "adjacent": false
+        }
+      },
+      {
+        "id": "0192b0c4-7a10-7000-8000-000000000003",
+        "day": "2026-12-03",
+        "start": "06:30",
+        "sport": "bike",
+        "title": "Long intervals",
+        "template_id": "bike_long_intervals",
+        "key": true,
+        "seconds": 4500,
+        "load": 85.0,
+        "kind": "partial",
+        "done": {
+          "id": "0192b0c4-7a20-7000-8000-000000000003",
+          "day": "2026-12-03",
+          "seconds": 2700,
+          "load": 50.0,
+          "time_ratio": 0.6,
+          "load_ratio": 0.5882352941176471,
+          "adjacent": false
+        }
+      },
+      {
+        "id": "0192b0c4-7a10-7000-8000-000000000004",
+        "day": "2026-12-05",
+        "start": "09:00",
+        "sport": "bike",
+        "title": "Long ride",
+        "template_id": "bike_endurance_outdoor",
+        "key": false,
+        "seconds": 10800,
+        "load": 135.0,
+        "kind": "exceeded",
+        "done": {
+          "id": "0192b0c4-7a20-7000-8000-000000000004",
+          "day": "2026-12-06",
+          "seconds": 16200,
+          "load": 216.0,
+          "time_ratio": 1.5,
+          "load_ratio": 1.6,
+          "adjacent": true
+        }
+      },
+      {
+        "id": "0192b0c4-7a10-7000-8000-000000000005",
+        "day": "2026-12-06",
+        "start": "17:00",
+        "sport": "bike",
+        "title": "Endurance on the trainer",
+        "template_id": "bike_endurance_trainer",
+        "key": false,
+        "seconds": 2700,
+        "load": 40.0,
+        "kind": "missed",
+        "done": null
+      }
+    ],
+    "unplanned": [
+      {
+        "id": "0192b0c4-7a20-7000-8000-000000000006",
+        "day": "2026-12-04",
+        "sport": "bike",
+        "seconds": 4200,
+        "load": 60.0
+      }
+    ],
+    "changes": [
+      {
+        "part": "basis",
+        "rule": "raise_held",
+        "sentence": "The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.",
+        "reference_load": 450.0,
+        "reference_monday": "2026-11-30",
+        "raise_held": true
+      },
+      {
+        "part": "template",
+        "rule": "holds",
+        "sentence": "Not enough sessions at this level counted yet: the template holds its level.",
+        "template_id": "bike_long_intervals",
+        "level": 0,
+        "after": 0,
+        "counted": 0,
+        "needed": 2,
+        "run": [
+          {
+            "id": "0192b0c4-7a10-7000-8000-000000000003",
+            "day": "2026-12-03",
+            "outcome": "partial"
+          }
+        ]
+      },
+      {
+        "part": "template",
+        "rule": "advances",
+        "sentence": "Enough sessions at this level counted: the template moves to its next level.",
+        "template_id": "bike_short_intervals",
+        "level": 1,
+        "after": 2,
+        "counted": 2,
+        "needed": 2,
+        "run": [
+          {
+            "id": "0192b0c4-7a10-7000-8000-000000000099",
+            "day": "2026-11-24",
+            "outcome": "done"
+          },
+          {
+            "id": "0192b0c4-7a10-7000-8000-000000000001",
+            "day": "2026-12-01",
+            "outcome": "done"
+          }
+        ]
+      },
+      {
+        "part": "proposal",
+        "rule": "proposal_stands",
+        "sentence": "An FTP proposal stands. Only you confirm a threshold.",
+        "value": 262,
+        "in_force": 250.0
+      }
+    ],
+    "levels": {
+      "bike_short_intervals": 2
+    }
+  },
+  "nothing": null,
+  "next": {
+    "case": "generates",
+    "sentence": "Generate makes the week after it now, and follows this report."
+  },
+  "readiness": {
+    "state": "amber",
+    "day": "2026-12-07",
+    "of_today": true,
+    "signals": [
+      {
+        "signal": "hrv",
+        "state": "fine"
+      },
+      {
+        "signal": "resting_hr",
+        "state": "flagged"
+      },
+      {
+        "signal": "sleep",
+        "state": "fine"
+      }
+    ],
+    "sentence": "Resting heart rate above your usual range.",
+    "label": "Decision support, not a medical judgment."
+  }
+}

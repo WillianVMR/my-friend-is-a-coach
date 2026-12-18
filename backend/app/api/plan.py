@@ -20,10 +20,10 @@ import math
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime
-from typing import Annotated, Any, Protocol, cast
+from typing import Annotated, Any, Literal, Protocol, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -230,6 +230,53 @@ class BriefPercent(BaseModel):
     percent: int
 
 
+class MadeFromReport(BaseModel):
+    """The weekly report Generate was sent and confirmed (ruling 4 of the checker, step 7
+    of stage 4), as the plan's copy holds it."""
+
+    id: uuid.UUID
+    # The Monday of the week the report judged; the plan's week is the week after it.
+    week_start: date
+    # When the report was written, an instant.
+    made_at: datetime
+
+
+class MadeFromBasis(BaseModel):
+    """The raise held for the plan's first week, a build week no brief set a load for
+    (ruling 5 of the checker, step 7 of stage 4)."""
+
+    part: Literal["basis"]
+    rule: Literal["raise_held"]
+    # The rule's fixed sentence (`app.adaptation.weekly.BASIS_SENTENCES`).
+    sentence: str
+
+
+class MadeFromTemplate(BaseModel):
+    """A key template the rules moved to its next level, whose level no brief chose (ruling
+    5 of the checker, step 7 of stage 4)."""
+
+    part: Literal["template"]
+    rule: Literal["advances"]
+    # The rule's fixed sentence (`app.adaptation.weekly.LEVEL_SENTENCES`).
+    sentence: str
+    template_id: str
+    level: int
+    after: int
+
+
+RulesChanged = Annotated[MadeFromBasis | MadeFromTemplate, Field(discriminator="part")]
+
+
+class MadeFromAdaptation(BaseModel):
+    """What the weekly rules did to a plan (step 7 of stage 4)."""
+
+    # The report Generate was sent and confirmed; null when it was sent none (generated
+    # ahead, from the coach, or from no report shown).
+    report: MadeFromReport | None
+    # Only what acted, the basis first, then the templates by id; empty when nothing did.
+    changes: list[RulesChanged]
+
+
 class MadeFrom(BaseModel):
     """What the plan was made from, as its copy of the inputs holds it, with the
     thresholds as the week holds them (the week's thresholds, decided by the athlete
@@ -277,6 +324,9 @@ class MadeFrom(BaseModel):
     # copy holds it (`distance_planned`); null for a plan of no distance (long
     # distance, stage 3).
     distance: NamedFormat | None
+    # What the weekly rules did to the plan; null for a plan stored before step 7 of
+    # stage 4, whose copy holds none of it.
+    adaptation: MadeFromAdaptation | None
 
 
 class StoredPlan(BaseModel):
@@ -375,6 +425,10 @@ class GenerateSent(BaseModel):
     replace: bool = False
     # The week's brief; none for the week as the methodology fills it.
     brief: BriefSent | None = None
+    # The id of the weekly report Planning showed, which Generate confirms: refused
+    # (`store.NOT_THE_REPORT`) unless it is this athlete's newest report of its week and
+    # its next week is `week_start`. None holds Generate to nothing (step 7 of stage 4).
+    report: uuid.UUID | None = None
 
 
 class WeekLimitedBy(BaseModel):
@@ -1556,6 +1610,8 @@ def _made_from(
             today,
         ),
         distance=made_with,
+        # Step 7 of stage 4 stores what the weekly rules did; read in its phase 2.
+        adaptation=None,
     )
 
 

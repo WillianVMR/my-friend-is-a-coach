@@ -6,13 +6,19 @@
   (`app.api.jobs`) shares, as Planning's Publish and the publish job share one
   function; then the week's newest report, and whether this call stored it. Safe to
   send twice: the same report is not stored again.
+- `GET /adaptation/planning`: what Planning's block shows (step 7 of stage 4): the
+  newest report of the week judged now, or why there is none, what that report's next
+  week is to Generate now, and readiness as the Calendar reads it. Writes nothing and
+  does not read the weekly rules: the report holds what they said when it was written.
 
 Decided by the athlete on 2026-12-17 (pick 2a): a report on demand, behind the login.
-Its button on Planning comes with step 7, and so do the frontend's example and type.
-Readiness is in no answer here (ruling 5 of the checker).
+Its button on Planning comes with step 7, and so do the frontend's examples and types.
+Readiness is in no report (ruling 5 of the checker of step 6): Planning's read answers
+it beside the report, worked out now and never stored.
 """
 
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, time
 from typing import Annotated, Any, Literal
 
@@ -21,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.adaptation.matching import MatchClass
-from app.adaptation.report import report_from_json
+from app.adaptation.report import report_from_json, week_judged
 from app.adaptation.store import (
     Nothing,
     NothingCase,
@@ -32,11 +38,18 @@ from app.adaptation.store import (
 )
 from app.adaptation.weekly import BasisRule, LevelRule, LoadUnjudged, LoadVerdict, Outcome
 from app.api.athlete import NO_ATHLETE
+from app.api.calendar import Readiness, _readiness
 from app.athlete.availability import clock_text
 from app.athlete.inputs import the_athlete
+from app.athlete.methodology import standing, stored_choice
+from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import AdaptationReport
 from app.db.session import get_session
+from app.methodology.loader import LoadedMethodology
+from app.planner.reads import next_week
+from app.planner.store import newest_plan_of_week, planned_mondays
+from app.planner.stored import report_confirmed
 
 router = APIRouter(
     prefix="/api/v1/adaptation", tags=["adaptation"], dependencies=[Depends(require_session)]
@@ -184,6 +197,61 @@ class AdaptationReportAnswer(BaseModel):
     levels: dict[str, int]
 
 
+# Why Planning's read has no report of the week judged now, in the order they are tried:
+# no methodology chosen that is installed, the week judged never generated, or a report
+# not written yet for a week that was.
+PlanningNothingCase = Literal["no_methodology", "not_generated", "not_written"]
+
+PLANNING_NOTHING: dict[PlanningNothingCase, str] = {
+    "no_methodology": f"{NO_METHODOLOGY}.",
+    "not_generated": f"{NOT_GENERATED}.",
+    "not_written": "The week to judge was generated, and its report is not written yet.",
+}
+
+# What the report's next week is to Generate now (pick 2a of the athlete, 2026-12-18:
+# the report changes nothing in a week that has begun, and says so).
+PlanningNextCase = Literal["generates", "made", "begun", "passed"]
+
+PLANNING_NEXT: dict[PlanningNextCase, str] = {
+    "generates": "Generate makes the week after it now, and follows this report.",
+    "made": "The week after it was generated from this report.",
+    "begun": "The week after it is planned and has begun, so this report changes nothing in it.",
+    "passed": (
+        "The week after it is under way and was never generated, so this report changes "
+        "nothing in it."
+    ),
+}
+
+
+class PlanningNothing(BaseModel):
+    """Why there is no report of the week judged now, with its fixed sentence."""
+
+    case: PlanningNothingCase
+    sentence: str
+
+
+class PlanningNext(BaseModel):
+    """What the report's next week is to Generate now, with its fixed sentence."""
+
+    case: PlanningNextCase
+    sentence: str
+
+
+class AdaptationPlanning(BaseModel):
+    """What Planning's block shows: the report of the week judged now and readiness."""
+
+    # On the athlete's calendar.
+    today: date
+    # The newest stored report of the week judged now (`week_judged`); null when there is
+    # none, and then `nothing` says why.
+    report: AdaptationReportAnswer | None
+    nothing: PlanningNothing | None
+    # Null exactly when `report` is.
+    next: PlanningNext | None
+    # As the Calendar answers it (spec 8.7), worked out now and never stored.
+    readiness: Readiness
+
+
 class AdaptationRun(BaseModel):
     """A run of the weekly adaptation: the week's newest report, and whether this run
     stored it."""
@@ -247,6 +315,73 @@ def run(request: Request) -> AdaptationRun:
     if isinstance(done, Nothing):
         raise HTTPException(status.HTTP_409_CONFLICT, NOTHING[done.case])
     return AdaptationRun(stored=done.stored, report=answer_of(done.row))
+
+
+_NO_ATHLETE_YET: dict[int | str, dict[str, Any]] = {
+    409: {"description": NO_ATHLETE},
+}
+
+
+@router.get("/planning", responses=_NO_ATHLETE_YET)
+def get_planning(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> AdaptationPlanning:
+    """The newest report of the week judged now, or why there is none; what its next week
+    is to Generate now; and readiness. Writes nothing, and reads no weekly rule."""
+    athlete = the_athlete(session)
+    if athlete is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+    today = today_of(athlete, request.app.state.clock())
+    week = week_judged(today)
+    row = newest_report(session, athlete.id, week.first_day)
+    nothing: PlanningNothing | None = None
+    after: PlanningNext | None = None
+    report: AdaptationReportAnswer | None = None
+    if row is None:
+        case = _nothing_of(session, athlete.id, request.app.state.methodologies, week.first_day)
+        nothing = PlanningNothing(case=case, sentence=PLANNING_NOTHING[case])
+    else:
+        report = answer_of(row)
+        found = _next_of(session, athlete.id, row.id, report.next_week, today)
+        after = PlanningNext(case=found, sentence=PLANNING_NEXT[found])
+    return AdaptationPlanning(
+        today=today,
+        report=report,
+        nothing=nothing,
+        next=after,
+        readiness=_readiness(session, athlete.id, today),
+    )
+
+
+def _nothing_of(
+    session: Session,
+    athlete_id: uuid.UUID,
+    installed: Mapping[str, LoadedMethodology],
+    monday: date,
+) -> PlanningNothingCase:
+    """Why the week judged from `monday` has no report, as a run tries it."""
+    if standing(stored_choice(session, athlete_id), installed).chosen is None:
+        return "no_methodology"
+    if newest_plan_of_week(session, athlete_id, monday) is None:
+        return "not_generated"
+    return "not_written"
+
+
+def _next_of(
+    session: Session, athlete_id: uuid.UUID, report_id: uuid.UUID, monday: date, today: date
+) -> PlanningNextCase:
+    """What the week from `monday`, the report's next week, is to Generate on `today`.
+
+    Made when its newest plan confirmed this report; else generates when it is the week
+    Generate makes now (`next_week`); else begun when it is planned, passed when not.
+    """
+    plan = newest_plan_of_week(session, athlete_id, monday)
+    if plan is not None and report_confirmed(plan.parameters) == report_id:
+        return "made"
+    if next_week(today, planned_mondays(session, athlete_id)).first_day == monday:
+        return "generates"
+    return "begun" if plan is not None else "passed"
 
 
 def answer_of(row: AdaptationReport) -> AdaptationReportAnswer:

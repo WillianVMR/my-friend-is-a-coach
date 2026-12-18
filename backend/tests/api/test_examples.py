@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from app.api import (
     activities,
+    adaptation,
     athlete,
     availability,
     calendar,
@@ -146,6 +147,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "coach-event-done.json": coach.DoneEvent,
     "coach-event-stopped.json": coach.StoppedEvent,
     "coach-event-error.json": coach.ErrorEvent,
+    # The weekly report (step 6 of stage 4), and Planning's read of it (step 7).
+    "adaptation-report.json": adaptation.AdaptationReportAnswer,
+    "adaptation-run.json": adaptation.AdaptationRun,
+    "adaptation-planning.json": adaptation.AdaptationPlanning,
 }
 
 
@@ -189,6 +194,7 @@ def test_every_example_has_a_model() -> None:
         commands,
         changes,
         coach,
+        adaptation,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
