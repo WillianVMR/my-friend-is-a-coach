@@ -1042,6 +1042,14 @@ class Activity(Base):
     # Why Intervals.icu refused the streams of this one activity. While it is
     # set the activity is not asked about again. Never holds response data.
     streams_error: Mapped[str | None] = mapped_column(Text)
+    # A pool swim's laps, as the streams: when they were last read, including
+    # when there turned out to be none, and why Intervals.icu refused them, the
+    # status only (`app.ingestion.laps`). Empty and empty means still to fetch.
+    laps_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    laps_error: Mapped[str | None] = mapped_column(Text)
+    # The pool's length in metres, as the record's `pool_length` was sent, a
+    # JSON number or nothing (spec 7.1).
+    pool_length_m: Mapped[float | None]
     # The copies of one workout share this (spec 7.3): the id of the copy that
     # was stored first. Empty for an activity that has no copy.
     dedup_group_id: Mapped[uuid.UUID | None]
@@ -1158,6 +1166,40 @@ class ActivityStream(Base):
     # Every channel of an activity has as many samples as its `time` channel.
     sample_count: Mapped[int]
     data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ActivityLap(Base):
+    """One interval of a pool swim, as Intervals.icu draws it: a set or a rest (spec 6, 7.1).
+
+    Stored as given by `app.ingestion.laps`, in the swim's order, and replaced
+    whole when what Intervals.icu gives differs. Nothing reads them yet. The
+    athlete is reached through the activity.
+    """
+
+    __tablename__ = "activity_lap"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "position", name="uq_activity_lap_activity_id_position"),
+        CheckConstraint("kind in ('work', 'recovery', 'other')", name="kind"),
+        CheckConstraint("position >= 0", name="position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    # Its place in the swim, from 0.
+    position: Mapped[int]
+    # work or recovery, from Intervals.icu's WORK and RECOVERY; anything else is other.
+    kind: Mapped[str] = mapped_column(Text)
+    # Each empty where Intervals.icu gave none: a distance may be missing.
+    distance_m: Mapped[float | None]
+    moving_seconds: Mapped[float | None]
+    elapsed_seconds: Mapped[float | None]
+    # The interval's first and last sample in the activity's streams.
+    first_sample: Mapped[int | None]
+    last_sample: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
