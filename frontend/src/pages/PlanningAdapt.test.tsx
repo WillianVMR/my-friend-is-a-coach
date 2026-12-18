@@ -688,8 +688,9 @@ describe('the History', () => {
     const [current, earlier] = await within(part).findAllByRole('list', {
       name: /^Generated on/,
     })
-    // The changes of the current plan, newest first: a revert, a skip, the
-    // rules' move and an add; the coach's is the earlier plan's.
+    // The changes of the current plan, newest first: a revert, the rules'
+    // move, a skip, the athlete's move and an add; the coach's is the
+    // earlier plan's.
     const changeOf = (list: HTMLElement, what: string) =>
       within(list)
         .getAllByText(what, { exact: false })

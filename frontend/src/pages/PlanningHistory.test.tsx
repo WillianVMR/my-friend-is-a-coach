@@ -55,6 +55,7 @@ const LATER =
 const REVERT = '01960c3a-1c00-7000-8000-000000000024'
 const ADD = '01960c3a-1c00-7000-8000-000000000021'
 const REVERT_AT = '10 Mar 2027, 12:40'
+const RULES_AT = '9 Mar 2027, 05:40'
 const SKIP_AT = '8 Mar 2027, 21:05'
 const MOVE_AT = '6 Mar 2027, 09:20'
 const ADD_AT = '6 Mar 2027, 09:10'
@@ -267,7 +268,7 @@ describe('the History of a week', () => {
       within(current)
         .getAllByText(/^\d+ Mar 2027, \d\d:\d\d$/, { selector: 'p' })
         .map((one) => one.textContent),
-    ).toEqual([REVERT_AT, SKIP_AT, MOVE_AT, ADD_AT])
+    ).toEqual([REVERT_AT, RULES_AT, SKIP_AT, MOVE_AT, ADD_AT])
     const earlier = within(part).getByRole('list', {
       name: 'Generated on 4 Mar 2027, 19:30, replaced since.',
     })
@@ -320,7 +321,7 @@ describe('the History of a week', () => {
   it('says a kind once however many commands of it, in the order first sent, and "Deleted" for a deleted session', async () => {
     const user = userEvent.setup()
     const deleting = {
-      ...CURRENT.changes[3]!,
+      ...CURRENT.changes[4]!,
       kinds: ['delete_session', 'lock_session', 'delete_session'],
       sessions: [
         {
@@ -372,7 +373,7 @@ describe('the History of a week', () => {
       [HISTORY]: json(
         withChanges([
           CURRENT.changes[0]!,
-          { ...CURRENT.changes[3]!, changed_later: true },
+          { ...CURRENT.changes[4]!, changed_later: true },
         ]),
       ),
     })

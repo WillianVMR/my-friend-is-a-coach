@@ -83,6 +83,75 @@
           "violations": []
         },
         {
+          "id": "01960c3a-1c00-7000-8000-000000000025",
+          "made_at": "2027-03-09T05:40:00Z",
+          "actor": "athlete",
+          "drafted_by": "engine",
+          "why": "Readiness is red, so the next key session moves later in the week.",
+          "kinds": ["move_session"],
+          "reverts": null,
+          "reverted": false,
+          "changed_later": false,
+          "newest": false,
+          "takes_revert": false,
+          "refused": "A change that reaches a day that has passed is not reverted",
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000015",
+                "day": "2027-03-09",
+                "start": "06:30",
+                "seconds": 3660,
+                "title": "Over-unders",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 66.9,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000015",
+                "day": "2027-03-10",
+                "start": "06:30",
+                "seconds": 3660,
+                "title": "Over-unders",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 66.9,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "double": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "edited_outside": null,
+                "written": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
+        },
+        {
           "id": "01960c3a-1c00-7000-8000-000000000023",
           "made_at": "2027-03-08T21:05:00Z",
           "actor": "athlete",
@@ -155,8 +224,8 @@
           "id": "01960c3a-1c00-7000-8000-000000000022",
           "made_at": "2027-03-06T09:20:00Z",
           "actor": "athlete",
-          "drafted_by": "engine",
-          "why": "Readiness is red, so the next key session moves later in the week.",
+          "drafted_by": null,
+          "why": null,
           "kinds": ["move_session"],
           "reverts": null,
           "reverted": true,
