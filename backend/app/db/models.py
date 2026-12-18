@@ -1178,7 +1178,9 @@ class ActivityCurve(Base):
     """The best average of one quantity over a set of durations, for one activity (spec 6).
 
     For kind "power": the best average power, in watts, over each duration in
-    seconds (spec 8.2). The two lists run side by side.
+    seconds (spec 8.2). For kinds "run_distance" and "run_distance_flat": a run's
+    furthest distance, in metres, in each duration, as recorded and flat-equivalent
+    (spec 8.3). The two lists run side by side.
     """
 
     __tablename__ = "activity_curve"
