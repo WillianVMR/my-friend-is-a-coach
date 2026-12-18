@@ -1,6 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import {
+  askReportAgain,
+  runAdaptation,
+  useAdaptationPlanning,
+} from '../../api/adaptation'
 import { explain } from '../../api/explain'
 import { ApiError } from '../../api/http'
 import { askPlanAgain, generatePlan, showGenerated } from '../../api/plan'
@@ -12,11 +17,17 @@ import { BriefPart } from './BriefPart'
 import styles from './planning.module.css'
 import { ReplaceQuestion } from './ReplaceQuestion'
 
+/** What Generate says when the report written again at the press is a newer one. */
+const REPORT_CHANGED =
+  'The report changed when it was written again. Read it above, then press Generate again.'
+
 type State =
   | { phase: 'idle' }
   | { phase: 'asking' }
   | { phase: 'sending' }
   | { phase: 'failed'; error: unknown }
+  // The report was written again at the press and is not the one shown.
+  | { phase: 'changed' }
 
 /**
  * Which week Generate makes, and either what still stands in its way, each
@@ -34,6 +45,14 @@ type State =
  * sets goes with Generate, and with "Replace it" after the question. A brief
  * refused is a 422 with the server's sentence, which does not ask the plan
  * again; after a week is generated the brief closes, every group off.
+ *
+ * When the weekly report above says its next week is the one Generate makes
+ * now (`generates`, stage 4 step 7), the button reads "Generate from the
+ * report". Pressed, with the brief or without, it first writes the report
+ * again, then sends Generate the id of the report shown. When that run
+ * stored a newer report, the block above is asked again and shows it, one
+ * sentence says the report changed, and nothing is generated until the
+ * button is pressed again. Otherwise Generate sends no report.
  */
 export function GenerateBlock({
   plan,
@@ -61,6 +80,15 @@ export function GenerateBlock({
     [next.week_start],
   )
   const waits = opened?.draft != null && held(opened.draft)
+  // The report shown, when Generate makes the week after it now: the
+  // server's case, for the Monday the plan names (both the server's).
+  const reported = useAdaptationPlanning().data
+  const fromReport =
+    reported?.report != null &&
+    reported.next?.case === 'generates' &&
+    reported.report.next_week === next.week_start
+      ? reported.report
+      : null
 
   async function generate(replace: boolean) {
     setState({ phase: 'sending' })
@@ -68,8 +96,24 @@ export function GenerateBlock({
       // The Monday the server gave, never a day worked out here, and the
       // brief as set; none while every group is off.
       const sent = opened?.draft == null ? null : briefOf(opened.draft)
-      const now = await generatePlan(next.week_start, replace, sent)
+      if (fromReport !== null) {
+        // The report written again first: a newer one is shown, not sent.
+        const run = await runAdaptation()
+        if (run.report.id !== fromReport.id) {
+          askReportAgain(client)
+          setState({ phase: 'changed' })
+          return
+        }
+      }
+      const now = await generatePlan(
+        next.week_start,
+        replace,
+        sent,
+        fromReport?.id ?? null,
+      )
       showGenerated(client, now)
+      // The report's next week is now made from it.
+      if (fromReport !== null) askReportAgain(client)
       setState({ phase: 'idle' })
       setBrief(null)
       onGenerated(now.plan?.week_start ?? null)
@@ -80,6 +124,7 @@ export function GenerateBlock({
       // asking again could only turn the page into its error state.
       if (error instanceof ApiError && error.status === 409) {
         askPlanAgain(client)
+        askReportAgain(client)
       }
     }
   }
@@ -161,14 +206,21 @@ export function GenerateBlock({
             >
               {state.phase === 'sending'
                 ? 'Generating…'
-                : next.planned
-                  ? 'Generate again'
-                  : 'Generate'}
+                : fromReport !== null
+                  ? 'Generate from the report'
+                  : next.planned
+                    ? 'Generate again'
+                    : 'Generate'}
             </button>
           )}
           {state.phase === 'failed' && (
             <p role="alert" className={styles.failure}>
               {explain(state.error)}
+            </p>
+          )}
+          {state.phase === 'changed' && (
+            <p role="alert" className={styles.failure}>
+              {REPORT_CHANGED}
             </p>
           )}
         </>

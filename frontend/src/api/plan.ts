@@ -147,16 +147,23 @@ export function usePlannedSession(id: string) {
  * plan it stored and writes nothing. So it is safe to send again, and a
  * sleeping server is waited for like for a read (spec 5.4). With no brief the
  * body is as it was before the week brief.
+ *
+ * `report` is the id of the weekly report Planning showed, which Generate
+ * confirms (stage 4 step 7); the server refuses one that is not the newest of
+ * its week, with its sentence. With none the body carries no `report`.
  */
 export function generatePlan(
   weekStart: string,
   replace: boolean,
   brief: BriefSent | null = null,
+  report: string | null = null,
 ): Promise<Plan> {
-  const said: GenerateSent =
-    brief === null
-      ? { week_start: weekStart, replace }
-      : { week_start: weekStart, replace, brief }
+  const said: GenerateSent = {
+    week_start: weekStart,
+    replace,
+    ...(brief === null ? {} : { brief }),
+    ...(report === null ? {} : { report }),
+  }
   return whenAwake(() => postJson<Plan>('/api/v1/plan/generate', said))
 }
 

@@ -10,6 +10,7 @@ import type {
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { noReportRoutes } from '../test/report'
 import {
   changesExample,
   commandsAppliedExample,
@@ -108,6 +109,7 @@ function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
+    ...noReportRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),
@@ -208,6 +210,7 @@ describe('the History of a week', () => {
       'GET /api/v1/plan/weeks?from=2026-12-09&to=2026-12-20':
         json(planWeeksExample),
       ...nothingToOfferRoutes,
+      ...noReportRoutes,
       [`GET ${PUBLISH_STATUS_PATH}`]: json(publishStatusExample),
       'GET /api/v1/changes?week_start=2026-12-07': json(
         historyOf('2026-12-07', '2026-12-13'),
