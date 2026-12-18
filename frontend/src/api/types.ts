@@ -2498,6 +2498,12 @@ export interface EditOptions {
   regenerates: boolean
   /** Its sessions can be set on the thresholds in force; false when refused. */
   applies_thresholds: boolean
+  /**
+   * The week can be adapted ("Adapt the rest of this week", step 8 of stage
+   * 4): it is generated and holds today on the athlete's calendar; false when
+   * refused.
+   */
+  adapts: boolean
 }
 
 /**
@@ -2598,6 +2604,18 @@ export interface ChangeEntry {
   /** Who made it; only "athlete" yet. */
   actor: string
   /**
+   * Who drafted the change the athlete confirmed: the coach, the engine (the
+   * rules that adapt the week under way, step 8 of stage 4), or null for the
+   * athlete's own.
+   */
+  drafted_by: 'coach' | 'engine' | null
+  /**
+   * Why, as stored with it: the coach's reason for its draft, or the rule's
+   * fixed sentence; null for the athlete's own change and for a change stored
+   * before reasons were.
+   */
+  why: string | null
+  /**
    * The commands' own `type`s, in the order sent: a week made again
    * (`regenerate_week`) and thresholds applied (`apply_threshold`) included,
    * and the coach's sessions used from a draft (`write_sessions`).
@@ -2632,6 +2650,13 @@ export interface PlanHistory {
   made_at: string
   /** The newest plan of the week: only its changes may be reverted. */
   current: boolean
+  /**
+   * Who filled the brief the plan was made with, and why, as its copy of the
+   * inputs holds them: both null for a plan made with no brief, and
+   * `brief_why` null for a brief the athlete filled (step 8 of stage 4).
+   */
+  brief_by: BriefBy | null
+  brief_why: string | null
   /** Newest first; empty for a plan nobody changed. */
   changes: ChangeEntry[]
 }
@@ -2644,6 +2669,86 @@ export interface WeekHistory {
   refused: string | null
   /** Every plan that generated the week, newest first; at least one. */
   plans: PlanHistory[]
+}
+
+// --- Adapt the rest of this week (spec 13.2, 16; step 8 of stage 4). ---
+
+/** A rule that adapts the week under way, in the order they are tried. */
+export type AdaptRule = 'closed_day' | 'red_readiness' | 'key_not_done'
+
+/** The change a rule proposes. */
+export type AdaptChange =
+  'make_again' | 'move_key' | 'ease_key' | 'add_missed' | 'replace_easy'
+
+/** What a rule found: a session it speaks of, or what it leaves as it is. */
+export type AdaptNote =
+  | 'on_closed_day'
+  | 'locked_on_closed_day'
+  | 'trained_on_closed_day'
+  | 'red_next_key'
+  | 'red_key_locked'
+  | 'red_key_trained'
+  | 'red_key_written'
+  | 'red_key_stays'
+  | 'red_no_key'
+  | 'not_done'
+  | 'not_done_one_a_week'
+  | 'not_done_made_up'
+  | 'not_done_no_day'
+  | 'not_done_written'
+
+/** What a rule found, with its note's fixed sentence. */
+export interface WeekFound {
+  rule: AdaptRule
+  case: AdaptNote
+  /** The server's, shown as sent. */
+  sentence: string
+  /** The session it speaks of, its day and its title; all three null for `red_no_key`. */
+  session: string | null
+  day: string | null
+  title: string | null
+}
+
+/** The one change proposed, as the editor's commands and the editor's own preview. */
+export interface WeekProposal {
+  rule: AdaptRule
+  case: AdaptChange
+  /** The change's fixed sentence, stored as its reason when it is applied. */
+  sentence: string
+  /** As POST /commands/preview takes them; at least one. */
+  commands: CommandSent[]
+  /** As POST /commands/preview answers them; its token is the one the apply sends. */
+  preview: CommandsPreview
+}
+
+/** What adapting the week under way would do now (POST /adaptation/week/preview). */
+export interface WeekAdaptation {
+  week_start: string
+  week_end: string
+  /** Today on the athlete's calendar, a day of the week. */
+  today: string
+  /** As the Calendar answers it, its label included (R16). */
+  readiness: Readiness
+  /** Every rule's findings, in the order of the rules, then of the week. */
+  found: WeekFound[]
+  /** The first change a rule proposes; null when none does. */
+  proposal: WeekProposal | null
+  /** The fixed sentence said when there is no proposal; null when there is one. */
+  nothing: string | null
+  /** The rules after the proposal's that would propose a change too; empty with no proposal. */
+  waiting: AdaptRule[]
+  /** The fixed sentence that says to adapt again; null when `waiting` is empty. */
+  again: string | null
+}
+
+/** What POST /adaptation/week/preview takes: the Monday of the week under way. */
+export interface AdaptSent {
+  week_start: string
+}
+
+/** What POST /adaptation/week/apply takes: the Monday and the preview's token. */
+export interface AdaptApplySent extends AdaptSent {
+  token: string
 }
 
 // --- The coach (spec 15): read by its panel and by the Coach section of Settings. ---

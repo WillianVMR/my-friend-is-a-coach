@@ -30,6 +30,7 @@ export function nothingToOffer(weekStart: string): EditOptions {
     adds: false,
     regenerates: false,
     applies_thresholds: false,
+    adapts: false,
   }
 }
 

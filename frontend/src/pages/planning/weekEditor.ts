@@ -15,6 +15,7 @@ import {
   showApplied,
   weekHistoryKey,
 } from '../../api/commands'
+import { applyAdaptation, previewAdaptation } from '../../api/adaptWeek'
 import { ApiError } from '../../api/http'
 import type {
   CommandSent,
@@ -23,6 +24,7 @@ import type {
   PlannedWeek,
   PlanSession,
   SessionCommand,
+  WeekAdaptation,
 } from '../../api/types'
 import {
   EMPTY_DRAFT,
@@ -57,6 +59,14 @@ import {
  * confirmation as for a revert, and is applied like any change. Each is
  * offered where the options say so (`regenerates`, `applies_thresholds`),
  * and nowhere else.
+ *
+ * "Adapt the rest of this week" is one more thing it opens (step 8 of stage
+ * 4), where the options say so (`adapts`): pressed, it asks the server what
+ * the rules find and the one change they propose, with no question first.
+ * The proposal is shown in the editor's own preview, the impact panel being
+ * the confirmation, and is applied through the adaptation's own route with
+ * the preview's token; with no proposal the server's sentence is shown and
+ * nothing can be applied. One action at a time holds while it is open.
  */
 
 /**
@@ -72,6 +82,7 @@ export type Opened =
   | { kind: 'revert'; change: string }
   | { kind: 'regenerate' }
   | { kind: 'thresholds' }
+  | { kind: 'adapt' }
 
 /** The button whose request is out, so that it alone says so. */
 export type Pressed =
@@ -82,7 +93,14 @@ export type Pressed =
   | 'revert'
   | 'regenerate'
   | 'thresholds'
+  | 'adapt'
   | SessionCommand
+
+/** What adapting the week answered, and the button that asked. */
+export interface Adapted {
+  answer: WeekAdaptation
+  from: HTMLElement | null
+}
 
 /** A preview answered: the commands it shows, the server's answer and the button that asked. */
 export interface Shown {
@@ -103,6 +121,11 @@ export interface Editor {
   /** The server's refusal of the last preview asked from a form or an action. */
   refused: unknown
   shown: Shown | null
+  /**
+   * What adapting the week answered while it is open; its proposal, when it
+   * has one, is `shown` too.
+   */
+  adapted: WeekAdaptation | null
   /** An apply or a Preview again that failed; `again` offers to preview anew. */
   failed: { error: unknown; again: boolean } | null
   /** What the live region says: "Changed." once a change is applied. */
@@ -118,6 +141,8 @@ export interface Editor {
   regenerateButtonId: string
   /** The id of "Apply thresholds". */
   thresholdsButtonId: string
+  /** The id of "Adapt the rest of this week". */
+  adaptButtonId: string
   /** No other session's actions and no add may be opened now. */
   oneAtATime: boolean
   toggleSession: (session: string) => void
@@ -136,6 +161,8 @@ export interface Editor {
   regenerate: (from: HTMLElement) => void
   /** Preview the thresholds in force applied, opened in place of anything else. */
   applyThresholds: (from: HTMLElement) => void
+  /** Ask what adapting the week would do, opened in place of anything else. */
+  adapt: (from: HTMLElement) => void
   preview: (
     commands: CommandSent[],
     from: HTMLElement,
@@ -165,6 +192,7 @@ export function useWeekEditor(
   const [pressed, setPressed] = useState<Pressed | null>(null)
   const [refused, setRefused] = useState<unknown>(null)
   const [shown, setShown] = useState<Shown | null>(null)
+  const [adapted, setAdapted] = useState<Adapted | null>(null)
   const [failed, setFailed] = useState<Editor['failed']>(null)
   const [announced, setAnnounced] = useState('')
   // A request out holds every other: nothing is sent twice by a second press.
@@ -185,6 +213,7 @@ export function useWeekEditor(
   const revertButtonId = (change: string) => `${ids}-revert-${change}`
   const regenerateButtonId = `${ids}-regenerate`
   const thresholdsButtonId = `${ids}-thresholds`
+  const adaptButtonId = `${ids}-adapt`
   const byId = (id: string) => () => document.getElementById(id)
 
   const reset = () => {
@@ -193,6 +222,7 @@ export function useWeekEditor(
     setDraft(EMPTY_DRAFT)
     setRefused(null)
     setShown(null)
+    setAdapted(null)
     setFailed(null)
   }
 
@@ -209,6 +239,8 @@ export function useWeekEditor(
         return regenerateButtonId
       case 'thresholds':
         return thresholdsButtonId
+      case 'adapt':
+        return adaptButtonId
       case 'session':
         return changeButtonId(was.id)
     }
@@ -300,6 +332,39 @@ export function useWeekEditor(
     void preview([{ type: 'apply_threshold' }], from, 'thresholds')
   }
 
+  /**
+   * What adapting the week answered, kept; its proposal, when it has one, is
+   * shown as any change previewed, with the commands and the preview the
+   * server answered.
+   */
+  const showAdaptation = (answer: WeekAdaptation, from: HTMLElement | null) => {
+    setAdapted({ answer, from })
+    setShown(
+      answer.proposal === null
+        ? null
+        : {
+            commands: answer.proposal.commands,
+            answer: answer.proposal.preview,
+            from,
+          },
+    )
+  }
+
+  async function adapt(from: HTMLElement) {
+    if (out.current) return
+    open({ kind: 'adapt' })
+    out.current = true
+    setPressed('adapt')
+    try {
+      showAdaptation(await previewAdaptation(week.week_start), from)
+    } catch (error) {
+      setRefused(error)
+    } finally {
+      out.current = false
+      setPressed(null)
+    }
+  }
+
   const choose = (
     chosen: SessionCommand,
     session: PlanSession,
@@ -319,9 +384,11 @@ export function useWeekEditor(
   }
 
   const cancel = () => {
-    if (out.current || shown === null) return
-    const from = shown.from
+    if (out.current || (shown === null && adapted === null)) return
+    const from = shown?.from ?? adapted?.from ?? null
     setShown(null)
+    // What adapting answered closes with its preview, or alone when it proposed nothing.
+    setAdapted(null)
     setFailed(null)
     focusNext.current = () =>
       from !== null && from.isConnected ? from : heading.current
@@ -333,11 +400,16 @@ export function useWeekEditor(
     setPressed('apply')
     setFailed(null)
     try {
-      const applied = await applyCommands(
-        week.week_start,
-        shown.commands,
-        shown.answer.token,
-      )
+      // A change the rules proposed is applied through their own route,
+      // which stores who drafted it and why; any other through the editor's.
+      const applied =
+        opened?.kind === 'adapt'
+          ? await applyAdaptation(week.week_start, shown.answer.token)
+          : await applyCommands(
+              week.week_start,
+              shown.commands,
+              shown.answer.token,
+            )
       showApplied(client, applied)
       reset()
       setAnnounced('Changed.')
@@ -363,6 +435,20 @@ export function useWeekEditor(
     out.current = true
     setPressed('again')
     const { commands } = shown
+    if (opened?.kind === 'adapt') {
+      // The rules are asked again: what they find and propose may have changed.
+      try {
+        const answer = await previewAdaptation(week.week_start)
+        setFailed(null)
+        showAdaptation(answer, shown.from ?? from)
+      } catch (error) {
+        setFailed({ error, again: true })
+      } finally {
+        out.current = false
+        setPressed(null)
+      }
+      return
+    }
     try {
       const answer = await previewCommands(week.week_start, commands)
       setFailed(null)
@@ -384,6 +470,7 @@ export function useWeekEditor(
     pressed,
     refused,
     shown,
+    adapted: adapted?.answer ?? null,
     failed,
     announced,
     waitsId: `${ids}-waits`,
@@ -393,7 +480,8 @@ export function useWeekEditor(
     revertButtonId,
     regenerateButtonId,
     thresholdsButtonId,
-    oneAtATime: shown !== null || pressed !== null,
+    adaptButtonId,
+    oneAtATime: shown !== null || adapted !== null || pressed !== null,
     toggleSession,
     toggleAdd,
     toggleRemove,
@@ -403,6 +491,7 @@ export function useWeekEditor(
     revert,
     regenerate,
     applyThresholds,
+    adapt: (from) => void adapt(from),
     preview: (commands, from, which) => void preview(commands, from, which),
     cancel,
     apply: () => void apply(),
