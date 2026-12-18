@@ -16488,6 +16488,20 @@ nothing, which stood: one `move_session`, moving Thursday's intervals to the
 Saturday; output 1,336 tokens; 15.2 seconds; the reply's numbers all supported; no
 tool called twice in one answer. One run settles nothing about how reliably (R307).
 
+**The real-call check was run once with thirteen tools,** by the athlete, on
+2026-12-18, with `python -m app.chat.check` (no flag) on the branch of step B2 of
+stage 5 (17), on made-up data only. All three questions held. Provider anthropic, the
+configured model answered, with the thirteen tools' definitions sent, `get_race_day`
+among them. The first question: 2 calls, the tool call arrived and its name matched,
+the final text held 42, and the second call read from the cache. The second question,
+with the coach's instructions and the coach notes of `long_distance` (9,677 words): 2
+calls, 1 thinking block, an answer with thinking accepted when sent back, the puzzle's
+answer and the tool's fact in the final text. The third question: 3 calls,
+`get_brief_options` read before the first draft, 1 draft with valid arguments, no tool
+called twice in one answer. Observations that fail nothing: the longest silence was
+13.8 seconds, in the third question's last call; the last draft's reason held no
+number. One run settles nothing about how reliably (R402).
+
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
 
@@ -24101,7 +24115,17 @@ percentage being the frontend's formatting; units in the field names.
   `app/api/coach.py`), and its example `coach.json` with it; the mock's copy of those
   sentences is the frontend writer's.
 - A new tool changes what every request to the provider holds: the athlete runs the
-  real-call check before the push (R402).
+  real-call check before the push (R402). **Run by the athlete on 2026-12-18** on this
+  branch with `python -m app.chat.check` (no flag), provider anthropic, the configured
+  model answering, the thirteen tools' definitions sent (15.5). The first question: 2
+  calls, the tool call arrived and its name matched, the final text held 42, read from
+  the cache: held. The second question (the coach's instructions with the notes of
+  `long_distance`, 9,677 words): 2 calls, 1 thinking block, an answer with thinking
+  accepted when sent back, the puzzle's answer and the tool's fact in the final text:
+  held. The third question: 3 calls, `get_brief_options` read before the first draft,
+  1 draft with valid arguments, no tool called twice in one answer: held.
+  Observations that fail nothing: the longest silence was 13.8 seconds, in the third
+  question's last call; the last draft's reason held no number.
 - Not yet: the frontend's page and the Calendar's mark (another writer), the record of
   the checks, and part 2 (publishing a race day).
 
@@ -24429,4 +24453,4 @@ percentage being the frontend's formatting; units in the field names.
 | R399 | The coach names an event by its day, not by its id (step B2 of stage 5): `get_athlete_state` gives the events in force with no id, and one day holds at most one event in force by the goals' rule (3.2). A change of that rule would make a day name two events | The coach reads the race day of another event of the same day | `get_race_day` takes the first event in force of the day; a change of the rule changes the tool's argument, or `get_athlete_state` gives ids |
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
-| R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push |
+| R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
