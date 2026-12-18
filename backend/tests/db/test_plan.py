@@ -793,6 +793,27 @@ def test_a_change_drafted_by_the_coach_says_so_and_one_of_the_athletes_does_not(
     assert sorted(stored) == [("0" * 64, "athlete", None), (TOKEN, "athlete", "coach")]
 
 
+def test_a_change_drafted_by_the_engine_or_the_coach_keeps_its_reason(engine: Engine) -> None:
+    # Migration 0036 (step 8 of stage 4): the engine drafts a change the athlete confirms,
+    # with its rule's sentence; the coach's reason may be stored, or not for an older one.
+    with Session(engine) as session, session.begin():
+        plan = a_stored_plan(session)
+        session.add(a_change(plan, drafted_by="engine", why="Made-up rule's sentence."))
+        session.add(a_change(plan, drafted_by="coach", why="Made-up reason.", token="1" * 64))
+        session.add(a_change(plan, drafted_by="coach", token="2" * 64))
+
+    with Session(engine) as session:
+        stored = session.execute(
+            select(PlanChange.token, PlanChange.actor, PlanChange.drafted_by, PlanChange.why)
+        ).all()
+
+    assert sorted(stored) == [
+        ("1" * 64, "athlete", "coach", "Made-up reason."),
+        ("2" * 64, "athlete", "coach", None),
+        (TOKEN, "athlete", "engine", "Made-up rule's sentence."),
+    ]
+
+
 @pytest.mark.parametrize(
     ("values", "constraint"),
     [
@@ -803,6 +824,9 @@ def test_a_change_drafted_by_the_coach_says_so_and_one_of_the_athletes_does_not(
         ({"token": "g" * 64}, "ck_plan_change_token"),
         ({"token": TOKEN.upper()}, "ck_plan_change_token"),
         ({"drafted_by": "athlete"}, "ck_plan_change_drafted_by"),
+        # Migration 0036: a reason only with a draft, and the engine's always with one.
+        ({"why": "Made up."}, "ck_plan_change_why"),
+        ({"drafted_by": "engine"}, "ck_plan_change_why"),
     ],
 )
 def test_what_is_not_a_change_is_refused(

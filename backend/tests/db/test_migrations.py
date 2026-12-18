@@ -6,9 +6,11 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, func, inspect, select, table, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from tests.conftest import alembic_config
+from tests.db.test_plan import a_change, a_stored_plan
 
 # Every test here gets a schema migrated for it alone, the drift check included.
 pytestmark = [pytest.mark.db, pytest.mark.fresh_schema]
@@ -1942,3 +1944,49 @@ def test_downgrade_from_0032_is_refused_while_a_build_phase_holds_a_focus(
     assert _plan_phase_rows_0031(engine) == before
     checks = {check["name"] for check in inspect(engine).get_check_constraints("plan_phase")}
     assert checks >= PLAN_PHASE_CHECKS_0032
+
+
+# --- migration 0036: why a drafted change was made, and the engine drafts one -------------
+
+
+def _store_a_change_at_head(engine: Engine, **values: object) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_change(a_stored_plan(session), **values))
+
+
+def _plan_change_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return list(
+            connection.execute(text("select id, drafted_by from plan_change order by id")).all()
+        )
+
+
+def test_downgrade_from_0036_drops_the_reasons_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    _store_a_change_at_head(engine, drafted_by="coach", why="Made-up reason.")
+    before = _plan_change_rows(engine)
+
+    command.downgrade(alembic_config(migrated_database), "0035")
+
+    columns = {column["name"] for column in inspect(engine).get_columns("plan_change")}
+    assert "why" not in columns
+    assert _plan_change_rows(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0036")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("select why from plan_change")).scalar_one() is None
+
+
+def test_downgrade_from_0036_is_refused_while_a_change_the_engine_drafted_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    _store_a_change_at_head(engine, drafted_by="engine", why="Made-up rule's sentence.")
+    before = _plan_change_rows(engine)
+
+    # A stored change is never altered to make room for the old schema.
+    with pytest.raises(RuntimeError, match="the engine drafted"):
+        command.downgrade(alembic_config(migrated_database), "0035")
+
+    assert _plan_change_rows(engine) == before
