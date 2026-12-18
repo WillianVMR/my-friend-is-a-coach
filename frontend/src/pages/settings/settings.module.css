@@ -1143,3 +1143,13 @@
 .splitShares {
   margin-bottom: 1rem;
 }
+
+/*
+ * The estimate from shorter efforts, after the one from the best 20 minutes
+ * and its button: set apart, or it reads as part of the first.
+ */
+.shown .second {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
