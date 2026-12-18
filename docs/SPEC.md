@@ -5058,8 +5058,10 @@ Two choices are left to a measurement, decided by the athlete with the step's pl
 (pick 1a): how a descent counts (`curve`, as the polynomial gives it; `flat`, ratio 1
 below a gradient of 0; `half`, midway between the two) and the window (20, 50 or
 100 m). Until then the pass uses `curve` and 50 m (`DESCENTS`, `WINDOW_M`). The
-measurement is `python -m app.athlete.grade_check`: read-only, on a database with
-or without migration 0037, it works the nine variants out from the stored streams
+measurement is `python -m app.athlete.grade_check`: read-only, on a database as far
+behind as migration 0006 (it names only columns every revision since then has, and
+reads Intervals.icu's `gap`, `threshold_pace` and `pace_load` from the stored
+payload where each is a JSON number), it works the nine variants out from the stored streams
 and prints, as counts and medians only, how many runs' grade-adjusted pace of ours
 (the average speed times the factor) agrees with Intervals.icu's `gap` within 2% and
 5%, the median of ours over theirs, how the factors fall in bands, and on how many

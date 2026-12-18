@@ -193,8 +193,9 @@ both sides on every push.
   (`activity.grade_factor`) for a run outdoors with a time, a distance and an
   altitude stream, and no load reads it yet. How a descent counts and the window
   (`DESCENTS`, `WINDOW_M`) wait for the measurement `python -m
-  app.athlete.grade_check`: read-only, counts only, and it runs on a database with
-  or without migration 0037. Intervals.icu's `gap` is kept as sent
+  app.athlete.grade_check`: read-only, counts only, and it names only columns
+  every revision since 0006 has, reading Intervals.icu's fields from `raw`, since
+  the copy it is run on may be far behind. Intervals.icu's `gap` is kept as sent
   (`activity.intervals_gap`); its unit is a Verify.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
