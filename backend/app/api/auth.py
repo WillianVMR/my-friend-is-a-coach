@@ -1,6 +1,12 @@
-"""Login routes (spec 5.6 and 16). One account, no username."""
+"""Login routes (spec 5.6 and 16).
+
+A login without a name opens the owner's account; with one, that account's. A
+wrong name and a wrong password answer alike and take as long: one password is
+verified either way.
+"""
 
 import logging
+from collections.abc import Mapping
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -9,7 +15,7 @@ from pydantic import BaseModel, SecretStr
 from app.auth.client import client_address
 from app.auth.passwords import verify_password
 from app.auth.rate_limit import LoginRateLimiter
-from app.auth.session import close_session, open_session, require_session
+from app.auth.session import close_session, open_session, session_account
 from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -23,19 +29,27 @@ MAX_PASSWORD_LENGTH = 1024
 _LOGGED_HEADER_LENGTH = 200
 
 
+# Longer than any account's name: a longer one is simply not an account.
+MAX_NAME_LENGTH = 64
+
+
 class LoginRequest(BaseModel):
     password: SecretStr
+    # The account's name; none means the owner's.
+    name: str | None = None
 
 
 class SessionStatus(BaseModel):
     authenticated: Literal[True] = True
+    # The name of the session's account.
+    name: str
 
 
 @router.post(
     "/login",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
-        401: {"description": "Wrong password"},
+        401: {"description": "Wrong name or password"},
         429: {"description": "Too many attempts; see the Retry-After header"},
     },
 )
@@ -50,6 +64,11 @@ def login(body: LoginRequest, request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Password must be 1 to {MAX_PASSWORD_LENGTH} characters long",
+        )
+    if body.name is not None and not 1 <= len(body.name) <= MAX_NAME_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Name must be 1 to {MAX_NAME_LENGTH} characters long",
         )
 
     client = client_address(request, settings.trusted_proxy_hops)
@@ -67,7 +86,14 @@ def login(body: LoginRequest, request: Request) -> None:
             headers={"Retry-After": str(wait_seconds)},
         )
 
-    if not verify_password(password, settings.password_hash.get_secret_value()):
+    declared: Mapping[str, SecretStr] = request.app.state.accounts
+    name = settings.owner_name if body.name is None else body.name
+    known = declared.get(name)
+    # An unknown name is checked against the owner's hash, so it costs one
+    # verification like any other attempt, and then refused whatever it gave.
+    encoded = (known or settings.password_hash).get_secret_value()
+    if not verify_password(password, encoded) or known is None:
+        # The name is not logged: a mistyped one may be a password.
         logger.warning(
             "Login failed: wrong password (client=%s forwarded_for=%s)",
             client,
@@ -76,7 +102,7 @@ def login(body: LoginRequest, request: Request) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong password")
 
     limiter.reset(client)
-    open_session(request)
+    open_session(request, name)
 
 
 def _forwarded_for(request: Request) -> str:
@@ -94,6 +120,6 @@ def logout(request: Request) -> None:
     close_session(request)
 
 
-@router.get("/me", dependencies=[Depends(require_session)])
-def me() -> SessionStatus:
-    return SessionStatus()
+@router.get("/me")
+def me(name: str = Depends(session_account)) -> SessionStatus:
+    return SessionStatus(name=name)

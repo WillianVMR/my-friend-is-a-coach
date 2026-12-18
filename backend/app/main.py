@@ -36,6 +36,7 @@ from app.api import methodologies as methodology_routes
 from app.api.coach_stream import KEEP_ALIVE_SECONDS, CoachTurns
 from app.api.frontend import mount_frontend
 from app.api.no_store import NoStoreMiddleware
+from app.auth.accounts import AccountsInTable
 from app.auth.rate_limit import LoginRateLimiter
 from app.chat.notes import check_notes
 from app.db.session import create_db_engine
@@ -94,6 +95,12 @@ def create_app(
     app.state.engine = engine
     app.state.methodologies = methodologies
     app.state.threshold_tests = threshold_tests
+    # The accounts that may log in, read once from the settings (spec 5.6). The
+    # login checks them in memory; the table is brought in line with them on the
+    # first request that needs an account's row, since the start opens no
+    # database connection.
+    app.state.accounts = settings.declared_accounts()
+    app.state.accounts_in_table = AccountsInTable(app.state.accounts, settings.owner_name)
     app.state.login_rate_limiter = LoginRateLimiter(
         max_attempts=settings.login_rate_limit_attempts,
         window_seconds=settings.login_rate_limit_window_seconds,

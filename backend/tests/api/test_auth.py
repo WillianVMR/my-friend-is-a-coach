@@ -49,7 +49,7 @@ def test_login_with_the_right_password_opens_a_session(client: TestClient) -> No
     assert response.status_code == 204
     me = client.get(ME)
     assert me.status_code == 200
-    assert me.json() == {"authenticated": True}
+    assert me.json() == {"authenticated": True, "name": "owner"}
 
 
 def test_login_with_the_wrong_password_is_401_and_opens_no_session(client: TestClient) -> None:

@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
+from app.auth.accounts import bind_the_owner
 from app.db.models import DEFAULT_TIMEZONE, Activity, Athlete, SyncState, WellnessDay
 from app.ingestion import schemas
 from app.ingestion.dedup import mark_duplicates
@@ -333,6 +334,7 @@ def _store_athlete(session: Session, profile: schemas.Athlete) -> Athlete:
         )
         session.add(athlete)
         session.flush()
+        bind_the_owner(session, athlete)
         return athlete
     _apply(
         athlete,
