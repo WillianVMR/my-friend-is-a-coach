@@ -40,10 +40,13 @@ import type {
   ThresholdProposals,
   Thresholds,
   ThresholdsConfirmed,
+  WeekAdaptation,
   WeekBriefOptions,
   WeekHistory,
 } from '../api/types'
 import activity from './examples/activity.json'
+import adaptationWeekPreviewNothing from './examples/adaptation-week-preview-nothing.json'
+import adaptationWeekPreview from './examples/adaptation-week-preview.json'
 import profile from './examples/athlete.json'
 import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
@@ -157,6 +160,10 @@ const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
 const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
 const checkedCommandsOptions: AsJson<EditOptions> = commandsOptions
 const checkedChanges: AsJson<WeekHistory> = changes
+const checkedAdaptationWeekPreview: AsJson<WeekAdaptation> =
+  adaptationWeekPreview
+const checkedAdaptationWeekPreviewNothing: AsJson<WeekAdaptation> =
+  adaptationWeekPreviewNothing
 const checkedCoach: AsJson<CoachStatus> = coach
 const checkedCoachConversations: AsJson<Conversations> = coachConversations
 const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
@@ -218,6 +225,12 @@ export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
 export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied
 export const commandsOptionsExample = checkedCommandsOptions as EditOptions
 export const changesExample = checkedChanges as WeekHistory
+/** Readiness red: the next key session moved, a missed one waiting for another press. */
+export const adaptationWeekPreviewExample =
+  checkedAdaptationWeekPreview as WeekAdaptation
+/** Nothing to adapt. */
+export const adaptationWeekPreviewNothingExample =
+  checkedAdaptationWeekPreviewNothing as WeekAdaptation
 export const coachExample = checkedCoach as CoachStatus
 export const coachConversationsExample =
   checkedCoachConversations as Conversations
