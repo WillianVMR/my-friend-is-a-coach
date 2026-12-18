@@ -5030,9 +5030,10 @@ moved the proposal from critical speed to stage 5, with automatic threshold
 detection (17). Since that step the threshold pace is what a run's load of ours
 is worked out with (8.5).
 - Pace is used as recorded. Grade-adjusted pace is a later improvement (R12).
+  Since step A1 of stage 5 a run outdoors is read by its grade-adjusted pace (below).
 
-Begun in step A1 of stage 5 (2026-12-18): a run's **grade factor** is stored, and no
-load reads it yet. It is the distance the run would have covered on the flat for the
+Built in step A1 of stage 5 (2026-12-18): a run's **grade factor** is stored, and its
+load and a key run's work read it (below). It is the distance the run would have covered on the flat for the
 same cost, over the distance it covered (`app/athlete/grade.py`), the cost of running
 on a slope being the polynomial of Minetti et al. 2002 (J Appl Physiol 93:1039-1046,
 Fig. 1B), in J/kg/m for a gradient i as a fraction, fitted from −0.45 to +0.45:
@@ -5054,11 +5055,10 @@ known counts as outdoors) and has a time, a distance and an altitude stream; an
 indoor run, a run without those streams and every other sport have none. A planned
 pace and the athlete's threshold pace do not change.
 
-Two choices are left to a measurement, decided by the athlete with the step's plan
+Two choices were left to a measurement, decided by the athlete with the step's plan
 (pick 1a): how a descent counts (`curve`, as the polynomial gives it; `flat`, ratio 1
 below a gradient of 0; `half`, midway between the two) and the window (20, 50 or
-100 m). Until then the pass uses `curve` and 50 m (`DESCENTS`, `WINDOW_M`). The
-measurement is `python -m app.athlete.grade_check`: read-only, on a database as far
+100 m). The measurement is `python -m app.athlete.grade_check`: read-only, on a database as far
 behind as migration 0006 (it names only columns every revision since then has, and
 reads Intervals.icu's `gap`, `threshold_pace` and `pace_load` from the stored
 payload where each is a JSON number), it works the nine variants out from the stored streams
@@ -5067,6 +5067,42 @@ and prints, as counts and medians only, how many runs' grade-adjusted pace of ou
 5%, the median of ours over theirs, how the factors fall in bands, and on how many
 runs Intervals.icu's load from pace agrees with the formula of 8.5 on the recorded
 distance and on the distance times Intervals.icu's own factor.
+
+Measured on 2026-12-18 on the local copy, counts only: 4 outdoor runs, every one with
+altitude and Intervals.icu's `gap`, which lay where a speed in metres per second would
+on 4 of 4 (R349). By `curve` over 100 m our grade-adjusted pace agreed with
+Intervals.icu's within 2% on 2 of 4 and within 5% on 3 of 4, the median of ours over
+theirs 1.007; `flat` agreed within 2% on 1 of 4, `half` on 2 of 4. No run carried
+Intervals.icu's load from pace, so the load's distance was not measured (R52). The
+measurement compared speeds, ours (average speed times the factor) against `gap` read
+as metres per second. The athlete accepted the variant that day ("Accept the curve"):
+Minetti's curve as published, descents as the curve gives them, over a window of
+100 m (`DESCENTS = "curve"`, `WINDOW_M = 100`, the counts next to them). The window is
+the checker's ruling from the noise test of `tests/athlete/test_grade.py`: over 100 m
+a noisy flat road reads within 0.002 of 1 by the curve, over 50 m within 0.005. The
+factor over 100 m is formula version 5 (8.9).
+
+What reads the factor (`app/athlete/load.py`, `factor_used`): a run that is not
+indoors and holds a factor of the current formulas, finite and above zero. A run
+without one, and a factor of older formulas, are read as recorded.
+
+- **Load.** A run's load from pace (8.5) is worked out on its distance times its
+  factor, the distance it would have covered on the flat (`load_distance`); on the
+  recorded distance otherwise.
+- **Pace and grade-adjusted pace.** A run's pace is its moving time over its
+  distance, in seconds per kilometre; its grade-adjusted pace is that pace over its
+  factor. The page of an activity (16) and the coach's `get_activity` (15.3) give
+  both; the grade-adjusted pace is null where no factor is read.
+- **A key run's work.** Measured against a pace range (13.1), each sample's speed of a
+  run outdoors whose recording holds a distance and an altitude that make a profile is
+  its recorded speed times the cost ratio of the slope there (`cost_ratios`), 1 where
+  that cannot be told, before the range is applied. An indoor run, or one whose
+  recording has no such profile, is read as recorded. The answer says which, in a
+  fixed sentence.
+- **The comparison with Intervals.icu** (8.8) is on paces in seconds per kilometre,
+  ours against 1000 ÷ `gap`, within 2% of theirs (`PACE_SHARE` in
+  `app/athlete/check.py`); the measurement above compared speeds. Agreement within 2%
+  on paces and on speeds differs only by second-order terms.
 
 ### 8.4 Swim
 
@@ -5105,7 +5141,7 @@ load      = hours × intensity^k × 100
 | Sport and data | Session intensity | Threshold | k |
 |---|---|---|---|
 | Bike with power | Normalized power | FTP | 2 |
-| Run with pace | Average speed (later: grade-adjusted) | Threshold speed | 2 |
+| Run with pace | Average speed, grade-adjusted outdoors (8.3) | Threshold speed | 2 |
 | Swim with pace | Average moving speed | CSS | 3 |
 | Anything with HR only | See below | LTHR | – |
 
@@ -5272,7 +5308,10 @@ follows is what was decided, unless it says it is a ruling of step 3 of stage 3.
   v_t)³ × 100, so an hour at threshold speed scores 100. The hours are the moving
   time, v is the distance ÷ the moving time, and v_t the threshold speed, which
   comes in as a pace, seconds per kilometre for a run and per 100 m for a swim,
-  as the thresholds are stored (3.1). No stream is read.
+  as the thresholds are stored (3.1). No stream is read. Since step A1 of stage 5
+  a run's distance is the recorded one times its grade factor where it holds a
+  factor of the current formulas (8.3, `load_distance` in `app/athlete/load.py`),
+  so v is its grade-adjusted speed; the formulas still read stored columns only.
 - **Which threshold.** The athlete's own, as it holds on the activity's day: the
   run's threshold pace or the swim's CSS (3.1). Otherwise the threshold pace
   Intervals.icu recorded on the activity, read as a speed in metres per second
@@ -5284,7 +5323,10 @@ follows is what was decided, unless it says it is a ruling of step 3 of stage 3.
   when neither side has a threshold. Stream flags change nothing.
 - **Not held to the formulas' version.** A run's or a swim's load needs no streams,
   so it is used whatever the version of the numbers from streams says (8.9). A
-  ride's still waits for the current version.
+  ride's still waits for the current version. Since step A1 of stage 5 a run's
+  grade factor is from its streams, and a factor of older formulas is not read: such
+  a run's load is on its recorded distance until the pass computes it again, and the
+  next rebuild follows (8.3, 8.9).
 - **What is kept** (migration 0018, 6): the threshold pace Intervals.icu used and
   its load from pace, as sent, and for a load of ours the threshold pace it was
   worked out with and whose it was, `ours` or `intervals`, a pair never set beside
@@ -5581,6 +5623,7 @@ Stage 1 is accepted only when our numbers match Intervals.icu's.
 | Power curve | Intervals.icu power curve at 5 s, 1, 5, 20 and 60 min | Within 1% |
 | Load, run and swim | Intervals.icu's load from pace (`pace_load`), ours worked out with the threshold pace Intervals.icu recorded (since step 3 of stage 3; it was the activity training load) | Within 3% or 2 points, counted per sport and reported; a systematic difference is documented, not chased |
 | Load, heart rate | Intervals.icu's heart-rate load (`hr_load`), ours worked out with the LTHR, maximum and resting heart rate Intervals.icu recorded (since step 4 of stage 3; it was the activity training load, reported only) | Within 3% or 2 points, counted per group (rides with power, outdoor rides, runs, swims, other activities) and reported |
+| Grade-adjusted pace, run | Intervals.icu's `gap` read as metres per second, as a pace in seconds per km (since step A1 of stage 5) | Within 2% of theirs, counted and reported; and their load from pace against ours on the recorded distance and on the distance times our factor, within 3% or 2 points |
 
 Real rides are health data and may not be committed to a public repository, so the
 comparison is not an automated test against a stored extract. It has two parts:
@@ -5657,6 +5700,27 @@ comparison is not an automated test against a stored extract. It has two parts:
       series uses ours where it counts (8.5, 8.9).
     - The gap to Intervals.icu's heart-rate load is the systematic difference the
       row above says is documented, not chased (8.5, measured on 2026-12-07).
+    - This comparison stays on the recorded distance for a run too, since it holds
+      the formula and the threshold against Intervals.icu's; the distance a run's
+      load is worked out on is compared in the next item (a ruling of step A1 of
+      stage 5).
+  - **Grade-adjusted pace of a run** (since step A1 of stage 5, 2026-12-18; 8.3).
+    The records are `GradeAdjustedComparison` in `app/athlete/check.py`, which the
+    command and the route read alike.
+    - A run is compared when it counts, is not indoors, holds a grade factor of the
+      current formulas, a moving time and a distance above zero, and carries
+      Intervals.icu's `gap` or its load from pace and threshold pace.
+    - Its grade-adjusted pace (8.3) against 1000 ÷ `gap` seconds per kilometre,
+      agreeing within 2% of theirs (`PACE_SHARE`). The measurement of 2026-12-18
+      that chose the variant compared speeds instead; within 2% the two agree but
+      for second-order terms.
+    - Where it carries Intervals.icu's load from pace and threshold pace, our
+      formula with that threshold on the recorded distance and on the distance times
+      our factor, each against Intervals.icu's within 3% or 2 points: which of the
+      two Intervals.icu's load is (R52).
+    - Counted and reported, judged against nothing. The command prints the three
+      counts; `GET /stats/data-check` answers them as `grade_adjusted_pace` (16),
+      with each run compared, newest first.
   - **Heart-rate load** (since step 4 of stage 3, 2026-12-07; 8.5). Every activity
     with a heart-rate load of Intervals.icu's (`hr_load`) is held against it, ours
     being our formula worked out from the stored time at each heart rate with the
@@ -5802,6 +5866,11 @@ below).
   a run (8.3) and stores it where it differs; the pass reads the altitude channel
   for it. The version is 4 since then, so every activity with streams is due again.
   Since then a changed `indoor` flag makes an activity due again too (R350).
+- The factor over the window the measurement settled, 100 m in place of 50 m, is
+  version 5 (2026-12-18, 8.3), so every activity with streams is due again once
+  more. A run waiting for its turn keeps a factor of version 4, which nothing reads:
+  its load is on its recorded distance meanwhile, and its grade-adjusted pace is
+  not given.
   - After such a change the activities are recomputed a batch at a time, by the
     scheduled sync or by Sync now. Until an activity's turn comes, its load of
     the older version is not used and Intervals.icu's stands in (see "Which load"
@@ -5817,7 +5886,11 @@ and compared with what is stored, and only the activities whose load, FTP or who
 FTP it is differ are written. A second run writes nothing. Since step 3 of stage 3
 the same rebuild works out a run's and a swim's load from the moving time, the
 distance and the threshold pace of its day, and writes it with the threshold pace
-and whose it is in the same way (8.5). Since step 4 of stage 3 it works out a
+and whose it is in the same way (8.5). Since step A1 of stage 5 a run's distance there
+is its recorded distance times its grade factor where it holds one of the current
+formulas (8.3), read from the stored columns `grade_factor`, `indoor` and
+`model_version`; the rebuild still reads no stream, and the daily series follows
+through its own rebuild. Since step 4 of stage 3 it works out a
 heart-rate load from the stored time at each heart rate, the LTHR and maximum heart
 rate of its day, the resting heart rate of its day's wellness record and the
 athlete's weighting, and writes it with the three heart rates and whose the first
@@ -13032,6 +13105,17 @@ the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
   smaller number; heart rate by the second (a ruling), a missing sample no reading.
   Below is less effort: lower power, lower heart rate, a slower pace. Heart-rate
   targets lag and are not corrected (a ruling).
+- **A run by grade-adjusted pace** (since step A1 of stage 5, 2026-12-18; 8.3). A run
+  that is not indoors (one whose `indoor` is not known counts as outdoors), whose
+  work is against threshold pace and whose recording holds a distance and an
+  altitude that make a profile, has each second's speed times the cost ratio of the
+  slope there before the place of the work is found and the range applied: its pace
+  as it would be on the flat. The ratio is the grade factor's, over the same window
+  (`cost_ratios` in `app/athlete/grade.py`), and 1 where it cannot be told. Any
+  other run is read as recorded. Work against a pace range says by which pace it
+  was read (`pace_read`, 16), in one of two fixed sentences: "Read by grade-adjusted
+  pace: each second's pace as it would be on the flat." or "Read by the pace as
+  recorded."; work on power or heart rate says none.
 - **The ceiling** (pick 2a). In the windows of the steps that have one, the seconds
   whose heart rate is above the step's beats (a missing sample is not above). Over
   when those seconds are more than 5% of those windows' seconds
@@ -14586,7 +14670,7 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`; with no change, since 2026-12-11, the `W-RAMP` warning Generate stored for a load the athlete typed above the most, else empty); since step 10 of stage 4 each planned session's class (`kind`: `done_as_planned`, `partial`, `exceeded`, `missed`, or null) and the activity paired with it (`done_by`), each activity the session it carried out (`carried_out`) or that no session planned it (`unplanned`), and `readiness` for the week that holds today, null for any other (state, day judged, `of_today`, each signal's state, sentence, label; never a value, 8.7) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
 | `get_planned_session` | `session_id`, from `get_week` | One session as its page shows it: day, its week's Monday, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped, published, the thresholds it was made with, and its steps in order, repeats with their count, each step with its kind, length, anchor, target in the field of its unit, the target as whole percentages of the anchor, and a swim step's distance; since step 19 of stage 3 a work step's heart rate ceiling in beats per minute (`hr_ceiling_bpm`, null too when the LTHR of its sport was not confirmed) and in beats below LTHR (`hr_ceiling_beats_below_lthr`), both null for a step without one, and the run's LTHR among the thresholds (`run_lthr_bpm`), null unless the plan read one; since step 10 of stage 4 what was done against it (`done`: the activity's id, day, name, start, seconds, load and whose, its class, whether on the day before or after, `time_ratio`, `load_ratio`, and for a key session its measured `work` with `missing_seconds` for the page's `rest`, or `work_unmeasured`, and its `ceiling` with `ceiling_bpm`, or `ceiling_unchecked`), or that it was missed (`missed`) | `GET /plan/sessions/{id}`, read with the clock | Reading a planned session |
 | `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it (`athlete`, or since step C3 of the coach `coach`, for a week the athlete generated from the coach's draft), the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null; since step C3, whether the week Generate makes now is planned and changed by hand (`next.edited`); since step 16 of stage 3, part 2, each phase's marker goal focus (`focus`) and the generated week's (`week_focus`) and test (`week_test`) | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
-| `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches; since step 10 of stage 4 the planned session it carried out (`planned`: id, day, title, start, seconds, load, class, whether on the day before or after, `time_ratio`, `load_ratio`) or that no session planned it (`unplanned`) | `GET /activities/{id}`, read with the clock | Reading an activity |
+| `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches; since step 10 of stage 4 the planned session it carried out (`planned`: id, day, title, start, seconds, load, class, whether on the day before or after, `time_ratio`, `load_ratio`) or that no session planned it (`unplanned`); since step A1 of stage 5 a run's pace and grade-adjusted pace per km (`pace_s_per_km`, `grade_adjusted_pace_s_per_km`, 8.3), which the number check reads as paces | `GET /activities/{id}`, read with the clock | Reading an activity |
 | `get_adaptation_report` | `week`, the Monday of the week judged, or null | Since step 10 of stage 4. The stored report as `GET /adaptation/report` answers it, its id and the methodology file's hash left out: when it was made, the methodology's id, the week judged and the Monday of the week to be made (`next_week`); the load (target, done, `ratio`, verdict, or why `unjudged`); each planned session with its class and the activity that carried it out (`done`, with `time_ratio` and `load_ratio`); the activities nothing planned; the changes, each with its `part`, `rule` and the rule's fixed `sentence` (`basis` with its reference load, `template` with the template's `name` as the route gives it (null when its file is no longer installed), `level`, `after`, the sessions `counted` of `needed` and its `run`, `proposal` with `value_watts` and `in_force_watts`); and the level of each key template (`levels`). With null, the newest report of the latest week judged that has one. Refused, as the route refuses, with "A week is named by its Monday" for another day and "There is no adaptation report for that week" when there is none; another athlete's report is never read | `GET /adaptation/report` (`answer_of`, `latest_reported_week`, `newest_report`) | Reading the weekly report |
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length; since step 20 of stage 3 also what it is meant for, each template's distance and long mark, and a phase's own key templates (below); since step C4 of the coach each template's steps, levels or fill (below) | `GET /methodologies/{id}`, and the loaded file for the ids and the steps | Reading the methodology |
@@ -16384,7 +16468,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused) |
 | Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4. `GET /adaptation/planning` (what Planning's block shows: the report of the week judged now, why there is none, what its next week is to Generate, and readiness), built in step 7. `POST /adaptation/week/preview` (what the rules inside the week find and the one change they propose, previewed; writes nothing) and `POST /adaptation/week/apply` (stores that change). Built in step 8 of stage 4 |
@@ -16483,6 +16567,13 @@ together on a run or a swim with no load of ours, and on any other activity, whi
 has `ftp` instead. `load` and `load_source` stay what the activity brings (8.9):
 for a run or a swim whose load of ours is on Intervals.icu's threshold, that is
 Intervals.icu's own load, while `pace_load` still gives ours (4.1).
+
+Since step A1 of stage 5 (2026-12-18) the detail also has `pace` and
+`grade_adjusted_pace`, in seconds per kilometre, unrounded (8.3): a run's moving time
+over its distance, and that pace over its grade factor. Both are null on any other
+sport and on a run without a moving time or a distance above zero;
+`grade_adjusted_pace` is null too on a run indoors and on one without a grade factor
+of the current formulas.
 
 Since step 4 of stage 3 (2026-12-07) the detail also has `hr_load`, `load_lthr`,
 `load_max_hr`, `load_rest_hr`, `hr_source`, `hr_load_counts` and `intervals_hr_load`:
@@ -17485,7 +17576,11 @@ planned work time, a repeat as many times as its count; `found` of them the seco
 laid on the recording; `in_range`, `below` and `above` the found seconds inside the
 step's range, below it (less effort) and above it; `rest` the seconds left,
 `seconds - in_range - below - above`, given so that the frontend subtracts nothing;
-`in_share`, `in_range / seconds` to 6 decimals. `work_unmeasured` is
+`in_share`, `in_range / seconds` to 6 decimals. Since step A1 of stage 5 `work` also
+has `pace_read`, `{"case", "sentence"}` for work against a pace range and null on
+power or heart rate: `grade_adjusted` "Read by grade-adjusted pace: each second's
+pace as it would be on the flat." or `recorded` "Read by the pace as recorded."
+(13.1). `work_unmeasured` is
 `{"case", "sentence"}`, the first that holds of `swim` "A swim's recording gives no
 pace by the second.", `two_anchors` "Work with two kinds of target is not
 measured.", `not_fetched` "The activity's recording is not fetched yet.", then by
@@ -23888,6 +23983,35 @@ streams gets no factor; one number is stored per run, the factor; a planned pace
 the athlete's threshold pace do not change. A run's load does not change in this
 half.
 
+The variant was measured on the athlete's runs on 2026-12-18 and accepted by the
+athlete that day ("Accept the curve"): Minetti's curve as published, descents as the
+curve gives them, over 100 m, the window being the checker's ruling from the noise
+test (8.3). The second half, on the same branch (planned by the checker and approved
+with the step): the contract first, then the behaviour.
+
+- **The contract**: `pace` and `grade_adjusted_pace` on the detail of an activity,
+  `pace_read` on a key session's work, and `grade_adjusted_pace` in the data check
+  (16), with their examples.
+- **The variant**: `DESCENTS = "curve"`, `WINDOW_M = 100`, with the counts next to
+  them; formula version 5 (8.9).
+- **The load**: a run's load from pace on its distance times its grade factor where
+  it holds one of the current formulas, on the recorded distance otherwise
+  (`load_distance`, 8.5); the rebuild still reads columns only.
+- **The data check**: a run's grade-adjusted pace against Intervals.icu's `gap` within
+  2% on paces, and Intervals.icu's load from pace against ours on both distances,
+  in the command and in the Statistics' answer, from the same records (8.8).
+- **A key run's work**: read by grade-adjusted pace outdoors with altitude, as
+  recorded otherwise, and the page says which (13.1).
+- **The coach**: `get_activity` gives `pace_s_per_km` and
+  `grade_adjusted_pace_s_per_km` (15.3), and one sentence of the prompt says what
+  they are. No tool's arguments change.
+
+Acceptance: the tests on made-up runs (a hilly run's load against the same run on the
+flat, a run with a factor of older formulas, an indoor run, a second rebuild writing
+nothing, the check's records and counts, the key run uphill inside its range by
+grade-adjusted pace and below it by recorded pace, the routes); R12 closed, R351 to
+R354 opened.
+
 ---
 
 ## 18. Risks and open items
@@ -23905,7 +24029,7 @@ half.
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. Since step 15 of stage 3 (part 1, 2026-12-08) the athlete's own split replaces them for every week of a plan when it names exactly its sports (3.4), and the athlete decided that day that a triathlon's format changes no split ("Keep 50/30/20 for all"), so no typical split by event is built; two studies of long-distance recreational athletes read for that decision back the default for the long distances (10.2, "Why a format changes no split"; R91). Also added in step 15 of stage 3, a default until the athlete has reviewed it: the legs of the named formats of a triathlon (`FORMATS` in `app/athlete/goals.py`, 3.2), the standard distances of World Triathlon's rules and IRONMAN's description of its races. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says. Added in step 19 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Norwegian file (9.5), with 44 hours between key sessions, its sources recorded as the other files' are, and those no source gives, the 44 hours and the heart rate ceiling's 5 beats among them, marked so beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Norwegian (11.3). Seven of its sources were read as abstracts only, and one is a coach's page, as the file says. Added in step 20 of stage 3, and reviewed and accepted by the athlete on 2026-12-10 ("Accept as proposed", with five decisions): every number of the Long distance file (9.6), with its sources recorded as the other files' are, and those no source gives, its build's 4 weeks and peak's 8, its peak's and taper's aims and bands, the three key sessions a week in the peak and the long key sessions' late parts among them, marked so beside each; the same day the athlete accepted the reference plans of the triathlete on Long distance for a half and for a full (11.3). Ten of its own sources are pages written by coaches, not peer-reviewed, three read as abstracts, and four read by a research assistant only, as the file says; after the acceptance two of its comments were found to say more than their sources and were corrected, with no number changed (R200) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
-| R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5. Begun in step A1 of stage 5: a run's grade factor is stored (8.3), and no load reads it yet |
+| R12 | Run pace ignores hills | Wrong run load on hilly routes | Closed in step A1 of stage 5 (2026-12-18): a run outdoors with altitude has a grade factor by Minetti's curve over 100 m, accepted by the athlete; its load from pace is worked out on its distance on the flat, its page and the coach give its grade-adjusted pace, and a key run's work is read by it (8.3). What stays open is R351 to R354 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function. Set aside on 2026-12-08, decided by the athlete: the zero budget is for the infrastructure, and the coach runs on Claude's API, paid from the athlete's own credits (1.4, D10). The contract stays provider-neutral (15.5). What the paid API costs, and how it is bounded, is R66 |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report. Built in step 10 of stage 2 (10.2, 10.3): the week builder searches the amounts of easy riding and every count of key sessions down to the phase's least, each attempt judged by the checks of 11.1, and when no week passes it refuses in one of five fixed sentences, never with an exception, `no_week_passes` naming the invariants that stood in the way; a property holds that it never raises (11.2). Narrowed in step 11 of stage 2 (decided by the athlete on 2026-12-04): a refused Generate stores nothing, and Planning shows its one fixed sentence as an alert under the button; for `no_week_passes` the sentence goes on with "In the way:" and the check of each invariant that stood in the way, as table 11.1 writes it (4.2, 10.2). What is missing before the builder runs is listed on Planning and Settings, each item leading to where it is put right (4.4). Open: the sentence names the rules in the way, not which window or session to change |
@@ -23945,7 +24069,7 @@ half.
 | R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Closed for the swim on 2026-12-07 (step 3 of stage 3): of the 65 swims carrying Intervals.icu's threshold pace and load from pace, our swim load with that threshold read as metres per second agreed with the load from pace on 64, and read as minutes or seconds per 100 m on at most 1, so a swim's `threshold_pace` is a speed in metres per second (7.1, 8.5). The sport settings' field of the same name is read in the same unit; the athlete seeing the CSS offered on Settings equal to Intervals.icu's settings page would confirm it for that field. **Open for the run**, still **Verify** in 7.1: no run carries a threshold pace. Since step 3 a run's load of ours on Intervals.icu's threshold reads it as a speed too, and such a load is stored and compared but never counted (8.5), so a wrong unit would show in the data check and move no fitness. As found in step 2: open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
 | R50 | No brick: a window holds one session (3.3, 10.3), so no template can be a ride then a run in one window, and 10.4's exception for a brick has nothing to apply to. Found in step 8 of stage 3 | Since step 8 of stage 3 `W-CROSS` reports every long run on the day after a long ride, and every day with a ride and a run, a brick included once one exists (11.1); a methodology built on bricks, such as Long distance (9.6), cannot pass | Was open until the brick step of stage 3: a brick needs a template, or a pair of sessions, that one window can hold, and `S-WINDOW`'s one session a window and the two rules of `W-CROSS` given its exception, in the step that builds bricks. Decided by the athlete on 2026-12-07, after step 9 of stage 3 merged: bricks, transition sessions on days the athlete chooses (bike then run, swim then bike, swim then run, swim, bike and run), are a step of their own right after step 10 of stage 3, planned when it comes (17), no longer left to Long distance (step 20). Since step 9 of stage 3 the week builder plans runs, and a ride and a run never share a day in a week it builds (`NEVER_ON_ONE_DAY`, 10.2). Closed on 2026-12-07 by the brick step of stage 3, as the athlete decided with its plan that day: a brick is two or three legs, each a session of its sport, back to back in one window in race order, of four kinds the athlete picks by weekday (3.4, 10.2 "Bricks as built"). `S-WINDOW` lets the legs of one brick share a window, `W-CROSS` does not report a day whose rides and runs are all legs of its brick, `S-DAYMAX` counts a brick as one session, and a new invariant, `S-BRICK`, judges the legs (11.1). The long run's rule needs no exception: a brick of bike then run never holds the long run (10.4). What is left is R53 and R54 |
 | R51 | Open water is never planned: nothing tells the week builder when the athlete swims there. Found in step 9 of stage 3 | The Polarized file's `swim_endurance_open_water` template is unused, and a triathlete's swims are all planned in the pool (10.2) | Open. A preference, or the window's own kind, would be needed to say where and when open water is possible |
-| R52 | The variant of a run's load is not measured. 8.5's table is followed as written, the hours as moving time and the speed as distance ÷ moving time, because that variant agreed on 64 of 65 swims on 2026-12-07; no run in the account carries Intervals.icu's load from pace or threshold pace, so nothing could be compared. Found in step 3 of stage 3 | A run's load of ours could part from Intervals.icu's load from pace by a variant, which on the athlete's own threshold pace would reach fitness and fatigue | Open. The data check compares every run that carries a load from pace and a threshold pace (8.8), counted apart from the swims; once runs are compared, the counts say whether the variant holds. A variant chosen then is recorded next to the formula (`app/athlete/paced.py`), and the planned load of a run follows it (8.5). Grade-adjusted pace stays R12 |
+| R52 | The variant of a run's load is not measured. 8.5's table is followed as written, the hours as moving time and the speed as distance ÷ moving time, because that variant agreed on 64 of 65 swims on 2026-12-07; no run in the account carries Intervals.icu's load from pace or threshold pace, so nothing could be compared. Found in step 3 of stage 3 | A run's load of ours could part from Intervals.icu's load from pace by a variant, which on the athlete's own threshold pace would reach fitness and fatigue | Open. The data check compares every run that carries a load from pace and a threshold pace (8.8), counted apart from the swims; once runs are compared, the counts say whether the variant holds. A variant chosen then is recorded next to the formula (`app/athlete/paced.py`), and the planned load of a run follows it (8.5). Since step A1 of stage 5 a run outdoors has its load on its distance times its grade factor (8.3), unmeasured too: the measurement of 2026-12-18 found no run carrying Intervals.icu's load from pace. The data check compares such a run's load from pace with ours on the recorded distance and on the graded one (8.8), which says which Intervals.icu's is once one is there |
 | R53 | Bricks have not been walked on the watch: a brick is published as two or three events back to back, each started by hand, and how each destination shows them (the watch, Zwift, Google Calendar) is not seen. Found in the brick step of stage 3 | A brick could reach the watch as events it cannot follow in a row, or in another order, or not at all, as the run and swim rows may | Open. The athlete walks the brick row of the test matrix with the run and swim rows, after the step is deployed (14.5) |
 | R54 | A brick has no transition time, and its legs that are not the main one last their easy template's least (30 minutes for a run and for a swim in the Polarized file), defaults not reviewed against a source (R9). Nothing forbids a brick on the day before an A event, as the third reference athlete's event week shows (11.3). Found in the brick step of stage 3 | A brick's legs are planned shorter or closer together than a methodology built on bricks would plan them, and a brick may stand the day before a race | Open. A brick template of a methodology's own, with its transition and its legs' lengths, could come with Long distance (step 20, 9.6); whether a brick may stand before an A event is the athlete's to decide. Long distance (step 20 of stage 3) built no brick template, as the athlete decided with its plan on 2026-12-10 (pick 5): its brick's run off the bike lasts the easy run's least, 30 minutes, with no transition time, from no source; race-pace bricks would make a leg a key session, a step of its own if the athlete wants it (9.6) |
 | R55 | Few runs stand behind the run's heart-rate agreement: 6 runs were compared on 2026-12-07, against 66 swims, 53 other activities and 9 outdoor rides (8.5). Found in step 4 of stage 3 | A choice of the formula that suits runs less than the other sports would not show on 6 runs, and on the athlete's own LTHR and maximum heart rate of the run it reaches fitness and fatigue | Open. The data check compares every run with a heart-rate load of Intervals.icu's on each read, counted apart (8.8); as runs come in, the count says whether the formula holds for them. A variant chosen then is recorded next to the formula (`app/athlete/heart.py`) |
@@ -24202,5 +24326,9 @@ half.
 | R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
 | R347 | A key session's measured work is sent as seconds in, below and above its range and missing (`missing_seconds`, the page's `rest` renamed: a key containing "rest" fails the tools' test of what is never returned), and as `in_share`; the ceiling as `share_above` and the server's `over` (15.3) | None known; the names differ from the page's, which a reader of both may trip on | Accepted: the rename is in the tool and its test only |
 | R348 | A session a change of the rules inside a week touches is stored as one changed by hand, `manual` and locked: added, replaced, moved or eased (13.2, "Inside the week as built"; 12.4). Found in step 11 of stage 4 | The Calendar and Planning say "Changed by hand" of a change the rules proposed; a key session the rules moved is left on a second red day (`red_key_locked`) and cannot be moved by them again; Make again keeps every session they touched | Left as it is by the checker's ruling of step 11 of stage 4 (2026-12-18): the athlete applied the change, and a lock keeps it; the athlete can unlock a session on Planning. Told to the athlete on 2026-12-18; open for the athlete's word |
-| R349 | The unit of Intervals.icu's `gap` is not documented (7.1). The measuring command reads it as metres per second, and its facts about the unit compare each value with the run's own average speed; near 4 m/s a speed in metres per second and a pace in minutes per kilometre are the same size, so for a fast runner the two facts can both hold. Found in step A1 of stage 5 | A wrong reading would make every variant disagree with Intervals.icu, or one agree by chance | Open. The checker reads the facts against the agreement counts of the measurement before a variant is chosen; the seconds-per-kilometre fact cannot be confused with either |
+| R349 | The unit of Intervals.icu's `gap` is not documented (7.1). The measuring command reads it as metres per second, and its facts about the unit compare each value with the run's own average speed; near 4 m/s a speed in metres per second and a pace in minutes per kilometre are the same size, so for a fast runner the two facts can both hold. Found in step A1 of stage 5 | A wrong reading would make every variant disagree with Intervals.icu, or one agree by chance | Open, narrowed. On the local copy on 2026-12-18 `gap` lay where a speed in metres per second would on 4 of 4 runs, and the curve agreed with it read so within 2% on 2 of 4 and 5% on 3 of 4; the check and the Statistics read it as metres per second. Four runs, none fast enough to sit near 4 m/s, do not close it: a faster runner's counts are read again |
 | R350 | A run whose `indoor` flag changes in Intervals.icu keeps the grade factor it had: `indoor` is not among the stored fields that make an activity due again (`_MODEL_INPUT_FIELDS` in `app/ingestion/sync.py`). Found in step A1 of stage 5 | A run marked indoor after the pass keeps a factor, or one marked outdoors none, until its streams are read again | Closed in step A1 of stage 5 (2026-12-18), by the checker's finding: `indoor` joined those fields, so a run whose flag changes is due again and its factor follows (8.9) |
+| R351 | Raising the formula version to 5 for the factor's window makes every activity with streams due again, rides included; until an activity's turn comes its numbers of version 4 are not used: a ride's load and a heart-rate load fall back to Intervals.icu's, and a run's load is on its recorded distance (8.9). Found in step A1 of stage 5 | For a few syncs after the deploy, the Calendar and the daily series show Intervals.icu's load on activities not yet recomputed, as after every raise of the version | Open, by design, as for versions 2 to 4; Sync now runs the batches sooner |
+| R352 | The grade factor is a straight average of the cost over distance, and time plays no part (8.3); a run's load reads the factor as one number over the run. Found in step A1 of stage 5 | A run that climbs slowly and descends fast is weighted by distance, not by time, so its graded average speed differs from one weighted by time; the key run's work, read second by second, does not have this | Open: the measurement on 4 runs agreed within 2% on 2; a fifth of runs within 5% says it is near enough for now |
+| R353 | A key run's work read by grade-adjusted pace (13.1) uses the recorded speed times the ratio at each second, and the speed channel is Intervals.icu's smoothed speed while the slope is over 100 m of distance; on a steep short climb the two are not aligned. Found in step A1 of stage 5 | A second near the foot or the top of a short steep climb may be read faster or slower than it was on the flat, which moves a few seconds across a range's end | Open: the share in range gives no verdict on the page (13.1); a key session's level reads only whether more than half was below |
+| R354 | The coach's `get_planned_session` does not give by which pace a key run's work was read (`pace_read`); only the page does. The brief of step A1 of stage 5 named no change to that tool. Found in step A1 of stage 5 | The coach's seconds in, below and above the range are read the same way as the page's, by grade-adjusted pace outdoors; only the sentence saying so is missing, so the coach cannot tell the athlete by which pace the work was read | Open: a field of the tool, and its test, are a small follow-up when the checker asks |
