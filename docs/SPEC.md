@@ -387,6 +387,15 @@ marker goal beside an A event, as built (part 2)", below).
   (6); an A or a C event has none, and what is sent for one is not read. A B
   event stored before the column came reads as the default (`light_days_of` in
   `app/athlete/goals.py`, the one place that says how many an event has).
+- **Its race day** (step B1 of stage 5, built on 2026-12-18; its numbers proposed
+  that day and not yet accepted by the athlete). Every event, A, B and C alike,
+  has a race day, worked out from its discipline, its format or legs, its distance
+  and duration and the athlete's thresholds, and from no target time (the athlete's
+  picks of 2026-12-18): the range each leg is raced at, a run's heart rate ceiling
+  where it has one, a swim's and a run's time at the two ends of its range, and a
+  warm-up (10.6; its numbers 9.8). A cycling event with only a distance and a
+  swimming event with only a duration have no range: no speed is assumed (R373).
+  Nothing shows it or publishes it yet: the next step does.
 - **Every discipline** (step 15 of stage 3, part 1, built on 2026-12-08; the
   athlete approved the step's plan that day). An event is of one of four
   disciplines: `cycling`, `running`, `swimming` or `triathlon`. The server sets
@@ -7494,6 +7503,95 @@ the methodologies (`ToolContext.threshold_tests`, 15.3).
   read: Allen and Coggan's book, Friel's "Triathlete's Training Bible", Ginn 1993.
   What the sources say of their own limits is R164.
 
+### 9.8 The race day's numbers
+
+The numbers of a race day (10.6) are data, in a file of their own,
+`backend/app/methodology/race/race_day.yaml`, beside its schema and loader
+(`numbers.py`) and a `README.md`, not in the methodology files: a byte changed in a
+methodology file changes its hash, and every plan made with it would lose its target
+and its edits (R58). A test holds every methodology file and the threshold tests to
+their pinned hashes (`test_no_methodology_file_nor_the_threshold_tests_changed`).
+Built in step B1 of stage 5 on 2026-12-18.
+
+**Proposed on 2026-12-18 and not yet accepted by the athlete.** The numbers are the
+step's proposal of sources (`b1-numbers-proposed.md`, outside the repository), as the
+checker's recommendations on its eight open points built them, which the athlete has
+yet to confirm (10.6, "Decided"). The file's header says so. Every number stands with
+its source beside it, or "no published source (R9)"; most rest on coaches only or on
+no published source (R369).
+
+- **Its form.** The YAML is read as strictly as a methodology file's (`read_yaml`),
+  and its models are frozen and refuse a field they do not know. Besides a `version`
+  and its `sources`, in the form a methodology file writes them (9.2), the file holds
+  a table for each discipline, `triathlon`, `running`, `cycling` and `swimming`. A
+  table's rows are its ranges, from the shortest event to the longest; its bands say
+  which row a length takes, `at_least_m` and `under_m` in whole metres, or `at_least`
+  and `under` as durations, a band's lower end in it and its upper end in the next. A
+  ride's range is a share of the bike's LTHR with its `power_equivalent`, the share of
+  FTP it stands for (a race's ride is outdoors, by heart rate, D3); a run's a share
+  of threshold speed; a swim's an offset from the CSS in seconds per 100 m, the
+  smaller first. A run's `hr_ceiling` is a share of the run's LTHR below 1. A
+  warm-up's steps are steps by time, or repeats of them, each with a target of its
+  sport or `race: true`, the leg's own race range.
+- **What the loader checks** (`cross_checks`), each problem at the field at fault,
+  every problem at once: a table's rows have ids of their own, a triathlon's
+  `sprint`, `olympic`, `half` and `full` in that order; a table's bands name its
+  rows, each once, in order, the first with no lower end, the last with no upper end,
+  each starting where the one before ends, so the bands cover every length with no
+  gap and no overlap; a longer event is never harder than a shorter one (down a
+  table neither end of a share rises, neither end of a CSS offset falls, and a run's
+  ceiling, once a row has one, is there in every longer row and never higher); a
+  range's low end is never above its high end; a warm-up's targets are its sport's;
+  a triathlon's warm-up has no ride and no sport twice.
+- **The hash.** The file is pinned by its SHA-256 in
+  `backend/tests/methodology/test_shipped_race_day.py`, which also holds every range,
+  band and warm-up against the proposal; a change to it is made on purpose, reviewed
+  against its sources and accepted by the athlete. The half's and the full's ranges
+  are held there to the Long distance file's, read from that file (9.6, "The race
+  paces"): the swim's race-pace sets, the long key rides' late blocks with their power
+  equivalents, the half's race-pace run and the full's long key run's late block.
+- **The numbers.**
+  - A triathlon, by format (swim as CSS + s per 100 m; ride as a share of LTHR and of
+    FTP; run as a share of threshold speed; the run's ceiling as a share of its
+    LTHR): sprint −2 to +2, 0.93–1.00 and 0.95–1.04, 0.97–1.02, no ceiling; olympic
+    0 to +3, 0.91–0.98 and 0.90–0.95, 0.94–0.99, no ceiling; half +2 to +6,
+    0.81–0.88 and 0.77–0.83, 0.86–0.91, 0.92; full +5 to +9, 0.78–0.84 and
+    0.68–0.74, 0.78–0.84, 0.87. A custom triathlon's legs each take the row of the
+    named format whose leg is nearest, cut at the midpoints: the swim at 1,125, 1,700
+    and 2,850 m, the ride at 30, 65 and 135 km, the run at 7.5, 15.55 and 31.65 km
+    (R372). Warm-ups: sprint and olympic, 10 minutes of easy running and a swim of 6
+    minutes easy and 4 × (15 s at the swim leg's range, 45 s easy); the half the swim
+    with 2 pick-ups; the full 5 minutes of easy swimming. No bike warm-up.
+  - A running event by distance (and with only a duration by duration): under 7.5 km
+    (under 30 minutes) 1.00–1.06; 7.5 to 15 km (30 minutes to 1 h 15) 0.97–1.02; 15
+    to 30 km (1 h 15 to 2 h 45) 0.92–0.97, ceiling 0.99; 30 to 50 km (2 h 45 to 5 h)
+    0.80–0.90, ceiling 0.94; 50 km and over (5 h and over) 0.70–0.80, ceiling 0.89.
+    Warm-ups of 14, 14, 10, 5 and 0 minutes: 10 or 8 minutes easy and 4 or 2 × (20 s
+    at the event's range, 40 s at 0.65–0.78), 5 minutes easy, none.
+  - A cycling event by duration, a share of LTHR and of FTP: under 30 minutes
+    1.00–1.06 and 1.05–1.15; 30 minutes to 1 h 30 0.94–1.02 and 0.90–1.04; 1 h 30 to
+    4 h 0.84–0.93 and 0.80–0.89; 4 to 8 h 0.78–0.86 and 0.70–0.79; 8 h and over
+    0.69–0.80 and 0.60–0.70. Warm-ups of 21, 15, 10, 0 and 0 minutes at 0.69–0.83 of
+    LTHR (0.56–0.75 of FTP), the first two with 3 or 2 surges of 30 s at the event's
+    range.
+  - A swimming event by distance, CSS + s per 100 m: under 800 m −4 to −1; 800 m to
+    2.5 km −1 to +2; 2.5 to 7.5 km +2 to +4; 7.5 to 15 km +6 to +10; 15 to 30 km +10 to
+    +20; 30 km and over +20 to +30. Warm-ups of 10, 10, 8, 5, 5 and 5 minutes: 6
+    minutes at CSS + 8 to + 14 and 4 or 2 × (15 s at the event's range, 45 s easy), or
+    5 minutes easy.
+- **One number not as the proposal wrote it.** The proposal's rule for a custom
+  triathlon is the arithmetic midpoints of the named formats' legs, and it wrote the
+  run's first two cut points as 7.55 and 15.65 km, which are not: (5 + 10) / 2 is 7.5
+  and (10 + 21.1) / 2 is 15.55. The file holds the rule, 7.5 and 15.55 km, and says so
+  beside them; the athlete's acceptance settles which (R372).
+- **The sources** the file lists, each with what it supports: Friel 2019 (the race
+  intensity factors of *The Power Meter Handbook*), Coggan's power levels, Friel 2012
+  (zones by speed and heart rate), Mosley 2016 and 2019, Strauss 2017, Cooper 2026,
+  Smyth and Muniz-Pumares 2020 (the one study a range rests on beside those the Long
+  distance file already cites), Newsome 2025, and from the repository's other files
+  Newsome 2024, Swim Smooth 2017, Fujito 2025, Barrero 2014, Wakayoshi 1992 and Allen;
+  for the warm-ups Hodges 2023, Johnson 2014 and Vance 2014, all coaches.
+
 ---
 
 ## 10. Planner
@@ -10426,6 +10524,93 @@ seen from the athlete's inputs.
   athlete who prefers the trainer never gets an easy ride longer than the trainer
   template's most, even in a long window. The least is rounded up and the window's
   length and the most are rounded down to five minutes (a ruling, 10.2).
+
+### 10.6 Race day
+
+An event's race day (step B1 of stage 5, built on 2026-12-18) is what the event asks
+on its own day: each leg in the order it is raced, the range it is raced at, a run's
+heart rate ceiling where it has one, a swim's and a run's time where the leg has a
+length, and the warm-up before the start. `race_day(event, snapshot)` in
+`app/planner/race.py` works it out, pure, from the event as a stored goal holds it
+(`RaceEvent`, which `Goal` satisfies), the thresholds of a `Snapshot` and the numbers
+of 9.8, read once from the shipped file unless others are handed to it. Its numbers
+are proposed and not yet accepted by the athlete (9.8, R369).
+
+**What it is not.** A race day stands apart from the week's planned sessions (the
+checker's ruling 2): it is not a `PlannedSession`, the validator does not read it, it
+is stored nowhere and worked out when asked, and 10.5's rule for a planned outdoor ride
+is unchanged. Its ride is outdoors by heart rate and mostly above low intensity by
+8.1, which 10.5 refuses only for a planned key ride (R374). It is no target time and no
+pacing plan: an event's target time is not read (R186). Nothing shows it or publishes
+it yet; no route, screen or migration came with it.
+
+**What it gives** (`RaceDay`): the event's discipline, its legs and its warm-ups.
+
+- A leg (`RaceLeg`): its sport; the row of the file it takes; its length in metres
+  where the event gives one; the event's duration for a single-sport event that gives
+  one; its target (`RaceTarget`), the shares as the file gives them and resolved by
+  `targets.resolve`, the one place a range becomes whole numbers (10.2): a ride in
+  beats per minute against the bike's LTHR, with its power equivalent in watts against
+  the FTP; a run in seconds per kilometre, the faster end first; a swim in seconds per
+  100 m; a run's ceiling (`RaceCeiling`), its share and whole beats against the run's
+  LTHR; a swim's and a run's times, its length at each of its two resolved paces, to
+  the nearest whole second, a half going up; the thresholds it needs and the snapshot
+  lacks; and its fixed sentences.
+- A warm-up (`RaceWarmup`), in the order it is done, a triathlon's run before its swim:
+  its sport, its steps and repeats resolved the same way (`RaceStep`, `RaceRepeat`), a
+  pick-up at the leg's own race range, its length in seconds, and its fixed sentences.
+  A warm-up of no step is left out.
+
+**Which row a leg takes.** A triathlon of a named format, that format's row for every
+leg; a custom triathlon, each leg the row of the band its own length is in (the
+checker's ruling 6), its warm-up the row its ride takes (the proposal's pick: the leg
+that holds most of the race's time). A running event by its distance, or with only a
+duration by its duration. A cycling event by its duration. A swimming event by its
+distance. A cut point falls in the longer band.
+
+**Decided.** The athlete's picks of 2026-12-18: a race day for every event, A, B and C
+alike; the bike leg outdoors by heart rate with the range of FTP beside it as its
+equivalent; no target time. The checker's recommendations on the proposal's eight open
+points, built and not yet confirmed by the athlete: (1) a run's heart rate ceiling is
+given in beats, and only where its share is below the run's LTHR; (2) a race day stands
+apart from the planned sessions, as above; (3) a leg by heart rate shorter than 30
+minutes, and a warm-up's effort by heart rate shorter than that, carry a fixed sentence
+that heart rate lags; (4) a cycling event with only a distance has no range; (5) no
+bike warm-up in a triathlon; (6) a custom triathlon's legs each by the named format
+nearest; (7) the extreme bands keep their ranges (R371); (8) whose LTHR the sources
+measured is a risk (R370).
+
+**The fixed sentences**, in plain English, with no number and nothing of the athlete's:
+
+- "Heart rate lags in the first minutes of an effort: the range of power says the
+  effort." On a ride whose duration is known and under 30 minutes, and on a warm-up
+  with a work step by heart rate under 30 minutes (its surges). A triathlon's ride has
+  no known duration, so never on it (R374).
+- "The ride's range needs the event's duration: no speed is assumed from its
+  distance." On a cycling event with only a distance, which has no target, no row and
+  no warm-up.
+- "The swim's range needs the event's distance: no speed is assumed from its
+  duration." On a swimming event with only a duration, the same: a reading of ruling 4
+  by the step's writer, the proposal giving swims by distance alone (R373).
+- One for each threshold missing: "The FTP is not set, so the ride's range of power is
+  not worked out.", "The bike's LTHR is not set, so the ride's heart rates are not
+  worked out.", "The run's threshold pace is not set, so the run's paces are not worked
+  out.", "The run's LTHR is not set, so the run's heart rate ceiling is not worked
+  out.", "The CSS is not set, so the swim's paces are not worked out." A leg whose
+  threshold is missing keeps its shares and resolves to nothing; the run's LTHR is
+  needed only where the leg has a ceiling.
+
+**Tested** on made-up athletes: worked out by hand in `tests/planner/test_race.py`
+(each format, each band's edges, a custom triathlon, an event with only a duration, a
+cycling event with only a distance, a missing threshold, the ceiling there and not, the
+rounding); by Hypothesis in `test_race_properties.py` over every event inside the
+bounds of `app/athlete/goals.py` and every threshold inside its own (ranges in order,
+every resolved number whole and inside the sane bounds of 11.1, a longer leg of the same
+sport never faster); and the reference race days of one made-up athlete, a sprint, an
+olympic, a half and a full triathlon, a 10 km, a marathon, a ride of 2 hours and a 3 km
+swim, kept as a fixture (`tests/planner/race_days.py`,
+`reference_race_days.json`), which `race_days.py --show` writes as tables for the athlete
+to read.
 
 ---
 
@@ -23846,7 +24031,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Closed on 2026-12-07 for the formula, by step 4 of stage 3: our heart-rate load is built (8.5) and measured against Intervals.icu's. Worked out on the heart rates Intervals.icu recorded and with the weighting set in the profile, it agreed within 3% or 2 points on 258 of 266 activities, 9 of 9 outdoor rides among them; the 8 that do not are rides with power, whose load of ours is from power (8.8). The data check compares every activity's heart-rate load on every read, in five groups, reported and judged against nothing, and counts those whose stored load is on other heart rates of the athlete's. A stored heart-rate load counts only on the athlete's own LTHR and maximum heart rate, and from then on can part from Intervals.icu's by design, as an FTP of the athlete's can (R19). Runs and swims are not among the activities with HR only since step 3 of stage 3: on the athlete's own threshold they bring our load from pace (8.5). Intervals.icu's training load for a run or a swim is a heart-rate load, and ours from pace on its threshold was 1.5 times it or more on every one of 65 swims measured on 2026-12-07; that gap is between two formulas, documented and not chased (8.8). What stays open is in R55 and R56 |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. Since step 15 of stage 3 (part 1, 2026-12-08) the athlete's own split replaces them for every week of a plan when it names exactly its sports (3.4), and the athlete decided that day that a triathlon's format changes no split ("Keep 50/30/20 for all"), so no typical split by event is built; two studies of long-distance recreational athletes read for that decision back the default for the long distances (10.2, "Why a format changes no split"; R91). Also added in step 15 of stage 3, a default until the athlete has reviewed it: the legs of the named formats of a triathlon (`FORMATS` in `app/athlete/goals.py`, 3.2), the standard distances of World Triathlon's rules and IRONMAN's description of its races. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says. Added in step 19 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Norwegian file (9.5), with 44 hours between key sessions, its sources recorded as the other files' are, and those no source gives, the 44 hours and the heart rate ceiling's 5 beats among them, marked so beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Norwegian (11.3). Seven of its sources were read as abstracts only, and one is a coach's page, as the file says. Added in step 20 of stage 3, and reviewed and accepted by the athlete on 2026-12-10 ("Accept as proposed", with five decisions): every number of the Long distance file (9.6), with its sources recorded as the other files' are, and those no source gives, its build's 4 weeks and peak's 8, its peak's and taper's aims and bands, the three key sessions a week in the peak and the long key sessions' late parts among them, marked so beside each; the same day the athlete accepted the reference plans of the triathlete on Long distance for a half and for a full (11.3). Ten of its own sources are pages written by coaches, not peer-reviewed, three read as abstracts, and four read by a research assistant only, as the file says; after the acceptance two of its comments were found to say more than their sources and were corrected, with no number changed (R200) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. Since step 15 of stage 3 (part 1, 2026-12-08) the athlete's own split replaces them for every week of a plan when it names exactly its sports (3.4), and the athlete decided that day that a triathlon's format changes no split ("Keep 50/30/20 for all"), so no typical split by event is built; two studies of long-distance recreational athletes read for that decision back the default for the long distances (10.2, "Why a format changes no split"; R91). Also added in step 15 of stage 3, a default until the athlete has reviewed it: the legs of the named formats of a triathlon (`FORMATS` in `app/athlete/goals.py`, 3.2), the standard distances of World Triathlon's rules and IRONMAN's description of its races. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says. Added in step 19 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Norwegian file (9.5), with 44 hours between key sessions, its sources recorded as the other files' are, and those no source gives, the 44 hours and the heart rate ceiling's 5 beats among them, marked so beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Norwegian (11.3). Seven of its sources were read as abstracts only, and one is a coach's page, as the file says. Added in step 20 of stage 3, and reviewed and accepted by the athlete on 2026-12-10 ("Accept as proposed", with five decisions): every number of the Long distance file (9.6), with its sources recorded as the other files' are, and those no source gives, its build's 4 weeks and peak's 8, its peak's and taper's aims and bands, the three key sessions a week in the peak and the long key sessions' late parts among them, marked so beside each; the same day the athlete accepted the reference plans of the triathlete on Long distance for a half and for a full (11.3). Ten of its own sources are pages written by coaches, not peer-reviewed, three read as abstracts, and four read by a research assistant only, as the file says; after the acceptance two of its comments were found to say more than their sources and were corrected, with no number changed (R200). Added in step B1 of stage 5 (2026-12-18), proposed and not yet reviewed by the athlete: every number of the race day's file (9.8, R369) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -24008,7 +24193,7 @@ of it: it is stage 2.
 | R183 | `app.planner.model` loads database code through `app.athlete.week`, which the planner imports for its weeks and which imports `app.athlete.load` (and through it the thresholds' and the availability's modules), though `app/athlete/markers.py` was made pure so that reading a marker goal's pairs would not (ruling 13). Found in step 16 of stage 3, part 2, piece 6 | The pure planner is not pure of the database's imports | Open: a follow-up to move the week's rules to a module with no database code |
 | R184 | 8.1's boundaries by heart rate and by power disagree on the half's late block of a long key ride: 81–88% of LTHR is low (below 90% of LTHR), while its power equivalent, 77–83% of FTP, would be moderate (above 75% of FTP). The long key rides are by heart rate, so the late block counts as low. Found in step 20 of stage 3, decision 3 of the numbers (9.6, 10.5) | A week's moderate share is lower than what the half's long key ride trains at race effort, and a week of it can show low where the same work on the trainer would show moderate | Open, accepted with decision 3 on 2026-12-10. Closed by boundaries of 8.1 that agree across anchors, which the athlete has not reviewed (R9), or by a long key ride on the trainer by power |
 | R185 | The easy long session's cap stays Pyramidal's, at most 40% of the week's bike time for a long ride and 30% of the run's for a long run (decision 4), under long-distance practice: an Ironman finisher's longest ride is 70% or more of a week's riding by the coaches read (Odell 2014's five to seven hours beside Knechtle 2011's 7.1 weekly cycling hours). Found in step 20 of stage 3 (9.6) | An athlete with three rides or four runs a week has a shorter easy long session than long-distance practice; the 12-hour reference triathlete rides twice a week, so the cap does not bind her | Open, accepted with decision 4 on 2026-12-10. Closed by caps of the Long distance file's own, reviewed against those sources and accepted, a change of its hash (R58) |
-| R186 | A race pace is a range by distance of the athlete's own thresholds (pick 2), not the athlete's target for the event: an event holds one target time at most, for the whole race, and nothing read says how it splits over the legs. Found in step 20 of stage 3 (9.6) | A fast or a slow athlete for the distance trains at an end of the range, or outside what the race asks of them | Open, decided by the athlete with the plan on 2026-12-10. Closed by templates anchored to the event's target intensity, a step of its own, with a source for the split |
+| R186 | A race pace is a range by distance of the athlete's own thresholds (pick 2), not the athlete's target for the event: an event holds one target time at most, for the whole race, and nothing read says how it splits over the legs. Found in step 20 of stage 3 (9.6). Since step B1 of stage 5 an event's race day reads no target time either (the athlete's pick of 2026-12-18): its ranges are shares of the athlete's thresholds by format, distance or duration (9.8, 10.6) | A fast or a slow athlete for the distance trains at an end of the range, or outside what the race asks of them | Open, decided by the athlete with the plan on 2026-12-10. Closed by templates anchored to the event's target intensity, a step of its own, with a source for the split |
 | R187 | The race paces, the long key sessions' lengths and the race-pace swim sets rest on coaches only (Mosley, Friel, Gray, Odell, Fitzgerald, Swim Smooth): no study read gives a race pace as a share of FTP, of threshold pace or of CSS, tests race-pace work late in a long session, or gives the length of a long ride or run. Found in step 20 of stage 3 (9.6) | The race-specific half of the file is a coaches' consensus, not a tested prescription | Open, accepted with the numbers on 2026-12-10. Closed by a study that measures them, read and the numbers reviewed again |
 | R188 | Levels never rise by themselves: a key template is planned at the level it was last planned at (`level_of`, `levels_last_planned`), and only a change of level by hand or a level asked in a brief moves it. So in a generated plan the long key sessions stand at their first level, their shortest, through the eight weeks of the peak: the half's long key ride 2 hours 10 minutes, the full's 3 hours. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | The race-specific weeks do not lengthen their long sessions as the file's ladders say | Open, accepted with the weeks on 2026-12-10. The rule that moves a level by itself is built in step 5 of stage 4 (13.2, "As built"): a template advances after the ladder's count of completed sessions at its level. Closed on 2026-12-18 by step 7 of stage 4: Generate reads the level the rules give (13.2, "As built", step 7), so a long key session lengthens as the ladder says once its sessions are done; a level asked in a brief still wins |
 | R189 | The half's long key ride falls on Sunday, not on her long ride's day, in three of its four weeks for the reference triathlete: the week before ends with a key ride on Sunday at 07:00, 47 hours before her Tuesday window, one hour short of the 48 between key sessions, so with the ride held to Saturday only two key sessions fit and the builder takes the week of three. Found in step 20 of stage 3, told to the athlete with the weeks (11.3) | A long key ride on Sunday, with an easy ride, not called long, on Saturday the day before | Open, accepted with the weeks on 2026-12-10. Closed by a rule that prefers the long day to a third key session, a decision of the athlete's, or by windows that leave the 48 hours |
@@ -24146,3 +24331,10 @@ of it: it is stage 2.
 | R346 | Readiness reaches the coach only through `get_week` of the week that holds today; another week's answer gives null, and no tool gives the readiness of a past day (8.7, 15.3; pick 1a) | Asked how ready the athlete was last Tuesday, the coach has nothing to say it from | Accepted with pick 1a: readiness is a verdict about today; the Calendar shows only today's too |
 | R347 | A key session's measured work is sent as seconds in, below and above its range and missing (`missing_seconds`, the page's `rest` renamed: a key containing "rest" fails the tools' test of what is never returned), and as `in_share`; the ceiling as `share_above` and the server's `over` (15.3) | None known; the names differ from the page's, which a reader of both may trip on | Accepted: the rename is in the tool and its test only |
 | R348 | A session a change of the rules inside a week touches is stored as one changed by hand, `manual` and locked: added, replaced, moved or eased (13.2, "Inside the week as built"; 12.4). Found in step 11 of stage 4 | The Calendar and Planning say "Changed by hand" of a change the rules proposed; a key session the rules moved is left on a second red day (`red_key_locked`) and cannot be moved by them again; Make again keeps every session they touched | Left as it is by the checker's ruling of step 11 of stage 4 (2026-12-18): the athlete applied the change, and a lock keeps it; the athlete can unlock a session on Planning. Told to the athlete on 2026-12-18; open for the athlete's word |
+| R369 | The race day's numbers (9.8) are proposed on 2026-12-18 and not yet accepted by the athlete, and the checker's recommendations on the proposal's eight open points are built and not yet confirmed (10.6). About 3 rest on a study with coaches beside it, about 33 on coaches only and about 41 on no published source, by the proposal's count. Found in step B1 of stage 5 | A race day that misstates what a race asks | Open until the athlete accepts the numbers, with the day written in the file's header and the hash pinned again |
+| R370 | Whose threshold heart rate (the checker's ruling 8): Strauss's bike LTHR is a 40-minute time trial's and his run LTHR a 10 km's; Mosley's are a one-hour effort's; the application's are the athlete's confirmed values, tested differently. The sprint's and the olympic's heart rates assume they are the same. Found in step B1 of stage 5 (9.8) | A heart rate range a few beats off what its source meant | Open |
+| R371 | The extreme bands keep their ranges (the checker's ruling 7): a run of 50 to 1,000 km (0.70–0.80, ceiling 0.89) and a swim under 800 m (CSS − 4 to − 1) or over 30 km (+ 20 to + 30) take numbers no source gives for the whole band. Found in step B1 of stage 5 (9.8) | A very long or a very short event gets a range that may not fit it | Open |
+| R372 | A custom triathlon's legs each take the row of the named format nearest to their own length (the checker's ruling 6), ignoring how long the whole race is: the run of a race with a 180 km ride and a 10 km run takes the olympic's run. The cut points are midpoints no source gives; the proposal wrote the run's first two as 7.55 and 15.65 km, not midpoints, and the file holds the midpoints, 7.5 and 15.55 km. Found in step B1 of stage 5 (9.8, 10.6) | A leg faster than the fatigue of the day allows; two run lengths between the cut points written and those built take another row | Open: the athlete's acceptance settles the two cut points |
+| R373 | A cycling event with only a distance has no range and no warm-up (the checker's ruling 4), and so has a swimming event with only a duration, a reading of that ruling by the step's writer: the proposal gave a swim by distance alone. Found in step B1 of stage 5 (10.6) | The athlete sees a sentence and no numbers until the event's duration, or distance, is given | Open: a confirmation of the reading for the swim is owed |
+| R374 | A race day is no planned session (the checker's ruling 2): its ride outdoors by heart rate above low intensity is refused by 10.5 only for a planned key ride, and nothing validates a race day. Its ride's FTP equivalent cannot be ridden by power on the athlete's road bike, which has no power meter (1.4). Heart rate lags in a short effort; a triathlon's ride has no known duration, so the sentence that says so is never on it. Found in step B1 of stage 5 (10.6) | In a sprint's ride, or a surge of a warm-up, the heart rate reads below its range in the first minutes whatever the effort | Open |
+| R375 | A warm-up says nothing of the time between it and the start, nor whether the course allows a swim before an open-water start (R51); a custom triathlon takes the warm-up of the row its ride takes, a pick no source gives. Found in step B1 of stage 5 (9.8) | A warm-up that cannot be done as written on the day | Open |

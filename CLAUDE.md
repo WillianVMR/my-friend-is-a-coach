@@ -605,6 +605,14 @@ both sides on every push.
   being none, so the Preferences section always sends them: the stored days, as
   stored, while the part is hidden, which it is unless the server offers them.
   The form checks nothing.
+- An event's race day (`app/planner/race.py`, spec 10.6) is pure and stands apart from
+  the planned sessions: no `PlannedSession`, nothing the validator reads, nothing
+  stored. Its numbers are `app/methodology/race/race_day.yaml` (spec 9.8), pinned by its
+  SHA-256 like the threshold tests and kept out of `methodology/files/` so no plan's hash
+  moves; they are proposed and not yet accepted by the athlete. A range becomes whole
+  numbers through `targets.resolve` only. Change a number and you change the pinned hash
+  and the reference race days (`tests/planner/race_days.py --write`), with the athlete's
+  acceptance.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
