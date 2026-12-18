@@ -1377,9 +1377,11 @@ def test_a_summary_of_the_report_with_its_numbers_and_a_ratio_as_a_percent_is_no
 
 def test_a_summary_of_the_report_with_an_invented_number_is_flagged(world: World) -> None:
     a_stored_report(world)
+    # Numbers with a decimal: the report's ids are random, and a run of digits in an id
+    # supports the same whole number, so an invented whole number could be supported.
     reply = (
-        "Last week you did 360 of 300, 120% of it, so next week aims at 380, about 125% of"
-        " your target."
+        "Last week you did 360 of 300, 120% of it, so next week aims at 380.5, about 125.5%"
+        " of your target."
     )
 
     events = world.run(
@@ -1388,8 +1390,8 @@ def test_a_summary_of_the_report_with_an_invented_number_is_flagged(world: World
         registry=TOOLS,
     )
 
-    assert world.stored()[-1].unsupported_numbers == ("380", "125")
-    assert events[-1] == Done(world.stored()[-1].id, ("380", "125"), summed(2))
+    assert world.stored()[-1].unsupported_numbers == ("380.5", "125.5")
+    assert events[-1] == Done(world.stored()[-1].id, ("380.5", "125.5"), summed(2))
 
 
 def test_with_no_report_the_coach_is_told_so_in_the_tools_sentence(world: World) -> None:
