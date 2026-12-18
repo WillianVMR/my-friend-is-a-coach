@@ -24084,6 +24084,9 @@ percentage being the frontend's formatting; units in the field names.
   each race day's example worked out by `race_day_answer` from a made-up event, checked
   by `tests/api/test_examples.py`. No migration. Tested in `tests/api/test_race_day.py`
   and `tests/chat/tools/test_race_day.py`.
+- `GET /coach` says what the new tool sends in a sentence of its own (`SENT_BY_TOOL` in
+  `app/api/coach.py`), and its example `coach.json` with it; the mock's copy of those
+  sentences is the frontend writer's.
 - A new tool changes what every request to the provider holds: the athlete runs the
   real-call check before the push (R402).
 - Not yet: the frontend's page and the Calendar's mark (another writer), the record of
