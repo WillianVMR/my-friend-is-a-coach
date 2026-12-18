@@ -64,11 +64,13 @@ Note = Literal[
     "red_key_locked",
     "red_key_trained",
     "red_key_written",
+    "red_key_stays",
     "red_no_key",
     "not_done",
     "not_done_one_a_week",
     "not_done_made_up",
     "not_done_no_day",
+    "not_done_written",
 ]
 NOTE_RULE: Mapping[Note, Rule] = {
     "on_closed_day": "closed_day",
@@ -78,11 +80,13 @@ NOTE_RULE: Mapping[Note, Rule] = {
     "red_key_locked": "red_readiness",
     "red_key_trained": "red_readiness",
     "red_key_written": "red_readiness",
+    "red_key_stays": "red_readiness",
     "red_no_key": "red_readiness",
     "not_done": "key_not_done",
     "not_done_one_a_week": "key_not_done",
     "not_done_made_up": "key_not_done",
     "not_done_no_day": "key_not_done",
+    "not_done_written": "key_not_done",
 }
 NOTE_SENTENCES: Mapping[Note, str] = {
     "on_closed_day": "This session stands on a day you have no window.",
@@ -96,11 +100,15 @@ NOTE_SENTENCES: Mapping[Note, str] = {
     "red_key_written": (
         "The coach wrote this key session and it cannot move, so it is left as it is."
     ),
+    "red_key_stays": (
+        "This key session can neither move nor become an easy session, so it is left as it is."
+    ),
     "red_no_key": "Readiness is red, and no key session is planned for today or tomorrow.",
     "not_done": "This key session was not done.",
     "not_done_one_a_week": "Another key session is made up this week, so this one is dropped.",
     "not_done_made_up": "A key session was already made up this week, so this one is dropped.",
     "not_done_no_day": "No day left this week can take this key session, so it is dropped.",
+    "not_done_written": "The coach wrote this key session, so it is not made up and is dropped.",
 }
 
 # Said when no rule proposes a change.
