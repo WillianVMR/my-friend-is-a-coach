@@ -282,6 +282,8 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_planned_session.steps.steps.target_s_per_100m",
             "get_plan.plan.made_from.threshold_pace_s_per_km",
             "get_plan.plan.made_from.css_s_per_100m",
+            "get_activity.pace_s_per_km",
+            "get_activity.grade_adjusted_pace_s_per_km",
             "get_activity.threshold_pace_s_per_km",
             "get_activity.css_s_per_100m",
         ],
