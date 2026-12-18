@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
 import type {
   CssFromTest,
+  ProposalEstimate,
+  ProposalShorterEstimate,
+  ThresholdProposal,
   CssTestTimes,
   IntervalsThresholds,
   ThresholdConfirmation,
@@ -24,9 +27,11 @@ export type {
   IntervalsThreshold,
   IntervalsThresholds,
   PaceThresholdKind,
+  ProposalBasis,
   ProposalCrossCheck,
   ProposalEffort,
   ProposalEstimate,
+  ProposalShorterEstimate,
   ProposalVerdict,
   ThresholdConfirmation,
   ThresholdKind,
@@ -119,4 +124,22 @@ export function useThresholdProposals() {
         signal,
       ),
   })
+}
+
+/**
+ * The estimate the server's verdict rests on (its `basis`): the one taking it
+ * as our estimate must send, since the server holds the value to that one.
+ * Null when there is neither.
+ */
+export function restingOn(
+  proposal: ThresholdProposal,
+): ProposalEstimate | ProposalShorterEstimate | null {
+  switch (proposal.basis) {
+    case 'twenty_minutes':
+      return proposal.estimate
+    case 'shorter_efforts':
+      return proposal.shorter
+    case null:
+      return null
+  }
 }

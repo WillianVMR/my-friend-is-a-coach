@@ -17,6 +17,7 @@ import { askPlanAgain } from '../../api/plan'
 import {
   confirmThreshold,
   cssFromTestTimes,
+  restingOn,
   thresholdProposalsKey,
   thresholdsKey,
   useThresholdProposals,
@@ -222,9 +223,12 @@ function BySport({
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null)
   // Read here too for the note at the FTP; the block below reads the same answer.
   const proposals = useThresholdProposals()
-  const proposed = proposals.data?.proposals.find(
+  // The estimate the proposal rests on: the best 20 minutes or shorter efforts.
+  const proposedFtp = proposals.data?.proposals.find(
     (one) => one.kind === 'ftp' && one.verdict === 'proposed',
-  )?.estimate
+  )
+  const proposed =
+    proposedFtp === undefined ? undefined : restingOn(proposedFtp)
 
   // The bike's always: the planner plans the bike. The run's and the swim's
   // only for a sport practiced, and a sport not practiced keeps its values

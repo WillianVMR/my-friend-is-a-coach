@@ -2065,6 +2065,13 @@ function choose(
  *   none          no ride reaches 20 minutes, and one ride still waits
  *   first         no FTP confirmed yet: the estimate is a candidate for the first
  *   unnamed       the ride of the best 20 minutes has no name, and two rides wait
+ *   shorter       the best 20 minutes in line with the FTP, the shorter
+ *                 efforts above it: the proposal rests on them
+ *   shorter-only  no ride reaches 20 minutes; the shorter efforts alone
+ *                 propose a new FTP
+ *
+ * Wherever the shorter efforts reach from 5 minutes or less to 12 minutes or
+ * more, they give an estimate of their own too (95% of their critical power).
  *
  * Each scene keeps thresholds of its own while this server runs.
  */
@@ -2076,6 +2083,8 @@ const SCENES = [
   'none',
   'first',
   'unnamed',
+  'shorter',
+  'shorter-only',
 ] as const
 type Scene = (typeof SCENES)[number]
 
@@ -2525,7 +2534,8 @@ function confirmThreshold(
   }
   const ftp = one.sport === 'bike' && one.kind === 'ftp'
   if (said.source === 'estimated' && !ftp) return refuse(ONLY_THE_FTP)
-  if (said.source === 'estimated' && value !== estimateOf(scene)?.value) {
+  // Held to the estimate the verdict rests on, as the server holds it.
+  if (said.source === 'estimated' && value !== restingValue(scene)) {
     return {
       status: 409,
       body: {
@@ -2641,6 +2651,20 @@ const RIDES: Record<
     rides: 11,
     waiting: 2,
   },
+  shorter: {
+    best: 266,
+    criticalPower: 280,
+    named: true,
+    rides: 10,
+    waiting: 0,
+  },
+  'shorter-only': {
+    best: null,
+    criticalPower: 280,
+    named: true,
+    rides: 6,
+    waiting: 1,
+  },
 }
 
 /** The efforts from 3 to 15 minutes of the default scene, and how many days back each was. */
@@ -2678,14 +2702,53 @@ function estimateOf(scene: Scene) {
           difference: (criticalPower - watts) / watts,
           tolerance: 0.03,
           supports: (criticalPower - watts) / watts >= -0.03,
-          efforts: EFFORTS.map(([seconds, power, back]) => ({
-            seconds,
-            watts: round((power * criticalPower) / 258),
-            day: dayBefore(back),
-          })),
+          efforts: effortsOf(criticalPower),
         }
   return { best, watts, value: Math.round(watts), crossCheck }
 }
+
+/** The efforts of a fit of this critical power, as the default scene's are scaled. */
+const effortsOf = (criticalPower: number) =>
+  EFFORTS.map(([seconds, power, back]) => ({
+    seconds,
+    watts: round((power * criticalPower) / 258),
+    day: dayBefore(back),
+  }))
+
+/**
+ * The estimate from shorter efforts of a scene: 95% of the critical power,
+ * where the efforts reach far enough to stand alone (all the scenes that have
+ * a critical power do).
+ */
+function shorterOf(scene: Scene, inForce: number | null) {
+  const { criticalPower } = RIDES[scene]
+  if (criticalPower === null) return null
+  const watts = criticalPower * 0.95
+  const value = Math.round(watts)
+  return {
+    value,
+    watts,
+    share: 0.95,
+    critical_power: criticalPower,
+    difference: inForce === null ? null : (value - inForce) / inForce,
+    margin: 0.02,
+    efforts: effortsOf(criticalPower),
+    assumes:
+      'This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low.',
+  }
+}
+
+/** The whole watts of the estimate a scene's verdict rests on, if any. */
+function restingValue(scene: Scene): number | null {
+  const proposal = thresholdProposals(scene).proposals[0]!
+  if (proposal.basis === 'twenty_minutes') return proposal.estimate!.value
+  if (proposal.basis === 'shorter_efforts') return proposal.shorter!.value
+  return null
+}
+
+/** Where a difference stands against the margin, roughly as the server decides it. */
+const standingOf = (difference: number, margin: number) =>
+  difference > margin ? 'above' : difference < -margin ? 'below' : 'in_line'
 
 /**
  * What the rides show, held against the FTP in force in the scene at this
@@ -2699,14 +2762,32 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
     sport: 'bike',
     kind: 'ftp',
     verdict: 'no_estimate',
+    basis: null,
     in_force: inForce,
     first_day: dayBefore(89),
     last_day: dayBefore(0),
     rides: rides.rides,
     waiting: rides.waiting,
     estimate: null,
+    shorter: shorterOf(scene, inForce),
   }
+  const { shorter } = proposal
+  const shorterAbove =
+    shorter?.difference != null &&
+    standingOf(shorter.difference, shorter.margin) === 'above'
   const estimate = estimateOf(scene)
+  if (estimate === null && shorter !== null) {
+    // The shorter efforts alone: they speak where no ride reaches 20 minutes.
+    proposal.basis = 'shorter_efforts'
+    proposal.verdict =
+      shorter.difference === null
+        ? 'candidate'
+        : shorterAbove
+          ? 'proposed'
+          : standingOf(shorter.difference, shorter.margin) === 'below'
+            ? 'below'
+            : 'in_line'
+  }
   if (estimate !== null) {
     const margin = 0.02
     const difference =
@@ -2722,7 +2803,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
             ? 'below'
             : 'in_line'
     const ride = rideOfTheBest()
-    proposal.verdict = verdict
+    // The 20 minutes lead, unless they are not above the FTP and the
+    // shorter efforts are.
+    const shorterLeads =
+      shorterAbove && (verdict === 'in_line' || verdict === 'below')
+    proposal.verdict = shorterLeads ? 'proposed' : verdict
+    proposal.basis = shorterLeads ? 'shorter_efforts' : 'twenty_minutes'
     proposal.estimate = {
       value: estimate.value,
       watts: estimate.watts,
@@ -15033,7 +15119,8 @@ function inventedReport(
       {
         part: 'proposal',
         rule: 'proposal_stands',
-        sentence: 'An FTP proposal stands. Only you confirm a threshold.',
+        sentence:
+          'An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.',
         value: 262,
         in_force: 250,
       },
