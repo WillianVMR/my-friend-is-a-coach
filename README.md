@@ -4,7 +4,8 @@ Tool to help nerd Athletes get faster.
 
 It reads your training from Intervals.icu, works out where your fitness stands, and
 plans your next week of bike, run and swim sessions under the methodology you
-choose, in the time you say you have.
+choose, in the time you say you have. Then it compares what you did with what was
+planned, and proposes the week after from it.
 
 ![The Planning screen with a generated week: its phase, target and planned load, the time and load of each sport, then the sessions day by day, each with its sport, start, length, load and why it is there](docs/images/planning-week.png)
 
@@ -22,20 +23,39 @@ The outline of the plan shows its phases and their weeks, from now to your goal.
 
 ![The outline of the plan: its phases and their weeks toward the goal](docs/images/planning-outline.png)
 
+**The weekly report.** At the end of each week a report says what was planned and
+what was done, and proposes the next week: what its load builds on, and the level
+of each key session. It names an FTP your rides propose, which only you confirm.
+Every change it proposes names the rule behind it. Generate from the report makes
+the next week from it once you confirm. During the week, **Adapt the rest of this
+week** looks for a day you no longer have time on, a red readiness or a key session
+not done, and proposes one change at a time, which you preview and apply or leave.
+
 **The coach.** A panel on every screen where you talk about your training. It reads
 your data and explains it, and when you ask, it drafts a week's brief or writes the
-week's sessions for you to accept. You can attach a planned session or a done
-activity to your message to ask about that one.
+week's sessions for you to accept. Ask it in plain words to move or change a
+session, and it drafts the change for you to preview and apply. It reads the weekly
+report and sums it up, and knows which sessions you did. You can attach a planned
+session or a done activity to your message to ask about that one.
 
 ![Planning with the coach's panel open beside the week: the athlete's message with a planned run attached, and the coach's card of sessions for the week, with its reason, what it takes away, the session it wrote and the week's totals](docs/images/coach-draft.png)
 
 **The Calendar.** What you planned next to what you did, a month at a time, with
-each week's planned time and load beside the done.
+each week's planned time and load beside the done. Each planned session is paired
+with the activity that carried it out and says how it went: done as planned,
+partial, exceeded or missed; an activity nothing planned says unplanned. When the
+Calendar shows today, one line above it gives your readiness from HRV, resting
+heart rate and sleep against your own usual range, or says there is not enough
+data yet. It is decision support, not a medical judgment, and it changes nothing
+by itself.
 
 ![The Calendar showing a month: done activities with their time and load, a copy set aside, flagged recordings, and the coming week's planned sessions in dashed boxes. Beside each week, its time, load, fitness, fatigue and form, and for the planned week its intensity against the methodology's aim](docs/images/calendar-month.png)
 
 **A session's page.** The steps of a planned session with their targets, in watts,
-pace or heart rate, and the workout text that is sent to Intervals.icu.
+pace or heart rate, and the workout text that is sent to Intervals.icu. Once it is
+done, the activity that carried it out, its time and load against the plan, and for
+a key ride or run how much of the work was inside its target range, and whether
+its heart rate ceiling held when it has one.
 
 ![The page of a planned ride, Long intervals: its length, planned load and key-session mark, the FTP and LTHR behind its targets, and its steps with watts and percent of FTP](docs/images/planned-session.png)
 
@@ -69,7 +89,11 @@ and the published sources behind its numbers.
 4. **You change it.** By hand on Planning, or by asking the coach. Every change is
    previewed first and kept in the week's history, and can be undone while its days
    are still to come.
-5. **Publish sends it to your Intervals.icu calendar.** From there Intervals.icu
+5. **It compares what you did with what was planned.** Each session is paired with
+   the activity that carried it out. A scheduled job writes the weekly report at the
+   week's end, and Planning can write it again. The next week you generate follows
+   the weekly rules; the job itself generates no week and changes none.
+6. **Publish sends it to your Intervals.icu calendar.** From there Intervals.icu
    passes bike workouts to Zwift and planned workouts to Garmin Connect and the
    watch, and Google Calendar can subscribe to it. A scheduled publish can also send
    the next 14 days once a day.
@@ -91,11 +115,16 @@ may show on some Garmin watches as a note rather than a target.
 - **Every week is checked.** A generated week is checked against written rules
   before it is stored. A change you or the coach make that breaks a rule is shown
   with a warning, and you have the final say.
+- **The rules propose; you confirm.** Every change of the weekly report names its
+  rule, and so does every change Adapt the rest of this week proposes. Nothing
+  changes until you confirm it, and no threshold is ever confirmed but by you.
+  Readiness is decision support, not a medical judgment.
 - **The coach explains and drafts; you decide.** The coach is a language model that
-  reads your data through tools. It may draft a week's brief, or choose a week's
-  sessions, their days and their steps, only inside limits the code checks, and the
-  code works out every watt, pace, load and total in the draft. Nothing changes
-  until you accept the draft. A number in its reply that the application did not
+  reads your data through tools. It may draft a week's brief, choose a week's
+  sessions, their days and their steps, or draft a change with the same commands as
+  the editor, only inside limits the code checks, and the code works out every
+  watt, pace, load and total in the draft. Nothing changes until you accept the
+  draft. A number in its reply that the application did not
   give it is flagged beside the reply.
 - **Four methodologies**, each a file with the published sources behind it:
   Polarized 80/20, Pyramidal, Norwegian and Long distance.
@@ -141,18 +170,15 @@ Then open <http://localhost:5174>.
    [docs/using-it.md](docs/using-it.md).
 4. **Connect the coach**, if you want it: whoever hosts the application sets the
    provider and its key on the server, as [docs/coach.md](docs/coach.md) explains.
-5. **Turn on the scheduled sync and publish**, so your data comes in and your plan
-   goes out with nobody pressing a button:
+5. **Turn on the scheduled sync, publish and adaptation**, so your data comes in,
+   your plan goes out and the weekly report is written with nobody pressing a
+   button:
    [docs/deploy.md](docs/deploy.md#the-scheduled-sync).
 
 ## What it does not do yet
 
 - **One athlete per copy.** There is one login and no sign-up: each athlete runs a
   copy of their own.
-- **It does not yet compare what you did with what was planned,** or adjust the
-  next week from it. That is planned for the next stage.
-- **It does not yet read your recovery,** sleep, HRV and resting heart rate, into
-  the plan. That is planned for the next stage too.
 - **Later:** finding your thresholds from your training by itself, a race-day plan,
   and a Google Calendar of its own.
 
@@ -162,12 +188,12 @@ Then open <http://localhost:5174>.
 - [docs/development.md](docs/development.md): the checks, the demo and its scenes,
   database migrations, the layout and the rules of this repository.
 - [docs/using-it.md](docs/using-it.md): Intervals.icu, the history, duplicates, its
-  numbers against Intervals.icu's, the profile, thresholds, goal, planning and
-  publishing.
+  numbers against Intervals.icu's, the profile, thresholds, goal, planning,
+  publishing, and what was done against what was planned.
 - [docs/coach.md](docs/coach.md): the coach, turning it on, what it costs and what
   it sends.
 - [docs/deploy.md](docs/deploy.md): the production image, Render and Neon, and the
-  scheduled sync and publish.
+  scheduled sync, publish and adaptation.
 - [docs/SPEC.md](docs/SPEC.md): the specification, the source of truth.
 
 ## Licence
