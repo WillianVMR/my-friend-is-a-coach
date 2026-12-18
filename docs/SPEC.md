@@ -23605,10 +23605,38 @@ written"): eleven steps, one pull request each.
     1,687 characters, a week planned 1,911, a planned session 1,545, an activity 763,
     a report 3,061; each under the test's limit of 20,000.
   - **The real-call check** gains `python -m app.chat.check --report` (15.5).
-  - The athlete's real-call run of `--report`: to be recorded.
+  - **The athlete's real-call run** of `python -m app.chat.check --report`, on
+    2026-12-18, on `9d1390d`, run by the athlete (the checker never loads the key):
+    provider anthropic, model `claude-fable-5-2`. The first question held. The
+    report question, with Long distance's notes (9,582 words then): two calls;
+    `get_adaptation_report` was called; every number of the reply was supported by
+    the tool's result; no tool was called twice in one answer; the check printed
+    that the report question held as the adapter expects. In its first call the
+    model also asked a tool the check does not answer ("its name matched: no"),
+    which is not a failure. After that run the prompt gained 34 words (the
+    paragraph on Adapt the rest of this week, read against step 8 as built) and no
+    tool's description or schema changed, so the run was not made again (the
+    checker's call). `--sessions` and `--changes` were not run for this step.
+  - **Rides with the step:** CI failed on `main` at `97adcd6` on 2026-12-18 in one
+    test of `tests/scripts/test_call_job.py` (a run of 1.01 s against the 2 asked),
+    so step 8 was not deployed by itself; the test's fix (`6b58f92`) is in this
+    step, and the cause is as its commit says.
   - **Closed:** R322's part for the coach.
   - **Risks:** R343 to R347 opened, R343 closed again when steps 7 and 8 merged first; R252 narrowed.
-  - Checks: to be recorded by the checker
+  - **Checks** (the checker's own, 2026-12-18):
+    - On `faec697` (before `main` was taken in): backend `ruff check`, `ruff format
+      --check` (577 files) and `mypy` (570 files) exit 0; the whole suite, 9,990
+      passed; frontend lint, format check and type check exit 0, 45 test files,
+      1,427 tests.
+    - On `9d1390d` (with steps 5 to 7 taken in): `ruff check`, `ruff format --check`
+      (581 files) and `mypy` (574 files) exit 0; the whole suite, 10,053 passed;
+      frontend lint, format check and type check exit 0, 46 files, 1,453 tests; the
+      frontend's build not run.
+    - On `6b58f92` (with step 8 taken in, the code as it merges): `ruff check`,
+      `ruff format --check` (587 files) and `mypy` (580 files) exit 0; the whole
+      suite, 10,109 passed in 31 min 48 s, on a local test database; frontend lint,
+      format check, type check and build exit 0, 47 test files, 1,473 tests.
+    - Not run: anything after the documents-only commit that records this.
 
 ### Stage 5 — Later
 
