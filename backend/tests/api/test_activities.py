@@ -401,7 +401,7 @@ def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
 
 # Step A1 of stage 5: 10,200 m in 3,060 s is 300 s/km; by a grade factor of 1.04 of the
 # current formulas, 300 / 1.04 = 288.4615 on the flat.
-A_HILLY_RUN = {
+A_HILLY_RUN: dict[str, Any] = {
     "sport": "run",
     "type": "Run",
     "moving_seconds": 3060,

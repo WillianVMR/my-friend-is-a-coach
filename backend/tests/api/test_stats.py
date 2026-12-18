@@ -3,6 +3,7 @@
 import math
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx2
 import pytest
@@ -911,7 +912,7 @@ def test_the_data_check_gives_each_run_outdoors_by_grade_adjusted_pace_newest_fi
     360 s/km, 360 / 1.1 = 327.2727 on the flat. Intervals.icu's gap of 3.05 m/s is
     327.8689 s/km. On Intervals.icu's 3.125 m/s, the load on 10 km is 6400 / 81 = 79.012,
     on 11 km (11000 / 3600 / 3.125)^2 x 100 = 95.6049, against Intervals.icu's 95."""
-    hilly = {
+    hilly: dict[str, Any] = {
         "sport": "run",
         "seconds": 3600,
         "distance": 10000.0,

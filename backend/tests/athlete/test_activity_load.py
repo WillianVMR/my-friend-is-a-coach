@@ -458,7 +458,7 @@ def test_a_run_goes_by_the_athletes_threshold_pace_over_intervals_icus(
 # (4 m/s), with a grade factor of 1.1 (a made-up number, as the pass would store it).
 # On the flat its load is 0.75 x (3.6 / 4)^2 x 100 = 60.75; by its factor it covered
 # 9,720 x 1.1 = 10,692 m on the flat, 3.96 m/s: 0.75 x (3.96 / 4)^2 x 100 = 73.5075.
-HILLY = {"moving_seconds": 2700, "distance_m": 9720.0, "grade_factor": 1.1}
+HILLY: dict[str, Any] = {"moving_seconds": 2700, "distance_m": 9720.0, "grade_factor": 1.1}
 
 
 def test_a_hilly_runs_load_is_worked_out_on_its_distance_on_the_flat(
