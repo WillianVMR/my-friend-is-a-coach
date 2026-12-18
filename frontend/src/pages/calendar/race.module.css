@@ -1,0 +1,54 @@
+/* The page of an event's race day: what the pages of an activity and of a planned session do not have. */
+
+/* "Race day" before what the event is: the page's kind, in the lane blue. */
+.raceDay {
+  color: var(--lane-deep);
+  font-weight: 700;
+}
+
+/* The legs in the order raced, one under the other, a line between. */
+.legs {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leg + .leg {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.legName {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* The server's sentences under a leg's numbers, or a warm-up's steps. */
+.said {
+  max-width: 40rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+/* Where a threshold that is missing is set. */
+.settings {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
+.settings a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.settings a:hover {
+  color: var(--lane-deep);
+}
+
+.warmups {
+  display: grid;
+  gap: 1.25rem;
+}
