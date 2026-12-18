@@ -1,0 +1,260 @@
+"""An event's race day, as its page reads it (spec 10.6 and 16; step B2 of stage 5).
+
+`GET /goals/{goal_id}/race-day` answers what `app.planner.race.race_day` works out
+for an event in force, against the thresholds in force today: each leg in the order
+it is raced, its range as the file gives it and resolved in whole numbers, a ride's
+power beside its heart rate, a run's ceiling, a swim's and a run's times, what is
+missing, the warm-ups, and the fixed sentence of what the numbers rest on. Nothing
+is stored: a threshold changed shows at once (the checker's ruling). A race day is
+no session of the week, and nothing of the week reads it.
+
+Every number is in a field whose name says its unit, as the coach's tools put them
+(`app.chat.numbers` reads units from field names), so the coach's `get_race_day`
+copies these words. The frontend formats them and works out none (D1, D2).
+
+A goal that is not an event in force, a past or set-aside event, a marker goal, or
+an id no goal of the athlete has, is not found, with one fixed sentence.
+"""
+
+import uuid
+from datetime import date
+from typing import Literal, Protocol, cast
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.athlete import goals as rules
+from app.auth.session import require_session
+from app.db.session import get_session
+from app.methodology.schema import Sport
+from app.planner import race
+
+router = APIRouter(prefix="/api/v1", tags=["goals"], dependencies=[Depends(require_session)])
+
+# The fixed sentence of a goal with no race day: no such goal of the athlete's, a
+# marker goal, or an event that is past or set aside.
+NO_RACE_DAY = "There is no race day for that goal"
+
+# What a race day's numbers rest on, in one fixed sentence with no number.
+BASIS = (
+    "The ranges are those of the methodology's race-day file, proposed from the sources"
+    " it names; the numbers are worked out from the thresholds in force today."
+)
+
+# What a leg's range is set against: the bike's LTHR, the run's threshold pace, the CSS.
+RaceAnchor = Literal["lthr", "threshold_pace", "css"]
+
+
+class RaceTarget(BaseModel):
+    """A range as the race-day file gives it, and resolved against the thresholds in force.
+
+    Exactly one of `share_of_anchor` and `css_offset_s_per_100m` is set, by the anchor,
+    and at most one of `target_bpm`, `target_s_per_km` and `target_s_per_100m`: the one
+    of the anchor's unit, null when that threshold is not set.
+    """
+
+    anchor: RaceAnchor
+    # Shares of the anchor, the smaller first: of the bike's LTHR for a ride, of the
+    # threshold speed for a run. Null against the CSS.
+    share_of_anchor: tuple[float, float] | None
+    # A swim's range: seconds per 100 m added to the CSS, the smaller first, below
+    # zero faster than the CSS. Null against any other anchor.
+    css_offset_s_per_100m: tuple[float, float] | None
+    # Whole beats per minute against the bike's LTHR, the low end first.
+    target_bpm: tuple[int, int] | None
+    # Whole seconds per kilometre against the threshold pace, the faster end first.
+    target_s_per_km: tuple[int, int] | None
+    # Whole seconds per 100 m against the CSS, the faster end first.
+    target_s_per_100m: tuple[int, int] | None
+    # A ride's power equivalent: the shares of FTP it stands for, the smaller first;
+    # null for a run and a swim.
+    power_share_of_ftp: tuple[float, float] | None
+    # The same in whole watts, the low end first; null without an FTP, and for a run
+    # and a swim.
+    power_watts: tuple[int, int] | None
+
+
+class RaceCeiling(BaseModel):
+    """A run's heart rate ceiling: held at or below during the run."""
+
+    # A share of the run's LTHR, below 1.
+    share_of_run_lthr: float
+    # The same in whole beats per minute; null when the run's LTHR is not set.
+    ceiling_bpm: int | None
+
+
+class RaceLeg(BaseModel):
+    """One leg of the race, in the order raced."""
+
+    sport: Sport
+    # The row of the race-day file it takes (a format such as `half`, or a band's id);
+    # null only where no row can be chosen: a cycling event with only a distance, a
+    # swimming event with only a duration.
+    row: str | None
+    # Its length where the event gives one, in whole metres.
+    distance_m: int | None
+    # The event's duration in seconds, for a single-sport event that gives one; never
+    # for a triathlon's leg.
+    duration_seconds: int | None
+    # Null only where `row` is.
+    target: RaceTarget | None
+    # A run's where its row has one; else null.
+    hr_ceiling: RaceCeiling | None
+    # The whole seconds a swim or a run with a length takes at the two ends of its
+    # resolved paces, the faster first; null for a ride, a leg of no length, or no pace.
+    time_seconds: tuple[int, int] | None
+    # The thresholds the leg's numbers need and that are not set, in the order ftp,
+    # lthr (the bike's), threshold_pace, run_lthr, css as they apply.
+    missing: list[race.Threshold]
+    # The fixed sentences that apply, in plain English with no number.
+    sentences: list[str]
+
+
+class RaceStep(BaseModel):
+    """A stretch of a warm-up, by time, at its target."""
+
+    kind: race.StepKind
+    seconds: int
+    target: RaceTarget
+
+
+class RaceRepeat(BaseModel):
+    """Steps done `count` times over."""
+
+    count: int
+    steps: list[RaceStep]
+
+
+class RaceWarmup(BaseModel):
+    """The warm-up in one sport, before the start."""
+
+    sport: Sport
+    # Its whole length, a repeat as many times as its count.
+    seconds: int
+    # In the order they are done, a repeat once with its count.
+    steps: list[RaceStep | RaceRepeat]
+    # The fixed sentences that apply.
+    sentences: list[str]
+
+
+class RaceDay(BaseModel):
+    """An event's race day: what it asks on its own day, worked out when read."""
+
+    # The goal's id.
+    id: uuid.UUID
+    name: str
+    # The day of the event, on the athlete's calendar.
+    date: date
+    priority: rules.Priority
+    discipline: rules.Discipline
+    # A triathlon's format; null for any other discipline.
+    format: rules.Format | None
+    # In the order raced: swim, bike, run for a triathlon; one leg otherwise.
+    legs: list[RaceLeg]
+    # In the order done, a triathlon's run before its swim; none for a leg with no row.
+    warmups: list[RaceWarmup]
+    # What the numbers rest on (`BASIS`).
+    basis: str
+
+
+class RaceGoal(race.RaceEvent, Protocol):
+    """An event as its race day's answer names it: a stored goal, or a made-up one."""
+
+    @property
+    def id(self) -> uuid.UUID: ...
+
+    @property
+    def name(self) -> str | None: ...
+
+    @property
+    def event_date(self) -> date | None: ...
+
+    @property
+    def priority(self) -> str | None: ...
+
+
+def race_day_answer(goal: RaceGoal, day: race.RaceDay) -> RaceDay:
+    """The answer of the route, and of the coach's tool, for `goal` and its race day `day`.
+    Copies and renames; works nothing out."""
+    return RaceDay(
+        id=goal.id,
+        name=cast(str, goal.name),
+        date=cast(date, goal.event_date),
+        # The table takes only A, B and C, the four disciplines and the five formats.
+        priority=cast(rules.Priority, goal.priority),
+        discipline=day.discipline,
+        format=cast(rules.Format | None, goal.format),
+        legs=[_leg(one) for one in day.legs],
+        warmups=[_warmup(one) for one in day.warmups],
+        basis=BASIS,
+    )
+
+
+def _target(target: race.RaceTarget) -> RaceTarget:
+    resolved = target.resolved
+    css = target.anchor == "css"
+    return RaceTarget(
+        # The race-day file's loader holds every target to these three anchors.
+        anchor=cast(RaceAnchor, target.anchor),
+        share_of_anchor=None if css else target.range,
+        css_offset_s_per_100m=target.range if css else None,
+        target_bpm=resolved if target.anchor == "lthr" else None,
+        target_s_per_km=resolved if target.anchor == "threshold_pace" else None,
+        target_s_per_100m=resolved if css else None,
+        power_share_of_ftp=target.power_equivalent,
+        power_watts=target.watts,
+    )
+
+
+def _leg(leg: race.RaceLeg) -> RaceLeg:
+    return RaceLeg(
+        sport=leg.sport,
+        row=leg.row,
+        distance_m=leg.metres,
+        duration_seconds=leg.seconds,
+        target=None if leg.target is None else _target(leg.target),
+        hr_ceiling=(
+            None
+            if leg.hr_ceiling is None
+            else RaceCeiling(
+                share_of_run_lthr=leg.hr_ceiling.share, ceiling_bpm=leg.hr_ceiling.beats
+            )
+        ),
+        time_seconds=leg.times,
+        missing=list(leg.missing),
+        sentences=list(leg.sentences),
+    )
+
+
+def _step(step: race.RaceStep) -> RaceStep:
+    return RaceStep(kind=step.kind, seconds=step.seconds, target=_target(step.target))
+
+
+def _warmup(warmup: race.RaceWarmup) -> RaceWarmup:
+    return RaceWarmup(
+        sport=warmup.sport,
+        seconds=warmup.seconds,
+        steps=[
+            RaceRepeat(count=one.count, steps=[_step(inner) for inner in one.steps])
+            if isinstance(one, race.RaceRepeat)
+            else _step(one)
+            for one in warmup.items
+        ],
+        sentences=list(warmup.sentences),
+    )
+
+
+@router.get("/goals/{goal_id}/race-day", responses={404: {"description": NO_RACE_DAY}})
+def get_race_day(
+    goal_id: uuid.UUID,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> RaceDay:
+    """The race day of an event in force, against the thresholds in force today. Writes
+    nothing.
+
+    Not found, with `NO_RACE_DAY`, for an id no goal of the athlete has, a marker
+    goal, and an event that is past or set aside.
+    """
+    # Phase 1 of step B2: the contract alone. The behaviour comes in phase 2.
+    raise HTTPException(status.HTTP_404_NOT_FOUND, NO_RACE_DAY)

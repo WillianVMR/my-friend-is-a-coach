@@ -58,6 +58,7 @@ from app.api.planned import (
     stored_violations,
 )
 from app.athlete.fitness import ALL_SPORTS
+from app.athlete.goals import Discipline, Priority
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
 from app.athlete.recovery import (
@@ -209,8 +210,24 @@ class WeekPlanned(BaseModel):
     warnings: list[EditViolation]
 
 
+class CalendarEvent(BaseModel):
+    """An event on its day, enough to show it and lead to its race day (step B2 of stage 5)."""
+
+    # The goal's id, which `GET /goals/{id}/race-day` takes.
+    id: uuid.UUID
+    name: str
+    priority: Priority
+    discipline: Discipline
+    # In force: its race day answers. Past: its day is over, and it has none. A
+    # set-aside event is not listed.
+    state: Literal["in_force", "past"]
+
+
 class CalendarDay(BaseModel):
     day: date
+    # The events of the day that are not set aside, in force or past, by priority, A
+    # first, then name. Empty on most days.
+    events: list[CalendarEvent]
     # The day's listed planned sessions by start, a skipped one marked, from the
     # generated week of its Monday as the newest plan that generated it stored it.
     planned: list[PlanSession]
@@ -567,6 +584,8 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
+                # Phase 1 of step B2: the contract alone; the events come in phase 2.
+                events=[],
                 planned=[
                     plan_session(
                         row,
