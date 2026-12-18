@@ -4444,6 +4444,7 @@ account, so that case stays marked **Verify**.
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
 | Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). An activity also carries Intervals.icu's heart-rate load, `hr_load`, and the LTHR, maximum heart rate and resting heart rate it was worked out with, `lthr`, `athlete_max_hr` and `icu_resting_hr`; on the local copy read on 2026-12-07 all four are JSON numbers where present, and `hr_load_type` is `HRSS` on every activity with a heart-rate load. Since step 4 of stage 3 the sync keeps the four, where they are JSON numbers, as `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr` (6, 8.5, 8.8); anything else there, text or nothing, is kept as nothing. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
+| Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18), from the API's description alone; not yet called with the real key. An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers and stored nowhere. **Verify**: whether a pool swim's intervals are its laps, its lengths or something else, and every field named here; `check --laps` (below) is the probe that says, run by the athlete |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it. Settled for the swim on 2026-12-07, by the swims' own threshold pace (below, R49); **Verify** for the run in our own account |
@@ -4457,6 +4458,27 @@ indoor FTP, the LTHR, the maximum heart rate and the threshold pace are set, the
 name of `pace_units`, and the names of every field that came with a value; of a
 threshold pace only yes or no facts about its form, from which its unit can be
 told without the number being printed (step 2 of stage 3).
+
+`uv run python -m app.ingestion.check --laps` is the probe of a pool swim's laps
+(step A3 of stage 5), and does that instead of the check. It touches no database and
+sends nothing but reads. It lists the activities of the last 90 days, keeps the
+swims (a type `sport.py` files under swim) and of them the pool swims, whose type is
+`Swim` and not `OpenWaterSwim`, and asks the intervals of at most 40 pool swims, the
+newest first, one call each, one after another; a swim whose intervals are refused,
+for any error of the client, is counted by the error's kind and status and passed.
+It prints counts, field names and yes or no facts only: the swims, the pool swims,
+how many were asked, answered and refused; how many pool swims carry `pool_length`,
+`lengths` and `icu_lap_count` as a number, and how many hold something else there;
+how many intervals a swim has, in bands (0, 1, 2 to 5, 6 to 20, 21 to 60, over 60);
+the names of the answer's keys and of the intervals' fields that hold a value, by
+the rule of plain names; the intervals by `type`; and, of the swims answered with at
+least one interval, on how many the intervals' distances add up to the swim's within
+1%, every interval is a whole number of pool lengths (within a hundredth of a
+length, where the swim has a pool length), there are as many intervals as
+`icu_lap_count` and as `lengths` (where the swim has them), one interval is 200 m or
+longer and 400 m or longer, and every interval has a moving time above zero. Never a
+time, a pace, a speed, a distance of one swim or one interval, a date, a name, a
+label or an id. Not yet run with the real key.
 
 **The sport settings, read on 2026-12-06** with the real key, by that command, on
 the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were seen:
@@ -23831,6 +23853,21 @@ one user (OAuth with Intervals.icu, per-user credentials).
 Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
 of it: it is stage 2.
+
+**Step A3, a pool swim's laps read** (begun 2026-12-18). Plan approved by the
+athlete on 2026-12-18 ("Approve as written"), on branch `stage-5/swim-laps`. A swim's recording gives no pace by the second (R294), so
+nothing yet can measure a swim's key session or find a best 400 m and 200 m (8.4).
+The step reads a pool swim's laps from Intervals.icu, in two pieces.
+
+- **Piece 1, the probe** (built): the read of an activity's intervals,
+  `IntervalsClient.get_activity_intervals`, with its model `ActivityIntervals`; the
+  record's `pool_length`, `lengths` and `icu_lap_count` read and stored nowhere; and
+  `check --laps`, which says what a pool swim's intervals are, as counts (7.1).
+  Tests against the stand-in with made-up swims: laps as lengths, laps as sets, one
+  interval a swim, no intervals, a refused swim. Nothing is stored; no migration.
+- **Then:** the athlete runs the probe and pastes its output; what the intervals are
+  is decided from it, and the call's **Verify** in 7.1 is settled or kept. Piece 2,
+  the laps stored, comes only after that, with its own checks.
 
 ---
 
