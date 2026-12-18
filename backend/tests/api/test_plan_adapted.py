@@ -156,7 +156,8 @@ def ok(response: Any) -> dict[str, Any]:
 
 
 def written(api: TestClient) -> dict[str, Any]:
-    return ok(api.post(RUN))["report"]
+    report: dict[str, Any] = ok(api.post(RUN))["report"]
+    return report
 
 
 def generate(api: TestClient, **body: Any) -> Any:
@@ -169,6 +170,7 @@ def plans(engine: Engine) -> list[Plan]:
 
 
 def first_week_of(answer: dict[str, Any]) -> dict[str, Any]:
+    first: dict[str, Any]
     (first,) = [one for one in answer["plan"]["weeks"] if one["generated"]]
     return first
 
@@ -352,8 +354,9 @@ def test_with_nothing_acting_the_plan_made_is_the_plan_made_before_this_step(
         held = session.get_one(Athlete, athlete.id)
         a_day(session, held, JUDGED + timedelta(days=1), 200.0, 44.0)
         a_day(session, held, JUDGED + timedelta(days=6), 0.0, 45.0)
+        installed: Installed = api.app.state.methodologies  # type: ignore[attr-defined]
         before = what_generate_reads(
-            session, held, api.app.state.methodologies, shipped_threshold_tests(), NOW
+            session, held, installed, shipped_threshold_tests(), NOW
         ).inputs
     assert before is not None
 
