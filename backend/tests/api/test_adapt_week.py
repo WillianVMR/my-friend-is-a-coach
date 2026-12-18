@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, select
+from sqlalchemy import Engine, delete, event, inspect, select
 from sqlalchemy.orm import Session
 
 from app.adaptation.inweek import CHANGE_SENTENCES, NOTE_SENTENCES, NOTHING
@@ -33,7 +33,7 @@ from app.api.adapt_week import NOT_THIS_WEEK
 from app.api.athlete import NO_ATHLETE
 from app.athlete.inputs import Refused
 from app.athlete.recovery import LABEL
-from app.db.models import Activity, Athlete, PlanChange, WellnessDay
+from app.db.models import Activity, Athlete, AvailabilityWindow, PlanChange, WellnessDay
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.commands import SENTENCES
 from app.editing.store import NOT_AS_PREVIEWED, NOT_GENERATED, read_week
@@ -43,6 +43,7 @@ from tests.athlete.test_recovery import Values, history, ln
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import (
     MONDAY,
+    SUNDAY,
     TUESDAY,
     WEDNESDAY,
     StoredWeek,
@@ -447,3 +448,162 @@ def test_only_a_past_session_no_activity_carried_out_may_be_skipped_by_the_rules
         assert read.editing.not_done == frozenset()
         assert week.long_intervals in read.editing.trained
         assert adapting(read).editing.not_done == frozenset({week.easy_indoors})
+
+
+# --- a locked session survives adaptation untouched (stage 4, "Done when") ----------------------
+
+
+def by_hand(api: TestClient, commands: list[dict[str, Any]]) -> None:
+    """The editor's own preview and apply of `commands`, as the athlete makes a change."""
+    body = {"week_start": "2027-01-18", "commands": commands}
+    shown = api.post("/api/v1/commands/preview", json=body)
+    assert shown.status_code == 200, shown.text
+    applied = api.post("/api/v1/commands/apply", json={**body, "token": shown.json()["token"]})
+    assert applied.status_code == 200, applied.text
+
+
+def lock(api: TestClient, session_id: uuid.UUID) -> None:
+    by_hand(api, [{"type": "lock_session", "session": str(session_id)}])
+
+
+def row_of(engine: Engine, session_id: uuid.UUID) -> dict[str, Any]:
+    """Every column of the stored session, its steps among them."""
+    with Session(engine) as session:
+        row = session.get_one(PlannedSessionRow, session_id)
+        return {one.key: getattr(row, one.key) for one in inspect(PlannedSessionRow).column_attrs}
+
+
+def named(commands: list[dict[str, Any]]) -> set[str]:
+    """The sessions the commands name."""
+    return {
+        str(value)
+        for one in commands
+        for field, value in one.items()
+        if field in ("session", "one", "other")
+    }
+
+
+def test_a_locked_session_on_a_closed_day_is_kept_whole_when_the_week_is_made_again(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    # Thursday and Sunday closed since the week was made (their windows gone), Thursday's
+    # short intervals locked by hand. Sunday's easy ride stands on a closed day: the week is
+    # made again around what is kept, and Thursday's intervals are named as left.
+    lock(api, week.short_intervals)
+    with Session(engine) as session, session.begin():
+        session.execute(
+            delete(AvailabilityWindow).where(
+                AvailabilityWindow.athlete_id == week.athlete_id,
+                AvailabilityWindow.weekday.in_(("thu", "sun")),
+            )
+        )
+    before = row_of(engine, week.short_intervals)
+
+    shown = preview(api)
+
+    proposal = shown["proposal"]
+    assert (proposal["rule"], proposal["case"]) == ("closed_day", "make_again")
+    assert proposal["commands"] == [{"type": "regenerate_week"}]
+    closed = [
+        (one["case"], one["session"]) for one in shown["found"] if one["rule"] == "closed_day"
+    ]
+    assert ("locked_on_closed_day", str(week.short_intervals)) in closed
+    assert ("on_closed_day", str(week.easy_outdoors)) in closed
+
+    response = apply(api, proposal["preview"]["token"])
+
+    assert response.status_code == 200, response.text
+    assert row_of(engine, week.short_intervals) == before
+    # The rule changed the week: Sunday's ride no longer stands where it stood.
+    assert status_of(engine, week.easy_outdoors) != (SUNDAY, time(7, 30), "planned")
+    (_, change) = changes(engine)
+    assert (change.drafted_by, change.why) == ("engine", CHANGE_SENTENCES["make_again"])
+
+
+def test_a_locked_key_session_under_red_readiness_is_left_and_the_next_one_changes(
+    api: TestClient, red: StoredWeek, engine: Engine
+) -> None:
+    # Readiness red. Wednesday's easy ride, still ahead at 17:30, replaced by hand with the
+    # long intervals at level 0: a key session of today, locked as every change by hand is.
+    # It is the first key session of today or tomorrow, and is left; the rule changes
+    # Thursday's short intervals instead.
+    by_hand(
+        api,
+        [
+            {
+                "type": "replace_session",
+                "session": str(red.easy_indoors),
+                "template": "bike_long_intervals",
+                "level": 0,
+            }
+        ],
+    )
+    before = row_of(engine, red.easy_indoors)
+    assert (before["locked"], before["is_key"]) == (True, True)
+
+    shown = preview(api)
+
+    red_found = [
+        (one["case"], one["session"]) for one in shown["found"] if one["rule"] == "red_readiness"
+    ]
+    assert red_found[:2] == [
+        ("red_key_locked", str(red.easy_indoors)),
+        ("red_next_key", str(red.short_intervals)),
+    ]
+    proposal = shown["proposal"]
+    # No move to Friday or Saturday passes the editor, so the short intervals are eased to
+    # the first easy template whose bounds hold their 63 min.
+    assert (proposal["rule"], proposal["case"]) == ("red_readiness", "ease_key")
+    assert proposal["commands"] == [
+        {
+            "type": "replace_session",
+            "session": str(red.short_intervals),
+            "template": "bike_endurance_trainer",
+            "level": None,
+        }
+    ]
+
+    response = apply(api, proposal["preview"]["token"])
+
+    assert response.status_code == 200, response.text
+    assert row_of(engine, red.easy_indoors) == before
+    (_, change) = changes(engine)
+    assert (change.drafted_by, change.why) == ("engine", CHANGE_SENTENCES[proposal["case"]])
+
+
+def test_a_locked_easy_ride_does_not_take_the_place_of_a_key_session_not_done(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    # As in the made-up case above (Thursday's intervals skipped by hand, Tuesday's long
+    # intervals not done), with Wednesday's easy ride locked by hand: it is where the long
+    # intervals were made up, and now another day takes them.
+    skipped_by_hand(api, week.short_intervals)
+    lock(api, week.easy_indoors)
+    before = row_of(engine, week.easy_indoors)
+
+    shown = preview(api)
+
+    proposal = shown["proposal"]
+    # Wednesday's ride is locked; Thursday holds the skipped intervals; Friday is empty,
+    # with a window from 17:00: the long intervals are added there.
+    assert (proposal["rule"], proposal["case"]) == ("key_not_done", "add_missed")
+    assert proposal["commands"] == [
+        {"type": "skip_session", "session": str(week.long_intervals)},
+        {
+            "type": "add_session",
+            "day": "2027-01-22",
+            "start": "17:00",
+            "template": "bike_long_intervals",
+            "level": 0,
+            "seconds": None,
+        },
+    ]
+    assert str(week.easy_indoors) not in named(proposal["commands"])
+
+    response = apply(api, proposal["preview"]["token"])
+
+    assert response.status_code == 200, response.text
+    assert row_of(engine, week.easy_indoors) == before
+    assert status_of(engine, week.long_intervals) == (TUESDAY, time(17, 30), "skipped")
+    *_, change = changes(engine)
+    assert (change.drafted_by, change.why) == ("engine", CHANGE_SENTENCES[proposal["case"]])
