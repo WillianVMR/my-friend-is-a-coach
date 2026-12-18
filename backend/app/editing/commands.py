@@ -528,8 +528,16 @@ class Editing:
 
     `trained` are the ids of the week's sessions paired with an activity today
     (`app.adaptation.matching`), read with the week (`app.editing.store.read_week`);
-    none by default. Only the coach's draft reads them (`WriteSessions`, R265): every
-    other command is as it was (step 2 of stage 4).
+    none by default. The coach's draft reads them (`WriteSessions`, R265; step 2 of
+    stage 4), and a week made again keeps them (`RegenerateWeek`, pick 3a of step 8 of
+    stage 4): every other command is as it was.
+
+    `not_done` are the ids of the week's standing sessions of days before today that
+    no activity carried out (the matching), none by default. A skip, and no other
+    command, may name one of them though its day has passed (`past_session` otherwise):
+    the rules that adapt the week under way mark a key session not done skipped as they
+    make it up (the checker's ruling of step 8 of stage 4). Only their read fills it:
+    the editing by hand and the coach's commands leave it empty.
     """
 
     week: Week
@@ -544,6 +552,7 @@ class Editing:
     tests: LoadedThresholdTests | None = None
     distance: NamedFormat | None = None
     trained: frozenset[UUID] = frozenset()
+    not_done: frozenset[UUID] = frozenset()
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -551,6 +560,12 @@ class Editing:
             isinstance(one, UUID) for one in self.trained
         ):
             raise ValueError("an editing's trained sessions are a frozenset of ids")
+        if not isinstance(self.not_done, frozenset) or not all(
+            isinstance(one, UUID) for one in self.not_done
+        ):
+            raise ValueError("an editing's sessions not done are a frozenset of ids")
+        if self.not_done & self.trained:
+            raise ValueError("a session not done was not trained")
         if not isinstance(self.changes, Mapping) or not all(
             isinstance(key, UUID) and isinstance(value, Change)
             for key, value in self.changes.items()
@@ -662,15 +677,18 @@ class _Applying:
 
     # --- what every command that names a session checks first --------------------------
 
-    def named(self, session: UUID, *, deleting: bool = False) -> int:
+    def named(self, session: UUID, *, deleting: bool = False, skipping: bool = False) -> int:
         """The index of the session the id names. Only a session given may be named, and
-        the first of them with the id, the ids of the table being unique."""
+        the first of them with the id, the ids of the table being unique. A skip may name
+        a session of a day gone by that is in `Editing.not_done`; nothing else may."""
         found = next((index for index in range(self.given) if self.held[index].id == session), None)
         if found is None or self.held[found].status == "deleted":
             raise _Refused("no_such_session")
         if self.held[found].status == "skipped" and not deleting:
             raise _Refused("skipped_session")
-        if self.held[found].session.day < self.editing.today:
+        if self.held[found].session.day < self.editing.today and not (
+            skipping and session in self.editing.not_done
+        ):
             raise _Refused("past_session")
         return found
 
@@ -742,7 +760,7 @@ class _Applying:
             case ChangeLevel():
                 self.change_level(command)
             case SkipSession():
-                index = self.named(command.session)
+                index = self.named(command.session, skipping=True)
                 self.held[index] = dataclasses.replace(self.held[index], status="skipped")
             case DeleteSession():
                 index = self.named(command.session, deleting=True)
@@ -935,10 +953,13 @@ class _Applying:
         R7, step 14 of stage 3; picks 3 and 4 decided by the athlete on 2026-12-09).
 
         Kept exactly as given: every session of a day before today, whatever its
-        status; from today on, every session that stands and is locked, every standing
-        leg of a brick on a day where a standing leg is locked (a brick is kept whole),
-        and every skipped and every deleted session. Every other session, standing from
-        today on, is replaced.
+        status; from today on, every session that stands and is locked or already
+        trained (`Editing.trained`: paired with an activity, decided by the athlete on
+        2026-12-18, pick 3a of step 8 of stage 4), every standing leg of a brick on a
+        day where a standing leg is locked (a brick is kept whole), and every skipped
+        and every deleted session. Every other session, standing from today on, is
+        replaced. A trained session kept stands, so the builder counts it as it counts
+        every other kept session that stands.
 
         The week builder is asked with `Editing.rebuild` changed in three things only:
         the kept sessions that stand are its kept; every day before today has no
@@ -981,6 +1002,8 @@ class _Applying:
 
         def kept(one: Held) -> bool:
             if one.session.day < today or one.status != "planned" or one.locked:
+                return True
+            if one.id is not None and one.id in editing.trained:
                 return True
             return one.session.brick is not None and one.session.day in locked_brick_days
 

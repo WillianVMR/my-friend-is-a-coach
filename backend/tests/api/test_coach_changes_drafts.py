@@ -487,7 +487,7 @@ def test_a_draft_applied_is_one_change_of_the_coachs_as_its_preview_showed(
     assert response.status_code == 200, response.text
     assert response.json() == api.get("/api/v1/plan").json()
     (change,) = changes(engine)
-    assert (change.actor, change.drafted_by) == ("athlete", COACH)
+    assert (change.actor, change.drafted_by, change.why) == ("athlete", COACH, WHY)
     assert [one["type"] for one in change.commands] == ["move_session", "add_session"]
     week = the_week(api)
     assert [(one["day"], one["start"], one["title"], one["load"]) for one in week["sessions"]] == [

@@ -22,9 +22,19 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
+from app.adaptation.inweek import (
+    AGAIN,
+    CHANGE_RULE,
+    CHANGE_SENTENCES,
+    NOTE_RULE,
+    NOTE_SENTENCES,
+    NOTHING,
+    RULES,
+)
 from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
 from app.api import (
     activities,
+    adapt_week,
     adaptation,
     athlete,
     availability,
@@ -46,6 +56,7 @@ from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.recovery import LABEL
 from app.athlete.split import fault
 from app.athlete.week import week_of
 from app.chat.contract import Usage
@@ -129,6 +140,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "commands-options.json": commands.EditOptions,
     # The history of a week (step 13 of stage 3), read by Planning's History.
     "changes.json": changes.WeekHistory,
+    # Adapt the rest of this week (step 8 of stage 4): a preview that proposes a change,
+    # and one with nothing to adapt. Its apply answers as the commands' apply does.
+    "adaptation-week-preview.json": adapt_week.WeekAdaptation,
+    "adaptation-week-preview-nothing.json": adapt_week.WeekAdaptation,
     # The coach (step C1 of the coach), read by its panel and Settings since step C2.
     # Each event of a turn's stream has its own, checked against the model of its data.
     "coach.json": coach.CoachStatus,
@@ -194,6 +209,7 @@ def test_every_example_has_a_model() -> None:
         publish,
         commands,
         changes,
+        adapt_week,
         coach,
         adaptation,
     ],
@@ -1088,6 +1104,9 @@ def test_the_history_example_says_what_the_history_can_say() -> None:
             assert target["reverted"] is True
         assert (one["refused"] is None) == one["takes_revert"]
         assert one["refused"] is None or one["refused"] in SENTENCES.values()
+    # One change drafted by the coach and one by the engine, each with its reason.
+    drafted = [one["drafted_by"] for each in example["plans"] for one in each["changes"]]
+    assert {"coach", "engine"} <= set(drafted)
     assert {SENTENCES["past_change"], SENTENCES["already_as_before"]} <= {
         one["refused"] for one in entries
     }
@@ -1100,8 +1119,16 @@ def test_the_history_example_says_what_the_history_can_say() -> None:
                 False,
             )
     for plan_history in example["plans"]:
+        # A brief's reason only with a brief, and the athlete gives none.
+        assert plan_history["brief_by"] is not None or plan_history["brief_why"] is None
+        assert plan_history["brief_by"] != "athlete" or plan_history["brief_why"] is None
         for one in plan_history["changes"]:
             assert set(one["kinds"]) <= set(COMMAND_TYPES)
+            # A reason with a draft and only with one (step 8 of stage 4); the engine's is
+            # one of its changes' sentences.
+            assert (one["why"] is None) == (one["drafted_by"] is None)
+            if one["drafted_by"] == "engine":
+                assert one["why"] in CHANGE_SENTENCES.values()
             for pair in one["sessions"]:
                 # Shown on its own: no brick and no warning's place.
                 for side in (pair["before"], pair["after"]):
@@ -1127,3 +1154,55 @@ def test_the_adaptation_examples_name_templates_and_say_sentences_as_the_code_do
         assert one["sentence"] == LEVEL_SENTENCES[one["rule"]]
     (basis,) = [one for one in report["changes"] if one["part"] == "basis"]
     assert basis["sentence"] == BASIS_SENTENCES[basis["rule"]]
+
+
+def test_the_adaptation_examples_say_what_the_rules_say() -> None:
+    """The made-up previews of "Adapt the rest of this week" (step 8 of stage 4): every
+    sentence is the rules' own for its id, every id belongs to its rule, and a proposal
+    and the sentence of nothing exclude each other, as `waiting` and `again` go together.
+
+    The one that proposes: on Tuesday 19 January, readiness red, Tuesday's key session
+    moves to Wednesday at the same start; Monday's key session was not done and waits
+    for another press. Its preview moves that session alone: the week's sums are the
+    same on both sides, loads 72.5 + 70.5 + 42.9025 + 128.7075 = 314.61 and seconds
+    3,780 + 3,900 + 3,600 + 10,800 = 22,080.
+    """
+    proposes = json.loads((_examples() / "adaptation-week-preview.json").read_text())
+    nothing = json.loads((_examples() / "adaptation-week-preview-nothing.json").read_text())
+
+    for example in (proposes, nothing):
+        week = week_of(date.fromisoformat(example["week_start"]))
+        assert example["week_end"] == week.last_day.isoformat()
+        assert example["week_start"] <= example["today"] <= example["week_end"]
+        assert example["readiness"]["label"] == LABEL
+        for one in example["found"]:
+            assert one["sentence"] == NOTE_SENTENCES[one["case"]]
+            assert one["rule"] == NOTE_RULE[one["case"]]
+        assert (example["proposal"] is None) == (example["nothing"] is not None)
+        assert example["nothing"] in (None, NOTHING)
+        assert (example["again"] is None) == (example["waiting"] == [])
+        assert example["again"] in (None, AGAIN)
+        assert example["waiting"] == [one for one in RULES if one in example["waiting"]]
+        if example["proposal"] is not None:
+            rule = example["proposal"]["rule"]
+            assert all(RULES.index(one) > RULES.index(rule) for one in example["waiting"])
+
+    assert nothing["found"] == []
+    assert nothing["waiting"] == []
+    proposal = proposes["proposal"]
+    assert proposes["readiness"]["state"] == "red"
+    assert proposal["sentence"] == CHANGE_SENTENCES[proposal["case"]]
+    assert proposal["rule"] == CHANGE_RULE[proposal["case"]] == "red_readiness"
+    preview = proposal["preview"]
+    (command,) = proposal["commands"]
+    (moved,) = [one for one in preview["after"]["sessions"] if one["changed"]]
+    (was,) = [one for one in preview["before"]["sessions"] if one["changed"]]
+    assert command["session"] == moved["id"] == was["id"]
+    assert (moved["day"], moved["start"]) == (command["day"], command["start"])
+    assert was["key"] is True
+    assert was["day"] == proposes["today"]
+    for each in (preview["before"], preview["after"]):
+        assert each["load"] == math.fsum(one["load"] for one in each["sessions"]) == 314.61
+        assert each["seconds"] == sum(one["seconds"] for one in each["sessions"]) == 22_080
+        assert each["form"] == each["fitness"] - each["fatigue"]
+    assert proposes["waiting"] == ["key_not_done"]

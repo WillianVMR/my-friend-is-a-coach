@@ -768,14 +768,24 @@ class PlanChange(Base):
     in order to the sessions of the newest plan of a week. It keeps what was
     asked, every touched session before and after, the violations after the
     change and the token of the preview it was applied from. The shapes of the
-    four JSON columns are `app.editing`'s. The table holds only the actor this
-    step writes, the athlete; the engine and the chat come with their stages.
+    four JSON columns are `app.editing`'s. The actor is always the athlete, who
+    confirms every change; who drafted it, when not the athlete, is `drafted_by`,
+    and why, `why` (step 8 of stage 4).
     """
 
     __tablename__ = "plan_change"
     __table_args__ = (
         CheckConstraint("actor in ('athlete')", name="actor"),
-        CheckConstraint("drafted_by is null or drafted_by = 'coach'", name="drafted_by"),
+        CheckConstraint(
+            "drafted_by is null or drafted_by = 'coach' or drafted_by = 'engine'",
+            name="drafted_by",
+        ),
+        # A reason only with a draft, and the engine's always with one (migration 0036).
+        CheckConstraint(
+            "(why is null or drafted_by is not null)"
+            " and (drafted_by <> 'engine' or why is not null)",
+            name="why",
+        ),
         CheckConstraint("token ~ '^[0-9a-f]{64}$'", name="token"),
         # A plan's changes in the order they were made.
         Index("ix_plan_change_plan_id_made_at", "plan_id", "made_at"),
@@ -795,8 +805,14 @@ class PlanChange(Base):
     # The preview's token, 64 lowercase hex characters.
     token: Mapped[str] = mapped_column(Text)
     # "coach" when the athlete accepted the coach's draft (migration 0033, step C4
-    # of the coach), null for the athlete's own change; the actor is the athlete.
+    # of the coach), "engine" when the athlete confirmed the change the rules that adapt
+    # the week under way drafted (migration 0036, step 8 of stage 4), null for the
+    # athlete's own change; the actor is the athlete.
     drafted_by: Mapped[str | None] = mapped_column(Text)
+    # Why a drafted change was made: the coach's reason for its draft, or the engine's
+    # rule's fixed sentence (`app.adaptation.inweek`); null for the athlete's own change
+    # and for a change of the coach's stored before migration 0036 (step 8 of stage 4).
+    why: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -789,6 +789,16 @@
   font-weight: 700;
 }
 
+/* Who drafted a change and why, or whose brief made a plan and why (step 8 of stage 4). */
+.historyWho {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.historyWho + .historyWho {
+  margin-top: -0.25rem;
+}
+
 .historySessions {
   margin: 0 0 0.5rem;
   padding: 0;
@@ -970,4 +980,22 @@
 .outside [data-outside-sentence]:focus-visible {
   outline: 2px solid var(--lane);
   outline-offset: 2px;
+}
+
+/* --- adapting the week under way (step 8 of stage 4) ------------------------ */
+
+/* What the rules found: one line each, the session first when there is one. */
+.adaptFound {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.adaptFound > li + li {
+  margin-top: 0.25rem;
+}
+
+.adaptFoundSession {
+  font-weight: 600;
 }

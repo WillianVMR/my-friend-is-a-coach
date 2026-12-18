@@ -11,6 +11,7 @@ through a route of its own (a ruling approved with the plan).
 
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -28,7 +29,9 @@ from app.athlete.inputs import Refused, the_athlete
 from app.auth.session import require_session
 from app.db.session import get_session
 from app.editing.commands import SENTENCES, Held
-from app.editing.store import FILE_CHANGED, ChangeRead, read_history
+from app.editing.store import FILE_CHANGED, ChangeRead, PlanRead, read_history
+from app.planner.plan import BriefBy
+from app.planner.stored import brief_filled
 
 router = APIRouter(prefix="/api/v1", tags=["changes"], dependencies=[Depends(require_session)])
 
@@ -77,6 +80,13 @@ class ChangeEntry(BaseModel):
     made_at: datetime
     # Who made it, as stored; only the athlete yet.
     actor: str
+    # Who drafted the change the athlete confirmed: the coach, the engine (the rules
+    # that adapt the week under way, step 8 of stage 4), or null for the athlete's own.
+    drafted_by: Literal["coach", "engine"] | None
+    # Why, as stored with it: the coach's reason for its draft, or the engine's rule's
+    # fixed sentence; null for the athlete's own change and for a change stored before
+    # reasons were (step 8 of stage 4).
+    why: str | None
     # The commands' own `type`s, in the order they were sent.
     kinds: list[str]
     # For a revert, the change it reverts; null for any other change.
@@ -109,6 +119,11 @@ class PlanHistory(BaseModel):
     # The newest plan of the week: only its changes may be reverted (decided by the
     # athlete on 2026-12-08, step 13 of stage 3).
     current: bool
+    # Who filled the brief the plan was made with, and why, as its copy of the inputs
+    # holds them; both null for a plan made with no brief, and `brief_why` null for a
+    # brief the athlete filled (step 8 of stage 4).
+    brief_by: BriefBy | None
+    brief_why: str | None
     # Newest first; empty for a plan nobody changed.
     changes: list[ChangeEntry]
 
@@ -166,16 +181,27 @@ def get_changes(
         week_start=found.week.first_day,
         week_end=found.week.last_day,
         refused=FILE_CHANGED.removesuffix(".") if found.file_changed else None,
-        plans=[
-            PlanHistory(
-                plan=one.plan.id,
-                made_at=one.plan.made_at,
-                current=one.current,
-                changes=[_entry(change, one.week.id) for change in one.changes],
-            )
-            for one in found.plans
-        ],
+        plans=[_plan(one) for one in found.plans],
     )
+
+
+def _plan(read: PlanRead) -> PlanHistory:
+    filled = brief_filled(read.plan.parameters)
+    return PlanHistory(
+        plan=read.plan.id,
+        made_at=read.plan.made_at,
+        current=read.current,
+        brief_by=None if filled is None else filled[0],
+        brief_why=None if filled is None else filled[1],
+        changes=[_entry(change, read.week.id) for change in read.changes],
+    )
+
+
+_DRAFTED_BY: dict[str | None, Literal["coach", "engine"] | None] = {
+    None: None,
+    "coach": "coach",
+    "engine": "engine",
+}
 
 
 def _entry(read: ChangeRead, week_id: uuid.UUID) -> ChangeEntry:
@@ -186,6 +212,11 @@ def _entry(read: ChangeRead, week_id: uuid.UUID) -> ChangeEntry:
         id=row.id,
         made_at=row.made_at,
         actor=row.actor,
+        # Checked by the table: null, the coach or the engine.
+        drafted_by=_DRAFTED_BY[row.drafted_by],
+        # As stored: none for the athlete's own change and for one stored before
+        # migration 0036.
+        why=row.why,
         # Stored by `command_to_json`, which the store read back before this.
         kinds=[one["type"] for one in row.commands],
         reverts=None

@@ -359,6 +359,9 @@ class EditOptions(BaseModel):
     # commands themselves say (step 14 of stage 3); both false when `refused` is set.
     regenerates: bool
     applies_thresholds: bool
+    # The week can be adapted ("Adapt the rest of this week", step 8 of stage 4): it is
+    # generated and holds today on the athlete's calendar; false when `refused` is set.
+    adapts: bool
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -507,12 +510,18 @@ def get_edit_options(
             adds=False,
             regenerates=False,
             applies_thresholds=False,
+            adapts=False,
         )
     found = options(read.held, read.editing, read.checked.context.windows)
-    return _edit_options(read.editing.week.first_day, read.editing.week.last_day, found)
+    first_day, last_day = read.editing.week.first_day, read.editing.week.last_day
+    return _edit_options(
+        first_day, last_day, found, adapts=first_day <= read.editing.today <= last_day
+    )
 
 
-def _edit_options(first_day: date, last_day: date, found: WeekOptions) -> EditOptions:
+def _edit_options(
+    first_day: date, last_day: date, found: WeekOptions, *, adapts: bool
+) -> EditOptions:
     return EditOptions(
         week_start=first_day,
         week_end=last_day,
@@ -556,6 +565,7 @@ def _edit_options(first_day: date, last_day: date, found: WeekOptions) -> EditOp
         adds=found.adds,
         regenerates=found.regenerates,
         applies_thresholds=found.applies_thresholds,
+        adapts=adapts,
     )
 
 

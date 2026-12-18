@@ -167,7 +167,17 @@ def test_a_week_nobody_changed_answers_its_one_plan_with_no_changes(
         "week_start": "2027-01-18",
         "week_end": "2027-01-24",
         "refused": None,
-        "plans": [{"plan": str(plan_id), "made_at": PLAN_MADE_AT, "current": True, "changes": []}],
+        "plans": [
+            {
+                "plan": str(plan_id),
+                "made_at": PLAN_MADE_AT,
+                "current": True,
+                # Made with no brief (step 8 of stage 4).
+                "brief_by": None,
+                "brief_why": None,
+                "changes": [],
+            }
+        ],
     }
 
 

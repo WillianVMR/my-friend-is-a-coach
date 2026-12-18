@@ -182,5 +182,6 @@
   ],
   "adds": true,
   "regenerates": true,
-  "applies_thresholds": true
+  "applies_thresholds": true,
+  "adapts": true
 }

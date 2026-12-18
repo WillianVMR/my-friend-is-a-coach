@@ -590,6 +590,11 @@ def test_the_route_generates_exactly_the_stored_brief_filled_by_the_coach(
     copy = newest_copy(engine)
     assert brief_planned(copy) == A_BRIEF
     assert brief_filled(copy) == ("coach", WHY)
+    # The History says who wrote the plan's brief and why (step 8 of stage 4).
+    history = api.get("/api/v1/changes", params={"week_start": MONDAY.isoformat()})
+    assert history.status_code == 200, history.text
+    (plan,) = history.json()["plans"]
+    assert (plan["brief_by"], plan["brief_why"]) == ("coach", WHY)
     # The week stored is the week the card showed, session by session.
     assert as_the_tool(stored_week(api)) == {"brief": stored["brief"], "week": stored["week"]}
     assert standings(api, conversation) == [("generated", False, False)]
