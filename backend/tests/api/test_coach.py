@@ -3,6 +3,7 @@ stand-in provider on `app.state`: the JSON routes, then the stream of a turn thr
 application's test client, which runs the real loop. Every athlete, conversation and reply
 is made up. The stream against a real server is `test_coach_server`."""
 
+import json
 import logging
 import uuid
 from collections.abc import Callable, Iterator
@@ -78,6 +79,7 @@ from tests.api.coach_made_up import (
     without_keep_alives,
 )
 from tests.api.made_up_plans import Made, edited, ftp_step, store_plan
+from tests.api.test_examples import EXAMPLES
 from tests.chat.standin import MODEL, NAME, Fails, Script, end
 from tests.chat.standin import USAGE as STANDIN_USAGE
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -344,6 +346,30 @@ def test_what_is_sent_names_the_double_threshold_days_of_the_tools_that_give_the
     # No tool gives the double days the athlete named in the preferences.
     for name in ("get_athlete_state", "get_activity", "get_load_history", "get_brief_options"):
         assert "double" not in SENT_BY_TOOL[name], name
+
+
+def test_what_is_sent_names_the_report_the_match_and_readiness_without_values() -> None:
+    # Step 10 of stage 4: the weekly report is read by a tool of its own; the week, a
+    # planned session and an activity give the match; the week gives readiness, its
+    # verdict and which signals are flagged, never their values (the athlete's pick 1a).
+    assert "weekly adaptation report" in SENT_BY_TOOL["get_adaptation_report"]
+    assert "each with its rule's sentence" in SENT_BY_TOOL["get_adaptation_report"]
+    assert "each planned session's class" in SENT_BY_TOOL["get_week"]
+    assert "your readiness" in SENT_BY_TOOL["get_week"]
+    assert "never their values" in SENT_BY_TOOL["get_week"]
+    assert "what was done against it" in SENT_BY_TOOL["get_planned_session"]
+    assert "the planned session it carried out" in SENT_BY_TOOL["get_activity"]
+    never = " ".join(NEVER_SENT)
+    assert "the values of your sleep, HRV and resting heart rate" in never
+    assert "only the readiness verdict worked out from them" in never
+    assert "Not read at all yet: sleep" not in never
+
+
+def test_the_frontends_example_lists_what_is_sent_as_the_server_does() -> None:
+    # The example Settings and the mock read (frontend/src/test/examples/coach.json).
+    example = json.loads((EXAMPLES / "coach.json").read_text())
+
+    assert example["sent_to_provider"] == sent_to_provider()
 
 
 def test_what_is_never_sent_names_what_the_tools_never_return() -> None:
