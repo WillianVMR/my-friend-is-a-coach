@@ -55,7 +55,14 @@ from app.api.coach_stream import Interrupted, Outcome
 from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
-from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.ftp import (
+    ESTIMATE_SECONDS,
+    FIT_SECONDS,
+    MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_SHARE,
+    assess,
+)
 from app.athlete.recovery import LABEL
 from app.athlete.split import fault
 from app.athlete.week import week_of
@@ -391,6 +398,19 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
     assert assessed.verdict == proposal["verdict"] == "proposed"
     # The shares the screen is told are the rules' own.
     assert (shown["share"], shown["margin"], shown_check["tolerance"]) == (0.95, 0.02, 0.03)
+    # The estimate from shorter efforts (step A5 of stage 5), from the same nine efforts:
+    # CP 258, 258 * 19 / 20 = 245.1, to the nearest whole watt 245; (245 - 250) / 250 =
+    # -0.02, in line. The 20-minute estimate is above, so the verdict rests on it.
+    shorter = proposal["shorter"]
+    assert assessed.shorter is not None
+    assert proposal["basis"] == assessed.basis == "twenty_minutes"
+    assert shorter["efforts"] == shown_check["efforts"]
+    assert shorter["critical_power"] == assessed.shorter.critical_power == 258
+    assert (shorter["watts"], shorter["value"]) == (245.1, 245)
+    assert (assessed.shorter.watts, assessed.shorter.value) == (shorter["watts"], shorter["value"])
+    assert shorter["difference"] == assessed.shorter_share == -0.02
+    assert (shorter["share"], shorter["margin"]) == (SHORTER_SHARE, MARGIN_SHARE)
+    assert shorter["assumes"] == SHORTER_ASSUMES
     # The period is the 90 days that end today: 2026-09-03 to 2026-12-01.
     assert (example["today"], proposal["first_day"], proposal["last_day"]) == (
         "2026-12-01",
