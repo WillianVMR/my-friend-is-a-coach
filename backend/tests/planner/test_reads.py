@@ -30,6 +30,7 @@ from app.planner.reads import (
     loads_done,
     next_week,
     reference_load,
+    reference_week,
     week_span,
     week_windows,
 )
@@ -384,6 +385,93 @@ def test_a_week_that_is_not_monday_to_sunday_is_refused() -> None:
         reference_load(Week(day(1), day(7)), weeks=1, done={}, series_last_day=None, planned={})
 
 
+# --- reference_week (step 5 of stage 4) ----------------------------------------------------
+
+
+# Every case of `reference_load`'s tests above, as (week, weeks, done, series_last_day,
+# planned, set_in_a_brief), with the Monday of the week the reference comes from, worked
+# out by hand from the loads written beside each test.
+REFERENCE_CASES: list[
+    tuple[Week, int, dict[date, float], date | None, dict[date, float], tuple[date, ...], date]
+] = [
+    (week_of(FEBRUARY), 4, DONE_FOUR_WEEKS, day(27), {}, (), day(14)),
+    (week_of(FEBRUARY), 1, DONE_FOUR_WEEKS, day(27), {}, (), day(21)),
+    (week_of(FEBRUARY), 2, DONE_FOUR_WEEKS, day(27), {}, (), day(14)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (), day(-7)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (day(21),), day(21)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (day(14),), day(14)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (day(-7),), day(-7)),
+    (week_of(FEBRUARY), 4, DONE_FOUR_WEEKS, day(27), {}, (day(-7),), day(14)),
+    (week_of(FEBRUARY), 4, DONE_FOUR_WEEKS, day(27), {}, (day(-14), day(35)), day(14)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (day(0), day(14)), day(14)),
+    (week_of(FEBRUARY), 5, DONE_FOUR_WEEKS, day(27), {}, (day(7), day(21)), day(21)),
+    (
+        week_of(day(35)),
+        1,
+        {day(28): 60.0, day(30): 90.0, day(32): 500.0},
+        day(30),
+        {day(30): 40.0, day(31): 70.0, day(33): 120.0},
+        (),
+        day(28),
+    ),
+    (week_of(FEBRUARY), 1, {day(21): 300.0}, None, {day(22): 50.0, day(26): 25.0}, (), day(21)),
+    # Nothing done and nothing planned: four weeks of 0, the nearest named.
+    (week_of(FEBRUARY), 4, {}, None, {}, (), day(21)),
+]
+
+
+@pytest.mark.parametrize(
+    ("week", "weeks", "done", "series_last_day", "planned", "set_in_a_brief", "monday"),
+    REFERENCE_CASES,
+)
+def test_the_reference_week_gives_the_reference_load_and_the_week_it_comes_from(
+    week: Week,
+    weeks: int,
+    done: dict[date, float],
+    series_last_day: date | None,
+    planned: dict[date, float],
+    set_in_a_brief: tuple[date, ...],
+    monday: date,
+) -> None:
+    found = reference_week(
+        week,
+        weeks=weeks,
+        done=done,
+        series_last_day=series_last_day,
+        planned=planned,
+        set_in_a_brief=set_in_a_brief,
+    )
+    assert found.load == reference_load(
+        week,
+        weeks=weeks,
+        done=done,
+        series_last_day=series_last_day,
+        planned=planned,
+        set_in_a_brief=set_in_a_brief,
+    )
+    assert found.monday == monday
+
+
+def test_of_two_weeks_of_the_same_load_the_nearer_is_named() -> None:
+    # 18 and 25 January both 100: 25 January, the nearer.
+    found = reference_week(
+        week_of(FEBRUARY),
+        weeks=2,
+        done={day(14): 100.0, day(21): 100.0},
+        series_last_day=day(27),
+        planned={},
+    )
+    assert (found.load, found.monday) == (100.0, day(21))
+
+
+@pytest.mark.parametrize("weeks", [0, -1, 1.5, True])
+def test_the_reference_week_refuses_what_the_reference_load_refuses(weeks: Any) -> None:
+    with pytest.raises(ValueError, match="weeks"):
+        reference_week(week_of(FEBRUARY), weeks=weeks, done={}, series_last_day=None, planned={})
+    with pytest.raises(ValueError, match="Monday"):
+        reference_week(Week(day(1), day(7)), weeks=1, done={}, series_last_day=None, planned={})
+
+
 # --- cycle_weeks ---------------------------------------------------------------------------
 
 
@@ -727,3 +815,41 @@ def test_the_fitness_of_the_loads_added_is_the_sum_of_each_sports_fitness(
     each = {sport: fitness_after(0.0, [by_sport[sport][one] for one in days]) for sport in sports}
 
     assert math.isclose(together, fitness_of(sports, each), rel_tol=0.0, abs_tol=1e-9)
+
+
+@given(
+    LOADS,
+    LOADS,
+    st.none() | st.integers(-56, 0).map(lambda offset: FEBRUARY + timedelta(days=offset)),
+    st.integers(1, 8),
+    st.sets(st.integers(1, 8).map(lambda back: FEBRUARY - timedelta(weeks=back))),
+)
+def test_the_reference_week_is_the_reference_load_and_names_a_week_of_that_load(
+    done: dict[date, float],
+    planned: dict[date, float],
+    series_last_day: date | None,
+    weeks: int,
+    set_in_a_brief: set[date],
+) -> None:
+    found = reference_week(
+        week_of(FEBRUARY),
+        weeks=weeks,
+        done=done,
+        series_last_day=series_last_day,
+        planned=planned,
+        set_in_a_brief=set_in_a_brief,
+    )
+
+    assert found.load == reference_load(
+        week_of(FEBRUARY),
+        weeks=weeks,
+        done=done,
+        series_last_day=series_last_day,
+        planned=planned,
+        set_in_a_brief=set_in_a_brief,
+    )
+    assert FEBRUARY - timedelta(weeks=weeks) <= found.monday < FEBRUARY
+    assert found.load == math.fsum(
+        counted_load(one, done=done, series_last_day=series_last_day, planned=planned)
+        for one in week_of(found.monday).days
+    )

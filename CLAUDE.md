@@ -342,11 +342,20 @@ both sides on every push.
   is read (`session_done` in `matched.py`) and nowhere else: not on the Calendar,
   not on the activity's page, not in a pass. Nothing of it is stored. Its channels
   are read in one query (`reads.channels`), and only once every case before them
-  has passed. Its cases and their fixed sentences live beside them in `matched.py`
-  (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the shares are rounded there. The
-  frontend shows the server's seconds, shares and verdict and works out none. The
-  coach's tools do not read it yet: the page's read without a clock gives `done`
-  null.
+  has passed. Whether and how a session is measured is decided in one place,
+  `reads.key_work`, which the page and the weekly rules both ask; the cases' fixed
+  sentences live in `matched.py` (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the
+  shares are rounded there. The frontend shows the server's seconds, shares and
+  verdict and works out none. The coach's tools do not read it yet: the page's read
+  without a clock gives `done` null.
+  The weekly rules (spec 13.2) are pure functions in one module,
+  `app/adaptation/weekly.py`, which holds every number of them (`BELOW`, `ABOVE`,
+  `BELOW_RANGE_HOLDS`, `RUN_WEEKS`) and each rule's id with its one fixed sentence;
+  a sentence holds no number of the athlete's. Their read (`reads.adaptation`)
+  writes nothing and reads each input as what reads it already does
+  (`key_sessions_planned`, `reference_inputs`, `matches`, `key_work`,
+  `ftp_assessed`). Generate does not read them until step 7 of stage 4: no route,
+  no `PlanInputs` field and no plan changes by them before that.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.

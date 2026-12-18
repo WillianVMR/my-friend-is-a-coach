@@ -41,8 +41,6 @@ from app.athlete.ftp import (
     Assessment,
     Ride,
     Verdict,
-    assess,
-    evidence,
 )
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.inputs import the_athlete
@@ -58,8 +56,8 @@ from app.athlete.thresholds import (
     Source,
     confirm,
     confirmed,
+    ftp_assessed,
     held_at_intervals,
-    in_force,
     timeline,
     today_of,
 )
@@ -523,10 +521,8 @@ def get_threshold_proposals(
         return ThresholdProposals(today=None, proposals=[])
 
     today = today_of(athlete, request.app.state.clock())
-    held = in_force(confirmed(session, athlete.id, BIKE)["ftp"], today)
-    found = evidence(session, athlete.id, today)
-    # A confirmed FTP is always a whole number of watts (`thresholds.check`).
-    assessment = assess(found.efforts, int(held.value) if held is not None else None)
+    assessed = ftp_assessed(session, athlete.id, today)
+    held, found, assessment = assessed.held, assessed.evidence, assessed.assessment
     return ThresholdProposals(
         today=today,
         proposals=[

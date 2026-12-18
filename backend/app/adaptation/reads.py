@@ -15,12 +15,18 @@ nothing. No clock is read here: `today` is the caller's.
   side, matched whole, and only what lies in the period is answered. A week
   read alone and the same week cut out of a month agree.
 
-`channels` reads one activity's stored channels, for the page of a key session
-whose work is measured (step 3 of stage 4): one query more, there alone.
+`channels` reads one activity's stored channels, for a key session whose work is
+measured (step 3 of stage 4): one query more. `key_work` is the one place that decides
+whether and how a key session's work is measured: the page of a planned session
+(`app.api.matched`) and the weekly rules (`adaptation`, step 5 of stage 4) both ask it.
+
+`adaptation` gathers what the weekly rules (`app.adaptation.weekly`) take for a week to
+be made, and writes nothing.
 """
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -29,12 +35,38 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
+from app.adaptation.measured import (
+    CeilingUncheckedCase,
+    Measured,
+    WorkUnmeasuredCase,
+    measure,
+)
+from app.adaptation.weekly import (
+    Adaptation,
+    Found,
+    KeySession,
+    Proposal,
+    adapt,
+    climbs_of,
+    runs_of,
+)
 from app.athlete.load import Source, load_brought
-from app.athlete.week import DAYS_IN_A_WEEK, duration, week_of
+from app.athlete.profile import sports_of
+from app.athlete.thresholds import ftp_assessed
+from app.athlete.week import DAYS_IN_A_WEEK, Week, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.encoding import decode_samples
-from app.planner.store import newest_plans
+from app.methodology.loader import LoadedMethodology
+from app.planner.model import Anchor, Item, flat_steps
+from app.planner.store import (
+    key_sessions_planned,
+    newest_plan_of_week,
+    newest_plans,
+    reference_inputs,
+    series_last_day,
+    session_values,
+)
 
 # The sports a session can be of, and so the only activities read.
 SPORTS = ("bike", "run", "swim")
@@ -73,6 +105,114 @@ def channels(
             )
         )
     }
+
+
+# The stored channel each anchor's work is read on (`app.ingestion.streams.CHANNELS`).
+_EFFORT_CHANNEL: dict[Anchor, str] = {
+    "ftp": "power",
+    "threshold_pace": "speed",
+    "lthr": "heart_rate",
+}
+# The case of each anchor's work when its channel is not there.
+_NO_CHANNEL: dict[Anchor, WorkUnmeasuredCase] = {
+    "ftp": "no_power",
+    "threshold_pace": "no_speed",
+    "lthr": "no_heart_rate",
+}
+
+
+@dataclass(frozen=True)
+class KeyWork:
+    """A key session's work measured on its activity, or why not, and its heart rate
+    ceiling checked, or why not (step 3 of stage 4)."""
+
+    # Exactly one of the two.
+    measured: Measured | None
+    unmeasured: WorkUnmeasuredCase | None
+    # Whether some work step holds a heart rate ceiling.
+    ceilings: bool
+    # Why the ceiling is not checked; None when it is (`measured.ceiling`) or there is none.
+    unchecked: CeilingUncheckedCase | None
+
+    @property
+    def over_ceiling(self) -> bool:
+        """Whether the ceiling is checked and over (pick 2a of step 3)."""
+        return (
+            self.measured is not None
+            and self.measured.ceiling is not None
+            and self.unchecked is None
+            and self.measured.ceiling.over
+        )
+
+
+def key_work(
+    session: Session,
+    activity_id: uuid.UUID,
+    *,
+    sport: str,
+    steps: Sequence[Item],
+    fetched: bool,
+    measured_power: bool,
+) -> KeyWork | None:
+    """Whether and how the work of a key session carried out by the activity `activity_id`
+    is measured: the one place that decides it (steps 3 and 5 of stage 4). None for a
+    session with no work step.
+
+    `sport` and `steps` are the session's; `fetched` whether the activity's recording is
+    fetched, `measured_power` whether its power was measured by a meter. The cases are
+    tried in the order of `WorkUnmeasuredCase` and `CeilingUncheckedCase`, and the first
+    that holds is answered. The activity's channels are read, in one query, only when
+    every case before the channel's has passed.
+    """
+    work_items = [step for step in flat_steps(steps) if step.kind == "work"]
+    if not work_items:
+        return None
+    ceilings = [step.hr_ceiling for step in work_items if step.hr_ceiling is not None]
+    # A ceiling with no beats: the plan held no LTHR of the session's sport.
+    no_lthr = any(one.beats is None for one in ceilings)
+    anchors = {step.anchor for step in work_items}
+
+    unmeasured: WorkUnmeasuredCase | None = None
+    measured = None
+    if sport == "swim":
+        unmeasured = "swim"
+    elif len(anchors) > 1:
+        unmeasured = "two_anchors"
+    elif not fetched:
+        unmeasured = "not_fetched"
+    else:
+        (anchor,) = anchors
+        effort = _EFFORT_CHANNEL[anchor]
+        wanted = {"time", effort}
+        if ceilings and not no_lthr:
+            wanted.add("heart_rate")
+        read = (
+            {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
+        )
+        if "time" not in read or effort not in read:
+            unmeasured = _NO_CHANNEL[anchor]
+        else:
+            measured = measure(
+                steps,
+                time=read["time"],
+                effort=read[effort],
+                heart_rate=read.get("heart_rate"),
+            )
+
+    # The first case that holds; `measure` gave a ceiling when it was handed the heart
+    # rate, which it is only when every ceiling has its beats.
+    unchecked: CeilingUncheckedCase | None = None
+    if not ceilings:
+        unchecked = None
+    elif no_lthr:
+        unchecked = "no_lthr"
+    elif measured is None:
+        unchecked = "work_not_found"
+    elif measured.ceiling is None:
+        unchecked = "no_heart_rate"
+    return KeyWork(
+        measured=measured, unmeasured=unmeasured, ceilings=bool(ceilings), unchecked=unchecked
+    )
 
 
 def _planned(session: Session, plan_ids: list[uuid.UUID], lo: date, hi: date) -> list[Planned]:
@@ -159,5 +299,163 @@ def _done(session: Session, athlete: Athlete, lo: date, hi: date) -> list[Done]:
                 ),
                 load=None if brought is None else brought.load,
             )
+        )
+    return found
+
+
+# The classes of a pair whose work is measured for the weekly rules: a partial or a
+# missed session does not count whatever its work says, and one with no class is not
+# judged.
+_MEASURED_KINDS = frozenset({"done_as_planned", "exceeded"})
+
+
+def adaptation(
+    session: Session,
+    athlete: Athlete,
+    week: Week,
+    methodology: LoadedMethodology,
+    *,
+    today: date,
+) -> Adaptation:
+    """The weekly rules for the week to be made, `week`, made with `methodology`, read from
+    the tables (spec 13.2; step 5 of stage 4). Writes nothing; `today` is the caller's.
+
+    No route calls it yet, and Generate does not read it (ruling 8): step 7 of stage 4
+    does. What it reads, each as what reads it already does:
+
+    - the planned sports (`sports_of`), and what `reference_load` takes
+      (`reference_inputs`, `series_last_day`), the loads done of the week before
+      among them;
+    - the stored target of the week before, from its newest plan's generated week;
+    - the key sessions `levels_last_planned` reads (`key_sessions_planned`); of the
+      runs (`runs_of`), the matching (`matches`) over the days from the oldest to
+      the Sunday before `week`, then, for each paired session done as planned or
+      exceeded, its work as its page measures it (`key_work`): the sessions' rows in
+      one query, their activities' in one, and the channels of each in one;
+    - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
+      the verdict is `proposed`.
+    """
+    athlete_id = athlete.id
+    sports = sports_of(athlete)
+    judged = week_of(week.first_day - timedelta(days=DAYS_IN_A_WEEK))
+    reference = reference_inputs(session, athlete_id, week, methodology, sports)
+    last_day = series_last_day(session, athlete_id)
+
+    newest = newest_plan_of_week(session, athlete_id, judged.first_day)
+    target = (
+        None
+        if newest is None
+        else session.scalars(
+            select(PlanWeek.target_load).where(
+                PlanWeek.plan_id == newest.id, PlanWeek.week_start == judged.first_day
+            )
+        ).one()
+    )
+
+    history = [
+        KeySession(
+            id=one.id, template_id=one.template_id, level=one.level, day=one.day, start=one.start
+        )
+        for one in key_sessions_planned(session, athlete_id, week, methodology)
+    ]
+    climbs = climbs_of(methodology)
+    in_runs = [one for run in runs_of(history, week, climbs).values() for one in run.sessions]
+    found = _found(session, athlete, in_runs, week, today=today)
+
+    assessed = ftp_assessed(session, athlete_id, today)
+    proposal = (
+        Proposal(value=assessed.assessment.estimate.value, in_force=assessed.held.value)
+        if assessed.assessment.verdict == "proposed"
+        and assessed.assessment.estimate is not None
+        and assessed.held is not None
+        else None
+    )
+    return adapt(
+        week,
+        target=target,
+        done=reference.done,
+        series_last_day=last_day,
+        planned=reference.planned,
+        set_in_a_brief=reference.set_in_a_brief,
+        cycle_weeks=reference.weeks,
+        history=history,
+        found=found,
+        climbs=climbs,
+        proposal=proposal,
+    )
+
+
+def _found(
+    session: Session,
+    athlete: Athlete,
+    in_runs: Sequence[KeySession],
+    week: Week,
+    *,
+    today: date,
+) -> dict[uuid.UUID, Found]:
+    """What is known of the sessions of the runs, by id; a session the matching gives no
+    class is not named. No query when there is no run."""
+    if not in_runs:
+        return {}
+    matching = matches(
+        session,
+        athlete,
+        min(one.day for one in in_runs),
+        week.first_day - timedelta(days=1),
+        today=today,
+    )
+    wanted = {one.id for one in in_runs}
+    by_id = {one.planned.id: one for one in matching.sessions if one.planned.id in wanted}
+    to_measure = {
+        planned_id: one.pair.done_id
+        for planned_id, one in by_id.items()
+        if one.pair is not None and one.kind in _MEASURED_KINDS
+    }
+    rows = (
+        {
+            row.id: row
+            for row in session.scalars(
+                select(PlannedSessionRow).where(PlannedSessionRow.id.in_(to_measure))
+            )
+        }
+        if to_measure
+        else {}
+    )
+    activities = (
+        {
+            row.id: row
+            for row in session.execute(
+                select(Activity.id, Activity.streams_fetched_at, Activity.measured_power).where(
+                    Activity.id.in_(to_measure.values())
+                )
+            )
+        }
+        if to_measure
+        else {}
+    )
+    found: dict[uuid.UUID, Found] = {}
+    for planned_id, one in by_id.items():
+        if one.kind is None:
+            continue
+        work = None
+        if planned_id in to_measure:
+            row = rows[planned_id]
+            (value,) = session_values([row])
+            activity = activities[to_measure[planned_id]]
+            work = key_work(
+                session,
+                activity.id,
+                sport=row.sport,
+                steps=value.steps,
+                fetched=activity.streams_fetched_at is not None,
+                measured_power=activity.measured_power is True,
+            )
+        measured = None if work is None else work.measured
+        found[planned_id] = Found(
+            kind=one.kind,
+            channel=None if measured is None else measured.channel,
+            found=0 if measured is None else measured.found,
+            below=0 if measured is None else measured.below,
+            over_ceiling=work is not None and work.over_ceiling,
         )
     return found

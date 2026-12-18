@@ -24,6 +24,7 @@ always true.
 """
 
 import math
+import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import Sport
-from app.athlete.ftp import estimate, evidence
+from app.athlete.ftp import Assessment, Evidence, assess, estimate, evidence
 from app.athlete.pace import (
     CSS_HIGHEST,
     CSS_LOWEST,
@@ -419,6 +420,30 @@ def _hold_to_the_estimate(
     found = estimate(evidence(session, athlete.id, today).efforts)
     if found is None or found.value != value:
         raise NotOurEstimate
+
+
+@dataclass(frozen=True)
+class FtpAssessed:
+    """The bike's FTP in force today, the evidence of the last 90 days, and what is made of
+    them (`app.athlete.ftp.assess`)."""
+
+    held: Confirmed | None
+    evidence: Evidence
+    assessment: Assessment
+
+
+def ftp_assessed(session: Session, athlete_id: uuid.UUID, today: date) -> FtpAssessed:
+    """What `GET /athlete/threshold-proposals` answers of the bike's FTP, read in one place: the
+    route and the weekly rules (step 5 of stage 4) both read it here. A proposal stands
+    when the verdict is `proposed`."""
+    held = in_force(confirmed(session, athlete_id, BIKE)["ftp"], today)
+    found = evidence(session, athlete_id, today)
+    # A confirmed FTP is always a whole number of watts (`check`).
+    return FtpAssessed(
+        held=held,
+        evidence=found,
+        assessment=assess(found.efforts, int(held.value) if held is not None else None),
+    )
 
 
 def today_of(athlete: Athlete, now: datetime) -> date:
