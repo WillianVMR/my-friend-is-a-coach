@@ -61,7 +61,8 @@ _RECORDING_FIELDS = frozenset(
 # (`app.athlete.compute`). When one changes, the numbers are due again. The
 # FTP Intervals.icu used is not among them: it goes into the load alone, which
 # follows at the loads rebuild after the sync (`app.athlete.activity_load`).
-_MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport"})
+# `indoor` decides whether a run has a grade factor (`app.athlete.grade`).
+_MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport", "indoor"})
 
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500

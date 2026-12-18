@@ -635,6 +635,21 @@ def test_a_run_computed_again_writes_no_new_grade_factor(
     assert activity(engine, EASY_RUN).grade_factor == first.grade_factor
 
 
+@pytest.mark.parametrize(("before", "after"), [(False, True), (True, False)])
+def test_a_run_whose_indoor_flag_changes_is_due_again_and_its_factor_follows(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, before: bool, after: bool
+) -> None:
+    store(engine, client, server, {**payloads.EASY_RUN, "trainer": before}, CLIMB)
+    compute_missing(engine)
+
+    sync(engine, client, server, [{**payloads.EASY_RUN, "trainer": after}])
+
+    assert activity(engine, EASY_RUN).model_version is None
+    assert compute_missing(engine) == ModelResult(computed=1)
+    factor = activity(engine, EASY_RUN).grade_factor
+    assert factor is None if after else factor == pytest.approx(UP_010)
+
+
 def test_a_run_that_lost_its_altitude_loses_its_grade_factor(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
