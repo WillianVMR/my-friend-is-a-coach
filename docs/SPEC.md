@@ -3941,8 +3941,20 @@ Consequences the design must absorb:
     service was held 58.5 seconds and then answered 200. It is again a client that
     is not a browser, so it does not settle what a page's own call receives.
 - **Migrations at start.** With no pre-deploy command, the container runs the
-  migrations each time it starts, before it serves. A failed migration stops the
-  container, and Render keeps the previous deploy running.
+  migrations each time it starts, before it serves, through `python -m
+  app.db.migrate` (`backend/app/db/migrate.py`). Two rules hold since the outage of
+  2026-12-21 (R426). First, a migration waits at most 30 seconds for a lock (`SET
+  LOCAL lock_timeout`, in the migrations' own transaction, so it holds whatever
+  Neon's pooler does with sessions); a statement that merely runs long is not cut.
+  A migration that fails or cannot get its lock stops the container, the deploy
+  fails, and Render keeps the version that was running. Second, a container that
+  finds the database at a revision its scripts do not know runs no migration, says
+  so in one sentence naming both revisions, and serves anyway: the database is ahead
+  of its code, as when a newer version migrated it and Render then started the
+  older one. A failure to read the revision stops the container. The catch of the
+  second rule: code may run for a while against a newer schema, which is safe while
+  migrations only add things, so a migration that removes or renames something
+  needs the old code gone first (R425).
 - **A stalled database.** Connections give up after 10 seconds instead of hanging,
   and `/health` needs no worker thread, so it answers even then (section 16).
 - **Behind proxies.** Cloudflare and Render's own proxies sit in front of the
@@ -25326,3 +25338,5 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R422 | A first threshold pace or CSS, with none in force (`candidate`), is never named in the report (pick A of the athlete, 2026-12-21) | An athlete with no run or swim threshold is not told by the report that one could be taken | Accepted with the pick: Settings shows the candidate, as it shows an FTP candidate, which the report does not name either |
 | R423 | Every read of the weekly rules reads the two assessments too, seven statements more (the pace in force, the runs' curves and those waiting; the CSS in force, the laps, the swims and those waiting), Generate's, the coach's drafts' and the brief's options' reads included, which use neither (step A6 of stage 5) | A little more work on each Generate and each draft | Accepted: the statements are counted by the read's tests (`tests/adaptation/test_weekly_reads.py`); move the two reads out of `adaptation` if a reading is ever found slow |
 | R424 | `GET /coach`'s sentence on what `get_adaptation_report` sends still says "an FTP proposal that stands" (step A6 of stage 5): its example `coach.json` is the frontend writer's, so the backend writer left both as they were | The athlete is told less than the tool sends: the run's and the swim's proposals, numbers of the athlete's own, are not named | Closed on 2026-12-21 in step A6 of stage 5, after the frontend's branch merged in: `SENT_BY_TOOL` (`app/api/coach.py`), `docs/coach.md`, the example `coach.json` and the mock say "the FTP, threshold pace and CSS proposals that stand", as the tool's own description does |
+| R425 | A version that finds the database ahead of its code serves anyway (5.4), so code may run for a while against a schema newer than it knows | A migration that removes or renames a column or a table breaks the older code still serving: its reads and writes fail | Open: no check enforces that migrations only add things. A migration that removes or renames something is deployed only after the code that used it is gone, in an earlier deploy |
+| R426 | The outage of 2026-12-21: the deploy of migration 0039 (a table with a foreign key to `athlete`) waited about 18 minutes for a lock, with no lock timeout set. Render stopped the new container meanwhile ("no open ports") and kept the previous version, and the migration committed at about that moment. The previous version, knowing migrations up to 0038 only, then failed its own `alembic upgrade head` at each start ("Can't locate revision identified by '0039'"), and the service could not start for an hour and forty minutes, until a manual redeploy of the newer commit. What held the lock was never found | The service down after a deploy, with no one told | Closed on 2026-12-21 by the two rules of 5.4: a migration waits at most 30 seconds for a lock, and a version that finds the database ahead of its code serves anyway (`app/db/migrate.py`, tested in `tests/db/test_migrate.py`) |
