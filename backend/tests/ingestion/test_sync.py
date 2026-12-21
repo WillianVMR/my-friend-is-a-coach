@@ -280,6 +280,87 @@ def test_what_the_sync_stores_is_what_migration_0020_fills_from_the_same_payload
     assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=4)
 
 
+def test_intervals_icus_grade_adjusted_pace_is_stored_as_sent(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Made up; its unit is not known (spec 7.1), so it is kept as it comes.
+    serve(server, [{**payloads.EASY_RUN, "gap": 3.1234}, payloads.TRAINER_RIDE], [])
+
+    sync(engine, client)
+
+    assert activity(engine, "i100005").intervals_gap == 3.1234
+    assert activity(engine, "i100001").intervals_gap is None
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [
+        pytest.param(None, id="null"),
+        pytest.param("3.1", id="text"),
+        pytest.param(True, id="true or false"),
+        pytest.param([3.1], id="a list"),
+    ],
+)
+def test_a_grade_adjusted_pace_that_is_no_json_number_is_not_kept(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, gap: object
+) -> None:
+    # As migration 0037 reads the stored payload: a JSON number or nothing.
+    serve(server, [{**payloads.EASY_RUN, "gap": gap}], [])
+
+    sync(engine, client)
+
+    assert activity(engine, "i100005").intervals_gap is None
+
+
+def test_a_changed_grade_adjusted_pace_is_written_and_the_same_one_is_not(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    run = {**payloads.EASY_RUN, "gap": 3.1}
+    serve(server, [run], [])
+    sync(engine, client)
+
+    serve(server, [run], [])
+    assert sync(engine, client, now=NOW.replace(hour=16)) == SyncResult(activities_unchanged=1)
+
+    serve(server, [{**run, "gap": 3.2}], [])
+    assert sync(engine, client, now=NOW.replace(hour=17)) == SyncResult(activities_updated=1)
+    assert activity(engine, "i100005").intervals_gap == 3.2
+
+
+@pytest.mark.fresh_schema
+def test_what_the_sync_stores_is_what_migration_0037_fills_from_the_same_payload(
+    migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    sent = [
+        {**payloads.EASY_RUN, "gap": 0.1 + 0.2},
+        {**payloads.POOL_SWIM, "gap": "n/a"},
+        {**payloads.OUTDOOR_RIDE, "gap": 4},
+        payloads.TRAINER_RIDE,
+    ]
+    serve(server, sent, [])
+    sync(engine, client)
+    read = text("select intervals_id, intervals_gap from activity")
+    with engine.connect() as connection:
+        synced = set(connection.execute(read).all())
+
+    # The stored rows as they were before the column existed, filled again by the upgrade.
+    command.downgrade(alembic_config(migrated_database), "0036")
+    command.upgrade(alembic_config(migrated_database), "head")
+    with engine.connect() as connection:
+        filled = set(connection.execute(read).all())
+
+    assert filled == synced
+    assert filled == {
+        ("i100005", 0.1 + 0.2),
+        ("i100004", None),
+        ("i100002", 4.0),
+        ("i100001", None),
+    }
+    # And the first sync after the upgrade writes nothing.
+    serve(server, sent, [])
+    assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=4)
+
+
 def test_a_changed_heart_rate_load_is_written(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

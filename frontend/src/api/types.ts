@@ -160,6 +160,52 @@ export interface RunsAndSwimsCheck {
   activities: PacedActivityCheck[]
 }
 
+export interface GradeAdjustedRunCheck {
+  day: string
+  name: string | null
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  /** Our grade factor of the current formulas. */
+  grade_factor: number
+  /** Ours: the run's pace over its grade factor, in seconds per kilometre. */
+  grade_adjusted_pace: number
+  /**
+   * Intervals.icu's grade-adjusted pace in seconds per kilometre; this and the next two
+   * null on a run that carries none.
+   */
+  intervals_grade_adjusted_pace: number | null
+  /** Ours minus theirs, in seconds per kilometre. */
+  pace_difference: number | null
+  pace_agrees: boolean | null
+  /**
+   * Intervals.icu's load from pace; this and the four after it null on a run that carries
+   * no load from pace and threshold pace of Intervals.icu's.
+   */
+  intervals_pace_load: number | null
+  /**
+   * Our formula's load with Intervals.icu's threshold pace, on the recorded distance and on
+   * the distance times our grade factor, and whether each agrees with Intervals.icu's.
+   */
+  load_on_recorded_distance: number | null
+  load_on_recorded_distance_agrees: boolean | null
+  load_on_graded_distance: number | null
+  load_on_graded_distance_agrees: boolean | null
+}
+
+/** Our grade-adjusted pace of each run against Intervals.icu's. Reported only: no `met`. */
+export interface GradeAdjustedPaceCheck {
+  /** Paces agree within this share of Intervals.icu's. */
+  pace_tolerance_share: number
+  /** Loads agree within this share of Intervals.icu's or this many points, whichever is more. */
+  load_tolerance_share: number
+  load_tolerance_points: number
+  paces: Count
+  loads_on_recorded_distance: Count
+  loads_on_graded_distance: Count
+  /** Every run compared, newest first. */
+  runs: GradeAdjustedRunCheck[]
+}
+
 /** What a heart-rate load is counted within. */
 export type HeartRateGroup =
   'ride_with_power' | 'outdoor_ride' | 'run' | 'swim' | 'other'
@@ -223,6 +269,7 @@ export interface DataCheck {
   }
   rides: RidesCheck
   runs_and_swims: RunsAndSwimsCheck
+  grade_adjusted_pace: GradeAdjustedPaceCheck
   heart_rate: HeartRateCheck
 }
 
@@ -675,6 +722,17 @@ export interface ActivityDetail {
   moving_seconds: number | null
   elapsed_seconds: number | null
   distance_m: number | null
+  /**
+   * A run's pace as recorded, in seconds per kilometre: its moving time over its distance.
+   * Null on any other sport, and on a run without a moving time or a distance.
+   */
+  pace: number | null
+  /**
+   * The same run's grade-adjusted pace, in seconds per kilometre: the pace it would have
+   * run on the flat for the same cost. Null where `pace` is, and on a run indoors, one
+   * without a grade factor, and one whose factor is of older formulas.
+   */
+  grade_adjusted_pace: number | null
   average_heartrate: number | null
   /** Only power that was measured. */
   average_watts: number | null
@@ -968,11 +1026,42 @@ export interface ProposalEstimate {
   cross_check: ProposalCrossCheck | null
 }
 
+/**
+ * The FTP the rides show from shorter efforts: a share of the critical power
+ * of the efforts from 3 to 15 minutes (step A5 of stage 5).
+ */
+export interface ProposalShorterEstimate {
+  /** Whole watts: what confirming it would store. */
+  value: number
+  /** Unrounded. */
+  watts: number
+  /** The share of the critical power it is. */
+  share: number
+  /** Of the fit, in watts. */
+  critical_power: number
+  /** (value - FTP in force) / FTP in force. Null when no FTP is in force. */
+  difference: number | null
+  /** How far from the FTP in force, either way, it is still in line with it. */
+  margin: number
+  /** The efforts that entered the fit, shortest first. */
+  efforts: ProposalEffort[]
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
+/** Which estimate a verdict rests on. */
+export type ProposalBasis = 'twenty_minutes' | 'shorter_efforts'
+
 /** What the athlete model makes of one threshold. */
 export interface ThresholdProposal {
   sport: 'bike'
   kind: 'ftp'
   verdict: ProposalVerdict
+  /**
+   * Which estimate the verdict rests on: `twenty_minutes` (`estimate`) or
+   * `shorter_efforts` (`shorter`). Null when there is neither.
+   */
+  basis: ProposalBasis | null
   /** The value that holds today, which the estimate is held against. */
   in_force: number | null
   /** The period the estimate is taken from: the last 90 days, as YYYY-MM-DD. */
@@ -984,6 +1073,11 @@ export interface ThresholdProposal {
   waiting: number
   /** Null when no ride of the period reaches 20 minutes. */
   estimate: ProposalEstimate | null
+  /**
+   * Null when the efforts from 3 to 15 minutes are too few, or too close
+   * together, for their fit to stand alone.
+   */
+  shorter: ProposalShorterEstimate | null
 }
 
 export interface ThresholdProposals {
@@ -2328,6 +2422,17 @@ export interface SessionWork {
   rest: number
   /** `in_range` over `seconds`, the server's. */
   in_share: number
+  /** Work read against a pace range: by which pace. Null on any other channel. */
+  pace_read: PaceRead | null
+}
+
+/** By which pace a key run's work was read. */
+export type PaceReadCase = 'recorded' | 'grade_adjusted'
+
+export interface PaceRead {
+  case: PaceReadCase
+  /** The server's fixed sentence, shown as sent. */
+  sentence: string
 }
 
 /** Why a key session's work is not measured. */
@@ -3359,7 +3464,11 @@ export interface TemplateChange {
 /** The bike's FTP proposal that stands. Only the athlete confirms a threshold. */
 export interface ProposalChange {
   part: 'proposal'
-  rule: 'proposal_stands'
+  /**
+   * Which estimate it rests on: `proposal_stands` the best 20 minutes,
+   * `shorter_proposal_stands` the efforts from 3 to 15 minutes.
+   */
+  rule: 'proposal_stands' | 'shorter_proposal_stands'
   sentence: string
   /** The FTP proposed and the one in force, in watts. */
   value: number

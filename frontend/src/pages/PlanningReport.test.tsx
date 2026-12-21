@@ -189,7 +189,7 @@ describe('the weekly report above Generate', () => {
       'Builds on a load of 450.0, from the week of 30 Nov 2026. The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
       'Long intervals: level 1. 0 of 2 counted. Not enough sessions at this level counted yet: the template holds its level.',
       'Short intervals: level 2 to level 3. 2 of 2 counted. Enough sessions at this level counted: the template moves to its next level.',
-      'FTP proposed: 262 W, in force 250 W. An FTP proposal stands. Only you confirm a threshold. Look at it in Settings.',
+      'FTP proposed: 262 W, in force 250 W. An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold. Look at it in Settings.',
     ])
     expect(
       within(changes).getByRole('link', { name: 'Look at it in Settings' }),
@@ -454,6 +454,43 @@ describe('the weekly report above Generate', () => {
     expect(
       within(reportBlock()).getByText('bike_long_intervals: level 1.'),
     ).toBeInTheDocument()
+  })
+
+  it('says a proposal from shorter efforts with the server’s sentence, like the first', async () => {
+    const sentence =
+      'An FTP proposal stands, from your efforts shorter than twenty minutes. Only you confirm a threshold.'
+    await open({
+      [REPORT_READ]: json(
+        planning(GENERATES.next, {
+          report: {
+            ...REPORT,
+            changes: REPORT.changes.map((one) =>
+              one.part === 'proposal'
+                ? {
+                    ...one,
+                    rule: 'shorter_proposal_stands' as const,
+                    sentence,
+                    value: 266,
+                  }
+                : one,
+            ),
+          },
+        }),
+      ),
+    })
+
+    const changes = within(reportBlock()).getAllByRole('list')[2]!
+    expect(
+      within(changes)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent)
+        .at(-1),
+    ).toBe(
+      `FTP proposed: 266 W, in force 250 W. ${sentence} Look at it in Settings.`,
+    )
+    expect(
+      within(changes).getByRole('link', { name: 'Look at it in Settings' }),
+    ).toHaveAttribute('href', '/settings#thresholds')
   })
 
   it('says the server’s sentence when the report cannot be read, and Generate is as before', async () => {

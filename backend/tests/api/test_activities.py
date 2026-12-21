@@ -156,6 +156,9 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "moving_seconds": 3600,
         "elapsed_seconds": 3725,
         "distance_m": 31250.5,
+        # A ride has no pace.
+        "pace": None,
+        "grade_adjusted_pace": None,
         "average_heartrate": 141,
         "average_watts": 182,
         "normalized_watts": 195.4,
@@ -394,6 +397,60 @@ def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
     assert (body["ftp"], body["ftp_source"]) == (None, None)
     # Its load from heart rate and its load from pace, both Intervals.icu's.
     assert (body["intervals_load"], body["intervals_pace_load"]) == (55, 74.0)
+
+
+# Step A1 of stage 5: 10,200 m in 3,060 s is 300 s/km; by a grade factor of 1.04 of the
+# current formulas, 300 / 1.04 = 288.4615 on the flat.
+A_HILLY_RUN: dict[str, Any] = {
+    "sport": "run",
+    "type": "Run",
+    "moving_seconds": 3060,
+    "distance_m": 10200.0,
+    "grade_factor": 1.04,
+    "model_version": MODEL_VERSION,
+}
+
+
+def test_a_run_outdoors_gives_its_pace_and_its_grade_adjusted_pace(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    body = detail(api, add(engine, athlete, **A_HILLY_RUN))
+
+    assert body["pace"] == pytest.approx(300.0)
+    assert body["grade_adjusted_pace"] == pytest.approx(300 / 1.04)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param({"indoor": True}, id="indoors"),
+        pytest.param({"model_version": MODEL_VERSION - 1}, id="a factor of older formulas"),
+        pytest.param({"grade_factor": None}, id="without a factor"),
+    ],
+)
+def test_a_run_without_a_factor_in_use_gives_its_pace_alone(
+    api: TestClient, engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    body = detail(api, add(engine, athlete, **{**A_HILLY_RUN, **values}))
+
+    assert (body["pace"], body["grade_adjusted_pace"]) == (pytest.approx(300.0), None)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param({"distance_m": None}, id="no distance"),
+        pytest.param({"distance_m": 0.0}, id="a distance of nothing"),
+        pytest.param({"moving_seconds": None}, id="no moving time"),
+        pytest.param({"sport": "swim", "type": "Swim"}, id="a swim"),
+    ],
+)
+def test_no_pace_where_it_cannot_be_told_or_is_not_a_runs(
+    api: TestClient, engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    body = detail(api, add(engine, athlete, **{**A_HILLY_RUN, **values}))
+
+    assert (body["pace"], body["grade_adjusted_pace"]) == (None, None)
 
 
 def test_a_swims_load_on_intervals_icus_threshold_is_shown_and_not_counted(

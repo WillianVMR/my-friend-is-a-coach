@@ -4,7 +4,8 @@ Every effort here is made up. Each expected value is worked out from the
 definition in the comment beside it.
 """
 
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 import pytest
@@ -18,12 +19,21 @@ from app.athlete.ftp import (
     FIT_SECONDS,
     MARGIN_PERCENT,
     MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_DENOMINATOR,
+    SHORTER_DURATIONS_AT_LEAST,
+    SHORTER_LONGEST_AT_LEAST,
+    SHORTER_NUMERATOR,
+    SHORTER_SHARE,
+    SHORTER_SHORTEST_AT_MOST,
     SUPPORT_PERCENT_BELOW,
     SUPPORT_SHARE_BELOW,
     assess,
     cross_check,
     estimate,
     fit,
+    shorter_estimate,
+    stands_alone,
 )
 from app.athlete.power import CURVE_DURATIONS
 
@@ -136,8 +146,16 @@ def test_without_a_20_minute_effort_there_is_no_estimate() -> None:
 
     assert estimate(efforts) is None
     assessment = assess(efforts, ftp=240)
-    assert assessment.verdict == "no_estimate"
     assert (assessment.estimate, assessment.cross_check, assessment.share) == (None, None, None)
+
+
+def test_without_any_effort_of_either_estimate_there_is_no_estimate() -> None:
+    # A minute and an hour: neither 20 minutes nor any duration of the fit.
+    assessment = assess(curve({60: 500.0, 3600: 240.0}), ftp=240)
+
+    assert assessment.verdict == "no_estimate"
+    assert (assessment.estimate, assessment.shorter, assessment.basis) == (None, None, None)
+    assert (assessment.share, assessment.shorter_share, assessment.value) == (None, None, None)
 
 
 # --- the cross-check --------------------------------------------------------------------------
@@ -350,3 +368,253 @@ def test_the_shares_follow_the_constants_they_come_from() -> None:
     assert ESTIMATE_SHARE == ESTIMATE_NUMERATOR / ESTIMATE_DENOMINATOR
     assert MARGIN_SHARE == MARGIN_PERCENT / 100
     assert SUPPORT_SHARE_BELOW == SUPPORT_PERCENT_BELOW / 100
+
+
+# --- the estimate from shorter efforts (step A5 of stage 5) -----------------------------------
+#
+# Its numbers are proposed and not yet accepted, so these tests read the constants and
+# never their values: a duration, a share or a count here is worked out from them.
+
+# The durations of the fit that may stand alone, at the edges the constants allow.
+SHORTEST_ALLOWED = max(seconds for seconds in FIT_SECONDS if seconds <= SHORTER_SHORTEST_AT_MOST)
+LONGEST_ALLOWED = min(seconds for seconds in FIT_SECONDS if seconds >= SHORTER_LONGEST_AT_LEAST)
+
+
+def spread(count: int) -> tuple[int, ...]:
+    """`count` durations of the fit: the shortest and the longest the constants allow, and
+    the shortest of those between them. Needs `count` of at least 2."""
+    assert count >= 2
+    between = [one for one in FIT_SECONDS if SHORTEST_ALLOWED < one < LONGEST_ALLOWED]
+    return (SHORTEST_ALLOWED, *between[: count - 2], LONGEST_ALLOWED)
+
+
+def shorter_value(critical_power: float) -> int:
+    """The definition: the critical power by the share, to the nearest watt, a half up."""
+    return math.floor(critical_power * SHORTER_NUMERATOR / SHORTER_DENOMINATOR + 0.5)
+
+
+def at(durations: Sequence[int], watts: Mapping[int, float]) -> dict[int, float]:
+    return {seconds: watts[seconds] for seconds in durations}
+
+
+def test_the_shorter_constants_are_the_proposed_ones_as_a_share() -> None:
+    assert SHORTER_SHARE == SHORTER_NUMERATOR / SHORTER_DENOMINATOR
+    assert SHORTER_DURATIONS_AT_LEAST >= 2
+    assert SHORTER_SHORTEST_AT_MOST in FIT_SECONDS
+    assert SHORTER_LONGEST_AT_LEAST in FIT_SECONDS
+    assert SHORTER_SHORTEST_AT_MOST < SHORTER_LONGEST_AT_LEAST
+
+
+def test_what_it_assumes_says_the_share_in_the_proposals_words() -> None:
+    assert f"read as {round(100 * SHORTER_SHARE)}% of the power they point to" in SHORTER_ASSUMES
+    assert SHORTER_ASSUMES.startswith(
+        "This FTP comes from your best 3- to 15-minute efforts of the last 90 days"
+    )
+    assert SHORTER_ASSUMES.endswith("if some were not, it can be too high or too low.")
+
+
+def test_a_fit_on_enough_durations_spread_far_enough_stands_alone() -> None:
+    enough = spread(SHORTER_DURATIONS_AT_LEAST)
+
+    assert len(enough) == SHORTER_DURATIONS_AT_LEAST
+    assert stands_alone(curve(at(enough, generated(250.0, 20_000.0))))
+    assert stands_alone(curve(generated(250.0, 20_000.0)))
+
+
+def test_a_fit_on_too_few_durations_does_not_stand_alone() -> None:
+    # One fewer than needed, at the shortest and the longest allowed: spread far enough.
+    few = spread(max(2, SHORTER_DURATIONS_AT_LEAST - 1))[: SHORTER_DURATIONS_AT_LEAST - 1]
+    efforts = curve(at(few, generated(250.0, 20_000.0)))
+
+    assert not stands_alone(efforts)
+    assert shorter_estimate(efforts) is None
+
+
+def test_a_fit_whose_shortest_effort_is_too_long_does_not_stand_alone() -> None:
+    longer = [one for one in FIT_SECONDS if one > SHORTER_SHORTEST_AT_MOST]
+    assert len(longer) >= SHORTER_DURATIONS_AT_LEAST
+
+    assert not stands_alone(curve(at(longer, generated(250.0, 20_000.0))))
+
+
+def test_a_fit_whose_longest_effort_is_too_short_does_not_stand_alone() -> None:
+    shorter = [one for one in FIT_SECONDS if one < SHORTER_LONGEST_AT_LEAST]
+    assert len(shorter) >= SHORTER_DURATIONS_AT_LEAST
+
+    assert not stands_alone(curve(at(shorter, generated(250.0, 20_000.0))))
+
+
+def test_efforts_outside_the_fits_durations_do_not_count_towards_standing_alone() -> None:
+    few = spread(max(2, SHORTER_DURATIONS_AT_LEAST - 1))[: SHORTER_DURATIONS_AT_LEAST - 1]
+    others = {60: 500.0, 1200: 260.0, 3600: 230.0}
+
+    assert not stands_alone(curve({**at(few, generated(250.0, 20_000.0)), **others}))
+
+
+def test_the_estimate_from_shorter_efforts_is_the_share_of_the_fits_critical_power() -> None:
+    # Every effort on the line work = 250 * t + 20,000, so CP is 250.
+    found = shorter_estimate(curve({**generated(250.0, 20_000.0), 1200: 400.0, 60: 600.0}))
+
+    assert found is not None
+    assert found.critical_power == pytest.approx(250.0, rel=1e-12)
+    assert found.w_prime == pytest.approx(20_000.0, rel=1e-9)
+    assert found.watts == pytest.approx(250.0 * SHORTER_SHARE, rel=1e-12)
+    assert found.value == shorter_value(found.critical_power)
+    # The efforts it rests on are the fit's, shortest first, without 20 minutes or 1.
+    assert [one.seconds for one in found.efforts] == list(FIT_SECONDS)
+
+
+def test_the_estimate_from_shorter_efforts_rounds_a_half_up() -> None:
+    # Four durations whose mean is a whole number (180 + 300 + 600 + 720 = 1,800, mean
+    # 450), held flat: every sum of the fit is exact in floating point, and CP is the
+    # flat watts exactly. Those watts are the denominator * 23 / 2, so the estimate is
+    # the numerator * 23 / 2: a half whenever the numerator is odd (230 W: 218.5, 219).
+    durations = (180, 300, 600, 720)
+    assume = len(durations) >= SHORTER_DURATIONS_AT_LEAST and stands_alone(
+        curve(dict.fromkeys(durations, 1.0))
+    )
+    if not assume:
+        pytest.skip("these four durations do not stand alone under the constants")
+    flat_watts = SHORTER_DENOMINATOR * 23 / 2
+    found = shorter_estimate(curve(dict.fromkeys(durations, flat_watts)))
+
+    assert found is not None
+    assert found.critical_power == flat_watts
+    assert found.watts == SHORTER_NUMERATOR * 23 / 2
+    # A half goes up; a whole number stays.
+    assert found.value == (SHORTER_NUMERATOR * 23 + 1) // 2
+
+
+def test_the_estimate_from_shorter_efforts_rounds_to_the_nearest_whole_watt() -> None:
+    for critical_power in (257.0, 269.0):
+        found = shorter_estimate(curve(dict.fromkeys(FIT_SECONDS, critical_power)))
+        assert found is not None
+        assert found.value == shorter_value(found.critical_power)
+        assert abs(found.value - found.watts) <= 0.5
+
+
+# The FTP in force just below what the estimate from shorter efforts must pass to be above:
+# its value is then more than MARGIN_PERCENT above it.
+def an_ftp_below(value: int) -> int:
+    ftp = value * 100 // (100 + MARGIN_PERCENT)
+    while 100 * (value - ftp) <= MARGIN_PERCENT * ftp:
+        ftp -= 1
+    return ftp
+
+
+def twenty_minutes_at(value: int) -> float:
+    """20-minute watts whose estimate is exactly `value`."""
+    return value * ESTIMATE_DENOMINATOR / ESTIMATE_NUMERATOR
+
+
+def test_only_the_estimate_from_shorter_efforts_with_no_ftp_is_a_candidate() -> None:
+    assessment = assess(curve(generated(250.0, 20_000.0)), ftp=None)
+
+    assert assessment.estimate is None
+    assert assessment.shorter is not None
+    assert (assessment.verdict, assessment.basis) == ("candidate", "shorter_efforts")
+    assert assessment.value == assessment.shorter.value
+    assert assessment.shorter_share is None
+
+
+def test_only_the_estimate_from_shorter_efforts_above_the_ftp_is_proposed() -> None:
+    efforts = curve(generated(250.0, 20_000.0))
+    found = shorter_estimate(efforts)
+    assert found is not None
+    ftp = an_ftp_below(found.value)
+
+    assessment = assess(efforts, ftp=ftp)
+
+    assert (assessment.verdict, assessment.basis) == ("proposed", "shorter_efforts")
+    assert assessment.value == found.value
+    assert assessment.shorter_share == (found.value - ftp) / ftp
+    assert assessment.share is None
+    assert assessment.cross_check is None
+
+
+def test_only_the_estimate_from_shorter_efforts_in_line_or_below_is_never_proposed() -> None:
+    efforts = curve(generated(250.0, 20_000.0))
+    found = shorter_estimate(efforts)
+    assert found is not None
+
+    in_line = assess(efforts, ftp=found.value)
+    # Upward only: far below the FTP in force is shown, never proposed.
+    below = assess(efforts, ftp=2 * found.value)
+
+    assert (in_line.verdict, in_line.basis) == ("in_line", "shorter_efforts")
+    assert (below.verdict, below.basis) == ("below", "shorter_efforts")
+
+
+def test_only_the_20_minute_estimate_rests_on_twenty_minutes() -> None:
+    # The fit has a single duration of its own: no estimate from shorter efforts.
+    efforts = curve({300: 330.0, 1200: 300.0})
+
+    assessment = assess(efforts, ftp=None)
+
+    assert assessment.shorter is None
+    assert (assessment.verdict, assessment.basis) == ("candidate", "twenty_minutes")
+    assert assessment.estimate is not None
+    assert assessment.value == assessment.estimate.value
+
+
+def test_with_both_and_no_ftp_the_20_minute_estimate_leads() -> None:
+    assessment = assess(curve(flat(300.0)), ftp=None)
+
+    assert assessment.estimate is not None
+    assert assessment.shorter is not None
+    assert (assessment.verdict, assessment.basis) == ("candidate", "twenty_minutes")
+
+
+def test_with_both_above_the_20_minute_estimate_leads() -> None:
+    # A flat 300 W: both estimates are 300 by the shares, far above an FTP of 200.
+    assessment = assess(curve(flat(300.0)), ftp=200)
+
+    assert assessment.shorter is not None
+    assert (assessment.verdict, assessment.basis) == ("proposed", "twenty_minutes")
+    assert assessment.estimate is not None
+    assert assessment.value == assessment.estimate.value
+
+
+def test_an_unsupported_20_minute_estimate_above_still_leads() -> None:
+    # 20 minutes at 300 W, the fit's CP 200: the cross-check is far below, and the 20-minute
+    # estimate is above an FTP of 200. It is above, so the other does not speak.
+    assessment = assess(curve({**generated(200.0, 20_000.0), 1200: 300.0}), ftp=200)
+
+    assert (assessment.verdict, assessment.basis) == ("unsupported", "twenty_minutes")
+
+
+@pytest.mark.parametrize("side", ["in_line", "below"])
+def test_the_estimate_from_shorter_efforts_speaks_where_the_20_minute_one_is_not_above(
+    side: str,
+) -> None:
+    # The fit's CP 300 gives the estimate from shorter efforts; the FTP is just low enough
+    # for it to be above. The 20-minute estimate is set at that FTP (in line) or well
+    # below it.
+    fitted = generated(300.0, 20_000.0)
+    found = shorter_estimate(curve(fitted))
+    assert found is not None
+    ftp = an_ftp_below(found.value)
+    first = ftp if side == "in_line" else ftp // 2
+    efforts = curve({**fitted, ESTIMATE_SECONDS: twenty_minutes_at(first)})
+
+    assessment = assess(efforts, ftp=ftp)
+
+    assert assessment.estimate is not None
+    assert assessment.estimate.value == first
+    assert (assessment.verdict, assessment.basis) == ("proposed", "shorter_efforts")
+    assert assessment.value == found.value
+    assert assessment.share == (first - ftp) / ftp
+    assert assessment.shorter_share == (found.value - ftp) / ftp
+
+
+def test_with_both_not_above_the_20_minute_estimate_leads() -> None:
+    # The fit's CP set so that the estimate from shorter efforts is the FTP itself.
+    ftp = 250
+    fitted = dict.fromkeys(FIT_SECONDS, ftp * SHORTER_DENOMINATOR / SHORTER_NUMERATOR)
+    efforts = curve({**fitted, ESTIMATE_SECONDS: twenty_minutes_at(ftp)})
+
+    assessment = assess(efforts, ftp=ftp)
+
+    assert assessment.shorter is not None
+    assert abs(assessment.shorter.value - ftp) <= 1
+    assert (assessment.verdict, assessment.basis) == ("in_line", "twenty_minutes")

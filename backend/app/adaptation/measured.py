@@ -79,6 +79,9 @@ WorkUnmeasuredCase = Literal[
 ]
 # Why a session whose work steps hold a ceiling has it unchecked, in the same way.
 CeilingUncheckedCase = Literal["no_lthr", "work_not_found", "no_heart_rate"]
+# By which pace a run's work against a pace range was read (step A1 of stage 5): by
+# grade-adjusted pace for a run outdoors with altitude, as recorded otherwise.
+PaceReadCase = Literal["recorded", "grade_adjusted"]
 
 # The channel a work step's anchor is read against.
 CHANNEL_OF: dict[Anchor, Channel] = {

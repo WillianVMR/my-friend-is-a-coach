@@ -54,10 +54,18 @@ from app.api import (
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
+from app.api.matched import PACE_READ
 from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
-from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.ftp import (
+    ESTIMATE_SECONDS,
+    FIT_SECONDS,
+    MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_SHARE,
+    assess,
+)
 from app.athlete.recovery import LABEL
 from app.athlete.split import fault
 from app.athlete.week import week_of
@@ -110,6 +118,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "sync-refused.json": sync.DeletionsRefused,
     "calendar.json": calendar.Calendar,
     "activity.json": activities.ActivityDetail,
+    # A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5).
+    "activity-run.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
@@ -128,6 +138,8 @@ MODELS: dict[str, type[BaseModel]] = {
     # A week and a session's page with a session the coach wrote (step C4 of the coach).
     "plan-weeks-written.json": plan.PlanWeeks,
     "plan-session-written.json": plan.PlannedSessionDetail,
+    # A key run whose work was read by grade-adjusted pace (step A1 of stage 5).
+    "plan-session-run.json": plan.PlannedSessionDetail,
     # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
@@ -398,6 +410,19 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
     assert assessed.verdict == proposal["verdict"] == "proposed"
     # The shares the screen is told are the rules' own.
     assert (shown["share"], shown["margin"], shown_check["tolerance"]) == (0.95, 0.02, 0.03)
+    # The estimate from shorter efforts (step A5 of stage 5), from the same nine efforts:
+    # CP 258, 258 * 19 / 20 = 245.1, to the nearest whole watt 245; (245 - 250) / 250 =
+    # -0.02, in line. The 20-minute estimate is above, so the verdict rests on it.
+    shorter = proposal["shorter"]
+    assert assessed.shorter is not None
+    assert proposal["basis"] == assessed.basis == "twenty_minutes"
+    assert shorter["efforts"] == shown_check["efforts"]
+    assert shorter["critical_power"] == assessed.shorter.critical_power == 258
+    assert (shorter["watts"], shorter["value"]) == (245.1, 245)
+    assert (assessed.shorter.watts, assessed.shorter.value) == (shorter["watts"], shorter["value"])
+    assert shorter["difference"] == assessed.shorter_share == -0.02
+    assert (shorter["share"], shorter["margin"]) == (SHORTER_SHARE, MARGIN_SHARE)
+    assert shorter["assumes"] == SHORTER_ASSUMES
     # The period is the 90 days that end today: 2026-09-03 to 2026-12-01.
     assert (example["today"], proposal["first_day"], proposal["last_day"]) == (
         "2026-12-01",
@@ -1299,3 +1324,26 @@ def test_the_adaptation_examples_say_what_the_rules_say() -> None:
         assert each["seconds"] == sum(one["seconds"] for one in each["sessions"]) == 22_080
         assert each["form"] == each["fitness"] - each["fatigue"]
     assert proposes["waiting"] == ["key_not_done"]
+
+
+def test_the_grade_adjusted_pace_examples_hold_together() -> None:
+    """Step A1 of stage 5: a run's pace is its moving time over its distance, its
+    grade-adjusted pace that over its factor, and a key run's work says by which pace it
+    was read in the server's sentence."""
+    run = json.loads((_examples() / "activity-run.json").read_text())
+    check = json.loads((_examples() / "stats-data-check.json").read_text())
+    session = json.loads((_examples() / "plan-session-run.json").read_text())
+    (hilly, *_) = check["grade_adjusted_pace"]["runs"]
+
+    assert run["pace"] == pytest.approx(run["moving_seconds"] / run["distance_m"] * 1000)
+    assert hilly["intervals_id"] == run["intervals_id"]
+    assert run["grade_adjusted_pace"] == pytest.approx(run["pace"] / hilly["grade_factor"])
+    for one in check["grade_adjusted_pace"]["runs"]:
+        assert one["pace_difference"] == pytest.approx(
+            one["grade_adjusted_pace"] - one["intervals_grade_adjusted_pace"]
+        )
+    work = session["done"]["work"]
+    assert work["channel"] == "pace"
+    assert work["pace_read"]["sentence"] == PACE_READ[work["pace_read"]["case"]]
+    assert work["rest"] == work["seconds"] - work["in_range"] - work["below"] - work["above"]
+    assert session["done"]["activity_id"] == run["id"]

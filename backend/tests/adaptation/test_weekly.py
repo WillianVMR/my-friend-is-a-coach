@@ -21,6 +21,7 @@ from app.adaptation.weekly import (
     LOAD_UNJUDGED,
     OUTCOME_COUNTS,
     OUTCOME_SENTENCES,
+    PROPOSAL_RULE_OF,
     PROPOSAL_SENTENCES,
     RUN_WEEKS,
     Adaptation,
@@ -41,6 +42,7 @@ from app.adaptation.weekly import (
     standing_level,
     week_load,
 )
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import Ladder
@@ -551,9 +553,20 @@ def test_a_template_without_levels_or_without_a_ladder_is_not_climbed() -> None:
 def test_the_proposal_is_handed_in() -> None:
     assert adapted().proposal is None
     assert adapted().proposal_rule == "no_proposal"
-    standing = Proposal(value=262, in_force=250.0)
+    standing = Proposal(value=262, in_force=250.0, basis="twenty_minutes")
     assert adapted(proposal=standing).proposal == standing
     assert adapted(proposal=standing).proposal_rule == "proposal_stands"
+
+
+def test_a_proposal_from_shorter_efforts_has_its_own_rule() -> None:
+    standing = Proposal(value=262, in_force=250.0, basis="shorter_efforts")
+    assert adapted(proposal=standing).proposal_rule == "shorter_proposal_stands"
+    assert PROPOSAL_SENTENCES["shorter_proposal_stands"] != PROPOSAL_SENTENCES["proposal_stands"]
+
+
+def test_each_basis_has_its_rule_and_each_rule_that_stands_its_basis() -> None:
+    assert set(PROPOSAL_RULE_OF) == set(get_args(FtpBasis))
+    assert set(PROPOSAL_RULE_OF.values()) == set(get_args(ProposalRule)) - {"no_proposal"}
 
 
 # --- the sentences --------------------------------------------------------------------------

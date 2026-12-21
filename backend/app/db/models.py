@@ -1025,6 +1025,10 @@ class Activity(Base):
     intervals_lthr: Mapped[float | None]
     intervals_max_hr: Mapped[float | None]
     intervals_resting_hr: Mapped[float | None]
+    # Intervals.icu's grade-adjusted pace of a run, its `gap` field, as it was
+    # sent. Its unit is not known (spec 7.1, a Verify): the number is kept as
+    # it comes, to measure our grade factor against (`app.athlete.grade_check`).
+    intervals_gap: Mapped[float | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -1093,6 +1097,12 @@ class Activity(Base):
     # worked out from it. Empty means not worked out yet or no heart-rate
     # stream; no time at any heart rate is an empty list, not empty.
     hr_time: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Our grade factor of a run (spec 8.3): the distance it would have covered on
+    # the flat for the same cost, over the distance it covered
+    # (`app.athlete.grade`). Filled by the pass from the streams
+    # (`app.athlete.compute`) for a run that is not indoor and has a time, a
+    # distance and an altitude stream; empty otherwise. No load reads it yet.
+    grade_factor: Mapped[float | None]
     # The version of the formulas that produced the normalized power, the
     # activity's curve and its flags from the streams (`app.athlete.compute`).
     # Empty means they are still to be computed. A ride's load of ours is

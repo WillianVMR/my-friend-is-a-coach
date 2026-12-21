@@ -174,7 +174,7 @@
     {
       "part": "proposal",
       "rule": "proposal_stands",
-      "sentence": "An FTP proposal stands. Only you confirm a threshold.",
+      "sentence": "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.",
       "value": 262,
       "in_force": 250.0
     }

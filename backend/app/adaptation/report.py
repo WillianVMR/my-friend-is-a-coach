@@ -31,6 +31,7 @@ from typing import Any, cast
 
 from app.adaptation.matching import ActivityMatch, MatchClass, Matching
 from app.adaptation.weekly import (
+    PROPOSAL_RULE_OF,
     PROPOSAL_SENTENCES,
     Adaptation,
     Basis,
@@ -44,7 +45,13 @@ from app.adaptation.weekly import (
     TemplateLevel,
     WeekLoad,
 )
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
+
+# The estimate a stored proposal rests on, by its rule (`PROPOSAL_RULE_OF` turned round). A
+# report stored before step A5 of stage 5 holds `proposal_stands`: the 20-minute estimate,
+# the only one there was, so the shape did not change.
+_BASIS_OF_RULE: Mapping[str, FtpBasis] = {rule: basis for basis, rule in PROPOSAL_RULE_OF.items()}
 
 # The shape of a report as stored. A report of another shape is never the same as one
 # built now (`same_report`).
@@ -259,8 +266,8 @@ def report_to_json(report: Report) -> dict[str, Any]:
         changes.append(
             {
                 "part": "proposal",
-                "rule": "proposal_stands",
-                "sentence": PROPOSAL_SENTENCES["proposal_stands"],
+                "rule": report.proposal.rule,
+                "sentence": PROPOSAL_SENTENCES[report.proposal.rule],
                 "value": report.proposal.value,
                 "in_force": report.proposal.in_force,
             }
@@ -362,7 +369,10 @@ def report_from_json(stored: Mapping[str, Any]) -> Report:
                 )
             )
         elif part == "proposal":
-            proposal = Proposal(value=change["value"], in_force=change["in_force"])
+            rests_on = _BASIS_OF_RULE.get(change["rule"])
+            if rests_on is None:
+                raise UnknownShape("a stored proposal of no known rule")
+            proposal = Proposal(value=change["value"], in_force=change["in_force"], basis=rests_on)
         else:
             raise UnknownShape("a stored change of no known part")
     if basis is None:

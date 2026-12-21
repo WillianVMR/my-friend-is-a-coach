@@ -112,6 +112,7 @@ import type {
   SessionDone,
   SessionStep,
   SessionWorkUnmeasured,
+  PaceRead,
   ShownDraft,
   ShownAbout,
   ShownMessage,
@@ -301,6 +302,116 @@ function pacedCheck(index: number, sport: 'run' | 'swim'): PacedActivityCheck {
   }
 }
 
+/**
+ * The runs of the grade-adjusted check, newest first. Every one is invented:
+ * a factor, our pace on the flat, Intervals.icu's where it sent one, and the
+ * loads where it sent a load from pace. Which agree is said here as the
+ * server would say it, within 2% for a pace and 3% or 2 points for a load.
+ */
+const GRADE_ADJUSTED_RUNS: {
+  back: number
+  name: string | null
+  factor: number
+  ours: number
+  theirs: number | null
+  loads: { theirs: number; recorded: number; graded: number } | null
+}[] = [
+  {
+    back: 4,
+    name: 'Easy run',
+    factor: 1.04,
+    ours: 320.51,
+    theirs: 318,
+    loads: { theirs: 44.2, recorded: 40.1, graded: 43.6 },
+  },
+  {
+    back: 9,
+    name: 'Hill repeats',
+    factor: 1.11,
+    ours: 281.98,
+    theirs: 296,
+    loads: { theirs: 71.5, recorded: 62.3, graded: 70.9 },
+  },
+  {
+    back: 11,
+    name: 'Easy run',
+    factor: 1.03,
+    ours: 325.24,
+    theirs: null,
+    loads: { theirs: 39.8, recorded: 37.0, graded: 39.4 },
+  },
+  {
+    back: 18,
+    name: null,
+    factor: 1.06,
+    ours: 309.43,
+    theirs: 306.5,
+    loads: null,
+  },
+  {
+    back: 25,
+    name: 'Trail run on the ridge',
+    factor: 1.15,
+    ours: 335.65,
+    theirs: 331,
+    loads: { theirs: 88.0, recorded: 76.2, graded: 84.1 },
+  },
+]
+
+function gradeAdjustedChecks(scene: Scene): DataCheck['grade_adjusted_pace'] {
+  const paceAgrees = (ours: number, theirs: number) =>
+    Math.abs(ours - theirs) <= theirs * 0.02
+  const loadAgrees = (ours: number, theirs: number) =>
+    Math.abs(ours - theirs) <= Math.max(theirs * 0.03, 2)
+  // Under `?rides=none` no run was compared, so the empty state can be seen.
+  const runs =
+    scene === 'none'
+      ? []
+      : GRADE_ADJUSTED_RUNS.map((run, index) => ({
+          day: dayBefore(run.back),
+          name: run.name,
+          intervals_id: `i${8_700_000 + index}`,
+          grade_factor: run.factor,
+          grade_adjusted_pace: run.ours,
+          intervals_grade_adjusted_pace: run.theirs,
+          pace_difference: mapNull(run.theirs, (theirs) =>
+            round(run.ours - theirs),
+          ),
+          pace_agrees: mapNull(run.theirs, (theirs) =>
+            paceAgrees(run.ours, theirs),
+          ),
+          intervals_pace_load: run.loads?.theirs ?? null,
+          load_on_recorded_distance: run.loads?.recorded ?? null,
+          load_on_recorded_distance_agrees: mapNull(run.loads, (loads) =>
+            loadAgrees(loads.recorded, loads.theirs),
+          ),
+          load_on_graded_distance: run.loads?.graded ?? null,
+          load_on_graded_distance_agrees: mapNull(run.loads, (loads) =>
+            loadAgrees(loads.graded, loads.theirs),
+          ),
+        }))
+  const countOf = (verdicts: (boolean | null)[]) => {
+    const compared = verdicts.filter((one) => one !== null)
+    return {
+      compared: compared.length,
+      agreeing: compared.filter(Boolean).length,
+    }
+  }
+  return {
+    pace_tolerance_share: 0.02,
+    load_tolerance_share: 0.03,
+    load_tolerance_points: 2,
+    paces: countOf(runs.map((run) => run.pace_agrees)),
+    loads_on_recorded_distance: countOf(
+      runs.map((run) => run.load_on_recorded_distance_agrees),
+    ),
+    loads_on_graded_distance: countOf(
+      runs.map((run) => run.load_on_graded_distance_agrees),
+    ),
+    runs,
+  }
+}
+
 /** Each group of the heart-rate check: its names, its day of the week, its loads. */
 const HEART_RATE_GROUPS: Record<
   HeartRateGroup,
@@ -464,6 +575,7 @@ function dataCheck(scene: Scene, weighted: boolean): DataCheck {
         b.day.localeCompare(a.day),
       ),
     },
+    grade_adjusted_pace: gradeAdjustedChecks(scene),
     heart_rate: heartRateChecks(weighted),
   }
 }
@@ -987,6 +1099,13 @@ interface Invented {
     rest: number
     share: number
   }
+  /** A run's place, where Intervals.icu says it: indoors or out. */
+  indoor?: boolean
+  /**
+   * A run outdoors with altitude: its grade factor of the current formulas,
+   * which gives its grade-adjusted pace (spec 8.3). A run without one has none.
+   */
+  grade?: number
 }
 
 /** What is done on each day of a week, Monday first. */
@@ -1027,6 +1146,9 @@ const WEEKLY: Invented[][] = [
       load: 41,
       // On the athlete's own threshold pace, which Intervals.icu does not use.
       paced: { pace: 258, whose: 'ours', theirs: -4.5 },
+      // Outdoors over hills: a grade-adjusted pace faster than the recorded one.
+      indoor: false,
+      grade: 1.04,
     },
     {
       at: '21:30',
@@ -1082,6 +1204,8 @@ const WEEKLY: Invented[][] = [
       minutes: 95,
       km: 17.2,
       load: 96,
+      // On the treadmill: a pace as recorded and no grade-adjusted pace.
+      indoor: true,
     },
   ],
 ]
@@ -1957,12 +2081,21 @@ function activity(
     indoor:
       one.sport === 'bike'
         ? one.type === 'VirtualRide' || one === WATCH_COPY
-        : null,
+        : (one.indoor ?? null),
     device: deviceOf(one),
     moving_seconds: listed.seconds,
     elapsed_seconds:
       seconds === null ? null : seconds + Math.round(seconds * 0.04),
     distance_m: listed.distance_m,
+    // The server's work, done here as the stand-in for it: a run's moving time
+    // over its distance, and that over its grade factor outdoors.
+    pace: paceOf(one, listed.seconds, listed.distance_m),
+    grade_adjusted_pace:
+      one.grade === undefined
+        ? null
+        : mapNull(paceOf(one, listed.seconds, listed.distance_m), (pace) =>
+            round(pace / (one.grade ?? 1)),
+          ),
     // Nothing recorded of an entry typed in by hand.
     average_heartrate: seconds === null ? null : 118 + (serial % 30),
     average_watts: watts,
@@ -2001,6 +2134,20 @@ function activity(
     ...plannedOf(id, day, planScene, sports, weighted, scene),
   }
 }
+
+/** A run's pace in seconds per km, as the server gives it; none on anything else. */
+function paceOf(
+  one: Invented,
+  seconds: number | null,
+  metres: number | null,
+): number | null {
+  if (one.sport !== 'run' || seconds === null || !metres) return null
+  return round((seconds / metres) * 1000)
+}
+
+/** The value worked out from one that may be missing. */
+const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
+  value === null ? null : then(value)
 
 /** The planned session an invented activity carried out, or whether it is unplanned. */
 function plannedOf(
@@ -2089,6 +2236,13 @@ function choose(
  *   none          no ride reaches 20 minutes, and one ride still waits
  *   first         no FTP confirmed yet: the estimate is a candidate for the first
  *   unnamed       the ride of the best 20 minutes has no name, and two rides wait
+ *   shorter       the best 20 minutes in line with the FTP, the shorter
+ *                 efforts above it: the proposal rests on them
+ *   shorter-only  no ride reaches 20 minutes; the shorter efforts alone
+ *                 propose a new FTP
+ *
+ * Wherever the shorter efforts reach from 5 minutes or less to 12 minutes or
+ * more, they give an estimate of their own too (95% of their critical power).
  *
  * Each scene keeps thresholds of its own while this server runs.
  */
@@ -2100,6 +2254,8 @@ const SCENES = [
   'none',
   'first',
   'unnamed',
+  'shorter',
+  'shorter-only',
 ] as const
 type Scene = (typeof SCENES)[number]
 
@@ -2549,7 +2705,8 @@ function confirmThreshold(
   }
   const ftp = one.sport === 'bike' && one.kind === 'ftp'
   if (said.source === 'estimated' && !ftp) return refuse(ONLY_THE_FTP)
-  if (said.source === 'estimated' && value !== estimateOf(scene)?.value) {
+  // Held to the estimate the verdict rests on, as the server holds it.
+  if (said.source === 'estimated' && value !== restingValue(scene)) {
     return {
       status: 409,
       body: {
@@ -2665,6 +2822,20 @@ const RIDES: Record<
     rides: 11,
     waiting: 2,
   },
+  shorter: {
+    best: 266,
+    criticalPower: 280,
+    named: true,
+    rides: 10,
+    waiting: 0,
+  },
+  'shorter-only': {
+    best: null,
+    criticalPower: 280,
+    named: true,
+    rides: 6,
+    waiting: 1,
+  },
 }
 
 /** The efforts from 3 to 15 minutes of the default scene, and how many days back each was. */
@@ -2702,14 +2873,53 @@ function estimateOf(scene: Scene) {
           difference: (criticalPower - watts) / watts,
           tolerance: 0.03,
           supports: (criticalPower - watts) / watts >= -0.03,
-          efforts: EFFORTS.map(([seconds, power, back]) => ({
-            seconds,
-            watts: round((power * criticalPower) / 258),
-            day: dayBefore(back),
-          })),
+          efforts: effortsOf(criticalPower),
         }
   return { best, watts, value: Math.round(watts), crossCheck }
 }
+
+/** The efforts of a fit of this critical power, as the default scene's are scaled. */
+const effortsOf = (criticalPower: number) =>
+  EFFORTS.map(([seconds, power, back]) => ({
+    seconds,
+    watts: round((power * criticalPower) / 258),
+    day: dayBefore(back),
+  }))
+
+/**
+ * The estimate from shorter efforts of a scene: 95% of the critical power,
+ * where the efforts reach far enough to stand alone (all the scenes that have
+ * a critical power do).
+ */
+function shorterOf(scene: Scene, inForce: number | null) {
+  const { criticalPower } = RIDES[scene]
+  if (criticalPower === null) return null
+  const watts = criticalPower * 0.95
+  const value = Math.round(watts)
+  return {
+    value,
+    watts,
+    share: 0.95,
+    critical_power: criticalPower,
+    difference: inForce === null ? null : (value - inForce) / inForce,
+    margin: 0.02,
+    efforts: effortsOf(criticalPower),
+    assumes:
+      'This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low.',
+  }
+}
+
+/** The whole watts of the estimate a scene's verdict rests on, if any. */
+function restingValue(scene: Scene): number | null {
+  const proposal = thresholdProposals(scene).proposals[0]!
+  if (proposal.basis === 'twenty_minutes') return proposal.estimate!.value
+  if (proposal.basis === 'shorter_efforts') return proposal.shorter!.value
+  return null
+}
+
+/** Where a difference stands against the margin, roughly as the server decides it. */
+const standingOf = (difference: number, margin: number) =>
+  difference > margin ? 'above' : difference < -margin ? 'below' : 'in_line'
 
 /**
  * What the rides show, held against the FTP in force in the scene at this
@@ -2723,14 +2933,32 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
     sport: 'bike',
     kind: 'ftp',
     verdict: 'no_estimate',
+    basis: null,
     in_force: inForce,
     first_day: dayBefore(89),
     last_day: dayBefore(0),
     rides: rides.rides,
     waiting: rides.waiting,
     estimate: null,
+    shorter: shorterOf(scene, inForce),
   }
+  const { shorter } = proposal
+  const shorterAbove =
+    shorter?.difference != null &&
+    standingOf(shorter.difference, shorter.margin) === 'above'
   const estimate = estimateOf(scene)
+  if (estimate === null && shorter !== null) {
+    // The shorter efforts alone: they speak where no ride reaches 20 minutes.
+    proposal.basis = 'shorter_efforts'
+    proposal.verdict =
+      shorter.difference === null
+        ? 'candidate'
+        : shorterAbove
+          ? 'proposed'
+          : standingOf(shorter.difference, shorter.margin) === 'below'
+            ? 'below'
+            : 'in_line'
+  }
   if (estimate !== null) {
     const margin = 0.02
     const difference =
@@ -2746,7 +2974,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
             ? 'below'
             : 'in_line'
     const ride = rideOfTheBest()
-    proposal.verdict = verdict
+    // The 20 minutes lead, unless they are not above the FTP and the
+    // shorter efforts are.
+    const shorterLeads =
+      shorterAbove && (verdict === 'in_line' || verdict === 'below')
+    proposal.verdict = shorterLeads ? 'proposed' : verdict
+    proposal.basis = shorterLeads ? 'shorter_efforts' : 'twenty_minutes'
     proposal.estimate = {
       value: estimate.value,
       watts: estimate.watts,
@@ -12090,6 +12323,16 @@ const WORK_UNMEASURED = {
   },
 } as const satisfies Record<string, SessionWorkUnmeasured>
 
+/** By which pace a run's work was read, the server's sentences (step A1 of stage 5). */
+const PACE_READ = {
+  recorded: { case: 'recorded', sentence: 'Read by the pace as recorded.' },
+  grade_adjusted: {
+    case: 'grade_adjusted',
+    sentence:
+      "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+  },
+} as const satisfies Record<string, PaceRead>
+
 const CEILING_UNCHECKED = {
   no_lthr: {
     case: 'no_lthr',
@@ -12118,6 +12361,7 @@ const CEILING_UNCHECKED = {
  *   3  Threshold 6-minute run repeats, Wednesday, by pace, mostly faster:
  *      4 × 360 = 1,440 s; 342 in range, 24 below, 1,074 above; 342 / 1,440
  *      = 0.2375. The run's LTHR was not confirmed: its ceiling has no beats.
+ *      The run was outdoors over hills: read by grade-adjusted pace.
  *   4  Threshold 8-minute repeats, Saturday: 1,920 s, all found; 1,680 in
  *      range, 240 above; 1,680 / 1,920 = 0.875. The ceiling: 312 s above
  *      160 bpm, 312 / 1,920 = 0.1625, more than 96 s: over.
@@ -12136,6 +12380,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 18,
       rest: 504,
       in_share: 0.678125,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: {
@@ -12157,6 +12402,8 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 1074,
       rest: 0,
       in_share: 0.2375,
+      // The Wednesday run was outdoors over hills: read by grade-adjusted pace.
+      pace_read: PACE_READ.grade_adjusted,
     },
     work_unmeasured: null,
     ceiling: null,
@@ -12172,6 +12419,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 240,
       rest: 0,
       in_share: 0.875,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: {
@@ -12193,6 +12441,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 72,
       rest: 0,
       in_share: 0.858333,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: null,
@@ -15524,7 +15773,8 @@ function inventedReport(
       {
         part: 'proposal',
         rule: 'proposal_stands',
-        sentence: 'An FTP proposal stands. Only you confirm a threshold.',
+        sentence:
+          'An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.',
         value: 262,
         in_force: 250,
       },

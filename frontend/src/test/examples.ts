@@ -48,6 +48,7 @@ import type {
   WeekBriefOptions,
   WeekHistory,
 } from '../api/types'
+import activityRun from './examples/activity-run.json'
 import activity from './examples/activity.json'
 import adaptationPlanning from './examples/adaptation-planning.json'
 import adaptationReport from './examples/adaptation-report.json'
@@ -83,6 +84,7 @@ import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
 import planBrief from './examples/plan-brief.json'
+import planSessionRun from './examples/plan-session-run.json'
 import planSessionWritten from './examples/plan-session-written.json'
 import planSession from './examples/plan-session.json'
 import planWeeksWritten from './examples/plan-weeks-written.json'
@@ -139,6 +141,7 @@ const checkedSyncBackfill: AsJson<Backfill> = syncBackfill
 const checkedSyncRefused: AsJson<DeletionsRefused> = syncRefused
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
+const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
 const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
@@ -160,6 +163,7 @@ const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
 const checkedPlanWeeksWritten: AsJson<PlanWeeks> = planWeeksWritten
 const checkedPlanSessionWritten: AsJson<PlannedSessionDetail> =
   planSessionWritten
+const checkedPlanSessionRun: AsJson<PlannedSessionDetail> = planSessionRun
 const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
@@ -206,6 +210,8 @@ export const syncBackfillExample = checkedSyncBackfill as Backfill
 export const syncRefusedExample = checkedSyncRefused as DeletionsRefused
 export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
+/** A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5). */
+export const activityRunExample = checkedActivityRun as ActivityDetail
 export const profileExample = checkedProfile as Profile
 export const thresholdsExample = checkedThresholds as Thresholds
 export const thresholdsConfirmedExample =
@@ -230,6 +236,9 @@ export const planWeeksWrittenExample = checkedPlanWeeksWritten as PlanWeeks
 /** The page of a session the coach wrote, with its purpose. */
 export const planSessionWrittenExample =
   checkedPlanSessionWritten as PlannedSessionDetail
+/** A key run whose work was read by grade-adjusted pace (step A1 of stage 5). */
+export const planSessionRunExample =
+  checkedPlanSessionRun as PlannedSessionDetail
 export const planBriefExample = checkedPlanBrief as WeekBriefOptions
 export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun

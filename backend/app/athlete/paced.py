@@ -2,9 +2,13 @@
 
 Pure functions. One hour at threshold speed scores 100:
 hours x (average speed / threshold speed)^k x 100, with k = 2 for a run and
-k = 3 for a swim. No stream is read, so the load needs no formula version
-(`app.athlete.load`). The threshold comes in as a pace, seconds per kilometre
-for a run and per 100 m for a swim, as the thresholds are stored.
+k = 3 for a swim. The functions read no stream. A run's distance is the one
+`app.athlete.load.load_distance` gives: the recorded distance times the run's
+grade factor where it holds one of the current formulas, so its average speed is
+its grade-adjusted speed (step A1 of stage 5, spec 8.3); the factor is the
+pass's, from the streams, and a factor of older formulas is not used, so the
+load itself needs no formula version. The threshold comes in as a pace, seconds
+per kilometre for a run and per 100 m for a swim, as the thresholds are stored.
 
 Where the spec left a choice open, it was made by measuring which variant
 gives what Intervals.icu gives for the same activities (spec 8.8). Measured on
@@ -25,8 +29,9 @@ def run_load(
 ) -> float | None:
     """A run's load: hours x (average speed / threshold speed)^2 x 100.
 
-    `threshold_pace` in seconds per kilometre. None without a moving time, a
-    distance or a threshold above zero.
+    `distance_m` as `app.athlete.load.load_distance` gives it. `threshold_pace` in
+    seconds per kilometre. None without a moving time, a distance or a threshold
+    above zero.
     """
     return _load(moving_seconds, distance_m, threshold_pace, metres=1000, exponent=2)
 
