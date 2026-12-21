@@ -97,10 +97,12 @@ def _version(engine: Engine) -> list[str]:
 def test_a_migration_that_cannot_get_its_lock_fails_within_the_timeout(
     migrated_database: str, engine: Engine
 ) -> None:
-    # One step down, so that the last script (0039, a table with a foreign key to
-    # `athlete`) is the next to run. The key needs a lock on `athlete` that a write to
-    # it holds until its transaction ends; a second connection holds one, open.
-    command.downgrade(alembic_config(migrated_database), "-1")
+    # The revisions are named, not "-1" and "head", so that a later migration, which may
+    # need no lock on `athlete`, never takes the place of the one this test is about:
+    # 0039, a table with a foreign key to `athlete`. The key needs a lock on `athlete`
+    # that conflicts with the one a write to it holds until its transaction ends; a
+    # second connection holds one, open.
+    command.downgrade(alembic_config(migrated_database), "0038")
     before = _version(engine)
     config = alembic_config(migrated_database)
     config.attributes["lock_timeout_ms"] = SHORT_LOCK_TIMEOUT_MS
@@ -111,7 +113,7 @@ def test_a_migration_that_cannot_get_its_lock_fails_within_the_timeout(
             holding.execute(text("LOCK TABLE athlete IN ROW EXCLUSIVE MODE"))
             started = time.monotonic()
             with pytest.raises(OperationalError) as raised:
-                command.upgrade(config, "head")
+                command.upgrade(config, "0039")
             waited = time.monotonic() - started
             holding.rollback()
     finally:
@@ -128,7 +130,9 @@ def test_a_migration_that_cannot_get_its_lock_fails_within_the_timeout(
 def test_the_start_step_fails_when_a_migration_cannot_get_its_lock(
     migrated_database: str, engine: Engine, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "-1")
+    # Named for the reason above: the start step goes to head, and 0039, which needs the
+    # lock, is the first to run whatever comes after it.
+    command.downgrade(alembic_config(migrated_database), "0038")
     before = _version(engine)
     config = alembic_config(migrated_database)
     config.attributes["lock_timeout_ms"] = SHORT_LOCK_TIMEOUT_MS
