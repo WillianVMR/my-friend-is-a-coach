@@ -13,9 +13,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.athlete import thresholds
+from app.athlete import critical_speed, thresholds
 from app.athlete.activity_load import rebuild_activity_loads
-from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE, RUN_CURVE, RUN_FLAT_CURVE
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.ftp import (
     MARGIN_SHARE,
@@ -502,16 +502,12 @@ def test_the_run_and_the_swim_take_a_value_on_each_bound(
             "A threshold cannot hold from a day that is still to come",
         ),
         (
-            {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "source": "estimated"},
-            "Only the FTP has an estimate of ours",
-        ),
-        (
             {"sport": "swim", "kind": "css", "pace": "1:40", "source": "estimated"},
-            "Only the FTP has an estimate of ours",
+            "Only the FTP and the run's threshold pace have an estimate of ours",
         ),
         (
             {"sport": "run", "kind": "lthr", "value": 172, "source": "estimated"},
-            "Only the FTP has an estimate of ours",
+            "Only the FTP and the run's threshold pace have an estimate of ours",
         ),
     ],
 )
@@ -1073,12 +1069,13 @@ def ride(
 
 
 def proposal(api: TestClient) -> dict[str, Any]:
-    """The one proposal there is so far: the bike's FTP."""
+    """The bike's FTP, the first of the two proposals (the run's is second)."""
     response = api.get(PROPOSALS)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["today"] == TODAY
-    (ftp,) = body["proposals"]
+    ftp, run = body["proposals"]
+    assert (ftp["kind"], run["kind"]) == ("ftp", "threshold_pace")
     found: dict[str, Any] = ftp
     return found
 
@@ -1118,7 +1115,27 @@ def test_with_no_rides_there_is_no_estimate_but_the_period_is_given(
                 "waiting": 0,
                 "estimate": None,
                 "shorter": None,
-            }
+            },
+            {
+                "sport": "run",
+                "kind": "threshold_pace",
+                "verdict": "no_fit",
+                "pace_s_per_km": None,
+                "in_force_s_per_km": None,
+                "difference": None,
+                "margin": 0.02,
+                "first_day": FIRST_DAY,
+                "last_day": TODAY,
+                "runs": 0,
+                "waiting": 0,
+                "efforts": [],
+                "no_fit": "no_efforts",
+                "why": (
+                    "No outdoor run of the last 90 days with an altitude profile lasts"
+                    " 3 minutes, so there is no pace to propose"
+                ),
+                "assumes": critical_speed.ASSUMES,
+            },
         ],
     }
 
@@ -1447,6 +1464,7 @@ def test_reading_the_proposals_writes_nothing(
     ride(engine, athlete, "2026-11-14", {1200: 280.0})
     ride(engine, athlete, "2026-11-20", {300: 330.0, 600: 300.0})
     ride(engine, athlete, "2026-11-21", streams_fetched_at=None, model_version=None)
+    run(engine, athlete, "2026-11-22", on_a_line(4.0, 200.0))
     before = every_table(engine)
 
     first = api.get(PROPOSALS)
@@ -1518,14 +1536,14 @@ def test_with_no_estimate_nothing_can_be_confirmed_as_ours(
     assert rows(engine) == 0
 
 
-def test_only_the_ftp_can_be_confirmed_as_ours(
+def test_only_the_ftp_and_the_runs_threshold_pace_can_be_confirmed_as_ours(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     ride(engine, athlete, "2026-11-14", {1200: 280.0})
 
     assert refusal(api, kind="lthr", value=165, source="estimated") == (
         422,
-        "Only the FTP has an estimate of ours",
+        "Only the FTP and the run's threshold pace have an estimate of ours",
     )
     assert rows(engine) == 0
 
@@ -2031,3 +2049,262 @@ def test_reading_the_thresholds_answers_what_it_did_and_no_count(
 
     assert set(read) == {"today", "thresholds"}
     assert read == {"today": after["today"], "thresholds": after["thresholds"]}
+
+
+# --- the run's threshold pace the runs show (step A2 of stage 5) ------------------------------
+
+# The durations the fit reads, from 3 to 30 minutes.
+FIT_SECONDS = (180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800)
+
+
+def run(
+    engine: Engine,
+    athlete: Athlete,
+    day: str,
+    flat: dict[int, float] | None = None,
+    *,
+    recorded: dict[int, float] | None = None,
+    **values: Any,
+) -> uuid.UUID:
+    """An outdoor run on `day` that counts, its streams read and its numbers of the current
+    formulas, with its stored flat-equivalent and recorded best distances, if it has them.
+    `values` sets any other column."""
+    when = date.fromisoformat(day)
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(NUMBERS)}",
+            sport="run",
+            type="Run",
+            start_time=datetime(when.year, when.month, when.day, 10, 0, tzinfo=UTC),
+            local_date=when,
+            raw={},
+            **(
+                {"indoor": False, "streams_fetched_at": NOW, "model_version": MODEL_VERSION}
+                | values
+            ),
+        )
+        session.add(activity)
+        session.flush()
+        for kind, curve in ((RUN_FLAT_CURVE, flat), (RUN_CURVE, recorded)):
+            if curve is not None:
+                session.add(
+                    ActivityCurve(
+                        activity_id=activity.id,
+                        kind=kind,
+                        durations=list(curve),
+                        best_values=list(curve.values()),
+                    )
+                )
+        return activity.id
+
+
+def on_a_line(
+    speed: float, d_prime: float, seconds: tuple[int, ...] = FIT_SECONDS
+) -> dict[int, float]:
+    """Best distances on distance = speed x t + D' exactly."""
+    return {one: speed * one + d_prime for one in seconds}
+
+
+def run_proposal(api: TestClient) -> dict[str, Any]:
+    response = api.get(PROPOSALS)
+    assert response.status_code == 200, response.text
+    (found,) = [one for one in response.json()["proposals"] if one["kind"] == "threshold_pace"]
+    assert found["sport"] == "run"
+    result: dict[str, Any] = found
+    return result
+
+
+def confirm_pace(api: TestClient, pace: str, **said: Any) -> dict[str, Any]:
+    return confirm(api, sport="run", kind="threshold_pace", pace=pace, **said)
+
+
+def test_with_no_pace_in_force_the_runs_pace_is_a_candidate(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # 4 m/s and 200 m above it: 4 x 180 + 200 = 920 m in 3 minutes, and so on to
+    # 4 x 1800 + 200 = 7,400 m in 30. 1000 / 4 = 250 s per km.
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0))
+
+    found = run_proposal(api)
+
+    assert found == {
+        "sport": "run",
+        "kind": "threshold_pace",
+        "verdict": "candidate",
+        "pace_s_per_km": 250,
+        "in_force_s_per_km": None,
+        "difference": None,
+        "margin": 0.02,
+        "first_day": FIRST_DAY,
+        "last_day": TODAY,
+        "runs": 1,
+        "waiting": 0,
+        "efforts": [
+            {"duration_seconds": one, "distance_m": 4.0 * one + 200.0, "day": "2026-11-20"}
+            for one in FIT_SECONDS
+        ],
+        "no_fit": None,
+        "why": None,
+        "assumes": critical_speed.ASSUMES,
+    }
+
+
+@pytest.mark.parametrize(
+    ("in_force", "verdict"),
+    [
+        # 250 against 256: 100 x 6 = 600 > 2 x 256 = 512, more than 2% faster.
+        ("4:16", "faster"),
+        # 250 against 255: 100 x 5 = 500 <= 2 x 255 = 510, within 2%, the end included.
+        ("4:15", "in_line"),
+        # 250 against 245: 100 x 5 = 500 > 2 x 245 = 490, more than 2% slower.
+        ("4:05", "slower"),
+    ],
+)
+def test_the_runs_pace_is_held_against_the_pace_in_force(
+    api: TestClient, engine: Engine, athlete: Athlete, in_force: str, verdict: str
+) -> None:
+    confirm_pace(api, in_force, valid_from="2026-11-01")
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0))
+
+    found = run_proposal(api)
+
+    seconds = 60 * int(in_force[0]) + int(in_force[2:])
+    assert (found["verdict"], found["pace_s_per_km"], found["in_force_s_per_km"]) == (
+        verdict,
+        250,
+        seconds,
+    )
+    assert found["difference"] == (250 - seconds) / seconds
+
+
+def test_the_runs_efforts_are_the_best_of_the_outdoor_runs_of_the_90_days_hill_corrected(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    """The athlete's way (2026-12-21): the flat-equivalent efforts of every outdoor run."""
+    # The fit's three shortest and its longest, on 4 m/s and 200 m.
+    run(engine, athlete, "2026-11-10", on_a_line(4.0, 200.0, (180, 240, 300)))
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0, (900,)))
+    # Recorded efforts alone are never read, however fast.
+    run(engine, athlete, "2026-11-21", recorded=on_a_line(6.0, 0.0))
+    # Nor an indoor run's, nor a run before the period, nor one of older formulas.
+    run(engine, athlete, "2026-11-22", on_a_line(6.0, 0.0), indoor=True)
+    run(engine, athlete, "2026-09-02", on_a_line(6.0, 0.0))
+    run(engine, athlete, "2026-11-23", on_a_line(6.0, 0.0), model_version=MODEL_VERSION - 1)
+    # A run whose streams wait, and an indoor one, which would bring nothing.
+    run(engine, athlete, "2026-11-24", streams_fetched_at=None, model_version=None)
+    run(engine, athlete, "2026-11-25", streams_fetched_at=None, model_version=None, indoor=True)
+
+    found = run_proposal(api)
+
+    # The two runs read, and two waiting: the older formulas and the streams to fetch.
+    assert (found["runs"], found["waiting"]) == (2, 2)
+    assert [(one["duration_seconds"], one["day"]) for one in found["efforts"]] == [
+        (180, "2026-11-10"),
+        (240, "2026-11-10"),
+        (300, "2026-11-10"),
+        (900, "2026-11-20"),
+    ]
+    assert (found["verdict"], found["pace_s_per_km"]) == ("candidate", 250)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "no_fit", "why"),
+    [
+        (
+            (180, 240),
+            "too_few_durations",
+            "Your outdoor runs of the last 90 days reach fewer than 3 of the durations from"
+            " 3 to 30 minutes, so there is no pace to propose",
+        ),
+        (
+            (180, 240, 300, 360, 420, 480, 600, 720),
+            "longest_too_short",
+            "No outdoor run of the last 90 days with an altitude profile lasts 15 minutes,"
+            " so there is no pace to propose",
+        ),
+    ],
+)
+def test_with_no_fit_the_answer_says_why_in_a_fixed_sentence(
+    api: TestClient,
+    engine: Engine,
+    athlete: Athlete,
+    seconds: tuple[int, ...],
+    no_fit: str,
+    why: str,
+) -> None:
+    confirm_pace(api, "4:16", valid_from="2026-11-01")
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0, seconds))
+
+    found = run_proposal(api)
+
+    assert (found["verdict"], found["no_fit"], found["why"]) == ("no_fit", no_fit, why)
+    assert (found["pace_s_per_km"], found["in_force_s_per_km"], found["difference"]) == (
+        None,
+        256,
+        None,
+    )
+    # The efforts there are, though no fit stands on them.
+    assert [one["duration_seconds"] for one in found["efforts"]] == list(seconds)
+
+
+def test_a_faster_pace_can_be_taken_as_ours_and_is_then_in_line(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm_pace(api, "4:16", valid_from="2026-11-01")
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0))
+
+    after = confirm_pace(api, "4:10", source="estimated")
+
+    assert of(after, "threshold_pace", "run")["in_force"] == {
+        "value": 250.0,
+        "valid_from": TODAY,
+        "source": "estimated",
+        "confirmed_at": "2026-12-01T15:00:00Z",
+    }
+    found = run_proposal(api)
+    assert (found["verdict"], found["in_force_s_per_km"], found["difference"]) == (
+        "in_line",
+        250,
+        0.0,
+    )
+
+
+def test_a_candidate_pace_can_be_taken_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0))
+
+    after = confirm_pace(api, "4:10", source="estimated")
+
+    assert of(after, "threshold_pace", "run")["in_force"]["source"] == "estimated"
+
+
+NOT_OUR_PACE = "That is not a pace your runs propose now. Look at what your runs show again"
+
+
+@pytest.mark.parametrize(
+    ("in_force", "taken"),
+    [
+        # In line (255 against 250) and slower (245): never ours to take.
+        ("4:15", "4:10"),
+        ("4:05", "4:10"),
+        # Faster, but not the pace proposed.
+        ("4:16", "4:11"),
+        # No pace in force and no runs: no fit.
+        (None, "4:10"),
+    ],
+)
+def test_a_pace_that_is_not_a_proposal_of_the_runs_cannot_be_taken_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete, in_force: str | None, taken: str
+) -> None:
+    if in_force is not None:
+        confirm_pace(api, in_force, valid_from="2026-11-01")
+        run(engine, athlete, "2026-11-20", on_a_line(4.0, 200.0))
+    before = rows(engine)
+
+    assert refusal(api, sport="run", kind="threshold_pace", pace=taken, source="estimated") == (
+        409,
+        NOT_OUR_PACE,
+    )
+    assert rows(engine) == before

@@ -3,7 +3,8 @@
 Normalized power and the power curve of a ride come from its stored streams,
 and so do the flags of the stream checks and the time at each heart rate, for
 every activity that has streams, whatever its sport, and the grade factor of a
-run outdoors (`app.athlete.grade`). Like the streams
+run outdoors (`app.athlete.grade`) and its best efforts as recorded and
+flat-equivalent (`app.athlete.run_curve`). Like the streams
 themselves (`app.ingestion.streams`), they are worked out one activity at a
 time, each in its own transaction, in batches bounded in number and in time,
 because the host may cut a long request.
@@ -30,13 +31,15 @@ from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
 from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
+from app.athlete.run_curve import RunEfforts, run_efforts
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples, encode_hr_time
 
 # Raise this whenever normalized power, the power curve (`app.athlete.power`),
 # a check in `app.athlete.quality`, the time at each heart rate
 # (`app.athlete.heart.time_at_heart_rate`) or the grade factor
-# (`app.athlete.grade`) changes what it returns: those come from
+# (`app.athlete.grade`) or a run's best efforts (`app.athlete.run_curve`)
+# changes what it returns: those come from
 # the streams, and every activity is computed again. A change to the load
 # formula needs nothing of the kind: the loads rebuild after the next batch
 # (`app.athlete.activity_load`) brings every stored load in line.
@@ -48,13 +51,20 @@ from app.ingestion.encoding import decode_samples, encode_hr_time
 # 4: the grade factor of a run (`app.athlete.grade`). Every run that is not
 #    indoor and has a time, a distance and an altitude stream gets it.
 # 5: the grade factor over the window the measurement settled, 100 m in place of
-#    50 m (`app.athlete.grade.WINDOW_M`).
-MODEL_VERSION = 5
+#    50 m (`app.athlete.grade.WINDOW_M`); step A1 of stage 5.
+# 6: a run's best efforts from 3 to 30 minutes (`app.athlete.run_curve`), as
+#    recorded and flat-equivalent; step A2 of stage 5. Every run that is not
+#    indoor and has a time and a distance stream gets them, the second with an
+#    altitude profile too.
+MODEL_VERSION = 6
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0
 
 POWER_CURVE = "power"
+# A run's best distances in metres by duration, as recorded and flat-equivalent.
+RUN_CURVE = "run_distance"
+RUN_FLAT_CURVE = "run_distance_flat"
 
 # The channels the pass reads: for the numbers, and for the checks.
 _CHANNELS = ("time", "power", "heart_rate", "distance", "altitude")
@@ -131,7 +141,8 @@ def _compute(session: Session, activity: Activity) -> None:
     a heart-rate stream, and a run outdoors its grade factor. The power
     numbers, normalized power and the curve, are a trainer ride's; on any
     other activity they are cleared. The load follows from them at the loads
-    rebuild; it does not read the grade factor yet.
+    rebuild; it does not read the grade factor yet. A run outdoors gets its best
+    efforts, which no load reads.
     """
     channels = _channels(session, activity)
     _store_flags(session, activity, _flags(activity, channels))
@@ -153,10 +164,20 @@ def _compute(session: Session, activity: Activity) -> None:
         # recorded.
         curve = power_curve(time, without_spikes(power))
         activity.normalized_watts = normalized_power(power)
+    _store_curve(session, activity, POWER_CURVE, curve)
 
+    efforts = _run_efforts(activity, channels)
+    _store_curve(session, activity, RUN_CURVE, efforts.recorded if efforts else {})
+    _store_curve(
+        session, activity, RUN_FLAT_CURVE, efforts.flat if efforts and efforts.flat else {}
+    )
+
+
+def _store_curve(session: Session, activity: Activity, kind: str, curve: dict[int, float]) -> None:
+    """Make the activity's stored curve of `kind` this one, writing only what differs."""
     stored = session.scalars(
         select(ActivityCurve).where(
-            ActivityCurve.activity_id == activity.id, ActivityCurve.kind == POWER_CURVE
+            ActivityCurve.activity_id == activity.id, ActivityCurve.kind == kind
         )
     ).one_or_none()
     if not curve:
@@ -168,7 +189,7 @@ def _compute(session: Session, activity: Activity) -> None:
         session.add(
             ActivityCurve(
                 activity_id=activity.id,
-                kind=POWER_CURVE,
+                kind=kind,
                 durations=durations,
                 best_values=best_values,
             )
@@ -217,6 +238,20 @@ def _grade_factor(activity: Activity, channels: dict[str, list[float]]) -> float
         descents=DESCENTS,
         window_m=WINDOW_M,
     )
+
+
+def _run_efforts(activity: Activity, channels: dict[str, list[float]]) -> RunEfforts | None:
+    """A run's best efforts, or None for another sport, a run indoors, one without a
+    time and a distance stream, or a recording `app.athlete.run_curve` refuses.
+
+    A run whose `indoor` is not known counts as outdoors, as for the grade factor.
+    """
+    if activity.sport != "run" or activity.indoor:
+        return None
+    if "time" not in channels or "distance" not in channels:
+        return None
+    found = run_efforts(channels["time"], channels["distance"], channels.get("altitude"))
+    return found if isinstance(found, RunEfforts) else None
 
 
 def _flags(activity: Activity, channels: dict[str, list[float]]) -> list[Flag]:

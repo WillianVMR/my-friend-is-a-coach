@@ -164,7 +164,7 @@ def test_only_the_ftp_has_an_estimate_of_ours(
 
     assert (
         refusal(engine, athlete, Refused, value, kind=kind)
-        == "Only the FTP has an estimate of ours"
+        == "Only the FTP and the run's threshold pace have an estimate of ours"
     )
     assert stored(engine) == []
 

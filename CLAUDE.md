@@ -76,6 +76,7 @@ local database, and prints counts only:
 docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
 docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
+docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -214,6 +215,22 @@ both sides on every push.
   `get_activity`), the data check (`check.grade_adjusted_comparisons`) and a key
   run's work, whose speed is multiplied by `grade.cost_ratios` second by second
   (`app/adaptation/reads.py`).
+  A run's best efforts from 3 to 30 minutes (`run_curve.py`, spec 8.3) are stored
+  by the same pass as curves of kinds `run_distance` and `run_distance_flat`, as
+  recorded and flat-equivalent, for a run outdoors; on the clock, a pause counting
+  as time. The threshold pace proposed from critical speed (`critical_speed.py`)
+  takes which efforts feed it as an argument, proposes only a faster pace, and
+  reads the athlete's way (`WAY`, the flat-equivalent efforts of every outdoor run,
+  decided by the athlete). `critical_speed.evidence` and
+  `thresholds.threshold_pace_assessed` read it from the stored curves, as
+  `ftp_assessed` does the FTP; the proposals' route and taking it as `estimated`
+  both go through it, and a pace is taken only under `MAY_BE_TAKEN`. The route
+  sends paces in whole seconds per km, never the critical speed. The fit's limits,
+  the 2% margin and a first pace taken with none in force were accepted by the
+  athlete on 2026-12-21, as built; the local history could not try them, so the
+  first real proposals come from production. The band of the way not chosen and
+  the stream's hole and fall stay proposed. `python -m app.athlete.speed_check`,
+  built like `grade_check`, measures them.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve

@@ -20,7 +20,9 @@ stand on a half second (`app.athlete.pace`).
 The rules are pure functions. The functions at the end read and add rows. A
 value confirmed as the model's estimate is held, as it is added, against the
 estimate the stored rides give at that moment, so the source a row names is
-always true.
+always true. Since step A2 of stage 5 the run's threshold pace has an estimate
+of ours too, from critical speed (`app.athlete.critical_speed`), held the same
+way against the stored runs, and taken only where it stands as a proposal.
 """
 
 import math
@@ -35,6 +37,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete import critical_speed
 from app.athlete.availability import Sport
 from app.athlete.ftp import Assessment, Evidence, assess, evidence
 from app.athlete.pace import (
@@ -157,20 +160,24 @@ def timeline(confirmed: Iterable[Confirmed]) -> list[Confirmed]:
 
 # Fixed sentences, like those of `check`: they hold no value of the athlete's.
 NOT_A_THRESHOLD = "That sport has no such threshold"
-ONLY_THE_FTP = "Only the FTP has an estimate of ours"
+# Since step A2 of stage 5 the run's threshold pace has an estimate of ours too.
+ONLY_THE_ESTIMATED = "Only the FTP and the run's threshold pace have an estimate of ours"
 NOT_OUR_ESTIMATE = "That is not our estimate any more. Look at what your rides show again"
+NOT_OUR_PACE = "That is not a pace your runs propose now. Look at what your runs show again"
 
 
 class NotOurEstimate(Exception):
-    """An FTP claimed as our estimate that is not the estimate now: not now, rather than never.
+    """A value claimed as our estimate that is not the estimate now: not now, rather than
+    never.
 
-    `sentence` says so, in words for a screen. Apart from Refused, because the
-    same value may be our estimate again once the rides say so.
+    `sentence` says so, in words for a screen: the FTP's by default, the run's
+    threshold pace's `NOT_OUR_PACE`. Apart from Refused, because the same value may
+    be our estimate again once the rides or the runs say so.
     """
 
-    def __init__(self) -> None:
-        super().__init__(NOT_OUR_ESTIMATE)
-        self.sentence = NOT_OUR_ESTIMATE
+    def __init__(self, sentence: str = NOT_OUR_ESTIMATE) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
 
 
 def check(
@@ -358,10 +365,10 @@ def confirm(
     rates. Without `valid_from` it holds from today on the athlete's calendar.
     Raises Refused, having written nothing, for a value that cannot be
     confirmed, a pair that is not a threshold among them. A value confirmed as
-    `estimated` has to be the bike's FTP and the model's
-    estimate at this moment (`app.athlete.ftp`), or it raises Refused for any
-    other threshold and NotOurEstimate for any other value, again having
-    written nothing. A value that already holds on its first day would change
+    `estimated` has to be the bike's FTP or the run's threshold pace, and the
+    model's estimate at this moment (`_hold_to_the_estimate`), or it raises
+    Refused for any other threshold and NotOurEstimate for any other value,
+    again having written nothing. A value that already holds on its first day would change
     no day at all, so it is not added: the same confirmation twice leaves
     things as they are.
 
@@ -406,7 +413,8 @@ def confirm(
 def _hold_to_the_estimate(
     session: Session, athlete: Athlete, sport: Sport, kind: Kind, value: float, today: date
 ) -> None:
-    """Raise unless `value` is the bike's FTP the athlete model estimates now.
+    """Raise unless `value` is the bike's FTP, or the run's threshold pace, the athlete model
+    estimates now.
 
     The estimate is the one the assessment of this moment rests on (its `basis`,
     `app.athlete.ftp.assess`): the 20-minute one wherever it leads, the one from
@@ -418,11 +426,22 @@ def _hold_to_the_estimate(
 
     The row stored says `estimated` and nothing more: the table's sources are three
     (R379), so which of the two estimates was taken is not kept.
+
+    The run's threshold pace (step A2 of stage 5) is held more tightly: the value has to
+    be the pace the assessment of the 90 days that end today proposes, in whole seconds
+    per kilometre, and the verdict has to be one under which it may be taken
+    (`critical_speed.MAY_BE_TAKEN`): faster than the pace in force by more than the
+    margin, or a candidate with none in force, as an FTP may be taken with none. A pace
+    in line with the one in force, or slower, is never ours to take. The swim's CSS has
+    no estimate of ours.
     """
-    # Decided by the athlete on 2026-12-06, step 2 of stage 3: no proposals for
-    # the run or the swim, so `estimated` stays the bike's FTP's alone.
+    if (sport, kind) == ("run", "threshold_pace"):
+        assessment = threshold_pace_assessed(session, athlete.id, today).assessment
+        if assessment.verdict not in critical_speed.MAY_BE_TAKEN or assessment.pace != value:
+            raise NotOurEstimate(NOT_OUR_PACE)
+        return
     if (sport, kind) != (BIKE, "ftp"):
-        raise Refused(ONLY_THE_FTP)
+        raise Refused(ONLY_THE_ESTIMATED)
     found = ftp_assessed(session, athlete.id, today).assessment.value
     if found is None or found != value:
         raise NotOurEstimate
@@ -450,6 +469,32 @@ def ftp_assessed(session: Session, athlete_id: uuid.UUID, today: date) -> FtpAss
         held=held,
         evidence=found,
         assessment=assess(found.efforts, int(held.value) if held is not None else None),
+    )
+
+
+@dataclass(frozen=True)
+class PaceAssessed:
+    """The run's threshold pace in force today, the runs' evidence of the last 90 days, and
+    what is made of them (`app.athlete.critical_speed.assess`)."""
+
+    held: Confirmed | None
+    evidence: critical_speed.Evidence
+    assessment: critical_speed.Assessment
+
+
+def threshold_pace_assessed(session: Session, athlete_id: uuid.UUID, today: date) -> PaceAssessed:
+    """What `GET /athlete/threshold-proposals` answers of the run's threshold pace, read in one
+    place, as `ftp_assessed` is for the FTP: the route and taking the estimate (`confirm`)
+    both read it here (step A2 of stage 5). Reads stored numbers and stores nothing."""
+    held = in_force(confirmed(session, athlete_id, "run")["threshold_pace"], today)
+    found = critical_speed.evidence(session, athlete_id, today)
+    # A confirmed threshold pace is always a whole number of seconds per km (`check`).
+    return PaceAssessed(
+        held=held,
+        evidence=found,
+        assessment=critical_speed.assess(
+            found.efforts, int(held.value) if held is not None else None
+        ),
     )
 
 

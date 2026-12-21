@@ -21,7 +21,7 @@ athlete on 2026-12-06, step 2 of stage 3).
 
 import uuid
 from datetime import date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -29,7 +29,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client
-from app.athlete import profile
+from app.athlete import critical_speed, profile
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
 from app.athlete.curve import BestEffort
@@ -55,12 +55,14 @@ from app.athlete.thresholds import (
     Confirmed,
     Kind,
     NotOurEstimate,
+    PaceAssessed,
     Refused,
     Source,
     confirm,
     confirmed,
     ftp_assessed,
     held_at_intervals,
+    threshold_pace_assessed,
     timeline,
     today_of,
 )
@@ -209,8 +211,9 @@ class Confirmation(BaseModel):
     valid_from: date | None = None
     # Typed by the athlete, taken from what Intervals.icu holds, or our
     # estimate. A value claimed as our estimate has to be the FTP the rides
-    # give at this moment, of the estimate the verdict rests on (its `basis`);
-    # the claim is held to that before anything is written.
+    # give at this moment, of the estimate the verdict rests on (its `basis`),
+    # or the run's threshold pace the runs propose at this moment (step A2 of
+    # stage 5); the claim is held to that before anything is written.
     source: Source
 
     @model_validator(mode="after")
@@ -361,12 +364,57 @@ class ThresholdProposal(BaseModel):
     shorter: ProposalShorterEstimate | None
 
 
+class RunProposalEffort(BaseModel):
+    """The furthest distance covered in one duration, flat-equivalent, and the day of the run."""
+
+    duration_seconds: int
+    distance_m: float
+    day: date
+
+
+class RunThresholdProposal(BaseModel):
+    """What the runs show for the run's threshold pace, from critical speed (step A2 of stage
+    5). Never more than a proposal. Paces are whole seconds per kilometre; the critical
+    speed itself is not sent, since the screen computes nothing."""
+
+    sport: Literal["run"]
+    kind: Literal["threshold_pace"]
+    # no_fit, candidate (no pace in force), faster (the only proposal), in_line, slower.
+    verdict: critical_speed.Verdict
+    # What taking it would store. Null when no fit stands.
+    pace_s_per_km: int | None
+    # The threshold pace that holds today. Null when none does.
+    in_force_s_per_km: int | None
+    # (pace - in force) / in force: below zero for a faster pace. Null without both.
+    difference: float | None
+    # How far from the pace in force, either way, it is still in line with it.
+    margin: float
+    # The period: the last 90 days, on the athlete's calendar.
+    first_day: date
+    last_day: date
+    # Outdoor runs of the period whose flat-equivalent efforts were read.
+    runs: int
+    # Outdoor runs of the period still waiting for their streams or their numbers.
+    waiting: int
+    # The best efforts of the period from 3 to 30 minutes, shortest first: those the fit
+    # reads, whether or not it stands.
+    efforts: list[RunProposalEffort]
+    # Why no fit stands, with the verdict no_fit: its case and its fixed sentence.
+    no_fit: critical_speed.NoFit | None
+    why: str | None
+    # What it assumes, a fixed sentence for the screen to repeat.
+    assumes: str
+
+
 class ThresholdProposals(BaseModel):
     # Today on the athlete's calendar: the day the period ends. Null before the first sync.
     today: date | None
-    # One per threshold the athlete model estimates: so far only the bike's FTP.
-    # Empty before the first sync, when there is no athlete.
-    proposals: list[ThresholdProposal]
+    # One per threshold the athlete model estimates: the bike's FTP, then the run's
+    # threshold pace (step A2 of stage 5), told apart by `kind`. Empty before the first
+    # sync, when there is no athlete.
+    proposals: list[
+        Annotated[ThresholdProposal | RunThresholdProposal, Field(discriminator="kind")]
+    ]
 
 
 @router.get("")
@@ -540,13 +588,17 @@ def get_threshold_proposals(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> ThresholdProposals:
-    """What the rides of the last 90 days show for each threshold, held against the one in force.
+    """What the rides and runs of the last 90 days show for each threshold, held against the
+    one in force.
 
-    So far only the bike's FTP: 95% of the best 20 minutes, a cross-check of
-    it, an estimate from the efforts from 3 to 15 minutes, and a verdict with
-    the estimate it rests on. Worked out here from the stored curves because
-    the period ends today. Reads, and writes nothing: confirming the estimate is
-    a confirmation like any other, with the source `estimated`.
+    The bike's FTP: 95% of the best 20 minutes, a cross-check of it, an
+    estimate from the efforts from 3 to 15 minutes, and a verdict with the
+    estimate it rests on. The run's threshold pace (step A2 of stage 5): the
+    pace of the critical speed of the flat-equivalent efforts from 3 to 30
+    minutes, and a verdict, or why no fit stands. Worked out here from the
+    stored curves because the period ends today. Reads, and writes nothing:
+    confirming an estimate is a confirmation like any other, with the source
+    `estimated`.
     """
     # Version 1 has one athlete (decision D5); it exists after the first sync.
     athlete = session.scalars(select(Athlete)).first()
@@ -571,7 +623,8 @@ def get_threshold_proposals(
                 waiting=found.waiting,
                 estimate=_estimate(found.estimate_ride, assessment),
                 shorter=_shorter(assessment),
-            )
+            ),
+            _run_proposal(threshold_pace_assessed(session, athlete.id, today)),
         ],
     )
 
@@ -697,3 +750,33 @@ def _shorter(assessment: Assessment) -> ProposalShorterEstimate | None:
 
 def _effort(one: BestEffort) -> ProposalEffort:
     return ProposalEffort(seconds=one.seconds, watts=one.watts, day=one.day)
+
+
+def _run_proposal(assessed: PaceAssessed) -> RunThresholdProposal:
+    """The run's threshold pace as the answer has it. Every number is the rules' own."""
+    found, assessment = assessed.evidence, assessed.assessment
+    return RunThresholdProposal(
+        sport="run",
+        kind="threshold_pace",
+        verdict=assessment.verdict,
+        pace_s_per_km=assessment.pace,
+        in_force_s_per_km=assessment.in_force,
+        difference=assessment.share,
+        margin=critical_speed.MARGIN_SHARE,
+        first_day=found.first_day,
+        last_day=found.last_day,
+        runs=found.runs,
+        waiting=found.waiting,
+        efforts=[
+            RunProposalEffort(duration_seconds=one.seconds, distance_m=one.metres, day=one.day)
+            for one in found.efforts
+            if one.seconds in critical_speed.FIT_SECONDS
+        ],
+        no_fit=assessment.no_fit,
+        why=(
+            critical_speed.NO_FIT_SENTENCES[assessment.no_fit]
+            if assessment.no_fit is not None
+            else None
+        ),
+        assumes=critical_speed.ASSUMES,
+    )
