@@ -300,6 +300,13 @@ both sides on every push.
   planner's `RaceDay` into words: the route and the coach's `get_race_day` both use it,
   and the examples are made by it. The Calendar's days list their events (`state`
   says whether one has a race day), so the frontend compares no dates.
+- A race day's legs are published from the read (spec 14.2, step B2 of stage 5, part
+  2): the Publish there is works each race day in the window out as the route does
+  (`app/publishing/legs.py`), decides in `decide_race.py`, pure, and sends the legs
+  after the sessions under the same lock and switch. `race_leg_published` holds what
+  was SENT of each leg (the event's id, `external_id`, day, sport, names, hash, when),
+  never the race day's numbers, and only the publisher writes it. Nothing that reads
+  planned sessions reads it.
 - The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
   only, read through `store.generated_weeks`, each as its newest plan stored it. A
   week's planned figures are worked out when read from the sessions that stand in
