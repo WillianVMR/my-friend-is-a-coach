@@ -1255,10 +1255,12 @@ describe('the thresholds of each sport', () => {
       'Maximum heart rate',
       'What your runs show',
     ])
+    // What the swims show stands under the swim's thresholds in the same way.
     expect(namesIn(sportOf(section, 'Swim'))).toEqual([
       'CSS',
       'LTHR',
       'Maximum heart rate',
+      'What your swims show',
     ])
     // Three of each sport's.
     expect(

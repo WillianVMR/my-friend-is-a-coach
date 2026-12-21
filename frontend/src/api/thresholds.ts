@@ -6,6 +6,7 @@ import type {
   ProposalShorterEstimate,
   ThresholdProposal,
   RunThresholdProposal,
+  SwimThresholdProposal,
   CssTestTimes,
   IntervalsThresholds,
   ThresholdConfirmation,
@@ -38,6 +39,10 @@ export type {
   RunProposalEffort,
   RunProposalVerdict,
   RunThresholdProposal,
+  SwimNoFit,
+  SwimProposalLap,
+  SwimProposalVerdict,
+  SwimThresholdProposal,
   ThresholdConfirmation,
   ThresholdKind,
   ThresholdOf,
@@ -136,9 +141,19 @@ export function runProposal(
   )
 }
 
+/** The swim's CSS among the proposals, if the answer holds it. */
+export function swimProposal(
+  answer: ThresholdProposals | undefined,
+): SwimThresholdProposal | undefined {
+  return answer?.proposals.find(
+    (one): one is SwimThresholdProposal => one.kind === 'css',
+  )
+}
+
 /**
- * What the athlete model makes of the rides and the runs: the FTP and the
- * run's threshold pace they show, each held against the one in force.
+ * What the athlete model makes of the rides, the runs and the pool swims:
+ * the FTP, the run's threshold pace and the swim's CSS they show, each held
+ * against the one in force.
  */
 export function useThresholdProposals() {
   return useQuery({

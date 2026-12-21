@@ -1137,14 +1137,76 @@ export interface RunThresholdProposal {
   assumes: string
 }
 
+/**
+ * What the pool swims make of the swim's CSS against the one in force (step
+ * A4 of stage 5): none stands, a candidate with none in force, a faster CSS
+ * (the only proposal), in line with it, or slower.
+ */
+export type SwimProposalVerdict =
+  'no_fit' | 'candidate' | 'faster' | 'in_line' | 'slower'
+
+/** Why no CSS stands: its case. The sentence for the screen is `why`. */
+export type SwimNoFit =
+  | 'no_400'
+  | 'no_200'
+  | 'too_alike'
+  | 'not_slower'
+  | 'too_far_apart'
+  | 'out_of_bounds'
+
+/** The fastest lap of one of the test's distances, and the day of its pool swim. */
+export interface SwimProposalLap {
+  /** 400 or 200. */
+  distance_m: number
+  /** Its moving time in whole seconds. */
+  moving_seconds: number
+  /** As YYYY-MM-DD. */
+  day: string
+}
+
+/**
+ * What the pool swims show for the swim's CSS, from the fastest 400 m and
+ * 200 m laps of the last 90 days by the CSS test's formula (step A4 of stage
+ * 5). Never more than a proposal. A CSS is in seconds per 100 m, whole or half.
+ */
+export interface SwimThresholdProposal {
+  sport: 'swim'
+  kind: 'css'
+  verdict: SwimProposalVerdict
+  /** What taking it would store. Null when none stands. */
+  css_s_per_100m: number | null
+  /** The CSS that holds today. Null when none does. */
+  in_force_s_per_100m: number | null
+  /** (css - in force) / in force: below zero for a faster CSS. Null without both. */
+  difference: number | null
+  /** How far from the CSS in force, either way, it is still in line with it. */
+  margin: number
+  /** The period: the last 90 days, as YYYY-MM-DD. */
+  first_day: string
+  last_day: string
+  /** Pool swims of the period whose laps were read. */
+  swims: number
+  /** Pool swims of the period still waiting for their laps. */
+  waiting: number
+  /** The fastest 400 m lap, then the fastest 200 m lap, each only where there is one. */
+  laps: SwimProposalLap[]
+  /** Why no CSS stands, with the verdict no_fit: its case and its fixed sentence. */
+  no_fit: SwimNoFit | null
+  why: string | null
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
 export interface ThresholdProposals {
   /** Today on the athlete's calendar: the day the period ends. Null before the first sync. */
   today: string | null
   /**
-   * The bike's FTP, then the run's threshold pace, told apart by `kind`.
-   * Empty before the first sync.
+   * The bike's FTP, then the run's threshold pace, then the swim's CSS, told
+   * apart by `kind`. Empty before the first sync.
    */
-  proposals: (ThresholdProposal | RunThresholdProposal)[]
+  proposals: (
+    ThresholdProposal | RunThresholdProposal | SwimThresholdProposal
+  )[]
 }
 
 /** Worked out by the server when read: never by the frontend. */

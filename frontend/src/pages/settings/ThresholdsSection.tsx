@@ -47,6 +47,7 @@ import {
 } from './thresholdWords'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 import { WhatRunsShow } from './WhatRunsShow'
+import { WhatSwimsShow } from './WhatSwimsShow'
 
 /** The sports, in the order their groups stand (decided, point 7), and their names. */
 const SPORTS = SPORT_NAMES
@@ -281,9 +282,9 @@ function BySport({
       setFailure(error)
     } finally {
       setSending(false)
-      // What the rides and the runs show is held against the FTP and the
-      // threshold pace in force. After a refusal too: an estimate claimed as
-      // ours may no longer be.
+      // What the rides, the runs and the swims show is held against the FTP,
+      // the threshold pace and the CSS in force. After a refusal too: an
+      // estimate claimed as ours may no longer be.
       void client.invalidateQueries({ queryKey: thresholdProposalsKey })
     }
   }
@@ -347,6 +348,17 @@ function BySport({
                 start(
                   { sport: 'run', kind: 'threshold_pace' },
                   formatPace(pace),
+                  'estimated',
+                )
+              }
+            />
+          )}
+          {sport === 'swim' && (
+            <WhatSwimsShow
+              onUse={(css) =>
+                start(
+                  { sport: 'swim', kind: 'css' },
+                  formatPace(css),
                   'estimated',
                 )
               }
