@@ -44,8 +44,10 @@ from app.adaptation.measured import (
 )
 from app.adaptation.weekly import (
     Adaptation,
+    CssProposal,
     Found,
     KeySession,
+    PaceProposal,
     Proposal,
     adapt,
     climbs_of,
@@ -54,7 +56,7 @@ from app.adaptation.weekly import (
 from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios
 from app.athlete.load import Source, load_brought
 from app.athlete.profile import sports_of
-from app.athlete.thresholds import ftp_assessed
+from app.athlete.thresholds import css_assessed, ftp_assessed, threshold_pace_assessed
 from app.athlete.week import DAYS_IN_A_WEEK, Week, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
@@ -368,7 +370,12 @@ def adaptation(
       exceeded, its work as its page measures it (`key_work`): the sessions' rows in
       one query, their activities' in one, and the channels of each in one;
     - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
-      the verdict is `proposed`, with the value of the estimate its basis names.
+      the verdict is `proposed`, with the value of the estimate its basis names;
+    - the run's threshold pace and the swim's CSS proposals as the route reads them
+      (`threshold_pace_assessed`, `css_assessed`; step A6 of stage 5), each on the same
+      `today`; each stands when its verdict is `faster`, against a threshold in force.
+      A `candidate`, a first one with none in force, is not named (pick A of the
+      athlete, 2026-12-21), as an FTP with none in force is not.
     """
     athlete_id = athlete.id
     sports = sports_of(athlete)
@@ -407,6 +414,18 @@ def adaptation(
         and assessed.held is not None
         else None
     )
+    pace = threshold_pace_assessed(session, athlete_id, today).assessment
+    run_proposal = (
+        PaceProposal(value=pace.pace, in_force=pace.in_force)
+        if pace.verdict == "faster" and pace.pace is not None and pace.in_force is not None
+        else None
+    )
+    swim = css_assessed(session, athlete_id, today).assessment
+    swim_proposal = (
+        CssProposal(value=swim.css, in_force=swim.in_force)
+        if swim.verdict == "faster" and swim.css is not None and swim.in_force is not None
+        else None
+    )
     return adapt(
         week,
         target=target,
@@ -419,6 +438,8 @@ def adaptation(
         found=found,
         climbs=climbs,
         proposal=proposal,
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )
 
 

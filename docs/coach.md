@@ -157,8 +157,8 @@ When the coach reads it, one sentence per tool:
 - When it reads a weekly adaptation report: the week judged, its load against its
   target, each planned session with its title, length, load and class and the activity
   that carried it out, the activities nothing planned, the changes for the next week
-  each with its rule's sentence, an FTP proposal that stands, and the level of each
-  key template.
+  each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand,
+  and the level of each key template.
 - When it reads your training load: the daily load, fitness, fatigue, form and ramp of
   a period of at most 180 days.
 - When it reads the methodology: the chosen methodology's file, with what it is meant

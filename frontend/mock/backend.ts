@@ -13658,7 +13658,7 @@ const SENT_TO_PROVIDER = [
   "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, the thresholds it was made with, the run's LTHR among them when the plan read it, and what was done against it: the activity that carried it out with its name, length and load, its time and load against the session's and its class, and for a key session how much of its work was in, below and above its target range and whether your heart rate went over its ceiling, or that it was missed.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, and the planned session it carried out with its title, length, load and class, or that nothing planned it.',
-  "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, an FTP proposal that stands, and the level of each key template.",
+  "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template.",
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
@@ -16020,6 +16020,8 @@ function coach(
  *   not-written      no report yet: "Write it now" writes one, which generates
  *   changing         the report changes at the press: the run stores a newer
  *                    one, and Generate waits for a second press
+ *   paces            as `generates`, with the run's threshold pace and the
+ *                    swim's CSS proposals standing after the FTP's
  *
  * A Generate sent the report shown makes its week from it: the scene's read
  * says "made" afterwards. Each scene keeps its report while this server runs.
@@ -16034,6 +16036,7 @@ const REPORT_SCENES = [
   'not-generated',
   'not-written',
   'changing',
+  'paces',
 ] as const
 type ReportScene = (typeof REPORT_SCENES)[number]
 
@@ -16110,16 +16113,38 @@ const reportSessionId = (serial: number) =>
 const reportActivityId = (serial: number) =>
   `0192b0c4-7a20-7000-8000-${String(serial).padStart(12, '0')}`
 
+/** The proposals of the run and the swim that stand, copied from `app/api/adaptation.py`. */
+const PACE_PROPOSALS: AdaptationReport['changes'] = [
+  {
+    part: 'run_proposal',
+    rule: 'pace_proposal_stands',
+    sentence:
+      'A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold.',
+    value: 271,
+    in_force: 280,
+  },
+  {
+    part: 'swim_proposal',
+    rule: 'css_proposal_stands',
+    sentence:
+      'A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold.',
+    value: 96.5,
+    in_force: 101,
+  },
+]
+
 /**
  * An invented report of the week from `monday`, written at `madeAt`; `later`
  * is the same week once the missed session's ride has come in, as a report
- * written again after a late sync.
+ * written again after a late sync; with `paces` the run's and the swim's
+ * proposals stand too.
  */
 function inventedReport(
   monday: string,
   serial: number,
   madeAt: string,
   later = false,
+  paces = false,
 ): AdaptationReport {
   const doneLoad = later ? 490 : 450
   // The week's days up to today: in a scene that judges the week under way,
@@ -16319,6 +16344,7 @@ function inventedReport(
         value: 262,
         in_force: 250,
       },
+      ...(paces ? PACE_PROPOSALS : []),
     ],
     levels: { bike_short_intervals: 2 },
   }
@@ -16378,7 +16404,15 @@ function reportStateOf(scene: ReportScene): ReportState {
       scene === 'not-generated' ||
       scene === 'not-written'
     found = {
-      report: withNone ? null : inventedReport(monday, 1, writtenAt(monday)),
+      report: withNone
+        ? null
+        : inventedReport(
+            monday,
+            1,
+            writtenAt(monday),
+            false,
+            scene === 'paces',
+          ),
       made: scene === 'made',
       newer:
         scene === 'changing'

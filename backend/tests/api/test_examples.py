@@ -32,7 +32,12 @@ from app.adaptation.inweek import (
     NOTHING,
     RULES,
 )
-from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
+from app.adaptation.weekly import (
+    BASIS_SENTENCES,
+    CSS_PROPOSAL_SENTENCE,
+    LEVEL_SENTENCES,
+    PACE_PROPOSAL_SENTENCE,
+)
 from app.api import (
     activities,
     adapt_week,
@@ -1457,6 +1462,16 @@ def test_the_adaptation_examples_name_templates_and_say_sentences_as_the_code_do
         assert one["sentence"] == LEVEL_SENTENCES[one["rule"]]
     (basis,) = [one for one in report["changes"] if one["part"] == "basis"]
     assert basis["sentence"] == BASIS_SENTENCES[basis["rule"]]
+    # Step A6 of stage 5: the run's and the swim's proposals, after the bike's.
+    assert [one["part"] for one in report["changes"]][-3:] == [
+        "proposal",
+        "run_proposal",
+        "swim_proposal",
+    ]
+    (pace,) = [one for one in report["changes"] if one["part"] == "run_proposal"]
+    (css,) = [one for one in report["changes"] if one["part"] == "swim_proposal"]
+    assert (pace["rule"], pace["sentence"]) == ("pace_proposal_stands", PACE_PROPOSAL_SENTENCE)
+    assert (css["rule"], css["sentence"]) == ("css_proposal_stands", CSS_PROPOSAL_SENTENCE)
 
 
 def test_the_adaptation_examples_say_what_the_rules_say() -> None:

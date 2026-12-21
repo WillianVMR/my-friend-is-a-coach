@@ -165,8 +165,8 @@ SENT_BY_TOOL: dict[str, str] = {
         "When it reads a weekly adaptation report: the week judged, its load against its "
         "target, each planned session with its title, length, load and class and the "
         "activity that carried it out, the activities nothing planned, the changes for the "
-        "next week each with its rule's sentence, an FTP proposal that stands, and the level "
-        "of each key template."
+        "next week each with its rule's sentence, the FTP, threshold pace and CSS proposals "
+        "that stand, and the level of each key template."
     ),
     "get_load_history": (
         "When it reads your training load: the daily load, fitness, fatigue, form and "
