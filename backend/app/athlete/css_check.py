@@ -5,7 +5,10 @@
 The measurement of step A4 of stage 5, for after the deploy. The local copy of the
 athlete's history holds no laps: they are fetched by step A3's pass, which the local
 copy never ran, so nothing real was measured before the step was built (R414), and
-this command is for a database that holds laps. Real swims are health data, so it
+this command is for a database that holds laps. The guards and the margin it measures
+were accepted by the athlete on 2026-12-21, as built, unmeasured: they are the writer's
+own arithmetic, with no published source, and this is where they first meet real
+swims. Real swims are health data, so it
 prints counts only: never a time, a pace, a date, a name, an id or a distance of one
 swim.
 

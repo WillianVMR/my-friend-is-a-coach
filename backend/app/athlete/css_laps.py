@@ -80,24 +80,25 @@ WORK = "work"
 EXACTLY_WITHIN = 0.25
 LENGTHS_WITHIN = 0.01
 
-# The 200's pace per 100 m has to be faster than the 400's by at least this many
-# percent of the 400's pace. Proposed, to be accepted by the athlete (step A4 of stage
-# 5). Source: the writer's own arithmetic, on the two-parameter model the test's formula
-# is (distance = CS x t + D'): the 200's pace over the 400's is 2 (200 - D') / (400 -
-# D'), so 2% faster is a D' of about 8 m. Below it the two laps are as good as one
-# pace, the kind of pair two sets swum at one effort give, and a CSS from them would be
-# a few seconds either way of a number that means nothing.
+# The 200's pace per 100 m has to be faster than the 400's by at least this many percent
+# of the 400's pace. Accepted by the athlete on 2026-12-21, as built (step A4 of stage
+# 5); accepted is not sourced, and nothing real was measured before the deploy (R414).
+# Source: the writer's own arithmetic, on the two-parameter model the test's formula is
+# (distance = CS x t + D'): the 200's pace over the 400's is 2 (200 - D') / (400 - D'),
+# so 2% faster is a D' of about 8 m. Below it the two laps are as good as one pace, the
+# kind of pair two sets swum at one effort give, and a CSS from them would be a few
+# seconds either way of a number that means nothing.
 APART_AT_LEAST_PERCENT = 2
-# And at most this many percent. Proposed, to be accepted by the athlete (step A4 of
-# stage 5). Source: the writer's own arithmetic on the same model: 12% faster is a D'
-# of about 43 m, more than a 200 m effort holds, so a 400 that much slower was not
-# swum as hard as the 200, and the CSS would come out 12% or more slower than the
-# 400's own pace. Not measured on any swimmer.
+# And at most this many percent. Accepted by the athlete on 2026-12-21, as built (step
+# A4 of stage 5); accepted is not sourced. Source: the writer's own arithmetic on the
+# same model: 12% faster is a D' of about 43 m, more than a 200 m effort holds, so a 400
+# that much slower was not swum as hard as the 200, and the CSS would come out 12% or
+# more slower than the 400's own pace. Not measured on any swimmer.
 APART_AT_MOST_PERCENT = 12
 
 # How far, in percent of the CSS in force, the proposal has to stand from it to be
-# more than in line with it. Proposed, to be accepted by the athlete (step A4 of stage
-# 5): the run's margin (`app.athlete.critical_speed.MARGIN_PERCENT`).
+# more than in line with it. Accepted by the athlete on 2026-12-21, as built (step A4
+# of stage 5): the run's margin (`app.athlete.critical_speed.MARGIN_PERCENT`).
 MARGIN_PERCENT = 2
 
 MARGIN_SHARE = MARGIN_PERCENT / 100

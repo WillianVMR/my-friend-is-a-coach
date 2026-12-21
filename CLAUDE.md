@@ -237,7 +237,9 @@ both sides on every push.
   worked out by `pace.css_from_test_times` and nowhere else, behind guards on how
   far apart the two paces are. `css_laps.evidence` and `thresholds.css_assessed`
   read it from the stored laps; the route and taking it as `estimated` go through
-  it, under `css_laps.MAY_BE_TAKEN`. Its limits stay proposed;
+  it, under `css_laps.MAY_BE_TAKEN`. Its guards (2% and 12%) and its 2% margin
+  were accepted by the athlete on 2026-12-21, as built; they are still the writer's
+  own arithmetic, not sourced, and nothing real was measured before the deploy.
   `python -m app.athlete.css_check` measures them on a database that holds laps
   (the local copy holds none).
   Numbers are computed by a bounded pass like the streams, never inside a request

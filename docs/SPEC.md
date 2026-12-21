@@ -5329,7 +5329,8 @@ Step A2's second half (2026-12-21), the backend:
 
 The swim's CSS is proposed the same way, from the laps of pool swims, since step A4 of
 stage 5 (8.4): the same verdicts, the same 2% and the same rule that only a faster
-value is proposed.
+value is proposed. Its guards and its 2% were accepted by the athlete on 2026-12-21, as
+built (8.4).
 
 ### 8.4 Swim
 
@@ -5384,15 +5385,17 @@ not kept (decided by the athlete on 2026-12-06, step 2 of stage 3).
   pace more than 12% faster; `out_of_bounds`. The CSS is 2 × (400's pace) − (200's
   pace), so a 200 faster by x% gives a CSS slower than the 400's pace by the same
   x%: `not_slower` follows from `too_alike` and is checked apart. Decided in whole
-  numbers (200 × T200 ≤ 98 × T400, both ends included). **Proposed**, for the athlete
-  to accept: 2% and 12% are the writer's own arithmetic on the two-parameter model
+  numbers (200 × T200 ≤ 98 × T400, both ends included). **Accepted by the athlete on
+  2026-12-21, as built** ("Accept as built"); accepted is not sourced: 2% and 12% are the writer's own arithmetic on the two-parameter model
   the formula is (distance = CS × t + D′), where the 200's pace over the 400's is
   2 (200 − D′) / (400 − D′): 2% is a D′ of about 8 m, 12% about 43 m. Not measured on
-  any swimmer (R415).
+  any swimmer, with no published source, and nothing real was measured before the
+  deploy (R414, R415).
 - **The verdict** against the CSS in force, as the run's (8.3): `no_fit`; `candidate`
   with none in force; `faster`, more than 2% faster, the only proposal; `in_line`,
   within 2% either way, both ends included; `slower`, never proposed. Decided in
-  whole half seconds. The 2% is the run's, proposed.
+  whole half seconds. The 2% is the run's, accepted by the athlete on 2026-12-21, as
+  built.
 - **Read from the database** (`css_laps.evidence`, `thresholds.css_assessed`): the
   two laps, how many pool swims of the period had their laps read, how many still
   wait for them (the laps' pass's own condition), and the assessment against the CSS
@@ -24634,8 +24637,8 @@ its example in `athlete-threshold-proposals.json` worked out by hand and checked
 first pace taken with none in force were accepted by the athlete on 2026-12-21, as
 built ("Accept as built"); the local history could not try them (R393), so the first
 real proposals come from production, and the constants the question did not name (the
-hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the screen (a frontend writer follows; until then the frontend's type
-check fails on the example), the weekly report and the coach naming the proposal (step
+hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the
+screen (a frontend writer follows; until then the frontend's type check fails on the example), the weekly report and the coach naming the proposal (step
 A6). Risks R393 to R395.
 
 **Step A3, a pool swim's laps read** (begun 2026-12-18). Plan approved by the
@@ -24674,8 +24677,9 @@ estimate, only the CSS proposed now and only under `faster` or `candidate` (3.1,
 the swim's entry of `GET /athlete/threshold-proposals` with its fixed sentences, and
 its example in `athlete-threshold-proposals.json`, worked out by hand and checked by
 `tests/api/test_examples.py` (16); the measuring command `app.athlete.css_check`. No
-migration. The guards' 2% and 12% and the verdict's 2% stay proposed until the review.
-Not yet: the screen, the frontend's type and the stand-in (a frontend writer follows;
+migration. The guards' 2% and 12% and the verdict's 2% were accepted by the athlete on
+2026-12-21, as built ("Accept as built"); they are still the writer's own arithmetic,
+not sourced, and nothing real was measured before the deploy (R414, R415). Not yet: the screen, the frontend's type and the stand-in (a frontend writer follows;
 until then the frontend's type check fails on the example), the weekly report and the
 coach naming the proposal (step A6), and the measurement on real laps, after the
 deploy. Risks R414 to R419.
@@ -25071,7 +25075,7 @@ percentage being the frontend's formatting; units in the field names.
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
 | R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
 | R414 | Nothing real was measured before the deploy (step A4 of stage 5): the local copy holds no laps, so how often a CSS stands on the athlete's swims, and where it lies against the CSS in force, is not known | The proposal may never stand, or stand where it misleads, and no one would know before the athlete sees it | `python -m app.athlete.css_check` prints both, as counts, on a database that holds laps; run after the deploy, and the guards revisited with its counts |
-| R415 | The guards (the 200's pace at least 2% and at most 12% faster than the 400's) are the writer's own arithmetic on the two-parameter model (a D′ of about 8 m to 43 m), not measured on any swimmer and not from a published 400/200 test's spread | A pair of real all-out laps outside them gives no CSS; a pair of unlike laps inside them gives one | Proposed, for the athlete to accept at the review; `css_check` counts the days refused by each guard |
+| R415 | The guards (the 200's pace at least 2% and at most 12% faster than the 400's) are the writer's own arithmetic on the two-parameter model (a D′ of about 8 m to 43 m), not measured on any swimmer and not from a published 400/200 test's spread | A pair of real all-out laps outside them gives no CSS; a pair of unlike laps inside them gives one | Open: accepted by the athlete on 2026-12-21, as built, still unsourced and unmeasured; `css_check` counts the days refused by each guard after the deploy |
 | R416 | A lap's hardness is unknown: a set in training is rarely swum all-out, and nothing says which was. A 400 swum easier than the 200 gives a CSS too slow; a 200 swum easier than the 400 gives one too fast, which the guards catch only when the two are less than 2% apart | A CSS proposed faster than the athlete can hold, if the 200 was the easier lap | Only a faster CSS is ever proposed and it never holds without the athlete's confirmation; the fixed sentence of what it assumes says so; the two laps and their days are shown |
 | R417 | The two laps may come from two swims weeks apart (pick (a)), so the CSS mixes two days' form | A CSS no single day's swimming showed | Accepted with the pick: the 90 days bound it, as the bike's and the run's estimates; pick (b), both from one swim, was the safer and rarer choice |
 | R418 | A lap is as Intervals.icu draws it: its distance as the device counted lengths, its moving time as the device stopped and started. A miscounted length makes a 375 m or 425 m set a 400 m one, or the reverse; times are taken in whole seconds, a half going up | A CSS off by a few seconds per 100 m, or a lap left out | Only distances of exactly 400 m and 200 m, a whole number of pool lengths, count; the probe found 177 of 182 work laps whole; the laps behind the proposal are shown with their days |
