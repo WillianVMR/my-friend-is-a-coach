@@ -454,6 +454,82 @@ def test_a_run_goes_by_the_athletes_threshold_pace_over_intervals_icus(
     assert paced(engine, run) == (pytest.approx(60.75), None, None, 250.0, "ours")
 
 
+# A hilly run: 45 minutes over 9,720 m, 3.6 m/s as recorded, at the athlete's 250 s/km
+# (4 m/s), with a grade factor of 1.1 (a made-up number, as the pass would store it).
+# On the flat its load is 0.75 x (3.6 / 4)^2 x 100 = 60.75; by its factor it covered
+# 9,720 x 1.1 = 10,692 m on the flat, 3.96 m/s: 0.75 x (3.96 / 4)^2 x 100 = 73.5075.
+HILLY: dict[str, Any] = {"moving_seconds": 2700, "distance_m": 9720.0, "grade_factor": 1.1}
+
+
+def test_a_hilly_runs_load_is_worked_out_on_its_distance_on_the_flat(
+    engine: Engine, athlete: Athlete
+) -> None:
+    confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
+    hilly = add_paced(engine, athlete, 20, "run", **HILLY, model_version=MODEL_VERSION)
+    flat = add_paced(
+        engine, athlete, 21, "run", **{**HILLY, "grade_factor": 1.0}, model_version=MODEL_VERSION
+    )
+
+    assert rebuild_activity_loads(engine) == 2
+
+    assert paced(engine, hilly) == (pytest.approx(73.5075), None, None, 250.0, "ours")
+    assert paced(engine, flat) == (pytest.approx(60.75), None, None, 250.0, "ours")
+    # Nothing changed, nothing written.
+    assert rebuild_activity_loads(engine) == 0
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param({"model_version": MODEL_VERSION - 1}, id="a factor of older formulas"),
+        pytest.param({"model_version": None}, id="a factor waiting to be computed again"),
+        pytest.param({"model_version": MODEL_VERSION, "indoor": True}, id="indoors"),
+        pytest.param({"model_version": MODEL_VERSION, "grade_factor": None}, id="without a factor"),
+    ],
+)
+def test_a_run_whose_factor_does_not_hold_keeps_its_recorded_distance(
+    engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
+    run = add_paced(engine, athlete, 20, "run", **{**HILLY, **values})
+
+    rebuild_activity_loads(engine)
+
+    assert paced(engine, run) == (pytest.approx(60.75), None, None, 250.0, "ours")
+
+
+def test_a_factor_computed_again_reaches_the_load_at_the_next_rebuild(
+    engine: Engine, athlete: Athlete
+) -> None:
+    confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
+    run = add_paced(engine, athlete, 20, "run", **HILLY, model_version=MODEL_VERSION - 1)
+    rebuild_activity_loads(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(model_version=MODEL_VERSION))
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert paced(engine, run)[0] == pytest.approx(73.5075)
+
+
+def test_a_swims_load_reads_no_grade_factor(engine: Engine, athlete: Athlete) -> None:
+    # A swim never has one from the pass; one written here by hand is not read.
+    swim = add_paced(
+        engine,
+        athlete,
+        20,
+        "swim",
+        distance_m=4050.0,
+        intervals_threshold_pace=1.25,
+        grade_factor=1.1,
+        model_version=MODEL_VERSION,
+    )
+
+    rebuild_activity_loads(engine)
+
+    assert paced(engine, swim)[0] == pytest.approx(72.9)
+
+
 def test_a_swim_goes_by_the_athletes_css(engine: Engine, athlete: Athlete) -> None:
     confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
     # 1,800 m in 1,809 s is exactly 100.5 s per 100 m: 1809 / 3600 x 1^3 x 100.

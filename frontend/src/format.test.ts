@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   formatDayOfInstant,
   formatDurationToTheSecond,
+  formatFactor,
   formatKilometres,
   formatPace,
   formatRange,
+  formatSecondsChangeRange,
   formatShareChange,
+  formatShareRange,
   formatWeekdayAndDay,
   formatWeekdayInFull,
 } from './format'
@@ -60,6 +63,14 @@ describe('a distance in kilometres, as the server gives it', () => {
 
   it('groups the thousands', () => {
     expect(formatKilometres(1000)).toBe('1,000 km')
+  })
+})
+
+describe('a factor, as the server gives it', () => {
+  it('keeps two decimals at least and three at most', () => {
+    expect(formatFactor(1.04)).toBe('1.04')
+    expect(formatFactor(1)).toBe('1.00')
+    expect(formatFactor(0.9851)).toBe('0.985')
   })
 })
 
@@ -132,5 +143,32 @@ describe('the day of an instant', () => {
   it('writes the day it fell on in the viewer’s zone, as a day is written', () => {
     expect(formatDayOfInstant('2026-11-10T21:14:00Z')).toBe('10 Nov 2026')
     expect(formatDayOfInstant('2026-09-01T23:59:00Z')).toBe('1 Sept 2026')
+  })
+})
+
+describe('a range of shares, as the server gives it (step B2 of stage 5)', () => {
+  it('writes the smaller first as percentages, with the sign once', () => {
+    expect(formatShareRange(0.97, 1.02)).toBe('97–102%')
+    expect(formatShareRange(0.81, 0.88)).toBe('81–88%')
+  })
+
+  it('keeps a tenth where the share has one', () => {
+    expect(formatShareRange(0.725, 0.8)).toBe('72.5–80%')
+  })
+
+  it('writes one percentage when both ends are the same', () => {
+    expect(formatShareRange(0.92, 0.92)).toBe('92%')
+  })
+})
+
+describe('a range of seconds added, as the server gives it (step B2 of stage 5)', () => {
+  it('writes each end with its direction, and the unit once', () => {
+    expect(formatSecondsChangeRange(2, 6)).toBe('+2 to +6 s')
+    expect(formatSecondsChangeRange(-3, 1.5)).toBe('\u22123 to +1.5 s')
+  })
+
+  it('writes no sign on zero, and one number when both ends are the same', () => {
+    expect(formatSecondsChangeRange(0, 4)).toBe('0 to +4 s')
+    expect(formatSecondsChangeRange(4, 4)).toBe('+4 s')
   })
 })

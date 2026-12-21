@@ -99,7 +99,8 @@
       "below": 120,
       "above": 48,
       "rest": 0,
-      "in_share": 0.825
+      "in_share": 0.825,
+      "pace_read": null
     },
     "work_unmeasured": null,
     "ceiling": null,

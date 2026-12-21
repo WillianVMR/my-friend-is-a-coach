@@ -165,6 +165,15 @@ both sides on every push.
   empty is what "still to fetch" means. Only the channels in `CHANNELS` are stored,
   and positions never are. A channel's bytes are written and read by
   `app/ingestion/encoding.py` (float64, NaN for a missing sample).
+- A pool swim's laps (`app/ingestion/laps.py`, spec 7.2) are fetched as the streams
+  are: one swim per transaction, a bounded batch, no cursor; `activity.laps_fetched_at`
+  and `activity.laps_error` both empty is what "still to fetch" means. Only pool swims
+  that count, by the one rule in `app/ingestion/sport.py` (`POOL_SWIM`) that the
+  probe `check --laps` reads too. They run wherever the streams' pass runs, and in
+  `POST /sync/streams` only in what the streams left of the batch's time. They are
+  stored as Intervals.icu gives them (`activity_lap`): its sets and rests, never its
+  lengths, a distance sometimes missing. The same laps twice write nothing; laps
+  that differ replace the swim's rows whole. Nothing reads them yet.
 - Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
   function of stored fields, applied to the athlete's whole history at the end of
   every reconciliation, and they write only what differs. Anything that sums or
@@ -180,10 +189,13 @@ both sides on every push.
   with the measurement that settled it. Change what normalized power, the power
   curve, a stream check, the time at each heart rate (`heart.time_at_heart_rate`)
   or the grade factor (`grade.py`) returns and you must raise `MODEL_VERSION` in
-  `compute.py`, which makes every activity due again (it is 4). The load is not
+  `compute.py`, which makes every activity due again (it is 5). The load is not
   among them: a changed load formula needs no new version, because the rebuild of
   the loads brings every stored load in line. A run's and a swim's load are pure
-  functions in `paced.py` and read no stream. The heart-rate load is
+  functions in `paced.py` and read no stream; a run's distance there is the one
+  `load.load_distance` gives, times its grade factor where it holds one of the
+  current formulas (`load.factor_used`), so a factor of older formulas is never
+  read. The heart-rate load is
   `heart.py`: the pass stores the seconds at each whole heart rate
   (`activity.hr_time`, packed by `encode_hr_time`) for every activity with a time
   and a heart-rate stream, whatever its sport, and every heart-rate load is worked
@@ -192,12 +204,17 @@ both sides on every push.
   comment, commit or document may say which one is the athlete's or that one fits.
   A run's grade factor (`grade.py`, spec 8.3) is stored by the same pass
   (`activity.grade_factor`) for a run outdoors with a time, a distance and an
-  altitude stream, and no load reads it yet. How a descent counts and the window
-  (`DESCENTS`, `WINDOW_M`) wait for the measurement `python -m
-  app.athlete.grade_check`: read-only, counts only, and it names only columns
-  every revision since 0006 has, reading Intervals.icu's fields from `raw`, since
-  the copy it is run on may be far behind. Intervals.icu's `gap` is kept as sent
-  (`activity.intervals_gap`); its unit is a Verify.
+  altitude stream. How a descent counts and the window (`DESCENTS`, `WINDOW_M`)
+  were settled by the measurement `python -m app.athlete.grade_check` and accepted
+  by the athlete, with the counts next to them: read-only, counts only, and it
+  names only columns every revision since 0006 has, reading Intervals.icu's fields
+  from `raw`, since the copy it is run on may be far behind. Intervals.icu's `gap`
+  is kept as sent (`activity.intervals_gap`) and read as metres per second (R349).
+  What reads the factor goes through `factor_used`: a run's load, its pace and
+  grade-adjusted pace (`load.run_paces`, on its page and the coach's
+  `get_activity`), the data check (`check.grade_adjusted_comparisons`) and a key
+  run's work, whose speed is multiplied by `grade.cost_ratios` second by second
+  (`app/adaptation/reads.py`).
   A run's best efforts from 3 to 30 minutes (`run_curve.py`, spec 8.3) are stored
   by the same pass as curves of kinds `run_distance` and `run_distance_flat`, as
   recorded and flat-equivalent, for a run outdoors; on the clock, a pause counting
@@ -283,6 +300,14 @@ both sides on every push.
   time from the first to the last day the server gives: it decides no start. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
+- An event's race day (`app/api/race_day.py`, spec 10.6, step B2 of stage 5) is
+  worked out when read by `app/planner/race.py` against the thresholds in force on
+  the athlete's today, and stored nowhere; it is no session of the week. Only an event
+  in force has one; anything else is not found with one sentence. Its fields carry
+  their units in their names, and `race_day_answer` is the one place that turns the
+  planner's `RaceDay` into words: the route and the coach's `get_race_day` both use it,
+  and the examples are made by it. The Calendar's days list their events (`state`
+  says whether one has a race day), so the frontend compares no dates.
 - The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
   only, read through `store.generated_weeks`, each as its newest plan stored it. A
   week's planned figures are worked out when read from the sessions that stand in
@@ -447,6 +472,17 @@ both sides on every push.
   athlete's, from the estimate shown with its evidence. What still waits is the
   sync's own two conditions (`streams.to_fetch`, `compute.to_compute`), not a
   third.
+- Since step A5 of stage 5 there are two estimates: the 20-minute one and one from
+  shorter efforts (`shorter_estimate`, a share of the cross-check's own fit, standing
+  only when `stands_alone`). The 20-minute one leads wherever it exists; the other
+  speaks only where there is none, or where that one is not above the FTP in force.
+  `Assessment.basis` says which a verdict rests on, and `Assessment.value` is what
+  taking it stores: `_hold_to_the_estimate` and the weekly report read those, never
+  `estimate.value` alone. The numbers of the second (`SHORTER_*`) are proposed and not
+  yet accepted by the athlete; tests read them, never their values. The stored row
+  says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
+  copy, counts only, read-only, on the columns of migration 0006 alone; never run it
+  yourself against a database with real training.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
@@ -622,6 +658,14 @@ both sides on every push.
   being none, so the Preferences section always sends them: the stored days, as
   stored, while the part is hidden, which it is unless the server offers them.
   The form checks nothing.
+- An event's race day (`app/planner/race.py`, spec 10.6) is pure and stands apart from
+  the planned sessions: no `PlannedSession`, nothing the validator reads, nothing
+  stored. Its numbers are `app/methodology/race/race_day.yaml` (spec 9.8), pinned by its
+  SHA-256 like the threshold tests and kept out of `methodology/files/` so no plan's hash
+  moves; the athlete accepted them on 2026-12-18. A range becomes whole
+  numbers through `targets.resolve` only. Change a number and you change the pinned hash
+  and the reference race days (`tests/planner/race_days.py --write`), with the athlete's
+  acceptance.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).

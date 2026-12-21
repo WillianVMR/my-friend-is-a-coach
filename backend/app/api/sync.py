@@ -1,16 +1,18 @@
 """Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
 - `POST /sync/run`: the days since the last sync, then the streams of what is
-  new, then our own numbers for what has streams, then each activity's load,
-  then the daily series of load and fitness.
+  new, then the laps of new pool swims, then our own numbers for what has
+  streams, then each activity's load, then the daily series of load and fitness.
 - `POST /sync/backfill`: the history, summaries only, then each activity's
   load and the daily series.
-- `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
-  the loads and the daily series.
+- `POST /sync/streams`: one bounded batch of streams, then of pool swims' laps in
+  what is left of its time, then one of numbers, then the loads and the daily
+  series.
   Repeated until nothing is pending, it finishes a backfill on a host that may
   cut a long request short.
 """
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -30,9 +32,12 @@ from app.athlete.daily import count_days, rebuild_daily_load
 from app.auth.session import require_session
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
+from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
+from app.ingestion.laps import LapsAlreadyRunning, fetch_missing_laps
 from app.ingestion.streams import (
+    BATCH_SECONDS,
     StreamsAlreadyRunning,
     count_pending,
     count_refused,
@@ -77,6 +82,16 @@ class StreamCounts(BaseModel):
     pending: int
 
 
+class LapCounts(BaseModel):
+    """A batch of pool swims' laps (spec 7.2), counted as the streams are."""
+
+    # Pool swims whose laps were read in this batch, and those refused.
+    fetched: int
+    failed: int
+    # Pool swims still waiting for their laps.
+    pending: int
+
+
 class ModelCounts(BaseModel):
     """Our own numbers for an activity: normalized power, load and curve (spec 8)."""
 
@@ -86,6 +101,8 @@ class ModelCounts(BaseModel):
 
 
 class StreamsBatch(StreamCounts):
+    # Null when another batch was fetching laps at the same moment.
+    laps: LapCounts | None
     # Null when another batch was computing at the same moment.
     model: ModelCounts | None
 
@@ -94,6 +111,8 @@ class SyncRun(SyncCounts):
     # Null when the streams could not be fetched this time. The sync itself
     # went through, and the streams stay pending for the next run.
     streams: StreamCounts | None
+    # Null when the laps could not be fetched this time; they stay pending.
+    laps: LapCounts | None
     model: ModelCounts | None
     # Activities set aside because another copy of the same workout counts
     # (spec 7.3). The number there is now, not what this run changed.
@@ -160,6 +179,9 @@ class SyncStatus(BaseModel):
     streams_pending: int
     # Activities whose streams Intervals.icu refused.
     streams_failed: int
+    # Pool swims still waiting for their laps, and those whose laps Intervals.icu refused.
+    laps_pending: int
+    laps_failed: int
     # Activities with streams whose numbers of ours are still to be computed.
     model_pending: int
     # Days covered by the stored series of load, fitness, fatigue and form.
@@ -200,7 +222,7 @@ def run(request: Request) -> SyncRun:
 
 
 def sync_once(request: Request) -> SyncRun:
-    """One sync and what follows at once: a batch of streams, of numbers, the loads, the series.
+    """One sync and what follows: a batch of streams, of laps, of numbers, the loads, the series.
 
     What Sync now's first call does and what the scheduled job does (spec 5.5),
     so that the two cannot drift apart. Every way it can fail is an HTTP error.
@@ -210,17 +232,24 @@ def sync_once(request: Request) -> SyncRun:
     # was told to accept those deletions.
     with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
         result = run_sync(engine, client, now=now)
+        started = time.monotonic()
         try:
             streams = fetch_missing_streams(engine, client, now=now)
         except IntervalsError, StreamsAlreadyRunning:
             # The sync is done and recorded. Streams are fetched one activity at
             # a time, so whatever is missing is simply still pending.
             streams = None
+        try:
+            lap_counts = _laps(engine, client, now, started)
+        except IntervalsError, LapsAlreadyRunning:
+            # The same for the laps, one pool swim at a time.
+            lap_counts = None
     model = _compute(engine, now)
     with Session(engine) as session:
         return SyncRun(
             **asdict(result),
             streams=StreamCounts(**asdict(streams)) if streams is not None else None,
+            laps=lap_counts,
             model=model,
             duplicates=count_duplicates(session),
         )
@@ -268,16 +297,23 @@ def backfill(
 
 @router.post("/streams", responses=_CANNOT_RUN)
 def streams(request: Request) -> StreamsBatch:
-    """Fetch the streams of activities that have none yet, then compute, one batch each.
+    """Fetch the streams of activities that have none yet, then pool swims' laps, then compute.
 
-    Newest first, and each part stops after some seconds. Repeat it until
-    `pending` and `model.pending` are both 0. Each activity is stored on its
-    own, so a batch that fails or is cut off keeps what it had already done.
+    One batch each, newest first. The streams stop after some seconds, the laps
+    after what the streams left of them, so the two share one bound. Repeat it
+    until `pending`, `laps.pending` and `model.pending` are all 0. Each activity
+    is stored on its own, so a batch that fails or is cut off keeps what it had
+    already done. `laps` is null when another batch was fetching laps.
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     with _intervals(request) as client:
+        started = time.monotonic()
         result = fetch_missing_streams(engine, client, now=now)
-    return StreamsBatch(**asdict(result), model=_compute(engine, now))
+        try:
+            lap_counts = _laps(engine, client, now, started)
+        except LapsAlreadyRunning:
+            lap_counts = None
+    return StreamsBatch(**asdict(result), laps=lap_counts, model=_compute(engine, now))
 
 
 @router.get("/status")
@@ -302,12 +338,20 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
         streams_pending=count_pending(session),
         streams_failed=count_refused(session),
+        laps_pending=laps.count_pending(session),
+        laps_failed=laps.count_refused(session),
         model_pending=count_to_compute(session),
         daily_load_days=count_days(session),
         duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
         refused=Deletions(**last_refusal) if last_refusal else None,
     )
+
+
+def _laps(engine: Engine, client: IntervalsClient, now: datetime, started: float) -> LapCounts:
+    """A batch of pool swims' laps in what the streams left of their time, which may be none."""
+    left = BATCH_SECONDS - (time.monotonic() - started)
+    return LapCounts(**asdict(fetch_missing_laps(engine, client, now=now, max_seconds=left)))
 
 
 def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
@@ -381,6 +425,8 @@ def _intervals(
         raise AlreadyRunning("A sync is already running") from None
     except StreamsAlreadyRunning:
         raise AlreadyRunning("Streams are already being fetched") from None
+    except LapsAlreadyRunning:
+        raise AlreadyRunning("Laps are already being fetched") from None
     except TooManyDeletions as refusal:
         detail = (
             refusal.sentence.removesuffix(".")

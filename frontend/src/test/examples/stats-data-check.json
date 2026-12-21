@@ -170,6 +170,55 @@
       }
     ]
   },
+  "grade_adjusted_pace": {
+    "pace_tolerance_share": 0.02,
+    "load_tolerance_share": 0.03,
+    "load_tolerance_points": 2.0,
+    "paces": {
+      "compared": 2,
+      "agreeing": 1
+    },
+    "loads_on_recorded_distance": {
+      "compared": 1,
+      "agreeing": 0
+    },
+    "loads_on_graded_distance": {
+      "compared": 1,
+      "agreeing": 1
+    },
+    "runs": [
+      {
+        "day": "2026-11-26",
+        "name": "Hilly tempo run",
+        "intervals_id": "i9100004",
+        "grade_factor": 1.04,
+        "grade_adjusted_pace": 288.461538,
+        "intervals_grade_adjusted_pace": 290.0,
+        "pace_difference": -1.538462,
+        "pace_agrees": true,
+        "intervals_pace_load": 63.4,
+        "load_on_recorded_distance": 58.2,
+        "load_on_recorded_distance_agrees": false,
+        "load_on_graded_distance": 62.9,
+        "load_on_graded_distance_agrees": true
+      },
+      {
+        "day": "2026-11-22",
+        "name": "Long run in the hills",
+        "intervals_id": "i9100005",
+        "grade_factor": 1.07,
+        "grade_adjusted_pace": 308.411215,
+        "intervals_grade_adjusted_pace": 295.0,
+        "pace_difference": 13.411215,
+        "pace_agrees": false,
+        "intervals_pace_load": null,
+        "load_on_recorded_distance": null,
+        "load_on_recorded_distance_agrees": null,
+        "load_on_graded_distance": null,
+        "load_on_graded_distance_agrees": null
+      }
+    ]
+  },
   "heart_rate": {
     "weighting_set": true,
     "load_tolerance_share": 0.03,

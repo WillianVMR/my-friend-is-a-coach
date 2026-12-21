@@ -167,12 +167,17 @@ function Connection({ status }: { status: SyncStatus }) {
       )}
 
       <ul className={styles.notes}>
-        {status.streams_pending === 0 && status.model_pending === 0 ? (
+        {status.streams_pending === 0 &&
+        status.laps_pending === 0 &&
+        status.model_pending === 0 ? (
           <li>Nothing is waiting to be fetched or worked out.</li>
         ) : (
           <>
             {status.streams_pending > 0 && (
               <li>{waits(status.streams_pending, 'streams')}</li>
+            )}
+            {status.laps_pending > 0 && (
+              <li>{waits(status.laps_pending, 'laps')}</li>
             )}
             {status.model_pending > 0 && (
               <li>{waits(status.model_pending, 'numbers')}</li>
@@ -183,6 +188,12 @@ function Connection({ status }: { status: SyncStatus }) {
           <li>
             Intervals.icu refused the streams of{' '}
             {countOf(status.streams_failed, 'activity', 'activities')}.
+          </li>
+        )}
+        {status.laps_failed > 0 && (
+          <li>
+            Intervals.icu refused the laps of{' '}
+            {countOf(status.laps_failed, 'pool swim', 'pool swims')}.
           </li>
         )}
         {status.duplicates > 0 && (

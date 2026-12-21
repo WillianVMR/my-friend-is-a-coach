@@ -50,10 +50,12 @@ from app.ingestion.encoding import decode_samples, encode_hr_time
 #    heart-rate stream gets it, whatever its sport.
 # 4: the grade factor of a run (`app.athlete.grade`). Every run that is not
 #    indoor and has a time, a distance and an altitude stream gets it.
-# 5: taken by the second half of step A1 of stage 5, built on its own branch.
+# 5: the grade factor over the window the measurement settled, 100 m in place of
+#    50 m (`app.athlete.grade.WINDOW_M`); step A1 of stage 5.
 # 6: a run's best efforts from 3 to 30 minutes (`app.athlete.run_curve`), as
-#    recorded and flat-equivalent. Every run that is not indoor and has a time
-#    and a distance stream gets them, the second with an altitude profile too.
+#    recorded and flat-equivalent; step A2 of stage 5. Every run that is not
+#    indoor and has a time and a distance stream gets them, the second with an
+#    altitude profile too.
 MODEL_VERSION = 6
 
 BATCH_ACTIVITIES = 200

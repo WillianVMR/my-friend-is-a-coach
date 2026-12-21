@@ -277,3 +277,134 @@ SPORT_SETTINGS: list[dict[str, Any]] = [
         "warmup_time": 600,
     },
 ]
+
+# --- a pool swim's intervals (stage 5, step A3) -------------------------------------------
+# Made-up swims and the intervals Intervals.icu might draw in them: what a pool
+# swim's intervals are is not known, so each shape the probe has to tell apart
+# has a swim of its own.
+
+
+def interval(
+    distance: float | None,
+    moving_time: float | None,
+    *,
+    kind: str | None = "WORK",
+    label: str | None = None,
+    **more: Any,
+) -> dict[str, Any]:
+    """One made-up interval, its kind (WORK, RECOVERY) as `type`."""
+    return {
+        "type": kind,
+        "label": label,
+        "distance": distance,
+        "moving_time": moving_time,
+        "elapsed_time": None if moving_time is None else moving_time + 7,
+        "average_speed": None if not moving_time or not distance else distance / moving_time,
+        "start_index": 13,
+        "end_index": 13 + int(moving_time or 0),
+        **more,
+    }
+
+
+def swim(activity_id: str, start: str, distance: float | None, **record: Any) -> dict[str, Any]:
+    """One made-up pool swim as the activity list gives it."""
+    return {
+        "id": activity_id,
+        "start_date_local": start,
+        "type": "Swim",
+        "name": "Invented pool swim",
+        "moving_time": 1777,
+        "elapsed_time": 2333,
+        "distance": distance,
+        "source": "GARMIN_CONNECT",
+        **record,
+    }
+
+
+# Its intervals are its lengths: four lengths of a 25 m pool, while the watch
+# counted two laps.
+SWIM_LAPS_AS_LENGTHS = swim(
+    "i700001",
+    "2026-11-21T06:31:00",
+    100.0,
+    pool_length=25.0,
+    lengths=4,
+    icu_lap_count=2,
+)
+INTERVALS_AS_LENGTHS: dict[str, Any] = {
+    "id": "i700001",
+    "analyzed": "2026-11-21T07:13:00Z",
+    "icu_intervals": [
+        interval(25.0, 23.4, average_heartrate=131),
+        interval(25.0, 24.1),
+        interval(25.0, 24.7),
+        interval(25.0, 23.9),
+    ],
+    "icu_groups": [],
+}
+
+# Its intervals are the sets the athlete swam, with a rest between them that
+# covers no distance and has no moving time; the watch's laps are the same.
+SWIM_LAPS_AS_SETS = swim(
+    "i700002",
+    "2026-11-19T06:32:00",
+    1450.0,
+    pool_length=25.0,
+    lengths=58,
+    icu_lap_count=7,
+)
+INTERVALS_AS_SETS: dict[str, Any] = {
+    "id": "i700002",
+    "analyzed": "2026-11-19T07:44:00Z",
+    "icu_intervals": [
+        interval(400.0, 377.3, label="Invented set label"),
+        interval(0.0, 0, kind="RECOVERY"),
+        interval(200.0, 183.6, label="Invented set label"),
+        interval(0.0, 0, kind="RECOVERY"),
+        interval(400.0, 379.9, label="Invented set label"),
+        interval(0.0, 0, kind="RECOVERY"),
+        interval(450.0, 431.2, label="Invented set label"),
+    ],
+    "icu_groups": [{"id": "invented-group", "count": 3}],
+}
+
+# One interval over the whole swim, its distance a little off the swim's and
+# not a whole number of the 50 m pool's lengths.
+SWIM_ONE_INTERVAL = swim(
+    "i700003",
+    "2026-11-17T06:33:00",
+    1000.0,
+    pool_length=50.0,
+    lengths=20,
+    icu_lap_count=1,
+)
+INTERVALS_ONE: dict[str, Any] = {
+    "id": "i700003",
+    "analyzed": "2026-11-17T07:55:00Z",
+    "icu_intervals": [interval(987.5, 1111.0)],
+    "icu_groups": None,
+}
+
+# No interval at all; its pool length came as text, and its lap count is zero.
+SWIM_NO_INTERVALS = swim(
+    "i700004",
+    "2026-11-15T06:34:00",
+    750.0,
+    pool_length="25m",
+    icu_lap_count=0,
+)
+INTERVALS_NONE: dict[str, Any] = {
+    "id": "i700004",
+    "analyzed": None,
+    "icu_intervals": [],
+    "icu_groups": [],
+}
+
+# A swim whose intervals the API refuses.
+SWIM_REFUSED = swim("i700005", "2026-11-13T06:35:00", 1200.0, pool_length=25.0)
+
+# Not asked: a swim in open water, and a ride.
+OPEN_WATER_SWIM: dict[str, Any] = {
+    **swim("i700006", "2026-11-20T07:36:00", 1900.0),
+    "type": "OpenWaterSwim",
+}

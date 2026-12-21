@@ -36,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import Sport
-from app.athlete.ftp import Assessment, Evidence, assess, estimate, evidence
+from app.athlete.ftp import Assessment, Evidence, assess, evidence
 from app.athlete.pace import (
     CSS_HIGHEST,
     CSS_LOWEST,
@@ -408,17 +408,23 @@ def _hold_to_the_estimate(
 ) -> None:
     """Raise unless `value` is the bike's FTP the athlete model estimates now.
 
-    The estimate is of the 90 days that end today, whatever day the value is
-    to hold from: that first day is the athlete's own statement. Neither the
-    verdict nor the rides still waiting play a part: an estimate below the FTP
-    in force, or without the cross-check's support, is still ours to take.
+    The estimate is the one the assessment of this moment rests on (its `basis`,
+    `app.athlete.ftp.assess`): the 20-minute one wherever it leads, the one from
+    shorter efforts where that one speaks (step A5 of stage 5). It is of the 90 days
+    that end today, held against the FTP in force today, whatever day the value is to
+    hold from: that first day is the athlete's own statement. Otherwise neither the
+    verdict nor the rides still waiting play a part: an estimate below the FTP in
+    force, or without the cross-check's support, is still ours to take.
+
+    The row stored says `estimated` and nothing more: the table's sources are three
+    (R379), so which of the two estimates was taken is not kept.
     """
     # Decided by the athlete on 2026-12-06, step 2 of stage 3: no proposals for
     # the run or the swim, so `estimated` stays the bike's FTP's alone.
     if (sport, kind) != (BIKE, "ftp"):
         raise Refused(ONLY_THE_FTP)
-    found = estimate(evidence(session, athlete.id, today).efforts)
-    if found is None or found.value != value:
+    found = ftp_assessed(session, athlete.id, today).assessment.value
+    if found is None or found != value:
         raise NotOurEstimate
 
 
@@ -434,8 +440,9 @@ class FtpAssessed:
 
 def ftp_assessed(session: Session, athlete_id: uuid.UUID, today: date) -> FtpAssessed:
     """What `GET /athlete/threshold-proposals` answers of the bike's FTP, read in one place: the
-    route and the weekly rules (step 5 of stage 4) both read it here. A proposal stands
-    when the verdict is `proposed`."""
+    route and the weekly rules (step 5 of stage 4) both read it here, and so does taking
+    the estimate (`confirm`). A proposal stands when the verdict is `proposed`, of the
+    estimate its `basis` names (step A5 of stage 5)."""
     held = in_force(confirmed(session, athlete_id, BIKE)["ftp"], today)
     found = evidence(session, athlete_id, today)
     # A confirmed FTP is always a whole number of watts (`check`).

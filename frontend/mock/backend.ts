@@ -26,6 +26,7 @@ import type {
   Backfill,
   Calendar,
   CalendarActivity,
+  CalendarEvent,
   CalendarMatch,
   CoachEvent,
   CoachSaid,
@@ -68,6 +69,12 @@ import type {
   GenerateSent,
   BriefSent,
   PlannedSport,
+  NamedTriathlonFormat,
+  RaceDay,
+  RaceLeg,
+  RaceTarget,
+  RaceThreshold,
+  RaceWarmup,
   WeekBriefOptions,
   WeekBriefSet,
   MissingCase,
@@ -105,6 +112,7 @@ import type {
   SessionDone,
   SessionStep,
   SessionWorkUnmeasured,
+  PaceRead,
   ShownDraft,
   ShownAbout,
   ShownMessage,
@@ -294,6 +302,116 @@ function pacedCheck(index: number, sport: 'run' | 'swim'): PacedActivityCheck {
   }
 }
 
+/**
+ * The runs of the grade-adjusted check, newest first. Every one is invented:
+ * a factor, our pace on the flat, Intervals.icu's where it sent one, and the
+ * loads where it sent a load from pace. Which agree is said here as the
+ * server would say it, within 2% for a pace and 3% or 2 points for a load.
+ */
+const GRADE_ADJUSTED_RUNS: {
+  back: number
+  name: string | null
+  factor: number
+  ours: number
+  theirs: number | null
+  loads: { theirs: number; recorded: number; graded: number } | null
+}[] = [
+  {
+    back: 4,
+    name: 'Easy run',
+    factor: 1.04,
+    ours: 320.51,
+    theirs: 318,
+    loads: { theirs: 44.2, recorded: 40.1, graded: 43.6 },
+  },
+  {
+    back: 9,
+    name: 'Hill repeats',
+    factor: 1.11,
+    ours: 281.98,
+    theirs: 296,
+    loads: { theirs: 71.5, recorded: 62.3, graded: 70.9 },
+  },
+  {
+    back: 11,
+    name: 'Easy run',
+    factor: 1.03,
+    ours: 325.24,
+    theirs: null,
+    loads: { theirs: 39.8, recorded: 37.0, graded: 39.4 },
+  },
+  {
+    back: 18,
+    name: null,
+    factor: 1.06,
+    ours: 309.43,
+    theirs: 306.5,
+    loads: null,
+  },
+  {
+    back: 25,
+    name: 'Trail run on the ridge',
+    factor: 1.15,
+    ours: 335.65,
+    theirs: 331,
+    loads: { theirs: 88.0, recorded: 76.2, graded: 84.1 },
+  },
+]
+
+function gradeAdjustedChecks(scene: Scene): DataCheck['grade_adjusted_pace'] {
+  const paceAgrees = (ours: number, theirs: number) =>
+    Math.abs(ours - theirs) <= theirs * 0.02
+  const loadAgrees = (ours: number, theirs: number) =>
+    Math.abs(ours - theirs) <= Math.max(theirs * 0.03, 2)
+  // Under `?rides=none` no run was compared, so the empty state can be seen.
+  const runs =
+    scene === 'none'
+      ? []
+      : GRADE_ADJUSTED_RUNS.map((run, index) => ({
+          day: dayBefore(run.back),
+          name: run.name,
+          intervals_id: `i${8_700_000 + index}`,
+          grade_factor: run.factor,
+          grade_adjusted_pace: run.ours,
+          intervals_grade_adjusted_pace: run.theirs,
+          pace_difference: mapNull(run.theirs, (theirs) =>
+            round(run.ours - theirs),
+          ),
+          pace_agrees: mapNull(run.theirs, (theirs) =>
+            paceAgrees(run.ours, theirs),
+          ),
+          intervals_pace_load: run.loads?.theirs ?? null,
+          load_on_recorded_distance: run.loads?.recorded ?? null,
+          load_on_recorded_distance_agrees: mapNull(run.loads, (loads) =>
+            loadAgrees(loads.recorded, loads.theirs),
+          ),
+          load_on_graded_distance: run.loads?.graded ?? null,
+          load_on_graded_distance_agrees: mapNull(run.loads, (loads) =>
+            loadAgrees(loads.graded, loads.theirs),
+          ),
+        }))
+  const countOf = (verdicts: (boolean | null)[]) => {
+    const compared = verdicts.filter((one) => one !== null)
+    return {
+      compared: compared.length,
+      agreeing: compared.filter(Boolean).length,
+    }
+  }
+  return {
+    pace_tolerance_share: 0.02,
+    load_tolerance_share: 0.03,
+    load_tolerance_points: 2,
+    paces: countOf(runs.map((run) => run.pace_agrees)),
+    loads_on_recorded_distance: countOf(
+      runs.map((run) => run.load_on_recorded_distance_agrees),
+    ),
+    loads_on_graded_distance: countOf(
+      runs.map((run) => run.load_on_graded_distance_agrees),
+    ),
+    runs,
+  }
+}
+
 /** Each group of the heart-rate check: its names, its day of the week, its loads. */
 const HEART_RATE_GROUPS: Record<
   HeartRateGroup,
@@ -457,6 +575,7 @@ function dataCheck(scene: Scene, weighted: boolean): DataCheck {
         b.day.localeCompare(a.day),
       ),
     },
+    grade_adjusted_pace: gradeAdjustedChecks(scene),
     heart_rate: heartRateChecks(weighted),
   }
 }
@@ -675,6 +794,8 @@ interface SyncState {
   /** How many imports this scene has had since the server started. */
   imports: number
   streamsPending: number
+  /** Pool swims waiting for their laps: one in ten of what comes in, invented. */
+  lapsPending: number
   modelPending: number
   /** Activities stored here. */
   stored: number
@@ -700,6 +821,7 @@ function freshSync(history: History): SyncState {
       backfill: null,
       imports: 0,
       streamsPending: 0,
+      lapsPending: 0,
       modelPending: 0,
       stored: 0,
       missing: 0,
@@ -739,6 +861,7 @@ function freshSync(history: History): SyncState {
     },
     imports: 0,
     streamsPending: 0,
+    lapsPending: 0,
     modelPending: 0,
     stored: STORED,
     missing: history === 'gone' ? 12 : 0,
@@ -778,6 +901,8 @@ function syncStatus(history: History): SyncStatus {
     last_backfill: sync.backfill,
     streams_pending: sync.streamsPending,
     streams_failed: any ? 1 : 0,
+    laps_pending: sync.lapsPending,
+    laps_failed: 0,
     model_pending: sync.modelPending,
     daily_load_days: any ? DAYS : 0,
     duplicates: any ? 2 : 0,
@@ -816,10 +941,12 @@ function syncRun(history: History): { status: number; body: unknown } {
   sync.oldest = dayBefore(14 + Math.floor(sinceTheLast / 86_400_000))
   sync.lastSucceededAt = new Date().toISOString()
   sync.streamsPending = 120
+  sync.lapsPending = 12
   sync.modelPending = 120
   const run: SyncRun = {
     ...FOUND,
     streams: { fetched: BATCH, failed: 0, pending: sync.streamsPending },
+    laps: { fetched: 0, failed: 0, pending: sync.lapsPending },
     model: { computed: BATCH, pending: sync.modelPending },
     duplicates: 2,
   }
@@ -873,6 +1000,7 @@ function syncBackfill(
   }
   // An import fetches no streams: what it brought in waits for a batch.
   sync.streamsPending += counts.activities_created
+  sync.lapsPending += Math.floor(counts.activities_created / 10)
   sync.modelPending += counts.activities_created
   const found: Backfill = {
     ...counts,
@@ -916,13 +1044,18 @@ function syncStreams(history: History): { status: number; body: unknown } {
   const sync = syncOf(history)
   if (history === 'cut' && sync.imports > 0) return UNREACHABLE
   const fetched = Math.min(BATCH, sync.streamsPending)
+  // The laps have what the streams left of the batch's time: none while a
+  // whole batch of streams is fetched, as on the real server.
+  const laps = fetched < BATCH ? Math.min(BATCH, sync.lapsPending) : 0
   const computed = Math.min(BATCH, sync.modelPending)
   sync.streamsPending -= fetched
+  sync.lapsPending -= laps
   sync.modelPending -= computed
   const batch: StreamsBatch = {
     fetched,
     failed: 0,
     pending: sync.streamsPending,
+    laps: { fetched: laps, failed: 0, pending: sync.lapsPending },
     model: { computed, pending: sync.modelPending },
   }
   return { status: 200, body: batch }
@@ -966,6 +1099,13 @@ interface Invented {
     rest: number
     share: number
   }
+  /** A run's place, where Intervals.icu says it: indoors or out. */
+  indoor?: boolean
+  /**
+   * A run outdoors with altitude: its grade factor of the current formulas,
+   * which gives its grade-adjusted pace (spec 8.3). A run without one has none.
+   */
+  grade?: number
 }
 
 /** What is done on each day of a week, Monday first. */
@@ -1006,6 +1146,9 @@ const WEEKLY: Invented[][] = [
       load: 41,
       // On the athlete's own threshold pace, which Intervals.icu does not use.
       paced: { pace: 258, whose: 'ours', theirs: -4.5 },
+      // Outdoors over hills: a grade-adjusted pace faster than the recorded one.
+      indoor: false,
+      grade: 1.04,
     },
     {
       at: '21:30',
@@ -1061,6 +1204,8 @@ const WEEKLY: Invented[][] = [
       minutes: 95,
       km: 17.2,
       load: 96,
+      // On the treadmill: a pace as recorded and no grade-adjusted pace.
+      indoor: true,
     },
   ],
 ]
@@ -1468,12 +1613,14 @@ function calendarWeek(
   sports: SportScene,
   weighted: boolean,
   scene: Scene,
+  inputs: Inputs,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
   const days = Array.from({ length: 7 }, (_, offset) => {
     const day = dayAt(monday + offset * DAY_MS)
     return {
       day,
+      events: eventsOnCalendar(inputs, day),
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
       activities: activitiesOn(day, sports, weighted, scene),
     }
@@ -1517,6 +1664,7 @@ function calendar(
   weighted: boolean,
   scene: Scene,
   readinessScene: ReadinessScene,
+  inputs: Inputs,
 ): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
@@ -1528,7 +1676,7 @@ function calendar(
     monday <= startOf(to);
     monday += 7 * DAY_MS
   ) {
-    weeks.push(calendarWeek(monday, planScene, sports, weighted, scene))
+    weeks.push(calendarWeek(monday, planScene, sports, weighted, scene, inputs))
   }
   const first = weeks[0]?.first_day ?? from
   const last = weeks.at(-1)?.last_day ?? to
@@ -1933,12 +2081,21 @@ function activity(
     indoor:
       one.sport === 'bike'
         ? one.type === 'VirtualRide' || one === WATCH_COPY
-        : null,
+        : (one.indoor ?? null),
     device: deviceOf(one),
     moving_seconds: listed.seconds,
     elapsed_seconds:
       seconds === null ? null : seconds + Math.round(seconds * 0.04),
     distance_m: listed.distance_m,
+    // The server's work, done here as the stand-in for it: a run's moving time
+    // over its distance, and that over its grade factor outdoors.
+    pace: paceOf(one, listed.seconds, listed.distance_m),
+    grade_adjusted_pace:
+      one.grade === undefined
+        ? null
+        : mapNull(paceOf(one, listed.seconds, listed.distance_m), (pace) =>
+            round(pace / (one.grade ?? 1)),
+          ),
     // Nothing recorded of an entry typed in by hand.
     average_heartrate: seconds === null ? null : 118 + (serial % 30),
     average_watts: watts,
@@ -1977,6 +2134,20 @@ function activity(
     ...plannedOf(id, day, planScene, sports, weighted, scene),
   }
 }
+
+/** A run's pace in seconds per km, as the server gives it; none on anything else. */
+function paceOf(
+  one: Invented,
+  seconds: number | null,
+  metres: number | null,
+): number | null {
+  if (one.sport !== 'run' || seconds === null || !metres) return null
+  return round((seconds / metres) * 1000)
+}
+
+/** The value worked out from one that may be missing. */
+const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
+  value === null ? null : then(value)
 
 /** The planned session an invented activity carried out, or whether it is unplanned. */
 function plannedOf(
@@ -2065,6 +2236,13 @@ function choose(
  *   none          no ride reaches 20 minutes, and one ride still waits
  *   first         no FTP confirmed yet: the estimate is a candidate for the first
  *   unnamed       the ride of the best 20 minutes has no name, and two rides wait
+ *   shorter       the best 20 minutes in line with the FTP, the shorter
+ *                 efforts above it: the proposal rests on them
+ *   shorter-only  no ride reaches 20 minutes; the shorter efforts alone
+ *                 propose a new FTP
+ *
+ * Wherever the shorter efforts reach from 5 minutes or less to 12 minutes or
+ * more, they give an estimate of their own too (95% of their critical power).
  *
  * Each scene keeps thresholds of its own while this server runs.
  */
@@ -2076,6 +2254,8 @@ const SCENES = [
   'none',
   'first',
   'unnamed',
+  'shorter',
+  'shorter-only',
 ] as const
 type Scene = (typeof SCENES)[number]
 
@@ -2525,7 +2705,8 @@ function confirmThreshold(
   }
   const ftp = one.sport === 'bike' && one.kind === 'ftp'
   if (said.source === 'estimated' && !ftp) return refuse(ONLY_THE_FTP)
-  if (said.source === 'estimated' && value !== estimateOf(scene)?.value) {
+  // Held to the estimate the verdict rests on, as the server holds it.
+  if (said.source === 'estimated' && value !== restingValue(scene)) {
     return {
       status: 409,
       body: {
@@ -2641,6 +2822,20 @@ const RIDES: Record<
     rides: 11,
     waiting: 2,
   },
+  shorter: {
+    best: 266,
+    criticalPower: 280,
+    named: true,
+    rides: 10,
+    waiting: 0,
+  },
+  'shorter-only': {
+    best: null,
+    criticalPower: 280,
+    named: true,
+    rides: 6,
+    waiting: 1,
+  },
 }
 
 /** The efforts from 3 to 15 minutes of the default scene, and how many days back each was. */
@@ -2678,14 +2873,53 @@ function estimateOf(scene: Scene) {
           difference: (criticalPower - watts) / watts,
           tolerance: 0.03,
           supports: (criticalPower - watts) / watts >= -0.03,
-          efforts: EFFORTS.map(([seconds, power, back]) => ({
-            seconds,
-            watts: round((power * criticalPower) / 258),
-            day: dayBefore(back),
-          })),
+          efforts: effortsOf(criticalPower),
         }
   return { best, watts, value: Math.round(watts), crossCheck }
 }
+
+/** The efforts of a fit of this critical power, as the default scene's are scaled. */
+const effortsOf = (criticalPower: number) =>
+  EFFORTS.map(([seconds, power, back]) => ({
+    seconds,
+    watts: round((power * criticalPower) / 258),
+    day: dayBefore(back),
+  }))
+
+/**
+ * The estimate from shorter efforts of a scene: 95% of the critical power,
+ * where the efforts reach far enough to stand alone (all the scenes that have
+ * a critical power do).
+ */
+function shorterOf(scene: Scene, inForce: number | null) {
+  const { criticalPower } = RIDES[scene]
+  if (criticalPower === null) return null
+  const watts = criticalPower * 0.95
+  const value = Math.round(watts)
+  return {
+    value,
+    watts,
+    share: 0.95,
+    critical_power: criticalPower,
+    difference: inForce === null ? null : (value - inForce) / inForce,
+    margin: 0.02,
+    efforts: effortsOf(criticalPower),
+    assumes:
+      'This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low.',
+  }
+}
+
+/** The whole watts of the estimate a scene's verdict rests on, if any. */
+function restingValue(scene: Scene): number | null {
+  const proposal = thresholdProposals(scene).proposals[0]!
+  if (proposal.basis === 'twenty_minutes') return proposal.estimate!.value
+  if (proposal.basis === 'shorter_efforts') return proposal.shorter!.value
+  return null
+}
+
+/** Where a difference stands against the margin, roughly as the server decides it. */
+const standingOf = (difference: number, margin: number) =>
+  difference > margin ? 'above' : difference < -margin ? 'below' : 'in_line'
 
 /**
  * What the rides show, held against the FTP in force in the scene at this
@@ -2699,14 +2933,32 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
     sport: 'bike',
     kind: 'ftp',
     verdict: 'no_estimate',
+    basis: null,
     in_force: inForce,
     first_day: dayBefore(89),
     last_day: dayBefore(0),
     rides: rides.rides,
     waiting: rides.waiting,
     estimate: null,
+    shorter: shorterOf(scene, inForce),
   }
+  const { shorter } = proposal
+  const shorterAbove =
+    shorter?.difference != null &&
+    standingOf(shorter.difference, shorter.margin) === 'above'
   const estimate = estimateOf(scene)
+  if (estimate === null && shorter !== null) {
+    // The shorter efforts alone: they speak where no ride reaches 20 minutes.
+    proposal.basis = 'shorter_efforts'
+    proposal.verdict =
+      shorter.difference === null
+        ? 'candidate'
+        : shorterAbove
+          ? 'proposed'
+          : standingOf(shorter.difference, shorter.margin) === 'below'
+            ? 'below'
+            : 'in_line'
+  }
   if (estimate !== null) {
     const margin = 0.02
     const difference =
@@ -2722,7 +2974,12 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
             ? 'below'
             : 'in_line'
     const ride = rideOfTheBest()
-    proposal.verdict = verdict
+    // The 20 minutes lead, unless they are not above the FTP and the
+    // shorter efforts are.
+    const shorterLeads =
+      shorterAbove && (verdict === 'in_line' || verdict === 'below')
+    proposal.verdict = shorterLeads ? 'proposed' : verdict
+    proposal.basis = shorterLeads ? 'shorter_efforts' : 'twenty_minutes'
     proposal.estimate = {
       value: estimate.value,
       watts: estimate.watts,
@@ -2803,6 +3060,15 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 week" moves, adds or replaces lies inside one, and no
  *                 single day, preference or goal of its own
  *                 (`/planning?plan=under-way`)
+ *   race-day      events to look at a race day by (step B2 of stage 5): a
+ *                 half triathlon, A, in force two and a half weeks ahead with
+ *                 every threshold; a 10K run, C, in force some three weeks
+ *                 ahead, answered as if the run's threshold pace were not
+ *                 set; and a gran fondo, A, past, which has no race day. The
+ *                 Calendar lists them on their days
+ *                 (`/calendar?inputs=race-day`, and on a phone the week of
+ *                 one, `/calendar?inputs=race-day&day=<its day>`). Its week,
+ *                 its single days and its preferences are the first scene's
  *   closed-day    as under-way, but today's weekday has no window, so that
  *                 the week's session of today stands on a day with no
  *                 window, as the adapt scene `closed-day` says; the default
@@ -2838,6 +3104,7 @@ const INPUTS = [
   'marker-event',
   'under-way',
   'closed-day',
+  'race-day',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -3012,6 +3279,30 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         ),
         invented('Made-up Summer Classic', 238, null, 420, 'A', 'active'),
       ]
+    case 'race-day':
+      return [
+        invented(
+          'Made-up Bay Half',
+          17,
+          legsAddedUp(HALF),
+          null,
+          'A',
+          'active',
+          'triathlon',
+          'half',
+          HALF,
+        ),
+        invented(
+          'Made-up Riverside 10K',
+          24,
+          10,
+          null,
+          'C',
+          'active',
+          'running',
+        ),
+        invented('Made-up Autumn Gran Fondo', -26, 120, 300, 'A', 'active'),
+      ]
     case 'marker-event':
       // In the tenth or eleventh week after this one, whatever today is.
       return [
@@ -3023,6 +3314,7 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
 }
 
 const OLYMPIC: TriathlonLegs = { swim_km: 1.5, bike_km: 40, run_km: 10 }
+const HALF: TriathlonLegs = { swim_km: 1.9, bike_km: 90, run_km: 21.1 }
 
 /** A triathlon's legs added up, to the metre, as the server adds them. */
 const legsAddedUp = (legs: TriathlonLegs) =>
@@ -3144,6 +3436,436 @@ function markersOf(inputs: Inputs): StoredMarker[] {
     storedMarkers.set(inputs, found)
   }
   return found
+}
+
+// --- an event's race day (step B2 of stage 5) --------------------------------------------------
+
+/**
+ * The events of a day as the Calendar lists them: those not set aside, in
+ * force or past, by priority, A first, then name, as the server orders them.
+ */
+function eventsOnCalendar(inputs: Inputs, day: string): CalendarEvent[] {
+  return eventsOf(inputs)
+    .filter((one) => one.date === day && one.status === 'active')
+    .sort(
+      (a, b) =>
+        a.priority.localeCompare(b.priority) || a.name.localeCompare(b.name),
+    )
+    .map((one) => ({
+      id: one.id,
+      name: one.name,
+      priority: one.priority,
+      discipline: one.discipline,
+      state: stateOf(one) === 'in_force' ? 'in_force' : 'past',
+    }))
+}
+
+const A_RACE_DAY = /^GET \/api\/v1\/goals\/([^/]+)\/race-day$/
+
+/** The server's sentence, copied from `app/api/race_day.py`. */
+const NO_RACE_DAY = {
+  status: 404,
+  body: { detail: 'There is no race day for that goal' },
+}
+
+/** The server's fixed sentence of what the numbers rest on (`BASIS`). */
+const RACE_BASIS =
+  "The ranges are those of the methodology's race-day file, proposed from the sources it names; the numbers are worked out from the thresholds in force today."
+
+/** The server's fixed sentences, copied from `app/planner/race.py`. */
+const HEART_RATE_LAGS =
+  'Heart rate lags in the first minutes of an effort: the range of power says the effort.'
+const RIDE_NEEDS_A_DURATION =
+  "The ride's range needs the event's duration: no speed is assumed from its distance."
+const SWIM_NEEDS_A_DISTANCE =
+  "The swim's range needs the event's distance: no speed is assumed from its duration."
+const RACE_MISSING: Record<RaceThreshold, string> = {
+  ftp: "The FTP is not set, so the ride's range of power is not worked out.",
+  lthr: "The bike's LTHR is not set, so the ride's heart rates are not worked out.",
+  threshold_pace:
+    "The run's threshold pace is not set, so the run's paces are not worked out.",
+  run_lthr:
+    "The run's LTHR is not set, so the run's heart rate ceiling is not worked out.",
+  css: "The CSS is not set, so the swim's paces are not worked out.",
+}
+
+/** The thresholds a race day is worked out against, made up; null for one not set. */
+type RaceThresholds = Record<RaceThreshold, number | null>
+
+const RACE_THRESHOLDS: RaceThresholds = {
+  ftp: 240,
+  lthr: 158,
+  threshold_pace: 270,
+  run_lthr: 166,
+  css: 100,
+}
+
+/**
+ * The thresholds of an event's race day. The stand-in answers the 10K of the
+ * `race-day` scene as if the run's threshold pace were not set, so that a race
+ * day with a threshold missing and one with every threshold stand on one
+ * Calendar; the server has one set of thresholds for the athlete.
+ */
+const raceThresholdsOf = (event: StoredEvent): RaceThresholds =>
+  event.name === 'Made-up Riverside 10K'
+    ? { ...RACE_THRESHOLDS, threshold_pace: null }
+    : RACE_THRESHOLDS
+
+/** A row's range, made up: shares of the bike's LTHR (and of FTP), of the threshold speed, or seconds added to the CSS. */
+type RaceRange =
+  | { anchor: 'lthr'; range: [number, number]; power: [number, number] }
+  | { anchor: 'threshold_pace'; range: [number, number] }
+  | { anchor: 'css'; range: [number, number] }
+
+const whole = (value: number) => Math.round(value)
+
+function raceTarget(range: RaceRange, at: RaceThresholds): RaceTarget {
+  const [low, high] = range.range
+  const none = {
+    share_of_anchor: null,
+    css_offset_s_per_100m: null,
+    target_bpm: null,
+    target_s_per_km: null,
+    target_s_per_100m: null,
+    power_share_of_ftp: null,
+    power_watts: null,
+  }
+  switch (range.anchor) {
+    case 'lthr': {
+      const { lthr, ftp } = at
+      return {
+        ...none,
+        anchor: 'lthr',
+        share_of_anchor: range.range,
+        target_bpm:
+          lthr === null ? null : [whole(lthr * low), whole(lthr * high)],
+        power_share_of_ftp: range.power,
+        power_watts:
+          ftp === null
+            ? null
+            : [whole(ftp * range.power[0]), whole(ftp * range.power[1])],
+      }
+    }
+    case 'threshold_pace': {
+      const pace = at.threshold_pace
+      return {
+        ...none,
+        anchor: 'threshold_pace',
+        share_of_anchor: range.range,
+        // A share of the speed: the faster end is the larger share.
+        target_s_per_km:
+          pace === null ? null : [whole(pace / high), whole(pace / low)],
+      }
+    }
+    case 'css': {
+      const { css } = at
+      return {
+        ...none,
+        anchor: 'css',
+        css_offset_s_per_100m: range.range,
+        target_s_per_100m:
+          css === null ? null : [whole(css + low), whole(css + high)],
+      }
+    }
+  }
+}
+
+/** A triathlon's rows by format, made up; a custom one takes the half's. */
+const TRIATHLON_ROWS: Record<
+  NamedTriathlonFormat,
+  {
+    swim: [number, number]
+    bike: [number, number]
+    power: [number, number]
+    run: [number, number]
+    ceiling: number | null
+  }
+> = {
+  sprint: {
+    swim: [-1, 2],
+    bike: [0.9, 0.95],
+    power: [0.88, 0.95],
+    run: [0.95, 1],
+    ceiling: null,
+  },
+  olympic: {
+    swim: [0, 4],
+    bike: [0.87, 0.92],
+    power: [0.83, 0.9],
+    run: [0.92, 0.97],
+    ceiling: null,
+  },
+  half: {
+    swim: [2, 6],
+    bike: [0.81, 0.88],
+    power: [0.77, 0.83],
+    run: [0.86, 0.91],
+    ceiling: 0.92,
+  },
+  full: {
+    swim: [4, 8],
+    bike: [0.75, 0.82],
+    power: [0.7, 0.76],
+    run: [0.8, 0.85],
+    ceiling: 0.88,
+  },
+}
+
+/** What a leg needs and is not set, in the server's order. */
+function raceMissing(
+  sport: PlannedSport,
+  at: RaceThresholds,
+  ceiling: boolean,
+): RaceThreshold[] {
+  const needed: RaceThreshold[] =
+    sport === 'bike'
+      ? ['ftp', 'lthr']
+      : sport === 'run'
+        ? ['threshold_pace', ...(ceiling ? (['run_lthr'] as const) : [])]
+        : ['css']
+  return needed.filter((name) => at[name] === null)
+}
+
+function raceLeg(
+  sport: PlannedSport,
+  row: string,
+  range: RaceRange,
+  ceiling: number | null,
+  at: RaceThresholds,
+  metres: number | null,
+  seconds: number | null,
+): RaceLeg {
+  const target = raceTarget(range, at)
+  const missing = raceMissing(sport, at, ceiling !== null)
+  const paces = target.target_s_per_km ?? target.target_s_per_100m
+  const per = sport === 'swim' ? 100 : 1000
+  return {
+    sport,
+    row,
+    distance_m: metres,
+    duration_seconds: seconds,
+    target,
+    hr_ceiling:
+      ceiling === null
+        ? null
+        : {
+            share_of_run_lthr: ceiling,
+            ceiling_bpm:
+              at.run_lthr === null ? null : whole(at.run_lthr * ceiling),
+          },
+    time_seconds:
+      sport === 'bike' || metres === null || paces === null
+        ? null
+        : [whole((paces[0] * metres) / per), whole((paces[1] * metres) / per)],
+    missing,
+    sentences: missing.map((name) => RACE_MISSING[name]),
+  }
+}
+
+function noRaceLeg(
+  sport: PlannedSport,
+  metres: number | null,
+  seconds: number | null,
+  sentence: string,
+): RaceLeg {
+  return {
+    sport,
+    row: null,
+    distance_m: metres,
+    duration_seconds: seconds,
+    target: null,
+    hr_ceiling: null,
+    time_seconds: null,
+    missing: [],
+    sentences: [sentence],
+  }
+}
+
+/** A warm-up in one sport, made up: an easy stretch, then a few short efforts at the race's range. */
+function raceWarmup(
+  sport: PlannedSport,
+  race: RaceRange,
+  at: RaceThresholds,
+): RaceWarmup {
+  const easy: RaceRange =
+    race.anchor === 'lthr'
+      ? { anchor: 'lthr', range: [0.7, 0.8], power: [0.6, 0.7] }
+      : race.anchor === 'css'
+        ? { anchor: 'css', range: [8, 14] }
+        : { anchor: 'threshold_pace', range: [0.78, 0.88] }
+  const easier: RaceRange =
+    race.anchor === 'threshold_pace'
+      ? { anchor: 'threshold_pace', range: [0.65, 0.78] }
+      : easy
+  const shape: Record<PlannedSport, [number, number, number, number]> = {
+    // The easy stretch, the count, the effort and the rest after it, in seconds.
+    bike: [900, 3, 30, 90],
+    run: [600, 4, 20, 40],
+    swim: [360, 2, 15, 45],
+  }
+  const [first, count, work, rest] = shape[sport]
+  return {
+    sport,
+    seconds: first + count * (work + rest),
+    steps: [
+      { kind: 'warmup', seconds: first, target: raceTarget(easy, at) },
+      {
+        count,
+        steps: [
+          { kind: 'work', seconds: work, target: raceTarget(race, at) },
+          { kind: 'recovery', seconds: rest, target: raceTarget(easier, at) },
+        ],
+      },
+    ],
+    // An effort by heart rate this short is one the heart does not follow.
+    sentences: sport === 'bike' ? [HEART_RATE_LAGS] : [],
+  }
+}
+
+/** The race day of an event in force, made up the way the server shapes one. */
+function raceDayOf(event: StoredEvent): RaceDay {
+  const at = raceThresholdsOf(event)
+  const metres =
+    event.distance_km === null ? null : whole(event.distance_km * 1000)
+  const seconds = event.duration === null ? null : event.duration * 60
+  let legs: RaceLeg[]
+  let warmups: RaceWarmup[]
+  switch (event.discipline) {
+    case 'triathlon': {
+      const format = event.format ?? 'custom'
+      const named = format === 'custom' ? 'half' : format
+      const row = TRIATHLON_ROWS[named]
+      const lengths = event.legs ?? HALF
+      const swim: RaceRange = { anchor: 'css', range: row.swim }
+      const bike: RaceRange = {
+        anchor: 'lthr',
+        range: row.bike,
+        power: row.power,
+      }
+      const run: RaceRange = { anchor: 'threshold_pace', range: row.run }
+      legs = [
+        raceLeg(
+          'swim',
+          named,
+          swim,
+          null,
+          at,
+          whole(lengths.swim_km * 1000),
+          null,
+        ),
+        raceLeg(
+          'bike',
+          named,
+          bike,
+          null,
+          at,
+          whole(lengths.bike_km * 1000),
+          null,
+        ),
+        raceLeg(
+          'run',
+          named,
+          run,
+          row.ceiling,
+          at,
+          whole(lengths.run_km * 1000),
+          null,
+        ),
+      ]
+      // A triathlon's warm-up is a swim of 8 minutes alone, as the accepted
+      // numbers give it (the example `race-day-half.json`): strides before a
+      // start belong to the short single-sport races.
+      warmups = [raceWarmup('swim', swim, at)]
+      break
+    }
+    case 'running': {
+      const km = event.distance_km
+      const [row, range, ceiling]: [string, [number, number], number | null] =
+        km === null
+          ? ['by_duration', [0.9, 0.95], null]
+          : km <= 5.5
+            ? ['five_k', [1, 1.05], null]
+            : km <= 11
+              ? ['ten_k', [0.97, 1.02], null]
+              : km <= 22
+                ? ['half_marathon', [0.92, 0.96], null]
+                : ['marathon', [0.85, 0.89], 0.92]
+      const run: RaceRange = { anchor: 'threshold_pace', range }
+      legs = [raceLeg('run', row, run, ceiling, at, metres, seconds)]
+      warmups = [raceWarmup('run', run, at)]
+      break
+    }
+    case 'cycling': {
+      if (seconds === null) {
+        legs = [noRaceLeg('bike', metres, null, RIDE_NEEDS_A_DURATION)]
+        warmups = []
+        break
+      }
+      const [row, range, power]: [string, [number, number], [number, number]] =
+        seconds <= 3600
+          ? ['up_to_1h', [0.93, 0.98], [0.9, 0.97]]
+          : seconds <= 3 * 3600
+            ? ['up_to_3h', [0.85, 0.9], [0.8, 0.87]]
+            : ['over_3h', [0.78, 0.84], [0.7, 0.77]]
+      const bike: RaceRange = { anchor: 'lthr', range, power }
+      legs = [raceLeg('bike', row, bike, null, at, metres, seconds)]
+      warmups = [raceWarmup('bike', bike, at)]
+      break
+    }
+    case 'swimming': {
+      if (metres === null) {
+        legs = [noRaceLeg('swim', null, seconds, SWIM_NEEDS_A_DISTANCE)]
+        warmups = []
+        break
+      }
+      const swim: RaceRange = {
+        anchor: 'css',
+        range: metres <= 1500 ? [0, 4] : [3, 7],
+      }
+      legs = [
+        raceLeg(
+          'swim',
+          metres <= 1500 ? 'short' : 'long',
+          swim,
+          null,
+          at,
+          metres,
+          seconds,
+        ),
+      ]
+      warmups = [raceWarmup('swim', swim, at)]
+      break
+    }
+  }
+  return {
+    id: event.id,
+    name: event.name,
+    date: event.date,
+    priority: event.priority,
+    discipline: event.discipline,
+    format: event.format,
+    legs,
+    warmups,
+    basis: RACE_BASIS,
+  }
+}
+
+/**
+ * GET /goals/{id}/race-day. An event in force of any scene answers, so the
+ * page opened from the Calendar or from Settings finds it whatever its
+ * address says; a past or set-aside event, a marker goal and an id of no
+ * goal are not found, with the server's sentence.
+ */
+function raceDay(id: string): { status: number; body: unknown } {
+  for (const inputs of INPUTS) {
+    const found = eventsOf(inputs).find((one) => one.id === id)
+    if (found !== undefined) {
+      return stateOf(found) === 'in_force'
+        ? { status: 200, body: raceDayOf(found) }
+        : NO_RACE_DAY
+    }
+  }
+  return NO_RACE_DAY
 }
 
 /** Every goal in force, of both kinds, earliest day first, then in the order made. */
@@ -11601,6 +12323,16 @@ const WORK_UNMEASURED = {
   },
 } as const satisfies Record<string, SessionWorkUnmeasured>
 
+/** By which pace a run's work was read, the server's sentences (step A1 of stage 5). */
+const PACE_READ = {
+  recorded: { case: 'recorded', sentence: 'Read by the pace as recorded.' },
+  grade_adjusted: {
+    case: 'grade_adjusted',
+    sentence:
+      "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+  },
+} as const satisfies Record<string, PaceRead>
+
 const CEILING_UNCHECKED = {
   no_lthr: {
     case: 'no_lthr',
@@ -11629,6 +12361,7 @@ const CEILING_UNCHECKED = {
  *   3  Threshold 6-minute run repeats, Wednesday, by pace, mostly faster:
  *      4 × 360 = 1,440 s; 342 in range, 24 below, 1,074 above; 342 / 1,440
  *      = 0.2375. The run's LTHR was not confirmed: its ceiling has no beats.
+ *      The run was outdoors over hills: read by grade-adjusted pace.
  *   4  Threshold 8-minute repeats, Saturday: 1,920 s, all found; 1,680 in
  *      range, 240 above; 1,680 / 1,920 = 0.875. The ceiling: 312 s above
  *      160 bpm, 312 / 1,920 = 0.1625, more than 96 s: over.
@@ -11647,6 +12380,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 18,
       rest: 504,
       in_share: 0.678125,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: {
@@ -11668,6 +12402,8 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 1074,
       rest: 0,
       in_share: 0.2375,
+      // The Wednesday run was outdoors over hills: read by grade-adjusted pace.
+      pace_read: PACE_READ.grade_adjusted,
     },
     work_unmeasured: null,
     ceiling: null,
@@ -11683,6 +12419,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 240,
       rest: 0,
       in_share: 0.875,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: {
@@ -11704,6 +12441,7 @@ const MEASURED_EARLIER: Record<number, Measured> = {
       above: 72,
       rest: 0,
       in_share: 0.858333,
+      pace_read: null,
     },
     work_unmeasured: null,
     ceiling: null,
@@ -12383,6 +13121,7 @@ const SENT_TO_PROVIDER = [
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
+  "When it reads an event's race day: the event's name, day, priority, discipline and format, each leg's range in beats per minute, power or pace worked out from your thresholds in force today, a run's heart rate ceiling, a swim's and a run's times, the thresholds not set, and the warm-ups.",
   "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, the rules the week breaks, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
   "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
   "When it drafts a change of a week through the editor: the commands it chose with its reason, and the week before and after them, with each session's day, time, title, length and load, the week's sums, fitness, fatigue and form, and the rules it breaks. Nothing is stored until you apply the change.",
@@ -12409,6 +13148,7 @@ const READING = {
   sessions: "Writing the week's sessions",
   changes: 'Proposed a change',
   report: 'Reading the weekly report',
+  raceDay: 'Reading the race day',
 } as const
 
 /** How long the server takes to store a stop after the connection closed. */
@@ -15033,7 +15773,8 @@ function inventedReport(
       {
         part: 'proposal',
         rule: 'proposal_stands',
-        sentence: 'An FTP proposal stands. Only you confirm a threshold.',
+        sentence:
+          'An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.',
         value: 262,
         in_force: 250,
       },
@@ -15370,6 +16111,8 @@ function answer(
   }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  const raceAsked = A_RACE_DAY.exec(route)
+  if (raceAsked) return raceDay(decodeURIComponent(raceAsked[1] ?? ''))
   const changed = A_GOAL.exec(route)
   if (changed) {
     return changeGoal(changed[1] ?? '', sent, inputs, sportScene, history)
@@ -15415,6 +16158,7 @@ function answer(
                 weightingSet(inputs, sportScene, history),
                 scene,
                 readinessScene,
+                inputs,
               ),
               planScene,
               publishScene,

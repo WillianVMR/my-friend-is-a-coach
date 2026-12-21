@@ -1,0 +1,963 @@
+[
+  {
+    "name": "A sprint triathlon",
+    "race_day": {
+      "discipline": "triathlon",
+      "legs": [
+        {
+          "sport": "swim",
+          "row": "sprint",
+          "metres": 750,
+          "seconds": null,
+          "target": {
+            "anchor": "css",
+            "range": [
+              -2.0,
+              2.0
+            ],
+            "resolved": [
+              103,
+              107
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            773,
+            803
+          ],
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "bike",
+          "row": "sprint",
+          "metres": 20000,
+          "seconds": null,
+          "target": {
+            "anchor": "lthr",
+            "range": [
+              0.93,
+              1.0
+            ],
+            "resolved": [
+              149,
+              160
+            ],
+            "power_equivalent": [
+              0.95,
+              1.04
+            ],
+            "watts": [
+              238,
+              260
+            ]
+          },
+          "hr_ceiling": null,
+          "times": null,
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "run",
+          "row": "sprint",
+          "metres": 5000,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.97,
+              1.02
+            ],
+            "resolved": [
+              265,
+              278
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            1325,
+            1390
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "run",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 600,
+              "target": {
+                "anchor": "threshold_pace",
+                "range": [
+                  0.78,
+                  0.88
+                ],
+                "resolved": [
+                  307,
+                  346
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            }
+          ],
+          "seconds": 600,
+          "sentences": []
+        },
+        {
+          "sport": "swim",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 360,
+              "target": {
+                "anchor": "css",
+                "range": [
+                  8.0,
+                  14.0
+                ],
+                "resolved": [
+                  113,
+                  119
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            },
+            {
+              "count": 4,
+              "steps": [
+                {
+                  "kind": "work",
+                  "seconds": 15,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      -2.0,
+                      2.0
+                    ],
+                    "resolved": [
+                      103,
+                      107
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                },
+                {
+                  "kind": "recovery",
+                  "seconds": 45,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      8.0,
+                      14.0
+                    ],
+                    "resolved": [
+                      113,
+                      119
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                }
+              ]
+            }
+          ],
+          "seconds": 600,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "An olympic triathlon",
+    "race_day": {
+      "discipline": "triathlon",
+      "legs": [
+        {
+          "sport": "swim",
+          "row": "olympic",
+          "metres": 1500,
+          "seconds": null,
+          "target": {
+            "anchor": "css",
+            "range": [
+              0.0,
+              3.0
+            ],
+            "resolved": [
+              105,
+              108
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            1575,
+            1620
+          ],
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "bike",
+          "row": "olympic",
+          "metres": 40000,
+          "seconds": null,
+          "target": {
+            "anchor": "lthr",
+            "range": [
+              0.91,
+              0.98
+            ],
+            "resolved": [
+              146,
+              157
+            ],
+            "power_equivalent": [
+              0.9,
+              0.95
+            ],
+            "watts": [
+              225,
+              238
+            ]
+          },
+          "hr_ceiling": null,
+          "times": null,
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "run",
+          "row": "olympic",
+          "metres": 10000,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.94,
+              0.99
+            ],
+            "resolved": [
+              273,
+              287
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            2730,
+            2870
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "run",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 600,
+              "target": {
+                "anchor": "threshold_pace",
+                "range": [
+                  0.78,
+                  0.88
+                ],
+                "resolved": [
+                  307,
+                  346
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            }
+          ],
+          "seconds": 600,
+          "sentences": []
+        },
+        {
+          "sport": "swim",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 360,
+              "target": {
+                "anchor": "css",
+                "range": [
+                  8.0,
+                  14.0
+                ],
+                "resolved": [
+                  113,
+                  119
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            },
+            {
+              "count": 4,
+              "steps": [
+                {
+                  "kind": "work",
+                  "seconds": 15,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      0.0,
+                      3.0
+                    ],
+                    "resolved": [
+                      105,
+                      108
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                },
+                {
+                  "kind": "recovery",
+                  "seconds": 45,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      8.0,
+                      14.0
+                    ],
+                    "resolved": [
+                      113,
+                      119
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                }
+              ]
+            }
+          ],
+          "seconds": 600,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A half triathlon",
+    "race_day": {
+      "discipline": "triathlon",
+      "legs": [
+        {
+          "sport": "swim",
+          "row": "half",
+          "metres": 1900,
+          "seconds": null,
+          "target": {
+            "anchor": "css",
+            "range": [
+              2.0,
+              6.0
+            ],
+            "resolved": [
+              107,
+              111
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            2033,
+            2109
+          ],
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "bike",
+          "row": "half",
+          "metres": 90000,
+          "seconds": null,
+          "target": {
+            "anchor": "lthr",
+            "range": [
+              0.81,
+              0.88
+            ],
+            "resolved": [
+              130,
+              141
+            ],
+            "power_equivalent": [
+              0.77,
+              0.83
+            ],
+            "watts": [
+              193,
+              208
+            ]
+          },
+          "hr_ceiling": null,
+          "times": null,
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "run",
+          "row": "half",
+          "metres": 21100,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.86,
+              0.91
+            ],
+            "resolved": [
+              297,
+              314
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": {
+            "share": 0.92,
+            "beats": 155
+          },
+          "times": [
+            6267,
+            6625
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "swim",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 360,
+              "target": {
+                "anchor": "css",
+                "range": [
+                  8.0,
+                  14.0
+                ],
+                "resolved": [
+                  113,
+                  119
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            },
+            {
+              "count": 2,
+              "steps": [
+                {
+                  "kind": "work",
+                  "seconds": 15,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      2.0,
+                      6.0
+                    ],
+                    "resolved": [
+                      107,
+                      111
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                },
+                {
+                  "kind": "recovery",
+                  "seconds": 45,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      8.0,
+                      14.0
+                    ],
+                    "resolved": [
+                      113,
+                      119
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                }
+              ]
+            }
+          ],
+          "seconds": 480,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A full triathlon",
+    "race_day": {
+      "discipline": "triathlon",
+      "legs": [
+        {
+          "sport": "swim",
+          "row": "full",
+          "metres": 3800,
+          "seconds": null,
+          "target": {
+            "anchor": "css",
+            "range": [
+              5.0,
+              9.0
+            ],
+            "resolved": [
+              110,
+              114
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            4180,
+            4332
+          ],
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "bike",
+          "row": "full",
+          "metres": 180000,
+          "seconds": null,
+          "target": {
+            "anchor": "lthr",
+            "range": [
+              0.78,
+              0.84
+            ],
+            "resolved": [
+              125,
+              134
+            ],
+            "power_equivalent": [
+              0.68,
+              0.74
+            ],
+            "watts": [
+              170,
+              185
+            ]
+          },
+          "hr_ceiling": null,
+          "times": null,
+          "missing": [],
+          "sentences": []
+        },
+        {
+          "sport": "run",
+          "row": "full",
+          "metres": 42200,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.78,
+              0.84
+            ],
+            "resolved": [
+              321,
+              346
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": {
+            "share": 0.87,
+            "beats": 146
+          },
+          "times": [
+            13546,
+            14601
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "swim",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 300,
+              "target": {
+                "anchor": "css",
+                "range": [
+                  8.0,
+                  14.0
+                ],
+                "resolved": [
+                  113,
+                  119
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            }
+          ],
+          "seconds": 300,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A 10 km run",
+    "race_day": {
+      "discipline": "running",
+      "legs": [
+        {
+          "sport": "run",
+          "row": "ten_k",
+          "metres": 10000,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.97,
+              1.02
+            ],
+            "resolved": [
+              265,
+              278
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            2650,
+            2780
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "run",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 600,
+              "target": {
+                "anchor": "threshold_pace",
+                "range": [
+                  0.78,
+                  0.88
+                ],
+                "resolved": [
+                  307,
+                  346
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            },
+            {
+              "count": 4,
+              "steps": [
+                {
+                  "kind": "work",
+                  "seconds": 20,
+                  "target": {
+                    "anchor": "threshold_pace",
+                    "range": [
+                      0.97,
+                      1.02
+                    ],
+                    "resolved": [
+                      265,
+                      278
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                },
+                {
+                  "kind": "recovery",
+                  "seconds": 40,
+                  "target": {
+                    "anchor": "threshold_pace",
+                    "range": [
+                      0.65,
+                      0.78
+                    ],
+                    "resolved": [
+                      346,
+                      415
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                }
+              ]
+            }
+          ],
+          "seconds": 840,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A marathon",
+    "race_day": {
+      "discipline": "running",
+      "legs": [
+        {
+          "sport": "run",
+          "row": "marathon",
+          "metres": 42200,
+          "seconds": null,
+          "target": {
+            "anchor": "threshold_pace",
+            "range": [
+              0.8,
+              0.9
+            ],
+            "resolved": [
+              300,
+              338
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": {
+            "share": 0.94,
+            "beats": 158
+          },
+          "times": [
+            12660,
+            14264
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "run",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 300,
+              "target": {
+                "anchor": "threshold_pace",
+                "range": [
+                  0.78,
+                  0.88
+                ],
+                "resolved": [
+                  307,
+                  346
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            }
+          ],
+          "seconds": 300,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A cycling event of 2 hours",
+    "race_day": {
+      "discipline": "cycling",
+      "legs": [
+        {
+          "sport": "bike",
+          "row": "to_4h",
+          "metres": null,
+          "seconds": 7200,
+          "target": {
+            "anchor": "lthr",
+            "range": [
+              0.84,
+              0.93
+            ],
+            "resolved": [
+              134,
+              149
+            ],
+            "power_equivalent": [
+              0.8,
+              0.89
+            ],
+            "watts": [
+              200,
+              223
+            ]
+          },
+          "hr_ceiling": null,
+          "times": null,
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "bike",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 600,
+              "target": {
+                "anchor": "lthr",
+                "range": [
+                  0.69,
+                  0.83
+                ],
+                "resolved": [
+                  110,
+                  133
+                ],
+                "power_equivalent": [
+                  0.56,
+                  0.75
+                ],
+                "watts": [
+                  140,
+                  188
+                ]
+              }
+            }
+          ],
+          "seconds": 600,
+          "sentences": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "A 3 km swim",
+    "race_day": {
+      "discipline": "swimming",
+      "legs": [
+        {
+          "sport": "swim",
+          "row": "to_7_5_km",
+          "metres": 3000,
+          "seconds": null,
+          "target": {
+            "anchor": "css",
+            "range": [
+              2.0,
+              4.0
+            ],
+            "resolved": [
+              107,
+              109
+            ],
+            "power_equivalent": null,
+            "watts": null
+          },
+          "hr_ceiling": null,
+          "times": [
+            3210,
+            3270
+          ],
+          "missing": [],
+          "sentences": []
+        }
+      ],
+      "warmups": [
+        {
+          "sport": "swim",
+          "items": [
+            {
+              "kind": "warmup",
+              "seconds": 360,
+              "target": {
+                "anchor": "css",
+                "range": [
+                  8.0,
+                  14.0
+                ],
+                "resolved": [
+                  113,
+                  119
+                ],
+                "power_equivalent": null,
+                "watts": null
+              }
+            },
+            {
+              "count": 2,
+              "steps": [
+                {
+                  "kind": "work",
+                  "seconds": 15,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      2.0,
+                      4.0
+                    ],
+                    "resolved": [
+                      107,
+                      109
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                },
+                {
+                  "kind": "recovery",
+                  "seconds": 45,
+                  "target": {
+                    "anchor": "css",
+                    "range": [
+                      8.0,
+                      14.0
+                    ],
+                    "resolved": [
+                      113,
+                      119
+                    ],
+                    "power_equivalent": null,
+                    "watts": null
+                  }
+                }
+              ]
+            }
+          ],
+          "seconds": 480,
+          "sentences": []
+        }
+      ]
+    }
+  }
+]

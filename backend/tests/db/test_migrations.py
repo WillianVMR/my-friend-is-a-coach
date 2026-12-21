@@ -2062,3 +2062,95 @@ def test_downgrade_from_0037_leaves_the_activity_table_as_it_was_and_upgrade_wor
     assert {"intervals_gap", "grade_factor"} <= {
         column["name"] for column in inspect(engine).get_columns("activity")
     }
+
+
+def _store_swims_at_0036(engine: Engine) -> None:
+    """Pool swims as revision 0036 holds them, with made-up payloads."""
+    pool_lengths = {
+        "metres": '{"pool_length": 25}',
+        "yards": '{"pool_length": 22.86}',
+        "null": '{"pool_length": null}',
+        "absent": "{}",
+        "text": '{"pool_length": "25m"}',
+        "true": '{"pool_length": true}',
+    }
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        for name, payload in pool_lengths.items():
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw) values (:id, :athlete, :name, 'swim', 'Swim', now(), "
+                    "current_date, cast(:raw as jsonb))"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, "name": name, "raw": payload},
+            )
+
+
+def test_migration_0038_takes_the_pool_length_from_the_payload_and_leaves_laps_to_fetch(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0036")
+    _store_swims_at_0036(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0038")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("select intervals_id, pool_length_m, laps_fetched_at, laps_error from activity")
+        ).all()
+        laps = connection.execute(text("select count(*) from activity_lap")).scalar_one()
+    # Only JSON numbers, as they were sent; every swim's laps still to fetch.
+    assert {row.intervals_id: tuple(row)[1:] for row in rows} == {
+        "metres": (25.0, None, None),
+        "yards": (22.86, None, None),
+        "null": (None, None, None),
+        "absent": (None, None, None),
+        "text": (None, None, None),
+        "true": (None, None, None),
+    }
+    assert laps == 0
+
+
+def test_downgrade_from_0038_leaves_the_activity_table_as_it_was(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0036")
+    _store_swims_at_0036(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0038")
+    command.downgrade(alembic_config(migrated_database), "0036")
+
+    assert _activity_table(engine) == before
+    assert "activity_lap" not in inspect(engine).get_table_names()
+
+
+def test_a_lap_is_one_of_three_kinds_and_holds_its_place_once(engine: Engine) -> None:
+    _store_swims_at_0036(engine)
+    with engine.connect() as connection:
+        activity_id = connection.execute(
+            text("select id from activity where intervals_id = 'metres'")
+        ).scalar_one()
+
+    def add(position: int, kind: str) -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "insert into activity_lap (id, activity_id, position, kind) "
+                    "values (:id, :activity, :position, :kind)"
+                ),
+                {"id": uuid.uuid7(), "activity": activity_id, "position": position, "kind": kind},
+            )
+
+    for position, kind in enumerate(("work", "recovery", "other")):
+        add(position, kind)
+    for position, kind in ((3, "rest"), (1, "work"), (-1, "work")):
+        with pytest.raises(IntegrityError):
+            add(position, kind)
+    with engine.begin() as connection:
+        connection.execute(text("delete from activity"))
+        assert connection.execute(text("select count(*) from activity_lap")).scalar_one() == 0

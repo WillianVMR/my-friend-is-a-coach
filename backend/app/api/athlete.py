@@ -37,11 +37,14 @@ from app.athlete.daily import rebuild_daily_load
 from app.athlete.ftp import (
     ESTIMATE_SHARE,
     MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_SHARE,
     SUPPORT_SHARE_BELOW,
     Assessment,
     Ride,
     Verdict,
 )
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.inputs import the_athlete
 from app.athlete.pace import css_from_test_times, read_pace, read_time
@@ -206,7 +209,8 @@ class Confirmation(BaseModel):
     valid_from: date | None = None
     # Typed by the athlete, taken from what Intervals.icu holds, or our
     # estimate. A value claimed as our estimate has to be the FTP the rides
-    # give at this moment; the claim is held to that before anything is written.
+    # give at this moment, of the estimate the verdict rests on (its `basis`);
+    # the claim is held to that before anything is written.
     source: Source
 
     @model_validator(mode="after")
@@ -309,12 +313,37 @@ class ProposalEstimate(BaseModel):
     cross_check: ProposalCrossCheck | None
 
 
+class ProposalShorterEstimate(BaseModel):
+    """The FTP the rides show from shorter efforts: a share of the critical power of the
+    efforts from 3 to 15 minutes (step A5 of stage 5)."""
+
+    # Whole watts: what confirming it would store.
+    value: int
+    # Unrounded.
+    watts: float
+    # The share of the critical power it is.
+    share: float
+    # Of the fit, in watts.
+    critical_power: float
+    # (value - FTP in force) / FTP in force. Null when no FTP is in force.
+    difference: float | None
+    # How far from the FTP in force, either way, it is still in line with it.
+    margin: float
+    # The efforts that entered the fit, shortest first.
+    efforts: list[ProposalEffort]
+    # What it assumes, a fixed sentence for the screen to repeat.
+    assumes: str
+
+
 class ThresholdProposal(BaseModel):
     """What the athlete model makes of one threshold. Never more than a proposal."""
 
     sport: Literal["bike"]
     kind: Literal["ftp"]
     verdict: Verdict
+    # Which estimate the verdict rests on: `twenty_minutes` (`estimate`) or
+    # `shorter_efforts` (`shorter`). Null when there is neither.
+    basis: FtpBasis | None
     # The value that holds today, which the estimate is held against. Null when none does.
     in_force: float | None
     # The period the estimate is taken from: the last 90 days, on the athlete's calendar.
@@ -327,6 +356,9 @@ class ThresholdProposal(BaseModel):
     waiting: int
     # Null when no ride of the period reaches 20 minutes.
     estimate: ProposalEstimate | None
+    # Null when the efforts from 3 to 15 minutes are too few, or too close together, for
+    # their fit to stand alone.
+    shorter: ProposalShorterEstimate | None
 
 
 class ThresholdProposals(BaseModel):
@@ -511,8 +543,9 @@ def get_threshold_proposals(
     """What the rides of the last 90 days show for each threshold, held against the one in force.
 
     So far only the bike's FTP: 95% of the best 20 minutes, a cross-check of
-    it, and a verdict. Worked out here from the stored curves because the
-    period ends today. Reads, and writes nothing: confirming the estimate is
+    it, an estimate from the efforts from 3 to 15 minutes, and a verdict with
+    the estimate it rests on. Worked out here from the stored curves because
+    the period ends today. Reads, and writes nothing: confirming the estimate is
     a confirmation like any other, with the source `estimated`.
     """
     # Version 1 has one athlete (decision D5); it exists after the first sync.
@@ -530,12 +563,14 @@ def get_threshold_proposals(
                 sport=BIKE,
                 kind="ftp",
                 verdict=assessment.verdict,
+                basis=assessment.basis,
                 in_force=held.value if held is not None else None,
                 first_day=found.first_day,
                 last_day=found.last_day,
                 rides=found.rides,
                 waiting=found.waiting,
                 estimate=_estimate(found.estimate_ride, assessment),
+                shorter=_shorter(assessment),
             )
         ],
     )
@@ -639,6 +674,24 @@ def _estimate(ride: Ride | None, assessment: Assessment) -> ProposalEstimate | N
         )
         if checked is not None
         else None,
+    )
+
+
+def _shorter(assessment: Assessment) -> ProposalShorterEstimate | None:
+    """The estimate from shorter efforts as the answer has it. Every number is the rules'
+    own."""
+    found = assessment.shorter
+    if found is None:
+        return None
+    return ProposalShorterEstimate(
+        value=found.value,
+        watts=found.watts,
+        share=SHORTER_SHARE,
+        critical_power=found.critical_power,
+        difference=assessment.shorter_share,
+        margin=MARGIN_SHARE,
+        efforts=[_effort(one) for one in found.efforts],
+        assumes=SHORTER_ASSUMES,
     )
 
 

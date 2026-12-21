@@ -34,6 +34,9 @@ def test_a_ride_is_its_page(engine: Engine, installed: Installed, rows: Rows) ->
         "moving_seconds": 3600,
         "elapsed_seconds": 3725,
         "distance_m": 31250.5,
+        # A ride has no pace.
+        "pace_s_per_km": None,
+        "grade_adjusted_pace_s_per_km": None,
         "average_hr_bpm": 141,
         "average_watts": 182,
         "normalized_watts": 195.4,
@@ -100,6 +103,8 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
         **{key: page[key] for key in kept},
         "average_hr_bpm": page["average_heartrate"],
         "ftp_watts": page["ftp"],
+        "pace_s_per_km": page["pace"],
+        "grade_adjusted_pace_s_per_km": page["grade_adjusted_pace"],
         "threshold_pace_s_per_km": None if swim else page["threshold_pace"],
         "css_s_per_100m": page["threshold_pace"] if swim else None,
         "lthr_bpm": page["load_lthr"],
@@ -166,6 +171,18 @@ def test_each_activity_is_the_page_of_the_route(
         assert call(
             engine, installed, rows.athlete_id, GET_ACTIVITY, {"activity_id": str(one)}
         ) == as_the_tool(page)
+
+
+def test_a_runs_grade_adjusted_pace_comes_under_a_name_of_its_unit(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    answer = call(
+        engine, installed, rows.athlete_id, GET_ACTIVITY, {"activity_id": str(rows.hr_run_id)}
+    )
+
+    # 2700 s over 7 km is 385.7143 s/km; by its grade factor of 1.05, 367.3469.
+    assert answer["pace_s_per_km"] == pytest.approx(2700 / 7)
+    assert answer["grade_adjusted_pace_s_per_km"] == pytest.approx(2700 / 7 / 1.05)
 
 
 def test_an_activity_not_found_is_refused_with_the_routes_sentence(

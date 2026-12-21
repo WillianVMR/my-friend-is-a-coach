@@ -204,7 +204,11 @@ def test_the_report_gives_the_week_its_sessions_and_its_changes_with_their_rules
 def test_a_proposal_that_stands_is_given_in_watts(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
-    a_report(engine, rows.athlete_id, proposal=Proposal(value=262, in_force=250.0))
+    a_report(
+        engine,
+        rows.athlete_id,
+        proposal=Proposal(value=262, in_force=250.0, basis="twenty_minutes"),
+    )
     route = api.get("/api/v1/adaptation/report").json()
 
     found = call(engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, {"week": None})

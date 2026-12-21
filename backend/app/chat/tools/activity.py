@@ -81,6 +81,11 @@ class ActivityResult(BaseModel):
     moving_seconds: int | None
     elapsed_seconds: int | None
     distance_m: float | None
+    # A run's: its moving time over its distance, and the same as it would be on the
+    # flat, from the slopes of its recording (step A1 of stage 5). The second is null
+    # indoors and without an altitude; both null for any other sport.
+    pace_s_per_km: float | None
+    grade_adjusted_pace_s_per_km: float | None
     average_hr_bpm: int | None
     # Only power that was measured.
     average_watts: int | None
@@ -146,6 +151,8 @@ def _result(detail: ActivityDetail) -> ActivityResult:
         moving_seconds=detail.moving_seconds,
         elapsed_seconds=detail.elapsed_seconds,
         distance_m=detail.distance_m,
+        pace_s_per_km=detail.pace,
+        grade_adjusted_pace_s_per_km=detail.grade_adjusted_pace,
         average_hr_bpm=detail.average_heartrate,
         average_watts=detail.average_watts,
         normalized_watts=detail.normalized_watts,

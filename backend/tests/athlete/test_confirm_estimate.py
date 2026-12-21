@@ -5,6 +5,7 @@ minutes of the 90 days that end today, worked out beside each ride.
 """
 
 import itertools
+import math
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,6 +14,12 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.ftp import (
+    ESTIMATE_DENOMINATOR,
+    ESTIMATE_NUMERATOR,
+    SHORTER_DENOMINATOR,
+    SHORTER_NUMERATOR,
+)
 from app.athlete.thresholds import Kind, NotOurEstimate, Refused, Source, confirm
 from app.db.models import Activity, ActivityCurve, Athlete, Threshold
 
@@ -231,3 +238,62 @@ def test_a_value_typed_or_imported_needs_no_estimate(
     assert claim(engine, athlete, 250, source=source) is True
     assert claim(engine, athlete, 165, kind="lthr", source=source) is True
     assert stored(engine) == [("ftp", 250.0, source, TODAY), ("lthr", 165.0, source, TODAY)]
+
+
+# --- the estimate from shorter efforts (step A5 of stage 5) -----------------------------------
+
+# Four durations of the fit that stand alone under the proposed constants, whose mean is a
+# whole number (450), so that a flat curve over them fits its own watts exactly.
+FOUR = (180, 300, 600, 720)
+
+
+def shorter_of(watts: float) -> int:
+    """The estimate from shorter efforts of a flat curve at `watts`, by the constants."""
+    return math.floor(watts * SHORTER_NUMERATOR / SHORTER_DENOMINATOR + 0.5)
+
+
+def twenty_minutes_at(value: int) -> float:
+    """20-minute watts whose estimate is exactly `value`."""
+    return value * ESTIMATE_DENOMINATOR / ESTIMATE_NUMERATOR
+
+
+def test_with_no_20_minutes_the_estimate_from_shorter_efforts_is_ours_to_take(
+    engine: Engine, athlete: Athlete
+) -> None:
+    add_ride(engine, athlete, days_ago=3, curve=dict.fromkeys(FOUR, 300.0))
+    value = shorter_of(300.0)
+
+    assert refusal(engine, athlete, NotOurEstimate, value + 1) == NOT_OURS
+    assert claim(engine, athlete, value) is True
+    # The row says `estimated`, and nothing of which estimate it was (R379).
+    assert stored(engine) == [("ftp", float(value), "estimated", TODAY)]
+
+
+def test_where_the_estimate_from_shorter_efforts_speaks_it_is_the_one_taken(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # An FTP of 250 in force; the 20-minute estimate is 250 (in line), the other is above.
+    claim(engine, athlete, 250, valid_from=date(2026, 9, 1), source="manual")
+    curve = {**dict.fromkeys(FOUR, 330.0), 1200: twenty_minutes_at(250)}
+    add_ride(engine, athlete, days_ago=3, curve=curve)
+    value = shorter_of(330.0)
+    assert 100 * (value - 250) > 2 * 250
+
+    # The 20-minute estimate is not the one the verdict rests on now.
+    assert refusal(engine, athlete, NotOurEstimate, 250) == NOT_OURS
+    assert claim(engine, athlete, value) is True
+    assert stored(engine) == [
+        ("ftp", 250.0, "manual", date(2026, 9, 1)),
+        ("ftp", float(value), "estimated", TODAY),
+    ]
+
+
+def test_where_the_20_minute_estimate_leads_the_other_is_not_ours(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # No FTP in force: the 20-minute estimate leads, a candidate.
+    curve = {**dict.fromkeys(FOUR, 330.0), 1200: twenty_minutes_at(250)}
+    add_ride(engine, athlete, days_ago=3, curve=curve)
+
+    assert refusal(engine, athlete, NotOurEstimate, shorter_of(330.0)) == NOT_OURS
+    assert claim(engine, athlete, 250) is True

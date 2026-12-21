@@ -1,6 +1,7 @@
 """The athlete's thresholds (spec 3.1, 4.4 and 16). Every value here is made up."""
 
 import itertools
+import math
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -16,6 +17,13 @@ from app.athlete import thresholds
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.daily import rebuild_daily_load
+from app.athlete.ftp import (
+    MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_DENOMINATOR,
+    SHORTER_NUMERATOR,
+    SHORTER_SHARE,
+)
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.power import load
 from app.db.base import Base
@@ -1099,6 +1107,7 @@ def test_with_no_rides_there_is_no_estimate_but_the_period_is_given(
                 "sport": "bike",
                 "kind": "ftp",
                 "verdict": "no_estimate",
+                "basis": None,
                 "in_force": None,
                 # 2026-12-01 and the 89 days before: 1 December, 30 of November,
                 # 31 of October, 28 of September down to the 3rd (30 - 3 + 1).
@@ -1108,6 +1117,7 @@ def test_with_no_rides_there_is_no_estimate_but_the_period_is_given(
                 "rides": 0,
                 "waiting": 0,
                 "estimate": None,
+                "shorter": None,
             }
         ],
     }
@@ -1396,6 +1406,38 @@ def test_the_90_days_end_today_where_the_athlete_lives(
         "2026-09-03",
         260.0,
     )
+
+
+def test_with_no_20_minutes_the_estimate_from_shorter_efforts_is_proposed_and_taken(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    """Step A5 of stage 5. Four durations of the fit, flat at 300 W, on one ride: their mean
+    is 450, a whole number, so the fit's critical power is 300 exactly."""
+    confirm(api, value=250, valid_from="2026-11-01")
+    ride(engine, athlete, "2026-11-20", dict.fromkeys((180, 300, 600, 720), 300.0))
+    value = math.floor(300.0 * SHORTER_NUMERATOR / SHORTER_DENOMINATOR + 0.5)
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["basis"], found["estimate"]) == (
+        "proposed",
+        "shorter_efforts",
+        None,
+    )
+    shorter = found["shorter"]
+    assert shorter["critical_power"] == 300.0
+    assert shorter["watts"] == 300.0 * SHORTER_NUMERATOR / SHORTER_DENOMINATOR
+    assert shorter["value"] == value
+    assert shorter["difference"] == (value - 250) / 250
+    assert (shorter["share"], shorter["margin"]) == (SHORTER_SHARE, MARGIN_SHARE)
+    assert shorter["assumes"] == SHORTER_ASSUMES
+    assert [one["seconds"] for one in shorter["efforts"]] == [180, 300, 600, 720]
+
+    taken = confirm(api, value=value, source="estimated")
+    (ftp,) = [one for one in taken["thresholds"] if (one["sport"], one["kind"]) == ("bike", "ftp")]
+    assert (ftp["in_force"]["value"], ftp["in_force"]["source"]) == (value, "estimated")
+    # Taken, the proposal ends: the estimate is now the FTP in force.
+    assert proposal(api)["verdict"] == "in_line"
 
 
 def test_reading_the_proposals_writes_nothing(

@@ -2,6 +2,11 @@
   "fetched": 50,
   "failed": 0,
   "pending": 10,
+  "laps": {
+    "fetched": 3,
+    "failed": 0,
+    "pending": 0
+  },
   "model": {
     "computed": 50,
     "pending": 0

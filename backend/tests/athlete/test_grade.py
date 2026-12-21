@@ -25,6 +25,7 @@ from app.athlete.grade import (
     WINDOWS_M,
     Descents,
     cost_ratio,
+    cost_ratios,
     grade_factor,
     running_cost,
 )
@@ -263,3 +264,43 @@ def test_no_factor_without_altitude_distance_or_a_window() -> None:
         None
     )
     assert grade_factor([], [], [], descents="curve", window_m=50) is None
+
+
+# --- the ratio at each sample -----------------------------------------------------------------
+
+
+def test_the_accepted_variant_is_the_curve_over_100_m() -> None:
+    assert (DESCENTS, WINDOW_M) == ("curve", 100)
+
+
+def test_each_sample_of_a_steady_climb_has_the_ratio_of_its_gradient() -> None:
+    run = a_run(600, lambda x: 0.10 * x)
+
+    ratios = cost_ratios(*run, descents="curve", window_m=100)
+
+    assert ratios is not None
+    assert len(ratios) == len(run[0])
+    assert ratios == pytest.approx([UP_010] * len(ratios))
+
+
+def test_a_sample_whose_ratio_cannot_be_told_has_1() -> None:
+    time, distance, altitude = a_run(600, lambda x: 300.0 - 0.10 * x)
+    altitude[10] = math.nan
+    distance[20] = math.nan
+    time[30] = math.nan
+
+    ratios = cost_ratios(time, distance, altitude[:-5], descents="curve", window_m=100)
+
+    assert ratios is not None
+    assert len(ratios) == len(time)
+    told = [k for k in range(len(time)) if k not in (10, 20, 30) and k < len(time) - 5]
+    assert [ratios[k] for k in (10, 20, 30)] == [1.0, 1.0, 1.0]
+    assert ratios[-5:] == [1.0] * 5
+    assert [ratios[k] for k in told] == pytest.approx([DOWN_010] * len(told))
+
+
+def test_no_ratios_where_there_is_no_factor() -> None:
+    time, distance, altitude = a_run(80, lambda x: 0.10 * x)
+
+    assert cost_ratios(time, distance, altitude, descents="curve", window_m=100) is None
+    assert grade_factor(time, distance, altitude, descents="curve", window_m=100) is None

@@ -20,9 +20,10 @@ export function useSyncStatus() {
   })
 }
 
-/** How many activities still wait for their streams, and for their numbers. */
+/** How many activities still wait for their streams, pool swims for their laps, and activities for their numbers. */
 export interface Waiting {
   streams: number
+  laps: number
   numbers: number
 }
 
@@ -124,10 +125,16 @@ async function fetchWhatWaits(
     })
     let waiting = {
       streams: status.streams_pending,
+      laps: status.laps_pending,
       numbers: status.model_pending,
     }
     for (let batches = 0; batches < MOST_BATCHES; batches += 1) {
-      if ((waiting.streams === 0 && waiting.numbers === 0) || signal.aborted) {
+      if (
+        (waiting.streams === 0 &&
+          waiting.laps === 0 &&
+          waiting.numbers === 0) ||
+        signal.aborted
+      ) {
         break
       }
       onWaiting(waiting)
@@ -137,11 +144,14 @@ async function fetchWhatWaits(
       )
       const next = {
         streams: batch.pending,
-        // No word on the numbers means another batch was working them out.
+        // No word on the laps or the numbers means another batch was working on them.
+        laps: batch.laps?.pending ?? waiting.laps,
         numbers: batch.model?.pending ?? waiting.numbers,
       }
       const moved =
-        next.streams < waiting.streams || next.numbers < waiting.numbers
+        next.streams < waiting.streams ||
+        next.laps < waiting.laps ||
+        next.numbers < waiting.numbers
       waiting = next
       // What the batch says is waiting is what the stored state now holds:
       // the screen says it at once, without asking for the state again.
@@ -151,6 +161,7 @@ async function fetchWhatWaits(
           : {
               ...stored,
               streams_pending: next.streams,
+              laps_pending: next.laps,
               model_pending: next.numbers,
             },
       )

@@ -168,6 +168,8 @@ def the_rows(engine: Engine) -> Rows:
         load_max_hr=190.0,
         load_rest_hr=REST_HR,
         load_hr_source="ours",
+        # Its grade-adjusted pace (step A1 of stage 5): 2700 / 7 / 1.05 = 367.3469 s/km.
+        grade_factor=1.05,
         model_version=MODEL_VERSION,
     )
     with Session(engine) as session, session.begin():
