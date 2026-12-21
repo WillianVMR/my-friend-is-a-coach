@@ -6,8 +6,9 @@ reads a race day's legs, each a workout of one step by distance.
     uv run python -m app.publishing.race_probe --clean --day YYYY-MM-DD [--env-file PATH]
     uv run python -m app.publishing.race_probe --clean --send --day YYYY-MM-DD [--env-file PATH]
 
-Nothing published so far had a step by distance in kilometres, and how Intervals.icu reads
-one, and a distance in metres for a swim, is a Verify (14.3, R403). The probe writes the
+Nothing published before it had a step by distance in kilometres. Run by the athlete on
+2026-12-21, it showed each leg, `1500mtr`, `40km` and `10km`, read as a workout of one step
+with our distance and its pace or heart-rate target (14.3, R403 closed). The probe writes the
 three legs of a made-up olympic triathlon, a swim of 1500 m, a ride of 40 km and a run of
 10 km, each built by `app.publishing.race.leg_event` from made-up thresholds written
 here, never the athlete's, on one day from 60 to 90 days ahead.

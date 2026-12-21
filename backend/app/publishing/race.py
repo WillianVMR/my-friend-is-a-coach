@@ -33,9 +33,10 @@ The step, after 14.3:
   per 100 m.
 - A distance other than a swim's is written in kilometres, `10km`, `21.097km`: whole
   kilometres with no point, else up to three decimals with no trailing zero (ruling 4).
-  Intervals.icu's quick guide writes a distance `2km`; whether it reads a decimal, and
-  how a step by distance is read at all, is a **Verify** that the probe of race legs
-  (`app.publishing.race_probe`) settles (spec 14.3, R403).
+  A step by distance, in `km` and in `mtr`, with a pace or a share of LTHR, was read as
+  a distance with its target by the probe of race legs (`app.publishing.race_probe`)
+  on 2026-12-21 (spec 14.3, R403 closed). A decimal such as `21.097km` was not sent and
+  stays a **Verify**, and so does what a watch shows.
 
 A leg is not sent when it has no range (no row of the file: a cycling event with only a
 distance, a swimming event with only a duration), or when the threshold of its own range
@@ -131,7 +132,7 @@ def leg_start(day: date, place: int) -> datetime:
 
 
 def kilometres_text(metres: int) -> str:
-    """Whole metres in kilometres: `10km`, `40.5km`, `21.097km` (ruling 4; a Verify, R403)."""
+    """Whole metres in kilometres: `10km`, `40.5km`, `21.097km` (ruling 4; decimals a Verify)."""
     whole, rest = divmod(metres, METRES_IN_A_KILOMETRE)
     if not rest:
         return f"{whole}{KILOMETRES}"
