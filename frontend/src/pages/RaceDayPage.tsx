@@ -10,6 +10,7 @@ import {
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
+  formatDateTime,
   formatDayInFull,
   formatDistance,
   formatDuration,
@@ -34,6 +35,9 @@ import titles from './Screen.module.css'
  * It belongs to the Calendar, like the page of a planned session, and its
  * way back names the event's day, so it returns to the month on a wide screen
  * and to the week on a phone.
+ *
+ * Whether each leg is sent to Intervals.icu, and when it last was, is the
+ * server's sentence and time; publishing itself happens on Planning.
  *
  * Every number, every sentence and what is missing is the server's; a share
  * written as a percentage is formatting, and no time or pace is worked out
@@ -105,6 +109,9 @@ function Detail({ race }: { race: RaceDay }) {
             <Leg key={index} leg={leg} />
           ))}
         </ol>
+        <p className={own.settings}>
+          <Link to="/planning">Publish to Intervals.icu from Planning</Link>
+        </p>
       </section>
 
       {race.warmups.length > 0 && (
@@ -231,6 +238,12 @@ function Leg({ leg }: { leg: RaceLeg }) {
           {sentence}
         </p>
       ))}
+      <p className={own.said}>{leg.published_sentence}</p>
+      {leg.published_at !== null && (
+        <p className={own.said}>
+          Last sent on {formatDateTime(leg.published_at)}.
+        </p>
+      )}
       {leg.missing.length > 0 && (
         <p className={own.settings}>
           <Link to="/settings#thresholds">

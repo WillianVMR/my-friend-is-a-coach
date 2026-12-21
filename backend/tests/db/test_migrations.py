@@ -2154,3 +2154,65 @@ def test_a_lap_is_one_of_three_kinds_and_holds_its_place_once(engine: Engine) ->
     with engine.begin() as connection:
         connection.execute(text("delete from activity"))
         assert connection.execute(text("select count(*) from activity_lap")).scalar_one() == 0
+
+
+def test_migration_0039_adds_an_empty_race_leg_published_and_downgrade_removes_it(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0038")
+    assert "race_leg_published" not in inspect(engine).get_table_names()
+
+    command.upgrade(alembic_config(migrated_database), "0039")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from race_leg_published")).scalar_one() == 0
+    command.downgrade(alembic_config(migrated_database), "0038")
+    assert "race_leg_published" not in inspect(engine).get_table_names()
+    command.upgrade(alembic_config(migrated_database), "head")
+
+
+def test_a_race_leg_sent_outlives_its_goal_and_holds_its_place_once(engine: Engine) -> None:
+    """No foreign key to the goal: a goal deleted leaves the rows its legs' removal needs.
+    The athlete's row takes them with it."""
+    athlete_id, goal_id = uuid.uuid7(), uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        connection.execute(
+            text(
+                "insert into goal (id, athlete_id, type, name, discipline, sports, event_date, "
+                "distance_m, priority, status) values (:id, :athlete, 'event', 'Made-up 10K', "
+                "'running', array['run'], '2027-01-17', 10000, 'C', 'active')"
+            ),
+            {"id": goal_id, "athlete": athlete_id},
+        )
+
+    def add(leg: int, sport: str = "run") -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "insert into race_leg_published (id, athlete_id, goal_id, leg, "
+                    "remote_event_id, external_id, day, sport, event_name, name, "
+                    "published_hash, published_at) values (:id, :athlete, :goal, :leg, 5001, "
+                    "'made-up', '2027-01-17', :sport, 'Made-up 10K', 'Made-up 10K · Run', "
+                    "'0', now())"
+                ),
+                {
+                    "id": uuid.uuid7(),
+                    "athlete": athlete_id,
+                    "goal": goal_id,
+                    "leg": leg,
+                    "sport": sport,
+                },
+            )
+
+    add(1)
+    for leg, sport in ((1, "run"), (0, "run"), (2, "row")):
+        with pytest.raises(IntegrityError):
+            add(leg, sport)
+    with engine.begin() as connection:
+        connection.execute(text("delete from goal"))
+        assert connection.execute(text("select count(*) from race_leg_published")).scalar_one() == 1
+        connection.execute(text("delete from athlete"))
+        assert connection.execute(text("select count(*) from race_leg_published")).scalar_one() == 0

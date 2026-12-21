@@ -490,7 +490,20 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
         say(NO_ZONE)
         return 1
     say(f"Time zone {athlete.timezone}: today there is {today}.")
+    free = choose_day(client, ask=ask, say=say, today=today)
+    if free is None:
+        return 1
+    show_requests(say, free, attempt)
+    say("To send it, only after the athlete's go-ahead for this run:")
+    command = f"  {COMMAND} --send --day {free}"
+    say(command if attempt == 1 else f"{command} --attempt {attempt}")
+    return 0
 
+
+def choose_day(client: IntervalsClient, *, ask: _Asker, say: _Out, today: date) -> date | None:
+    """The first day of the window that holds no event, after reading the 120 days around
+    today whole; None after saying why when none can be chosen. The probe of race legs
+    (`app.publishing.race_probe`) chooses its day here too."""
     oldest = today - timedelta(days=LOOK_BACK_DAYS)
     newest = today + timedelta(days=LOOK_AHEAD_DAYS)
     try:
@@ -498,10 +511,10 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
     except IntervalsUnexpectedResponse as error:
         say(f"The events from {oldest} to {newest} could not be read: {_sentence(error)}")
         say("A run could not read the day either, so none is offered.")
-        return 1
+        return None
     except IntervalsError as error:
         say(f"Could not read the events from {oldest} to {newest}: {_sentence(error)}.")
-        return 1
+        return None
     say(f"Events from {oldest} to {newest}: {len(events)}, all read.")
     say(f"  per category: {_tally(event.category for event in events)}")
     fields = sorted({name for event in events for name in event.raw})
@@ -512,13 +525,13 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
         in_window = ask(lambda: client.list_events(oldest=first, newest=last, fields=WINDOW_FIELDS))
     except IntervalsError as error:
         say(f"Could not read the window from {first} to {last}: {_sentence(error)}.")
-        return 1
+        return None
     taken: set[date] = set()
     for event in in_window:
         covered = days_of(event)
         if covered is None:
             say("An event of the window has no start that can be read, so no day can be chosen.")
-            return 1
+            return None
         start, end = max(covered[0], first), min(covered[1], last)
         taken.update(start + timedelta(days=n) for n in range((end - start).days + 1))
     length = (last - first).days + 1
@@ -527,13 +540,9 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
     free = next((day for day in days if day not in taken), None)
     if free is None:
         say("Every day of the window holds an event, so no day can be chosen.")
-        return 1
+        return None
     say(f"Day chosen: {free}, the first day of the window that holds no event.")
-    show_requests(say, free, attempt)
-    say("To send it, only after the athlete's go-ahead for this run:")
-    command = f"  {COMMAND} --send --day {free}"
-    say(command if attempt == 1 else f"{command} --attempt {attempt}")
-    return 0
+    return free
 
 
 def show_requests(say: _Out, day: date, attempt: int) -> None:
@@ -630,14 +639,21 @@ def _by_id(events: Iterable[Event], event_id: int | None) -> Event | None:
 
 
 class _OnTheDay:
-    """What a run and --clean share: the day, the probe's ids for it, and the cleanup."""
+    """What a run and --clean share: the day, the probe's ids for it, and the cleanup.
+
+    The probe of race legs (`app.publishing.race_probe`) shares it too, with its own
+    command and its own ids added.
+    """
+
+    # The command its sentences name.
+    command = COMMAND
 
     def __init__(self, client: IntervalsClient, *, ask: _Asker, say: _Out, day: date) -> None:
         self.client = client
         self.ask = ask
         self.say = say
         self.day = day
-        self.day_ids = every_probe_id(day)
+        self.day_ids = self.ids_of(day)
         # The ids of events that answers of this run named.
         self.answered: set[int] = set()
         # For when the day can no longer be read: how many events of the probe's the
@@ -651,6 +667,10 @@ class _OnTheDay:
         # What the cleanup's deletes by id said, for the sentence on such events.
         self.bulk_said = ""
         self.one_by_one_said = ""
+
+    def ids_of(self, day: date) -> frozenset[str]:
+        """Every external_id and uid of the probe's on the day."""
+        return every_probe_id(day)
 
     def recognisably_probes(self, event: Event) -> bool:
         """The probe's by what the event itself carries, not by an id an answer named."""
@@ -768,6 +788,50 @@ class _OnTheDay:
             )
         return found
 
+    def check_day(self, now: Clock) -> int | None:
+        """The checks before a first write: the athlete's zone, the day in the window, and
+        the day holding no event; an exit status when the run is refused."""
+        try:
+            athlete = self.ask(self.client.get_athlete)
+        except IntervalsError as error:
+            return self.refuse(f"Could not read the athlete: {_sentence(error)}.")
+        today = today_of(athlete.timezone, now())
+        if today is None:
+            return self.refuse(NO_ZONE)
+        first, last = window_of(today)
+        self.say(
+            f"Time zone {athlete.timezone}: today there is {today}; the window is {first}"
+            f" to {last}."
+        )
+        if not first <= self.day <= last:
+            return self.refuse(f"{self.day} is not in the window from {first} to {last}.")
+        try:
+            found = self.read_five()
+        except IntervalsError as error:
+            return self.refuse(f"Could not read the day: {_sentence(error)}.")
+        if not found:
+            self.say("The day holds no event, so the run begins.")
+            return None
+        self.say(
+            f"The day holds {_count(len(found))}, so nothing is written: a run writes only on"
+            " a day that holds none."
+        )
+        leftovers = len(self.probes(found))
+        if not leftovers:
+            return self.refuse(None)
+        self.say(
+            f"{leftovers} of them {'is' if leftovers == 1 else 'are'} the probe's, left by an"
+            f" earlier run. To look: {self.command} --clean --day {self.day}"
+        )
+        self.say(NOTHING_WRITTEN)
+        return 3
+
+    def refuse(self, sentence: str | None) -> int:
+        if sentence is not None:
+            self.say(sentence)
+        self.say(NOTHING_WRITTEN)
+        return 1
+
     def verdict(self, found: list[Event] | None, *, completed: bool, empty: str) -> int:
         """The last line: what is on the day now, and the exit status that goes with it.
 
@@ -782,7 +846,7 @@ class _OnTheDay:
             self.say(
                 f"Could not read the day {self.day}, so it is not known whether anything is"
                 f' left: at most {_count(most)} named "{MARKER} ..." may be on it.'
-                f" To look: {COMMAND} --clean --day {self.day}"
+                f" To look: {self.command} --clean --day {self.day}"
             )
             return 3
         left = self.probes(found)
@@ -799,7 +863,7 @@ class _OnTheDay:
                 self.say(
                     f"Could not delete {len(left)} of its events on {self.day}. They are named"
                     f' "{MARKER} ...": delete them on the Intervals.icu calendar, or, after a'
-                    f" new go-ahead, run: {COMMAND} --clean --send --day {self.day}"
+                    f" new go-ahead, run: {self.command} --clean --send --day {self.day}"
                 )
             return 3
         if others:
@@ -917,46 +981,7 @@ class _Run(_OnTheDay):
             f"Run on {self.day}, attempt {self.attempt}: two test events are written on that"
             " day and deleted again."
         )
-        try:
-            athlete = self.ask(self.client.get_athlete)
-        except IntervalsError as error:
-            return self.refuse(f"Could not read the athlete: {_sentence(error)}.")
-        today = today_of(athlete.timezone, self.now())
-        if today is None:
-            return self.refuse(NO_ZONE)
-        first, last = window_of(today)
-        self.say(
-            f"Time zone {athlete.timezone}: today there is {today}; the window is {first}"
-            f" to {last}."
-        )
-        if not first <= self.day <= last:
-            return self.refuse(f"{self.day} is not in the window from {first} to {last}.")
-        try:
-            found = self.read_five()
-        except IntervalsError as error:
-            return self.refuse(f"Could not read the day: {_sentence(error)}.")
-        if not found:
-            self.say("The day holds no event, so the run begins.")
-            return None
-        self.say(
-            f"The day holds {_count(len(found))}, so nothing is written: a run writes only on"
-            " a day that holds none."
-        )
-        leftovers = len(self.probes(found))
-        if not leftovers:
-            return self.refuse(None)
-        self.say(
-            f"{leftovers} of them {'is' if leftovers == 1 else 'are'} the probe's, left by an"
-            f" earlier run. To look: {COMMAND} --clean --day {self.day}"
-        )
-        self.say(NOTHING_WRITTEN)
-        return 3
-
-    def refuse(self, sentence: str | None) -> int:
-        if sentence is not None:
-            self.say(sentence)
-        self.say(NOTHING_WRITTEN)
-        return 1
+        return self.check_day(self.now)
 
     def take_steps(self) -> bool:
         """The steps in order; False when one failed, and then nothing more is asked."""
@@ -1220,7 +1245,7 @@ class _Clean(_OnTheDay):
             self.say(
                 f"Could not read the day {self.day}, so it is not known whether anything of"
                 " the probe's is on it. Nothing was deleted. To look again:"
-                f" {COMMAND} --clean --day {self.day}"
+                f" {self.command} --clean --day {self.day}"
             )
             return 3
         mine = len(self.probes(found))
@@ -1234,7 +1259,7 @@ class _Clean(_OnTheDay):
         if not self.delete:
             self.say(
                 "Nothing was deleted. To delete them, after a new go-ahead:"
-                f" {COMMAND} --clean --send --day {self.day}"
+                f" {self.command} --clean --send --day {self.day}"
             )
             return 3
         try:

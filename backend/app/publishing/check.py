@@ -20,6 +20,12 @@ interleave (a ruling approved with the plan):
 
 A failure of the read ends the run with nothing written. The run writes none
 of the five published columns and nothing else of a session.
+
+A race day's leg (step B2 of stage 5, part 2) is ours too: its event carries the
+leg's `external_id`, which no session has, so it is never judged as a session
+edited outside, and nothing here reports an event as a stranger. Comparing what a
+leg's event holds with what was sent is left out of that step (spec 14.4): a leg
+alone, with no session to look at, makes no read.
 """
 
 import uuid

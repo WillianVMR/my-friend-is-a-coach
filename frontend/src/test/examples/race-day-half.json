@@ -24,7 +24,10 @@
       "hr_ceiling": null,
       "time_seconds": [2128, 2204],
       "missing": [],
-      "sentences": []
+      "sentences": [],
+      "published": "sent",
+      "published_at": "2026-06-01T07:30:00Z",
+      "published_sentence": "Sent to Intervals.icu as this page shows it."
     },
     {
       "sport": "bike",
@@ -44,7 +47,10 @@
       "hr_ceiling": null,
       "time_seconds": null,
       "missing": [],
-      "sentences": []
+      "sentences": [],
+      "published": "changed",
+      "published_at": "2026-06-01T07:30:00Z",
+      "published_sentence": "Sent to Intervals.icu, and changed since: the next publish sends it again."
     },
     {
       "sport": "run",
@@ -67,7 +73,10 @@
       },
       "time_seconds": [6499, 6879],
       "missing": [],
-      "sentences": []
+      "sentences": [],
+      "published": "not_sent",
+      "published_at": null,
+      "published_sentence": "Not sent to Intervals.icu yet: the next publish sends it."
     }
   ],
   "warmups": [

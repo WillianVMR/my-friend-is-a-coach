@@ -21,6 +21,8 @@ export type {
   PublishChecked,
   PublishRun,
   PublishStatus,
+  RaceLegAction,
+  RaceLegToPublish,
   SessionOutside,
 } from './types'
 

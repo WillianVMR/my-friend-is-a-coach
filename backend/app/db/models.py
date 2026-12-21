@@ -725,6 +725,54 @@ class PublishCheck(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RaceLegPublished(Base):
+    """What was sent of one leg of a race day (spec 10.6, 14.2; migration 0039, step B2 of
+    stage 5, part 2).
+
+    A race day is worked out when read and stored nowhere; this row holds what a publish
+    SENT of one of its legs, never its numbers: the event's id at Intervals.icu, the
+    `external_id`, the day, the sport and the names as sent, the hash of what was sent and
+    when. The publisher alone writes it (`app.publishing.publish`): added or changed when a
+    leg is sent, deleted when its event is removed.
+
+    `goal_id` is no foreign key (a ruling of the writer of B2 part 2, piece 2): a goal
+    deleted after its legs were sent leaves its rows, which carry what the removal of
+    their events needs, and the next publish removes them. One row a leg of a goal; the
+    athlete is reached directly.
+    """
+
+    __tablename__ = "race_leg_published"
+    __table_args__ = (
+        UniqueConstraint("goal_id", "leg", name="uq_race_leg_published_goal_id_leg"),
+        CheckConstraint("leg >= 1", name="leg"),
+        CheckConstraint("sport in ('bike', 'run', 'swim')", name="sport"),
+        Index("ix_race_leg_published_athlete_id", "athlete_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The event's goal, with no foreign key: the row outlives the goal.
+    goal_id: Mapped[uuid.UUID]
+    # The leg's place in the race, from 1.
+    leg: Mapped[int] = mapped_column(SmallInteger)
+    # Intervals.icu's id of the event, by which it is deleted.
+    remote_event_id: Mapped[int] = mapped_column(BigInteger)
+    # As sent (`app.publishing.race.leg_external_id`).
+    external_id: Mapped[str] = mapped_column(Text)
+    # The race's day, the leg's sport, the event's name and the workout's name, as sent.
+    day: Mapped[date]
+    sport: Mapped[str] = mapped_column(Text)
+    event_name: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    # `app.publishing.events.sent_hash` of the event sent.
+    published_hash: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class AdaptationReport(Base):
     """One weekly adaptation report (spec 13.3; step 6 of stage 4).
 

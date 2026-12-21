@@ -39,6 +39,7 @@ from app.db.session import get_session
 from app.methodology.schema import Sport
 from app.publishing import answers
 from app.publishing.check import check, checked_at, marked
+from app.publishing.decide_race import Action as LegActionName
 from app.publishing.drift import Answer, Kind
 from app.publishing.publish import PublishAlreadyRunning, last_published_at, publish, what_now
 from app.settings import Settings
@@ -99,6 +100,13 @@ class PublishRun(BaseModel):
     # lock, or the check raised anything else. False when the check found nothing
     # to look at.
     look_failed: bool
+    # The same five of the legs of race days (step B2 of stage 5, part 2); 0 when no
+    # race is inside the window.
+    race_legs_created: int
+    race_legs_updated: int
+    race_legs_removed: int
+    race_legs_unchanged: int
+    race_legs_cannot: int
 
 
 class OutsideSession(BaseModel):
@@ -117,6 +125,26 @@ class OutsideSession(BaseModel):
     fields: list[DriftField]
     # Null until the athlete answers.
     answer: Answer | None
+
+
+class RaceLegToPublish(BaseModel):
+    """A leg of a race day and what a publish would do with it (step B2 of stage 5, part 2).
+
+    A leg to remove is named by what was stored of it: its name, day and sport as sent.
+    """
+
+    # The event's goal.
+    goal_id: uuid.UUID
+    event_name: str
+    day: date
+    # Its place in the race, from 1.
+    leg: int
+    sport: Sport
+    # The workout's name as sent: "<event> · <Swim|Ride|Run>".
+    name: str
+    action: LegActionName
+    # A fixed sentence when `action` is `cannot`; else null.
+    cannot_sentence: str | None
 
 
 class PublishStatus(BaseModel):
@@ -149,6 +177,10 @@ class PublishStatus(BaseModel):
     # How many they are, and how many of them the athlete has not answered.
     edited_outside: int
     warning: int
+    # The legs of the race days inside the window, and those to remove, in the order
+    # day, event name, leg; empty when there are none. `pending` counts them too; the
+    # counts above are of sessions only.
+    race_legs: list[RaceLegToPublish]
 
 
 class PublishChecked(BaseModel):
@@ -198,6 +230,7 @@ def get_status(
             outside=[],
             edited_outside=0,
             warning=0,
+            race_legs=[],
         )
     now = what_now(session, athlete, request.app.state.clock())
     work = now.publish
@@ -225,23 +258,37 @@ def get_status(
         to_remove=len(work.remove),
         unchanged=len(work.unchanged),
         cannot=len(work.cannot),
-        pending=bool(work.create or work.update or work.remove),
+        pending=bool(work.create or work.update or work.remove) or now.race.pending,
         cannot_sentence=CANNOT_SEND if work.cannot else None,
         last_published_at=last_published_at(session, athlete.id),
         checked_at=checked_at(session, athlete.id),
         outside=outside,
         edited_outside=len(outside),
         warning=sum(one.answer is None for one in outside),
+        race_legs=[
+            RaceLegToPublish(
+                goal_id=one.goal_id,
+                event_name=one.event_name,
+                day=one.day,
+                leg=one.leg,
+                sport=one.sport,
+                name=one.name,
+                action=one.action,
+                cannot_sentence=one.cannot_sentence,
+            )
+            for one in now.race.legs
+        ],
     )
 
 
 @router.post("/run", responses=_CANNOT_RUN)
 def run(request: Request) -> PublishRun:
-    """Publish now: the sessions of the next 14 days to the Intervals.icu calendar.
+    """Publish now: the sessions of the next 14 days to the Intervals.icu calendar, then the
+    legs of the race days among them.
 
     Deletes first the events of weeks generated again since they were sent,
-    then sends what is new or changed. Safe to repeat: what was sent and has
-    not changed is not sent again.
+    then sends what is new or changed; then the same for race legs. Safe to
+    repeat: what was sent and has not changed is not sent again.
     """
     return publish_once(request)
 
