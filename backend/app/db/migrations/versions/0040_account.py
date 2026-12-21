@@ -9,7 +9,7 @@ existing table changes. The downgrade drops the table; no athlete's data goes
 with it.
 
 Revision ID: 0040
-Revises: 0036
+Revises: 0039
 Create Date: 2026-12-18
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0040"
-down_revision: str | Sequence[str] | None = "0036"
+down_revision: str | Sequence[str] | None = "0039"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
