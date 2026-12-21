@@ -6046,8 +6046,8 @@ below).
   not given.
 - Since step A2 of stage 5 (2026-12-18) the pass also stores a run's best efforts from
   3 to 30 minutes, as recorded and flat-equivalent (8.3), each written only where it
-  differs and removed where there is none. The version is 6 since then; 5 is the
-  second half of step A1, built on its own branch.
+  differs and removed where there is none. The version is 6 since then, so every
+  activity with streams is due again once more.
   - After such a change the activities are recomputed a batch at a time, by the
     scheduled sync or by Sync now. Until an activity's turn comes, its load of
     the older version is not used and Intervals.icu's stands in (see "Which load"
