@@ -26,6 +26,7 @@ from app.athlete.check import (
     compare_series,
     count_agreeing_heart_rate,
     count_agreeing_paced,
+    count_grade_adjusted,
     count_load_sources,
     count_on_other_heart_rates,
     count_paced_on_another_threshold,
@@ -34,6 +35,7 @@ from app.athlete.check import (
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    grade_adjusted_comparisons,
     heart_rate_comparisons,
     heart_rate_group,
     hr_comparison_load,
@@ -1615,6 +1617,10 @@ def test_the_check_reports_agreement_as_counts(
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Runs' grade-adjusted pace within 2% of Intervals.icu's: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs' pace load within 3% or 2 points, our formula on the recorded distance:"
+        " nothing to compare; on the distance on the flat: nothing to compare",
         "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 2 of 2",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1751,6 +1757,10 @@ def test_the_check_with_no_ride_to_compare_says_so_and_asks_intervals_nothing(
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Runs' grade-adjusted pace within 2% of Intervals.icu's: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs' pace load within 3% or 2 points, our formula on the recorded distance:"
+        " nothing to compare; on the distance on the flat: nothing to compare",
         "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 0 of 0",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1818,6 +1828,10 @@ def test_the_check_compares_rides_and_days_on_intervals_ftp_and_prints_counts_on
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Runs' grade-adjusted pace within 2% of Intervals.icu's: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs' pace load within 3% or 2 points, our formula on the recorded distance:"
+        " nothing to compare; on the distance on the flat: nothing to compare",
         "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 1 of 2",
         # Day 90 agrees on the series built with 128, where the stored one does not.
@@ -1845,7 +1859,7 @@ def test_the_check_counts_runs_and_swims_apart_and_prints_no_measurement(
 
     met, lines = report(engine, client)
 
-    start = lines.index("Activities whose load is our own: 2 of 4") - 4
+    start = lines.index("Activities whose load is our own: 2 of 4") - 6
     assert lines[start : start + 3] == [
         "Runs compared with Intervals.icu's pace load, within 3% or 2 points: 1 of 1 (100%);"
         " reported, judged against nothing",
@@ -1915,3 +1929,90 @@ def test_the_check_says_the_weighting_is_not_set_and_never_its_value(
 
     assert "Heart-rate load: the weighting is not set, so nothing is compared" in lines
     assert not any("heart-rate load, within" in line for line in lines)
+
+
+# --- grade-adjusted pace (step A1 of stage 5) -------------------------------------------------
+
+
+def a_hilly_run(**values: Any) -> dict[str, Any]:
+    """`a_run` with a grade factor of 1.1 of the current formulas and Intervals.icu's gap.
+
+    Its pace is 3600 / 10 = 360 s/km, 360 / 1.1 = 327.2727 on the flat. Intervals.icu's
+    3.05 m/s is 1000 / 3.05 = 327.8689 s/km: 0.5962 faster, within 2% (6.557). Its loads
+    with Intervals.icu's 3.125 m/s: 79.012 on the recorded 10 km, and on 11 km,
+    (11000 / 3600 / 3.125)^2 x 100 = 0.977778^2 x 100 = 95.6049.
+    """
+    return a_run(grade_factor=1.1, model_version=compute.MODEL_VERSION, intervals_gap=3.05) | values
+
+
+def test_each_run_outdoors_is_compared_by_grade_adjusted_pace_and_load_newest_first(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "hilly", day=21, **a_hilly_run(pace_load=95.0))
+        # Intervals.icu's 2.5 m/s is 400 s/km: 72.7 s slower; no load from pace.
+        add_paced(
+            session, athlete, "far off", day=20, **a_hilly_run(pace_load=None, intervals_gap=2.5)
+        )
+        # None of these is compared.
+        add_paced(session, athlete, "indoors", **a_hilly_run(indoor=True))
+        add_paced(session, athlete, "older", **a_hilly_run(model_version=compute.MODEL_VERSION - 1))
+        add_paced(session, athlete, "no factor", **a_hilly_run(grade_factor=None))
+        add_paced(session, athlete, "neither", **a_hilly_run(intervals_gap=None, pace_load=None))
+        add_paced(session, athlete, "swim", grade_factor=1.1, intervals_gap=1.0)
+
+    with Session(engine) as session:
+        compared = grade_adjusted_comparisons(session)
+
+    assert [one.intervals_id for one in compared] == ["hilly", "far off"]
+    hilly, far = compared
+    assert hilly.grade_factor == 1.1
+    assert hilly.grade_adjusted_pace == pytest.approx(327.2727, abs=0.0001)
+    assert hilly.intervals_grade_adjusted_pace == pytest.approx(327.8689, abs=0.0001)
+    assert hilly.pace_difference == pytest.approx(-0.5962, abs=0.0001)
+    assert hilly.pace_agrees
+    assert hilly.intervals_pace_load == 95.0
+    assert hilly.load_on_recorded_distance == pytest.approx(79.0123, abs=0.0001)
+    assert hilly.load_on_recorded_distance_agrees is False
+    assert hilly.load_on_graded_distance == pytest.approx(95.6049, abs=0.0001)
+    assert hilly.load_on_graded_distance_agrees is True
+    assert far.pace_agrees is False
+    assert (far.intervals_pace_load, far.load_on_recorded_distance) == (None, None)
+    assert far.load_on_graded_distance_agrees is None
+    assert count_grade_adjusted(compared) == (Agreement(2, 1), Agreement(1, 0), Agreement(1, 1))
+
+
+def test_a_run_with_a_load_from_pace_and_no_gap_is_compared_by_its_load_alone(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "run", **a_hilly_run(intervals_gap=None, pace_load=79.0))
+
+    with Session(engine) as session:
+        (run,) = grade_adjusted_comparisons(session)
+
+    assert (run.intervals_grade_adjusted_pace, run.pace_agrees) == (None, None)
+    assert run.load_on_recorded_distance_agrees is True
+    assert run.load_on_graded_distance_agrees is False
+    assert count_grade_adjusted([run]) == (Agreement(0, 0), Agreement(1, 1), Agreement(1, 0))
+
+
+def test_the_check_prints_the_grade_adjusted_counts_and_no_measurement(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "hilly", name="Hill repeats", **a_hilly_run(pace_load=95.0))
+        add_paced(session, athlete, "far off", **a_hilly_run(pace_load=None, intervals_gap=2.5))
+
+    _, lines = report(engine, client)
+
+    assert "Runs' grade-adjusted pace within 2% of Intervals.icu's: 1 of 2 (50%);" in "\n".join(
+        lines
+    )
+    assert (
+        "Runs' pace load within 3% or 2 points, our formula on the recorded distance:"
+        " 0 of 1 (0%); on the distance on the flat: 1 of 1 (100%)"
+    ) in lines
+    output = "\n".join(lines)
+    for measurement in ("327", "328", "95", "79", "1.1", "Hill repeats", "hilly"):
+        assert measurement not in output, measurement

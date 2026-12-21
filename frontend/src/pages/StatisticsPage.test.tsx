@@ -1371,7 +1371,7 @@ describe('the data check of the runs and swims', () => {
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent)
-    expect(headings.slice(-3, -1)).toEqual([
+    expect(headings.slice(-4, -2)).toEqual([
       'Data check: rides',
       'Data check: runs and swims',
     ])
@@ -1556,6 +1556,248 @@ describe('the data check of the runs and swims', () => {
   })
 })
 
+describe('the data check of grade-adjusted pace', () => {
+  async function gradedSection() {
+    return screen.findByRole('region', {
+      name: 'Data check: grade-adjusted pace',
+    })
+  }
+
+  const GROUP = 'Grade-adjusted runs that agree with Intervals.icu'
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const headers = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await gradedSection()
+    await within(section).findByRole('group', { name: GROUP })
+    return section
+  }
+
+  const graded = dataCheckExample.grade_adjusted_pace
+  const hilly = graded.runs[0]!
+  const long = graded.runs[1]!
+  const withGraded = (changes: Partial<typeof graded>) => ({
+    [DATA_CHECK]: json({
+      ...dataCheckExample,
+      grade_adjusted_pace: { ...graded, ...changes },
+    }),
+  })
+
+  const HILLY = [
+    '26 Nov 2026',
+    'Hilly tempo run',
+    '−1.5 s/km',
+    'Yes',
+    '1.04',
+    '4:48.5/km',
+    '4:50/km',
+    '63.4',
+    '58.2',
+    '62.9',
+  ]
+  const LONG = [
+    '22 Nov 2026',
+    'Long run in the hills',
+    '+13.4 s/km',
+    'No',
+    '1.07',
+    '5:08.5/km',
+    '4:55/km',
+    'None',
+    'None',
+    'None',
+  ]
+
+  it('counts the paces and the loads on each distance, in the tolerances the backend gives', async () => {
+    const section = await open()
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      Paces: '1 of 2 within 2%',
+      'Loads on the recorded distance': '0 of 1 within 3% or 2 points',
+      'Loads on the distance with our factor': '1 of 1 within 3% or 2 points',
+    })
+  })
+
+  it('writes other tolerances as the backend gives them', async () => {
+    const section = await open(
+      withGraded({
+        pace_tolerance_share: 0.05,
+        load_tolerance_share: 0.04,
+        load_tolerance_points: 3,
+      }),
+    )
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      Paces: '1 of 2 within 5%',
+      'Loads on the recorded distance': '0 of 1 within 4% or 3 points',
+      'Loads on the distance with our factor': '1 of 1 within 4% or 3 points',
+    })
+    expect(
+      within(section).getByText(/Paces agree within 5% of Intervals.icu's/),
+    ).toBeInTheDocument()
+  })
+
+  it('says what is compared', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        "Each run outdoors is compared with Intervals.icu's grade-adjusted pace: ours is the run's pace over our grade factor. Paces agree within 2% of Intervals.icu's. Where a run carries Intervals.icu's load from pace, our formula is worked out with the threshold pace Intervals.icu recorded on it, on the recorded distance and on the distance with our grade factor; loads agree within 3% or 2 points of Intervals.icu's, whichever is more. It is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('lists the runs outside a tolerance, with the verdict as the server gives it and a way to each', async () => {
+    const section = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Runs outside a tolerance',
+    })
+    expect(headers(table)).toEqual([
+      'Day',
+      'Run',
+      'Pace difference',
+      'Within 2%',
+      'Grade factor',
+      'Ours',
+      'Intervals.icu',
+      'Intervals.icu load from pace',
+      'Load, recorded distance',
+      'Load, distance with our factor',
+    ])
+    // Both are outside: the first on its recorded distance's load, the second on pace.
+    expect(rows(table)).toEqual([HILLY, LONG])
+    expect(within(table).getByText('−1.5 s/km').tagName).not.toBe('STRONG')
+    expect(within(table).getByText('+13.4 s/km').tagName).toBe('STRONG')
+    expect(within(table).getByText('58.2').tagName).toBe('STRONG')
+    expect(within(table).getByText('62.9').tagName).not.toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Hilly tempo run' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9100004')
+  })
+
+  it('shows every run when asked, and only those outside again', async () => {
+    const user = userEvent.setup()
+    const inside = { ...hilly, load_on_recorded_distance_agrees: true }
+    const section = await open(withGraded({ runs: [inside, long] }))
+
+    expect(
+      rows(
+        within(section).getByRole('table', {
+          name: 'Runs outside a tolerance',
+        }),
+      ),
+    ).toEqual([LONG])
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show all 2 runs' }),
+    )
+    expect(
+      rows(within(section).getByRole('table', { name: 'All runs compared' })),
+    ).toEqual([HILLY, LONG])
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show only the runs outside a tolerance',
+      }),
+    )
+    expect(
+      within(section).getByRole('table', { name: 'Runs outside a tolerance' }),
+    ).toBeInTheDocument()
+  })
+
+  it('writes none for a run that carries no grade-adjusted pace of Intervals.icu', async () => {
+    const section = await open(
+      withGraded({
+        runs: [
+          {
+            ...hilly,
+            name: null,
+            intervals_grade_adjusted_pace: null,
+            pace_difference: null,
+            pace_agrees: null,
+          },
+        ],
+      }),
+    )
+
+    expect(
+      rows(
+        within(section).getByRole('table', {
+          name: 'Runs outside a tolerance',
+        }),
+      ),
+    ).toEqual([
+      [
+        '26 Nov 2026',
+        'Untitled run',
+        'None',
+        'None',
+        '1.04',
+        '4:48.5/km',
+        'None',
+        '63.4',
+        '58.2',
+        '62.9',
+      ],
+    ])
+  })
+
+  it('says so when no run is outside a tolerance', async () => {
+    const section = await open(
+      withGraded({
+        runs: [{ ...hilly, load_on_recorded_distance_agrees: true }],
+      }),
+    )
+
+    expect(
+      within(section).getByText('No run is outside a tolerance.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('table')).toBeNull()
+  })
+
+  it('says so when there is no run to compare', async () => {
+    const NONE = { compared: 0, agreeing: 0 }
+    const section = await open(
+      withGraded({
+        paces: NONE,
+        loads_on_recorded_distance: NONE,
+        loads_on_graded_distance: NONE,
+        runs: [],
+      }),
+    )
+
+    expect(
+      within(section).getByText('No run to compare yet.'),
+    ).toBeInTheDocument()
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      Paces: 'No pace compared',
+      'Loads on the recorded distance': 'No load compared',
+      'Loads on the distance with our factor': 'No load compared',
+    })
+    expect(
+      within(section).queryByRole('button', { name: /^Show all/ }),
+    ).toBeNull()
+  })
+})
+
 describe('the data check of the heart-rate loads', () => {
   async function heartRateSection() {
     return screen.findByRole('region', {
@@ -1594,14 +1836,15 @@ describe('the data check of the heart-rate loads', () => {
 
   const NONE = { compared: 0, agreeing: 0 }
 
-  it('stands after the data check of the runs and swims', async () => {
+  it('stands after the data check of grade-adjusted pace', async () => {
     await open()
 
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent)
-    expect(headings.slice(-2)).toEqual([
+    expect(headings.slice(-3)).toEqual([
       'Data check: runs and swims',
+      'Data check: grade-adjusted pace',
       'Data check: heart-rate load',
     ])
   })

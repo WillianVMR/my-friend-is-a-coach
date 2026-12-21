@@ -27,7 +27,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adaptation.matching import ActivityMatch, Matching, Pair
-from app.adaptation.measured import CeilingUncheckedCase, Channel, WorkUnmeasuredCase
+from app.adaptation.measured import (
+    CeilingUncheckedCase,
+    Channel,
+    PaceReadCase,
+    WorkUnmeasuredCase,
+)
 from app.adaptation.reads import key_work, matches
 from app.athlete.availability import clock_text
 from app.athlete.load import Source, load_brought
@@ -64,6 +69,21 @@ class CalendarMatch(BaseModel):
     load_ratio: float | None
 
 
+# By which pace a key run's work was read, each with its fixed sentence (step A1 of
+# stage 5): an outdoor run with altitude by grade-adjusted pace, any other as recorded.
+PACE_READ: dict[PaceReadCase, str] = {
+    "recorded": "Read by the pace as recorded.",
+    "grade_adjusted": "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+}
+
+
+class PaceRead(BaseModel):
+    """By which pace a key run's work was read: a case and its fixed sentence."""
+
+    case: PaceReadCase
+    sentence: str
+
+
 class SessionWork(BaseModel):
     """A key session's planned work time against its target range, in whole seconds
     (`app.adaptation.measured`; step 3 of stage 4)."""
@@ -81,6 +101,8 @@ class SessionWork(BaseModel):
     rest: int
     # `in_range / seconds`, rounded to `RATIO_DIGITS`.
     in_share: float
+    # Work read against a pace range: by which pace. Null on any other channel.
+    pace_read: PaceRead | None
 
 
 class SessionCeiling(BaseModel):
@@ -312,6 +334,7 @@ def session_done(
             Activity.load_hr_source,
             Activity.streams_fetched_at,
             Activity.measured_power,
+            Activity.indoor,
         ).where(Activity.id == pair.done_id)
     ).one()
     work, work_unmeasured, ceiling, ceiling_unchecked = (
@@ -322,6 +345,7 @@ def session_done(
             steps=steps,
             fetched=row.streams_fetched_at is not None,
             measured_power=row.measured_power is True,
+            indoor=row.indoor,
         )
         if key
         else (None, None, None, None)
@@ -365,6 +389,7 @@ def _work(
     steps: Sequence[Item],
     fetched: bool,
     measured_power: bool,
+    indoor: bool | None,
 ) -> tuple[
     SessionWork | None, WorkUnmeasured | None, SessionCeiling | None, CeilingUnchecked | None
 ]:
@@ -382,6 +407,7 @@ def _work(
         steps=steps,
         fetched=fetched,
         measured_power=measured_power,
+        indoor=indoor,
     )
     if found is None:
         return None, None, None, None
@@ -398,6 +424,11 @@ def _work(
             above=measured.above,
             rest=measured.seconds - measured.in_range - measured.below - measured.above,
             in_share=round(measured.in_range / measured.seconds, RATIO_DIGITS),
+            pace_read=(
+                None
+                if found.pace_read is None
+                else PaceRead(case=found.pace_read, sentence=PACE_READ[found.pace_read])
+            ),
         )
     )
     work_unmeasured = (

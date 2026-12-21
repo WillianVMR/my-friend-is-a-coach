@@ -119,7 +119,9 @@ counts nothing there, flagged or not.
 After a sync or a stream batch, the application computes its own normalized power
 and power curve for every ride with trainer power, then each ride's load from its
 normalized power, its moving time and the FTP of its day, each run's and swim's from
-its moving time, its distance and the threshold pace or CSS of its day, a load from
+its moving time, its distance and the threshold pace or CSS of its day (a run outdoors
+on the distance it would have covered on the flat, from the slopes of its recording),
+a load from
 heart rate for every other activity, and from the loads its daily fitness, fatigue
 and form. To see how they compare with what Intervals.icu
 computed for the same rides and the same days, on a development database:
@@ -146,6 +148,11 @@ the threshold pace Intervals.icu recorded on each, and counted apart: the comman
 reports how many agree and judges nothing by it. Intervals.icu's training load for a
 run or a swim comes from heart rate, a different formula, so it is not what is
 compared.
+
+A run outdoors is also compared by its grade-adjusted pace, the pace it would have
+held on the flat, with Intervals.icu's, within 2%; and where Intervals.icu gives a
+load from pace, with ours on the recorded distance and on the distance on the flat.
+The command reports the counts; the Statistics screen lists the runs.
 
 Every activity with a load from heart rate at Intervals.icu is compared with ours,
 worked out with the LTHR, maximum and resting heart rate Intervals.icu recorded on
@@ -509,7 +516,10 @@ activity's recording is in:
 - **Work in range:** how much of the planned work time was inside its target
   range, read by power as a 30-second mean, by pace or by heart rate, as the
   session's targets are set; and how much was below it, above it, and not done or
-  not read. Only power from a meter is read.
+  not read. Only power from a meter is read. A run outdoors whose recording has an
+  altitude is read by grade-adjusted pace, each second's pace as it would be on the
+  flat, so a climb run at the right effort counts as in range; the page says by
+  which pace the work was read.
 - **Heart rate ceiling**, for a session that has one: Held, or Over when your heart
   rate was above it for more than 5% of the work time.
 
