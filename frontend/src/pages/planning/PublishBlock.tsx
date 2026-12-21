@@ -13,6 +13,8 @@ import {
   type PublishChecked,
   type PublishRun,
   type PublishStatus,
+  type RaceLegAction,
+  type RaceLegToPublish,
 } from '../../api/publish'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
@@ -126,6 +128,12 @@ export function PublishBlock() {
       {/* There before anything is said in it, so that a screen reader hears it. */}
       <p role="status" className={styles.done}>
         {state.phase === 'done' && ranInWords(state.run)}
+        {/* What it did with race legs, on a line of its own in the same region. */}
+        {state.phase === 'done' && raceLegsRanInWords(state.run) !== '' && (
+          <span className={styles.raceLegsDone}>
+            {raceLegsRanInWords(state.run)}
+          </span>
+        )}
         {state.phase === 'checked' && checkedInWords(state.checked)}
       </p>
       {state.phase === 'done' && state.run.look_failed && (
@@ -202,6 +210,7 @@ function Status({
           {status.cannot_sentence}
         </p>
       )}
+      <RaceLegs legs={status.race_legs} />
       {status.last_published_at !== null && (
         <p className={styles.says}>
           Last published on {formatDateTime(status.last_published_at)}.
@@ -236,6 +245,97 @@ function ranInWords(run: PublishRun): string {
     `Published: ${countOf(run.created, 'session', 'sessions')} sent, ` +
     `${run.updated} changed and sent again, ` +
     `${countOf(run.removed, 'event', 'events')} removed.`
+  )
+}
+
+/** What a publish would do with a leg, in words; `cannot` says the server's sentence. */
+const RACE_LEG_ACTIONS: Record<Exclude<RaceLegAction, 'cannot'>, string> = {
+  create: 'to send',
+  update: 'changed, to send again',
+  remove: 'to remove from Intervals.icu',
+  unchanged: 'already sent',
+}
+
+/** A leg under its race's heading, named by its sport in plain words. */
+const RACE_LEG_NAMES: Record<RaceLegToPublish['sport'], string> = {
+  swim: 'The swim',
+  bike: 'The ride',
+  run: 'The run',
+}
+
+const raceLegAction = (leg: RaceLegToPublish): string =>
+  leg.action === 'cannot'
+    ? (leg.cannot_sentence ?? '')
+    : RACE_LEG_ACTIONS[leg.action]
+
+/**
+ * The race days inside the window (step B2 of stage 5): per race, its name
+ * and day, and per leg its sport in plain words and what a publish would do with it,
+ * in the server's order. Nothing when there is none.
+ */
+function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
+  const headingId = useId()
+  if (legs.length === 0) return null
+  // The server's order is by day, then event: a race's legs stand together.
+  const races: { goal_id: string; legs: RaceLegToPublish[] }[] = []
+  for (const leg of legs) {
+    const last = races.at(-1)
+    if (last !== undefined && last.goal_id === leg.goal_id) last.legs.push(leg)
+    else races.push({ goal_id: leg.goal_id, legs: [leg] })
+  }
+  return (
+    <>
+      <h3 id={headingId} className={styles.subheading}>
+        Race days
+      </h3>
+      <ul aria-labelledby={headingId} className={styles.raceDays}>
+        {races.map((race) => {
+          const [first] = race.legs as [RaceLegToPublish]
+          const raceId = `${headingId}-${race.goal_id}`
+          return (
+            <li
+              key={race.goal_id}
+              aria-labelledby={raceId}
+              className={styles.raceDay}
+            >
+              <p id={raceId} className={styles.outsideWhen}>
+                <Link to={`/calendar/event/${race.goal_id}`}>
+                  {first.event_name}
+                </Link>
+                , {formatWeekday(first.day)} {formatDay(first.day)}
+              </p>
+              <ul className={styles.raceLegs}>
+                {race.legs.map((leg) => (
+                  <li key={`${leg.leg} ${leg.action}`}>
+                    {RACE_LEG_NAMES[leg.sport]}: {raceLegAction(leg)}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+/** What a publish did with race legs, from its own counts; nothing when it had none. */
+function raceLegsRanInWords(run: PublishRun): string {
+  const counts = [
+    run.race_legs_created,
+    run.race_legs_updated,
+    run.race_legs_removed,
+    run.race_legs_unchanged,
+    run.race_legs_cannot,
+  ]
+  if (counts.every((count) => count === 0)) return ''
+  const cannot =
+    run.race_legs_cannot > 0 ? `, ${run.race_legs_cannot} cannot be sent` : ''
+  return (
+    `Race days: ${countOf(run.race_legs_created, 'leg', 'legs')} sent, ` +
+    `${run.race_legs_updated} changed and sent again, ` +
+    `${run.race_legs_removed} removed, ` +
+    `${run.race_legs_unchanged} already sent${cannot}.`
   )
 }
 
@@ -313,7 +413,7 @@ function Outside({
             Edited outside
           </h3>
           {warning.length > 0 && (
-            <ul aria-labelledby={headingId} className={styles.outsideList}>
+            <ul aria-labelledby={headingId} className={styles.raceDays}>
               {warning.map(item)}
             </ul>
           )}

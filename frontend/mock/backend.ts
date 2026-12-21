@@ -72,6 +72,8 @@ import type {
   NamedTriathlonFormat,
   RaceDay,
   RaceLeg,
+  RaceLegPublished,
+  RaceLegToPublish,
   RaceTarget,
   RaceThreshold,
   RaceWarmup,
@@ -3060,7 +3062,11 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 week" moves, adds or replaces lies inside one, and no
  *                 single day, preference or goal of its own
  *                 (`/planning?plan=under-way`)
- *   race-day      events to look at a race day by (step B2 of stage 5): a
+ *   race-day      events to look at a race day by (step B2 of stage 5): an
+ *                 Olympic triathlon, B, nine days ahead, inside the window a
+ *                 publish sends, whose swim is sent, ride changed since and
+ *                 run not sent yet (`/planning?inputs=race-day` lists them in
+ *                 Publish, which sends them); a
  *                 half triathlon, A, in force two and a half weeks ahead with
  *                 every threshold; a 10K run, C, in force some three weeks
  *                 ahead, answered as if the run's threshold pace were not
@@ -3281,6 +3287,17 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
       ]
     case 'race-day':
       return [
+        invented(
+          'Made-up Lakeside Olympic',
+          9,
+          legsAddedUp(OLYMPIC),
+          null,
+          'B',
+          'active',
+          'triathlon',
+          'olympic',
+          OLYMPIC,
+        ),
         invented(
           'Made-up Bay Half',
           17,
@@ -3626,6 +3643,12 @@ function raceMissing(
   return needed.filter((name) => at[name] === null)
 }
 
+/** A leg as the race day works it out, before whether it is sent is said. */
+type UnpublishedLeg = Omit<
+  RaceLeg,
+  'published' | 'published_at' | 'published_sentence'
+>
+
 function raceLeg(
   sport: PlannedSport,
   row: string,
@@ -3634,7 +3657,7 @@ function raceLeg(
   at: RaceThresholds,
   metres: number | null,
   seconds: number | null,
-): RaceLeg {
+): UnpublishedLeg {
   const target = raceTarget(range, at)
   const missing = raceMissing(sport, at, ceiling !== null)
   const paces = target.target_s_per_km ?? target.target_s_per_100m
@@ -3667,7 +3690,7 @@ function noRaceLeg(
   metres: number | null,
   seconds: number | null,
   sentence: string,
-): RaceLeg {
+): UnpublishedLeg {
   return {
     sport,
     row: null,
@@ -3728,7 +3751,7 @@ function raceDayOf(event: StoredEvent): RaceDay {
   const metres =
     event.distance_km === null ? null : whole(event.distance_km * 1000)
   const seconds = event.duration === null ? null : event.duration * 60
-  let legs: RaceLeg[]
+  let legs: UnpublishedLeg[]
   let warmups: RaceWarmup[]
   switch (event.discipline) {
     case 'triathlon': {
@@ -3844,10 +3867,231 @@ function raceDayOf(event: StoredEvent): RaceDay {
     priority: event.priority,
     discipline: event.discipline,
     format: event.format,
-    legs,
+    legs: legs.map((leg, index) => ({
+      ...leg,
+      ...legPublished(event, index + 1, leg),
+    })),
     warmups,
     basis: RACE_BASIS,
   }
+}
+
+// --- a race day's legs, published (step B2 of stage 5) ------------------------------------
+
+/**
+ * What was sent of the legs of race days, by event and leg, whatever the
+ * scenes: an event's id is its own across them. The race days of the
+ * `race-day` scene inside the window are the only ones a publish sends, so
+ * that every other screen stays as it was. The Olympic of that scene starts
+ * with its swim sent yesterday evening and its ride sent and changed since;
+ * its run is not sent yet. Kept while this server runs.
+ */
+interface LegSent {
+  at: string
+  changed: boolean
+  /** What was sent, kept to be named once the event is gone. */
+  name: string
+  day: string
+  sport: PlannedSport
+  eventName: string
+}
+
+let raceLegsSent: Map<string, LegSent> | null = null
+
+const legKey = (goalId: string, leg: number) => `${goalId} ${leg}`
+
+/** The server's fixed sentences for a leg, made up as `app/api/race_day.py` would hold them. */
+const LEG_PUBLISHED: Record<RaceLegPublished, string> = {
+  sent: 'Sent to Intervals.icu as this page shows it.',
+  changed:
+    'Sent to Intervals.icu, and changed since: the next publish sends it again.',
+  not_sent: 'Not sent to Intervals.icu yet: the next publish sends it.',
+  cannot:
+    'A threshold it needs is not set, so it cannot be sent to Intervals.icu.',
+  too_far: 'Not sent: the race is not inside the two weeks a publish sends.',
+}
+
+/** The server's sentence of a leg that cannot be sent, made up as above. */
+const LEG_CANNOT =
+  'A threshold this leg needs is not set, so it cannot be sent.'
+
+/** A leg's workout name as sent: "<event> · <Swim|Ride|Run>". */
+const LEG_SPORT_NAMES: Record<PlannedSport, string> = {
+  swim: 'Swim',
+  bike: 'Ride',
+  run: 'Run',
+}
+
+const legNameOf = (event: StoredEvent, sport: PlannedSport) =>
+  `${event.name} · ${LEG_SPORT_NAMES[sport]}`
+
+const legCannot = (leg: UnpublishedLeg) =>
+  leg.target === null || leg.missing.length > 0
+
+/** Whether an event's day is inside the window a publish sends. */
+const insideTheWindow = (event: StoredEvent) =>
+  event.date >= dayBefore(0) &&
+  event.date <= daysAfter(dayBefore(0), WINDOW_DAYS)
+
+/** The race days a publish sends: those of the `race-day` scene, in force and inside the window. */
+const racesToPublish = (): StoredEvent[] =>
+  eventsOf('race-day')
+    .filter((one) => stateOf(one) === 'in_force' && insideTheWindow(one))
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
+    )
+
+function legsSent(): Map<string, LegSent> {
+  if (raceLegsSent !== null) return raceLegsSent
+  raceLegsSent = new Map()
+  const at = `${dayBefore(1)}T21:15:00Z`
+  for (const event of racesToPublish()) {
+    raceDayOf(event)
+      .legs.slice(0, 2)
+      .forEach((leg, index) => {
+        raceLegsSent!.set(legKey(event.id, index + 1), {
+          at,
+          changed: index === 1,
+          name: legNameOf(event, leg.sport),
+          day: event.date,
+          sport: leg.sport,
+          eventName: event.name,
+        })
+      })
+  }
+  return raceLegsSent
+}
+
+/** Whether a leg is sent, as the race day's page says it. */
+function legPublished(
+  event: StoredEvent,
+  place: number,
+  leg: UnpublishedLeg,
+): Pick<RaceLeg, 'published' | 'published_at' | 'published_sentence'> {
+  const sent = legsSent().get(legKey(event.id, place))
+  const published: RaceLegPublished = !racesToPublish().some(
+    (one) => one.id === event.id,
+  )
+    ? 'too_far'
+    : legCannot(leg)
+      ? 'cannot'
+      : sent === undefined
+        ? 'not_sent'
+        : sent.changed
+          ? 'changed'
+          : 'sent'
+  return {
+    published,
+    published_at: sent?.at ?? null,
+    published_sentence: LEG_PUBLISHED[published],
+  }
+}
+
+/** What a publish would do with each leg now, in the server's order, and the leg's key. */
+function raceLegWork(): { key: string; leg: RaceLegToPublish }[] {
+  const sent = legsSent()
+  const work: { key: string; leg: RaceLegToPublish }[] = []
+  const standing = new Set<string>()
+  for (const event of racesToPublish()) {
+    raceDayOf(event).legs.forEach((one, index) => {
+      const key = legKey(event.id, index + 1)
+      standing.add(key)
+      const was = sent.get(key)
+      const cannot = legCannot(one)
+      work.push({
+        key,
+        leg: {
+          goal_id: event.id,
+          event_name: event.name,
+          day: event.date,
+          leg: index + 1,
+          sport: one.sport,
+          name: legNameOf(event, one.sport),
+          action: cannot
+            ? 'cannot'
+            : was === undefined
+              ? 'create'
+              : was.changed
+                ? 'update'
+                : 'unchanged',
+          cannot_sentence: cannot ? LEG_CANNOT : null,
+        },
+      })
+    })
+  }
+  // A leg sent whose race was moved, set aside or deleted since: removed,
+  // as it was sent.
+  for (const [key, was] of sent) {
+    if (standing.has(key)) continue
+    const [goalId = '', place = '0'] = key.split(' ')
+    work.push({
+      key,
+      leg: {
+        goal_id: goalId,
+        event_name: was.eventName,
+        day: was.day,
+        leg: Number(place),
+        sport: was.sport,
+        name: was.name,
+        action: 'remove',
+        cannot_sentence: null,
+      },
+    })
+  }
+  return work.sort(
+    (a, b) =>
+      a.leg.day.localeCompare(b.leg.day) ||
+      a.leg.event_name.localeCompare(b.leg.event_name) ||
+      a.leg.leg - b.leg.leg,
+  )
+}
+
+/** A publish of the race legs: removes, sends what is new or changed, and counts. */
+function publishRaceLegs(): Pick<
+  PublishRun,
+  | 'race_legs_created'
+  | 'race_legs_updated'
+  | 'race_legs_removed'
+  | 'race_legs_unchanged'
+  | 'race_legs_cannot'
+> {
+  const sent = legsSent()
+  const at = new Date().toISOString()
+  const counted = {
+    race_legs_created: 0,
+    race_legs_updated: 0,
+    race_legs_removed: 0,
+    race_legs_unchanged: 0,
+    race_legs_cannot: 0,
+  }
+  for (const { key, leg } of raceLegWork()) {
+    switch (leg.action) {
+      case 'remove':
+        sent.delete(key)
+        counted.race_legs_removed += 1
+        break
+      case 'create':
+      case 'update':
+        sent.set(key, {
+          at,
+          changed: false,
+          name: leg.name,
+          day: leg.day,
+          sport: leg.sport,
+          eventName: leg.event_name,
+        })
+        if (leg.action === 'create') counted.race_legs_created += 1
+        else counted.race_legs_updated += 1
+        break
+      case 'unchanged':
+        counted.race_legs_unchanged += 1
+        break
+      case 'cannot':
+        counted.race_legs_cannot += 1
+        break
+    }
+  }
+  return counted
 }
 
 /**
@@ -12752,9 +12996,13 @@ function publishStatus(
       outside: [],
       edited_outside: 0,
       warning: 0,
+      race_legs: [],
     }
   }
   const { state, work } = publishWork(scene, publishScene)
+  // The race days of the `race-day` scene alone, so other screens stay as they were.
+  const raceLegs =
+    inputs === 'race-day' ? raceLegWork().map(({ leg }) => leg) : []
   const today = dayBefore(0)
   // The sessions edited outside a publish looks at now, by day and start.
   const outside: OutsideSession[] = inTheWindow(scene).flatMap(({ one }) => {
@@ -12782,14 +13030,28 @@ function publishStatus(
     to_remove: state.toRemove,
     unchanged: work.unchanged.length,
     cannot: work.cannot.length,
-    pending: work.create.length + work.update.length + state.toRemove > 0,
+    pending:
+      work.create.length + work.update.length + state.toRemove > 0 ||
+      raceLegs.some((one) =>
+        ['create', 'update', 'remove'].includes(one.action),
+      ),
     cannot_sentence: work.cannot.length > 0 ? CANNOT_SEND : null,
     last_published_at: state.lastAt,
     checked_at: state.checkedAt,
     outside,
     edited_outside: outside.length,
     warning: outside.filter((one) => one.answer === null).length,
+    race_legs: raceLegs,
   }
+}
+
+/** What a publish did with race legs when no race is inside the window. */
+const NO_RACE_LEGS_RUN = {
+  race_legs_created: 0,
+  race_legs_updated: 0,
+  race_legs_removed: 0,
+  race_legs_unchanged: 0,
+  race_legs_cannot: 0,
 }
 
 /** A publish, roughly as the server does it: removes, then sends what is new or changed. */
@@ -12811,10 +13073,12 @@ function publishRun(
         cannot: 0,
         looked: false,
         look_failed: false,
+        ...NO_RACE_LEGS_RUN,
       } satisfies PublishRun,
     }
   }
   const { state, work } = publishWork(scene, publishScene)
+  const raceLegs = inputs === 'race-day' ? publishRaceLegs() : NO_RACE_LEGS_RUN
   const at = new Date().toISOString()
   const removed = state.toRemove
   state.toRemove = 0
@@ -12847,6 +13111,7 @@ function publishRun(
         work.create.length + work.update.length + work.unchanged.length > 0,
       // The invented Intervals.icu never fails a read.
       look_failed: false,
+      ...raceLegs,
     } satisfies PublishRun,
   }
 }
