@@ -5268,8 +5268,11 @@ from the stored curves, gives it beside the FTP's proposal and lets it be taken.
   lies from 0.98 to 1.02, both included ("flagged as flat enough"); or
   `flat_equivalent`, the flat-equivalent efforts of every outdoor run. Both are built.
 - Every limit above (the hole's 30 s, the fall's 1 m, the band 0.98 to 1.02, 3
-  durations, 6 and 15 minutes, 2%) is proposed by the checker and waits for the
-  athlete's acceptance with the counts.
+  durations, 6 and 15 minutes, 2%) was proposed by the checker. The fit's (3
+  durations from 3 to 30 minutes in the last 90 days, the shortest 6 minutes or less,
+  the longest 15 or more) and the 2% margin were accepted by the athlete on
+  2026-12-21, as built, without counts (R393). The hole's, the fall's and the band of
+  the way not chosen were not named in that question and stay proposed.
 - **The measurement** is `python -m app.athlete.speed_check`: read-only, on a
   database as far behind as migration 0006 (it names only `activity`'s `id`,
   `sport`, `local_date`, `indoor`, `raw`, `deleted_at` and `is_canonical`, and
@@ -5308,7 +5311,13 @@ Step A2's second half (2026-12-21), the backend:
   in another (`ASSUMES`): all-out efforts, hills corrected by grade-adjusted pace.
 - **Taking it** (3.1, 16): only the pace proposed now, under the verdict `faster` or
   `candidate`.
-- The limits stay proposed: the athlete accepts them at the review.
+- **Accepted by the athlete on 2026-12-21, as built** ("Accept as built"): the fit's
+  limits (3 durations from 3 to 30 minutes in the last 90 days, the shortest 6
+  minutes or less, the longest 15 minutes or more), the 2% margin, and a first pace
+  taken with none in force (`candidate`, R395). Still open: the local history could
+  not try the fit (R393), so the first real proposals come from production. The
+  hole's 30 s, the fall's 1 m and the band 0.98 to 1.02 were not named and stay
+  proposed.
 
 ### 8.4 Swim
 
@@ -24535,8 +24544,11 @@ proposed (8.3). Built: the assessment read from the stored curves
 our estimate, only the pace proposed now and only under `faster` or `candidate` (3.1,
 16); the run's entry of `GET /athlete/threshold-proposals` with its fixed sentences, and
 its example in `athlete-threshold-proposals.json` worked out by hand and checked by
-`tests/api/test_examples.py` (16). No migration. The constants stay proposed until the
-review. Not yet: the screen (a frontend writer follows; until then the frontend's type
+`tests/api/test_examples.py` (16). No migration. The fit's limits, the 2% margin and a
+first pace taken with none in force were accepted by the athlete on 2026-12-21, as
+built ("Accept as built"); the local history could not try them (R393), so the first
+real proposals come from production, and the constants the question did not name (the
+hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the screen (a frontend writer follows; until then the frontend's type
 check fails on the example), the weekly report and the coach naming the proposal (step
 A6). Risks R393 to R395.
 
@@ -24945,12 +24957,12 @@ percentage being the frontend's formatting; units in the field names.
 | R379 | An FTP taken from the estimate from shorter efforts is stored with the source `estimated`, like one from the best 20 minutes: the threshold table's check allows three sources, and step A5 of stage 5 made no migration (3.1, 8.2) | Which estimate an FTP came from cannot be told later from its row; a screen or the coach that lists the FTP's history cannot say "from shorter efforts" | Open. A fourth source, or a column for the basis, needs a migration and a ruling; until then the verdict's basis is said only while the proposal is read |
 | R380 | The estimate from shorter efforts rests on best efforts from rides, not on trials, and its numbers (0.95, 3 durations, 5 and 12 minutes) were proposed on 2026-12-18 (8.2) | An effort ridden below its limit moves the fit's critical power, in a direction no published source gives; the estimate can be too high or too low | Acceptance: closed on 2026-12-21, when the athlete accepted the numbers and the checker's pick 1a as built ("Accept, may be taken"). Open: that the estimate rests on best efforts and not on trials, and that some of its numbers rest on abstracts or on the proposal's own arithmetic, as the comments in `app/athlete/ftp.py` say beside each. The screen says so in the server's fixed sentence; `app.athlete.ftp_check` measures how the estimate lies against the 20-minute one on the local copy |
 | R389 | A run's best efforts rest on its distance stream as stored. A jump of position that the stream carries as distance inside ordinary sampling (10 s or less) is not looked for: only a fall of the distance and a hole longer than 30 s refuse a recording (8.3). Found in step A2 of stage 5 | A false fast stretch would raise a best effort and could make a faster pace a proposal | Open. The measurement prints refusals as counts; a ceiling on speed between samples is the fix if the counts or a proposal show one |
-| R390 | The fit takes every stored duration from 3 to 30 minutes, each weighing the same. On the bike the 20-minute effort carried 57% of a fit's weight from 3 to 20 minutes (8.2), and the longest efforts here may carry as much | Critical speed may lean on the 20 to 30-minute efforts and largely repeat them | Open. To be read against the measurement's counts before the athlete accepts the limits |
+| R390 | The fit takes every stored duration from 3 to 30 minutes, each weighing the same. On the bike the 20-minute effort carried 57% of a fit's weight from 3 to 20 minutes (8.2), and the longest efforts here may carry as much | Critical speed may lean on the 20 to 30-minute efforts and largely repeat them | Open. The limits were accepted by the athlete on 2026-12-21, as built, without counts (R393); to be read against the first real proposals |
 | R391 | Intervals.icu's threshold pace is read from the payload of the day's latest run as metres per second where it lies from 1000/600 to 1000/150 m/s. Its unit for a run is a Verify (R49); a value in minutes per kilometre from 2.5 to 6.67 lies in the same range | The measurement's tally could hold paces read in the wrong unit | Open. Settled with R49 |
 | R392 | The run's curves are stored for outdoor runs only, and neither way of the fit reads an indoor run. A treadmill run's distance is its foot pod's estimate | Best efforts run on a treadmill never inform the proposal | Open: the writer's choice in step A2 of stage 5, for the checker and the athlete to confirm; to be looked at if the athlete trains on a treadmill |
-| R393 | The fit could not be tried on the athlete's history: on the local copy (4 outdoor runs) a fit stood on 0 of the 365 days, either way (8.3, step A2 of stage 5) | The proposal, the athlete's way and every limit go live untried on real runs; the first proposal may be off in a way no count showed | Open: the athlete looks at the first proposal against a known pace; the limits stay proposed until the review |
-| R394 | A run's proposal rests on best efforts, not on trials, as the FTP's from shorter efforts does (R380) | An effort run below its limit moves the critical speed; a pace slower than the one in force is never proposed, but one proposed may still be off | Open: `assumes` says so to the athlete; accepted with the limits at the review |
-| R395 | A candidate pace, with no threshold pace in force, can be taken as ours without any margin, as an FTP candidate can (3.1); the writer's reading of "follow what the FTP does where no value is in force" | A first threshold pace may be taken from a fit on few efforts | Open: the checker's and the athlete's to confirm |
+| R393 | The fit could not be tried on the athlete's history: on the local copy (4 outdoor runs) a fit stood on 0 of the 365 days, either way (8.3, step A2 of stage 5) | The proposal, the athlete's way and every limit go live untried on real runs; the first proposal may be off in a way no count showed | Open: the athlete looks at the first proposal against a known pace. The fit's limits and the margin were accepted by the athlete on 2026-12-21, as built, untried; the first real proposals come from production |
+| R394 | A run's proposal rests on best efforts, not on trials, as the FTP's from shorter efforts does (R380) | An effort run below its limit moves the critical speed; a pace slower than the one in force is never proposed, but one proposed may still be off | Open: `assumes` says so to the athlete; proposing from best efforts accepted by the athlete on 2026-12-21, as built, with the limits; how far off a proposal is shows only in production |
+| R395 | A candidate pace, with no threshold pace in force, can be taken as ours without any margin, as an FTP candidate can (3.1); the writer's reading of "follow what the FTP does where no value is in force" | A first threshold pace may be taken from a fit on few efforts | Accepted by the athlete on 2026-12-21, as built ("with no pace set, the estimate can be your first"); the risk stands as said |
 | R399 | The coach names an event by its day, not by its id (step B2 of stage 5): `get_athlete_state` gives the events in force with no id, and one day holds at most one event in force by the goals' rule (3.2). A change of that rule would make a day name two events | The coach reads the race day of another event of the same day | `get_race_day` takes the first event in force of the day; a change of the rule changes the tool's argument, or `get_athlete_state` gives ids |
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |

@@ -24,7 +24,11 @@ recorded and flat-equivalent (`app.athlete.run_curve`, `app.athlete.compute`). H
 
 The way was decided by the athlete on 2026-12-21 ("Hill-corrected, every outdoor
 run"): `WAY`, the flat-equivalent efforts of every outdoor run. Only a faster pace is
-ever proposed, as was said in the option chosen.
+ever proposed, as was said in the option chosen. The fit's limits (`MINIMUM_DURATIONS`,
+`SHORTEST_AT_MOST`, `LONGEST_AT_LEAST`), the margin (`MARGIN_PERCENT`) and a first pace
+taken with none in force (`MAY_BE_TAKEN`) were accepted by the athlete on 2026-12-21,
+as built. The local history could not try the fit (R393): the first real proposals
+come from production.
 
 The functions above the line are pure: nothing there reads a stream or touches the
 database, chooses a day or writes a threshold. Below it, `evidence` reads the stored
@@ -60,7 +64,8 @@ WAY: Way = "flat_equivalent"
 Verdict = Literal["no_fit", "candidate", "faster", "in_line", "slower"]
 # The verdicts under which the pace may be taken as our estimate: a proposal, and, with
 # no pace in force, a candidate, as the FTP's candidate may be (3.1). A pace in line
-# with the one in force, or slower, is never taken.
+# with the one in force, or slower, is never taken. Accepted by the athlete on
+# 2026-12-21, as built ("with no pace set, the estimate can be your first", R395).
 MAY_BE_TAKEN: tuple[Verdict, ...] = ("candidate", "faster")
 
 # Why no fit stands, in the order the cases are tried: the first that applies.
@@ -76,26 +81,27 @@ NO_FITS: tuple[NoFit, ...] = (
 )
 
 # A run is flat enough for its recorded efforts to count when its grade factor lies
-# within these, both ends included. Proposed, to be accepted by the athlete (step A2
-# of stage 5).
+# within these, both ends included. Proposed (step A2 of stage 5); the way not chosen
+# (`WAY`), so the acceptance of 2026-12-21 did not name it and it stays proposed.
 FLAT_ENOUGH = (0.98, 1.02)
 
-# The fit stands with efforts at this many durations at least. Proposed, to be
-# accepted by the athlete (step A2 of stage 5).
+# The fit stands with efforts at this many durations at least. Accepted by the athlete
+# on 2026-12-21, as built (step A2 of stage 5).
 MINIMUM_DURATIONS = 3
-# The shortest of them is at most this many seconds. Proposed, to be accepted by the
-# athlete (step A2 of stage 5).
+# The shortest of them is at most this many seconds. Accepted by the athlete on
+# 2026-12-21, as built (step A2 of stage 5).
 SHORTEST_AT_MOST = 360
-# The longest of them is at least this many seconds. Proposed, to be accepted by the
-# athlete (step A2 of stage 5).
+# The longest of them is at least this many seconds. Accepted by the athlete on
+# 2026-12-21, as built (step A2 of stage 5).
 LONGEST_AT_LEAST = 900
 
-# The durations a fit reads: those stored, from 3 to 30 minutes (spec 8.3).
+# The durations a fit reads: those stored, from 3 to 30 minutes (spec 8.3), over the
+# last 90 days; accepted by the athlete on 2026-12-21, as built.
 FIT_SECONDS = CURVE_DURATIONS
 
 # How far, in percent of the pace in force, the proposal has to stand from it to be
-# more than in line with it. Proposed, to be accepted by the athlete (step A2 of
-# stage 5): the bike's margin (`app.athlete.ftp.MARGIN_PERCENT`).
+# more than in line with it. Accepted by the athlete on 2026-12-21, as built (step A2
+# of stage 5): the bike's margin (`app.athlete.ftp.MARGIN_PERCENT`).
 MARGIN_PERCENT = 2
 
 MARGIN_SHARE = MARGIN_PERCENT / 100
