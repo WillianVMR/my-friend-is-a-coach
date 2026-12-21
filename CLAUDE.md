@@ -77,6 +77,7 @@ docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
 docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
 docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
+docker compose exec backend python -m app.athlete.css_check   # the CSS from laps, read-only, counts; needs laps
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -173,7 +174,7 @@ both sides on every push.
   `POST /sync/streams` only in what the streams left of the batch's time. They are
   stored as Intervals.icu gives them (`activity_lap`): its sets and rests, never its
   lengths, a distance sometimes missing. The same laps twice write nothing; laps
-  that differ replace the swim's rows whole. Nothing reads them yet.
+  that differ replace the swim's rows whole. The CSS proposed from laps reads them (`app/athlete/css_laps.py`).
 - Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
   function of stored fields, applied to the athlete's whole history at the end of
   every reconciliation, and they write only what differs. Anything that sums or
@@ -228,6 +229,14 @@ both sides on every push.
   sends paces in whole seconds per km, never the critical speed. Its limits stay
   proposed; `python -m app.athlete.speed_check`, built like `grade_check`, measures
   them.
+  The swim's CSS proposed from laps (`css_laps.py`, spec 8.4) is the CSS test's
+  formula on the fastest work laps of exactly 400 m and 200 m of the pool swims,
+  worked out by `pace.css_from_test_times` and nowhere else, behind guards on how
+  far apart the two paces are. `css_laps.evidence` and `thresholds.css_assessed`
+  read it from the stored laps; the route and taking it as `estimated` go through
+  it, under `css_laps.MAY_BE_TAKEN`. Its limits stay proposed;
+  `python -m app.athlete.css_check` measures them on a database that holds laps
+  (the local copy holds none).
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve
