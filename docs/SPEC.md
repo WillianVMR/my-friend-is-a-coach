@@ -10779,7 +10779,8 @@ formatting, and works out nothing (D1, D2; the checker's rulings 3 and 4 on B2's
 contract). `basis` is one fixed sentence: the ranges are those of the methodology's
 race-day file, proposed from the sources it names, and the numbers are worked out from
 the thresholds in force today. The coach reads the same answer (`get_race_day`, 15.3).
-Publishing a race day to Intervals.icu is part 2 of step B2, not built.
+Publishing a race day to Intervals.icu is part 2 of step B2: the text of each leg and
+its probe are built (14.2, 14.3), not yet run; the rest is not built.
 
 **What it gives** (`RaceDay`): the event's discipline, its legs and its warm-ups.
 
@@ -14456,6 +14457,35 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   the table in `backend/tests/db/test_drift.py`, and the look in
   `backend/tests/publishing/test_look.py`; the stand-in calendar gained two helpers
   that change or delete an event as the athlete would there.
+- **The probe of race legs** (step B2 of stage 5, part 2, piece 1, 2026-12-21; built,
+  **not yet run**). `python -m app.publishing.race_probe` settles how Intervals.icu
+  reads a race leg's text (14.3, R403), as the probe above settled the matching. It
+  shares that probe's key, window, choice of a free day, marker and cleanup
+  (`probe.choose_day`, `probe._OnTheDay`), with its own command in their sentences and
+  the legs' external ids added to the probe's. Its event is a made-up olympic
+  triathlon, named with the marker, whose three legs, a swim of 1500 m, a ride of
+  40 km and a run of 10 km, are built by `app.publishing.race.leg_event` from made-up
+  thresholds written in the command, never the athlete's. Without `--send` it
+  previews: a client that cannot write, the day chosen, and every request a run
+  sends, whole, with each leg's text. With `--send --day` it runs only on a day of
+  the window that holds no event: one bulk write of the three legs matched on
+  `external_id`, one read of the day, and per leg the field names, whether the type
+  and the text were kept, whether the text was read as a workout (`workout_doc`, and
+  any field naming a workout), its steps' count and the first step's fields, whether
+  the step has a distance and whether it is ours, whether its target was read as
+  pace, heart rate or power, and whether a planned time and a load came back; then
+  the cleanup, always. A number Intervals.icu read back is never printed, only
+  whether it is ours, since it may be worked out from the athlete's settings (a
+  ruling of piece 1): so a planned time is said to be within the leg's own time
+  range or not. `--keep` leaves the three legs on the day for the athlete to look at
+  in Intervals.icu and on the watch; `--clean --day` looks for what is left and
+  `--clean --send --day` deletes it, only the probe's. A run, and a cleanup with
+  `--send`, needs the athlete's yes for that run, as the probe above does. Tested
+  against the same stand-in in `backend/tests/publishing/test_race_probe.py`;
+  `test_probe_isolation.py` holds that it names one write, `upsert_events`, builds none
+  of the application's settings and names nothing of the database. Unlike the probe
+  above it imports the database's models, through the planner's race day, and opens
+  no database.
 
 ### 14.3 Workout text
 
@@ -14591,6 +14621,43 @@ athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
   20-minute time trial `- 20m 105-110%`; the run test's as paces, its warm-up and
   cool-down `5:07/km-5:46/km`; the CSS test's as paces per 100 m, its two time
   trials by distance and the easy minutes between them by time, `8m`.
+
+**The text of a race leg** (step B2 of stage 5, part 2, piece 1, 2026-12-21). A race
+day's leg is no planned session (10.6); `leg_event` in `app/publishing/race.py`, pure,
+gives the event of one leg that is worked out, or a `CannotSend` with a fixed sentence.
+The athlete's pick of 2026-12-21: each leg its own workout on the race's day. The
+step's forms follow this section's table and step 6 of stage 3; the rest are the
+writer's rulings, marked so in the module:
+
+- One step: the leg's length and its range. A ride by its duration where the leg has
+  one (a cycling event), else by its distance (a triathlon's ride), at its range as
+  whole percentages of the bike's LTHR, `- 40km 91-98% LTHR`, written by the same
+  function as a planned step's (`percent_text`). A run by its distance where it has
+  one, else by its duration, at its resolved pace, `- 10km 4:33/km-4:47/km Pace`. A
+  swim by its metres, `- 1500mtr 1:40/100m-1:43/100m Pace`. Paces are written by the
+  same function as a planned step's (`pace_range_text`).
+- A distance other than a swim's is in kilometres: whole kilometres with no point,
+  `10km`, else up to three decimals with no trailing zero, `21.097km`, `40.5km`.
+  **Verify** (R403): Intervals.icu's quick guide writes `2km`; whether it reads a
+  decimal, and how it reads a step by distance at all, with a pace or a share of
+  LTHR, is not seen until the probe of race legs runs (14.2).
+- After a blank line, plain lines that are never a step: a ride's `Power equivalent:
+  225-238 W` where an FTP is set; a run's `Heart rate ceiling: 156 bpm` where its row
+  has one and the run's LTHR is set; a swim's or a run's `Time at this range: 25m to
+  25m45s`. Ends that agree are written once.
+- The event: `WORKOUT`; the race's day at 07:00 for the first leg and a minute more
+  for each next one, so the legs stand in race order; the type `Swim`, `Ride` or
+  `Run` with `indoor` false; the name `"<event> · <Swim|Ride|Run>"`; `external_id` a
+  UUIDv5 of the goal's id and the leg's place. Nothing says where a swim is raced, so
+  no leg is sent as open water (R404). The hash is `sent_hash`, as a session's.
+- Not sent, with a fixed sentence: a leg with no row ("This leg has no range to race
+  at, so it cannot be sent."), a leg whose own range's threshold is not set (one
+  sentence each for the bike's LTHR, the run's threshold pace and the CSS), and a pace
+  not above zero. A missing FTP only leaves out a ride's power line, a missing run
+  LTHR a run's ceiling line.
+- Tested with made-up legs in `backend/tests/publishing/test_race.py`, the expected
+  texts written out by hand. Publishing the legs (a table, the publish run, the routes,
+  the screens) is the next pieces of part 2.
 
 ### 14.4 Edits made outside the application
 
@@ -24453,6 +24520,17 @@ percentage being the frontend's formatting; units in the field names.
 - Not yet: the frontend's page and the Calendar's mark (another writer), the record of
   the checks, and part 2 (publishing a race day).
 
+**Step B2, part 2: a race day's legs published** (approved by the athlete on
+2026-12-21 with both recommended picks: the legs inside the Publish there is, beside the
+sessions, and a probe first; on `stage-5/race-day-published`).
+
+- Piece 1, built: each leg's event (`app/publishing/race.py`, 14.3) and the probe of
+  race legs (`app/publishing/race_probe.py`, 14.2), with `probe.py` and `text.py`
+  sharing what both need. Tested in `backend/tests/publishing/test_race.py` and
+  `test_race_probe.py`. No migration. The probe is **not yet run**: a run needs the
+  athlete's yes naming the day (R403).
+- Not yet: the table of what was sent, the publish run, the routes and the screens.
+
 ---
 
 ## 18. Risks and open items
@@ -24789,3 +24867,5 @@ percentage being the frontend's formatting; units in the field names.
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
 | R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
+| R403 | How Intervals.icu reads a step by distance is not verified (step B2 of stage 5, part 2): a race leg's text has one step in `mtr` or in kilometres, a decimal such as `21.097km` among them, and plain lines after it; nothing published so far had a step in kilometres (14.3) | A leg is read with no length, the wrong length, or no target, and the watch shows it so | The probe of race legs (14.2) writes three made-up legs on a free day and reads back what was made of them; built, not yet run: a run needs the athlete's yes naming the day |
+| R404 | No race leg is sent as an open-water swim (step B2 of stage 5, part 2, a ruling of piece 1): neither the race-day file nor a stored goal says where a swim is raced | A swim raced in open water arrives on the watch as a pool swim | Open: a field of the event, if wanted, is a later step |
