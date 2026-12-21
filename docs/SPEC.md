@@ -14676,8 +14676,13 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   the legs' external ids added to the probe's. Its event is a made-up olympic
   triathlon, named with the marker, whose three legs, a swim of 1500 m, a ride of
   40 km and a run of 10 km, are built by `app.publishing.race.leg_event` from made-up
-  thresholds written in the command, never the athlete's. Without `--send` it
-  previews: a client that cannot write, the day chosen, and every request a run
+  thresholds written in the command, never the athlete's. With `--race half` (added on
+  2026-12-21; `olympic` is the default and sends the same bytes as before) the event is
+  a made-up half-distance triathlon instead, a swim of 1900 m, a ride of 90 km and a run
+  of 21,097 m, so the run's step is `- 21.097km 4:57/km-5:14/km Pace`, a decimal of
+  kilometres; the preview names the race and repeats `--race half` in its two closing
+  commands. Not yet run: whether the decimal is read is a **Verify** (R420). Without
+  `--send` it previews: a client that cannot write, the day chosen, and every request a run
   sends, whole, with each leg's text. With `--send --day` it runs only on a day of
   the window that holds no event: one bulk write of the three legs matched on
   `external_id`, one read of the day, and per leg the field names, whether the type
@@ -14866,7 +14871,7 @@ writer's rulings, marked so in the module:
   written in `km` and in `mtr` is read as a distance, with a pace range or a share of
   LTHR as its target, for an open-water swim, a ride and a run. Still a **Verify**:
   whether a decimal such as `21.097km` is read, since the run sent whole kilometres
-  only; and what a watch shows of such a workout (the 14.5 matrix's race-day row).
+  only (the probe's `--race half` sends one, not yet run: R420); and what a watch shows of such a workout (the 14.5 matrix's race-day row).
 - After a blank line, plain lines that are never a step: a ride's `Power equivalent:
   225-238 W` where an FTP is set; a run's `Heart rate ceiling: 156 bpm` where its row
   has one and the run's LTHR is set; a swim's or a run's `Time at this range: 25m to
@@ -25266,3 +25271,4 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R417 | The two laps may come from two swims weeks apart (pick (a)), so the CSS mixes two days' form | A CSS no single day's swimming showed | Accepted with the pick: the 90 days bound it, as the bike's and the run's estimates; pick (b), both from one swim, was the safer and rarer choice |
 | R418 | A lap is as Intervals.icu draws it: its distance as the device counted lengths, its moving time as the device stopped and started. A miscounted length makes a 375 m or 425 m set a 400 m one, or the reverse; times are taken in whole seconds, a half going up | A CSS off by a few seconds per 100 m, or a lap left out | Only distances of exactly 400 m and 200 m, a whole number of pool lengths, count; the probe found 177 of 182 work laps whole; the laps behind the proposal are shown with their days |
 | R419 | The frontend lags the API (step A4 of stage 5): `frontend/src/api/types.ts` has no swim entry, so the frontend's type check fails on the example, and the stand-in still says "Only the FTP and the run's threshold pace have an estimate of ours" | CI fails on the frontend until the frontend writer's commit; the stand-in refuses a CSS taken as ours | The frontend writer follows on the same branch before the push |
+| R420 | A step by a decimal of kilometres, such as a half marathon's `21.097km` or a marathon's `42.195km`, is not verified (the probe of race legs, 2026-12-21): the run that closed R403 sent whole kilometres only | A half or full triathlon's run, or a running race, is read with no length or the wrong length, and the watch shows it so | **Verify**: `python -m app.publishing.race_probe --race half` sends a run of `21.097km` among three made-up legs; not yet run. It needs the athlete's yes for that run, as any run of the probe |
