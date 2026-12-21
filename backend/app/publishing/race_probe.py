@@ -14,8 +14,9 @@ three legs of a made-up olympic triathlon, a swim of 1500 m, a ride of 40 km and
 10 km, each built by `app.publishing.race.leg_event` from made-up thresholds written
 here, never the athlete's, on one day from 60 to 90 days ahead. With --race half it
 writes a made-up half-distance triathlon instead, a swim of 1900 m, a ride of 90 km and a
-run of 21,097 m, so the run's step is a decimal, `21.097km`: whether Intervals.icu reads
-that as a distance is still a Verify (R420), not yet run. The default, --race olympic,
+run of 21,097 m, so the run's step is a decimal, `21.097km`. Run by the athlete on
+2026-12-21, it showed the decimal read as our 21097 m with its pace target (14.2, R420
+closed). The default, --race olympic,
 sends exactly what the run of 2026-12-21 sent.
 
 Without --send it only previews: it reads the athlete and the calendar with a client that
@@ -109,7 +110,8 @@ class MadeUpRace:
 
 
 RACE = MadeUpRace()
-# The run's 21,097 m is written `21.097km`: a decimal of kilometres (R420).
+# The run's 21,097 m is written `21.097km`: a decimal of kilometres, read as a distance
+# (R420 closed).
 HALF = MadeUpRace(
     format="half", swim_m=1900, bike_m=90_000, run_m=21_097, called="half-distance triathlon"
 )

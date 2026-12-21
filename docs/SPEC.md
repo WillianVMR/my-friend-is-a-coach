@@ -14681,8 +14681,9 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   a made-up half-distance triathlon instead, a swim of 1900 m, a ride of 90 km and a run
   of 21,097 m, so the run's step is `- 21.097km 4:57/km-5:14/km Pace`, a decimal of
   kilometres; the preview names the race and repeats `--race half` in its two closing
-  commands. Not yet run: whether the decimal is read is a **Verify** (R420). Without
-  `--send` it previews: a client that cannot write, the day chosen, and every request a run
+  commands. Run by the athlete on 2026-12-21 on 2027-02-19, from commit `c7e22c9`, after
+  the preview: the decimal is read as a distance (R420 closed; see "Confirmed" below).
+  Without `--send` it previews: a client that cannot write, the day chosen, and every request a run
   sends, whole, with each leg's text. With `--send --day` it runs only on a day of
   the window that holds no event: one bulk write of the three legs matched on
   `external_id`, one read of the day, and per leg the field names, whether the type
@@ -14711,10 +14712,21 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   ride's `- 40km 91-98% LTHR` as our 40000 m with a heart-rate target, a planned time
   and a load; the run's `- 10km 4:33/km-4:47/km Pace` as our 10000 m with a pace
   target, a planned time within our 2730 to 2870 s, and a load. The cleanup deleted the
-  3 by id and the day held no event again. Not shown, and open: a decimal distance
-  such as `21.097km` (the run sent whole kilometres only); what a watch shows of such a
-  workout (the race-day row of the 14.5 matrix is not walked); and a swim leg brought no
-  load back.
+  3 by id and the day held no event again.
+
+  **Confirmed** (the run of `--race half` on 2026-12-21, on 2027-02-19, from `c7e22c9`,
+  R420 closed): the day held no event; one write answered with 3 events; each leg was
+  on the day, its type and text kept, read as a workout (`workout_doc`) of 1 step with
+  a distance and a duration. The swim's `- 1900mtr 1:42/100m-1:46/100m Pace` was read
+  as our 1900 m with a pace target, a planned time within our 1938 to 2014 s, and no
+  load; the ride's `- 90km 81-88% LTHR` as our 90000 m with a heart-rate target, a
+  planned time and a load; the run's `- 21.097km 4:57/km-5:14/km Pace` as our 21097 m
+  with a pace target, a planned time within our 6266 to 6624 s, and a load. A decimal
+  of kilometres is read as a distance. The cleanup deleted the 3 by id, a read found
+  no event of the probe's, and the day held no event, as before.
+
+  Not shown, and open: what a watch shows of such a workout (the race-day row of the
+  14.5 matrix is not walked); and a swim leg brings no load back (both runs).
 
 ### 14.3 Workout text
 
@@ -14869,9 +14881,10 @@ writer's rulings, marked so in the module:
   `10km`, else up to three decimals with no trailing zero, `21.097km`, `40.5km`.
   Confirmed by the probe of race legs on 2026-12-21 (14.2, R403 closed): a step
   written in `km` and in `mtr` is read as a distance, with a pace range or a share of
-  LTHR as its target, for an open-water swim, a ride and a run. Still a **Verify**:
-  whether a decimal such as `21.097km` is read, since the run sent whole kilometres
-  only (the probe's `--race half` sends one, not yet run: R420); and what a watch shows of such a workout (the 14.5 matrix's race-day row).
+  LTHR as its target, for an open-water swim, a ride and a run. A decimal such as
+  `21.097km` is read as a distance too: confirmed by the probe's `--race half` on
+  2026-12-21 (14.2, R420 closed). Still a **Verify**: what a watch shows of such a
+  workout (the 14.5 matrix's race-day row).
 - After a blank line, plain lines that are never a step: a ride's `Power equivalent:
   225-238 W` where an FTP is set; a run's `Heart rate ceiling: 156 bpm` where its row
   has one and the run's LTHR is set; a swim's or a run's `Time at this range: 25m to
@@ -24900,7 +24913,10 @@ sessions, and a probe first; on `stage-5/race-day-published`).
   sharing what both need. Tested in `backend/tests/publishing/test_race.py` and
   `test_race_probe.py`. No migration. The probe was run by the athlete on 2026-12-21
   on 2027-02-19 (from `a0c751b`): every leg read as a workout of one step with our
-  distance and its target, the day clean again (14.2 "Confirmed", R403 closed).
+  distance and its target, the day clean again (14.2 "Confirmed", R403 closed). Its
+  option `--race half` (a run of `21.097km`) was run by the athlete on 2026-12-21 on
+  2027-02-19 (from `c7e22c9`): the decimal read as our 21097 m with its pace target, the
+  day clean again (14.2 "Confirmed", R420 closed).
 - Piece 2, built (2026-12-21): migration 0039 and `race_leg_published` (6); the pure
   decision (`app/publishing/decide_race.py`) and its reads (`legs.py`); the legs sent
   by the publish run after the sessions (14.2, "Race legs as built"); the routes'
@@ -25271,4 +25287,4 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R417 | The two laps may come from two swims weeks apart (pick (a)), so the CSS mixes two days' form | A CSS no single day's swimming showed | Accepted with the pick: the 90 days bound it, as the bike's and the run's estimates; pick (b), both from one swim, was the safer and rarer choice |
 | R418 | A lap is as Intervals.icu draws it: its distance as the device counted lengths, its moving time as the device stopped and started. A miscounted length makes a 375 m or 425 m set a 400 m one, or the reverse; times are taken in whole seconds, a half going up | A CSS off by a few seconds per 100 m, or a lap left out | Only distances of exactly 400 m and 200 m, a whole number of pool lengths, count; the probe found 177 of 182 work laps whole; the laps behind the proposal are shown with their days |
 | R419 | The frontend lags the API (step A4 of stage 5): `frontend/src/api/types.ts` has no swim entry, so the frontend's type check fails on the example, and the stand-in still says "Only the FTP and the run's threshold pace have an estimate of ours" | CI fails on the frontend until the frontend writer's commit; the stand-in refuses a CSS taken as ours | The frontend writer follows on the same branch before the push |
-| R420 | A step by a decimal of kilometres, such as a half marathon's `21.097km` or a marathon's `42.195km`, is not verified (the probe of race legs, 2026-12-21): the run that closed R403 sent whole kilometres only | A half or full triathlon's run, or a running race, is read with no length or the wrong length, and the watch shows it so | **Verify**: `python -m app.publishing.race_probe --race half` sends a run of `21.097km` among three made-up legs; not yet run. It needs the athlete's yes for that run, as any run of the probe |
+| R420 | A step by a decimal of kilometres, such as a half marathon's `21.097km` or a marathon's `42.195km`, is not verified (the probe of race legs, 2026-12-21): the run that closed R403 sent whole kilometres only | A half or full triathlon's run, or a running race, is read with no length or the wrong length, and the watch shows it so | Closed on 2026-12-21: the athlete's run of `python -m app.publishing.race_probe --send --race half` (14.2, "Confirmed", from `c7e22c9`) read the run's `21.097km` as a workout of one step with our 21097 m and its pace target, with the swim's `1900mtr` and the ride's `90km` likewise. Open: what a watch shows of such a workout (the race-day row of the 14.5 matrix is not walked), and a swim leg brings no load back |
