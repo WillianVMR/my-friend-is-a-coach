@@ -2,11 +2,11 @@
 
     docker compose exec backend python -m app.athlete.ftp_check
 
-The numbers of the estimate from shorter efforts (`app.athlete.ftp`) are proposed and
-not yet accepted. This measures them on a database's stored curves, the way spec 8.2's
-counts of 2026-12-01 were taken: each of the last 365 days with its own 90 days, the
-best efforts of the rides of those days. It prints counts and aggregates only, never a
-watt, a day or a ride: real rides are health data.
+The numbers of the estimate from shorter efforts (`app.athlete.ftp`) were accepted by
+the athlete on 2026-12-21, as built. This measures them on a database's stored curves,
+the way spec 8.2's counts of 2026-12-01 were taken: each of the last 365 days with its
+own 90 days, the best efforts of the rides of those days. It prints counts and
+aggregates only, never a watt, a day or a ride: real rides are health data.
 
 It reads, and writes nothing: one read-only transaction. It first prints the host and
 the name of the database it reads. It asks nothing of Intervals.icu.

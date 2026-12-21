@@ -470,8 +470,8 @@ both sides on every push.
   speaks only where there is none, or where that one is not above the FTP in force.
   `Assessment.basis` says which a verdict rests on, and `Assessment.value` is what
   taking it stores: `_hold_to_the_estimate` and the weekly report read those, never
-  `estimate.value` alone. The numbers of the second (`SHORTER_*`) are proposed and not
-  yet accepted by the athlete; tests read them, never their values. The stored row
+  `estimate.value` alone. The numbers of the second (`SHORTER_*`) were accepted by the
+  athlete on 2026-12-21, as built; tests read them, never their values. The stored row
   says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
   copy, counts only, read-only, on the columns of migration 0006 alone; never run it
   yourself against a database with real training.
