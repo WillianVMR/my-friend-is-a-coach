@@ -38,21 +38,25 @@ from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
 from app.adaptation.measured import (
     CeilingUncheckedCase,
     Measured,
+    PaceReadCase,
     WorkUnmeasuredCase,
     measure,
 )
 from app.adaptation.weekly import (
     Adaptation,
+    CssProposal,
     Found,
     KeySession,
+    PaceProposal,
     Proposal,
     adapt,
     climbs_of,
     runs_of,
 )
+from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios
 from app.athlete.load import Source, load_brought
 from app.athlete.profile import sports_of
-from app.athlete.thresholds import ftp_assessed
+from app.athlete.thresholds import css_assessed, ftp_assessed, threshold_pace_assessed
 from app.athlete.week import DAYS_IN_A_WEEK, Week, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
@@ -133,6 +137,8 @@ class KeyWork:
     ceilings: bool
     # Why the ceiling is not checked; None when it is (`measured.ceiling`) or there is none.
     unchecked: CeilingUncheckedCase | None
+    # Work measured against a pace range: by which pace it was read. None otherwise.
+    pace_read: PaceReadCase | None = None
 
     @property
     def over_ceiling(self) -> bool:
@@ -153,13 +159,20 @@ def key_work(
     steps: Sequence[Item],
     fetched: bool,
     measured_power: bool,
+    indoor: bool | None,
 ) -> KeyWork | None:
     """Whether and how the work of a key session carried out by the activity `activity_id`
     is measured: the one place that decides it (steps 3 and 5 of stage 4). None for a
     session with no work step.
 
     `sport` and `steps` are the session's; `fetched` whether the activity's recording is
-    fetched, `measured_power` whether its power was measured by a meter. The cases are
+    fetched, `measured_power` whether its power was measured by a meter, `indoor`
+    whether it was recorded indoors (null where Intervals.icu does not say). A run's
+    work against a pace range is read by grade-adjusted pace where the activity is not
+    indoors and its recording has a distance and an altitude that make a profile
+    (`app.athlete.grade.cost_ratios`): each sample's speed times the cost ratio of the
+    slope there, 1 where it cannot be told (step A1 of stage 5); as recorded
+    otherwise. The cases are
     tried in the order of `WorkUnmeasuredCase` and `CeilingUncheckedCase`, and the first
     that holds is answered. The activity's channels are read, in one query, only when
     every case before the channel's has passed.
@@ -174,6 +187,7 @@ def key_work(
 
     unmeasured: WorkUnmeasuredCase | None = None
     measured = None
+    pace_read: PaceReadCase | None = None
     if sport == "swim":
         unmeasured = "swim"
     elif len(anchors) > 1:
@@ -186,16 +200,35 @@ def key_work(
         wanted = {"time", effort}
         if ceilings and not no_lthr:
             wanted.add("heart_rate")
+        graded = anchor == "threshold_pace" and sport == "run" and not indoor
+        if graded:
+            wanted |= {"distance", "altitude"}
         read = (
             {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
         )
         if "time" not in read or effort not in read:
             unmeasured = _NO_CHANNEL[anchor]
         else:
+            samples = read[effort]
+            if anchor == "threshold_pace":
+                ratios = (
+                    cost_ratios(
+                        read["time"],
+                        read["distance"],
+                        read["altitude"],
+                        descents=DESCENTS,
+                        window_m=WINDOW_M,
+                    )
+                    if graded and "distance" in read and "altitude" in read
+                    else None
+                )
+                pace_read = "recorded" if ratios is None else "grade_adjusted"
+                if ratios is not None:
+                    samples = [speed * ratio for speed, ratio in zip(samples, ratios, strict=False)]
             measured = measure(
                 steps,
                 time=read["time"],
-                effort=read[effort],
+                effort=samples,
                 heart_rate=read.get("heart_rate"),
             )
 
@@ -211,7 +244,11 @@ def key_work(
     elif measured.ceiling is None:
         unchecked = "no_heart_rate"
     return KeyWork(
-        measured=measured, unmeasured=unmeasured, ceilings=bool(ceilings), unchecked=unchecked
+        measured=measured,
+        unmeasured=unmeasured,
+        ceilings=bool(ceilings),
+        unchecked=unchecked,
+        pace_read=pace_read,
     )
 
 
@@ -333,7 +370,12 @@ def adaptation(
       exceeded, its work as its page measures it (`key_work`): the sessions' rows in
       one query, their activities' in one, and the channels of each in one;
     - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
-      the verdict is `proposed`.
+      the verdict is `proposed`, with the value of the estimate its basis names;
+    - the run's threshold pace and the swim's CSS proposals as the route reads them
+      (`threshold_pace_assessed`, `css_assessed`; step A6 of stage 5), each on the same
+      `today`; each stands when its verdict is `faster`, against a threshold in force.
+      A `candidate`, a first one with none in force, is not named (pick A of the
+      athlete, 2026-12-21), as an FTP with none in force is not.
     """
     athlete_id = athlete.id
     sports = sports_of(athlete)
@@ -363,11 +405,25 @@ def adaptation(
     found = _found(session, athlete, in_runs, week, today=today)
 
     assessed = ftp_assessed(session, athlete_id, today)
+    assessment = assessed.assessment
     proposal = (
-        Proposal(value=assessed.assessment.estimate.value, in_force=assessed.held.value)
-        if assessed.assessment.verdict == "proposed"
-        and assessed.assessment.estimate is not None
+        Proposal(value=assessment.value, in_force=assessed.held.value, basis=assessment.basis)
+        if assessment.verdict == "proposed"
+        and assessment.value is not None
+        and assessment.basis is not None
         and assessed.held is not None
+        else None
+    )
+    pace = threshold_pace_assessed(session, athlete_id, today).assessment
+    run_proposal = (
+        PaceProposal(value=pace.pace, in_force=pace.in_force)
+        if pace.verdict == "faster" and pace.pace is not None and pace.in_force is not None
+        else None
+    )
+    swim = css_assessed(session, athlete_id, today).assessment
+    swim_proposal = (
+        CssProposal(value=swim.css, in_force=swim.in_force)
+        if swim.verdict == "faster" and swim.css is not None and swim.in_force is not None
         else None
     )
     return adapt(
@@ -382,6 +438,8 @@ def adaptation(
         found=found,
         climbs=climbs,
         proposal=proposal,
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )
 
 
@@ -425,9 +483,12 @@ def _found(
         {
             row.id: row
             for row in session.execute(
-                select(Activity.id, Activity.streams_fetched_at, Activity.measured_power).where(
-                    Activity.id.in_(to_measure.values())
-                )
+                select(
+                    Activity.id,
+                    Activity.streams_fetched_at,
+                    Activity.measured_power,
+                    Activity.indoor,
+                ).where(Activity.id.in_(to_measure.values()))
             )
         }
         if to_measure
@@ -449,6 +510,7 @@ def _found(
                 steps=value.steps,
                 fetched=activity.streams_fetched_at is not None,
                 measured_power=activity.measured_power is True,
+                indoor=activity.indoor,
             )
         measured = None if work is None else work.measured
         found[planned_id] = Found(

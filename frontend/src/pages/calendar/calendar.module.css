@@ -410,6 +410,53 @@
   white-space: nowrap;
 }
 
+/* --- an event ------------------------------------------------------------- */
+
+/*
+ * An event on its day (step B2 of stage 5): a solid outline in ink, where a
+ * planned session's is dashed and an activity has a bar on its edge. A past
+ * one is drawn more quietly and leads nowhere.
+ */
+.event {
+  display: grid;
+  min-width: 0;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--surface);
+}
+
+.event[data-state='past'] {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.eventWord {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.event[data-state='past'] .eventWord {
+  color: var(--ink-soft);
+}
+
+/* In a narrow cell "Priority A" goes under "Event" whole, not word by word. */
+.event .kind {
+  flex-wrap: wrap;
+  column-gap: 0.375rem;
+  row-gap: 0;
+}
+
+.event .kind > span {
+  white-space: nowrap;
+}
+
+/* An event is one of few, and its name says which: it wraps in a narrow cell rather than being cut short. */
+.event .name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* --- what a week adds up to --------------------------------------------- */
 
 .summary {
@@ -669,7 +716,8 @@
 
 .list .card,
 .list .cardSetAside,
-.list .planned {
+.list .planned,
+.list .event {
   gap: 0.125rem;
   padding: 0.5rem 0.625rem;
 }

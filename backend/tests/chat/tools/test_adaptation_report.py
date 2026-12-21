@@ -15,7 +15,15 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.adaptation.report import report_to_json
-from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES, Proposal
+from app.adaptation.weekly import (
+    BASIS_SENTENCES,
+    CSS_PROPOSAL_SENTENCE,
+    LEVEL_SENTENCES,
+    PACE_PROPOSAL_SENTENCE,
+    CssProposal,
+    PaceProposal,
+    Proposal,
+)
 from app.api.adaptation import NO_REPORT, NOT_A_MONDAY
 from app.api.athlete import NO_ATHLETE
 from app.chat.tools.adaptation_report import GET_ADAPTATION_REPORT
@@ -107,6 +115,16 @@ def as_the_tool(answer: dict[str, Any]) -> dict[str, Any]:
                 **(
                     {"value_watts": one["value"], "in_force_watts": one["in_force"]}
                     if one["part"] == "proposal"
+                    else {}
+                ),
+                **(
+                    {"pace_s_per_km": one["value"], "in_force_s_per_km": one["in_force"]}
+                    if one["part"] == "run_proposal"
+                    else {}
+                ),
+                **(
+                    {"css_s_per_100m": one["value"], "in_force_s_per_100m": one["in_force"]}
+                    if one["part"] == "swim_proposal"
                     else {}
                 ),
             }
@@ -204,7 +222,11 @@ def test_the_report_gives_the_week_its_sessions_and_its_changes_with_their_rules
 def test_a_proposal_that_stands_is_given_in_watts(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
-    a_report(engine, rows.athlete_id, proposal=Proposal(value=262, in_force=250.0))
+    a_report(
+        engine,
+        rows.athlete_id,
+        proposal=Proposal(value=262, in_force=250.0, basis="twenty_minutes"),
+    )
     route = api.get("/api/v1/adaptation/report").json()
 
     found = call(engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, {"week": None})
@@ -216,6 +238,55 @@ def test_a_proposal_that_stands_is_given_in_watts(
         262,
         250.0,
     )
+
+
+def test_the_run_and_swim_proposals_are_given_with_their_units_after_the_bikes(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # Step A6 of stage 5: each in fields that name its unit, as the contract names them.
+    a_report(
+        engine,
+        rows.athlete_id,
+        proposal=Proposal(value=262, in_force=250.0, basis="twenty_minutes"),
+        run_proposal=PaceProposal(value=278, in_force=285),
+        swim_proposal=CssProposal(value=99.5, in_force=104.5),
+    )
+    route = api.get("/api/v1/adaptation/report").json()
+
+    found = call(engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, {"week": None})
+
+    assert found == as_the_tool(route)
+    assert [one["part"] for one in found["changes"][-3:]] == [
+        "proposal",
+        "run_proposal",
+        "swim_proposal",
+    ]
+    assert found["changes"][-2:] == [
+        {
+            "part": "run_proposal",
+            "rule": "pace_proposal_stands",
+            "sentence": PACE_PROPOSAL_SENTENCE,
+            "pace_s_per_km": 278,
+            "in_force_s_per_km": 285,
+        },
+        {
+            "part": "swim_proposal",
+            "rule": "css_proposal_stands",
+            "sentence": CSS_PROPOSAL_SENTENCE,
+            "css_s_per_100m": 99.5,
+            "in_force_s_per_100m": 104.5,
+        },
+    ]
+
+
+def test_with_none_standing_no_run_or_swim_proposal_is_given(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    a_report(engine, rows.athlete_id)
+
+    found = call(engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, {"week": None})
+
+    assert [one["part"] for one in found["changes"]] == ["basis", "template"]
 
 
 def test_the_newest_report_is_of_the_latest_week_judged_and_a_week_can_be_named(

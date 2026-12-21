@@ -160,6 +160,52 @@ export interface RunsAndSwimsCheck {
   activities: PacedActivityCheck[]
 }
 
+export interface GradeAdjustedRunCheck {
+  day: string
+  name: string | null
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  /** Our grade factor of the current formulas. */
+  grade_factor: number
+  /** Ours: the run's pace over its grade factor, in seconds per kilometre. */
+  grade_adjusted_pace: number
+  /**
+   * Intervals.icu's grade-adjusted pace in seconds per kilometre; this and the next two
+   * null on a run that carries none.
+   */
+  intervals_grade_adjusted_pace: number | null
+  /** Ours minus theirs, in seconds per kilometre. */
+  pace_difference: number | null
+  pace_agrees: boolean | null
+  /**
+   * Intervals.icu's load from pace; this and the four after it null on a run that carries
+   * no load from pace and threshold pace of Intervals.icu's.
+   */
+  intervals_pace_load: number | null
+  /**
+   * Our formula's load with Intervals.icu's threshold pace, on the recorded distance and on
+   * the distance times our grade factor, and whether each agrees with Intervals.icu's.
+   */
+  load_on_recorded_distance: number | null
+  load_on_recorded_distance_agrees: boolean | null
+  load_on_graded_distance: number | null
+  load_on_graded_distance_agrees: boolean | null
+}
+
+/** Our grade-adjusted pace of each run against Intervals.icu's. Reported only: no `met`. */
+export interface GradeAdjustedPaceCheck {
+  /** Paces agree within this share of Intervals.icu's. */
+  pace_tolerance_share: number
+  /** Loads agree within this share of Intervals.icu's or this many points, whichever is more. */
+  load_tolerance_share: number
+  load_tolerance_points: number
+  paces: Count
+  loads_on_recorded_distance: Count
+  loads_on_graded_distance: Count
+  /** Every run compared, newest first. */
+  runs: GradeAdjustedRunCheck[]
+}
+
 /** What a heart-rate load is counted within. */
 export type HeartRateGroup =
   'ride_with_power' | 'outdoor_ride' | 'run' | 'swim' | 'other'
@@ -223,6 +269,7 @@ export interface DataCheck {
   }
   rides: RidesCheck
   runs_and_swims: RunsAndSwimsCheck
+  grade_adjusted_pace: GradeAdjustedPaceCheck
   heart_rate: HeartRateCheck
 }
 
@@ -292,6 +339,15 @@ export interface StreamCounts {
   pending: number
 }
 
+/** A batch of pool swims' laps, counted as the streams are. */
+export interface LapCounts {
+  /** Pool swims whose laps were read in this batch, and those refused. */
+  fetched: number
+  failed: number
+  /** Pool swims still waiting for their laps. */
+  pending: number
+}
+
 export interface ModelCounts {
   /** Activities whose numbers were worked out in this batch, and those still waiting. */
   computed: number
@@ -301,6 +357,8 @@ export interface ModelCounts {
 export interface SyncRun extends SyncCounts {
   /** Null when the streams could not be fetched this time. The sync itself went through. */
   streams: StreamCounts | null
+  /** Null when the laps could not be fetched this time; they stay waiting. */
+  laps: LapCounts | null
   model: ModelCounts | null
   duplicates: number
 }
@@ -313,6 +371,8 @@ export interface Backfill extends SyncCounts {
 }
 
 export interface StreamsBatch extends StreamCounts {
+  /** Null when another batch was fetching laps at the same moment. */
+  laps: LapCounts | null
   /** Null when another batch was computing at the same moment. */
   model: ModelCounts | null
 }
@@ -370,6 +430,9 @@ export interface SyncStatus {
   streams_pending: number
   /** Activities whose streams Intervals.icu refused. */
   streams_failed: number
+  /** Pool swims still waiting for their laps, and those whose laps Intervals.icu refused. */
+  laps_pending: number
+  laps_failed: number
   /** Activities with streams whose numbers of ours are still to be computed. */
   model_pending: number
   /** Days covered by the stored series of load, fitness, fatigue and form. */
@@ -491,8 +554,27 @@ export interface WeekPlanned {
   warnings: EditViolation[]
 }
 
+/**
+ * An event on its day, enough to show it and lead to its race day (step B2 of
+ * stage 5). A set-aside event is not listed.
+ */
+export interface CalendarEvent {
+  /** The goal's id, which GET /goals/{id}/race-day takes. */
+  id: string
+  name: string
+  priority: GoalPriority
+  discipline: GoalDiscipline
+  /** In force: its race day answers. Past: its day is over, and it has none. */
+  state: 'in_force' | 'past'
+}
+
 export interface CalendarDay {
   day: string
+  /**
+   * The day's events that are not set aside, in force or past, by priority, A
+   * first, then name. Empty on most days.
+   */
+  events: CalendarEvent[]
   /** The day's planned sessions by start, from its week's newest plan. */
   planned: PlanSession[]
   /** In the order they started, a copy set aside right after the one that counts. */
@@ -640,6 +722,17 @@ export interface ActivityDetail {
   moving_seconds: number | null
   elapsed_seconds: number | null
   distance_m: number | null
+  /**
+   * A run's pace as recorded, in seconds per kilometre: its moving time over its distance.
+   * Null on any other sport, and on a run without a moving time or a distance.
+   */
+  pace: number | null
+  /**
+   * The same run's grade-adjusted pace, in seconds per kilometre: the pace it would have
+   * run on the flat for the same cost. Null where `pace` is, and on a run indoors, one
+   * without a grade factor, and one whose factor is of older formulas.
+   */
+  grade_adjusted_pace: number | null
   average_heartrate: number | null
   /** Only power that was measured. */
   average_watts: number | null
@@ -933,11 +1026,42 @@ export interface ProposalEstimate {
   cross_check: ProposalCrossCheck | null
 }
 
+/**
+ * The FTP the rides show from shorter efforts: a share of the critical power
+ * of the efforts from 3 to 15 minutes (step A5 of stage 5).
+ */
+export interface ProposalShorterEstimate {
+  /** Whole watts: what confirming it would store. */
+  value: number
+  /** Unrounded. */
+  watts: number
+  /** The share of the critical power it is. */
+  share: number
+  /** Of the fit, in watts. */
+  critical_power: number
+  /** (value - FTP in force) / FTP in force. Null when no FTP is in force. */
+  difference: number | null
+  /** How far from the FTP in force, either way, it is still in line with it. */
+  margin: number
+  /** The efforts that entered the fit, shortest first. */
+  efforts: ProposalEffort[]
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
+/** Which estimate a verdict rests on. */
+export type ProposalBasis = 'twenty_minutes' | 'shorter_efforts'
+
 /** What the athlete model makes of one threshold. */
 export interface ThresholdProposal {
   sport: 'bike'
   kind: 'ftp'
   verdict: ProposalVerdict
+  /**
+   * Which estimate the verdict rests on: `twenty_minutes` (`estimate`) or
+   * `shorter_efforts` (`shorter`). Null when there is neither.
+   */
+  basis: ProposalBasis | null
   /** The value that holds today, which the estimate is held against. */
   in_force: number | null
   /** The period the estimate is taken from: the last 90 days, as YYYY-MM-DD. */
@@ -949,13 +1073,140 @@ export interface ThresholdProposal {
   waiting: number
   /** Null when no ride of the period reaches 20 minutes. */
   estimate: ProposalEstimate | null
+  /**
+   * Null when the efforts from 3 to 15 minutes are too few, or too close
+   * together, for their fit to stand alone.
+   */
+  shorter: ProposalShorterEstimate | null
+}
+
+/**
+ * What the runs make of the run's threshold pace against the one in force
+ * (step A2 of stage 5): no fit stands, a candidate with none in force, a
+ * faster pace (the only proposal), in line with it, or slower.
+ */
+export type RunProposalVerdict =
+  'no_fit' | 'candidate' | 'faster' | 'in_line' | 'slower'
+
+/** Why no fit stands: its case. The sentence for the screen is `why`. */
+export type RunNoFit =
+  | 'no_efforts'
+  | 'too_few_durations'
+  | 'shortest_too_long'
+  | 'longest_too_short'
+  | 'not_above_zero'
+
+/** The furthest distance covered in one duration, hills corrected, and the day of the run. */
+export interface RunProposalEffort {
+  duration_seconds: number
+  distance_m: number
+  /** As YYYY-MM-DD. */
+  day: string
+}
+
+/**
+ * What the runs show for the run's threshold pace, from the athlete's best
+ * efforts (step A2 of stage 5). Never more than a proposal. Paces are whole
+ * seconds per kilometre.
+ */
+export interface RunThresholdProposal {
+  sport: 'run'
+  kind: 'threshold_pace'
+  verdict: RunProposalVerdict
+  /** What taking it would store. Null when no fit stands. */
+  pace_s_per_km: number | null
+  /** The threshold pace that holds today. Null when none does. */
+  in_force_s_per_km: number | null
+  /** (pace - in force) / in force: below zero for a faster pace. Null without both. */
+  difference: number | null
+  /** How far from the pace in force, either way, it is still in line with it. */
+  margin: number
+  /** The period: the last 90 days, as YYYY-MM-DD. */
+  first_day: string
+  last_day: string
+  /** Outdoor runs of the period whose efforts were read. */
+  runs: number
+  /** Outdoor runs of the period still waiting for their streams or their numbers. */
+  waiting: number
+  /** The best efforts of the period from 3 to 30 minutes, shortest first. */
+  efforts: RunProposalEffort[]
+  /** Why no fit stands, with the verdict no_fit: its case and its fixed sentence. */
+  no_fit: RunNoFit | null
+  why: string | null
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
+/**
+ * What the pool swims make of the swim's CSS against the one in force (step
+ * A4 of stage 5): none stands, a candidate with none in force, a faster CSS
+ * (the only proposal), in line with it, or slower.
+ */
+export type SwimProposalVerdict =
+  'no_fit' | 'candidate' | 'faster' | 'in_line' | 'slower'
+
+/** Why no CSS stands: its case. The sentence for the screen is `why`. */
+export type SwimNoFit =
+  | 'no_400'
+  | 'no_200'
+  | 'too_alike'
+  | 'not_slower'
+  | 'too_far_apart'
+  | 'out_of_bounds'
+
+/** The fastest lap of one of the test's distances, and the day of its pool swim. */
+export interface SwimProposalLap {
+  /** 400 or 200. */
+  distance_m: number
+  /** Its moving time in whole seconds. */
+  moving_seconds: number
+  /** As YYYY-MM-DD. */
+  day: string
+}
+
+/**
+ * What the pool swims show for the swim's CSS, from the fastest 400 m and
+ * 200 m laps of the last 90 days by the CSS test's formula (step A4 of stage
+ * 5). Never more than a proposal. A CSS is in seconds per 100 m, whole or half.
+ */
+export interface SwimThresholdProposal {
+  sport: 'swim'
+  kind: 'css'
+  verdict: SwimProposalVerdict
+  /** What taking it would store. Null when none stands. */
+  css_s_per_100m: number | null
+  /** The CSS that holds today. Null when none does. */
+  in_force_s_per_100m: number | null
+  /** (css - in force) / in force: below zero for a faster CSS. Null without both. */
+  difference: number | null
+  /** How far from the CSS in force, either way, it is still in line with it. */
+  margin: number
+  /** The period: the last 90 days, as YYYY-MM-DD. */
+  first_day: string
+  last_day: string
+  /** Pool swims of the period whose laps were read. */
+  swims: number
+  /** Pool swims of the period still waiting for their laps. */
+  waiting: number
+  /** The fastest 400 m lap, then the fastest 200 m lap, each only where there is one. */
+  laps: SwimProposalLap[]
+  /** Why no CSS stands, with the verdict no_fit: its case and its fixed sentence. */
+  no_fit: SwimNoFit | null
+  why: string | null
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
 }
 
 export interface ThresholdProposals {
   /** Today on the athlete's calendar: the day the period ends. Null before the first sync. */
   today: string | null
-  /** So far only the bike's FTP. Empty before the first sync. */
-  proposals: ThresholdProposal[]
+  /**
+   * The bike's FTP, then the run's threshold pace, then the swim's CSS, told
+   * apart by `kind`. Empty before the first sync.
+   */
+  proposals: (
+    ThresholdProposal | RunThresholdProposal | SwimThresholdProposal
+  )[]
 }
 
 /** Worked out by the server when read: never by the frontend. */
@@ -2293,6 +2544,17 @@ export interface SessionWork {
   rest: number
   /** `in_range` over `seconds`, the server's. */
   in_share: number
+  /** Work read against a pace range: by which pace. Null on any other channel. */
+  pace_read: PaceRead | null
+}
+
+/** By which pace a key run's work was read. */
+export type PaceReadCase = 'recorded' | 'grade_adjusted'
+
+export interface PaceRead {
+  case: PaceReadCase
+  /** The server's fixed sentence, shown as sent. */
+  sentence: string
 }
 
 /** Why a key session's work is not measured. */
@@ -2375,6 +2637,32 @@ export interface PublishStatus {
   /** How many they are, and how many of them the athlete has not answered. */
   edited_outside: number
   warning: number
+  /**
+   * The legs of the race days inside the window, by day, event name and leg;
+   * empty when no race is inside it. The session counts above leave them out.
+   */
+  race_legs: RaceLegToPublish[]
+}
+
+/** What a publish would do now with one leg of a race day (step B2 of stage 5). */
+export type RaceLegAction =
+  'create' | 'update' | 'remove' | 'unchanged' | 'cannot'
+
+/** One leg of a race day inside the window, as a publish would treat it. */
+export interface RaceLegToPublish {
+  /** The event's id. */
+  goal_id: string
+  event_name: string
+  /** The race's day, as an ISO day. */
+  day: string
+  /** Its place in the race, from 1. */
+  leg: number
+  sport: PlannedSport
+  /** The workout's name as sent: "<event> · <Swim|Ride|Run>". */
+  name: string
+  action: RaceLegAction
+  /** The server's fixed sentence when `action` is `cannot`; else null. */
+  cannot_sentence: string | null
 }
 
 /** A session edited outside that a publish looks at now. */
@@ -2406,6 +2694,12 @@ export interface PublishRun {
    * lock); false when it had nothing to look at.
    */
   look_failed: boolean
+  /** What it did with the legs of the race days inside the window; 0 when none is. */
+  race_legs_created: number
+  race_legs_updated: number
+  race_legs_removed: number
+  race_legs_unchanged: number
+  race_legs_cannot: number
 }
 
 /** What a check for outside edits did (POST /publish/check), in sessions. */
@@ -3324,14 +3618,51 @@ export interface TemplateChange {
 /** The bike's FTP proposal that stands. Only the athlete confirms a threshold. */
 export interface ProposalChange {
   part: 'proposal'
-  rule: 'proposal_stands'
+  /**
+   * Which estimate it rests on: `proposal_stands` the best 20 minutes,
+   * `shorter_proposal_stands` the efforts from 3 to 15 minutes.
+   */
+  rule: 'proposal_stands' | 'shorter_proposal_stands'
   sentence: string
   /** The FTP proposed and the one in force, in watts. */
   value: number
   in_force: number
 }
 
-export type ReportChange = BasisChange | TemplateChange | ProposalChange
+/**
+ * The run's threshold pace proposal that stands (step A6 of stage 5): only
+ * against a threshold pace in force, never a first one. Only the athlete
+ * confirms a threshold.
+ */
+export interface RunProposalChange {
+  part: 'run_proposal'
+  rule: 'pace_proposal_stands'
+  sentence: string
+  /** The threshold pace proposed and the one in force, in whole seconds per km. */
+  value: number
+  in_force: number
+}
+
+/**
+ * The swim's CSS proposal that stands (step A6 of stage 5): only against a
+ * CSS in force, never a first one. Only the athlete confirms a threshold.
+ */
+export interface SwimProposalChange {
+  part: 'swim_proposal'
+  rule: 'css_proposal_stands'
+  sentence: string
+  /** The CSS proposed and the one in force, in whole or half seconds per 100 m. */
+  value: number
+  in_force: number
+}
+
+/** In this order: the basis, the templates, then the bike's, the run's and the swim's proposals. */
+export type ReportChange =
+  | BasisChange
+  | TemplateChange
+  | ProposalChange
+  | RunProposalChange
+  | SwimProposalChange
 
 /** A weekly report as stored (GET /adaptation/report). */
 export interface AdaptationReport {
@@ -3348,7 +3679,7 @@ export interface AdaptationReport {
   /** In the matching's order. */
   sessions: ReportSession[]
   unplanned: ReportUnplanned[]
-  /** The basis, each key template's level, the proposal when one stands. */
+  /** The basis, each key template's level, each threshold proposal that stands. */
   changes: ReportChange[]
   /** The levels Generate would take, by template id. */
   levels: Record<string, number>
@@ -3391,4 +3722,126 @@ export interface AdaptationPlanning {
   next: PlanningNext | null
   /** As the Calendar answers it, never null here. */
   readiness: Readiness
+}
+
+// --- an event's race day (step B2 of stage 5) --------------------------------
+
+/** What a leg's range is set against: the bike's LTHR, the run's threshold pace, the CSS. */
+export type RaceAnchor = 'lthr' | 'threshold_pace' | 'css'
+
+/** A threshold a race day's numbers need, in the order the server lists them. */
+export type RaceThreshold =
+  'ftp' | 'lthr' | 'threshold_pace' | 'run_lthr' | 'css'
+
+/** What a step of a race day's warm-up is for. */
+export type RaceStepKind = 'warmup' | 'work' | 'recovery'
+
+/**
+ * A range as the race-day file gives it, and resolved against the thresholds
+ * in force. Exactly one of `share_of_anchor` and `css_offset_s_per_100m` is
+ * set, by the anchor, and at most one of `target_bpm`, `target_s_per_km` and
+ * `target_s_per_100m`: the one of the anchor's unit, null when that threshold
+ * is not set.
+ */
+export interface RaceTarget {
+  anchor: RaceAnchor
+  /** Shares of the anchor, the smaller first: of the bike's LTHR, of the threshold speed. Null against the CSS. */
+  share_of_anchor: [number, number] | null
+  /** Seconds per 100 m added to the CSS, the smaller first, below zero faster. Null against any other anchor. */
+  css_offset_s_per_100m: [number, number] | null
+  /** Whole beats per minute, the low end first. */
+  target_bpm: [number, number] | null
+  /** Whole seconds per kilometre, the faster end first. */
+  target_s_per_km: [number, number] | null
+  /** Whole seconds per 100 m, the faster end first. */
+  target_s_per_100m: [number, number] | null
+  /** A ride's power equivalent as shares of FTP, the smaller first; null for a run and a swim. */
+  power_share_of_ftp: [number, number] | null
+  /** The same in whole watts; null without an FTP, and for a run and a swim. */
+  power_watts: [number, number] | null
+}
+
+/** A run's heart rate ceiling: held at or below during the run. */
+export interface RaceCeiling {
+  /** A share of the run's LTHR, below 1. */
+  share_of_run_lthr: number
+  /** The same in whole beats per minute; null when the run's LTHR is not set. */
+  ceiling_bpm: number | null
+}
+
+/** One leg of the race, in the order raced. */
+export interface RaceLeg {
+  sport: PlannedSport
+  /** The row of the race-day file it takes; null only where no row can be chosen. */
+  row: string | null
+  /** Its length where the event gives one, in whole metres. */
+  distance_m: number | null
+  /** The event's duration in seconds, for a single-sport event that gives one. */
+  duration_seconds: number | null
+  /** Null only where `row` is. */
+  target: RaceTarget | null
+  /** A run's where its row has one; else null. */
+  hr_ceiling: RaceCeiling | null
+  /** The whole seconds the leg takes at the two ends of its paces, the faster first. */
+  time_seconds: [number, number] | null
+  /** The thresholds the leg's numbers need and that are not set. */
+  missing: RaceThreshold[]
+  /** The server's fixed sentences that apply, shown as given. */
+  sentences: string[]
+  /** Whether it is sent to Intervals.icu, as the server says (step B2 of stage 5). */
+  published: RaceLegPublished
+  /** When it was last sent, as ISO 8601 with a time zone; null when never. */
+  published_at: string | null
+  /** The server's fixed sentence for `published`, with no number, shown as given. */
+  published_sentence: string
+}
+
+/**
+ * Whether a leg is sent: `sent` as shown, `changed` since it was sent,
+ * `not_sent` yet inside the window, `cannot` for a threshold missing, and
+ * `too_far` for a race beyond the window or past.
+ */
+export type RaceLegPublished =
+  'sent' | 'changed' | 'not_sent' | 'cannot' | 'too_far'
+
+/** A stretch of a warm-up, by time, at its target. */
+export interface RaceStep {
+  kind: RaceStepKind
+  seconds: number
+  target: RaceTarget
+}
+
+/** Steps done `count` times over. */
+export interface RaceRepeat {
+  count: number
+  steps: RaceStep[]
+}
+
+/** The warm-up in one sport, before the start. */
+export interface RaceWarmup {
+  sport: PlannedSport
+  /** Its whole length, a repeat as many times as its count. */
+  seconds: number
+  /** In the order they are done, a repeat once with its count. */
+  steps: (RaceStep | RaceRepeat)[]
+  /** The server's fixed sentences that apply, shown as given. */
+  sentences: string[]
+}
+
+/** An event's race day (GET /goals/{id}/race-day), worked out by the server when read. */
+export interface RaceDay {
+  id: string
+  name: string
+  /** The day of the event, on the athlete's calendar. */
+  date: string
+  priority: GoalPriority
+  discipline: GoalDiscipline
+  /** A triathlon's format; null for any other discipline. */
+  format: TriathlonFormat | null
+  /** In the order raced. */
+  legs: RaceLeg[]
+  /** In the order done. */
+  warmups: RaceWarmup[]
+  /** What the numbers rest on: the server's fixed sentence. */
+  basis: string
 }

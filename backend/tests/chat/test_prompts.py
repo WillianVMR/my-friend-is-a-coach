@@ -436,6 +436,9 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         ("basis", []),
         ("template", []),
         ("proposal", []),
+        # Step A6 of stage 5: the run's and the swim's proposals, parts of the changes.
+        ("run_proposal", []),
+        ("swim_proposal", []),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(

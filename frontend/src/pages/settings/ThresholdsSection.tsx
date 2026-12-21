@@ -17,6 +17,8 @@ import { askPlanAgain } from '../../api/plan'
 import {
   confirmThreshold,
   cssFromTestTimes,
+  ftpProposal,
+  restingOn,
   thresholdProposalsKey,
   thresholdsKey,
   useThresholdProposals,
@@ -44,6 +46,8 @@ import {
   written,
 } from './thresholdWords'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
+import { WhatRunsShow } from './WhatRunsShow'
+import { WhatSwimsShow } from './WhatSwimsShow'
 
 /** The sports, in the order their groups stand (decided, point 7), and their names. */
 const SPORTS = SPORT_NAMES
@@ -222,9 +226,10 @@ function BySport({
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null)
   // Read here too for the note at the FTP; the block below reads the same answer.
   const proposals = useThresholdProposals()
-  const proposed = proposals.data?.proposals.find(
-    (one) => one.kind === 'ftp' && one.verdict === 'proposed',
-  )?.estimate
+  // The estimate the proposal rests on: the best 20 minutes or shorter efforts.
+  const ftpProposed = ftpProposal(proposals.data)
+  const proposed =
+    ftpProposed?.verdict === 'proposed' ? restingOn(ftpProposed) : undefined
 
   // The bike's always: the planner plans the bike. The run's and the swim's
   // only for a sport practiced, and a sport not practiced keeps its values
@@ -277,8 +282,9 @@ function BySport({
       setFailure(error)
     } finally {
       setSending(false)
-      // What the rides show is held against the FTP in force. After a
-      // refusal too: an estimate claimed as ours may no longer be.
+      // What the rides, the runs and the swims show is held against the FTP,
+      // the threshold pace and the CSS in force. After a refusal too: an
+      // estimate claimed as ours may no longer be.
       void client.invalidateQueries({ queryKey: thresholdProposalsKey })
     }
   }
@@ -331,6 +337,28 @@ function BySport({
                 start(
                   { sport: 'bike', kind: 'ftp' },
                   String(value),
+                  'estimated',
+                )
+              }
+            />
+          )}
+          {sport === 'run' && (
+            <WhatRunsShow
+              onUse={(pace) =>
+                start(
+                  { sport: 'run', kind: 'threshold_pace' },
+                  formatPace(pace),
+                  'estimated',
+                )
+              }
+            />
+          )}
+          {sport === 'swim' && (
+            <WhatSwimsShow
+              onUse={(css) =>
+                start(
+                  { sport: 'swim', kind: 'css' },
+                  formatPace(css),
                   'estimated',
                 )
               }

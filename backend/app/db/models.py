@@ -759,6 +759,54 @@ class PublishCheck(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RaceLegPublished(Base):
+    """What was sent of one leg of a race day (spec 10.6, 14.2; migration 0039, step B2 of
+    stage 5, part 2).
+
+    A race day is worked out when read and stored nowhere; this row holds what a publish
+    SENT of one of its legs, never its numbers: the event's id at Intervals.icu, the
+    `external_id`, the day, the sport and the names as sent, the hash of what was sent and
+    when. The publisher alone writes it (`app.publishing.publish`): added or changed when a
+    leg is sent, deleted when its event is removed.
+
+    `goal_id` is no foreign key (a ruling of the writer of B2 part 2, piece 2): a goal
+    deleted after its legs were sent leaves its rows, which carry what the removal of
+    their events needs, and the next publish removes them. One row a leg of a goal; the
+    athlete is reached directly.
+    """
+
+    __tablename__ = "race_leg_published"
+    __table_args__ = (
+        UniqueConstraint("goal_id", "leg", name="uq_race_leg_published_goal_id_leg"),
+        CheckConstraint("leg >= 1", name="leg"),
+        CheckConstraint("sport in ('bike', 'run', 'swim')", name="sport"),
+        Index("ix_race_leg_published_athlete_id", "athlete_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The event's goal, with no foreign key: the row outlives the goal.
+    goal_id: Mapped[uuid.UUID]
+    # The leg's place in the race, from 1.
+    leg: Mapped[int] = mapped_column(SmallInteger)
+    # Intervals.icu's id of the event, by which it is deleted.
+    remote_event_id: Mapped[int] = mapped_column(BigInteger)
+    # As sent (`app.publishing.race.leg_external_id`).
+    external_id: Mapped[str] = mapped_column(Text)
+    # The race's day, the leg's sport, the event's name and the workout's name, as sent.
+    day: Mapped[date]
+    sport: Mapped[str] = mapped_column(Text)
+    event_name: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    # `app.publishing.events.sent_hash` of the event sent.
+    published_hash: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class AdaptationReport(Base):
     """One weekly adaptation report (spec 13.3; step 6 of stage 4).
 
@@ -1059,6 +1107,10 @@ class Activity(Base):
     intervals_lthr: Mapped[float | None]
     intervals_max_hr: Mapped[float | None]
     intervals_resting_hr: Mapped[float | None]
+    # Intervals.icu's grade-adjusted pace of a run, its `gap` field, as it was
+    # sent. Its unit is not known (spec 7.1, a Verify): the number is kept as
+    # it comes, to measure our grade factor against (`app.athlete.grade_check`).
+    intervals_gap: Mapped[float | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -1076,6 +1128,14 @@ class Activity(Base):
     # Why Intervals.icu refused the streams of this one activity. While it is
     # set the activity is not asked about again. Never holds response data.
     streams_error: Mapped[str | None] = mapped_column(Text)
+    # A pool swim's laps, as the streams: when they were last read, including
+    # when there turned out to be none, and why Intervals.icu refused them, the
+    # status only (`app.ingestion.laps`). Empty and empty means still to fetch.
+    laps_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    laps_error: Mapped[str | None] = mapped_column(Text)
+    # The pool's length in metres, as the record's `pool_length` was sent, a
+    # JSON number or nothing (spec 7.1).
+    pool_length_m: Mapped[float | None]
     # The copies of one workout share this (spec 7.3): the id of the copy that
     # was stored first. Empty for an activity that has no copy.
     dedup_group_id: Mapped[uuid.UUID | None]
@@ -1119,6 +1179,12 @@ class Activity(Base):
     # worked out from it. Empty means not worked out yet or no heart-rate
     # stream; no time at any heart rate is an empty list, not empty.
     hr_time: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Our grade factor of a run (spec 8.3): the distance it would have covered on
+    # the flat for the same cost, over the distance it covered
+    # (`app.athlete.grade`). Filled by the pass from the streams
+    # (`app.athlete.compute`) for a run that is not indoor and has a time, a
+    # distance and an altitude stream; empty otherwise. No load reads it yet.
+    grade_factor: Mapped[float | None]
     # The version of the formulas that produced the normalized power, the
     # activity's curve and its flags from the streams (`app.athlete.compute`).
     # Empty means they are still to be computed. A ride's load of ours is
@@ -1198,11 +1264,47 @@ class ActivityStream(Base):
     )
 
 
+class ActivityLap(Base):
+    """One interval of a pool swim, as Intervals.icu draws it: a set or a rest (spec 6, 7.1).
+
+    Stored as given by `app.ingestion.laps`, in the swim's order, and replaced
+    whole when what Intervals.icu gives differs. The CSS proposed from laps reads them. The
+    athlete is reached through the activity.
+    """
+
+    __tablename__ = "activity_lap"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "position", name="uq_activity_lap_activity_id_position"),
+        CheckConstraint("kind in ('work', 'recovery', 'other')", name="kind"),
+        CheckConstraint("position >= 0", name="position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    # Its place in the swim, from 0.
+    position: Mapped[int]
+    # work or recovery, from Intervals.icu's WORK and RECOVERY; anything else is other.
+    kind: Mapped[str] = mapped_column(Text)
+    # Each empty where Intervals.icu gave none: a distance may be missing.
+    distance_m: Mapped[float | None]
+    moving_seconds: Mapped[float | None]
+    elapsed_seconds: Mapped[float | None]
+    # The interval's first and last sample in the activity's streams.
+    first_sample: Mapped[int | None]
+    last_sample: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class ActivityCurve(Base):
     """The best average of one quantity over a set of durations, for one activity (spec 6).
 
     For kind "power": the best average power, in watts, over each duration in
-    seconds (spec 8.2). The two lists run side by side.
+    seconds (spec 8.2). For kinds "run_distance" and "run_distance_flat": a run's
+    furthest distance, in metres, in each duration, as recorded and flat-equivalent
+    (spec 8.3). The two lists run side by side.
     """
 
     __tablename__ = "activity_curve"

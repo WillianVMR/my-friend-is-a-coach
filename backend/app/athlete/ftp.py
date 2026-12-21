@@ -7,6 +7,13 @@ the FTP in force, and the verdict says what a screen should make of it. A
 threshold never changes without the athlete confirming it: a verdict is never
 more than a proposal.
 
+Since step A5 of stage 5 the same fit is also an estimate of its own, from
+shorter efforts: a share of its critical power, standing only when the fit
+rests on enough durations spread far enough apart. The 20-minute estimate
+leads wherever it exists; the one from shorter efforts speaks only where there
+is no 20-minute estimate, or where that one is not above the FTP in force and
+the other is. Neither ever proposes a lower FTP.
+
 The rules do not choose a period. Their input is the athlete's best efforts as
 `app.athlete.curve.best_efforts` returns them for whichever period the caller
 picked, and the FTP in force on the day it asks about.
@@ -37,6 +44,8 @@ from app.db.models import Activity, ActivityCurve
 from app.ingestion.streams import to_fetch
 
 Verdict = Literal["no_estimate", "candidate", "proposed", "unsupported", "in_line", "below"]
+# Which estimate a verdict rests on: the best 20 minutes, or the efforts shorter than them.
+Basis = Literal["twenty_minutes", "shorter_efforts"]
 
 # The effort the estimate comes from: the best 20 minutes.
 ESTIMATE_SECONDS = 1200
@@ -82,6 +91,58 @@ MARGIN_PERCENT = 2
 # The same as a share, for a screen to say: 0.02. The verdict is decided in percent.
 MARGIN_SHARE = MARGIN_PERCENT / 100
 
+# The estimate from shorter efforts (step A5 of stage 5). Its numbers are here and
+# nowhere else, each with the sources of the proposal of 2026-12-18 beside it ("full
+# text": the article was opened whole; "abstract only": only its abstract was).
+# Accepted by the athlete on 2026-12-21, as built ("Accept, may be taken"), with the
+# checker's pick 1a: the estimate may be taken as the FTP with one confirmation.
+# Accepted is not sourced: what rests on abstracts or on the proposal's own arithmetic
+# still does, as said beside each (R380).
+#
+# The share of the fit's critical power read as an FTP. Accepted by the athlete on
+# 2026-12-21, as built (step A5 of stage 5). FTP over CP is about 0.97 in Karsten 2021 (full text)
+# and 0.94 in McGrath 2021 (full text), 1.01 in Morgan 2019 (abstract only), each
+# against 95% of 20 minutes; 0.94 to 0.96 against the power of an hour in MacInnis 2019
+# (abstract only); CP is held only 20 to about 41 minutes, Brickley 2002 (abstract
+# only). The ratios are the proposal's arithmetic on the studies' means; 0.95 is a
+# choice within their spread, leaning low because a fit of mostly short durations reads
+# high (Mattioni Maturana 2018, Bishop 1998, abstract only). The range shown to the
+# athlete is 0.93 to 0.97. Worked out as watts * 19 / 20, as the 20-minute estimate
+# is, so that a half stays a half.
+SHORTER_NUMERATOR = 19
+SHORTER_DENOMINATOR = 20
+# The same as a share, for a screen to say. The estimate is never worked out with it.
+SHORTER_SHARE = SHORTER_NUMERATOR / SHORTER_DENOMINATOR
+# When the fit may stand alone: at least this many of FIT_SECONDS. Accepted by the
+# athlete on 2026-12-21, as built (step A5 of stage 5). Three to five trials is the usual
+# protocol, at least three recommended (Leo 2022 and Jones and Vanhatalo 2017, full
+# text); two agreed with three within 1 W (Simpson and Kordi 2017, abstract only); three
+# because our points are best efforts, not trials. FIT_MINIMUM, the cross-check's,
+# stays 2.
+SHORTER_DURATIONS_AT_LEAST = 3
+# The shortest of them at most this many seconds, 5 minutes. Accepted by the athlete on
+# 2026-12-21, as built (step A5 of stage 5). The shortest trial is about 2 to 5 minutes (Leo
+# 2022, full text).
+SHORTER_SHORTEST_AT_MOST = 300
+# The longest of them at least this many seconds, 12 minutes. Accepted by the athlete
+# on 2026-12-21, as built (step A5 of stage 5). The longest trial is about 12 to 15 minutes (Leo
+# 2022, full text); with every trial under 12 minutes CP is overestimated (Mattioni
+# Maturana 2018, abstract only). Efforts of different days of the 90 may be mixed, as
+# the classic protocol runs its trials on different days (Jones and Vanhatalo 2017,
+# full text; McGrath 2021, full text); that no study spanned 90 days has no published
+# source.
+SHORTER_LONGEST_AT_LEAST = 720
+
+# What the estimate from shorter efforts assumes, in the proposal's words (section 3 of
+# the proposal of 2026-12-18; Leo 2022, full text): a fixed sentence the route gives a
+# screen. Accepted by the athlete on 2026-12-21, as built (step A5 of stage 5).
+SHORTER_ASSUMES = (
+    "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as"
+    f" {round(100 * SHORTER_SHARE)}% of the power they point to. It assumes each was ridden"
+    " as hard as you could hold for that long; if some were not, it can be too high or too"
+    " low."
+)
+
 
 @dataclass(frozen=True)
 class Estimate:
@@ -110,15 +171,46 @@ class CrossCheck:
 
 
 @dataclass(frozen=True)
+class ShorterEstimate:
+    """SHORTER_SHARE of the critical power of the efforts from 3 to 15 minutes."""
+
+    # The efforts that entered the fit, shortest first.
+    efforts: tuple[BestEffort, ...]
+    critical_power: float
+    # The work above critical power, in joules: the intercept of the fit.
+    w_prime: float
+    # Unrounded, in watts.
+    watts: float
+    # What would be confirmed: the nearest whole watt, a half going up.
+    value: int
+
+
+@dataclass(frozen=True)
 class Assessment:
-    """The estimate, its cross-check and what to make of them against the FTP in force."""
+    """The two estimates, the first one's cross-check, and what to make of them against the
+    FTP in force."""
 
     estimate: Estimate | None
     cross_check: CrossCheck | None
+    # The estimate from shorter efforts, when the fit may stand alone.
+    shorter: ShorterEstimate | None
     ftp: int | None
-    # (estimate's value - ftp) / ftp, when there are both.
+    # (the 20-minute estimate's value - ftp) / ftp, when there are both.
     share: float | None
+    # (the shorter efforts' estimate's value - ftp) / ftp, when there are both.
+    shorter_share: float | None
     verdict: Verdict
+    # Which estimate the verdict rests on; None with no estimate at all.
+    basis: Basis | None
+
+    @property
+    def value(self) -> int | None:
+        """The whole watts of the estimate the verdict rests on: what taking it stores."""
+        if self.basis == "twenty_minutes" and self.estimate is not None:
+            return self.estimate.value
+        if self.basis == "shorter_efforts" and self.shorter is not None:
+            return self.shorter.value
+        return None
 
 
 def fit(efforts: Sequence[BestEffort]) -> tuple[float, float]:
@@ -156,12 +248,7 @@ def cross_check(efforts: Sequence[BestEffort], estimate: Estimate) -> CrossCheck
 
     Efforts at any other duration, the 20-minute one included, are left out.
     """
-    used = tuple(
-        sorted(
-            (effort for effort in efforts if effort.seconds in FIT_SECONDS),
-            key=lambda effort: effort.seconds,
-        )
-    )
+    used = _fitted(efforts)
     if len(used) < FIT_MINIMUM:
         return None
     critical_power, w_prime = fit(used)
@@ -175,33 +262,117 @@ def cross_check(efforts: Sequence[BestEffort], estimate: Estimate) -> CrossCheck
     )
 
 
-def assess(efforts: Sequence[BestEffort], ftp: int | None) -> Assessment:
-    """The estimate, its cross-check and the verdict against the FTP in force (None: none).
+def _fitted(efforts: Sequence[BestEffort]) -> tuple[BestEffort, ...]:
+    """The efforts at FIT_SECONDS, shortest first: those a fit is made of."""
+    return tuple(
+        sorted(
+            (effort for effort in efforts if effort.seconds in FIT_SECONDS),
+            key=lambda effort: effort.seconds,
+        )
+    )
 
-    - no_estimate: the efforts reach no 20 minutes.
-    - candidate: there is no FTP in force; the cross-check stands beside it.
-    - proposed: more than MARGIN_PERCENT above the FTP, and the cross-check supports it.
-    - unsupported: as far above, without that support or without a cross-check.
+
+def stands_alone(efforts: Sequence[BestEffort]) -> bool:
+    """Whether a fit of these efforts may stand as an estimate of its own (step A5 of stage
+    5): at least SHORTER_DURATIONS_AT_LEAST durations, the shortest at most
+    SHORTER_SHORTEST_AT_MOST seconds and the longest at least SHORTER_LONGEST_AT_LEAST.
+    Only the durations of FIT_SECONDS are counted."""
+    durations = sorted({effort.seconds for effort in _fitted(efforts)})
+    return (
+        len(durations) >= SHORTER_DURATIONS_AT_LEAST
+        and durations[0] <= SHORTER_SHORTEST_AT_MOST
+        and durations[-1] >= SHORTER_LONGEST_AT_LEAST
+    )
+
+
+def shorter_estimate(efforts: Sequence[BestEffort]) -> ShorterEstimate | None:
+    """SHORTER_SHARE of the critical power of the fit over whichever of FIT_SECONDS the efforts
+    have, or None when that fit may not stand alone (`stands_alone`).
+
+    Efforts at any other duration, the 20-minute one included, are left out: the fit is
+    the cross-check's own.
+    """
+    if not stands_alone(efforts):
+        return None
+    used = _fitted(efforts)
+    critical_power, w_prime = fit(used)
+    watts = critical_power * SHORTER_NUMERATOR / SHORTER_DENOMINATOR
+    return ShorterEstimate(
+        efforts=used,
+        critical_power=critical_power,
+        w_prime=w_prime,
+        watts=watts,
+        value=math.floor(watts + 0.5),
+    )
+
+
+def _side(value: int, ftp: int) -> Literal["above", "in_line", "below"]:
+    """Where a whole-watt estimate stands against the FTP in force, by MARGIN_PERCENT.
+
+    Both are whole watts, so "more than 2%" is decided in whole numbers.
+    """
+    apart = value - ftp
+    if 100 * apart > MARGIN_PERCENT * ftp:
+        return "above"
+    if 100 * -apart > MARGIN_PERCENT * ftp:
+        return "below"
+    return "in_line"
+
+
+def assess(efforts: Sequence[BestEffort], ftp: int | None) -> Assessment:
+    """The two estimates, the first one's cross-check, and the verdict against the FTP in
+    force (None: none), with the estimate it rests on (`basis`).
+
+    The 20-minute estimate leads wherever it exists. The one from shorter efforts
+    speaks only where there is no 20-minute estimate, or where that one is not above
+    the FTP in force and the other is. Neither proposes a lower FTP.
+
+    - no_estimate: neither estimate exists.
+    - candidate: there is no FTP in force; the 20-minute estimate where it exists, the
+      other otherwise.
+    - proposed: the 20-minute estimate more than MARGIN_PERCENT above the FTP and the
+      cross-check supporting it; or, that one not above, the estimate from shorter
+      efforts more than MARGIN_PERCENT above (that one has no cross-check: it is the
+      fit).
+    - unsupported: the 20-minute estimate as far above, without that support or without
+      a cross-check.
     - in_line: within MARGIN_PERCENT of the FTP, either side, both ends included.
     - below: more than MARGIN_PERCENT below, whatever the cross-check says.
     """
     found = estimate(efforts)
-    if found is None:
-        return Assessment(None, None, ftp, None, "no_estimate")
-    checked = cross_check(efforts, found)
-    if ftp is None:
-        return Assessment(found, checked, None, None, "candidate")
+    checked = cross_check(efforts, found) if found is not None else None
+    shorter = shorter_estimate(efforts)
 
-    # Both are whole watts, so "more than 2%" is decided in whole numbers.
-    apart = found.value - ftp
-    verdict: Verdict
-    if 100 * apart > MARGIN_PERCENT * ftp:
-        verdict = "proposed" if checked is not None and checked.supports else "unsupported"
-    elif 100 * -apart > MARGIN_PERCENT * ftp:
-        verdict = "below"
-    else:
-        verdict = "in_line"
-    return Assessment(found, checked, ftp, apart / ftp, verdict)
+    def outcome(verdict: Verdict, basis: Basis | None) -> Assessment:
+        return Assessment(
+            estimate=found,
+            cross_check=checked,
+            shorter=shorter,
+            ftp=ftp,
+            share=(found.value - ftp) / ftp if found is not None and ftp is not None else None,
+            shorter_share=(
+                (shorter.value - ftp) / ftp if shorter is not None and ftp is not None else None
+            ),
+            verdict=verdict,
+            basis=basis,
+        )
+
+    if found is None:
+        if shorter is None:
+            return outcome("no_estimate", None)
+        if ftp is None:
+            return outcome("candidate", "shorter_efforts")
+        alone = _side(shorter.value, ftp)
+        return outcome("proposed" if alone == "above" else alone, "shorter_efforts")
+    if ftp is None:
+        return outcome("candidate", "twenty_minutes")
+    side = _side(found.value, ftp)
+    if side == "above":
+        supported = checked is not None and checked.supports
+        return outcome("proposed" if supported else "unsupported", "twenty_minutes")
+    if shorter is not None and _side(shorter.value, ftp) == "above":
+        return outcome("proposed", "shorter_efforts")
+    return outcome(side, "twenty_minutes")
 
 
 # --- stored ---------------------------------------------------------------------------------

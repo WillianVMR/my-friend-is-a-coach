@@ -32,9 +32,19 @@ In order, one publish at a time:
    puts a changed event back, and creates anew one deleted there, whose new
    id is the one stored (spec 14.4, step 21 of stage 3). That is committed.
 
+5. Then the legs of race days (step B2 of stage 5, part 2; the athlete's pick
+   1a of 2026-12-21), as `app.publishing.decide_race` worked them out with the
+   sessions: the events of legs no longer sent are deleted by id, in one call,
+   and their rows of `race_leg_published` deleted, whatever count the server
+   answered; that is committed. Then what is new or changed is sent in one
+   upsert matched on `external_id`, and each event of the answer whose
+   `external_id` is one sent adds or changes its leg's row: the event's id,
+   what was sent of it and its hash, and when. That is committed.
+
 A failure of a call ends the run where it is; what an earlier call of the
 same run stored stays stored. A write whose outcome is unknown stores
 nothing, and the next run sends it again, which the upsert makes harmless.
+A failure on a leg is the same as one on a session.
 """
 
 import uuid
@@ -44,15 +54,18 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import Engine, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
-from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek
+from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek, RaceLegPublished
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient, IntervalsUnexpectedResponse
 from app.ingestion.schemas import Event
 from app.publishing.decide import WINDOW_DAYS, Publish, StoredSession, ToSend, what_to_publish
+from app.publishing.decide_race import LegAction, RacePublish, what_to_publish_legs
+from app.publishing.legs import races_to_publish, stored_legs
 
 # The lock and the read of the stored sessions are shared with the check for
 # outside edits (`app.publishing.check`), which takes the same lock (step 21 of
@@ -68,13 +81,19 @@ _MOST_STORED = 2**31 - 1
 
 @dataclass(frozen=True)
 class Published:
-    """What a publish did: sessions created, updated, removed, unchanged and that cannot be sent."""
+    """What a publish did: sessions created, updated, removed, unchanged and that cannot be
+    sent, then the same of race legs."""
 
     created: int = 0
     updated: int = 0
     removed: int = 0
     unchanged: int = 0
     cannot: int = 0
+    race_legs_created: int = 0
+    race_legs_updated: int = 0
+    race_legs_removed: int = 0
+    race_legs_unchanged: int = 0
+    race_legs_cannot: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,13 +101,15 @@ class WhatNow:
     """What a publish would do on the athlete's `today`: the window is `today` to `last_day`.
 
     `sessions` are the stored sessions it was worked out from, which the status
-    reads for the sessions edited outside (step 21 of stage 3).
+    reads for the sessions edited outside (step 21 of stage 3). `race` is what it
+    would do with the legs of race days (step B2 of stage 5, part 2).
     """
 
     today: date
     last_day: date
     publish: Publish
     sessions: tuple[StoredSession, ...]
+    race: RacePublish
 
 
 def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
@@ -103,11 +124,17 @@ def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
         last_day=today + timedelta(days=WINDOW_DAYS - 1),
         publish=what_to_publish(today, sessions),
         sessions=sessions,
+        race=what_to_publish_legs(
+            today,
+            races_to_publish(session, athlete.id, today),
+            stored_legs(session, athlete.id),
+        ),
     )
 
 
 def last_published_at(session: Session, athlete_id: uuid.UUID) -> datetime | None:
-    """The latest time any of the athlete's sessions was sent, or None."""
+    """The latest time any of the athlete's sessions was sent, or None. Race legs are not
+    read: the status's words are of sessions."""
     latest: datetime | None = session.scalars(
         select(func.max(PlannedSessionRow.published_at))
         .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
@@ -138,20 +165,33 @@ def publish(
             athlete = the_athlete(session)
             if athlete is None:
                 return Published()
-            work = what_now(session, athlete, now).publish
+            athlete_id = athlete.id
+            found = what_now(session, athlete, now)
+        work = found.publish
+        legs = found.race
         to_send = work.create + work.update
-        if work.remove or to_send:
+        legs_to_send = legs.create + legs.update
+        if work.remove or to_send or legs.remove or legs_to_send:
             with connect() as client:
                 if work.remove:
                     _remove(engine, client, work.remove)
                 if to_send:
                     _send(engine, client, to_send, now)
+                if legs.remove:
+                    _remove_legs(engine, client, legs.remove)
+                if legs_to_send:
+                    _send_legs(engine, client, athlete_id, legs_to_send, now)
     return Published(
         created=len(work.create),
         updated=len(work.update),
         removed=len(work.remove),
         unchanged=len(work.unchanged),
         cannot=len(work.cannot),
+        race_legs_created=len(legs.create),
+        race_legs_updated=len(legs.update),
+        race_legs_removed=len(legs.remove),
+        race_legs_unchanged=len(legs.unchanged),
+        race_legs_cannot=len(legs.cannot),
     )
 
 
@@ -220,6 +260,75 @@ def _send(
     if missing:
         # Raised after the commit, so the others stay stored. It names a count
         # and nothing of the athlete's.
+        raise IntervalsUnexpectedResponse(
+            f"POST events/bulk: the reply lacks {missing} of the events sent"
+        )
+
+
+def _remove_legs(engine: Engine, client: IntervalsClient, removed: Sequence[LegAction]) -> None:
+    """Delete the legs' events by their ids, then their rows of `race_leg_published`."""
+    rows = [one.stored for one in removed if one.stored is not None]
+    # As for sessions, how many the server says it deleted is not read.
+    client.delete_events_by_id([row.remote_event_id for row in rows])
+    with Session(engine) as session, session.begin():
+        session.execute(
+            delete(RaceLegPublished).where(RaceLegPublished.id.in_([row.id for row in rows]))
+        )
+
+
+def _send_legs(
+    engine: Engine,
+    client: IntervalsClient,
+    athlete_id: uuid.UUID,
+    to_send: Sequence[LegAction],
+    now: datetime,
+) -> None:
+    """Upsert the legs' events matched on external_id, and add or change each leg's row."""
+    # A leg to send always has its event, its external_id and its hash (`decide_race`).
+    sent = {
+        leg_event.external_id: (one, leg_event, digest)
+        for one in to_send
+        if (leg_event := one.event) is not None
+        and leg_event.external_id is not None
+        and (digest := one.hash) is not None
+    }
+    answer = client.upsert_events([made for _, made, _ in sent.values()], match="external_id")
+    answered: dict[str, Event] = {}
+    for event in answer:
+        if event.external_id is not None and event.external_id in sent and event.id > 0:
+            answered.setdefault(event.external_id, event)
+    missing = 0
+    with Session(engine) as session, session.begin():
+        for external_id, (one, _, digest) in sent.items():
+            found = answered.get(external_id)
+            if found is None:
+                missing += 1
+                continue
+            values = {
+                "remote_event_id": found.id,
+                "external_id": external_id,
+                "day": one.day,
+                "sport": one.sport,
+                "event_name": one.event_name,
+                "name": one.name,
+                "published_hash": digest,
+                "published_at": now,
+            }
+            session.execute(
+                insert(RaceLegPublished)
+                .values(
+                    id=uuid.uuid7(),
+                    athlete_id=athlete_id,
+                    goal_id=one.goal_id,
+                    leg=one.leg,
+                    **values,
+                )
+                .on_conflict_do_update(
+                    index_elements=[RaceLegPublished.goal_id, RaceLegPublished.leg],
+                    set_={**values, "athlete_id": athlete_id, "updated_at": func.now()},
+                )
+            )
+    if missing:
         raise IntervalsUnexpectedResponse(
             f"POST events/bulk: the reply lacks {missing} of the events sent"
         )

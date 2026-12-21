@@ -1,0 +1,139 @@
+{
+  "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20",
+  "name": "Made-up Bay Half",
+  "date": "2027-06-13",
+  "priority": "A",
+  "discipline": "triathlon",
+  "format": "half",
+  "legs": [
+    {
+      "sport": "swim",
+      "row": "half",
+      "distance_m": 1900,
+      "duration_seconds": null,
+      "target": {
+        "anchor": "css",
+        "share_of_anchor": null,
+        "css_offset_s_per_100m": [2.0, 6.0],
+        "target_bpm": null,
+        "target_s_per_km": null,
+        "target_s_per_100m": [112, 116],
+        "power_share_of_ftp": null,
+        "power_watts": null
+      },
+      "hr_ceiling": null,
+      "time_seconds": [2128, 2204],
+      "missing": [],
+      "sentences": [],
+      "published": "sent",
+      "published_at": "2026-06-01T07:30:00Z",
+      "published_sentence": "Sent to Intervals.icu as this page shows it."
+    },
+    {
+      "sport": "bike",
+      "row": "half",
+      "distance_m": 90000,
+      "duration_seconds": null,
+      "target": {
+        "anchor": "lthr",
+        "share_of_anchor": [0.81, 0.88],
+        "css_offset_s_per_100m": null,
+        "target_bpm": [128, 139],
+        "target_s_per_km": null,
+        "target_s_per_100m": null,
+        "power_share_of_ftp": [0.77, 0.83],
+        "power_watts": [185, 199]
+      },
+      "hr_ceiling": null,
+      "time_seconds": null,
+      "missing": [],
+      "sentences": [],
+      "published": "changed",
+      "published_at": "2026-06-01T07:30:00Z",
+      "published_sentence": "Sent to Intervals.icu, and changed since: the next publish sends it again."
+    },
+    {
+      "sport": "run",
+      "row": "half",
+      "distance_m": 21100,
+      "duration_seconds": null,
+      "target": {
+        "anchor": "threshold_pace",
+        "share_of_anchor": [0.86, 0.91],
+        "css_offset_s_per_100m": null,
+        "target_bpm": null,
+        "target_s_per_km": [308, 326],
+        "target_s_per_100m": null,
+        "power_share_of_ftp": null,
+        "power_watts": null
+      },
+      "hr_ceiling": {
+        "share_of_run_lthr": 0.92,
+        "ceiling_bpm": 153
+      },
+      "time_seconds": [6499, 6879],
+      "missing": [],
+      "sentences": [],
+      "published": "not_sent",
+      "published_at": null,
+      "published_sentence": "Not sent to Intervals.icu yet: the next publish sends it."
+    }
+  ],
+  "warmups": [
+    {
+      "sport": "swim",
+      "seconds": 480,
+      "steps": [
+        {
+          "kind": "warmup",
+          "seconds": 360,
+          "target": {
+            "anchor": "css",
+            "share_of_anchor": null,
+            "css_offset_s_per_100m": [8.0, 14.0],
+            "target_bpm": null,
+            "target_s_per_km": null,
+            "target_s_per_100m": [118, 124],
+            "power_share_of_ftp": null,
+            "power_watts": null
+          }
+        },
+        {
+          "count": 2,
+          "steps": [
+            {
+              "kind": "work",
+              "seconds": 15,
+              "target": {
+                "anchor": "css",
+                "share_of_anchor": null,
+                "css_offset_s_per_100m": [2.0, 6.0],
+                "target_bpm": null,
+                "target_s_per_km": null,
+                "target_s_per_100m": [112, 116],
+                "power_share_of_ftp": null,
+                "power_watts": null
+              }
+            },
+            {
+              "kind": "recovery",
+              "seconds": 45,
+              "target": {
+                "anchor": "css",
+                "share_of_anchor": null,
+                "css_offset_s_per_100m": [8.0, 14.0],
+                "target_bpm": null,
+                "target_s_per_km": null,
+                "target_s_per_100m": [118, 124],
+                "power_share_of_ftp": null,
+                "power_watts": null
+              }
+            }
+          ]
+        }
+      ],
+      "sentences": []
+    }
+  ],
+  "basis": "The ranges are those of the methodology's race-day file, proposed from the sources it names; the numbers are worked out from the thresholds in force today."
+}

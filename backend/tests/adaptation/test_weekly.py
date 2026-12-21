@@ -21,16 +21,19 @@ from app.adaptation.weekly import (
     LOAD_UNJUDGED,
     OUTCOME_COUNTS,
     OUTCOME_SENTENCES,
+    PROPOSAL_RULE_OF,
     PROPOSAL_SENTENCES,
     RUN_WEEKS,
     Adaptation,
     BasisRule,
     Climb,
+    CssProposal,
     Found,
     KeySession,
     LevelRule,
     LoadUnjudged,
     Outcome,
+    PaceProposal,
     Proposal,
     ProposalRule,
     adapt,
@@ -41,6 +44,7 @@ from app.adaptation.weekly import (
     standing_level,
     week_load,
 )
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import Ladder
@@ -94,6 +98,8 @@ def adapted(
     cycle_weeks: int = 4,
     climbs: Mapping[str, Climb] = CLIMBS,
     proposal: Proposal | None = None,
+    run_proposal: PaceProposal | None = None,
+    swim_proposal: CssProposal | None = None,
 ) -> Adaptation:
     return adapt(
         WEEK,
@@ -107,6 +113,8 @@ def adapted(
         found=found or {},
         climbs=climbs,
         proposal=proposal,
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )
 
 
@@ -551,9 +559,39 @@ def test_a_template_without_levels_or_without_a_ladder_is_not_climbed() -> None:
 def test_the_proposal_is_handed_in() -> None:
     assert adapted().proposal is None
     assert adapted().proposal_rule == "no_proposal"
-    standing = Proposal(value=262, in_force=250.0)
+    standing = Proposal(value=262, in_force=250.0, basis="twenty_minutes")
     assert adapted(proposal=standing).proposal == standing
     assert adapted(proposal=standing).proposal_rule == "proposal_stands"
+
+
+def test_a_proposal_from_shorter_efforts_has_its_own_rule() -> None:
+    standing = Proposal(value=262, in_force=250.0, basis="shorter_efforts")
+    assert adapted(proposal=standing).proposal_rule == "shorter_proposal_stands"
+    assert PROPOSAL_SENTENCES["shorter_proposal_stands"] != PROPOSAL_SENTENCES["proposal_stands"]
+
+
+def test_each_basis_has_its_rule_and_each_rule_that_stands_its_basis() -> None:
+    assert set(PROPOSAL_RULE_OF) == set(get_args(FtpBasis))
+    assert set(PROPOSAL_RULE_OF.values()) == set(get_args(ProposalRule)) - {"no_proposal"}
+
+
+def test_the_run_and_swim_proposals_are_handed_in_with_their_rules_and_sentences() -> None:
+    # Step A6 of stage 5: none by default, each as handed in, the bike's untouched.
+    assert (adapted().run_proposal, adapted().swim_proposal) == (None, None)
+    pace = PaceProposal(value=278, in_force=285)
+    css = CssProposal(value=99.5, in_force=104.5)
+    found = adapted(run_proposal=pace, swim_proposal=css)
+    assert (found.run_proposal, found.swim_proposal, found.proposal) == (pace, css, None)
+    assert (pace.rule, css.rule) == ("pace_proposal_stands", "css_proposal_stands")
+    # The contract's fixed sentences, word for word.
+    assert pace.sentence == (
+        "A threshold pace proposal stands, from your best run efforts. Only you confirm a"
+        " threshold."
+    )
+    assert css.sentence == (
+        "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a"
+        " threshold."
+    )
 
 
 # --- the sentences --------------------------------------------------------------------------

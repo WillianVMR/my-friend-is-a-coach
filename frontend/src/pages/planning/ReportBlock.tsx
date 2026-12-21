@@ -30,6 +30,7 @@ import { ratioWords } from '../calendar/match'
 import { ReadinessLine } from '../calendar/Readiness'
 import { useWide } from '../calendar/useWide'
 import { type SectionId } from '../settings/sections'
+import { written } from '../settings/thresholdWords'
 import styles from './planning.module.css'
 import own from './report.module.css'
 import {
@@ -267,14 +268,42 @@ function ChangeLine({ change }: { change: ReportChange }) {
             FTP proposed: {formatWatts(change.value)}, in force{' '}
             {formatWatts(change.in_force)}.
           </span>{' '}
-          {change.sentence}{' '}
-          <Link to={`/settings#${'thresholds' satisfies SectionId}`}>
-            Look at it in Settings
-          </Link>
-          .
+          {change.sentence} <InSettings />
+        </li>
+      )
+    case 'run_proposal':
+      return (
+        <li>
+          <span className={own.what}>
+            Threshold pace proposed: {written('threshold_pace', change.value)},
+            in force {written('threshold_pace', change.in_force)}.
+          </span>{' '}
+          {change.sentence} <InSettings />
+        </li>
+      )
+    case 'swim_proposal':
+      return (
+        <li>
+          <span className={own.what}>
+            CSS proposed: {written('css', change.value)}, in force{' '}
+            {written('css', change.in_force)}.
+          </span>{' '}
+          {change.sentence} <InSettings />
         </li>
       )
   }
+}
+
+/** A proposal's way to the thresholds in Settings, where only the athlete confirms one. */
+function InSettings() {
+  return (
+    <>
+      <Link to={`/settings#${'thresholds' satisfies SectionId}`}>
+        Look at it in Settings
+      </Link>
+      .
+    </>
+  )
 }
 
 /**

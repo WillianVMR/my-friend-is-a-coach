@@ -29,6 +29,7 @@ from app.api import (
     plan,
     preferences,
     publish,
+    race_day,
     stats,
     sync,
 )
@@ -143,6 +144,7 @@ def create_app(
     app.include_router(activities.router)
     app.include_router(athlete.router)
     app.include_router(goals.router)
+    app.include_router(race_day.router)
     app.include_router(availability.router)
     app.include_router(preferences.router)
     app.include_router(methodology_routes.router)

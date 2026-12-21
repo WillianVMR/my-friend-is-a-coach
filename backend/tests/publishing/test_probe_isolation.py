@@ -66,7 +66,18 @@ def test_the_check_above_sees_database_code_where_there_is_some() -> None:
     assert "app.db" in loaded
 
 
-@pytest.mark.parametrize("command", COMMANDS_RUN_BY_HAND)
+def test_the_probe_of_race_legs_opens_no_database() -> None:
+    # Step B2 of stage 5, part 2: the probe of race legs builds its legs with the
+    # planner's race day, whose package imports the database's models, so the check
+    # above cannot hold it. It is held to opening none: no session, no engine, nothing
+    # of `app.db` named in its source.
+    source = (APP_DIR / "publishing" / "race_probe.py").read_text()
+
+    for name in ("app.db", "get_session", "create_engine", "Session", "DATABASE_URL"):
+        assert name not in source, name
+
+
+@pytest.mark.parametrize("command", [*COMMANDS_RUN_BY_HAND, "race_probe"])
 def test_the_probe_builds_none_of_the_applications_settings(command: str) -> None:
     source = (APP_DIR / "publishing" / f"{command}.py").read_text()
 
@@ -93,14 +104,19 @@ def files_naming(pattern: re.Pattern[str]) -> set[str]:
 def test_only_the_client_the_probe_and_the_publisher_name_a_write() -> None:
     # Changed on purpose by the pull request that brings the publisher (step 13 of
     # stage 2): besides the client itself and the probe, run by hand, only the
-    # publisher may name one of the client's writes, and it names two of them.
+    # publisher may name one of the client's writes, and it names two of them. Changed
+    # on purpose by step B2 of stage 5, part 2: the probe of race legs, run by hand,
+    # names one, its write of the three legs; its cleanup is the probe's.
     assert files_naming(WRITES) == {
         "ingestion/intervals.py",
         "publishing/probe.py",
         "publishing/publish.py",
+        "publishing/race_probe.py",
     }
     named = set(WRITES.findall((APP_DIR / "publishing" / "publish.py").read_text()))
     assert named == {"upsert_events", "delete_events_by_id"}
+    named = set(WRITES.findall((APP_DIR / "publishing" / "race_probe.py").read_text()))
+    assert named == {"upsert_events"}
 
 
 def test_only_post_publish_run_and_the_publish_job_start_a_publish() -> None:

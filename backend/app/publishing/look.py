@@ -14,10 +14,13 @@ probe does (`probe.key_from`), INTERVALS_API_KEY from the environment or from th
 file named with --env-file; no other file, no other setting and no database.
 
 An event is ours when its `external_id` is the text of a version 7 UUID, as a
-planned session's id is. Of ours it counts how many carry each of the seven
-fields a publish sends, and how many hold each in the form our code writes. It
-prints counts, field names and yes or no, never a name, a text, an id, a time or
-a day of the athlete's, so the output can be pasted into a chat.
+planned session's id is. A race day's leg (step B2 of stage 5, part 2) is ours too, its
+`external_id` the text of a version 5 UUID (`app.publishing.race.leg_external_id`): it is
+counted on a line of its own and held to nothing, since comparing what a leg holds with
+what was sent is left out of that step (spec 14.4). Of the sessions' it counts how many
+carry each of the seven fields a publish sends, and how many hold each in the form our
+code writes. It prints counts, field names and yes or no, never a name, a text, an id, a
+time or a day of the athlete's, so the output can be pasted into a chat.
 """
 
 import argparse
@@ -55,6 +58,8 @@ WORKOUT = "WORKOUT"
 # database code through the planner; a test holds the two equal.
 TYPE_NAMES = frozenset({"Ride", "Run", "Swim", "OpenWaterSwim"})
 UUID_VERSION = 7
+# A race leg's external_id is a version 5 UUID (`race.leg_external_id`).
+LEG_UUID_VERSION = 5
 
 # A start as a publish writes it: seconds always written, and they are 00.
 _WHOLE_MINUTE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00")
@@ -168,15 +173,24 @@ ALL_IN_OUR_FORM = "Every event of ours came back in our form, in all of these co
 NOT_ALL_IN_OUR_FORM = "Not every event of ours came back in our form: see the counts above."
 
 
-def is_ours(external_id: object) -> bool:
-    """True when the value is the text of a version 7 UUID, as `str()` writes a session's id."""
+def _uuid_of_version(external_id: object, version: int) -> bool:
     if not isinstance(external_id, str):
         return False
     try:
         parsed = uuid.UUID(external_id)
     except ValueError:
         return False
-    return parsed.version == UUID_VERSION and str(parsed) == external_id
+    return parsed.version == version and str(parsed) == external_id
+
+
+def is_ours(external_id: object) -> bool:
+    """True when the value is the text of a version 7 UUID, as `str()` writes a session's id."""
+    return _uuid_of_version(external_id, UUID_VERSION)
+
+
+def is_race_leg(external_id: object) -> bool:
+    """True when the value is the text of a version 5 UUID, as a race leg's external_id is."""
+    return _uuid_of_version(external_id, LEG_UUID_VERSION)
 
 
 def _carries(record: dict[str, Any], name: str) -> bool:
@@ -211,6 +225,7 @@ def report(records: Sequence[dict[str, Any]]) -> list[str]:
     """The lines printed about the events read, from their raw records: counts and names only."""
     with_id = [record for record in records if _has_external_id(record)]
     ours = [record for record in with_id if is_ours(record.get("external_id"))]
+    legs = sum(1 for record in with_id if is_race_leg(record.get("external_id")))
     shared = Counter(record["external_id"] for record in with_id)
 
     def count(test: Callable[[object], bool], name: str) -> int:
@@ -237,6 +252,8 @@ def report(records: Sequence[dict[str, Any]]) -> list[str]:
         f"Events read in the {LOOK_DAYS} days from today: {len(records)}",
         f"  with an external_id: {len(with_id)}",
         f"  of ours, an external_id that is a version {UUID_VERSION} UUID: {len(ours)}",
+        f"  of ours, a race day's leg, an external_id that is a version {LEG_UUID_VERSION}"
+        f" UUID, held to nothing: {legs}",
         "Of ours, how many carry each field we send, with a value that is not null:",
         *(f"  {name}: {carried[name]}" for name in SENT_FIELDS),
         "Of ours, how many hold it in our form:",

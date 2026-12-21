@@ -290,6 +290,13 @@ def counts(
         "cannot": cannot,
         "looked": looked,
         "look_failed": look_failed,
+        # No race is inside the window of these sessions' tests (step B2 of stage 5,
+        # part 2; the legs' own tests are `test_publish_race_legs.py`).
+        "race_legs_created": 0,
+        "race_legs_updated": 0,
+        "race_legs_removed": 0,
+        "race_legs_unchanged": 0,
+        "race_legs_cannot": 0,
     }
 
 
@@ -857,6 +864,7 @@ def test_before_there_is_an_athlete_the_status_has_no_window_and_nothing_to_do(
         "outside": [],
         "edited_outside": 0,
         "warning": 0,
+        "race_legs": [],
     }
     assert calendar.requests == []
 
@@ -881,6 +889,7 @@ def test_the_status_counts_what_a_run_would_do_and_asks_nothing(
         "outside": [],
         "edited_outside": 0,
         "warning": 0,
+        "race_legs": [],
     }
     assert calendar.requests == []
     assert connections.clients == 0
@@ -914,6 +923,7 @@ def test_after_a_run_and_a_replaced_week_the_status_says_what_is_left(
         "outside": [],
         "edited_outside": 0,
         "warning": 0,
+        "race_legs": [],
     }
     # 15:00 UTC, as an instant with its zone; the check after the publish read then too.
     assert datetime.fromisoformat(status_of(api)["last_published_at"]) == NOW

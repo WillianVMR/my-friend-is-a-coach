@@ -112,8 +112,15 @@ def percents(step: PlannedStep) -> tuple[int, int]:
 def target_text(step: PlannedStep) -> str:
     """The step's fraction as whole percentages of its anchor, once when both ends agree."""
     low, high = percents(step)
+    return percent_text(low, high, lthr=step.anchor == "lthr")
+
+
+def percent_text(low: int, high: int, *, lthr: bool) -> str:
+    """Whole percentages as a target: `56-75%`, once when both ends agree, ` LTHR` after
+    a share of LTHR. A planned step and a race day's ride (`app.publishing.race`) both
+    write theirs here."""
     percent = f"{low}%" if low == high else f"{low}-{high}%"
-    return f"{percent} LTHR" if step.anchor == "lthr" else percent
+    return f"{percent} LTHR" if lthr else percent
 
 
 def pace_text(seconds: int, unit: str) -> str:
@@ -122,14 +129,22 @@ def pace_text(seconds: int, unit: str) -> str:
     return f"{minutes}:{rest:02d}{unit}"
 
 
-def _pace_target(step: PlannedStep, unit: str) -> str:
-    # The resolved pace, the faster end (the smaller number) first.
-    faster, slower = step.resolved
+def pace_range_text(faster: int, slower: int, unit: str) -> str:
+    """A resolved pace as a target, the faster end (the smaller number) first, once when
+    both ends agree: `3:54/km-4:05/km Pace`. A planned step and a race day's run and swim
+    (`app.publishing.race`) both write theirs here. Raises ValueError for a pace not above
+    zero."""
     if faster <= 0:
         raise ValueError(NO_SUCH_PACE)
     if faster == slower:
         return f"{pace_text(faster, unit)} Pace"
     return f"{pace_text(faster, unit)}-{pace_text(slower, unit)} Pace"
+
+
+def _pace_target(step: PlannedStep, unit: str) -> str:
+    # The resolved pace, the faster end (the smaller number) first.
+    faster, slower = step.resolved
+    return pace_range_text(faster, slower, unit)
 
 
 def _line(step: PlannedStep) -> str:

@@ -5,6 +5,7 @@
       "sport": "bike",
       "kind": "ftp",
       "verdict": "proposed",
+      "basis": "twenty_minutes",
       "in_force": 250,
       "first_day": "2026-09-03",
       "last_day": "2026-12-01",
@@ -43,7 +44,81 @@
             { "seconds": 900, "watts": 278, "day": "2026-11-26" }
           ]
         }
+      },
+      "shorter": {
+        "value": 245,
+        "watts": 245.1,
+        "share": 0.95,
+        "critical_power": 258,
+        "difference": -0.02,
+        "margin": 0.02,
+        "efforts": [
+          { "seconds": 180, "watts": 358, "day": "2026-10-06" },
+          { "seconds": 240, "watts": 333, "day": "2026-10-06" },
+          { "seconds": 300, "watts": 318, "day": "2026-10-21" },
+          { "seconds": 360, "watts": 308, "day": "2026-10-21" },
+          {
+            "seconds": 420,
+            "watts": 300.85714285714283,
+            "day": "2026-11-03"
+          },
+          { "seconds": 480, "watts": 295.5, "day": "2026-11-03" },
+          { "seconds": 600, "watts": 288, "day": "2026-11-20" },
+          { "seconds": 720, "watts": 283, "day": "2026-11-20" },
+          { "seconds": 900, "watts": 278, "day": "2026-11-26" }
+        ],
+        "assumes": "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low."
       }
+    },
+    {
+      "sport": "run",
+      "kind": "threshold_pace",
+      "verdict": "faster",
+      "pace_s_per_km": 250,
+      "in_force_s_per_km": 260,
+      "difference": -0.038461538461538464,
+      "margin": 0.02,
+      "first_day": "2026-09-03",
+      "last_day": "2026-12-01",
+      "runs": 5,
+      "waiting": 1,
+      "efforts": [
+        { "duration_seconds": 180, "distance_m": 920, "day": "2026-10-06" },
+        { "duration_seconds": 240, "distance_m": 1160, "day": "2026-10-06" },
+        { "duration_seconds": 300, "distance_m": 1400, "day": "2026-10-21" },
+        { "duration_seconds": 360, "distance_m": 1640, "day": "2026-10-21" },
+        { "duration_seconds": 420, "distance_m": 1880, "day": "2026-11-03" },
+        { "duration_seconds": 480, "distance_m": 2120, "day": "2026-11-03" },
+        { "duration_seconds": 600, "distance_m": 2600, "day": "2026-11-03" },
+        { "duration_seconds": 720, "distance_m": 3080, "day": "2026-11-20" },
+        { "duration_seconds": 900, "distance_m": 3800, "day": "2026-11-20" },
+        { "duration_seconds": 1200, "distance_m": 5000, "day": "2026-11-20" },
+        { "duration_seconds": 1500, "distance_m": 6200, "day": "2026-11-26" },
+        { "duration_seconds": 1800, "distance_m": 7400, "day": "2026-11-26" }
+      ],
+      "no_fit": null,
+      "why": null,
+      "assumes": "This pace comes from your best 3- to 30-minute efforts on outdoor runs of the last 90 days, each corrected for hills by grade-adjusted pace. It assumes each was run as hard as you could hold for that long; if some were not, it can be too slow or too fast."
+    },
+    {
+      "sport": "swim",
+      "kind": "css",
+      "verdict": "faster",
+      "css_s_per_100m": 94.5,
+      "in_force_s_per_100m": 100,
+      "difference": -0.055,
+      "margin": 0.02,
+      "first_day": "2026-09-03",
+      "last_day": "2026-12-01",
+      "swims": 12,
+      "waiting": 1,
+      "laps": [
+        { "distance_m": 400, "moving_seconds": 360, "day": "2026-11-12" },
+        { "distance_m": 200, "moving_seconds": 171, "day": "2026-11-24" }
+      ],
+      "no_fit": null,
+      "why": null,
+      "assumes": "This CSS comes from your fastest 400 m and 200 m laps in the pool of the last 90 days, by the CSS test's formula. It assumes both were swum as hard as you could hold for that distance. Sets in training rarely are, so it is more often too slow than too fast, and a slower CSS is never proposed."
     }
   ]
 }

@@ -12,7 +12,8 @@ import json
 import math
 import os
 import uuid
-from datetime import date, datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
 from pathlib import Path
 from types import ModuleType
@@ -31,7 +32,12 @@ from app.adaptation.inweek import (
     NOTHING,
     RULES,
 )
-from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
+from app.adaptation.weekly import (
+    BASIS_SENTENCES,
+    CSS_PROPOSAL_SENTENCE,
+    LEVEL_SENTENCES,
+    PACE_PROPOSAL_SENTENCE,
+)
 from app.api import (
     activities,
     adapt_week,
@@ -48,14 +54,25 @@ from app.api import (
     planned,
     preferences,
     publish,
+    race_day,
     stats,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
+from app.api.matched import PACE_READ
 from app.athlete import availability as rules
+from app.athlete import critical_speed, css_laps
 from app.athlete.availability import WEEKDAYS
+from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
-from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.ftp import (
+    ESTIMATE_SECONDS,
+    FIT_SECONDS,
+    MARGIN_SHARE,
+    SHORTER_ASSUMES,
+    SHORTER_SHARE,
+    assess,
+)
 from app.athlete.recovery import LABEL
 from app.athlete.split import fault
 from app.athlete.week import week_of
@@ -71,7 +88,7 @@ from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
-from app.planner import bricks
+from app.planner import bricks, race
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
@@ -89,6 +106,10 @@ from app.planner.shares import shares_against
 from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY, limited_by_sentence
 from app.planner.zones import TimeInZones
+from app.publishing import decide_race
+from app.publishing.decide_race import CANNOT_LEG, PUBLISHED_SENTENCES, StoredLeg
+from app.publishing.events import sent_hash
+from app.publishing.race import CannotSend, leg_event, leg_external_id, leg_name
 from app.publishing.text import percents, workout_text
 from app.validation.violation import case_of
 
@@ -108,6 +129,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "sync-refused.json": sync.DeletionsRefused,
     "calendar.json": calendar.Calendar,
     "activity.json": activities.ActivityDetail,
+    # A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5).
+    "activity-run.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
@@ -126,6 +149,8 @@ MODELS: dict[str, type[BaseModel]] = {
     # A week and a session's page with a session the coach wrote (step C4 of the coach).
     "plan-weeks-written.json": plan.PlanWeeks,
     "plan-session-written.json": plan.PlannedSessionDetail,
+    # A key run whose work was read by grade-adjusted pace (step A1 of stage 5).
+    "plan-session-run.json": plan.PlannedSessionDetail,
     # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
@@ -167,6 +192,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "adaptation-report.json": adaptation.AdaptationReportAnswer,
     "adaptation-run.json": adaptation.AdaptationRun,
     "adaptation-planning.json": adaptation.AdaptationPlanning,
+    # An event's race day (step B2 of stage 5): a half triathlon with every threshold, and
+    # a 10 km run without the run's threshold pace.
+    "race-day-half.json": race_day.RaceDay,
+    "race-day-10k.json": race_day.RaceDay,
 }
 
 
@@ -212,6 +241,7 @@ def test_every_example_has_a_model() -> None:
         adapt_week,
         coach,
         adaptation,
+        race_day,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
@@ -352,7 +382,7 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
     gives from the example's own efforts, by equality and not by approximation.
     """
     example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
-    (proposal,) = example["proposals"]
+    proposal, *_ = example["proposals"]
     shown = proposal["estimate"]
     shown_check = shown["cross_check"]
     efforts = [
@@ -391,6 +421,19 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
     assert assessed.verdict == proposal["verdict"] == "proposed"
     # The shares the screen is told are the rules' own.
     assert (shown["share"], shown["margin"], shown_check["tolerance"]) == (0.95, 0.02, 0.03)
+    # The estimate from shorter efforts (step A5 of stage 5), from the same nine efforts:
+    # CP 258, 258 * 19 / 20 = 245.1, to the nearest whole watt 245; (245 - 250) / 250 =
+    # -0.02, in line. The 20-minute estimate is above, so the verdict rests on it.
+    shorter = proposal["shorter"]
+    assert assessed.shorter is not None
+    assert proposal["basis"] == assessed.basis == "twenty_minutes"
+    assert shorter["efforts"] == shown_check["efforts"]
+    assert shorter["critical_power"] == assessed.shorter.critical_power == 258
+    assert (shorter["watts"], shorter["value"]) == (245.1, 245)
+    assert (assessed.shorter.watts, assessed.shorter.value) == (shorter["watts"], shorter["value"])
+    assert shorter["difference"] == assessed.shorter_share == -0.02
+    assert (shorter["share"], shorter["margin"]) == (SHORTER_SHARE, MARGIN_SHARE)
+    assert shorter["assumes"] == SHORTER_ASSUMES
     # The period is the 90 days that end today: 2026-09-03 to 2026-12-01.
     assert (example["today"], proposal["first_day"], proposal["last_day"]) == (
         "2026-12-01",
@@ -401,6 +444,89 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
         proposal["first_day"] <= one.day.isoformat() <= proposal["last_day"]
         for one in [*efforts, best]
     )
+
+
+def test_the_runs_proposal_example_is_what_critical_speed_gives() -> None:
+    """The made-up run's proposal (step A2 of stage 5) is the formulas' own.
+
+    Made up: a threshold pace in force of 260 s per km, and the twelve flat-equivalent
+    best efforts from 3 to 30 minutes on one line, distance = 4 x t + 200, from 920 m in
+    3 minutes to 7,400 m in 30. Worked out by hand:
+
+    - the line is exact, so the fit gives a critical speed of 4 m/s and D' 200 m;
+    - 1000 / 4 = 250 s per km, a whole number already;
+    - (250 - 260) / 260 = -10 / 260 = -0.0384615...; 100 x 10 = 1000 > 2 x 260 = 520,
+      more than 2% faster: a proposal.
+    """
+    example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
+    ftp, run, _ = example["proposals"]
+    assert (ftp["kind"], run["sport"], run["kind"]) == ("ftp", "run", "threshold_pace")
+    efforts = [
+        RunEffort(
+            seconds=one["duration_seconds"],
+            metres=one["distance_m"],
+            day=date.fromisoformat(one["day"]),
+        )
+        for one in run["efforts"]
+    ]
+
+    assessed = critical_speed.assess(efforts, run["in_force_s_per_km"])
+
+    assert [one.seconds for one in efforts] == list(critical_speed.FIT_SECONDS)
+    assert [one.metres for one in efforts] == [4 * one.seconds + 200 for one in efforts]
+    assert assessed.fit is not None
+    assert assessed.fit.critical_speed == pytest.approx(4.0)
+    assert assessed.fit.d_prime == pytest.approx(200.0)
+    assert run["pace_s_per_km"] == assessed.pace == 250
+    assert run["in_force_s_per_km"] == assessed.in_force == 260
+    assert run["difference"] == assessed.share == (250 - 260) / 260
+    assert run["verdict"] == assessed.verdict == "faster"
+    assert run["verdict"] in critical_speed.MAY_BE_TAKEN
+    assert run["margin"] == critical_speed.MARGIN_SHARE
+    assert (run["no_fit"], run["why"]) == (assessed.no_fit, None) == (None, None)
+    assert run["assumes"] == critical_speed.ASSUMES
+    assert (run["first_day"], run["last_day"]) == (ftp["first_day"], ftp["last_day"])
+    assert all(run["first_day"] <= one.day.isoformat() <= run["last_day"] for one in efforts)
+
+
+def test_the_swims_proposal_example_is_what_the_laps_give() -> None:
+    """The made-up swim's proposal (step A4 of stage 5) is the formulas' own.
+
+    Made up: a CSS in force of 100 s per 100 m (1:40), a fastest 400 m lap of 360 s
+    (6:00) and a fastest 200 m lap of 171 s (2:51). Worked out by hand:
+
+    - the guards: the 400's pace is 360 / 4 = 90 s per 100 m, the 200's 171 / 2 = 85.5,
+      faster by 4.5 / 90 = 5%: at least 2% (200 x 171 = 34,200 <= 98 x 360 = 35,280)
+      and at most 12% (34,200 >= 88 x 360 = 31,680);
+    - the CSS: (360 - 171) / 2 = 94.5 s per 100 m, slower than the 400's 90;
+    - (94.5 - 100) / 100 = -0.055; in half seconds 100 x 11 = 1,100 > 2 x 200 = 400,
+      more than 2% faster: a proposal.
+    """
+    example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
+    ftp, _, swim = example["proposals"]
+    assert (swim["sport"], swim["kind"]) == ("swim", "css")
+    long, short = (
+        css_laps.BestLap(
+            metres=one["distance_m"],
+            seconds=one["moving_seconds"],
+            day=date.fromisoformat(one["day"]),
+        )
+        for one in swim["laps"]
+    )
+
+    assessed = css_laps.assess(long, short, swim["in_force_s_per_100m"])
+
+    assert (long.metres, short.metres) == (css_laps.LONG_M, css_laps.SHORT_M)
+    assert swim["css_s_per_100m"] == assessed.css == 94.5
+    assert swim["in_force_s_per_100m"] == assessed.in_force == 100
+    assert swim["difference"] == assessed.share == (94.5 - 100) / 100
+    assert swim["verdict"] == assessed.verdict == "faster"
+    assert swim["verdict"] in css_laps.MAY_BE_TAKEN
+    assert swim["margin"] == css_laps.MARGIN_SHARE
+    assert (swim["no_fit"], swim["why"]) == (assessed.no_fit, None) == (None, None)
+    assert swim["assumes"] == css_laps.ASSUMES
+    assert (swim["first_day"], swim["last_day"]) == (ftp["first_day"], ftp["last_day"])
+    assert all(swim["first_day"] <= one["day"] <= swim["last_day"] for one in swim["laps"])
 
 
 def test_the_availability_example_adds_up_its_windows() -> None:
@@ -1059,6 +1185,188 @@ def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
     assert "cycling" in {one["discipline"] for one in example["earlier"]}
 
 
+@dataclass(frozen=True)
+class _RaceGoal:
+    """A made-up event, as a stored goal holds it, for the race day's examples."""
+
+    id: uuid.UUID
+    name: str
+    event_date: date
+    priority: str
+    discipline: str
+    format: str | None = None
+    swim_m: int | None = None
+    bike_m: int | None = None
+    run_m: int | None = None
+    distance_m: int | None = None
+    duration_s: int | None = None
+
+
+# The race day's examples (step B2 of stage 5), each a made-up event and made-up
+# thresholds: a half triathlon with every threshold, and a 10 km run without the run's
+# threshold pace, the Calendar example's event.
+RACE_DAYS: dict[str, tuple[_RaceGoal, Snapshot]] = {
+    "race-day-half.json": (
+        _RaceGoal(
+            id=uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20"),
+            name="Made-up Bay Half",
+            event_date=date(2027, 6, 13),
+            priority="A",
+            discipline="triathlon",
+            format="half",
+            swim_m=1_900,
+            bike_m=90_000,
+            run_m=21_100,
+            distance_m=113_000,
+        ),
+        Snapshot(ftp=240, lthr=158, threshold_pace=280, css=110, run_lthr=166),
+    ),
+    "race-day-10k.json": (
+        _RaceGoal(
+            id=uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d21"),
+            name="Made-up Riverside 10K",
+            event_date=date(2026, 12, 5),
+            priority="C",
+            discipline="running",
+            distance_m=10_000,
+        ),
+        Snapshot(ftp=240, lthr=158, threshold_pace=None, css=110, run_lthr=166),
+    ),
+}
+
+
+# What the half's legs say of Intervals.icu (step B2 of stage 5, part 2): on a made-up
+# today that puts its day in the window, the swim sent as it is now, the ride sent with
+# another hash (a threshold changed since), the run never sent. The 10 km run cannot be
+# sent, its threshold pace missing, whatever the day.
+EXAMPLE_TODAY = date(2027, 6, 1)
+EXAMPLE_SENT_AT = datetime(2026, 6, 1, 7, 30, tzinfo=UTC)
+
+
+def _example_rows(goal: _RaceGoal, legs: tuple[race.RaceLeg, ...]) -> list[StoredLeg]:
+    if goal.name != "Made-up Bay Half":
+        return []
+    rows = []
+    for place in (1, 2):
+        leg = legs[place - 1]
+        event = leg_event(
+            goal.id, goal.name, goal.event_date, place, leg, discipline=goal.discipline
+        )
+        assert not isinstance(event, CannotSend)
+        rows.append(
+            StoredLeg(
+                id=uuid.UUID(int=place),
+                goal_id=goal.id,
+                leg=place,
+                remote_event_id=5_000 + place,
+                external_id=leg_external_id(goal.id, place),
+                day=goal.event_date,
+                sport=leg.sport,
+                event_name=goal.name,
+                name=leg_name(goal.name, leg.sport),
+                published_hash=sent_hash(event) if place == 1 else "0" * 64,
+                published_at=EXAMPLE_SENT_AT,
+            )
+        )
+    return rows
+
+
+@pytest.mark.parametrize("name", sorted(RACE_DAYS))
+def test_the_race_day_examples_are_what_the_race_day_gives(name: str) -> None:
+    """Each race day's example is the answer `race_day_answer` gives for its made-up event
+    and thresholds: the numbers are the planner's, not typed by hand, and what each leg
+    says of Intervals.icu is `race_day_published`'s."""
+    goal, snapshot = RACE_DAYS[name]
+    day = race.race_day(goal, snapshot)
+    published = decide_race.race_day_published(
+        EXAMPLE_TODAY,
+        goal.id,
+        goal.name,
+        goal.event_date,
+        day.discipline,
+        day.legs,
+        _example_rows(goal, day.legs),
+    )
+
+    answer = race_day.race_day_answer(goal, day, published)
+
+    assert json.loads((_examples() / name).read_text()) == answer.model_dump(mode="json")
+
+
+def test_the_race_day_examples_say_each_state_of_a_leg_sent() -> None:
+    """The half: the swim sent with a time, the ride changed, the run not sent; the 10 km
+    run cannot be sent. Each sentence is the contract's for its state."""
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+    ten = json.loads((_examples() / "race-day-10k.json").read_text())
+
+    assert [(leg["published"], leg["published_at"] is None) for leg in half["legs"]] == [
+        ("sent", False),
+        ("changed", False),
+        ("not_sent", True),
+    ]
+    assert [leg["published"] for leg in ten["legs"]] == ["cannot"]
+    for leg in half["legs"] + ten["legs"]:
+        assert leg["published_sentence"] == PUBLISHED_SENTENCES[leg["published"]]
+
+
+def test_the_publish_status_example_lists_the_halfs_legs_in_race_order() -> None:
+    """The half's three legs, unchanged, update and create, named as a leg is named and
+    with no sentence; `pending` true; the run's example counts the same of legs."""
+    status = json.loads((_examples() / "publish-status.json").read_text())
+    ran = json.loads((_examples() / "publish-run.json").read_text())
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+
+    legs = status["race_legs"]
+    assert [(one["leg"], one["sport"], one["action"]) for one in legs] == [
+        (1, "swim", "unchanged"),
+        (2, "bike", "update"),
+        (3, "run", "create"),
+    ]
+    for one in legs:
+        assert (one["goal_id"], one["event_name"], one["day"]) == (
+            half["id"],
+            half["name"],
+            half["date"],
+        )
+        assert one["name"] == leg_name(one["event_name"], one["sport"])
+        assert one["cannot_sentence"] is None
+    assert status["pending"] is True
+    assert (
+        ran["race_legs_created"],
+        ran["race_legs_updated"],
+        ran["race_legs_removed"],
+        ran["race_legs_unchanged"],
+        ran["race_legs_cannot"],
+    ) == (1, 1, 0, 1, 0)
+    # The sentence a leg that cannot be sent would carry.
+    assert CANNOT_LEG == "A threshold this leg needs is not set, so it cannot be sent."
+
+
+def test_the_race_day_examples_show_what_they_are_for() -> None:
+    """The half has every number, its run a ceiling in beats; the 10 km run lacks the run's
+    threshold pace, so its target keeps its shares, resolves to nothing and says why; the
+    Calendar's event is the 10 km's."""
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+    ten = json.loads((_examples() / "race-day-10k.json").read_text())
+    calendar_example = json.loads((_examples() / "calendar.json").read_text())
+
+    assert [leg["sport"] for leg in half["legs"]] == ["swim", "bike", "run"]
+    assert all(leg["missing"] == [] for leg in half["legs"])
+    assert half["legs"][1]["target"]["power_watts"] is not None
+    assert half["legs"][2]["hr_ceiling"]["ceiling_bpm"] is not None
+    (run,) = ten["legs"]
+    assert run["missing"] == ["threshold_pace"]
+    assert run["sentences"] == [race.MISSING["threshold_pace"]]
+    assert run["target"]["share_of_anchor"] is not None
+    assert (run["target"]["target_s_per_km"], run["time_seconds"]) == (None, None)
+    events = [
+        one for week in calendar_example["weeks"] for day in week["days"] for one in day["events"]
+    ]
+    assert [(one["id"], one["name"], one["state"]) for one in events] == [
+        (ten["id"], ten["name"], "in_force")
+    ]
+
+
 def test_the_preferences_example_holds_its_split_to_the_rule() -> None:
     """A split of three sports, read, so the profile names the three; it starts from the
     planner's shares of those sports on the split's steps."""
@@ -1154,6 +1462,16 @@ def test_the_adaptation_examples_name_templates_and_say_sentences_as_the_code_do
         assert one["sentence"] == LEVEL_SENTENCES[one["rule"]]
     (basis,) = [one for one in report["changes"] if one["part"] == "basis"]
     assert basis["sentence"] == BASIS_SENTENCES[basis["rule"]]
+    # Step A6 of stage 5: the run's and the swim's proposals, after the bike's.
+    assert [one["part"] for one in report["changes"]][-3:] == [
+        "proposal",
+        "run_proposal",
+        "swim_proposal",
+    ]
+    (pace,) = [one for one in report["changes"] if one["part"] == "run_proposal"]
+    (css,) = [one for one in report["changes"] if one["part"] == "swim_proposal"]
+    assert (pace["rule"], pace["sentence"]) == ("pace_proposal_stands", PACE_PROPOSAL_SENTENCE)
+    assert (css["rule"], css["sentence"]) == ("css_proposal_stands", CSS_PROPOSAL_SENTENCE)
 
 
 def test_the_adaptation_examples_say_what_the_rules_say() -> None:
@@ -1206,3 +1524,26 @@ def test_the_adaptation_examples_say_what_the_rules_say() -> None:
         assert each["seconds"] == sum(one["seconds"] for one in each["sessions"]) == 22_080
         assert each["form"] == each["fitness"] - each["fatigue"]
     assert proposes["waiting"] == ["key_not_done"]
+
+
+def test_the_grade_adjusted_pace_examples_hold_together() -> None:
+    """Step A1 of stage 5: a run's pace is its moving time over its distance, its
+    grade-adjusted pace that over its factor, and a key run's work says by which pace it
+    was read in the server's sentence."""
+    run = json.loads((_examples() / "activity-run.json").read_text())
+    check = json.loads((_examples() / "stats-data-check.json").read_text())
+    session = json.loads((_examples() / "plan-session-run.json").read_text())
+    (hilly, *_) = check["grade_adjusted_pace"]["runs"]
+
+    assert run["pace"] == pytest.approx(run["moving_seconds"] / run["distance_m"] * 1000)
+    assert hilly["intervals_id"] == run["intervals_id"]
+    assert run["grade_adjusted_pace"] == pytest.approx(run["pace"] / hilly["grade_factor"])
+    for one in check["grade_adjusted_pace"]["runs"]:
+        assert one["pace_difference"] == pytest.approx(
+            one["grade_adjusted_pace"] - one["intervals_grade_adjusted_pace"]
+        )
+    work = session["done"]["work"]
+    assert work["channel"] == "pace"
+    assert work["pace_read"]["sentence"] == PACE_READ[work["pace_read"]["case"]]
+    assert work["rest"] == work["seconds"] - work["in_range"] - work["below"] - work["above"]
+    assert session["done"]["activity_id"] == run["id"]

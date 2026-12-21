@@ -13,6 +13,7 @@ import { coachOffRoutes } from '../test/coach'
 import { nothingToOfferRoutes } from '../test/editOptions'
 import {
   adaptationPlanningExample,
+  adaptationReportExample,
   adaptationRunExample,
   planBriefExample,
   planExample,
@@ -53,8 +54,19 @@ const READY: Plan = {
 }
 
 /** The example: a report whose next week Generate makes now. */
-const GENERATES = adaptationPlanningExample
-const REPORT = adaptationPlanningExample.report!
+// The example holds the run's and the swim's proposals too, as the stored report's does
+// (step A6 of stage 5); most tests here read a report with the bike's alone, and those
+// about the other two add them back from the stored report's example.
+const GENERATES: AdaptationPlanning = {
+  ...adaptationPlanningExample,
+  report: {
+    ...adaptationPlanningExample.report!,
+    changes: adaptationPlanningExample.report!.changes.filter(
+      (one) => one.part !== 'run_proposal' && one.part !== 'swim_proposal',
+    ),
+  },
+}
+const REPORT = GENERATES.report!
 
 /** The example's report with its next week as the server says it now. */
 const planning = (
@@ -189,7 +201,7 @@ describe('the weekly report above Generate', () => {
       'Builds on a load of 450.0, from the week of 30 Nov 2026. The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
       'Long intervals: level 1. 0 of 2 counted. Not enough sessions at this level counted yet: the template holds its level.',
       'Short intervals: level 2 to level 3. 2 of 2 counted. Enough sessions at this level counted: the template moves to its next level.',
-      'FTP proposed: 262 W, in force 250 W. An FTP proposal stands. Only you confirm a threshold. Look at it in Settings.',
+      'FTP proposed: 262 W, in force 250 W. An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold. Look at it in Settings.',
     ])
     expect(
       within(changes).getByRole('link', { name: 'Look at it in Settings' }),
@@ -454,6 +466,120 @@ describe('the weekly report above Generate', () => {
     expect(
       within(reportBlock()).getByText('bike_long_intervals: level 1.'),
     ).toBeInTheDocument()
+  })
+
+  it('says a proposal from shorter efforts with the server’s sentence, like the first', async () => {
+    const sentence =
+      'An FTP proposal stands, from your efforts shorter than twenty minutes. Only you confirm a threshold.'
+    await open({
+      [REPORT_READ]: json(
+        planning(GENERATES.next, {
+          report: {
+            ...REPORT,
+            changes: REPORT.changes.map((one) =>
+              one.part === 'proposal'
+                ? {
+                    ...one,
+                    rule: 'shorter_proposal_stands' as const,
+                    sentence,
+                    value: 266,
+                  }
+                : one,
+            ),
+          },
+        }),
+      ),
+    })
+
+    const changes = within(reportBlock()).getAllByRole('list')[2]!
+    expect(
+      within(changes)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent)
+        .at(-1),
+    ).toBe(
+      `FTP proposed: 266 W, in force 250 W. ${sentence} Look at it in Settings.`,
+    )
+    expect(
+      within(changes).getByRole('link', { name: 'Look at it in Settings' }),
+    ).toHaveAttribute('href', '/settings#thresholds')
+  })
+
+  it('says the run’s threshold pace and the swim’s CSS proposals after the FTP’s, each with its link to Settings', async () => {
+    // The stored report's example holds all three proposals (step A6 of stage 5).
+    await open({
+      [REPORT_READ]: json(
+        planning(GENERATES.next, {
+          report: { ...REPORT, changes: adaptationReportExample.changes },
+        }),
+      ),
+    })
+
+    const changes = within(reportBlock()).getAllByRole('list')[2]!
+    expect(
+      within(changes)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent)
+        .slice(-3),
+    ).toEqual([
+      'FTP proposed: 262 W, in force 250 W. An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold. Look at it in Settings.',
+      'Threshold pace proposed: 4:38/km, in force 4:45/km. A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold. Look at it in Settings.',
+      'CSS proposed: 1:39.5/100 m, in force 1:44.5/100 m. A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold. Look at it in Settings.',
+    ])
+    const links = within(changes).getAllByRole('link', {
+      name: 'Look at it in Settings',
+    })
+    expect(links).toHaveLength(3)
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/settings#thresholds')
+    }
+  })
+
+  it.each([
+    [
+      'run_proposal',
+      'Threshold pace proposed: 4:38/km, in force 4:45/km. A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold. Look at it in Settings.',
+    ],
+    [
+      'swim_proposal',
+      'CSS proposed: 1:39.5/100 m, in force 1:44.5/100 m. A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold. Look at it in Settings.',
+    ],
+  ] as const)(
+    'says the %s alone, with no FTP proposal standing',
+    async (part, line) => {
+      const alone = adaptationReportExample.changes.find(
+        (one) => one.part === part,
+      )!
+      const without = REPORT.changes.filter((one) => one.part !== 'proposal')
+      await open({
+        [REPORT_READ]: json(
+          planning(GENERATES.next, {
+            report: { ...REPORT, changes: [...without, alone] },
+          }),
+        ),
+      })
+
+      const changes = within(reportBlock()).getAllByRole('list')[2]!
+      const lines = within(changes)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent)
+      expect(lines.at(-1)).toBe(line)
+      expect(lines.filter((one) => one?.includes('proposed:'))).toHaveLength(1)
+      expect(
+        within(changes).getByRole('link', { name: 'Look at it in Settings' }),
+      ).toHaveAttribute('href', '/settings#thresholds')
+    },
+  )
+
+  it('names no run or swim proposal when none stands', async () => {
+    await open()
+
+    const changes = within(reportBlock()).getAllByRole('list')[2]!
+    expect(within(changes).queryByText(/Threshold pace proposed/)).toBeNull()
+    expect(within(changes).queryByText(/CSS proposed/)).toBeNull()
+    expect(
+      within(changes).getAllByRole('link', { name: 'Look at it in Settings' }),
+    ).toHaveLength(1)
   })
 
   it('says the server’s sentence when the report cannot be read, and Generate is as before', async () => {

@@ -31,20 +31,29 @@ from typing import Any, cast
 
 from app.adaptation.matching import ActivityMatch, MatchClass, Matching
 from app.adaptation.weekly import (
+    PROPOSAL_RULE_OF,
     PROPOSAL_SENTENCES,
     Adaptation,
     Basis,
     BasisRule,
+    CssProposal,
     LevelRule,
     LoadUnjudged,
     LoadVerdict,
     Outcome,
+    PaceProposal,
     Proposal,
     RunSession,
     TemplateLevel,
     WeekLoad,
 )
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
+
+# The estimate a stored proposal rests on, by its rule (`PROPOSAL_RULE_OF` turned round). A
+# report stored before step A5 of stage 5 holds `proposal_stands`: the 20-minute estimate,
+# the only one there was, so the shape did not change.
+_BASIS_OF_RULE: Mapping[str, FtpBasis] = {rule: basis for basis, rule in PROPOSAL_RULE_OF.items()}
 
 # The shape of a report as stored. A report of another shape is never the same as one
 # built now (`same_report`).
@@ -128,12 +137,15 @@ class Report:
     sessions: tuple[ReportSession, ...]
     unplanned: tuple[Unplanned, ...]
     # The changes, in their order: what the next week builds on, each key template's
-    # level, and the FTP proposal when one stands.
+    # level, the FTP proposal when one stands, then the run's threshold pace proposal
+    # and the swim's CSS proposal when each stands (step A6 of stage 5).
     basis: Basis
     templates: tuple[TemplateLevel, ...]
     proposal: Proposal | None
     # `Adaptation.levels()`, by template id.
     levels: Mapping[str, int]
+    run_proposal: PaceProposal | None = None
+    swim_proposal: CssProposal | None = None
 
 
 def build(
@@ -216,6 +228,8 @@ def build(
         templates=adaptation.templates,
         proposal=adaptation.proposal,
         levels=adaptation.levels(),
+        run_proposal=adaptation.run_proposal,
+        swim_proposal=adaptation.swim_proposal,
     )
 
 
@@ -226,7 +240,9 @@ def report_to_json(report: Report) -> dict[str, Any]:
     """The report as stored: plain JSON, days and ids as text, a start as "HH:MM:SS".
 
     Each change is `{"part", "rule", "sentence", ...its facts}`, in the order of
-    `Report`'s changes; the proposal is a change only when one stands.
+    `Report`'s changes; each proposal is a change only when it stands. A report with no
+    run or swim proposal is stored as it was before step A6 of stage 5, so the shape
+    did not change.
     """
     changes: list[dict[str, Any]] = [
         {
@@ -259,10 +275,30 @@ def report_to_json(report: Report) -> dict[str, Any]:
         changes.append(
             {
                 "part": "proposal",
-                "rule": "proposal_stands",
-                "sentence": PROPOSAL_SENTENCES["proposal_stands"],
+                "rule": report.proposal.rule,
+                "sentence": PROPOSAL_SENTENCES[report.proposal.rule],
                 "value": report.proposal.value,
                 "in_force": report.proposal.in_force,
+            }
+        )
+    if report.run_proposal is not None:
+        changes.append(
+            {
+                "part": "run_proposal",
+                "rule": report.run_proposal.rule,
+                "sentence": report.run_proposal.sentence,
+                "value": report.run_proposal.value,
+                "in_force": report.run_proposal.in_force,
+            }
+        )
+    if report.swim_proposal is not None:
+        changes.append(
+            {
+                "part": "swim_proposal",
+                "rule": report.swim_proposal.rule,
+                "sentence": report.swim_proposal.sentence,
+                "value": report.swim_proposal.value,
+                "in_force": report.swim_proposal.in_force,
             }
         )
     load = report.load
@@ -333,6 +369,8 @@ def report_from_json(stored: Mapping[str, Any]) -> Report:
     basis: Basis | None = None
     templates: list[TemplateLevel] = []
     proposal: Proposal | None = None
+    run_proposal: PaceProposal | None = None
+    swim_proposal: CssProposal | None = None
     for change in stored["changes"]:
         part = change["part"]
         if part == "basis":
@@ -362,7 +400,18 @@ def report_from_json(stored: Mapping[str, Any]) -> Report:
                 )
             )
         elif part == "proposal":
-            proposal = Proposal(value=change["value"], in_force=change["in_force"])
+            rests_on = _BASIS_OF_RULE.get(change["rule"])
+            if rests_on is None:
+                raise UnknownShape("a stored proposal of no known rule")
+            proposal = Proposal(value=change["value"], in_force=change["in_force"], basis=rests_on)
+        elif part == "run_proposal":
+            if change["rule"] != "pace_proposal_stands":
+                raise UnknownShape("a stored proposal of no known rule")
+            run_proposal = PaceProposal(value=change["value"], in_force=change["in_force"])
+        elif part == "swim_proposal":
+            if change["rule"] != "css_proposal_stands":
+                raise UnknownShape("a stored proposal of no known rule")
+            swim_proposal = CssProposal(value=change["value"], in_force=change["in_force"])
         else:
             raise UnknownShape("a stored change of no known part")
     if basis is None:
@@ -393,6 +442,8 @@ def report_from_json(stored: Mapping[str, Any]) -> Report:
         templates=tuple(templates),
         proposal=proposal,
         levels=dict(stored["levels"]),
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )
 
 

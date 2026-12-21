@@ -37,6 +37,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.ingestion.schemas import (
     Activity,
+    ActivityIntervals,
     ActivityPowerCurves,
     ActivityStream,
     Athlete,
@@ -124,6 +125,7 @@ _STREAMS = TypeAdapter(list[ActivityStream])
 _SPORT_SETTINGS = TypeAdapter(list[SportSettings])
 _ATHLETE = TypeAdapter(Athlete)
 _POWER_CURVES = TypeAdapter(ActivityPowerCurves)
+_INTERVALS = TypeAdapter(ActivityIntervals)
 _EVENTS = TypeAdapter(list[Event])
 _EVENT = TypeAdapter(Event)
 
@@ -209,6 +211,15 @@ class IntervalsClient:
         path = f"/activity/{activity_id}/streams"
         params = {"types": ",".join(types)} if types else None
         return _parse(_STREAMS, self._get(path, params), path)
+
+    def get_activity_intervals(self, activity_id: str) -> ActivityIntervals:
+        """The intervals Intervals.icu drew in one activity, and its groups of them.
+
+        What they are for a pool swim, its laps, its lengths or something else, is
+        not yet known (spec 7.1, **Verify**): the probe `check --laps` asks.
+        """
+        path = f"/activity/{activity_id}/intervals"
+        return _parse(_INTERVALS, self._get(path), path)
 
     def list_activity_power_curves(
         self, athlete_id: str, *, oldest: date, newest: date, secs: Sequence[int]

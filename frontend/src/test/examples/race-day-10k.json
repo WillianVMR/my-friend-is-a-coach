@@ -1,0 +1,92 @@
+{
+  "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d21",
+  "name": "Made-up Riverside 10K",
+  "date": "2026-12-05",
+  "priority": "C",
+  "discipline": "running",
+  "format": null,
+  "legs": [
+    {
+      "sport": "run",
+      "row": "ten_k",
+      "distance_m": 10000,
+      "duration_seconds": null,
+      "target": {
+        "anchor": "threshold_pace",
+        "share_of_anchor": [0.97, 1.02],
+        "css_offset_s_per_100m": null,
+        "target_bpm": null,
+        "target_s_per_km": null,
+        "target_s_per_100m": null,
+        "power_share_of_ftp": null,
+        "power_watts": null
+      },
+      "hr_ceiling": null,
+      "time_seconds": null,
+      "missing": ["threshold_pace"],
+      "sentences": [
+        "The run's threshold pace is not set, so the run's paces are not worked out."
+      ],
+      "published": "cannot",
+      "published_at": null,
+      "published_sentence": "A threshold it needs is not set, so it cannot be sent to Intervals.icu."
+    }
+  ],
+  "warmups": [
+    {
+      "sport": "run",
+      "seconds": 840,
+      "steps": [
+        {
+          "kind": "warmup",
+          "seconds": 600,
+          "target": {
+            "anchor": "threshold_pace",
+            "share_of_anchor": [0.78, 0.88],
+            "css_offset_s_per_100m": null,
+            "target_bpm": null,
+            "target_s_per_km": null,
+            "target_s_per_100m": null,
+            "power_share_of_ftp": null,
+            "power_watts": null
+          }
+        },
+        {
+          "count": 4,
+          "steps": [
+            {
+              "kind": "work",
+              "seconds": 20,
+              "target": {
+                "anchor": "threshold_pace",
+                "share_of_anchor": [0.97, 1.02],
+                "css_offset_s_per_100m": null,
+                "target_bpm": null,
+                "target_s_per_km": null,
+                "target_s_per_100m": null,
+                "power_share_of_ftp": null,
+                "power_watts": null
+              }
+            },
+            {
+              "kind": "recovery",
+              "seconds": 40,
+              "target": {
+                "anchor": "threshold_pace",
+                "share_of_anchor": [0.65, 0.78],
+                "css_offset_s_per_100m": null,
+                "target_bpm": null,
+                "target_s_per_km": null,
+                "target_s_per_100m": null,
+                "power_share_of_ftp": null,
+                "power_watts": null
+              }
+            }
+          ]
+        }
+      ],
+      "sentences": []
+    }
+  ],
+  "basis": "The ranges are those of the methodology's race-day file, proposed from the sources it names; the numbers are worked out from the thresholds in force today."
+}

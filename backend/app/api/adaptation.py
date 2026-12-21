@@ -36,7 +36,15 @@ from app.adaptation.store import (
     newest_report,
     write_report,
 )
-from app.adaptation.weekly import BasisRule, LevelRule, LoadUnjudged, LoadVerdict, Outcome
+from app.adaptation.weekly import (
+    BasisRule,
+    CssProposalRule,
+    LevelRule,
+    LoadUnjudged,
+    LoadVerdict,
+    Outcome,
+    PaceProposalRule,
+)
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import Readiness, readiness_on
 from app.athlete.availability import clock_text
@@ -169,13 +177,42 @@ class ProposalChange(BaseModel):
     """The bike's FTP proposal that stands. Only the athlete confirms a threshold."""
 
     part: Literal["proposal"]
-    rule: Literal["proposal_stands"]
+    # Which estimate it rests on: `proposal_stands` the best 20 minutes,
+    # `shorter_proposal_stands` the efforts from 3 to 15 minutes (step A5 of stage 5).
+    rule: Literal["proposal_stands", "shorter_proposal_stands"]
     sentence: str
     value: int
     in_force: float
 
 
-Change = Annotated[BasisChange | TemplateChange | ProposalChange, Field(discriminator="part")]
+class RunProposalChange(BaseModel):
+    """The run's threshold pace proposal that stands, against the pace in force (step A6 of
+    stage 5). Only the athlete confirms a threshold."""
+
+    part: Literal["run_proposal"]
+    rule: PaceProposalRule
+    sentence: str
+    # Whole seconds per kilometre, as Settings gives the same paces.
+    value: int
+    in_force: int
+
+
+class SwimProposalChange(BaseModel):
+    """The swim's CSS proposal that stands, against the CSS in force (step A6 of stage 5).
+    Only the athlete confirms a threshold."""
+
+    part: Literal["swim_proposal"]
+    rule: CssProposalRule
+    sentence: str
+    # Seconds per 100 m, whole or half, as Settings gives the same paces.
+    value: float
+    in_force: float
+
+
+Change = Annotated[
+    BasisChange | TemplateChange | ProposalChange | RunProposalChange | SwimProposalChange,
+    Field(discriminator="part"),
+]
 
 
 class AdaptationReportAnswer(BaseModel):
@@ -195,8 +232,9 @@ class AdaptationReportAnswer(BaseModel):
     # In the matching's order.
     sessions: list[ReportSession]
     unplanned: list[ReportUnplanned]
-    # In order: what the next week builds on, each key template's level, the proposal
-    # when one stands.
+    # In order: what the next week builds on, each key template's level, the FTP
+    # proposal when one stands, then the run's threshold pace proposal and the swim's CSS
+    # proposal when each stands.
     changes: list[Change]
     # The levels Generate would take, by template id.
     levels: dict[str, int]

@@ -50,9 +50,12 @@ const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
 
-const FTP = thresholdProposalsExample.proposals[0]!
+const FTP = thresholdProposalsExample.proposals.find(
+  (one): one is ThresholdProposal => one.kind === 'ftp',
+)!
 const ESTIMATE = FTP.estimate!
 const CROSS_CHECK = ESTIMATE.cross_check!
+const SHORTER = FTP.shorter!
 
 /** The example with the FTP's proposal changed. */
 function withProposal(changed: Partial<ThresholdProposal>) {
@@ -70,12 +73,51 @@ function withEstimate(
   return withProposal({ ...proposal, estimate: { ...ESTIMATE, ...changed } })
 }
 
-/** The example with its cross-check changed, or without one. */
+/**
+ * The example with its cross-check changed, or without one. Without one there
+ * are too few efforts for an estimate of their own too.
+ */
 function withCrossCheck(changed: Partial<ProposalCrossCheck> | null) {
-  return withEstimate({
-    cross_check: changed === null ? null : { ...CROSS_CHECK, ...changed },
-  })
+  return withEstimate(
+    {
+      cross_check: changed === null ? null : { ...CROSS_CHECK, ...changed },
+    },
+    changed === null ? { shorter: null } : {},
+  )
 }
+
+/**
+ * The best 20 minutes in line with the FTP, the shorter efforts more than 2%
+ * above it: the proposal rests on them.
+ */
+const restingOnShorter = withProposal({
+  verdict: 'proposed',
+  basis: 'shorter_efforts',
+  estimate: { ...ESTIMATE, value: 253, difference: 0.012 },
+  shorter: {
+    ...SHORTER,
+    value: 266,
+    watts: 266,
+    critical_power: 280,
+    difference: 0.064,
+  },
+})
+
+/** No ride reaches 20 minutes; the shorter efforts alone propose a new FTP. */
+const shorterAlone = withProposal({
+  verdict: 'proposed',
+  basis: 'shorter_efforts',
+  rides: 6,
+  waiting: 0,
+  estimate: null,
+  shorter: {
+    ...SHORTER,
+    value: 266,
+    watts: 266,
+    critical_power: 280,
+    difference: 0.064,
+  },
+})
 
 /** The thresholds example with the FTP changed. */
 function withFtp(changed: Partial<ThresholdOf>) {
@@ -203,10 +245,155 @@ describe('what the rides show', () => {
       'Efforts from 3 to 15 minutes give a critical power of 258 W, −1.6% against the estimate. That supports it: it may be higher, or up to 3% lower.',
       '1 ride of these days still waits for its numbers, and may raise it.',
       'It is +4.8% against your FTP of 250 W: a new FTP is proposed.',
+      'From shorter efforts: 245 W, 95% of their critical power of 258 W.',
+      SHORTER.assumes,
+      'It is −2% against your FTP of 250 W. Within 2% either way, an estimate is in line with it.',
     ])
+    expect(within(block).getAllByRole('button')).toHaveLength(1)
     expect(
       within(block).getByRole('button', { name: 'Use this as FTP' }),
     ).toBeEnabled()
+  })
+
+  it('lists the efforts behind the estimate from shorter efforts', async () => {
+    const user = userEvent.setup()
+    const { block } = await open()
+
+    const summary = within(block).getByText(
+      'The efforts behind the estimate from shorter efforts',
+    )
+    await user.click(summary)
+    const table = within(summary.closest('details')!).getByRole('table', {
+      name: 'Best power from 3 to 15 minutes',
+    })
+    const rows = within(table)
+      .getAllByRole('row')
+      .map((row) => Array.from(row.children, (cell) => cell.textContent))
+    expect(rows[0]).toEqual(['Duration', 'Power', 'Day'])
+    expect(rows.slice(1).map((row) => row[0])).toEqual([
+      '3 min',
+      '4 min',
+      '5 min',
+      '6 min',
+      '7 min',
+      '8 min',
+      '10 min',
+      '12 min',
+      '15 min',
+    ])
+    expect(rows[1]).toEqual(['3 min', '358 W', '6 Oct 2026'])
+  })
+
+  it('says nothing of an FTP in force beside the estimate from shorter efforts when none is set', async () => {
+    const { block } = await open({
+      [PROPOSALS]: json(
+        withProposal({
+          verdict: 'candidate',
+          in_force: null,
+          estimate: { ...ESTIMATE, difference: null },
+          shorter: { ...SHORTER, difference: null },
+        }),
+      ),
+    })
+
+    expect(said(block)).toContain(
+      'From shorter efforts: 245 W, 95% of their critical power of 258 W.',
+    )
+    expect(said(block).join(' ')).not.toMatch(/either way/)
+  })
+
+  describe('resting on shorter efforts', () => {
+    it('says both, gives the verdict to the shorter efforts, and offers to take them', async () => {
+      const { block } = await open({ [PROPOSALS]: json(restingOnShorter) })
+
+      expect(said(block)).toEqual([
+        'Best 20 minutes: 276 W on 14 Nov 2026, in Twenty minutes on the trainer.',
+        '95% of it: 253 W.',
+        'From 11 rides between 3 Sept 2026 and 1 Dec 2026.',
+        'Efforts from 3 to 15 minutes give a critical power of 258 W, −1.6% against the estimate. That supports it: it may be higher, or up to 3% lower.',
+        '1 ride of these days still waits for its numbers, and may raise it.',
+        'It is +1.2% against your FTP of 250 W. Within 2% either way, an estimate is in line with it.',
+        'From shorter efforts: 266 W, 95% of their critical power of 280 W.',
+        SHORTER.assumes,
+        'It is +6.4% against your FTP of 250 W: a new FTP is proposed.',
+      ])
+      expect(within(block).getAllByRole('button')).toHaveLength(1)
+      expect(
+        within(block).getByRole('button', {
+          name: 'Use the estimate from shorter efforts as FTP',
+        }),
+      ).toBeEnabled()
+    })
+
+    it('with no ride of 20 minutes, says so and proposes the shorter efforts', async () => {
+      const { block } = await open({ [PROPOSALS]: json(shorterAlone) })
+
+      expect(said(block)).toEqual([
+        'No ride with trainer power between 3 Sept 2026 and 1 Dec 2026 reaches 20 minutes, so there is no estimate from the best 20 minutes.',
+        'From shorter efforts: 266 W, 95% of their critical power of 280 W.',
+        SHORTER.assumes,
+        'It is +6.4% against your FTP of 250 W: a new FTP is proposed.',
+      ])
+      expect(
+        within(block).getByRole('button', {
+          name: 'Use the estimate from shorter efforts as FTP',
+        }),
+      ).toBeEnabled()
+    })
+
+    it('says what the shorter efforts make of the FTP when they are in line with it', async () => {
+      const { block } = await open({
+        [PROPOSALS]: json(
+          withProposal({
+            ...shorterAlone.proposals[0]!,
+            verdict: 'in_line',
+            shorter: { ...SHORTER, difference: -0.02 },
+          }),
+        ),
+      })
+
+      expect(said(block)).toContain(
+        'It is in line with your FTP of 250 W: within 2%.',
+      )
+    })
+
+    it('says the note at the FTP with the estimate from shorter efforts', async () => {
+      const { section } = await open({ [PROPOSALS]: json(restingOnShorter) })
+
+      expect(ftpGroup(section).getByText(/^Proposed:/)).toHaveTextContent(
+        /^Proposed: 266 W\. See what your rides show\.$/,
+      )
+    })
+
+    it('puts it into the FTP’s form as our estimate, and sends it so', async () => {
+      const user = userEvent.setup()
+      const { section, block, calls } = await open({
+        [PROPOSALS]: json(restingOnShorter),
+        [CONFIRM]: json(confirmedEstimate),
+      })
+
+      await user.click(
+        within(block).getByRole('button', {
+          name: 'Use the estimate from shorter efforts as FTP',
+        }),
+      )
+      const ftp = ftpGroup(section)
+      expect(ftp.getByLabelText('FTP, in watts')).toHaveValue(266)
+      expect(confirmations(calls)).toEqual([])
+
+      await user.click(ftp.getByRole('button', { name: 'Confirm' }))
+
+      await ftp.findByText('Confirmed.')
+      expect(confirmations(calls)).toEqual([
+        {
+          sport: 'bike',
+          kind: 'ftp',
+          value: 266,
+          valid_from: '2026-12-01',
+          source: 'estimated',
+        },
+      ])
+    })
   })
 
   it('leads to the ride of the best 20 minutes', async () => {
@@ -254,10 +441,11 @@ describe('what the rides show', () => {
     const user = userEvent.setup()
     const { block } = await open()
 
-    await user.click(
-      within(block).getByText('The efforts behind the cross-check'),
+    const summary = within(block).getByText(
+      'The efforts behind the cross-check',
     )
-    const table = within(block).getByRole('table', {
+    await user.click(summary)
+    const table = within(summary.closest('details')!).getByRole('table', {
       name: 'Best power from 3 to 15 minutes',
     })
     const rows = within(table)
@@ -393,9 +581,11 @@ describe('what the rides show', () => {
   describe('with no estimate', () => {
     const none = withProposal({
       verdict: 'no_estimate',
+      basis: null,
       rides: 0,
       waiting: 0,
       estimate: null,
+      shorter: null,
     })
 
     it('says why, and offers nothing to confirm', async () => {
@@ -501,7 +691,13 @@ describe('the note at the FTP', () => {
     ],
     [
       'no_estimate',
-      withProposal({ verdict: 'no_estimate', estimate: null, waiting: 0 }),
+      withProposal({
+        verdict: 'no_estimate',
+        basis: null,
+        estimate: null,
+        shorter: null,
+        waiting: 0,
+      }),
     ],
   ])('is not there when the verdict is %s', async (_, answer) => {
     const { section } = await open({ [PROPOSALS]: json(answer) })

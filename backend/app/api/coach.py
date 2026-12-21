@@ -165,8 +165,8 @@ SENT_BY_TOOL: dict[str, str] = {
         "When it reads a weekly adaptation report: the week judged, its load against its "
         "target, each planned session with its title, length, load and class and the "
         "activity that carried it out, the activities nothing planned, the changes for the "
-        "next week each with its rule's sentence, an FTP proposal that stands, and the level "
-        "of each key template."
+        "next week each with its rule's sentence, the FTP, threshold pace and CSS proposals "
+        "that stand, and the level of each key template."
     ),
     "get_load_history": (
         "When it reads your training load: the daily load, fitness, fatigue, form and "
@@ -185,6 +185,12 @@ SENT_BY_TOOL: dict[str, str] = {
         "you can train and the sports each allows, and the splits, bricks, sports by day, key "
         "sessions and long sessions a brief may choose from, with what the "
         "week holds in each with no brief."
+    ),
+    "get_race_day": (
+        "When it reads an event's race day: the event's name, day, priority, discipline and "
+        "format, each leg's range in beats per minute, power or pace worked out from your "
+        "thresholds in force today, a run's heart rate ceiling, a swim's and a run's times, "
+        "the thresholds not set, and the warm-ups."
     ),
     "propose_brief": (
         "When it drafts a week's brief: the parts it chose with its reason, and the week the "

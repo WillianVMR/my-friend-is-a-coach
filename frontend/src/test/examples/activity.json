@@ -12,6 +12,8 @@
   "moving_seconds": 3600,
   "elapsed_seconds": 3725,
   "distance_m": 31250.5,
+  "pace": null,
+  "grade_adjusted_pace": null,
   "average_heartrate": 141,
   "average_watts": 182,
   "normalized_watts": 195.4,

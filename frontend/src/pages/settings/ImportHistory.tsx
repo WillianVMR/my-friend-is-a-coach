@@ -91,7 +91,7 @@ export function ImportHistory({
       )
       setState({
         phase: 'done',
-        everything: left.streams === 0 && left.numbers === 0,
+        everything: left.streams === 0 && left.laps === 0 && left.numbers === 0,
       })
     } catch (error) {
       setState(
@@ -141,6 +141,7 @@ export function ImportHistory({
             Fetching what is left.
             {state.waiting.streams > 0 &&
               ` ${waits(state.waiting.streams, 'streams')}`}
+            {state.waiting.laps > 0 && ` ${waits(state.waiting.laps, 'laps')}`}
             {state.waiting.numbers > 0 &&
               ` ${waits(state.waiting.numbers, 'numbers')}`}
           </p>
