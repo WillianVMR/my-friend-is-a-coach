@@ -417,7 +417,8 @@ both sides on every push.
   a sentence holds no number of the athlete's. Their read (`reads.adaptation`)
   writes nothing and reads each input as what reads it already does
   (`key_sessions_planned`, `reference_inputs`, `matches`, `key_work`,
-  `ftp_assessed`). Generate reads them since step 7 of stage 4 (below).
+  `ftp_assessed`, and since step A6 of stage 5 `threshold_pace_assessed` and
+  `css_assessed`). Generate reads them since step 7 of stage 4 (below).
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
@@ -1960,7 +1961,13 @@ both sides on every push.
   deleted. The job and `POST /adaptation/run` share `adapt_once`
   (`app/api/adaptation.py`), so change what a run does there. Which week a report
   judges is decided in `week_judged` alone, from the athlete's today, never from the
-  hour of the schedule.
+  hour of the schedule. Its changes end with the threshold proposals that stand, in
+  this order: the bike's FTP (`proposal`), the run's threshold pace (`run_proposal`)
+  and the swim's CSS (`swim_proposal`, step A6 of stage 5). Each is named only when
+  it stands against a threshold in force (verdict `proposed` or `faster`), never a
+  first one with none in force, and there is no "no proposal" change. A part or a
+  rule a report does not know is refused (`UnknownShape`), so a new one needs its
+  reader in `report_from_json` in the same commit.
 - Generate follows the weekly rules (spec 13.2, step 7 of stage 4). They enter in
   one place, `week_reading` in `app/planner/store.py` with `rules=True`, reached
   through `asked_reading` by Generate, the coach's drafts and the brief's options:
