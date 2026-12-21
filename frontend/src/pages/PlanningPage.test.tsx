@@ -1959,9 +1959,9 @@ describe('the race days in the Publish block (step B2 of stage 5)', () => {
     expect(racesRead(region)).toEqual([
       [
         'Made-up Bay Half, Sun 13 Jun 2027',
-        'Made-up Bay Half · Swim: already sent',
-        'Made-up Bay Half · Ride: changed, to send again',
-        'Made-up Bay Half · Run: to send',
+        'The swim: already sent',
+        'The ride: changed, to send again',
+        'The run: to send',
       ],
     ])
     expect(
@@ -1990,8 +1990,8 @@ describe('the race days in the Publish block (step B2 of stage 5)', () => {
     expect(racesRead(await publishRegion())).toEqual([
       [
         'Made-up Bay Half, Sun 13 Jun 2027',
-        'Made-up Bay Half · Swim: to remove from Intervals.icu',
-        `Made-up Bay Half · Ride: ${cannot}`,
+        'The swim: to remove from Intervals.icu',
+        `The ride: ${cannot}`,
       ],
     ])
   })
@@ -2012,14 +2012,8 @@ describe('the race days in the Publish block (step B2 of stage 5)', () => {
     })
 
     expect(racesRead(await publishRegion())).toEqual([
-      [
-        'Made-up Bay Half, Sun 13 Jun 2027',
-        'Made-up Bay Half · Swim: already sent',
-      ],
-      [
-        'Made-up Harbour 10K, Sun 20 Jun 2027',
-        'Made-up Harbour 10K · Run: to send',
-      ],
+      ['Made-up Bay Half, Sun 13 Jun 2027', 'The swim: already sent'],
+      ['Made-up Harbour 10K, Sun 20 Jun 2027', 'The run: to send'],
     ])
   })
 

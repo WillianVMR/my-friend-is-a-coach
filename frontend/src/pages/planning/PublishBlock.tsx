@@ -256,6 +256,13 @@ const RACE_LEG_ACTIONS: Record<Exclude<RaceLegAction, 'cannot'>, string> = {
   unchanged: 'already sent',
 }
 
+/** A leg under its race's heading, named by its sport in plain words. */
+const RACE_LEG_NAMES: Record<RaceLegToPublish['sport'], string> = {
+  swim: 'The swim',
+  bike: 'The ride',
+  run: 'The run',
+}
+
 const raceLegAction = (leg: RaceLegToPublish): string =>
   leg.action === 'cannot'
     ? (leg.cannot_sentence ?? '')
@@ -263,7 +270,7 @@ const raceLegAction = (leg: RaceLegToPublish): string =>
 
 /**
  * The race days inside the window (step B2 of stage 5): per race, its name
- * and day, and per leg its name as sent and what a publish would do with it,
+ * and day, and per leg its sport in plain words and what a publish would do with it,
  * in the server's order. Nothing when there is none.
  */
 function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
@@ -300,7 +307,7 @@ function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
               <ul className={styles.raceLegs}>
                 {race.legs.map((leg) => (
                   <li key={`${leg.leg} ${leg.action}`}>
-                    {leg.name}: {raceLegAction(leg)}
+                    {RACE_LEG_NAMES[leg.sport]}: {raceLegAction(leg)}
                   </li>
                 ))}
               </ul>
