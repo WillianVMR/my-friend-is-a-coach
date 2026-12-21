@@ -1,4 +1,4 @@
-"""The start step and the migrations' lock timeout (spec 5.4, the outage of 2026-12-21).
+"""The start step and the migrations' lock timeout (spec 5.4, R426).
 
 The tests that migrate are marked `db` and `fresh_schema` one by one; the others need
 no database.
@@ -25,6 +25,16 @@ KNOWN = {script.revision for script in SCRIPTS.walk_revisions()}
 # Short enough to keep the tests quick, long enough for a slow machine to start the
 # migration before it gives up.
 SHORT_LOCK_TIMEOUT_MS = 500
+
+# The lines that say where the start step is, so the host's log shows where one stops.
+BEGINS = "The start step begins: it reads the database's revision next."
+NO_REVISION = f"The database has no revision yet, and this code's head is {HEAD}."
+DONE = "The migrations are done: the server starts next."
+
+
+def _at(revision: str | None) -> str:
+    return f"The database is at revision {revision}, and this code's head is {HEAD}."
+
 
 # --- the decision, no database ---------------------------------------------------------
 
@@ -56,7 +66,8 @@ def test_a_database_that_cannot_be_read_stops_the_start(
     assert main(alembic_config(UNREACHABLE_DATABASE_URL)) == 1
 
     printed = capsys.readouterr()
-    assert printed.out == ""
+    # It began, and stopped before it read a revision.
+    assert printed.out == f"{BEGINS}\n"
     assert printed.err == (
         "The migrations at start failed (OperationalError): the server does not start.\n"
     )
@@ -132,8 +143,10 @@ def test_the_start_step_fails_when_a_migration_cannot_get_its_lock(
         blocker.dispose()
 
     assert exit_status == 1
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == [BEGINS, _at(before[0])]
     # Alembic's own log lines come first, on the same stream.
-    assert capsys.readouterr().err.splitlines()[-1] == (
+    assert printed.err.splitlines()[-1] == (
         "The migrations at start failed (OperationalError, SQLSTATE 55P03): "
         "the server does not start."
     )
@@ -151,11 +164,13 @@ def test_the_start_step_serves_a_database_ahead_of_this_code_as_it_is(
 
     assert main(alembic_config(migrated_database)) == 0
 
-    assert capsys.readouterr().out == (
+    assert capsys.readouterr().out.splitlines() == [
+        BEGINS,
+        _at("9999"),
         "The database is at revision 9999, which this code does not know "
         f"(its head is {HEAD}): the database is ahead of this code, so no migration "
-        "runs and the server starts on it as it is.\n"
-    )
+        "runs and the server starts on it as it is.",
+    ]
     assert _version(engine) == ["9999"]
     assert sorted(inspect(engine).get_table_names()) == tables
 
@@ -163,13 +178,15 @@ def test_the_start_step_serves_a_database_ahead_of_this_code_as_it_is(
 @pytest.mark.db
 @pytest.mark.fresh_schema
 def test_the_start_step_migrates_an_empty_database_to_head(
-    migrated_database: str, engine: Engine
+    migrated_database: str, engine: Engine, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE"))
         connection.execute(text("CREATE SCHEMA public"))
 
     assert main(alembic_config(migrated_database)) == 0
+
+    assert capsys.readouterr().out.splitlines() == [BEGINS, NO_REVISION, DONE]
 
     assert _version(engine) == [HEAD]
     assert "race_leg_published" in inspect(engine).get_table_names()
@@ -184,7 +201,7 @@ def test_the_start_step_on_a_database_at_head_changes_nothing(
 
     assert main(alembic_config(migrated_database)) == 0
 
-    assert capsys.readouterr().out == ""
+    assert capsys.readouterr().out.splitlines() == [BEGINS, _at(HEAD), DONE]
     assert _version(engine) == [HEAD]
     assert sorted(inspect(engine).get_table_names()) == tables
 
@@ -192,10 +209,13 @@ def test_the_start_step_on_a_database_at_head_changes_nothing(
 @pytest.mark.db
 @pytest.mark.fresh_schema
 def test_the_start_step_brings_a_database_behind_up_to_head(
-    migrated_database: str, engine: Engine
+    migrated_database: str, engine: Engine, capsys: pytest.CaptureFixture[str]
 ) -> None:
     command.downgrade(alembic_config(migrated_database), "-1")
+    before = _version(engine)
 
     assert main(alembic_config(migrated_database)) == 0
+
+    assert capsys.readouterr().out.splitlines() == [BEGINS, _at(before[0]), DONE]
 
     assert _version(engine) == [HEAD]

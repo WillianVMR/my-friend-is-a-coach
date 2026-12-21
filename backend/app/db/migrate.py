@@ -1,18 +1,22 @@
 """The production container's start step: migrate, unless the database is ahead.
 
 Run as `python -m app.db.migrate` before the server starts (Dockerfile, spec 5.4).
-Two rules, from the outage of 2026-12-21:
+Two rules, built after two deploys of 2026-12-21 did not start (R426):
 
-1. A migration waits at most `LOCK_TIMEOUT_MS` for a lock (set in `migrations/env.py`).
-   A blocked one fails, this exits non-zero, the container stops and the host keeps
-   the version that was running.
-2. A database whose revision these scripts do not know is ahead of this code, which
+1. A database whose revision these scripts do not know is ahead of this code, which
    an older version meets when a newer one has migrated: it runs no migration, says
-   so in one sentence, and exits 0, so the server starts on it as it is.
+   so in one sentence, and exits 0, so the server starts on it as it is. This is
+   what keeps a failed deploy from leaving the service unable to start.
+2. A migration waits at most `LOCK_TIMEOUT_MS` for a lock (set in `migrations/env.py`).
+   A blocked one fails, this exits non-zero, the container stops and the host keeps
+   the version that was running. It guards against one way a start can hang; it is
+   not known to be what happened on 2026-12-21.
 
-Any other failure, reading the revision included, exits non-zero. Nothing printed
-here holds the database's address, a secret or an exception's text; alembic's own
-log lines are as they always were.
+Any other failure, reading the revision included, exits non-zero. The step says
+where it is in fixed sentences on standard output (when it begins, the revisions it
+read, when the migrations are done), so the host's log shows where a start stops.
+Nothing printed here holds the database's address, a secret or an exception's text;
+alembic's own log lines are as they always were.
 """
 
 import sys
@@ -27,10 +31,10 @@ from sqlalchemy import create_engine, inspect, pool, text
 
 from app.settings import get_settings
 
-# Spec 5.4, after the outage of 2026-12-21: a migration waited about 18 minutes for a
-# lock, the host stopped the container meanwhile, and the migration committed under a
-# version that did not know it. Thirty seconds is far longer than any lock our own
-# requests hold, and far shorter than the host's wait for the port.
+# Spec 5.4, built after two deploys of 2026-12-21 did not open a port within the
+# host's wait (R426), as a guard against one way a start can hang: why those two hung
+# is not found. Thirty seconds is far longer than any lock our own requests hold, and
+# far shorter than the host's wait for the port.
 LOCK_TIMEOUT_MS = 30_000
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -89,12 +93,17 @@ def read_database_revision(config: Config) -> str | None:
 
 
 def main(config: Config | None = None) -> int:
+    _say("The start step begins: it reads the database's revision next.")
     config = config or Config(ALEMBIC_INI)
     try:
         scripts = ScriptDirectory.from_config(config)
         head = scripts.get_current_head()
         known = {script.revision for script in scripts.walk_revisions()}
         revision = read_database_revision(config)
+        if revision is None:
+            _say(f"The database has no revision yet, and this code's head is {head}.")
+        else:
+            _say(f"The database is at revision {revision}, and this code's head is {head}.")
         if decide(revision, known) is Start.SERVE_AS_IS:
             print(
                 f"The database is at revision {revision}, which this code does not know "
@@ -115,7 +124,12 @@ def main(config: Config | None = None) -> int:
             flush=True,
         )
         return 1
+    _say("The migrations are done: the server starts next.")
     return 0
+
+
+def _say(sentence: str) -> None:
+    print(sentence, flush=True)
 
 
 if __name__ == "__main__":

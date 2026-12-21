@@ -45,10 +45,10 @@ def run_migrations_online() -> None:
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
-            # A migration waits this long at most for a lock, then fails (spec 5.4,
-            # the outage of 2026-12-21). LOCAL, so it holds for this transaction and
-            # whatever a pooler in front of the database does with sessions; a
-            # statement that merely runs long is not cut.
+            # A migration waits this long at most for a lock, then fails (spec 5.4, a
+            # guard against one way a start can hang, R426). LOCAL, so it holds for
+            # this transaction whatever a pooler in front of the database does with
+            # sessions; a statement that merely runs long is not cut.
             connection.execute(text(f"SET LOCAL lock_timeout = '{lock_timeout_ms(config)}ms'"))
             context.run_migrations()
     engine.dispose()
