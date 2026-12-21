@@ -5,6 +5,14 @@ from datetime import date, timedelta
 import pytest
 
 from app.athlete.critical_speed import (
+    LONGEST_AT_LEAST,
+    MARGIN_SHARE,
+    MAY_BE_TAKEN,
+    MINIMUM_DURATIONS,
+    NO_FIT_SENTENCES,
+    NO_FITS,
+    SHORTEST_AT_MOST,
+    WAY,
     DistanceCurve,
     RunCurves,
     RunEffort,
@@ -223,3 +231,23 @@ def test_a_day_without_a_fit_says_why_under_the_first_reason(
 def test_an_assessment_with_a_fit_has_no_reason() -> None:
     assert assess(line(4.0, 100.0, THREE_TO_THIRTY), 250).no_fit is None
     assert assess(line(4.0, 100.0, THREE_TO_THIRTY), None).no_fit is None
+
+
+def test_every_case_of_no_fit_has_its_own_fixed_sentence_naming_no_value() -> None:
+    assert set(NO_FIT_SENTENCES) == set(NO_FITS)
+    assert len(set(NO_FIT_SENTENCES.values())) == len(NO_FITS)
+    # The limits as the sentences name them: 3 durations, 6 and 15 minutes.
+    assert (MINIMUM_DURATIONS, SHORTEST_AT_MOST, LONGEST_AT_LEAST) == (3, 360, 900)
+    assert "fewer than 3 of the durations" in NO_FIT_SENTENCES["too_few_durations"]
+    assert "longer than 6 minutes" in NO_FIT_SENTENCES["shortest_too_long"]
+    assert "lasts 15 minutes" in NO_FIT_SENTENCES["longest_too_short"]
+
+
+def test_the_athletes_way_is_hill_corrected_on_every_outdoor_run() -> None:
+    # Decided by the athlete on 2026-12-21.
+    assert WAY == "flat_equivalent"
+
+
+def test_only_a_faster_pace_or_a_candidate_may_be_taken() -> None:
+    assert MAY_BE_TAKEN == ("candidate", "faster")
+    assert MARGIN_SHARE == 0.02

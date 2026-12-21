@@ -22,23 +22,46 @@ recorded and flat-equivalent (`app.athlete.run_curve`, `app.athlete.compute`). H
   proposal, as only a higher FTP is (8.2): a best effort shows what was run, never
   what could have been.
 
-Pure functions: nothing here reads a stream or touches the database, chooses a day or
-writes a threshold. No route reads them yet.
+The way was decided by the athlete on 2026-12-21 ("Hill-corrected, every outdoor
+run"): `WAY`, the flat-equivalent efforts of every outdoor run. Only a faster pace is
+ever proposed, as was said in the option chosen.
+
+The functions above the line are pure: nothing there reads a stream or touches the
+database, chooses a day or writes a threshold. Below it, `evidence` reads the stored
+curves of the runs of the last 90 days, as `app.athlete.ftp.evidence` reads the rides',
+and writes nothing; `GET /athlete/threshold-proposals` and taking the pace
+(`app.athlete.thresholds`) read it.
 """
 
 import math
+import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal, cast
 
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.athlete.compute import MODEL_VERSION, RUN_FLAT_CURVE, to_compute
 from app.athlete.curve import windows
 from app.athlete.run_curve import CURVE_DURATIONS
+from app.db.models import Activity, ActivityCurve
+from app.ingestion.streams import to_fetch
 
 Way = Literal["recorded_flat", "flat_equivalent"]
 WAYS: tuple[Way, ...] = ("recorded_flat", "flat_equivalent")
 
+# Which efforts feed the fit: decided by the athlete on 2026-12-21, step A2 of stage 5
+# ("Hill-corrected, every outdoor run"). The measurement could not settle it: on the
+# local copy no day of the past year had a fit either way (R393).
+WAY: Way = "flat_equivalent"
+
 Verdict = Literal["no_fit", "candidate", "faster", "in_line", "slower"]
+# The verdicts under which the pace may be taken as our estimate: a proposal, and, with
+# no pace in force, a candidate, as the FTP's candidate may be (3.1). A pace in line
+# with the one in force, or slower, is never taken.
+MAY_BE_TAKEN: tuple[Verdict, ...] = ("candidate", "faster")
 
 # Why no fit stands, in the order the cases are tried: the first that applies.
 NoFit = Literal[
@@ -75,7 +98,43 @@ FIT_SECONDS = CURVE_DURATIONS
 # stage 5): the bike's margin (`app.athlete.ftp.MARGIN_PERCENT`).
 MARGIN_PERCENT = 2
 
+MARGIN_SHARE = MARGIN_PERCENT / 100
+
 METRES_PER_KILOMETRE = 1000
+
+# Why no fit stands, in fixed sentences a screen repeats (step A2 of stage 5). They
+# hold the limits above and no value of the athlete's.
+NO_FIT_SENTENCES: dict[NoFit, str] = {
+    "no_efforts": (
+        "No outdoor run of the last 90 days with an altitude profile lasts 3 minutes,"
+        " so there is no pace to propose"
+    ),
+    "too_few_durations": (
+        f"Your outdoor runs of the last 90 days reach fewer than {MINIMUM_DURATIONS} of the"
+        " durations from 3 to 30 minutes, so there is no pace to propose"
+    ),
+    "shortest_too_long": (
+        f"Your shortest best effort of the last 90 days is longer than"
+        f" {SHORTEST_AT_MOST // 60} minutes, so there is no pace to propose"
+    ),
+    "longest_too_short": (
+        f"No outdoor run of the last 90 days with an altitude profile lasts"
+        f" {LONGEST_AT_LEAST // 60} minutes, so there is no pace to propose"
+    ),
+    "not_above_zero": (
+        "Your best efforts of the last 90 days do not point to a speed above zero,"
+        " so there is no pace to propose"
+    ),
+}
+
+# What the proposal assumes, a fixed sentence a screen repeats, as the FTP's from
+# shorter efforts has one (`app.athlete.ftp.SHORTER_ASSUMES`).
+ASSUMES = (
+    "This pace comes from your best 3- to 30-minute efforts on outdoor runs of the last"
+    " 90 days, each corrected for hills by grade-adjusted pace. It assumes each was run as"
+    " hard as you could hold for that long; if some were not, it can be too slow or too"
+    " fast."
+)
 
 
 @dataclass(frozen=True)
@@ -257,3 +316,84 @@ def verdict_of(pace: int, in_force: int) -> Verdict:
 def assess_on(way: Way, runs: Sequence[RunCurves], today: date, in_force: int | None) -> Assessment:
     """The assessment of `way` on `today`, from the runs of the 90 days that end then."""
     return assess(best_efforts(in_last_90_days(curves_for(way, runs), today)), in_force)
+
+
+# --- stored ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """What the proposal stands on: the runs' best efforts of the last 90 days."""
+
+    # The period, on the athlete's calendar: today and the 89 days before.
+    first_day: date
+    last_day: date
+    # The best of the period's runs at each duration, shortest first (`best_efforts`).
+    efforts: tuple[RunEffort, ...]
+    # How many runs those efforts were taken from.
+    runs: int
+    # Outdoor runs of the period whose streams are still to fetch or whose numbers are
+    # still to compute: once done, they may change the efforts.
+    waiting: int
+
+
+def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
+    """The best efforts of the runs that count in the 90 days that end `today`, in `WAY`.
+
+    `today` is today on the athlete's calendar. Only the curves of runs that count
+    (`Activity.counts`) and carry numbers of the current formulas are read, as for the
+    rides (`app.athlete.ftp.evidence`): a curve of older formulas waits to be computed
+    again. An indoor run never feeds the fit, whatever is stored for it. Reads a few
+    columns and writes nothing.
+    """
+    period = windows(today)[0]
+    first_day, last_day = cast(date, period.first_day), cast(date, period.last_day)
+    within = (
+        Activity.athlete_id == athlete_id,
+        Activity.counts,
+        Activity.local_date.between(first_day, last_day),
+        Activity.sport == "run",
+    )
+    runs = [
+        RunCurves(
+            day=day,
+            indoor=indoor,
+            grade_factor=None,
+            recorded={},
+            flat=dict(zip(durations, best_values, strict=True)),
+        )
+        for day, indoor, durations, best_values in session.execute(
+            select(
+                Activity.local_date,
+                Activity.indoor,
+                ActivityCurve.durations,
+                ActivityCurve.best_values,
+            )
+            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+            .where(
+                *within,
+                Activity.model_version == MODEL_VERSION,
+                ActivityCurve.kind == RUN_FLAT_CURVE,
+            )
+        )
+    ]
+    # The way's own choice of runs (only `flat_equivalent` is ever read here).
+    chosen = curves_for(WAY, runs)
+    waiting = session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        # The same two conditions the sync goes by, so what waits here is what it will do;
+        # an indoor run would bring nothing.
+        .where(
+            *within,
+            Activity.indoor.is_not(True),
+            or_(and_(*to_fetch()), and_(*to_compute())),
+        )
+    ).one()
+    return Evidence(
+        first_day=first_day,
+        last_day=last_day,
+        efforts=tuple(best_efforts(chosen)),
+        runs=len(chosen),
+        waiting=waiting,
+    )
