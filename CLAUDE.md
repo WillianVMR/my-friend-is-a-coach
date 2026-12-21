@@ -45,7 +45,7 @@ docker compose up            # db :5433, backend :8000, frontend :5173
 
 Needs a `.env` at the repository root (copy `.env.example`;
 `docs/running-locally.md` explains the two secrets). Open <http://localhost:5173>.
-The backend container runs `alembic upgrade head` on start.
+The backend container runs `python -m app.db.migrate` on start, as production does.
 
 ### Backend (run from `backend/`)
 
@@ -1957,7 +1957,13 @@ both sides on every push.
   are never imported. The check is tested against the stand-in calendar, whose
   two helpers change or delete an event as the athlete would there.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
-  (spec 5.4). The production image runs the migrations each time it starts.
+  (spec 5.4). The production image runs the migrations each time it starts,
+  through `python -m app.db.migrate`. A version that finds the database at a
+  revision it does not know runs no migration and serves anyway, so a migration that
+  removes or renames something waits until the code that used it is gone (R425). A
+  migration waits at most 30 seconds for a lock, and one that fails or cannot get it
+  stops the container, so the version running is kept; why two starts hung on
+  2026-12-21 is not found (R426).
 - The frontend calls the API on its own origin. In development Vite proxies `/api`
   and `/health` to the backend; in production the API serves the built frontend
   (D21). Do not add CORS.
