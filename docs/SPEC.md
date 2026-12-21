@@ -279,6 +279,16 @@ stage 3.
   `manual` (a ruling of step 2 of stage 3). The test times are not kept. There is
   no estimate of ours for the run or the swim: the source `estimated` stays the
   bike's FTP's alone, and the proposal from critical speed (8.3) is not built.
+  - Since step A2 of stage 5 (2026-12-21) the run's threshold pace has an estimate
+    of ours: the pace of the critical speed of the athlete's best efforts (8.3),
+    taken with one confirmation and the source `estimated`, like the FTP's. The
+    server works it out again in the same transaction and holds the value to it more
+    tightly than the FTP: it has to be the pace proposed at that moment, in whole
+    seconds per kilometre, and the verdict has to be `faster` (more than 2% faster
+    than the pace in force) or `candidate` (no pace in force, as an FTP may be taken
+    with none). A pace in line with the one in force, or slower, is never taken, and
+    the answer is 409 with a fixed sentence (16). The first day is the athlete's
+    statement, as for the FTP. The swim's CSS still has no estimate of ours.
 - **A sport not practiced keeps its values.** Settings shows the run's and the
   swim's thresholds only for a sport the profile names; the bike's always (a
   ruling of step 2 of stage 3, kept when Generate came to read the profile's
@@ -5210,9 +5220,8 @@ without one, and a factor of older formulas, are read as recorded.
   on paces and on speeds differs only by second-order terms.
 
 Begun in step A2 of stage 5 (2026-12-18), first half: the **proposal from critical
-speed** is built and measured, and nothing reads it yet: no route, no screen, no
-threshold written. The proposals' route and screen belong to another step; this
-one's are added after it merges.
+speed** is built and measured. Its second half (2026-12-21, below the list) reads it
+from the stored curves, gives it beside the FTP's proposal and lets it be taken.
 
 - **A run's best efforts** (`app/athlete/run_curve.py`): the furthest distance in each
   of 12 durations, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500 and 1800
@@ -5273,6 +5282,30 @@ one's are added after it merges.
   number, read as metres per second where it lies from 1000/600 to 1000/150) in bands
   of 2% from 10% slower to 10% faster, and the verdicts with theirs as the pace in
   force. Never a pace, a date or a name.
+- **Measured on the local copy** before the athlete's pick: 4 outdoor runs, and on 0
+  of the 365 days a fit stood, either way. The measurement could not settle which
+  way (R393).
+
+Step A2's second half (2026-12-21), the backend:
+
+- **Which efforts feed the fit**, decided by the athlete on 2026-12-21
+  ("Hill-corrected, every outdoor run"): `flat_equivalent`, the flat-equivalent
+  efforts (`run_distance_flat`) of every outdoor run with an altitude profile
+  (`WAY` in `critical_speed.py`). `recorded_flat` stays built, for the measurement
+  only. Only a faster pace is ever proposed, as was said in the option chosen.
+- **Read from the database** (`critical_speed.evidence`, and
+  `thresholds.threshold_pace_assessed` beside `ftp_assessed`): the curves of the
+  runs that count (`Activity.counts`) with numbers of the current formulas, of the
+  90 days that end today, an indoor run never; how many runs were read; how many
+  outdoor runs of the period still wait for their streams or their numbers; and
+  the assessment against the threshold pace in force today. It reads stored numbers
+  and stores nothing, worked out when read because the period ends today.
+- **Why no fit stands** is told in a fixed sentence for each case, with the limits
+  and no value of the athlete's (`NO_FIT_SENTENCES`), and what the proposal assumes
+  in another (`ASSUMES`): all-out efforts, hills corrected by grade-adjusted pace.
+- **Taking it** (3.1, 16): only the pace proposed now, under the verdict `faster` or
+  `candidate`.
+- The limits stay proposed: the athlete accepts them at the review.
 
 ### 8.4 Swim
 
@@ -6047,7 +6080,9 @@ below).
 - Since step A2 of stage 5 (2026-12-18) the pass also stores a run's best efforts from
   3 to 30 minutes, as recorded and flat-equivalent (8.3), each written only where it
   differs and removed where there is none. The version is 6 since then, so every
-  activity with streams is due again once more.
+  activity with streams is due again once more. The proposal of the run's threshold
+  pace reads only the flat-equivalent curves of version 6; a run waiting for its turn
+  is counted as waiting and not read (8.3, 16).
   - After such a change the activities are recomputed a batch at a time, by the
     scheduled sync or by Sync now. Until an activity's turn comes, its load of
     the older version is not used and Intervals.icu's stands in (see "Which load"
@@ -17090,7 +17125,12 @@ keeps its source, so it is safe to send again.
   since step 4 of stage 3 so are the swim's.
 - **The source `estimated`** is for the bike's FTP only; for another threshold, the
   run's and the swim's included, it answers 422 "Only the FTP has an estimate of
-  ours" (decided by the athlete on 2026-12-06, step 2 of stage 3). The server
+  ours" (decided by the athlete on 2026-12-06, step 2 of stage 3). Since step A2 of
+  stage 5 it is for the run's threshold pace too, and the sentence for another
+  threshold is "Only the FTP and the run's threshold pace have an estimate of ours".
+  A pace claimed as ours that is not the pace proposed now, or under a verdict other
+  than `faster` or `candidate`, answers 409 "That is not a pace your runs propose
+  now. Look at what your runs show again", having written nothing (3.1, 8.3). The server
   works the estimate out again in the same transaction (8.2), and unless the
   value is its own whole-watt estimate at that moment it answers 409 with a fixed
   sentence, having written nothing: the rides may make the value ours again. The
@@ -17174,6 +17214,26 @@ holds one entry per threshold:
   (null with none), `margin` (0.02), the `efforts` of the fit, and `assumes`, the
   fixed sentence of what it assumes (8.2). `POST /athlete/thresholds` with the
   source `estimated` holds the value to the estimate the basis names.
+
+Since step A2 of stage 5 the entries are two, the bike's FTP and then the run's
+threshold pace, told apart by `kind` (`ftp`, `threshold_pace`); the run's is given
+whatever sports the profile names. The run's entry has `sport` `run` and:
+
+- `verdict`, one of `no_fit`, `candidate`, `faster` (the only proposal), `in_line`,
+  `slower` (8.3);
+- `pace_s_per_km`, the pace proposed in whole seconds per kilometre, which taking it
+  would store, null with no fit; `in_force_s_per_km`, the pace that holds today,
+  null with none; `difference`, (pace − in force) / in force, below zero for a
+  faster pace, null without both; `margin` (0.02);
+- `first_day` and `last_day`, as the FTP's; `runs`, how many outdoor runs had their
+  flat-equivalent efforts read; `waiting`, how many outdoor runs still wait;
+- `efforts`, the period's best efforts from 3 to 30 minutes, shortest first, those
+  the fit reads whether or not it stands: each `duration_seconds`, `distance_m`
+  (flat-equivalent) and `day`;
+- `no_fit`, the case of 8.3 with the verdict `no_fit`, null otherwise, and `why`, its
+  fixed sentence; `assumes`, the fixed sentence of what the proposal assumes.
+
+The critical speed is not sent: a speed the screen would have to turn into a pace.
 
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
@@ -24464,6 +24524,19 @@ entry waits for the same acceptance. No route, no screen and no threshold writte
 this half: the proposals' route and screen are another step's, and this step's are
 added after it merges.
 
+The second half, the backend (2026-12-21), on the same branch with steps A1, A3, A5
+and the race day merged in. The athlete's pick of 2026-12-21: "Hill-corrected, every
+outdoor run", the flat-equivalent efforts of every outdoor run, and only a faster pace
+proposed (8.3). Built: the assessment read from the stored curves
+(`critical_speed.evidence`, `thresholds.threshold_pace_assessed`); taking the pace as
+our estimate, only the pace proposed now and only under `faster` or `candidate` (3.1,
+16); the run's entry of `GET /athlete/threshold-proposals` with its fixed sentences, and
+its example in `athlete-threshold-proposals.json` worked out by hand and checked by
+`tests/api/test_examples.py` (16). No migration. The constants stay proposed until the
+review. Not yet: the screen (a frontend writer follows; until then the frontend's type
+check fails on the example), the weekly report and the coach naming the proposal (step
+A6). Risks R393 to R395.
+
 **Step A3, a pool swim's laps read** (begun 2026-12-18). Plan approved by the
 athlete on 2026-12-18 ("Approve as written"), on branch `stage-5/swim-laps`. A swim's recording gives no pace by the second (R294), so
 nothing yet can measure a swim's key session or find a best 400 m and 200 m (8.4).
@@ -24870,6 +24943,9 @@ percentage being the frontend's formatting; units in the field names.
 | R390 | The fit takes every stored duration from 3 to 30 minutes, each weighing the same. On the bike the 20-minute effort carried 57% of a fit's weight from 3 to 20 minutes (8.2), and the longest efforts here may carry as much | Critical speed may lean on the 20 to 30-minute efforts and largely repeat them | Open. To be read against the measurement's counts before the athlete accepts the limits |
 | R391 | Intervals.icu's threshold pace is read from the payload of the day's latest run as metres per second where it lies from 1000/600 to 1000/150 m/s. Its unit for a run is a Verify (R49); a value in minutes per kilometre from 2.5 to 6.67 lies in the same range | The measurement's tally could hold paces read in the wrong unit | Open. Settled with R49 |
 | R392 | The run's curves are stored for outdoor runs only, and neither way of the fit reads an indoor run. A treadmill run's distance is its foot pod's estimate | Best efforts run on a treadmill never inform the proposal | Open: the writer's choice in step A2 of stage 5, for the checker and the athlete to confirm; to be looked at if the athlete trains on a treadmill |
+| R393 | The fit could not be tried on the athlete's history: on the local copy (4 outdoor runs) a fit stood on 0 of the 365 days, either way (8.3, step A2 of stage 5) | The proposal, the athlete's way and every limit go live untried on real runs; the first proposal may be off in a way no count showed | Open: the athlete looks at the first proposal against a known pace; the limits stay proposed until the review |
+| R394 | A run's proposal rests on best efforts, not on trials, as the FTP's from shorter efforts does (R380) | An effort run below its limit moves the critical speed; a pace slower than the one in force is never proposed, but one proposed may still be off | Open: `assumes` says so to the athlete; accepted with the limits at the review |
+| R395 | A candidate pace, with no threshold pace in force, can be taken as ours without any margin, as an FTP candidate can (3.1); the writer's reading of "follow what the FTP does where no value is in force" | A first threshold pace may be taken from a fit on few efforts | Open: the checker's and the athlete's to confirm |
 | R399 | The coach names an event by its day, not by its id (step B2 of stage 5): `get_athlete_state` gives the events in force with no id, and one day holds at most one event in force by the goals' rule (3.2). A change of that rule would make a day name two events | The coach reads the race day of another event of the same day | `get_race_day` takes the first event in force of the day; a change of the rule changes the tool's argument, or `get_athlete_state` gives ids |
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
