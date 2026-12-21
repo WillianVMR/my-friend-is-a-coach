@@ -3,6 +3,7 @@
 import math
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx2
 import pytest
@@ -508,6 +509,15 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "on_another_threshold": 0,
             "activities": [],
         },
+        "grade_adjusted_pace": {
+            "pace_tolerance_share": 0.02,
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "paces": {"compared": 0, "agreeing": 0},
+            "loads_on_recorded_distance": {"compared": 0, "agreeing": 0},
+            "loads_on_graded_distance": {"compared": 0, "agreeing": 0},
+            "runs": [],
+        },
         "heart_rate": {
             "weighting_set": False,
             "load_tolerance_share": 0.03,
@@ -893,6 +903,77 @@ def test_the_data_check_gives_each_run_and_swim_against_intervals_pace_load_newe
         "load_difference": pytest.approx(6250 / 216 - 29),
         "load_agrees": True,
     }
+
+
+def test_the_data_check_gives_each_run_outdoors_by_grade_adjusted_pace_newest_first(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    """Step A1 of stage 5. 10 km in an hour, a grade factor of 1.1 of the current formulas:
+    360 s/km, 360 / 1.1 = 327.2727 on the flat. Intervals.icu's gap of 3.05 m/s is
+    327.8689 s/km. On Intervals.icu's 3.125 m/s, the load on 10 km is 6400 / 81 = 79.012,
+    on 11 km (11000 / 3600 / 3.125)^2 x 100 = 95.6049, against Intervals.icu's 95."""
+    hilly: dict[str, Any] = {
+        "sport": "run",
+        "seconds": 3600,
+        "distance": 10000.0,
+        "speed": 3.125,
+        "grade_factor": 1.1,
+        "model_version": MODEL_VERSION,
+        "intervals_gap": 3.05,
+    }
+    with Session(engine) as session, session.begin():
+        add_paced(
+            session, athlete, "hilly", day=date(2026, 11, 21), pace_load=95.0, name="Hills", **hilly
+        )
+        # Intervals.icu's 2.5 m/s is 400 s/km, 72.7 off. Its pace load of 70 is
+        # compared too, on both distances.
+        add_paced(
+            session,
+            athlete,
+            "far off",
+            day=date(2026, 11, 20),
+            pace_load=70.0,
+            **{**hilly, "intervals_gap": 2.5},
+        )
+        # Not compared: indoors.
+        add_paced(
+            session,
+            athlete,
+            "treadmill",
+            day=date(2026, 11, 19),
+            pace_load=95.0,
+            **{**hilly, "indoor": True},
+        )
+
+    body = api.get(DATA_CHECK).json()["grade_adjusted_pace"]
+
+    runs = body.pop("runs")
+    assert body == {
+        "pace_tolerance_share": 0.02,
+        "load_tolerance_share": 0.03,
+        "load_tolerance_points": 2.0,
+        "paces": {"compared": 2, "agreeing": 1},
+        "loads_on_recorded_distance": {"compared": 2, "agreeing": 0},
+        "loads_on_graded_distance": {"compared": 2, "agreeing": 1},
+    }
+    assert [one["intervals_id"] for one in runs] == ["hilly", "far off"]
+    assert runs[0] == {
+        "day": "2026-11-21",
+        "name": "Hills",
+        "intervals_id": "hilly",
+        "grade_factor": 1.1,
+        "grade_adjusted_pace": pytest.approx(3600 / 11),
+        "intervals_grade_adjusted_pace": pytest.approx(1000 / 3.05),
+        "pace_difference": pytest.approx(3600 / 11 - 1000 / 3.05),
+        "pace_agrees": True,
+        "intervals_pace_load": 95.0,
+        "load_on_recorded_distance": pytest.approx(6400 / 81),
+        "load_on_recorded_distance_agrees": False,
+        "load_on_graded_distance": pytest.approx((11000 / 3600 / 3.125) ** 2 * 100),
+        "load_on_graded_distance_agrees": True,
+    }
+    assert runs[1]["pace_agrees"] is False
+    assert runs[1]["intervals_grade_adjusted_pace"] == pytest.approx(400.0)
 
 
 def at_beat(beat: int, seconds: float = 3600.0) -> bytes:

@@ -8,7 +8,7 @@ import type {
 } from '../api/types'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
-import { planSessionExample } from '../test/examples'
+import { planSessionExample, planSessionRunExample } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
@@ -86,6 +86,7 @@ describe('the work of a key session, on its page', () => {
       above: 18,
       rest: 504,
       in_share: 0.678125,
+      pace_read: null,
     }
     answering({ work: cut })
 
@@ -152,6 +153,40 @@ describe('the work of a key session, on its page', () => {
       expect(within(done).getAllByText(words)).toHaveLength(1)
     })
   }
+
+  it("says by which pace a key run's work was read, in the server's sentence, in place of the channel's words", async () => {
+    stubBackend({
+      [ME]: loggedIn,
+      ...coachOffRoutes,
+      [`GET /api/v1/plan/sessions/${planSessionRunExample.id}`]: () =>
+        Response.json(planSessionRunExample),
+    })
+
+    renderApp(`/calendar/planned/${planSessionRunExample.id}`)
+    const done = await screen.findByRole('region', { name: 'What was done' })
+
+    expect(figures(done)['Work in range']).toBe(
+      "25 min 30 s of 30 min, 85% Read by grade-adjusted pace: each second's pace as it would be on the flat. Below the range 3 min Above the range 1 min 30 s",
+    )
+    expect(within(done).queryByText('by pace')).toBeNull()
+  })
+
+  it('says the sentence the server sends, whatever it is', async () => {
+    answering({
+      work: {
+        ...WORK,
+        channel: 'pace',
+        pace_read: { case: 'recorded', sentence: 'Made-up words.' },
+      },
+    })
+
+    const { done, rows } = await shown()
+
+    expect(rows['Work in range']).toBe(
+      '13 min 12 s of 16 min, 82.5% Made-up words. Below the range 2 min Above the range 48 s',
+    )
+    expect(within(done).getAllByText('Made-up words.')).toHaveLength(1)
+  })
 
   for (const [kind, sentence] of [
     ['swim', "A swim's recording gives no pace by the second."],

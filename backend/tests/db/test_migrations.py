@@ -1990,3 +1990,75 @@ def test_downgrade_from_0036_is_refused_while_a_change_the_engine_drafted_is_sto
         command.downgrade(alembic_config(migrated_database), "0035")
 
     assert _plan_change_rows(engine) == before
+
+
+def _store_runs_at_0036(engine: Engine) -> None:
+    """Runs as revision 0036 holds them, with made-up payloads."""
+    payloads = {
+        "a number": '{"gap": 3.0769}',
+        "a whole number": '{"gap": 4}',
+        "null": '{"gap": null}',
+        "absent": "{}",
+        "text": '{"gap": "3.1"}',
+        "true or false": '{"gap": true}',
+        "a list or an object": '{"gap": [3.1]}',
+    }
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        for name, payload in payloads.items():
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw, model_version) values (:id, :athlete, :name, 'run', 'Run', "
+                    "now(), current_date, cast(:raw as jsonb), 3)"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, "name": name, "raw": payload},
+            )
+
+
+def test_migration_0037_takes_intervals_icus_gap_from_the_payload_and_no_factor(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0036")
+    _store_runs_at_0036(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0037")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("select intervals_id, intervals_gap, grade_factor, model_version from activity")
+        ).all()
+    stored = {row.intervals_id: tuple(row)[1:] for row in rows}
+    # Only JSON numbers, as they were sent. No factor: the pass sets it, once the
+    # new formula version makes every activity due again.
+    assert stored == {
+        "a number": (3.0769, None, 3),
+        "a whole number": (4.0, None, 3),
+        "null": (None, None, 3),
+        "absent": (None, None, 3),
+        "text": (None, None, 3),
+        "true or false": (None, None, 3),
+        "a list or an object": (None, None, 3),
+    }
+
+
+def test_downgrade_from_0037_leaves_the_activity_table_as_it_was_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0036")
+    _store_runs_at_0036(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0037")
+    command.downgrade(alembic_config(migrated_database), "0036")
+
+    assert _activity_table(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0037")
+
+    assert {"intervals_gap", "grade_factor"} <= {
+        column["name"] for column in inspect(engine).get_columns("activity")
+    }

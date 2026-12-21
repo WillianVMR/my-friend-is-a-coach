@@ -75,6 +75,7 @@ local database, and prints counts only:
 ```bash
 docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
+docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -176,18 +177,34 @@ both sides on every push.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
   with the measurement that settled it. Change what normalized power, the power
-  curve, a stream check or the time at each heart rate
-  (`heart.time_at_heart_rate`) returns and you must raise `MODEL_VERSION` in
-  `compute.py`, which makes every activity due again (it is 3). The load is not
+  curve, a stream check, the time at each heart rate (`heart.time_at_heart_rate`)
+  or the grade factor (`grade.py`) returns and you must raise `MODEL_VERSION` in
+  `compute.py`, which makes every activity due again (it is 5). The load is not
   among them: a changed load formula needs no new version, because the rebuild of
   the loads brings every stored load in line. A run's and a swim's load are pure
-  functions in `paced.py` and read no stream. The heart-rate load is
+  functions in `paced.py` and read no stream; a run's distance there is the one
+  `load.load_distance` gives, times its grade factor where it holds one of the
+  current formulas (`load.factor_used`), so a factor of older formulas is never
+  read. The heart-rate load is
   `heart.py`: the pass stores the seconds at each whole heart rate
   (`activity.hr_time`, packed by `encode_hr_time`) for every activity with a time
   and a heart-rate stream, whatever its sport, and every heart-rate load is worked
   out from that (`hr_load`), never from the streams again. Its weighting is one of
   the two published constants (`WEIGHTINGS`), chosen in the profile; no test,
   comment, commit or document may say which one is the athlete's or that one fits.
+  A run's grade factor (`grade.py`, spec 8.3) is stored by the same pass
+  (`activity.grade_factor`) for a run outdoors with a time, a distance and an
+  altitude stream. How a descent counts and the window (`DESCENTS`, `WINDOW_M`)
+  were settled by the measurement `python -m app.athlete.grade_check` and accepted
+  by the athlete, with the counts next to them: read-only, counts only, and it
+  names only columns every revision since 0006 has, reading Intervals.icu's fields
+  from `raw`, since the copy it is run on may be far behind. Intervals.icu's `gap`
+  is kept as sent (`activity.intervals_gap`) and read as metres per second (R349).
+  What reads the factor goes through `factor_used`: a run's load, its pace and
+  grade-adjusted pace (`load.run_paces`, on its page and the coach's
+  `get_activity`), the data check (`check.grade_adjusted_comparisons`) and a key
+  run's work, whose speed is multiplied by `grade.cost_ratios` second by second
+  (`app/adaptation/reads.py`).
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve
