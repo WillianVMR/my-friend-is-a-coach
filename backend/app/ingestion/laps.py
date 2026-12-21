@@ -3,7 +3,7 @@
 A pool swim's laps are the intervals Intervals.icu draws in it: its sets and its
 rests, on most swims the device's own laps, never its lengths (the probe of step
 A3 of stage 5, 2026-12-18). They are stored as given, one row per interval in the
-swim's order (`ActivityLap`). Nothing reads them yet.
+swim's order (`ActivityLap`). The CSS proposed from laps reads them (`app.athlete.css_laps`).
 
 Built as the streams' pass (`app.ingestion.streams`): one swim at a time, each in
 its own transaction; a batch bounded in swims and in time; no cursor, what is left

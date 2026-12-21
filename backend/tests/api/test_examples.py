@@ -56,7 +56,7 @@ from app.api import (
 from app.api.coach_stream import Interrupted, Outcome
 from app.api.matched import PACE_READ
 from app.athlete import availability as rules
-from app.athlete import critical_speed
+from app.athlete import critical_speed, css_laps
 from app.athlete.availability import WEEKDAYS
 from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
@@ -373,7 +373,7 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
     gives from the example's own efforts, by equality and not by approximation.
     """
     example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
-    proposal, _ = example["proposals"]
+    proposal, *_ = example["proposals"]
     shown = proposal["estimate"]
     shown_check = shown["cross_check"]
     efforts = [
@@ -450,7 +450,7 @@ def test_the_runs_proposal_example_is_what_critical_speed_gives() -> None:
       more than 2% faster: a proposal.
     """
     example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
-    ftp, run = example["proposals"]
+    ftp, run, _ = example["proposals"]
     assert (ftp["kind"], run["sport"], run["kind"]) == ("ftp", "run", "threshold_pace")
     efforts = [
         RunEffort(
@@ -478,6 +478,46 @@ def test_the_runs_proposal_example_is_what_critical_speed_gives() -> None:
     assert run["assumes"] == critical_speed.ASSUMES
     assert (run["first_day"], run["last_day"]) == (ftp["first_day"], ftp["last_day"])
     assert all(run["first_day"] <= one.day.isoformat() <= run["last_day"] for one in efforts)
+
+
+def test_the_swims_proposal_example_is_what_the_laps_give() -> None:
+    """The made-up swim's proposal (step A4 of stage 5) is the formulas' own.
+
+    Made up: a CSS in force of 100 s per 100 m (1:40), a fastest 400 m lap of 360 s
+    (6:00) and a fastest 200 m lap of 171 s (2:51). Worked out by hand:
+
+    - the guards: the 400's pace is 360 / 4 = 90 s per 100 m, the 200's 171 / 2 = 85.5,
+      faster by 4.5 / 90 = 5%: at least 2% (200 x 171 = 34,200 <= 98 x 360 = 35,280)
+      and at most 12% (34,200 >= 88 x 360 = 31,680);
+    - the CSS: (360 - 171) / 2 = 94.5 s per 100 m, slower than the 400's 90;
+    - (94.5 - 100) / 100 = -0.055; in half seconds 100 x 11 = 1,100 > 2 x 200 = 400,
+      more than 2% faster: a proposal.
+    """
+    example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
+    ftp, _, swim = example["proposals"]
+    assert (swim["sport"], swim["kind"]) == ("swim", "css")
+    long, short = (
+        css_laps.BestLap(
+            metres=one["distance_m"],
+            seconds=one["moving_seconds"],
+            day=date.fromisoformat(one["day"]),
+        )
+        for one in swim["laps"]
+    )
+
+    assessed = css_laps.assess(long, short, swim["in_force_s_per_100m"])
+
+    assert (long.metres, short.metres) == (css_laps.LONG_M, css_laps.SHORT_M)
+    assert swim["css_s_per_100m"] == assessed.css == 94.5
+    assert swim["in_force_s_per_100m"] == assessed.in_force == 100
+    assert swim["difference"] == assessed.share == (94.5 - 100) / 100
+    assert swim["verdict"] == assessed.verdict == "faster"
+    assert swim["verdict"] in css_laps.MAY_BE_TAKEN
+    assert swim["margin"] == css_laps.MARGIN_SHARE
+    assert (swim["no_fit"], swim["why"]) == (assessed.no_fit, None) == (None, None)
+    assert swim["assumes"] == css_laps.ASSUMES
+    assert (swim["first_day"], swim["last_day"]) == (ftp["first_day"], ftp["last_day"])
+    assert all(swim["first_day"] <= one["day"] <= swim["last_day"] for one in swim["laps"])
 
 
 def test_the_availability_example_adds_up_its_windows() -> None:

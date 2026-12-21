@@ -289,6 +289,14 @@ stage 3.
     with none). A pace in line with the one in force, or slower, is never taken, and
     the answer is 409 with a fixed sentence (16). The first day is the athlete's
     statement, as for the FTP. The swim's CSS still has no estimate of ours.
+  - Since step A4 of stage 5 (2026-12-21) the swim's CSS has an estimate of ours
+    too: the CSS test's formula on the fastest 400 m and 200 m laps of the pool swims
+    of the last 90 days (8.4), taken with one confirmation and the source
+    `estimated`, held as the run's pace is: it has to be the CSS proposed at that
+    moment, whole or half, under the verdict `faster` or `candidate`. Otherwise the
+    answer is 409 "That is not a CSS your swims propose now. Look at what your swims
+    show again", having written nothing (16). Only an LTHR or a maximum heart rate
+    has no estimate of ours now.
 - **A sport not practiced keeps its values.** Settings shows the run's and the
   swim's thresholds only for a sport the profile names; the bike's always (a
   ruling of step 2 of stage 3, kept when Generate came to read the profile's
@@ -4313,7 +4321,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
-| `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Nothing reads them yet |
+| `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
@@ -5319,6 +5327,11 @@ Step A2's second half (2026-12-21), the backend:
   hole's 30 s, the fall's 1 m and the band 0.98 to 1.02 were not named and stay
   proposed.
 
+The swim's CSS is proposed the same way, from the laps of pool swims, since step A4 of
+stage 5 (8.4): the same verdicts, the same 2% and the same rule that only a faster
+value is proposed. Its guards and its 2% were accepted by the athlete on 2026-12-21, as
+built (8.4).
+
 ### 8.4 Swim
 
 - **Critical swim speed** from a 400 m and a 200 m best effort:
@@ -5331,7 +5344,8 @@ Step A2's second half (2026-12-21), the backend:
   automatic threshold detection in stage 5. Since step A3 of stage 5 (2026-12-18) a
   pool swim's laps are stored (`activity_lap`, 6, 7.2): its sets and its rests as
   Intervals.icu draws them, a distance sometimes missing. Nothing reads them yet;
-  finding a best 400 m and 200 m in them is step A4.
+  finding a best 400 m and 200 m in them is step A4. Since step A4 (2026-12-21) they
+  are read for the CSS proposed from laps, below.
 - Swim prescription and load use pace only. Since step 4 of stage 3 (2026-12-07) a
   swim whose load from pace is not on the athlete's own CSS takes a heart-rate load
   on the swim's own LTHR and maximum heart rate where those hold (8.5).
@@ -5346,6 +5360,57 @@ when the 400 m time is not slower than the 200 m time, and when they give a CSS
 outside 0:50 to 5:00 per 100 m, the bounds of a CSS (3.1). Nothing is stored: the
 CSS holds only once the athlete confirms it with its day, and the test times are
 not kept (decided by the athlete on 2026-12-06, step 2 of stage 3).
+
+**The CSS proposed from laps**, step A4 of stage 5, approved by the athlete on
+2026-12-21 ("Approve as written") with pick (a): the fastest 400 m and the fastest
+200 m of the last 90 days, by the CSS test's formula (`app/athlete/css_laps.py`).
+
+- **Which laps count**: the work laps (Intervals.icu's WORK intervals) of the pool
+  swims that count (`Activity.counts`, the type `Swim`), of the 90 days that end
+  today, with a moving time above zero, in a swim whose pool length is known, whose
+  distance is exactly 400 m or exactly 200 m (within a quarter of a metre) and a
+  whole number of the pool's lengths (within a hundredth of a length): the
+  tolerances of the laps probe, which the athlete's counts were made with. Open water
+  has no laps. The athlete's probe of 2026-12-21 (counts only): 20 work laps of
+  exactly 400 m and 31 of exactly 200 m in 40 pool swims of 90 days.
+- **The two laps**: the fastest of each distance by moving time, a tie going to the
+  later swim. Each is taken in whole seconds, a half going up, as a test time is typed
+  (a ruling of the writer).
+- **The CSS**: `(T400 − T200) / 2` seconds per 100 m, worked out by the same function
+  as the test times' route, so it is whole or half and refused outside 0:50 to 5:00.
+- **The guards**, so two laps of unlike hardness cannot give a CSS that was never
+  swum, the first that fails naming the case: `no_400`, `no_200`; `too_alike`, the
+  200's pace per 100 m (T200 / 2) not at least 2% faster than the 400's (T400 / 4);
+  `not_slower`, the CSS not slower than the 400's pace; `too_far_apart`, the 200's
+  pace more than 12% faster; `out_of_bounds`. The CSS is 2 × (400's pace) − (200's
+  pace), so a 200 faster by x% gives a CSS slower than the 400's pace by the same
+  x%: `not_slower` follows from `too_alike` and is checked apart. Decided in whole
+  numbers (200 × T200 ≤ 98 × T400, both ends included). **Accepted by the athlete on
+  2026-12-21, as built** ("Accept as built"); accepted is not sourced: 2% and 12% are the writer's own arithmetic on the two-parameter model
+  the formula is (distance = CS × t + D′), where the 200's pace over the 400's is
+  2 (200 − D′) / (400 − D′): 2% is a D′ of about 8 m, 12% about 43 m. Not measured on
+  any swimmer, with no published source, and nothing real was measured before the
+  deploy (R414, R415).
+- **The verdict** against the CSS in force, as the run's (8.3): `no_fit`; `candidate`
+  with none in force; `faster`, more than 2% faster, the only proposal; `in_line`,
+  within 2% either way, both ends included; `slower`, never proposed. Decided in
+  whole half seconds. The 2% is the run's, accepted by the athlete on 2026-12-21, as
+  built.
+- **Read from the database** (`css_laps.evidence`, `thresholds.css_assessed`): the
+  two laps, how many pool swims of the period had their laps read, how many still
+  wait for them (the laps' pass's own condition), and the assessment against the CSS
+  in force today. It stores nothing.
+- **Fixed sentences**: one for each case (`NO_FIT_SENTENCES`), with the limits and no
+  value of the athlete's, and what it assumes (`ASSUMES`): both laps swum as hard as
+  could be held; sets in training rarely are, so it is more often too slow than too
+  fast, and a slower CSS is never proposed.
+- **Taking it** (3.1, 16): only the CSS proposed now, under `faster` or `candidate`.
+- **The measurement** is `python -m app.athlete.css_check`, read-only, counts only:
+  pool swims that count, with laps read, waiting and refused; work laps, and how many
+  count as exactly 400 m and 200 m; on how many of the 365 days that end on the
+  latest pool swim a CSS stands, the other days by case; the verdicts against the CSS
+  in force of each day, and bands of 2% from 10% faster to 10% slower. The local copy
+  holds no laps, so nothing real was measured before the deploy (R414).
 
 ### 8.5 Load per session
 
@@ -17142,7 +17207,13 @@ keeps its source, so it is safe to send again.
   threshold is "Only the FTP and the run's threshold pace have an estimate of ours".
   A pace claimed as ours that is not the pace proposed now, or under a verdict other
   than `faster` or `candidate`, answers 409 "That is not a pace your runs propose
-  now. Look at what your runs show again", having written nothing (3.1, 8.3). The server
+  now. Look at what your runs show again", having written nothing (3.1, 8.3). Since
+  step A4 of stage 5 it is for the swim's CSS too, and the sentence for another
+  threshold is "Only the FTP, the run's threshold pace and the swim's CSS have an
+  estimate of ours"; a CSS claimed as ours that is not the CSS proposed now, or under
+  a verdict other than `faster` or `candidate`, answers 409 "That is not a CSS your
+  swims propose now. Look at what your swims show again", having written nothing
+  (3.1, 8.4). The server
   works the estimate out again in the same transaction (8.2), and unless the
   value is its own whole-watt estimate at that moment it answers 409 with a fixed
   sentence, having written nothing: the rides may make the value ours again. The
@@ -17246,6 +17317,24 @@ whatever sports the profile names. The run's entry has `sport` `run` and:
   fixed sentence; `assumes`, the fixed sentence of what the proposal assumes.
 
 The critical speed is not sent: a speed the screen would have to turn into a pace.
+
+Since step A4 of stage 5 the entries are three: the swim's CSS comes third, `kind`
+`css`, given whatever sports the profile names, with `sport` `swim` and, in the run's
+shape as far as it fits:
+
+- `verdict`, as the run's (8.4);
+- `css_s_per_100m`, the CSS proposed in seconds per 100 m, whole or half, which taking
+  it would store, null when none stands; `in_force_s_per_100m`, the CSS that holds
+  today, null with none; `difference`, (CSS − in force) / in force, below zero for a
+  faster CSS, null without both; `margin` (0.02);
+- `first_day` and `last_day`, as the FTP's; `swims`, how many pool swims of the period
+  had their laps read; `waiting`, how many still wait for them;
+- `laps`, the fastest 400 m lap and then the fastest 200 m lap, each only where there
+  is one, whether or not a CSS stands on them: each `distance_m` (400 or 200, a whole
+  number), `moving_seconds` (whole seconds, a half going up: what the formula read)
+  and `day`;
+- `no_fit`, the case of 8.4 with the verdict `no_fit`, null otherwise, and `why`, its
+  fixed sentence; `assumes`, the fixed sentence of what the proposal assumes.
 
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
@@ -24548,8 +24637,8 @@ its example in `athlete-threshold-proposals.json` worked out by hand and checked
 first pace taken with none in force were accepted by the athlete on 2026-12-21, as
 built ("Accept as built"); the local history could not try them (R393), so the first
 real proposals come from production, and the constants the question did not name (the
-hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the screen (a frontend writer follows; until then the frontend's type
-check fails on the example), the weekly report and the coach naming the proposal (step
+hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the
+screen (a frontend writer follows; until then the frontend's type check fails on the example), the weekly report and the coach naming the proposal (step
 A6). Risks R393 to R395.
 
 **Step A3, a pool swim's laps read** (begun 2026-12-18). Plan approved by the
@@ -24576,6 +24665,24 @@ The step reads a pool swim's laps from Intervals.icu, in two pieces.
   pool swims wait for their laps and whose were refused. The pool-swim rule is one,
   in `sport.py`, which the probe and the pass both read. Nothing reads the laps yet.
   Risks R359 to R361.
+
+**Step A4, the swim's CSS proposed from laps** (2026-12-21). Plan approved by the
+athlete on 2026-12-21 ("Approve as written") with pick (a): the fastest 400 m and the
+fastest 200 m of the last 90 days, by the CSS test's formula. The backend built on
+`stage-5/css-from-laps`, from the branch that holds steps A1, A2, A3 and A5:
+`app/athlete/css_laps.py` (which laps count, the two laps, the CSS by
+`css_from_test_times`, the guards and the verdict, 8.4); the assessment read from the
+stored laps (`css_laps.evidence`, `thresholds.css_assessed`); taking the CSS as our
+estimate, only the CSS proposed now and only under `faster` or `candidate` (3.1, 16);
+the swim's entry of `GET /athlete/threshold-proposals` with its fixed sentences, and
+its example in `athlete-threshold-proposals.json`, worked out by hand and checked by
+`tests/api/test_examples.py` (16); the measuring command `app.athlete.css_check`. No
+migration. The guards' 2% and 12% and the verdict's 2% were accepted by the athlete on
+2026-12-21, as built ("Accept as built"); they are still the writer's own arithmetic,
+not sourced, and nothing real was measured before the deploy (R414, R415). Not yet: the screen, the frontend's type and the stand-in (a frontend writer follows;
+until then the frontend's type check fails on the example), the weekly report and the
+coach naming the proposal (step A6), and the measurement on real laps, after the
+deploy. Risks R414 to R419.
 
 **Step A5, the FTP estimated from shorter efforts too** (begun 2026-12-18). Stage
 pick 2a. The backend is built on `stage-5/ftp-shorter-efforts`, not pushed: a
@@ -24967,3 +25074,9 @@ percentage being the frontend's formatting; units in the field names.
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
 | R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
+| R414 | Nothing real was measured before the deploy (step A4 of stage 5): the local copy holds no laps, so how often a CSS stands on the athlete's swims, and where it lies against the CSS in force, is not known | The proposal may never stand, or stand where it misleads, and no one would know before the athlete sees it | `python -m app.athlete.css_check` prints both, as counts, on a database that holds laps; run after the deploy, and the guards revisited with its counts |
+| R415 | The guards (the 200's pace at least 2% and at most 12% faster than the 400's) are the writer's own arithmetic on the two-parameter model (a D′ of about 8 m to 43 m), not measured on any swimmer and not from a published 400/200 test's spread | A pair of real all-out laps outside them gives no CSS; a pair of unlike laps inside them gives one | Open: accepted by the athlete on 2026-12-21, as built, still unsourced and unmeasured; `css_check` counts the days refused by each guard after the deploy |
+| R416 | A lap's hardness is unknown: a set in training is rarely swum all-out, and nothing says which was. A 400 swum easier than the 200 gives a CSS too slow; a 200 swum easier than the 400 gives one too fast, which the guards catch only when the two are less than 2% apart | A CSS proposed faster than the athlete can hold, if the 200 was the easier lap | Only a faster CSS is ever proposed and it never holds without the athlete's confirmation; the fixed sentence of what it assumes says so; the two laps and their days are shown |
+| R417 | The two laps may come from two swims weeks apart (pick (a)), so the CSS mixes two days' form | A CSS no single day's swimming showed | Accepted with the pick: the 90 days bound it, as the bike's and the run's estimates; pick (b), both from one swim, was the safer and rarer choice |
+| R418 | A lap is as Intervals.icu draws it: its distance as the device counted lengths, its moving time as the device stopped and started. A miscounted length makes a 375 m or 425 m set a 400 m one, or the reverse; times are taken in whole seconds, a half going up | A CSS off by a few seconds per 100 m, or a lap left out | Only distances of exactly 400 m and 200 m, a whole number of pool lengths, count; the probe found 177 of 182 work laps whole; the laps behind the proposal are shown with their days |
+| R419 | The frontend lags the API (step A4 of stage 5): `frontend/src/api/types.ts` has no swim entry, so the frontend's type check fails on the example, and the stand-in still says "Only the FTP and the run's threshold pace have an estimate of ours" | CI fails on the frontend until the frontend writer's commit; the stand-in refuses a CSS taken as ours | The frontend writer follows on the same branch before the push |

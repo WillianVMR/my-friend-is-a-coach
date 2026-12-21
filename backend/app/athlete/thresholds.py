@@ -22,7 +22,9 @@ value confirmed as the model's estimate is held, as it is added, against the
 estimate the stored rides give at that moment, so the source a row names is
 always true. Since step A2 of stage 5 the run's threshold pace has an estimate
 of ours too, from critical speed (`app.athlete.critical_speed`), held the same
-way against the stored runs, and taken only where it stands as a proposal.
+way against the stored runs, and taken only where it stands as a proposal. Since
+step A4 so has the swim's CSS, from the fastest 400 m and 200 m laps of the pool
+swims (`app.athlete.css_laps`), held and taken the same way.
 """
 
 import math
@@ -37,7 +39,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.athlete import critical_speed
+from app.athlete import critical_speed, css_laps
 from app.athlete.availability import Sport
 from app.athlete.ftp import Assessment, Evidence, assess, evidence
 from app.athlete.pace import (
@@ -160,10 +162,14 @@ def timeline(confirmed: Iterable[Confirmed]) -> list[Confirmed]:
 
 # Fixed sentences, like those of `check`: they hold no value of the athlete's.
 NOT_A_THRESHOLD = "That sport has no such threshold"
-# Since step A2 of stage 5 the run's threshold pace has an estimate of ours too.
-ONLY_THE_ESTIMATED = "Only the FTP and the run's threshold pace have an estimate of ours"
+# Since step A2 of stage 5 the run's threshold pace has an estimate of ours too, and
+# since step A4 the swim's CSS.
+ONLY_THE_ESTIMATED = (
+    "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours"
+)
 NOT_OUR_ESTIMATE = "That is not our estimate any more. Look at what your rides show again"
 NOT_OUR_PACE = "That is not a pace your runs propose now. Look at what your runs show again"
+NOT_OUR_CSS = "That is not a CSS your swims propose now. Look at what your swims show again"
 
 
 class NotOurEstimate(Exception):
@@ -171,8 +177,9 @@ class NotOurEstimate(Exception):
     never.
 
     `sentence` says so, in words for a screen: the FTP's by default, the run's
-    threshold pace's `NOT_OUR_PACE`. Apart from Refused, because the same value may
-    be our estimate again once the rides or the runs say so.
+    threshold pace's `NOT_OUR_PACE`, the swim's CSS's `NOT_OUR_CSS`. Apart from
+    Refused, because the same value may be our estimate again once the rides, the
+    runs or the swims say so.
     """
 
     def __init__(self, sentence: str = NOT_OUR_ESTIMATE) -> None:
@@ -365,7 +372,7 @@ def confirm(
     rates. Without `valid_from` it holds from today on the athlete's calendar.
     Raises Refused, having written nothing, for a value that cannot be
     confirmed, a pair that is not a threshold among them. A value confirmed as
-    `estimated` has to be the bike's FTP or the run's threshold pace, and the
+    `estimated` has to be the bike's FTP, the run's threshold pace or the swim's CSS, and the
     model's estimate at this moment (`_hold_to_the_estimate`), or it raises
     Refused for any other threshold and NotOurEstimate for any other value,
     again having written nothing. A value that already holds on its first day would change
@@ -413,8 +420,8 @@ def confirm(
 def _hold_to_the_estimate(
     session: Session, athlete: Athlete, sport: Sport, kind: Kind, value: float, today: date
 ) -> None:
-    """Raise unless `value` is the bike's FTP, or the run's threshold pace, the athlete model
-    estimates now.
+    """Raise unless `value` is the bike's FTP, the run's threshold pace or the swim's CSS, the
+    athlete model estimates now.
 
     The estimate is the one the assessment of this moment rests on (its `basis`,
     `app.athlete.ftp.assess`): the 20-minute one wherever it leads, the one from
@@ -432,13 +439,21 @@ def _hold_to_the_estimate(
     per kilometre, and the verdict has to be one under which it may be taken
     (`critical_speed.MAY_BE_TAKEN`): faster than the pace in force by more than the
     margin, or a candidate with none in force, as an FTP may be taken with none. A pace
-    in line with the one in force, or slower, is never ours to take. The swim's CSS has
-    no estimate of ours.
+    in line with the one in force, or slower, is never ours to take.
+
+    The swim's CSS (step A4 of stage 5) is held as the run's pace is: the value has to be
+    the CSS the fastest laps of the 90 days that end today give, whole or half, under a
+    verdict of `css_laps.MAY_BE_TAKEN`.
     """
     if (sport, kind) == ("run", "threshold_pace"):
         assessment = threshold_pace_assessed(session, athlete.id, today).assessment
         if assessment.verdict not in critical_speed.MAY_BE_TAKEN or assessment.pace != value:
             raise NotOurEstimate(NOT_OUR_PACE)
+        return
+    if (sport, kind) == ("swim", "css"):
+        swim = css_assessed(session, athlete.id, today).assessment
+        if swim.verdict not in css_laps.MAY_BE_TAKEN or swim.css != value:
+            raise NotOurEstimate(NOT_OUR_CSS)
         return
     if (sport, kind) != (BIKE, "ftp"):
         raise Refused(ONLY_THE_ESTIMATED)
@@ -494,6 +509,32 @@ def threshold_pace_assessed(session: Session, athlete_id: uuid.UUID, today: date
         evidence=found,
         assessment=critical_speed.assess(
             found.efforts, int(held.value) if held is not None else None
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class CssAssessed:
+    """The swim's CSS in force today, the pool swims' evidence of the last 90 days, and what
+    is made of them (`app.athlete.css_laps.assess`)."""
+
+    held: Confirmed | None
+    evidence: css_laps.Evidence
+    assessment: css_laps.Assessment
+
+
+def css_assessed(session: Session, athlete_id: uuid.UUID, today: date) -> CssAssessed:
+    """What `GET /athlete/threshold-proposals` answers of the swim's CSS, read in one place, as
+    `threshold_pace_assessed` is for the run: the route and taking the estimate (`confirm`)
+    both read it here (step A4 of stage 5). Reads stored laps and stores nothing."""
+    held = in_force(confirmed(session, athlete_id, "swim")["css"], today)
+    found = css_laps.evidence(session, athlete_id, today)
+    # A confirmed CSS is a whole or a half number of seconds per 100 m (`check`).
+    return CssAssessed(
+        held=held,
+        evidence=found,
+        assessment=css_laps.assess(
+            found.long, found.short, held.value if held is not None else None
         ),
     )
 

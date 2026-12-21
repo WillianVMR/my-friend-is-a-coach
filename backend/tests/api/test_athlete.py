@@ -3,7 +3,7 @@
 import itertools
 import math
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.athlete import critical_speed, thresholds
+from app.athlete import critical_speed, css_laps, thresholds
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE, RUN_CURVE, RUN_FLAT_CURVE
 from app.athlete.daily import rebuild_daily_load
@@ -27,7 +27,15 @@ from app.athlete.ftp import (
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.power import load
 from app.db.base import Base
-from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, Threshold, WellnessDay
+from app.db.models import (
+    Activity,
+    ActivityCurve,
+    ActivityLap,
+    Athlete,
+    DailyLoad,
+    Threshold,
+    WellnessDay,
+)
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
@@ -502,12 +510,8 @@ def test_the_run_and_the_swim_take_a_value_on_each_bound(
             "A threshold cannot hold from a day that is still to come",
         ),
         (
-            {"sport": "swim", "kind": "css", "pace": "1:40", "source": "estimated"},
-            "Only the FTP and the run's threshold pace have an estimate of ours",
-        ),
-        (
             {"sport": "run", "kind": "lthr", "value": 172, "source": "estimated"},
-            "Only the FTP and the run's threshold pace have an estimate of ours",
+            "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours",
         ),
     ],
 )
@@ -1069,13 +1073,14 @@ def ride(
 
 
 def proposal(api: TestClient) -> dict[str, Any]:
-    """The bike's FTP, the first of the two proposals (the run's is second)."""
+    """The bike's FTP, the first of the three proposals (the run's is second, the swim's
+    third)."""
     response = api.get(PROPOSALS)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["today"] == TODAY
-    ftp, run = body["proposals"]
-    assert (ftp["kind"], run["kind"]) == ("ftp", "threshold_pace")
+    ftp, run, swim = body["proposals"]
+    assert (ftp["kind"], run["kind"], swim["kind"]) == ("ftp", "threshold_pace", "css")
     found: dict[str, Any] = ftp
     return found
 
@@ -1135,6 +1140,26 @@ def test_with_no_rides_there_is_no_estimate_but_the_period_is_given(
                     " 3 minutes, so there is no pace to propose"
                 ),
                 "assumes": critical_speed.ASSUMES,
+            },
+            {
+                "sport": "swim",
+                "kind": "css",
+                "verdict": "no_fit",
+                "css_s_per_100m": None,
+                "in_force_s_per_100m": None,
+                "difference": None,
+                "margin": 0.02,
+                "first_day": FIRST_DAY,
+                "last_day": TODAY,
+                "swims": 0,
+                "waiting": 0,
+                "laps": [],
+                "no_fit": "no_400",
+                "why": (
+                    "No pool swim of the last 90 days has a lap of exactly 400 m, so there"
+                    " is no CSS to propose"
+                ),
+                "assumes": css_laps.ASSUMES,
             },
         ],
     }
@@ -1536,14 +1561,14 @@ def test_with_no_estimate_nothing_can_be_confirmed_as_ours(
     assert rows(engine) == 0
 
 
-def test_only_the_ftp_and_the_runs_threshold_pace_can_be_confirmed_as_ours(
+def test_only_the_ftp_the_runs_pace_and_the_swims_css_can_be_confirmed_as_ours(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     ride(engine, athlete, "2026-11-14", {1200: 280.0})
 
     assert refusal(api, kind="lthr", value=165, source="estimated") == (
         422,
-        "Only the FTP and the run's threshold pace have an estimate of ours",
+        "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours",
     )
     assert rows(engine) == 0
 
@@ -2306,5 +2331,271 @@ def test_a_pace_that_is_not_a_proposal_of_the_runs_cannot_be_taken_as_ours(
     assert refusal(api, sport="run", kind="threshold_pace", pace=taken, source="estimated") == (
         409,
         NOT_OUR_PACE,
+    )
+    assert rows(engine) == before
+
+
+# --- the swim's CSS from laps (step A4 of stage 5) -----------------------------------------
+
+NOT_OUR_CSS = "That is not a CSS your swims propose now. Look at what your swims show again"
+
+
+def swim(
+    engine: Engine,
+    athlete: Athlete,
+    day: str,
+    laps: Sequence[tuple[str, float | None, float | None]],
+    **values: Any,
+) -> uuid.UUID:
+    """A pool swim of 25 m on `day` that counts, its laps read, with `laps` as (kind,
+    distance in metres, moving seconds) in its order. `values` sets any other column."""
+    when = date.fromisoformat(day)
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(NUMBERS)}",
+            sport="swim",
+            start_time=datetime(when.year, when.month, when.day, 7, 0, tzinfo=UTC),
+            local_date=when,
+            raw={},
+            **({"type": "Swim", "pool_length_m": 25.0, "laps_fetched_at": NOW} | values),
+        )
+        session.add(activity)
+        session.flush()
+        for position, (kind, distance, moving) in enumerate(laps):
+            session.add(
+                ActivityLap(
+                    activity_id=activity.id,
+                    position=position,
+                    kind=kind,
+                    distance_m=distance,
+                    moving_seconds=moving,
+                    elapsed_seconds=moving,
+                )
+            )
+        return activity.id
+
+
+# A 400 m in 360 s and a 200 m in 171 s, with their rests: (360 - 171) / 2 = 94.5 s per
+# 100 m. The 200's pace 85.5 is 5% faster than the 400's 90, within 2% and 12%.
+TEST_SET = [("work", 400.0, 360.0), ("recovery", None, 30.0), ("work", 200.0, 171.0)]
+
+
+def swim_proposal(api: TestClient) -> dict[str, Any]:
+    response = api.get(PROPOSALS)
+    assert response.status_code == 200, response.text
+    (found,) = [one for one in response.json()["proposals"] if one["kind"] == "css"]
+    assert found["sport"] == "swim"
+    result: dict[str, Any] = found
+    return result
+
+
+def confirm_css(api: TestClient, pace: str, **said: Any) -> dict[str, Any]:
+    return confirm(api, sport="swim", kind="css", pace=pace, **said)
+
+
+def test_with_no_pool_swims_there_is_no_css_and_the_answer_says_why(
+    api: TestClient, athlete: Athlete
+) -> None:
+    assert swim_proposal(api) == {
+        "sport": "swim",
+        "kind": "css",
+        "verdict": "no_fit",
+        "css_s_per_100m": None,
+        "in_force_s_per_100m": None,
+        "difference": None,
+        "margin": 0.02,
+        "first_day": FIRST_DAY,
+        "last_day": TODAY,
+        "swims": 0,
+        "waiting": 0,
+        "laps": [],
+        "no_fit": "no_400",
+        "why": "No pool swim of the last 90 days has a lap of exactly 400 m, so there is no CSS"
+        " to propose",
+        "assumes": css_laps.ASSUMES,
+    }
+
+
+def test_with_no_css_in_force_the_swims_css_is_a_candidate(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    swim(engine, athlete, "2026-11-20", TEST_SET)
+
+    found = swim_proposal(api)
+
+    assert found == {
+        "sport": "swim",
+        "kind": "css",
+        "verdict": "candidate",
+        "css_s_per_100m": 94.5,
+        "in_force_s_per_100m": None,
+        "difference": None,
+        "margin": 0.02,
+        "first_day": FIRST_DAY,
+        "last_day": TODAY,
+        "swims": 1,
+        "waiting": 0,
+        "laps": [
+            {"distance_m": 400, "moving_seconds": 360, "day": "2026-11-20"},
+            {"distance_m": 200, "moving_seconds": 171, "day": "2026-11-20"},
+        ],
+        "no_fit": None,
+        "why": None,
+        "assumes": css_laps.ASSUMES,
+    }
+
+
+def test_the_laps_are_the_fastest_work_laps_of_the_pool_swims_that_count_of_the_90_days(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # The two laps, in two swims, the moving times rounded to whole seconds: 359.6 is
+    # 360 and 170.5 is 171.
+    swim(engine, athlete, "2026-11-10", [("work", 400.0, 359.6), ("work", 200.0, 180.0)])
+    swim(engine, athlete, "2026-11-20", [("work", 200.0, 170.5), ("work", 100.0, 70.0)])
+    # Faster, never read: a rest, a lap not a whole number of the pool's lengths, a swim
+    # gone from Intervals.icu, a copy set aside, a swim before the period, an open-water
+    # swim and a pool swim with no pool length.
+    swim(engine, athlete, "2026-11-21", [("recovery", 400.0, 300.0)])
+    swim(engine, athlete, "2026-11-21", [("work", 400.0, 300.0)], pool_length_m=33.0)
+    swim(engine, athlete, "2026-11-22", [("work", 400.0, 300.0)], deleted_at=NOW)
+    swim(engine, athlete, "2026-11-22", [("work", 400.0, 300.0)], is_canonical=False)
+    swim(engine, athlete, "2026-09-02", [("work", 400.0, 300.0)])
+    swim(engine, athlete, "2026-11-23", [("work", 400.0, 300.0)], type="OpenWaterSwim")
+    swim(engine, athlete, "2026-11-23", [("work", 200.0, 140.0)], pool_length_m=None)
+    # A pool swim whose laps wait, and one Intervals.icu refused them for.
+    swim(engine, athlete, "2026-11-24", [], laps_fetched_at=None)
+    swim(engine, athlete, "2026-11-25", [], laps_fetched_at=None, laps_error="HTTP 404")
+
+    found = swim_proposal(api)
+
+    # Read: the two, the rest's swim, the 33 m pool's, the one with no pool length.
+    assert (found["swims"], found["waiting"]) == (5, 1)
+    assert found["laps"] == [
+        {"distance_m": 400, "moving_seconds": 360, "day": "2026-11-10"},
+        {"distance_m": 200, "moving_seconds": 171, "day": "2026-11-20"},
+    ]
+    assert (found["verdict"], found["css_s_per_100m"]) == ("candidate", 94.5)
+
+
+@pytest.mark.parametrize(
+    ("in_force", "verdict"),
+    [
+        # 94.5 against 97: in half seconds 100 x 5 = 500 > 2 x 194 = 388: faster.
+        ("1:37", "faster"),
+        # 94.5 against 96: 100 x 3 = 300 <= 2 x 192 = 384: in line.
+        ("1:36", "in_line"),
+        # 94.5 against 92: 100 x 5 = 500 > 2 x 184 = 368: slower.
+        ("1:32", "slower"),
+    ],
+)
+def test_the_swims_css_is_held_against_the_css_in_force(
+    api: TestClient, engine: Engine, athlete: Athlete, in_force: str, verdict: str
+) -> None:
+    confirm_css(api, in_force, valid_from="2026-11-01")
+    swim(engine, athlete, "2026-11-20", TEST_SET)
+
+    found = swim_proposal(api)
+
+    seconds = 60 * int(in_force[0]) + int(in_force[2:])
+    assert (found["verdict"], found["css_s_per_100m"], found["in_force_s_per_100m"]) == (
+        verdict,
+        94.5,
+        seconds,
+    )
+    assert found["difference"] == (94.5 - seconds) / seconds
+
+
+@pytest.mark.parametrize(
+    ("laps", "no_fit"),
+    [
+        ([("work", 400.0, 360.0)], "no_200"),
+        # 178 / 2 = 89 against 90: 1.1% faster.
+        ([("work", 400.0, 360.0), ("work", 200.0, 178.0)], "too_alike"),
+        # 150 / 2 = 75 against 90: 16.7% faster.
+        ([("work", 400.0, 360.0), ("work", 200.0, 150.0)], "too_far_apart"),
+    ],
+)
+def test_with_no_css_the_answer_says_why_in_a_fixed_sentence(
+    api: TestClient,
+    engine: Engine,
+    athlete: Athlete,
+    laps: Sequence[tuple[str, float | None, float | None]],
+    no_fit: css_laps.NoFit,
+) -> None:
+    confirm_css(api, "1:40", valid_from="2026-11-01")
+    swim(engine, athlete, "2026-11-20", laps)
+
+    found = swim_proposal(api)
+
+    assert (found["verdict"], found["no_fit"], found["why"]) == (
+        "no_fit",
+        no_fit,
+        css_laps.NO_FIT_SENTENCES[no_fit],
+    )
+    assert (found["css_s_per_100m"], found["in_force_s_per_100m"], found["difference"]) == (
+        None,
+        100.0,
+        None,
+    )
+    # The laps there are, though no CSS stands on them.
+    assert [one["distance_m"] for one in found["laps"]] == [int(d or 0) for _, d, _ in laps]
+
+
+def test_a_faster_css_can_be_taken_as_ours_and_is_then_in_line(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm_css(api, "1:40", valid_from="2026-11-01")
+    swim(engine, athlete, "2026-11-20", TEST_SET)
+
+    after = confirm_css(api, "1:34.5", source="estimated")
+
+    assert of(after, "css", "swim")["in_force"] == {
+        "value": 94.5,
+        "valid_from": TODAY,
+        "source": "estimated",
+        "confirmed_at": "2026-12-01T15:00:00Z",
+    }
+    found = swim_proposal(api)
+    assert (found["verdict"], found["in_force_s_per_100m"], found["difference"]) == (
+        "in_line",
+        94.5,
+        0.0,
+    )
+
+
+def test_a_candidate_css_can_be_taken_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    swim(engine, athlete, "2026-11-20", TEST_SET)
+
+    after = confirm_css(api, "1:34.5", source="estimated")
+
+    assert of(after, "css", "swim")["in_force"]["source"] == "estimated"
+
+
+@pytest.mark.parametrize(
+    ("in_force", "taken"),
+    [
+        # In line (96 against 94.5) and slower (92): never ours to take.
+        ("1:36", "1:34.5"),
+        ("1:32", "1:34.5"),
+        # Faster, but not the CSS proposed.
+        ("1:40", "1:34"),
+        # No CSS in force and no swims: no CSS.
+        (None, "1:34.5"),
+    ],
+)
+def test_a_css_that_is_not_a_proposal_of_the_swims_cannot_be_taken_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete, in_force: str | None, taken: str
+) -> None:
+    if in_force is not None:
+        confirm_css(api, in_force, valid_from="2026-11-01")
+        swim(engine, athlete, "2026-11-20", TEST_SET)
+    before = rows(engine)
+
+    assert refusal(api, sport="swim", kind="css", pace=taken, source="estimated") == (
+        409,
+        NOT_OUR_CSS,
     )
     assert rows(engine) == before

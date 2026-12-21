@@ -142,17 +142,18 @@ def test_the_same_value_for_another_sport_is_a_value_of_its_own(
     [
         ("run", "lthr", 170),
         ("run", "max_hr", 190),
-        ("swim", "css", 100),
         ("swim", "lthr", 150),
         ("swim", "max_hr", 180),
     ],
 )
-def test_only_the_bikes_ftp_and_the_runs_threshold_pace_have_an_estimate_of_ours(
+def test_only_the_bikes_ftp_the_runs_threshold_pace_and_the_swims_css_have_an_estimate_of_ours(
     engine: Engine, athlete: Athlete, sport: Sport, kind: Kind, value: float
 ) -> None:
     sentence = refusal(engine, athlete, sport, kind, value, source="estimated")
 
-    assert sentence == "Only the FTP and the run's threshold pace have an estimate of ours"
+    assert sentence == (
+        "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours"
+    )
     assert stored(engine) == []
 
 
