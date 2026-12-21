@@ -247,3 +247,101 @@ def test_keep_goes_with_send_alone(harness: Harness) -> None:
     assert race(harness, "--clean", "--keep", "--day", DAY.isoformat()).code == 2
     assert race(harness, "--day", DAY.isoformat()).code == 2
     assert harness.connects == []
+
+
+# --- --race half: a run's step as a decimal of kilometres (R420) ------------------------------
+
+HALF_STEPS = ("- 1900mtr ", "- 90km ", "- 21.097km ")
+HALF_LINE = (
+    "One write, the three legs of a made-up half-distance triathlon, then a read of the day:"
+)
+
+
+def test_race_olympic_is_the_default_byte_for_byte(harness: Harness) -> None:
+    default = race(harness)
+    named = race(harness, "--race", "olympic")
+
+    assert named.code == default.code == 0
+    assert named.output == default.output
+
+    race(harness, "--send", "--day", DAY.isoformat())
+    race(harness, "--send", "--race", "olympic", "--day", DAY.isoformat())
+    posts = [request.content for request in harness.calendar.writes if request.method == "POST"]
+    assert len(posts) == 2
+    assert posts[0] == posts[1]
+    assert [event["description"] for event in json.loads(posts[0])] == list(TEXTS)
+
+
+def test_the_preview_of_half_names_the_race_and_repeats_it_in_the_commands(
+    harness: Harness,
+) -> None:
+    outcome = race(harness, "--race", "half")
+
+    assert outcome.code == 0
+    assert harness.calendar.writes == []
+    assert harness.connects == [(KEY, False)]
+    at = outcome.lines.index(HALF_LINE)
+    body = json.loads(outcome.lines[at + 2])
+    assert [event["description"].splitlines()[0] for event in body] == [
+        "- 1900mtr 1:42/100m-1:46/100m Pace",
+        "- 90km 81-88% LTHR",
+        "- 21.097km 4:57/km-5:14/km Pace",
+    ]
+    # The same names and ids as the olympic race, so the cleanup and --clean know them.
+    assert [event["name"] for event in body] == [
+        f"{NAME} · {leg}" for leg in ("Swim", "Ride", "Run")
+    ]
+    assert [event["external_id"] for event in body] == [
+        leg_external_id(race_probe.GOAL_ID, n) for n in (1, 2, 3)
+    ]
+    assert outcome.lines[-4:] == [
+        "To send it, only after the athlete's go-ahead for this run:",
+        f"  {COMMAND} --send --day {DAY} --race half",
+        "To send it and leave the three legs there to look at, after the same go-ahead:",
+        f"  {COMMAND} --send --keep --day {DAY} --race half",
+    ]
+
+
+def test_a_run_of_half_sends_the_decimal_and_says_its_own_metres_and_times(
+    harness: Harness,
+) -> None:
+    def read_as_a_workout(request: httpx2.Request, payload: Any) -> Any:
+        if request.method != "GET" or not isinstance(payload, list):
+            return payload
+        for event in payload:
+            kind = event.get("type")
+            if kind is not None and str(event.get("name", "")).startswith(MARKER):
+                metres = {"Ride": 90_000, "OpenWaterSwim": 1900}.get(kind, 21_097)
+                event["workout_doc"] = {"steps": [{"distance": metres, "duration": 1}]}
+                # Inside the run's 6266 to 6624 s, outside the swim's 1938 to 2014 s.
+                event["moving_time"] = 6300
+        return payload
+
+    harness.rewrite = read_as_a_workout
+
+    outcome = race(harness, "--send", "--race", "half", "--day", DAY.isoformat())
+
+    assert outcome.code == 0, outcome.output
+    posts = [request for request in harness.calendar.writes if request.method == "POST"]
+    assert len(posts) == 1
+    sent = [event["description"] for event in json.loads(posts[0].content)]
+    assert [text.startswith(step) for text, step in zip(sent, HALF_STEPS, strict=True)] == [
+        True,
+        True,
+        True,
+    ]
+    assert "  the step has a distance: yes; it is our 1900 m: yes" in outcome.lines
+    assert "  the step has a distance: yes; it is our 90000 m: yes" in outcome.lines
+    assert "  the step has a distance: yes; it is our 21097 m: yes" in outcome.lines
+    assert "  a planned time came back: yes; within our 1938 to 2014 seconds: no" in outcome.lines
+    assert "  a planned time came back: yes; within our 6266 to 6624 seconds: yes" in outcome.lines
+    assert outcome.last == EMPTY
+    assert probes_on(harness, DAY) == []
+
+
+def test_a_mistyped_race_is_refused(harness: Harness) -> None:
+    assert race(harness, "--race", "full").code == 2
+    assert race(harness, "--race", "Half").code == 2
+    assert race(harness, "--send", "--race", "", "--day", DAY.isoformat()).code == 2
+    assert harness.connects == []
+    assert harness.calendar.writes == []

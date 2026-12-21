@@ -1,8 +1,9 @@
 """The probe of race legs (spec 14.2, 14.3; step B2 of stage 5, part 2): how Intervals.icu
 reads a race day's legs, each a workout of one step by distance.
 
-    uv run python -m app.publishing.race_probe [--env-file PATH]
-    uv run python -m app.publishing.race_probe --send --day YYYY-MM-DD [--keep] [--env-file PATH]
+    uv run python -m app.publishing.race_probe [--race half] [--env-file PATH]
+    uv run python -m app.publishing.race_probe --send --day YYYY-MM-DD [--race half] [--keep]
+        [--env-file PATH]
     uv run python -m app.publishing.race_probe --clean --day YYYY-MM-DD [--env-file PATH]
     uv run python -m app.publishing.race_probe --clean --send --day YYYY-MM-DD [--env-file PATH]
 
@@ -11,7 +12,12 @@ Nothing published before it had a step by distance in kilometres. Run by the ath
 with our distance and its pace or heart-rate target (14.3, R403 closed). The probe writes the
 three legs of a made-up olympic triathlon, a swim of 1500 m, a ride of 40 km and a run of
 10 km, each built by `app.publishing.race.leg_event` from made-up thresholds written
-here, never the athlete's, on one day from 60 to 90 days ahead.
+here, never the athlete's, on one day from 60 to 90 days ahead. With --race half it
+writes a made-up half-distance triathlon instead, a swim of 1900 m, a ride of 90 km and a
+run of 21,097 m, so the run's step is a decimal, `21.097km`. Run by the athlete on
+2026-12-21, it showed the decimal read as our 21097 m with its pace target (14.2, R420
+closed). The default, --race olympic,
+sends exactly what the run of 2026-12-21 sent.
 
 Without --send it only previews: it reads the athlete and the calendar with a client that
 cannot write, chooses the day as the probe of 14.2 does (`probe.choose_day`), and prints
@@ -89,7 +95,9 @@ THRESHOLDS = Snapshot(ftp=250, lthr=160, threshold_pace=270, css=100, run_lthr=1
 
 @dataclass(frozen=True)
 class MadeUpRace:
-    """A made-up olympic triathlon, as a stored goal holds one (`app.planner.race.RaceEvent`)."""
+    """A made-up triathlon, as a stored goal holds one (`app.planner.race.RaceEvent`).
+
+    `called` is how the preview names it."""
 
     discipline: str = "triathlon"
     format: str = "olympic"
@@ -98,19 +106,26 @@ class MadeUpRace:
     run_m: int = 10_000
     distance_m: int | None = None
     duration_s: int | None = None
+    called: str = "olympic triathlon"
 
 
 RACE = MadeUpRace()
+# The run's 21,097 m is written `21.097km`: a decimal of kilometres, read as a distance
+# (R420 closed).
+HALF = MadeUpRace(
+    format="half", swim_m=1900, bike_m=90_000, run_m=21_097, called="half-distance triathlon"
+)
+RACES = {"olympic": RACE, "half": HALF}
 LEGS = 3
 
 
-def made_up_race_day() -> RaceDay:
-    return race_day(RACE, THRESHOLDS)
+def made_up_race_day(race: MadeUpRace = RACE) -> RaceDay:
+    return race_day(race, THRESHOLDS)
 
 
-def legs_of(day: date) -> tuple[EventToSend, ...]:
+def legs_of(day: date, race: MadeUpRace = RACE) -> tuple[EventToSend, ...]:
     """The three events a run on `day` sends, in race order."""
-    found = race_day_events(GOAL_ID, EVENT_NAME, day, made_up_race_day())
+    found = race_day_events(GOAL_ID, EVENT_NAME, day, made_up_race_day(race))
     events = tuple(one for one in found if not isinstance(one, CannotSend))
     if len(events) != LEGS:
         # Cannot happen: every threshold above is set.
@@ -119,22 +134,23 @@ def legs_of(day: date) -> tuple[EventToSend, ...]:
 
 
 def race_ids() -> frozenset[str]:
-    """The external_ids of the three legs: the same on any day."""
+    """The external_ids of the three legs: the same on any day, for either race."""
     return frozenset(leg_external_id(GOAL_ID, place) for place in range(1, LEGS + 1))
 
 
-def write_request(day: date) -> PlannedRequest:
+def write_request(day: date, race: MadeUpRace = RACE) -> PlannedRequest:
     """The one write of a run: the three legs, created or updated on their external_id."""
     flags = (("upsert", "true"), ("upsertOnUid", "false"), ("updatePlanApplied", "false"))
-    return PlannedRequest(
-        "POST", f"{EVENTS_PATH}/bulk", flags, [event.to_payload() for event in legs_of(day)]
-    )
+    body = [event.to_payload() for event in legs_of(day, race)]
+    return PlannedRequest("POST", f"{EVENTS_PATH}/bulk", flags, body)
 
 
 # --- the preview -----------------------------------------------------------------------------
 
 
-def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out) -> int:
+def preview(
+    client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, race: MadeUpRace = RACE
+) -> int:
     say("Preview: nothing is written to the calendar.")
     try:
         athlete = ask(client.get_athlete)
@@ -149,15 +165,17 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out) -> i
     free = choose_day(client, ask=ask, say=say, today=today)
     if free is None:
         return 1
-    show_requests(say, free)
+    show_requests(say, free, race)
+    # The race is repeated only when it is not the default, so the olympic preview is as it was.
+    given = "" if race is RACE else f" --race {race.format}"
     say("To send it, only after the athlete's go-ahead for this run:")
-    say(f"  {COMMAND} --send --day {free}")
+    say(f"  {COMMAND} --send --day {free}{given}")
     say("To send it and leave the three legs there to look at, after the same go-ahead:")
-    say(f"  {COMMAND} --send --keep --day {free}")
+    say(f"  {COMMAND} --send --keep --day {free}{given}")
     return 0
 
 
-def show_requests(say: _Out, day: date) -> None:
+def show_requests(say: _Out, day: date, race: MadeUpRace = RACE) -> None:
     """Every request a run on the day sends, in order, and the text of each leg."""
     read = _read_query(day)
     read_five = _read_query(day, DAY_FIELDS)
@@ -166,13 +184,13 @@ def show_requests(say: _Out, day: date) -> None:
     say(f"  GET {ATHLETE_PATH}")
     say(f"  {read_five}")
     say("  It writes only when this read finds no event at all on the day.")
-    say("One write, the three legs of a made-up olympic triathlon, then a read of the day:")
-    line, body = write_request(day).shown()
+    say(f"One write, the three legs of a made-up {race.called}, then a read of the day:")
+    line, body = write_request(day, race).shown()
     say(f"  {line}")
     say(f"  {body}")
     say(f"  {read}")
     say("The text of each leg, as sent:")
-    for place, event in enumerate(legs_of(day), start=1):
+    for place, event in enumerate(legs_of(day, race), start=1):
         say(f"  Leg {place}, {event.type}, {event.start_date_local.time()}:")
         for text_line in event.description.splitlines():
             say(f"    {text_line}" if text_line else "")
@@ -304,11 +322,13 @@ class _RaceRun(_Race):
         now: Clock,
         day: date,
         keep: bool,
+        race: MadeUpRace = RACE,
     ) -> None:
         super().__init__(client, ask=ask, say=say, day=day)
         self.now = now
         self.keep = keep
-        self.legs = legs_of(day)
+        self.race = race
+        self.legs = legs_of(day, race)
 
     def run(self) -> int:
         kept = "left there (--keep)" if self.keep else "deleted again"
@@ -363,7 +383,7 @@ class _RaceRun(_Race):
         self.saw(day)
         mine = self.probes(day)
         self.say(f"The day holds {_count(len(day))}, {len(mine)} of them the probe's.")
-        legs = made_up_race_day().legs
+        legs = made_up_race_day(self.race).legs
         for place, sent in enumerate(self.legs, start=1):
             on_day = next(
                 (one for one in mine if one.external_id == sent.external_id),
@@ -399,6 +419,12 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         help="look for the probe's leftovers on the day; with --send, delete them",
     )
     parser.add_argument("--day", type=probe._day, help="the day of a run or of --clean, YYYY-MM-DD")
+    parser.add_argument(
+        "--race",
+        choices=tuple(RACES),
+        default="olympic",
+        help="the made-up race a preview or a run sends: olympic (the default) or half",
+    )
     args = parser.parse_args(argv)
     if (args.send or args.clean) and args.day is None:
         parser.error("--send and --clean need --day")
@@ -429,14 +455,17 @@ def main(
     make = connect if connect is not None else probe.connect_to_intervals
     # The client can write only when --send was given: in a preview not even a bug can.
     writes = bool(args.send)
+    race = RACES[args.race]
     with make(key.get_secret_value(), writes) as client:
         ask = _Asker(sleep)
         if args.clean:
             return _RaceClean(client, ask=ask, say=say, day=args.day, delete=writes).run()
         if args.send:
-            run = _RaceRun(client, ask=ask, say=say, now=clock, day=args.day, keep=args.keep)
+            run = _RaceRun(
+                client, ask=ask, say=say, now=clock, day=args.day, keep=args.keep, race=race
+            )
             return run.run()
-        return preview(client, now=clock, ask=ask, say=say)
+        return preview(client, now=clock, ask=ask, say=say, race=race)
 
 
 if __name__ == "__main__":
