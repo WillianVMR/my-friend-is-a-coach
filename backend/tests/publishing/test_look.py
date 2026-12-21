@@ -22,7 +22,7 @@ from app.ingestion.schemas import EventToSend
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.sessions import fill_session, key_session
-from app.publishing import decide, events, look, text
+from app.publishing import decide, events, look, race, text
 from app.publishing.events import event_for
 from app.publishing.text import workout_text
 from tests.ingestion import payloads
@@ -148,6 +148,16 @@ def test_ours_is_the_text_of_a_version_7_uuid() -> None:
     assert look.is_ours("019b0a3e7c0070018000000000000001") is False
     assert look.is_ours("made-up-app-12345") is False
     assert look.is_ours(None) is False
+
+
+def test_a_race_leg_is_the_text_of_a_version_5_uuid_and_no_session_of_ours() -> None:
+    leg = race.leg_external_id(uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20"), 1)
+
+    assert look.is_race_leg(leg) is True
+    assert look.is_ours(leg) is False
+    assert look.is_race_leg("019b0a3e-7c00-7001-8000-000000000001") is False
+    assert look.is_race_leg(leg.upper()) is False
+    assert look.is_race_leg(None) is False
 
 
 # --- the command, against the stand-in calendar --------------------------------------------
@@ -285,6 +295,7 @@ def counts(output: str) -> dict[str, int]:
 READ = "Events read in the 14 days from today"
 WITH_ID = "with an external_id"
 OURS = "of ours, an external_id that is a version 7 UUID"
+LEGS = "of ours, a race day's leg, an external_id that is a version 5 UUID, held to nothing"
 IN_FORM = (
     "category WORKOUT",
     "a type we send",
@@ -301,7 +312,7 @@ FIELDS = ("category", "start_date_local", "type", "name", "description", "indoor
 
 def as_sent(read: int, with_id: int, ours: int, **changed: int) -> dict[str, int]:
     """The counts when every event of ours is as sent, with the ones a test changes."""
-    expected = {READ: read, WITH_ID: with_id, OURS: ours, CARRIAGE: 0, SHARING: 0}
+    expected = {READ: read, WITH_ID: with_id, OURS: ours, LEGS: 0, CARRIAGE: 0, SHARING: 0}
     expected |= dict.fromkeys(FIELDS, ours) | dict.fromkeys(IN_FORM, ours)
     return expected | changed
 
@@ -414,6 +425,30 @@ def test_two_sharing_an_external_id(polarized: LoadedMethodology) -> None:
     assert looked.calendar.violations == []
 
 
+def test_a_race_leg_is_counted_on_its_own_line_and_held_to_nothing(
+    looked: Looked, polarized: LoadedMethodology
+) -> None:
+    """A made-up leg of a made-up run, its text with a step in kilometres and a plain line
+    no session's text has: counted as a leg, and the sessions still all in our form."""
+    looked.send(*our_events(polarized))
+    looked.send(
+        EventToSend(
+            category="WORKOUT",
+            start_date_local=datetime(2026, 12, 9, 7, 0),
+            type="Run",
+            name="Made-up Riverside 10K · Run",
+            description="- 10km 4:40-4:50/km Pace\n\nTime at this range: 46m40s to 48m20s",
+            indoor=False,
+            external_id=race.leg_external_id(uuid.UUID("019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d21"), 1),
+        )
+    )
+
+    assert looked.run() == 0
+
+    assert counts(looked.output) == as_sent(5, 4, 3, **{LEGS: 1})
+    assert looked.lines[-1] == ALL_IN_FORM
+
+
 def test_another_applications_external_id_is_not_ours(
     looked: Looked, polarized: LoadedMethodology
 ) -> None:
@@ -453,6 +488,7 @@ def test_every_line_it_can_print_when_it_reads(
         "Events read in the 14 days from today: 4",
         "  with an external_id: 3",
         "  of ours, an external_id that is a version 7 UUID: 3",
+        "  of ours, a race day's leg, an external_id that is a version 5 UUID, held to nothing: 0",
         "Of ours, how many carry each field we send, with a value that is not null:",
         "  category: 3",
         "  start_date_local: 3",

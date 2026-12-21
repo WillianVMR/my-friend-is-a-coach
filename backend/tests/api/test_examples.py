@@ -13,7 +13,7 @@ import math
 import os
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
 from pathlib import Path
 from types import ModuleType
@@ -99,6 +99,10 @@ from app.planner.shares import shares_against
 from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY, limited_by_sentence
 from app.planner.zones import TimeInZones
+from app.publishing import decide_race
+from app.publishing.decide_race import CANNOT_LEG, PUBLISHED_SENTENCES, StoredLeg
+from app.publishing.events import sent_hash
+from app.publishing.race import CannotSend, leg_event, leg_external_id, leg_name
 from app.publishing.text import percents, workout_text
 from app.validation.violation import case_of
 
@@ -1141,15 +1145,103 @@ RACE_DAYS: dict[str, tuple[_RaceGoal, Snapshot]] = {
 }
 
 
+# What the half's legs say of Intervals.icu (step B2 of stage 5, part 2): on a made-up
+# today that puts its day in the window, the swim sent as it is now, the ride sent with
+# another hash (a threshold changed since), the run never sent. The 10 km run cannot be
+# sent, its threshold pace missing, whatever the day.
+EXAMPLE_TODAY = date(2027, 6, 1)
+EXAMPLE_SENT_AT = datetime(2026, 6, 1, 7, 30, tzinfo=UTC)
+
+
+def _example_rows(goal: _RaceGoal, legs: tuple[race.RaceLeg, ...]) -> list[StoredLeg]:
+    if goal.name != "Made-up Bay Half":
+        return []
+    rows = []
+    for place in (1, 2):
+        leg = legs[place - 1]
+        event = leg_event(goal.id, goal.name, goal.event_date, place, leg)
+        assert not isinstance(event, CannotSend)
+        rows.append(
+            StoredLeg(
+                id=uuid.UUID(int=place),
+                goal_id=goal.id,
+                leg=place,
+                remote_event_id=5_000 + place,
+                external_id=leg_external_id(goal.id, place),
+                day=goal.event_date,
+                sport=leg.sport,
+                event_name=goal.name,
+                name=leg_name(goal.name, leg.sport),
+                published_hash=sent_hash(event) if place == 1 else "0" * 64,
+                published_at=EXAMPLE_SENT_AT,
+            )
+        )
+    return rows
+
+
 @pytest.mark.parametrize("name", sorted(RACE_DAYS))
 def test_the_race_day_examples_are_what_the_race_day_gives(name: str) -> None:
     """Each race day's example is the answer `race_day_answer` gives for its made-up event
-    and thresholds: the numbers are the planner's, not typed by hand."""
+    and thresholds: the numbers are the planner's, not typed by hand, and what each leg
+    says of Intervals.icu is `race_day_published`'s."""
     goal, snapshot = RACE_DAYS[name]
+    day = race.race_day(goal, snapshot)
+    published = decide_race.race_day_published(
+        EXAMPLE_TODAY, goal.id, goal.name, goal.event_date, day.legs, _example_rows(goal, day.legs)
+    )
 
-    answer = race_day.race_day_answer(goal, race.race_day(goal, snapshot))
+    answer = race_day.race_day_answer(goal, day, published)
 
     assert json.loads((_examples() / name).read_text()) == answer.model_dump(mode="json")
+
+
+def test_the_race_day_examples_say_each_state_of_a_leg_sent() -> None:
+    """The half: the swim sent with a time, the ride changed, the run not sent; the 10 km
+    run cannot be sent. Each sentence is the contract's for its state."""
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+    ten = json.loads((_examples() / "race-day-10k.json").read_text())
+
+    assert [(leg["published"], leg["published_at"] is None) for leg in half["legs"]] == [
+        ("sent", False),
+        ("changed", False),
+        ("not_sent", True),
+    ]
+    assert [leg["published"] for leg in ten["legs"]] == ["cannot"]
+    for leg in half["legs"] + ten["legs"]:
+        assert leg["published_sentence"] == PUBLISHED_SENTENCES[leg["published"]]
+
+
+def test_the_publish_status_example_lists_the_halfs_legs_in_race_order() -> None:
+    """The half's three legs, unchanged, update and create, named as a leg is named and
+    with no sentence; `pending` true; the run's example counts the same of legs."""
+    status = json.loads((_examples() / "publish-status.json").read_text())
+    ran = json.loads((_examples() / "publish-run.json").read_text())
+    half = json.loads((_examples() / "race-day-half.json").read_text())
+
+    legs = status["race_legs"]
+    assert [(one["leg"], one["sport"], one["action"]) for one in legs] == [
+        (1, "swim", "unchanged"),
+        (2, "bike", "update"),
+        (3, "run", "create"),
+    ]
+    for one in legs:
+        assert (one["goal_id"], one["event_name"], one["day"]) == (
+            half["id"],
+            half["name"],
+            half["date"],
+        )
+        assert one["name"] == leg_name(one["event_name"], one["sport"])
+        assert one["cannot_sentence"] is None
+    assert status["pending"] is True
+    assert (
+        ran["race_legs_created"],
+        ran["race_legs_updated"],
+        ran["race_legs_removed"],
+        ran["race_legs_unchanged"],
+        ran["race_legs_cannot"],
+    ) == (1, 1, 0, 1, 0)
+    # The sentence a leg that cannot be sent would carry.
+    assert CANNOT_LEG == "A threshold this leg needs is not set, so it cannot be sent."
 
 
 def test_the_race_day_examples_show_what_they_are_for() -> None:

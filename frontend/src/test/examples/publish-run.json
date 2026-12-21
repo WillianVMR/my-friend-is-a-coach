@@ -5,5 +5,10 @@
   "unchanged": 4,
   "cannot": 1,
   "looked": true,
-  "look_failed": false
+  "look_failed": false,
+  "race_legs_created": 1,
+  "race_legs_updated": 1,
+  "race_legs_removed": 0,
+  "race_legs_unchanged": 1,
+  "race_legs_cannot": 0
 }

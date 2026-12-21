@@ -26,7 +26,10 @@
       "missing": ["threshold_pace"],
       "sentences": [
         "The run's threshold pace is not set, so the run's paces are not worked out."
-      ]
+      ],
+      "published": "cannot",
+      "published_at": null,
+      "published_sentence": "A threshold it needs is not set, so it cannot be sent to Intervals.icu."
     }
   ],
   "warmups": [

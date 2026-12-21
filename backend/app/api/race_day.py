@@ -8,6 +8,11 @@ missing, the warm-ups, and the fixed sentence of what the numbers rest on. Nothi
 is stored: a threshold changed shows at once (the checker's ruling). A race day is
 no session of the week, and nothing of the week reads it.
 
+Each leg also says whether it is sent to Intervals.icu (step B2 of stage 5, part 2):
+worked out by `app.publishing.decide_race.race_day_published` from the leg's event as a
+publish would send it now and the row of `race_leg_published`, which holds what was sent
+and never the numbers.
+
 Every number is in a field whose name says its unit, as the coach's tools put them
 (`app.chat.numbers` reads units from field names), so the coach's `get_race_day`
 copies these words. The frontend formats them and works out none (D1, D2).
@@ -17,6 +22,7 @@ an id no goal of the athlete has, is not found, with one fixed sentence.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Literal, Protocol, cast
 
@@ -27,14 +33,16 @@ from sqlalchemy.orm import Session
 
 from app.athlete import goals as rules
 from app.athlete.inputs import the_athlete
-from app.athlete.thresholds import Kind, confirmed, in_force, today_of
+from app.athlete.race_thresholds import thresholds_today
+from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Goal as StoredGoal
 from app.db.session import get_session
 from app.methodology.schema import Sport
 from app.planner import race
-from app.planner.model import Snapshot
+from app.publishing.decide_race import LegPublished, Published, race_day_published
+from app.publishing.legs import stored_legs
 
 router = APIRouter(prefix="/api/v1", tags=["goals"], dependencies=[Depends(require_session)])
 
@@ -118,6 +126,14 @@ class RaceLeg(BaseModel):
     missing: list[race.Threshold]
     # The fixed sentences that apply, in plain English with no number.
     sentences: list[str]
+    # Whether it is sent to Intervals.icu (step B2 of stage 5, part 2): `sent` as shown,
+    # `changed` since it was sent, `not_sent` yet, `cannot` be sent, or `too_far`: the race
+    # is not inside the window a publish sends.
+    published: Published
+    # When it was last sent; null when never.
+    published_at: datetime | None
+    # The fixed sentence of the state, with no number.
+    published_sentence: str
 
 
 class RaceStep(BaseModel):
@@ -183,9 +199,12 @@ class RaceGoal(race.RaceEvent, Protocol):
     def priority(self) -> str | None: ...
 
 
-def race_day_answer(goal: RaceGoal, day: race.RaceDay) -> RaceDay:
-    """The answer of the route, and of the coach's tool, for `goal` and its race day `day`.
-    Copies and renames; works nothing out."""
+def race_day_answer(
+    goal: RaceGoal, day: race.RaceDay, published: Sequence[LegPublished]
+) -> RaceDay:
+    """The answer of the route, and of the coach's tool, for `goal`, its race day `day` and
+    what is sent of each of its legs, `published`, in the order raced. Copies and renames;
+    works nothing out."""
     return RaceDay(
         id=goal.id,
         name=goal.name,
@@ -194,7 +213,7 @@ def race_day_answer(goal: RaceGoal, day: race.RaceDay) -> RaceDay:
         priority=cast(rules.Priority, goal.priority),
         discipline=day.discipline,
         format=cast(rules.Format | None, goal.format),
-        legs=[_leg(one) for one in day.legs],
+        legs=[_leg(one, sent) for one, sent in zip(day.legs, published, strict=True)],
         warmups=[_warmup(one) for one in day.warmups],
         basis=BASIS,
     )
@@ -216,7 +235,7 @@ def _target(target: race.RaceTarget) -> RaceTarget:
     )
 
 
-def _leg(leg: race.RaceLeg) -> RaceLeg:
+def _leg(leg: race.RaceLeg, sent: LegPublished) -> RaceLeg:
     return RaceLeg(
         sport=leg.sport,
         row=leg.row,
@@ -233,6 +252,9 @@ def _leg(leg: race.RaceLeg) -> RaceLeg:
         time_seconds=leg.times,
         missing=list(leg.missing),
         sentences=list(leg.sentences),
+        published=sent.published,
+        published_at=sent.published_at,
+        published_sentence=sent.sentence,
     )
 
 
@@ -312,24 +334,13 @@ def read_race_day(
         ):
             raise NoRaceDay(NO_RACE_DAY)
         goal = found
-    return race_day_answer(goal, race.race_day(goal, thresholds_today(session, athlete.id, today)))
-
-
-def thresholds_today(session: Session, athlete_id: uuid.UUID, today: date) -> Snapshot:
-    """Every threshold a race day reads, in force on `today`, each None when none is
-    confirmed for it: the bike's FTP and LTHR, the run's threshold pace and LTHR, the
-    swim's CSS. Read for every sport, whatever the event: a race day is no plan, and a leg
-    says which of them it lacks."""
-
-    def held(sport: Sport, kind: Kind) -> float | None:
-        value = in_force(by_sport[sport].get(kind, []), today)
-        return None if value is None else value.value
-
-    by_sport = {sport: confirmed(session, athlete_id, sport) for sport in ("bike", "run", "swim")}
-    return Snapshot(
-        ftp=held("bike", "ftp"),
-        lthr=held("bike", "lthr"),
-        threshold_pace=held("run", "threshold_pace"),
-        css=held("swim", "css"),
-        run_lthr=held("run", "lthr"),
+    day = race.race_day(goal, thresholds_today(session, athlete.id, today))
+    published = race_day_published(
+        today,
+        goal.id,
+        goal.name,
+        cast(date, goal.event_date),
+        day.legs,
+        stored_legs(session, athlete.id, goal.id),
     )
+    return race_day_answer(goal, day, published)
