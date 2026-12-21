@@ -54,8 +54,19 @@ const READY: Plan = {
 }
 
 /** The example: a report whose next week Generate makes now. */
-const GENERATES = adaptationPlanningExample
-const REPORT = adaptationPlanningExample.report!
+// The example holds the run's and the swim's proposals too, as the stored report's does
+// (step A6 of stage 5); most tests here read a report with the bike's alone, and those
+// about the other two add them back from the stored report's example.
+const GENERATES: AdaptationPlanning = {
+  ...adaptationPlanningExample,
+  report: {
+    ...adaptationPlanningExample.report!,
+    changes: adaptationPlanningExample.report!.changes.filter(
+      (one) => one.part !== 'run_proposal' && one.part !== 'swim_proposal',
+    ),
+  },
+}
+const REPORT = GENERATES.report!
 
 /** The example's report with its next week as the server says it now. */
 const planning = (
