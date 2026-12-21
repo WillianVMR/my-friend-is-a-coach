@@ -29,7 +29,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client
-from app.athlete import critical_speed, profile
+from app.athlete import critical_speed, css_laps, profile
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
 from app.athlete.curve import BestEffort
@@ -53,6 +53,7 @@ from app.athlete.thresholds import (
     BOUNDS,
     THRESHOLDS,
     Confirmed,
+    CssAssessed,
     Kind,
     NotOurEstimate,
     PaceAssessed,
@@ -60,6 +61,7 @@ from app.athlete.thresholds import (
     Source,
     confirm,
     confirmed,
+    css_assessed,
     ftp_assessed,
     held_at_intervals,
     threshold_pace_assessed,
@@ -213,7 +215,8 @@ class Confirmation(BaseModel):
     # estimate. A value claimed as our estimate has to be the FTP the rides
     # give at this moment, of the estimate the verdict rests on (its `basis`),
     # or the run's threshold pace the runs propose at this moment (step A2 of
-    # stage 5); the claim is held to that before anything is written.
+    # stage 5), or the swim's CSS the pool swims' laps propose at this moment
+    # (step A4); the claim is held to that before anything is written.
     source: Source
 
     @model_validator(mode="after")
@@ -406,14 +409,61 @@ class RunThresholdProposal(BaseModel):
     assumes: str
 
 
+class SwimProposalLap(BaseModel):
+    """The fastest lap of one of the test's distances, and the day of its pool swim."""
+
+    # 400 or 200.
+    distance_m: int
+    # Its moving time in whole seconds, a half going up: what the test's formula read.
+    moving_seconds: int
+    day: date
+
+
+class SwimThresholdProposal(BaseModel):
+    """What the pool swims show for the swim's CSS, from the fastest 400 m and 200 m laps
+    of the last 90 days by the CSS test's formula (step A4 of stage 5). Never more than a
+    proposal. A CSS is in seconds per 100 m, whole or half."""
+
+    sport: Literal["swim"]
+    kind: Literal["css"]
+    # no_fit, candidate (no CSS in force), faster (the only proposal), in_line, slower.
+    verdict: critical_speed.Verdict
+    # What taking it would store. Null when none stands.
+    css_s_per_100m: float | None
+    # The CSS that holds today. Null when none does.
+    in_force_s_per_100m: float | None
+    # (css - in force) / in force: below zero for a faster CSS. Null without both.
+    difference: float | None
+    # How far from the CSS in force, either way, it is still in line with it.
+    margin: float
+    # The period: the last 90 days, on the athlete's calendar.
+    first_day: date
+    last_day: date
+    # Pool swims of the period whose laps were read.
+    swims: int
+    # Pool swims of the period still waiting for their laps.
+    waiting: int
+    # The fastest 400 m lap, then the fastest 200 m lap, each only where there is one,
+    # whether or not a CSS stands on them.
+    laps: list[SwimProposalLap]
+    # Why no CSS stands, with the verdict no_fit: its case and its fixed sentence.
+    no_fit: css_laps.NoFit | None
+    why: str | None
+    # What it assumes, a fixed sentence for the screen to repeat.
+    assumes: str
+
+
 class ThresholdProposals(BaseModel):
     # Today on the athlete's calendar: the day the period ends. Null before the first sync.
     today: date | None
     # One per threshold the athlete model estimates: the bike's FTP, then the run's
-    # threshold pace (step A2 of stage 5), told apart by `kind`. Empty before the first
-    # sync, when there is no athlete.
+    # threshold pace (step A2 of stage 5), then the swim's CSS (step A4), told apart by
+    # `kind`. Empty before the first sync, when there is no athlete.
     proposals: list[
-        Annotated[ThresholdProposal | RunThresholdProposal, Field(discriminator="kind")]
+        Annotated[
+            ThresholdProposal | RunThresholdProposal | SwimThresholdProposal,
+            Field(discriminator="kind"),
+        ]
     ]
 
 
@@ -595,8 +645,10 @@ def get_threshold_proposals(
     estimate from the efforts from 3 to 15 minutes, and a verdict with the
     estimate it rests on. The run's threshold pace (step A2 of stage 5): the
     pace of the critical speed of the flat-equivalent efforts from 3 to 30
-    minutes, and a verdict, or why no fit stands. Worked out here from the
-    stored curves because the period ends today. Reads, and writes nothing:
+    minutes, and a verdict, or why no fit stands. The swim's CSS (step A4):
+    the CSS test's formula on the fastest 400 m and 200 m laps of the pool
+    swims, and a verdict, or why none stands. Worked out here from the stored
+    curves and laps because the period ends today. Reads, and writes nothing:
     confirming an estimate is a confirmation like any other, with the source
     `estimated`.
     """
@@ -625,6 +677,7 @@ def get_threshold_proposals(
                 shorter=_shorter(assessment),
             ),
             _run_proposal(threshold_pace_assessed(session, athlete.id, today)),
+            _swim_proposal(css_assessed(session, athlete.id, today)),
         ],
     )
 
@@ -779,4 +832,32 @@ def _run_proposal(assessed: PaceAssessed) -> RunThresholdProposal:
             else None
         ),
         assumes=critical_speed.ASSUMES,
+    )
+
+
+def _swim_proposal(assessed: CssAssessed) -> SwimThresholdProposal:
+    """The swim's CSS as the answer has it. Every number is the rules' own."""
+    found, assessment = assessed.evidence, assessed.assessment
+    return SwimThresholdProposal(
+        sport="swim",
+        kind="css",
+        verdict=assessment.verdict,
+        css_s_per_100m=assessment.css,
+        in_force_s_per_100m=assessment.in_force,
+        difference=assessment.share,
+        margin=css_laps.MARGIN_SHARE,
+        first_day=found.first_day,
+        last_day=found.last_day,
+        swims=found.swims,
+        waiting=found.waiting,
+        laps=[
+            SwimProposalLap(distance_m=one.metres, moving_seconds=one.seconds, day=one.day)
+            for one in (found.long, found.short)
+            if one is not None
+        ],
+        no_fit=assessment.no_fit,
+        why=(
+            css_laps.NO_FIT_SENTENCES[assessment.no_fit] if assessment.no_fit is not None else None
+        ),
+        assumes=css_laps.ASSUMES,
     )

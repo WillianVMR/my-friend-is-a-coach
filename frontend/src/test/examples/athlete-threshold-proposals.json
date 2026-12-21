@@ -99,6 +99,26 @@
       "no_fit": null,
       "why": null,
       "assumes": "This pace comes from your best 3- to 30-minute efforts on outdoor runs of the last 90 days, each corrected for hills by grade-adjusted pace. It assumes each was run as hard as you could hold for that long; if some were not, it can be too slow or too fast."
+    },
+    {
+      "sport": "swim",
+      "kind": "css",
+      "verdict": "faster",
+      "css_s_per_100m": 94.5,
+      "in_force_s_per_100m": 100,
+      "difference": -0.055,
+      "margin": 0.02,
+      "first_day": "2026-09-03",
+      "last_day": "2026-12-01",
+      "swims": 12,
+      "waiting": 1,
+      "laps": [
+        { "distance_m": 400, "moving_seconds": 360, "day": "2026-11-12" },
+        { "distance_m": 200, "moving_seconds": 171, "day": "2026-11-24" }
+      ],
+      "no_fit": null,
+      "why": null,
+      "assumes": "This CSS comes from your fastest 400 m and 200 m laps in the pool of the last 90 days, by the CSS test's formula. It assumes both were swum as hard as you could hold for that distance. Sets in training rarely are, so it is more often too slow than too fast, and a slower CSS is never proposed."
     }
   ]
 }

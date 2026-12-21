@@ -1186,7 +1186,7 @@ class ActivityLap(Base):
     """One interval of a pool swim, as Intervals.icu draws it: a set or a rest (spec 6, 7.1).
 
     Stored as given by `app.ingestion.laps`, in the swim's order, and replaced
-    whole when what Intervals.icu gives differs. Nothing reads them yet. The
+    whole when what Intervals.icu gives differs. The CSS proposed from laps reads them. The
     athlete is reached through the activity.
     """
 
