@@ -49,6 +49,7 @@ from typing import Literal
 
 from app.adaptation.matching import MatchClass
 from app.adaptation.measured import Channel
+from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import Ladder
@@ -428,20 +429,42 @@ def last_planned(history: Sequence[KeySession], week: Week) -> dict[str, int]:
 
 # --- 4. the proposal ------------------------------------------------------------------------
 
-ProposalRule = Literal["proposal_stands", "no_proposal"]
+# Since step A5 of stage 5 a proposal rests on one of two estimates, and its rule says
+# which: `proposal_stands` on the best 20 minutes, `shorter_proposal_stands` on the
+# efforts from 3 to 15 minutes. A report stored before then holds `proposal_stands`,
+# which rested on the best 20 minutes, the only estimate there was.
+ProposalRule = Literal["proposal_stands", "shorter_proposal_stands", "no_proposal"]
 
 PROPOSAL_SENTENCES: Mapping[ProposalRule, str] = {
-    "proposal_stands": "An FTP proposal stands. Only you confirm a threshold.",
+    "proposal_stands": (
+        "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold."
+    ),
+    "shorter_proposal_stands": (
+        "An FTP proposal stands, from your efforts shorter than twenty minutes. Only you"
+        " confirm a threshold."
+    ),
     "no_proposal": "No FTP proposal stands.",
+}
+
+# The rule of a proposal that stands, by the estimate it rests on.
+PROPOSAL_RULE_OF: Mapping[FtpBasis, ProposalRule] = {
+    "twenty_minutes": "proposal_stands",
+    "shorter_efforts": "shorter_proposal_stands",
 }
 
 
 @dataclass(frozen=True)
 class Proposal:
-    """The bike's FTP proposal that stands: the estimate's value and the FTP in force."""
+    """The bike's FTP proposal that stands: the estimate's value, the FTP in force, and which
+    estimate it rests on."""
 
     value: int
     in_force: float
+    basis: FtpBasis
+
+    @property
+    def rule(self) -> ProposalRule:
+        return PROPOSAL_RULE_OF[self.basis]
 
 
 # --- the four together ----------------------------------------------------------------------
@@ -464,7 +487,7 @@ class Adaptation:
 
     @property
     def proposal_rule(self) -> ProposalRule:
-        return "no_proposal" if self.proposal is None else "proposal_stands"
+        return "no_proposal" if self.proposal is None else self.proposal.rule
 
     def levels(self) -> dict[str, int]:
         """The mapping `PlanInputs.levels` takes: `levels_last_planned`'s, each template that

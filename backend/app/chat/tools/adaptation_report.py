@@ -145,7 +145,9 @@ class ReportProposal(BaseModel):
     """The bike's FTP proposal that stands. Only the athlete confirms a threshold."""
 
     part: Literal["proposal"]
-    rule: Literal["proposal_stands"]
+    # Which estimate it rests on: proposal_stands the best 20 minutes,
+    # shorter_proposal_stands the efforts from 3 to 15 minutes.
+    rule: Literal["proposal_stands", "shorter_proposal_stands"]
     sentence: str
     value_watts: int
     in_force_watts: float

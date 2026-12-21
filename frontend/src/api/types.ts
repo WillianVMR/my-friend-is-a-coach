@@ -1010,11 +1010,42 @@ export interface ProposalEstimate {
   cross_check: ProposalCrossCheck | null
 }
 
+/**
+ * The FTP the rides show from shorter efforts: a share of the critical power
+ * of the efforts from 3 to 15 minutes (step A5 of stage 5).
+ */
+export interface ProposalShorterEstimate {
+  /** Whole watts: what confirming it would store. */
+  value: number
+  /** Unrounded. */
+  watts: number
+  /** The share of the critical power it is. */
+  share: number
+  /** Of the fit, in watts. */
+  critical_power: number
+  /** (value - FTP in force) / FTP in force. Null when no FTP is in force. */
+  difference: number | null
+  /** How far from the FTP in force, either way, it is still in line with it. */
+  margin: number
+  /** The efforts that entered the fit, shortest first. */
+  efforts: ProposalEffort[]
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
+/** Which estimate a verdict rests on. */
+export type ProposalBasis = 'twenty_minutes' | 'shorter_efforts'
+
 /** What the athlete model makes of one threshold. */
 export interface ThresholdProposal {
   sport: 'bike'
   kind: 'ftp'
   verdict: ProposalVerdict
+  /**
+   * Which estimate the verdict rests on: `twenty_minutes` (`estimate`) or
+   * `shorter_efforts` (`shorter`). Null when there is neither.
+   */
+  basis: ProposalBasis | null
   /** The value that holds today, which the estimate is held against. */
   in_force: number | null
   /** The period the estimate is taken from: the last 90 days, as YYYY-MM-DD. */
@@ -1026,6 +1057,11 @@ export interface ThresholdProposal {
   waiting: number
   /** Null when no ride of the period reaches 20 minutes. */
   estimate: ProposalEstimate | null
+  /**
+   * Null when the efforts from 3 to 15 minutes are too few, or too close
+   * together, for their fit to stand alone.
+   */
+  shorter: ProposalShorterEstimate | null
 }
 
 export interface ThresholdProposals {
@@ -3412,7 +3448,11 @@ export interface TemplateChange {
 /** The bike's FTP proposal that stands. Only the athlete confirms a threshold. */
 export interface ProposalChange {
   part: 'proposal'
-  rule: 'proposal_stands'
+  /**
+   * Which estimate it rests on: `proposal_stands` the best 20 minutes,
+   * `shorter_proposal_stands` the efforts from 3 to 15 minutes.
+   */
+  rule: 'proposal_stands' | 'shorter_proposal_stands'
   sentence: string
   /** The FTP proposed and the one in force, in watts. */
   value: number

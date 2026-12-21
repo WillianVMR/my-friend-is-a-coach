@@ -5,6 +5,7 @@
       "sport": "bike",
       "kind": "ftp",
       "verdict": "proposed",
+      "basis": "twenty_minutes",
       "in_force": 250,
       "first_day": "2026-09-03",
       "last_day": "2026-12-01",
@@ -43,6 +44,30 @@
             { "seconds": 900, "watts": 278, "day": "2026-11-26" }
           ]
         }
+      },
+      "shorter": {
+        "value": 245,
+        "watts": 245.1,
+        "share": 0.95,
+        "critical_power": 258,
+        "difference": -0.02,
+        "margin": 0.02,
+        "efforts": [
+          { "seconds": 180, "watts": 358, "day": "2026-10-06" },
+          { "seconds": 240, "watts": 333, "day": "2026-10-06" },
+          { "seconds": 300, "watts": 318, "day": "2026-10-21" },
+          { "seconds": 360, "watts": 308, "day": "2026-10-21" },
+          {
+            "seconds": 420,
+            "watts": 300.85714285714283,
+            "day": "2026-11-03"
+          },
+          { "seconds": 480, "watts": 295.5, "day": "2026-11-03" },
+          { "seconds": 600, "watts": 288, "day": "2026-11-20" },
+          { "seconds": 720, "watts": 283, "day": "2026-11-20" },
+          { "seconds": 900, "watts": 278, "day": "2026-11-26" }
+        ],
+        "assumes": "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low."
       }
     }
   ]

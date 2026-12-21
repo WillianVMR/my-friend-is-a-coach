@@ -368,7 +368,7 @@ def adaptation(
       exceeded, its work as its page measures it (`key_work`): the sessions' rows in
       one query, their activities' in one, and the channels of each in one;
     - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
-      the verdict is `proposed`.
+      the verdict is `proposed`, with the value of the estimate its basis names.
     """
     athlete_id = athlete.id
     sports = sports_of(athlete)
@@ -398,10 +398,12 @@ def adaptation(
     found = _found(session, athlete, in_runs, week, today=today)
 
     assessed = ftp_assessed(session, athlete_id, today)
+    assessment = assessed.assessment
     proposal = (
-        Proposal(value=assessed.assessment.estimate.value, in_force=assessed.held.value)
-        if assessed.assessment.verdict == "proposed"
-        and assessed.assessment.estimate is not None
+        Proposal(value=assessment.value, in_force=assessed.held.value, basis=assessment.basis)
+        if assessment.verdict == "proposed"
+        and assessment.value is not None
+        and assessment.basis is not None
         and assessed.held is not None
         else None
     )
