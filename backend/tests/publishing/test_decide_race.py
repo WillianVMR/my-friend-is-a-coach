@@ -55,17 +55,23 @@ RIDE_BY_DISTANCE = Event("cycling", distance_m=100_000)
 
 
 def half(day: date = date(2027, 1, 24), snapshot: Snapshot = EVERY) -> RaceToPublish:
-    return RaceToPublish(HALF_ID, "Made-up Bay Half", day, race.race_day(HALF, snapshot).legs)
+    return RaceToPublish(
+        HALF_ID, "Made-up Bay Half", day, "triathlon", race.race_day(HALF, snapshot).legs
+    )
 
 
 def ten(day: date = date(2027, 1, 17), snapshot: Snapshot = EVERY) -> RaceToPublish:
-    return RaceToPublish(TEN_ID, "Made-up Riverside 10K", day, race.race_day(TEN, snapshot).legs)
+    return RaceToPublish(
+        TEN_ID, "Made-up Riverside 10K", day, "running", race.race_day(TEN, snapshot).legs
+    )
 
 
 def row_of(made: RaceToPublish, place: int, *, hash: str | None = None) -> StoredLeg:
     """The row a publish stores of a leg sent as it is now, or with another hash."""
     leg = made.legs[place - 1]
-    event = leg_event(made.goal_id, made.event_name, made.day, place, leg)
+    event = leg_event(
+        made.goal_id, made.event_name, made.day, place, leg, discipline=made.discipline
+    )
     assert not isinstance(event, CannotSend)
     return StoredLeg(
         id=uuid.uuid7(),
@@ -82,7 +88,9 @@ def row_of(made: RaceToPublish, place: int, *, hash: str | None = None) -> Store
     )
 
 
-def actions(today: date, races: list[RaceToPublish], rows: list[StoredLeg]) -> list[tuple]:
+def actions(
+    today: date, races: list[RaceToPublish], rows: list[StoredLeg]
+) -> list[tuple[uuid.UUID, int, str]]:
     return [
         (one.goal_id, one.leg, one.action) for one in what_to_publish_legs(today, races, rows).legs
     ]
@@ -103,7 +111,7 @@ def test_legs_never_sent_are_created_with_their_events_and_hashes() -> None:
     ]
     for place, one in enumerate(found.legs, start=1):
         assert one.event == leg_event(
-            HALF_ID, made.event_name, made.day, place, made.legs[place - 1]
+            HALF_ID, made.event_name, made.day, place, made.legs[place - 1], discipline="triathlon"
         )
         assert one.event is not None
         assert one.hash == sent_hash(one.event)
@@ -121,6 +129,14 @@ def test_legs_sent_as_they_are_now_are_unchanged_and_nothing_is_pending() -> Non
 
     assert [one.action for one in found.legs] == ["unchanged"] * 3
     assert found.pending is False
+
+
+def test_a_triathlons_swim_is_sent_in_open_water() -> None:
+    """The athlete's answer of 2026-12-21 (R404): a triathlon's swim is open water."""
+    (swim, *_) = what_to_publish_legs(TODAY, [half()], []).legs
+
+    assert swim.event is not None
+    assert (swim.event.type, swim.event.indoor) == ("OpenWaterSwim", False)
 
 
 def test_a_threshold_changed_since_the_legs_were_sent_updates_the_legs_it_reaches() -> None:
@@ -164,7 +180,11 @@ def test_a_leg_whose_threshold_is_missing_cannot_be_sent_and_says_so() -> None:
 
 def test_a_leg_with_no_range_cannot_be_sent_with_its_own_sentence() -> None:
     made = RaceToPublish(
-        RIDE_ID, "Made-up Century", date(2027, 1, 20), race.race_day(RIDE_BY_DISTANCE, EVERY).legs
+        RIDE_ID,
+        "Made-up Century",
+        date(2027, 1, 20),
+        "cycling",
+        race.race_day(RIDE_BY_DISTANCE, EVERY).legs,
     )
 
     (one,) = what_to_publish_legs(TODAY, [made], []).legs
@@ -215,7 +235,7 @@ def test_a_race_with_fewer_legs_now_has_the_others_removed() -> None:
     """The half, sent, made a 10 km run under the same goal: its first leg is now a run."""
     rows = [row_of(half(), place) for place in (1, 2, 3)]
     run = RaceToPublish(
-        HALF_ID, "Made-up Bay Half", date(2027, 1, 24), race.race_day(TEN, EVERY).legs
+        HALF_ID, "Made-up Bay Half", date(2027, 1, 24), "running", race.race_day(TEN, EVERY).legs
     )
 
     found = what_to_publish_legs(TODAY, [run], rows)
@@ -253,6 +273,7 @@ def test_legs_are_in_the_order_day_event_name_leg() -> None:
         uuid.UUID("019a8f2e-7b10-7c3e-9d41-000000000009"),
         "A made-up aquathlon",
         date(2027, 1, 24),
+        "running",
         race.race_day(TEN, EVERY).legs,
     )
 
@@ -274,7 +295,9 @@ def test_the_page_says_sent_changed_and_not_sent_inside_the_window() -> None:
     made = half()
     rows = [row_of(made, 1), row_of(made, 2, hash="0" * 64)]
 
-    said = race_day_published(TODAY, HALF_ID, made.event_name, made.day, made.legs, rows)
+    said = race_day_published(
+        TODAY, HALF_ID, made.event_name, made.day, "triathlon", made.legs, rows
+    )
 
     assert [(one.published, one.published_at, one.sentence) for one in said] == [
         ("sent", SENT_AT, PUBLISHED_SENTENCES["sent"]),
@@ -287,8 +310,12 @@ def test_the_page_says_too_far_beyond_the_window_and_cannot_whatever_the_day() -
     far = half(day=date(2027, 6, 13))
     missing = ten(day=date(2027, 6, 13), snapshot=replace(EVERY, threshold_pace=None))
 
-    (one, *_) = race_day_published(TODAY, HALF_ID, far.event_name, far.day, far.legs, [])
-    (run,) = race_day_published(TODAY, TEN_ID, missing.event_name, missing.day, missing.legs, [])
+    (one, *_) = race_day_published(
+        TODAY, HALF_ID, far.event_name, far.day, "triathlon", far.legs, []
+    )
+    (run,) = race_day_published(
+        TODAY, TEN_ID, missing.event_name, missing.day, "running", missing.legs, []
+    )
 
     assert (one.published, one.published_at, one.sentence) == (
         "too_far",
@@ -301,7 +328,9 @@ def test_the_page_says_too_far_beyond_the_window_and_cannot_whatever_the_day() -
 def test_the_page_says_cannot_with_piece_1s_sentence_for_a_leg_with_no_range() -> None:
     (leg,) = race.race_day(RIDE_BY_DISTANCE, EVERY).legs
 
-    said = leg_published(TODAY, RIDE_ID, "Made-up Century", date(2027, 1, 20), 1, leg, None)
+    said = leg_published(
+        TODAY, RIDE_ID, "Made-up Century", date(2027, 1, 20), 1, leg, None, discipline="cycling"
+    )
 
     assert (said.published, said.sentence) == ("cannot", NO_RANGE)
 
@@ -310,6 +339,8 @@ def test_the_page_reads_only_the_rows_of_its_own_goal() -> None:
     made = ten()
     other = replace(row_of(half(), 1), leg=1)
 
-    (said,) = race_day_published(TODAY, TEN_ID, made.event_name, made.day, made.legs, [other])
+    (said,) = race_day_published(
+        TODAY, TEN_ID, made.event_name, made.day, "running", made.legs, [other]
+    )
 
     assert said.published == "not_sent"

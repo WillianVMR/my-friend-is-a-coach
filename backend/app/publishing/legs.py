@@ -66,12 +66,16 @@ def races_to_publish(
     if not events:
         return ()
     snapshot = thresholds_today(session, athlete_id, today)
-    return tuple(
-        RaceToPublish(
-            goal_id=one.id,
-            event_name=one.name,
-            day=cast(date, one.event_date),
-            legs=race.race_day(one, snapshot).legs,
+    found = []
+    for one in events:
+        day = race.race_day(one, snapshot)
+        found.append(
+            RaceToPublish(
+                goal_id=one.id,
+                event_name=one.name,
+                day=cast(date, one.event_date),
+                discipline=day.discipline,
+                legs=day.legs,
+            )
         )
-        for one in events
-    )
+    return tuple(found)

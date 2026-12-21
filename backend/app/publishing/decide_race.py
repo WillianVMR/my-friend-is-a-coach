@@ -70,6 +70,8 @@ class RaceToPublish:
     goal_id: uuid.UUID
     event_name: str
     day: date
+    # cycling, running, swimming or triathlon: a triathlon's swim is sent as open water.
+    discipline: str
     legs: tuple[RaceLeg, ...]
 
 
@@ -171,7 +173,9 @@ def what_to_publish_legs(
             key = (race.goal_id, place)
             looked.add(key)
             row = rows.get(key)
-            event = leg_event(race.goal_id, race.event_name, race.day, place, leg)
+            event = leg_event(
+                race.goal_id, race.event_name, race.day, place, leg, discipline=race.discipline
+            )
             name = leg_name(race.event_name, leg.sport)
             if isinstance(event, CannotSend):
                 found.append(
@@ -252,6 +256,8 @@ def leg_published(
     place: int,
     leg: RaceLeg,
     stored: StoredLeg | None,
+    *,
+    discipline: str,
 ) -> LegPublished:
     """What the race-day page says of the leg at `place` of an event in force on `day`.
 
@@ -262,7 +268,7 @@ def leg_published(
     `published_at` is the row's, whatever the state.
     """
     at = None if stored is None else stored.published_at
-    event = leg_event(goal_id, event_name, day, place, leg)
+    event = leg_event(goal_id, event_name, day, place, leg, discipline=discipline)
     if isinstance(event, CannotSend):
         sentence = (
             PUBLISHED_SENTENCES["cannot"]
@@ -287,12 +293,15 @@ def race_day_published(
     goal_id: uuid.UUID,
     event_name: str,
     day: date,
+    discipline: str,
     legs: Sequence[RaceLeg],
     stored: Iterable[StoredLeg],
 ) -> tuple[LegPublished, ...]:
     """What the race-day page says of each leg, in the order raced."""
     rows = {one.leg: one for one in stored if one.goal_id == goal_id}
     return tuple(
-        leg_published(today, goal_id, event_name, day, place, leg, rows.get(place))
+        leg_published(
+            today, goal_id, event_name, day, place, leg, rows.get(place), discipline=discipline
+        )
         for place, leg in enumerate(legs, start=1)
     )

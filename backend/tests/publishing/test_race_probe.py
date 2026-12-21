@@ -78,7 +78,8 @@ def test_the_preview_chooses_the_free_day_and_shows_the_write_whole(harness: Har
         f"{DAY}T07:01:00",
         f"{DAY}T07:02:00",
     ]
-    assert [event["type"] for event in body] == ["Swim", "Ride", "Run"]
+    # The made-up race is a triathlon: its swim in open water (the athlete, 2026-12-21).
+    assert [event["type"] for event in body] == ["OpenWaterSwim", "Ride", "Run"]
     assert {event["indoor"] for event in body} == {False}
     assert [event["external_id"] for event in body] == [
         leg_external_id(race_probe.GOAL_ID, n) for n in (1, 2, 3)
@@ -135,7 +136,7 @@ def test_a_run_says_what_the_server_read_and_never_a_number_of_its_own(
         for event in payload:
             kind = event.get("type")
             if kind is not None and str(event.get("name", "")).startswith(MARKER):
-                metres = {"Ride": 40_000, "Swim": 1500}.get(kind, 10_000)
+                metres = {"Ride": 40_000, "OpenWaterSwim": 1500}.get(kind, 10_000)
                 target: dict[str, Any] = {"hr": {"start": 91, "end": 98, "units": "%lthr"}}
                 if kind != "Ride":
                     target = {

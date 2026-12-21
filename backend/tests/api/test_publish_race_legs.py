@@ -221,7 +221,7 @@ def test_a_run_sends_the_legs_after_the_sessions_and_stores_what_was_sent(
     swim = by_id[leg_external_id(half, 1)]
     assert (swim["name"], swim["type"], swim["start_date_local"]) == (
         "Made-up Bay Half · Swim",
-        "Swim",
+        "OpenWaterSwim",
         "2027-01-24T07:00:00",
     )
     assert rows(engine) == [

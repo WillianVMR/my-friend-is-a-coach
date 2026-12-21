@@ -340,6 +340,7 @@ def read_race_day(
         goal.id,
         goal.name,
         cast(date, goal.event_date),
+        day.discipline,
         day.legs,
         stored_legs(session, athlete.id, goal.id),
     )

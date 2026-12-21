@@ -10780,7 +10780,9 @@ contract). `basis` is one fixed sentence: the ranges are those of the methodolog
 race-day file, proposed from the sources it names, and the numbers are worked out from
 the thresholds in force today. The coach reads the same answer (`get_race_day`, 15.3).
 Publishing a race day to Intervals.icu is part 2 of step B2: the text of each leg and
-its probe are built (14.2, 14.3), not yet run; the rest is not built.
+its probe are built (14.2, 14.3), not yet run; the rest is not built. A triathlon's swim
+leg is sent as an open-water swim, a swimming event's as a pool swim (decided by the
+athlete on 2026-12-21, R404).
 
 **What it gives** (`RaceDay`): the event's discipline, its legs and its warm-ups.
 
@@ -14646,10 +14648,12 @@ writer's rulings, marked so in the module:
   has one and the run's LTHR is set; a swim's or a run's `Time at this range: 25m to
   25m45s`. Ends that agree are written once.
 - The event: `WORKOUT`; the race's day at 07:00 for the first leg and a minute more
-  for each next one, so the legs stand in race order; the type `Swim`, `Ride` or
-  `Run` with `indoor` false; the name `"<event> · <Swim|Ride|Run>"`; `external_id` a
-  UUIDv5 of the goal's id and the leg's place. Nothing says where a swim is raced, so
-  no leg is sent as open water (R404). The hash is `sent_hash`, as a session's.
+  for each next one, so the legs stand in race order; the type `Ride` or `Run`, and
+  for a swim `OpenWaterSwim` in a triathlon and `Swim` (the pool) in a swimming event,
+  with `indoor` false; the name `"<event> · <Swim|Ride|Run>"`; `external_id` a UUIDv5
+  of the goal's id and the leg's place. Where a swim is raced is not stored: piece 1's
+  writer sent every swim as a pool's, and the athlete decided on 2026-12-21 "Open water
+  for triathlons", which closes R404. The hash is `sent_hash`, as a session's.
 - Not sent, with a fixed sentence: a leg with no row ("This leg has no range to race
   at, so it cannot be sent."), a leg whose own range's threshold is not set (one
   sentence each for the bike's LTHR, the run's threshold pace and the CSS), and a pace
@@ -24868,4 +24872,4 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
 | R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
 | R403 | How Intervals.icu reads a step by distance is not verified (step B2 of stage 5, part 2): a race leg's text has one step in `mtr` or in kilometres, a decimal such as `21.097km` among them, and plain lines after it; nothing published so far had a step in kilometres (14.3) | A leg is read with no length, the wrong length, or no target, and the watch shows it so | The probe of race legs (14.2) writes three made-up legs on a free day and reads back what was made of them; built, not yet run: a run needs the athlete's yes naming the day |
-| R404 | No race leg is sent as an open-water swim (step B2 of stage 5, part 2, a ruling of piece 1): neither the race-day file nor a stored goal says where a swim is raced | A swim raced in open water arrives on the watch as a pool swim | Open: a field of the event, if wanted, is a later step |
+| R404 | No race leg was sent as an open-water swim (step B2 of stage 5, part 2, a ruling of piece 1): neither the race-day file nor a stored goal says where a swim is raced | A swim raced in open water arrives on the watch as a pool swim | Closed by the athlete on 2026-12-21 ("Open water for triathlons"): a triathlon's swim leg is sent as `OpenWaterSwim`, a swimming event's as `Swim`. A swimming event raced in open water still arrives as a pool swim; a field of the event, if wanted, is a later step |

@@ -1159,7 +1159,9 @@ def _example_rows(goal: _RaceGoal, legs: tuple[race.RaceLeg, ...]) -> list[Store
     rows = []
     for place in (1, 2):
         leg = legs[place - 1]
-        event = leg_event(goal.id, goal.name, goal.event_date, place, leg)
+        event = leg_event(
+            goal.id, goal.name, goal.event_date, place, leg, discipline=goal.discipline
+        )
         assert not isinstance(event, CannotSend)
         rows.append(
             StoredLeg(
@@ -1187,7 +1189,13 @@ def test_the_race_day_examples_are_what_the_race_day_gives(name: str) -> None:
     goal, snapshot = RACE_DAYS[name]
     day = race.race_day(goal, snapshot)
     published = decide_race.race_day_published(
-        EXAMPLE_TODAY, goal.id, goal.name, goal.event_date, day.legs, _example_rows(goal, day.legs)
+        EXAMPLE_TODAY,
+        goal.id,
+        goal.name,
+        goal.event_date,
+        day.discipline,
+        day.legs,
+        _example_rows(goal, day.legs),
     )
 
     answer = race_day.race_day_answer(goal, day, published)

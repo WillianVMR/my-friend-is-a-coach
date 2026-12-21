@@ -75,8 +75,8 @@ RUN = a_leg(
 )
 
 
-def sent(leg: RaceLeg, place: int = 1) -> EventToSend:
-    event = leg_event(GOAL_ID, EVENT, DAY, place, leg)
+def sent(leg: RaceLeg, place: int = 1, discipline: str = "triathlon") -> EventToSend:
+    event = leg_event(GOAL_ID, EVENT, DAY, place, leg, discipline=discipline)
     assert isinstance(event, EventToSend)
     return event
 
@@ -91,8 +91,10 @@ def test_a_swim_is_its_metres_and_its_pace_per_100_m_then_its_time() -> None:
         # 1938 s is 32 min 18 s; 2014 s is 33 min 34 s.
         "- 1900mtr 1:42/100m-1:46/100m Pace\n\nTime at this range: 32m18s to 33m34s"
     )
-    assert event.type == "Swim"
+    # A triathlon's swim is in open water (the athlete, 2026-12-21; R404).
+    assert event.type == "OpenWaterSwim"
     assert event.indoor is False
+    assert sent(SWIM, 1, "swimming").type == "Swim"
     assert event.name == "Made-up Bay Half · Swim"
     assert event.category == "WORKOUT"
     assert event.start_date_local == datetime(2027, 6, 13, 7, 0)
@@ -215,14 +217,14 @@ def test_a_leg_whose_own_threshold_is_missing_has_no_event(
 ) -> None:
     leg = a_leg(sport, metres=10_000, target=RaceTarget(anchor, (0.9, 1.0), None))  # type: ignore[arg-type]
 
-    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg) == CannotSend(sentence)
+    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg, discipline="triathlon") == CannotSend(sentence)
     assert NO_THRESHOLD[anchor] == sentence  # type: ignore[index]
 
 
 def test_a_leg_with_no_row_has_no_event() -> None:
     leg = a_leg("bike", metres=40_000, target=None)
 
-    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg) == CannotSend(
+    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg, discipline="triathlon") == CannotSend(
         "This leg has no range to race at, so it cannot be sent."
     )
     assert NO_RANGE == "This leg has no range to race at, so it cannot be sent."
@@ -231,7 +233,7 @@ def test_a_leg_with_no_row_has_no_event() -> None:
 def test_a_pace_not_above_zero_has_no_event() -> None:
     leg = a_leg("swim", metres=400, target=RaceTarget("css", (-120, -100), (-20, 0)))
 
-    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg) == CannotSend(NO_PACE)
+    assert leg_event(GOAL_ID, EVENT, DAY, 1, leg, discipline="triathlon") == CannotSend(NO_PACE)
 
 
 # --- worked out from a made-up event ---------------------------------------------------------
@@ -267,7 +269,7 @@ def test_an_olympic_triathlons_three_legs_from_the_shipped_file() -> None:
         "- 10km 4:33/km-4:47/km Pace\n\nTime at this range: 45m30s to 47m50s",
     ]
     assert [event.type for event in events if isinstance(event, EventToSend)] == [
-        "Swim",
+        "OpenWaterSwim",
         "Ride",
         "Run",
     ]

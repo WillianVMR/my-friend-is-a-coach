@@ -9,8 +9,10 @@ workout"). What the event says:
   for each leg after the first, so the legs stand in race order on the calendar (ruling
   1 of the writer of B2 part 2, piece 1).
 - `type` the sport's, through `events.TYPES`: a ride and a run outdoors (a race is
-  outdoors, D3), a swim in the pool. The race-day file and a stored goal say nothing of
-  where a swim is raced, so no swim is sent as open water (ruling 2; R404).
+  outdoors, D3); a triathlon's swim in open water (`OpenWaterSwim`), a swimming event's
+  in the pool (`Swim`). Decided by the athlete on 2026-12-21 ("Open water for
+  triathlons"), which closes R404: a stored goal says nothing of where a swim is raced,
+  and piece 1 had sent every swim as a pool's.
 - `indoor` false; `name` `"<event> · <Swim|Ride|Run>"`; `external_id` a UUIDv5 under
   `NAMESPACE` of the goal's id and the leg's place, from 1, so a leg keeps its id while
   its numbers change.
@@ -74,9 +76,18 @@ BETWEEN_LEGS = timedelta(minutes=1)
 LEG_NAMES: dict[Sport, str] = {"swim": "Swim", "bike": "Ride", "run": "Run"}
 NAME_SEPARATOR = " · "
 
-# Where each sport's leg is raced, for its type (ruling 2): a race is outdoors (D3); no
-# field says a swim is in open water, so it is a pool's.
+# Where each sport's leg is raced, for its type: a race is outdoors (D3); a swimming
+# event's swim is a pool's, a triathlon's is in open water (the athlete, 2026-12-21; R404).
 ENVIRONMENTS: dict[Sport, Environment] = {"swim": "pool", "bike": "outdoor", "run": "outdoor"}
+TRIATHLON = "triathlon"
+
+
+def environment_of(discipline: str, sport: Sport) -> Environment:
+    """Where a leg of `sport` of an event of `discipline` is raced."""
+    if sport == "swim" and discipline == TRIATHLON:
+        return "open_water"
+    return ENVIRONMENTS[sport]
+
 
 KILOMETRES = "km"
 METRES_IN_A_KILOMETRE = 1000
@@ -182,15 +193,21 @@ def _text(leg: RaceLeg) -> str:
 
 
 def leg_event(
-    goal_id: uuid.UUID, event_name: str, day: date, place: int, leg: RaceLeg
+    goal_id: uuid.UUID,
+    event_name: str,
+    day: date,
+    place: int,
+    leg: RaceLeg,
+    *,
+    discipline: str,
 ) -> EventToSend | CannotSend:
     """The event that publishes the leg at `place` (from 1) of the race `goal_id` named
-    `event_name` on `day`, or why it has none."""
+    `event_name` on `day`, an event of `discipline`, or why it has none."""
     try:
         text = _text(leg)
     except _NotSent as not_sent:
         return CannotSend(not_sent.sentence)
-    environment = ENVIRONMENTS[leg.sport]
+    environment = environment_of(discipline, leg.sport)
     return EventToSend(
         category="WORKOUT",
         start_date_local=leg_start(day, place),
@@ -207,6 +224,6 @@ def race_day_events(
 ) -> Sequence[EventToSend | CannotSend]:
     """Each leg's event, or why it has none, in race order."""
     return tuple(
-        leg_event(goal_id, event_name, day, place, leg)
+        leg_event(goal_id, event_name, day, place, leg, discipline=race_day.discipline)
         for place, leg in enumerate(race_day.legs, start=1)
     )
