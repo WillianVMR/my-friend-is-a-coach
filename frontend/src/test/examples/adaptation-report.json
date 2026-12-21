@@ -177,6 +177,20 @@
       "sentence": "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.",
       "value": 262,
       "in_force": 250.0
+    },
+    {
+      "part": "run_proposal",
+      "rule": "pace_proposal_stands",
+      "sentence": "A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold.",
+      "value": 278,
+      "in_force": 285
+    },
+    {
+      "part": "swim_proposal",
+      "rule": "css_proposal_stands",
+      "sentence": "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold.",
+      "value": 99.5,
+      "in_force": 104.5
     }
   ],
   "levels": {

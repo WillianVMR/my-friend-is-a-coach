@@ -15755,6 +15755,8 @@ function coach(
  *   not-written      no report yet: "Write it now" writes one, which generates
  *   changing         the report changes at the press: the run stores a newer
  *                    one, and Generate waits for a second press
+ *   paces            as `generates`, with the run's threshold pace and the
+ *                    swim's CSS proposals standing after the FTP's
  *
  * A Generate sent the report shown makes its week from it: the scene's read
  * says "made" afterwards. Each scene keeps its report while this server runs.
@@ -15769,6 +15771,7 @@ const REPORT_SCENES = [
   'not-generated',
   'not-written',
   'changing',
+  'paces',
 ] as const
 type ReportScene = (typeof REPORT_SCENES)[number]
 
@@ -15845,16 +15848,38 @@ const reportSessionId = (serial: number) =>
 const reportActivityId = (serial: number) =>
   `0192b0c4-7a20-7000-8000-${String(serial).padStart(12, '0')}`
 
+/** The proposals of the run and the swim that stand, copied from `app/api/adaptation.py`. */
+const PACE_PROPOSALS: AdaptationReport['changes'] = [
+  {
+    part: 'run_proposal',
+    rule: 'pace_proposal_stands',
+    sentence:
+      'A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold.',
+    value: 271,
+    in_force: 280,
+  },
+  {
+    part: 'swim_proposal',
+    rule: 'css_proposal_stands',
+    sentence:
+      'A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold.',
+    value: 96.5,
+    in_force: 101,
+  },
+]
+
 /**
  * An invented report of the week from `monday`, written at `madeAt`; `later`
  * is the same week once the missed session's ride has come in, as a report
- * written again after a late sync.
+ * written again after a late sync; with `paces` the run's and the swim's
+ * proposals stand too.
  */
 function inventedReport(
   monday: string,
   serial: number,
   madeAt: string,
   later = false,
+  paces = false,
 ): AdaptationReport {
   const doneLoad = later ? 490 : 450
   // The week's days up to today: in a scene that judges the week under way,
@@ -16054,6 +16079,7 @@ function inventedReport(
         value: 262,
         in_force: 250,
       },
+      ...(paces ? PACE_PROPOSALS : []),
     ],
     levels: { bike_short_intervals: 2 },
   }
@@ -16113,7 +16139,15 @@ function reportStateOf(scene: ReportScene): ReportState {
       scene === 'not-generated' ||
       scene === 'not-written'
     found = {
-      report: withNone ? null : inventedReport(monday, 1, writtenAt(monday)),
+      report: withNone
+        ? null
+        : inventedReport(
+            monday,
+            1,
+            writtenAt(monday),
+            false,
+            scene === 'paces',
+          ),
       made: scene === 'made',
       newer:
         scene === 'changing'

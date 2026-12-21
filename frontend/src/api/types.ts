@@ -3597,7 +3597,40 @@ export interface ProposalChange {
   in_force: number
 }
 
-export type ReportChange = BasisChange | TemplateChange | ProposalChange
+/**
+ * The run's threshold pace proposal that stands (step A6 of stage 5): only
+ * against a threshold pace in force, never a first one. Only the athlete
+ * confirms a threshold.
+ */
+export interface RunProposalChange {
+  part: 'run_proposal'
+  rule: 'pace_proposal_stands'
+  sentence: string
+  /** The threshold pace proposed and the one in force, in whole seconds per km. */
+  value: number
+  in_force: number
+}
+
+/**
+ * The swim's CSS proposal that stands (step A6 of stage 5): only against a
+ * CSS in force, never a first one. Only the athlete confirms a threshold.
+ */
+export interface SwimProposalChange {
+  part: 'swim_proposal'
+  rule: 'css_proposal_stands'
+  sentence: string
+  /** The CSS proposed and the one in force, in whole or half seconds per 100 m. */
+  value: number
+  in_force: number
+}
+
+/** In this order: the basis, the templates, then the bike's, the run's and the swim's proposals. */
+export type ReportChange =
+  | BasisChange
+  | TemplateChange
+  | ProposalChange
+  | RunProposalChange
+  | SwimProposalChange
 
 /** A weekly report as stored (GET /adaptation/report). */
 export interface AdaptationReport {
@@ -3614,7 +3647,7 @@ export interface AdaptationReport {
   /** In the matching's order. */
   sessions: ReportSession[]
   unplanned: ReportUnplanned[]
-  /** The basis, each key template's level, the proposal when one stands. */
+  /** The basis, each key template's level, each threshold proposal that stands. */
   changes: ReportChange[]
   /** The levels Generate would take, by template id. */
   levels: Record<string, number>
