@@ -28,6 +28,8 @@
   },
   "streams_pending": 0,
   "streams_failed": 1,
+  "laps_pending": 0,
+  "laps_failed": 0,
   "model_pending": 0,
   "daily_load_days": 365,
   "duplicates": 2,

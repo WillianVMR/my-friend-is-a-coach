@@ -8,7 +8,7 @@ prints which database it works on. Needs INTERVALS_API_KEY.
 
 It does what the service offers as `POST /sync/backfill` followed by
 `POST /sync/streams` until nothing is pending (spec 7.2): summaries, streams,
-our own numbers, each activity's load, then the daily series of load and
+the laps of pool swims, our own numbers, each activity's load, then the daily series of load and
 fitness. It is as safe to run again. The deployed service has no shell:
 there, the two calls are the way.
 
@@ -38,6 +38,7 @@ from app.athlete.daily import rebuild_daily_load
 from app.db.session import create_db_engine
 from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
+from app.ingestion.laps import LapsAlreadyRunning, fetch_missing_laps
 from app.ingestion.streams import BATCH_ACTIVITIES, StreamsAlreadyRunning, fetch_missing_streams
 from app.ingestion.sync import (
     BACKFILL_MONTHS,
@@ -86,6 +87,16 @@ def backfill_to_the_end(
         # The second test cannot happen while this is the only batch running;
         # it is there so that nothing can make this loop spin.
         if batch.pending == 0 or batch.fetched + batch.failed == 0:
+            break
+
+    # The laps of pool swims (spec 7.2), as the streams.
+    while True:
+        laps = fetch_missing_laps(engine, client, now=clock(), max_activities=batch_activities)
+        print(
+            f"Laps: {laps.fetched} pool swims read, {laps.failed} refused, {laps.pending} waiting",
+            file=out,
+        )
+        if laps.pending == 0 or laps.fetched + laps.failed == 0:
             break
 
     # Our own numbers, for every activity that has streams (spec 8).
@@ -150,7 +161,7 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             file=sys.stderr,
         )
         return 1
-    except SyncAlreadyRunning, StreamsAlreadyRunning, ModelAlreadyRunning:
+    except SyncAlreadyRunning, StreamsAlreadyRunning, LapsAlreadyRunning, ModelAlreadyRunning:
         print("Backfill stopped: the same work is already running elsewhere", file=sys.stderr)
         return 1
     except IntervalsError as error:

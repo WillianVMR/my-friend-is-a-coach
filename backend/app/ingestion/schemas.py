@@ -26,6 +26,29 @@ class _ApiModel(BaseModel):
     )
 
 
+def _number_or_none(value: Any) -> Any:
+    """A JSON number as it is; anything else, text or a boolean included, as None."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return value
+
+
+def _whole_number_or_none(value: Any) -> Any:
+    """A JSON number that is a whole number as an int; anything else as None."""
+    number = _number_or_none(value)
+    if isinstance(number, float):
+        return int(number) if number.is_integer() else None
+    return number
+
+
+def _text_or_none(value: Any) -> Any:
+    return value if isinstance(value, str) else None
+
+
+def _names_with_a_value(value: dict[Any, Any]) -> tuple[str, ...]:
+    return tuple(sorted(str(key) for key, held in value.items() if held is not None))
+
+
 class Athlete(_ApiModel):
     id: str
     name: str | None = None
@@ -73,6 +96,13 @@ class Activity(_ApiModel):
     device_name: str | None = None
     external_id: str | None = None
     file_type: str | None = None
+    # A swim's laps as Intervals.icu counts them, the pool's length in metres and
+    # the number of lengths (spec 7.1). Read by the probe of a pool swim's laps
+    # (`check --laps`, stage 5 step A3) and stored nowhere. Kept only when sent as
+    # a JSON number, so a record that holds something else still reads.
+    icu_lap_count: int | None = None
+    pool_length: float | None = None
+    lengths: int | None = None
     # The record exactly as the API sent it, stored with the activity (spec 6).
     # Left out of the repr: it is large, and it is the athlete's data.
     raw: dict[str, Any] = Field(default_factory=dict, repr=False)
@@ -99,6 +129,16 @@ class Activity(_ApiModel):
         if isinstance(value, bool) or not isinstance(value, int | float):
             return None
         return value
+
+    @field_validator("pool_length", mode="before")
+    @classmethod
+    def _a_pool_length_or_none(cls, value: Any) -> Any:
+        return _number_or_none(value)
+
+    @field_validator("icu_lap_count", "lengths", mode="before")
+    @classmethod
+    def _a_count_or_none(cls, value: Any) -> Any:
+        return _whole_number_or_none(value)
 
     @property
     def is_stub(self) -> bool:
@@ -159,6 +199,83 @@ class ActivityPowerCurve(_ApiModel):
 class ActivityPowerCurves(_ApiModel):
     secs: list[int] = Field(default_factory=list)
     curves: list[ActivityPowerCurve] = Field(default_factory=list)
+
+
+class ActivityInterval(_ApiModel):
+    """One interval of an activity as Intervals.icu draws it (spec 7.1).
+
+    Whether a pool swim's intervals are its laps, its lengths or something else is
+    not known (**Verify**); the probe `check --laps` is there to say. Every field
+    is optional, and a number that comes as anything else is kept as None, so one
+    odd interval does not make the whole answer unreadable.
+    """
+
+    type: str | None = None  # WORK or RECOVERY, says the API's description
+    label: str | None = None
+    distance: float | None = None  # metres
+    moving_time: float | None = None  # seconds
+    elapsed_time: float | None = None  # seconds
+    average_speed: float | None = None  # metres per second
+    # The interval's first and last sample in the activity's streams.
+    start_index: int | None = None
+    end_index: int | None = None
+    # The names of every field the interval came with whose value is not null,
+    # sorted, those not read here included; their values are dropped. Only the
+    # probe prints them.
+    fields_with_a_value: tuple[str, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_the_fields(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {**value, "fields_with_a_value": _names_with_a_value(value)}
+        return value
+
+    @field_validator("type", "label", mode="before")
+    @classmethod
+    def _text(cls, value: Any) -> Any:
+        return _text_or_none(value)
+
+    @field_validator("distance", "moving_time", "elapsed_time", "average_speed", mode="before")
+    @classmethod
+    def _number(cls, value: Any) -> Any:
+        return _number_or_none(value)
+
+    @field_validator("start_index", "end_index", mode="before")
+    @classmethod
+    def _index(cls, value: Any) -> Any:
+        return _whole_number_or_none(value)
+
+
+class ActivityIntervals(_ApiModel):
+    """What `GET /activity/{id}/intervals` answers (spec 7.1)."""
+
+    id: str | None = None
+    analyzed: str | None = None
+    icu_intervals: list[ActivityInterval] = Field(default_factory=list)
+    # Groups of similar intervals; their shape is not read, only how many there are.
+    icu_groups: list[Any] = Field(default_factory=list, repr=False)
+    # The names of every key of the answer, sorted, a null one included. Only the
+    # probe prints them.
+    keys_of_the_answer: tuple[str, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_the_keys(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            keys = tuple(sorted(str(key) for key in value))
+            return {**value, "keys_of_the_answer": keys}
+        return value
+
+    @field_validator("analyzed", mode="before")
+    @classmethod
+    def _text(cls, value: Any) -> Any:
+        return _text_or_none(value)
+
+    @field_validator("icu_intervals", "icu_groups", mode="before")
+    @classmethod
+    def _none_is_empty(cls, value: Any) -> Any:
+        return [] if value is None else value
 
 
 class Event(_ApiModel):

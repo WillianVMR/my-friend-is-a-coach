@@ -12,6 +12,11 @@
     "failed": 0,
     "pending": 0
   },
+  "laps": {
+    "fetched": 1,
+    "failed": 0,
+    "pending": 0
+  },
   "model": {
     "computed": 2,
     "pending": 0
