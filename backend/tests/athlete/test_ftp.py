@@ -372,8 +372,9 @@ def test_the_shares_follow_the_constants_they_come_from() -> None:
 
 # --- the estimate from shorter efforts (step A5 of stage 5) -----------------------------------
 #
-# Its numbers are proposed and not yet accepted, so these tests read the constants and
-# never their values: a duration, a share or a count here is worked out from them.
+# Its numbers were accepted by the athlete on 2026-12-21, as built; these tests still read
+# the constants and never their values: a duration, a share or a count here is worked out
+# from them.
 
 # The durations of the fit that may stand alone, at the edges the constants allow.
 SHORTEST_ALLOWED = max(seconds for seconds in FIT_SECONDS if seconds <= SHORTER_SHORTEST_AT_MOST)
