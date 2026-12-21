@@ -51,10 +51,13 @@ RUN useradd --system --no-create-home app
 USER app
 EXPOSE 8000
 # Migrate, then serve. Render's free tier has no pre-deploy command, so the
-# container brings the schema up to date itself each time it starts. If that
-# fails the container exits and the host keeps the previous deploy running.
+# container brings the schema up to date itself each time it starts, through
+# app/db/migrate.py (spec 5.4). A migration that fails, or cannot get a lock
+# within 30 seconds, stops the container, so the deploy fails and the version
+# running is left as it was. A container that finds the database ahead of its
+# code (a newer version migrated it) runs no migration and serves anyway.
 #
 # - $PORT: hosts such as Render say which port to listen on.
 # - --no-proxy-headers: the application reads X-Forwarded-For itself and trusts
 #   only as many proxies as TRUSTED_PROXY_HOPS says (app/auth/client.py).
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]
+CMD ["sh", "-c", "python -m app.db.migrate && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]
