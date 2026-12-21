@@ -50,7 +50,9 @@ const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
 
-const FTP = thresholdProposalsExample.proposals[0]!
+const FTP = thresholdProposalsExample.proposals.find(
+  (one): one is ThresholdProposal => one.kind === 'ftp',
+)!
 const ESTIMATE = FTP.estimate!
 const CROSS_CHECK = ESTIMATE.cross_check!
 const SHORTER = FTP.shorter!

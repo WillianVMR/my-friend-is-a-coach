@@ -129,6 +129,12 @@ import type {
   SyncStatus,
   ProposalCrossCheck,
   ProposalVerdict,
+  RunProposalEffort,
+  RunProposalVerdict,
+  RunThresholdProposal,
+  SwimProposalLap,
+  SwimProposalVerdict,
+  SwimThresholdProposal,
   ThresholdKind,
   ThresholdOf,
   ThresholdProposal,
@@ -2574,7 +2580,14 @@ const TIME_ABOVE_ZERO = 'A test time has to be above zero'
 const SLOWER_400 = 'The 400 m time has to be slower than the 200 m time'
 const CSS_OUT_OF_BOUNDS =
   'Those test times give a CSS outside 0:50 to 5:00 per 100 m'
-const ONLY_THE_FTP = 'Only the FTP has an estimate of ours'
+const ONLY_THE_ESTIMATED =
+  "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours"
+const NOT_OUR_ESTIMATE =
+  'That is not our estimate any more. Look at what your rides show again'
+const NOT_OUR_PACE =
+  'That is not a pace your runs propose now. Look at what your runs show again'
+const NOT_OUR_CSS =
+  'That is not a CSS your swims propose now. Look at what your swims show again'
 
 /** Minutes, a colon, two digits of seconds, and `.5` where a half is taken. */
 const WRITTEN_PACE = /^([0-9]{1,2}):([0-5][0-9])(\.5)?$/
@@ -2629,6 +2642,8 @@ function confirmThreshold(
   body: unknown,
   scene: Scene,
   sports: SportScene,
+  runs: RunScene,
+  swims: SwimScene,
 ): { status: number; body: unknown } {
   const said = body as {
     sport?: unknown
@@ -2706,16 +2721,31 @@ function confirmThreshold(
     )
   }
   const ftp = one.sport === 'bike' && one.kind === 'ftp'
-  if (said.source === 'estimated' && !ftp) return refuse(ONLY_THE_FTP)
-  // Held to the estimate the verdict rests on, as the server holds it.
-  if (said.source === 'estimated' && value !== restingValue(scene)) {
-    return {
-      status: 409,
-      body: {
-        detail:
-          'That is not our estimate any more. Look at what your rides show again',
-      },
+  const runPace = one.sport === 'run' && one.kind === 'threshold_pace'
+  const swimCss = one.sport === 'swim' && one.kind === 'css'
+  if (said.source === 'estimated' && swimCss) {
+    // Held to the CSS proposed now, and only where it may be taken.
+    const swim = swimProposalOf(swims, sports)
+    if (
+      (swim.verdict !== 'candidate' && swim.verdict !== 'faster') ||
+      swim.css_s_per_100m !== value
+    ) {
+      return { status: 409, body: { detail: NOT_OUR_CSS } }
     }
+  } else if (said.source === 'estimated' && runPace) {
+    // Held to the pace proposed now, and only where it may be taken.
+    const run = runProposalOf(runs, sports)
+    if (
+      (run.verdict !== 'candidate' && run.verdict !== 'faster') ||
+      run.pace_s_per_km !== value
+    ) {
+      return { status: 409, body: { detail: NOT_OUR_PACE } }
+    }
+  } else if (said.source === 'estimated' && !ftp) {
+    return refuse(ONLY_THE_ESTIMATED)
+  } else if (said.source === 'estimated' && value !== restingValue(scene)) {
+    // Held to the estimate the verdict rests on, as the server holds it.
+    return { status: 409, body: { detail: NOT_OUR_ESTIMATE } }
   }
   const confirmed: ThresholdValue = {
     value,
@@ -2913,7 +2943,7 @@ function shorterOf(scene: Scene, inForce: number | null) {
 
 /** The whole watts of the estimate a scene's verdict rests on, if any. */
 function restingValue(scene: Scene): number | null {
-  const proposal = thresholdProposals(scene).proposals[0]!
+  const proposal = ftpProposalOf(scene)
   if (proposal.basis === 'twenty_minutes') return proposal.estimate!.value
   if (proposal.basis === 'shorter_efforts') return proposal.shorter!.value
   return null
@@ -2927,7 +2957,24 @@ const standingOf = (difference: number, margin: number) =>
  * What the rides show, held against the FTP in force in the scene at this
  * moment: roughly as the server works out the difference and the verdict.
  */
-function thresholdProposals(scene: Scene): ThresholdProposals {
+function thresholdProposals(
+  scene: Scene,
+  sports: SportScene,
+  runs: RunScene,
+  swims: SwimScene,
+): ThresholdProposals {
+  return {
+    today: dayBefore(0),
+    proposals: [
+      ftpProposalOf(scene),
+      runProposalOf(runs, sports),
+      swimProposalOf(swims, sports),
+    ],
+  }
+}
+
+/** The bike's FTP the rides of a scene show. */
+function ftpProposalOf(scene: Scene): ThresholdProposal {
   const rides = RIDES[scene]
   const ftp = thresholdsOf(scene).find((one) => one.kind === 'ftp')
   const inForce = ftp?.in_force?.value ?? null
@@ -2997,7 +3044,236 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
       cross_check: estimate.crossCheck,
     }
   }
-  return { today: dayBefore(0), proposals: [proposal] }
+  return proposal
+}
+
+// --- what the runs show ------------------------------------------------------------------------
+
+/**
+ * Scenes of what the runs show about the run's threshold pace. Open Settings
+ * with one in the address, beside a scene of the sports that ticks Run:
+ * `/settings?sports=confirmed&runs=in-line`. It is read like `rides=` and goes
+ * with any of their scenes.
+ *
+ *   (none), faster  the best efforts point to 4:10/km: faster than the 4:22/km
+ *                   of `sports=confirmed`, so proposed; under `sports=all`,
+ *                   with no pace set, a candidate for the first
+ *   in-line         they point to 4:18/km, within 2% of 4:22/km
+ *   slower          they point to 4:40/km, slower than 4:22/km
+ *   none            no fit stands: the runs reach too few durations, and one
+ *                   run still waits
+ *
+ * Taking the pace moves the run's threshold pace of the scene of the sports,
+ * after which the runs show it in line.
+ */
+const RUN_SCENES = ['faster', 'in-line', 'slower', 'none'] as const
+type RunScene = (typeof RUN_SCENES)[number]
+
+function runSceneOf(referer: string | undefined): RunScene {
+  if (referer === undefined) return 'faster'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('runs')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return RUN_SCENES.find((one) => one === asked) ?? 'faster'
+}
+
+/** The pace each scene's efforts point to, in seconds per kilometre; null where none stands. */
+const RUN_PACES: Record<RunScene, number | null> = {
+  faster: 250,
+  'in-line': 258,
+  slower: 280,
+  none: null,
+}
+
+/** The default scene's best efforts: seconds, metres, and how many days back. */
+const RUN_EFFORTS = [
+  [180, 920, 56],
+  [240, 1160, 56],
+  [300, 1400, 41],
+  [360, 1640, 41],
+  [420, 1880, 28],
+  [480, 2120, 28],
+  [600, 2600, 28],
+  [720, 3080, 11],
+  [900, 3800, 11],
+  [1200, 5000, 11],
+  [1500, 6200, 5],
+  [1800, 7400, 5],
+] as const
+
+/** The efforts of a scene: the default scene's, as far as the pace says. */
+function runEffortsOf(scene: RunScene): RunProposalEffort[] {
+  const pace = RUN_PACES[scene]
+  const efforts =
+    scene === 'none' ? RUN_EFFORTS.slice(0, 2) : RUN_EFFORTS.slice()
+  return efforts.map(([seconds, metres, back]) => ({
+    duration_seconds: seconds,
+    distance_m: pace === null ? metres : Math.round((metres * 250) / pace),
+    day: dayBefore(back),
+  }))
+}
+
+/**
+ * What the runs show, held against the run's threshold pace in force in the
+ * scene of the sports at this moment: roughly as the server decides it.
+ */
+function runProposalOf(
+  scene: RunScene,
+  sports: SportScene,
+): RunThresholdProposal {
+  const held =
+    otherThresholdsOf(sports).find(
+      (one) => one.sport === 'run' && one.kind === 'threshold_pace',
+    )?.in_force?.value ?? null
+  const pace = RUN_PACES[scene]
+  const margin = 0.02
+  const difference =
+    pace === null || held === null ? null : (pace - held) / held
+  const verdict: RunProposalVerdict =
+    pace === null
+      ? 'no_fit'
+      : difference === null
+        ? 'candidate'
+        : difference < -margin
+          ? 'faster'
+          : difference > margin
+            ? 'slower'
+            : 'in_line'
+  return {
+    sport: 'run',
+    kind: 'threshold_pace',
+    verdict,
+    pace_s_per_km: pace,
+    in_force_s_per_km: held,
+    difference,
+    margin,
+    first_day: dayBefore(89),
+    last_day: dayBefore(0),
+    runs: scene === 'none' ? 3 : 14,
+    waiting: scene === 'none' ? 1 : 0,
+    efforts: runEffortsOf(scene),
+    no_fit: pace === null ? 'too_few_durations' : null,
+    why:
+      pace === null
+        ? 'Your outdoor runs of the last 90 days reach fewer than 3 of the durations from 3 to 30 minutes, so there is no pace to propose'
+        : null,
+    assumes:
+      'This pace comes from your best 3- to 30-minute efforts on outdoor runs of the last 90 days, each corrected for hills by grade-adjusted pace. It assumes each was run as hard as you could hold for that long; if some were not, it can be too slow or too fast.',
+  }
+}
+
+// --- what the swims show -----------------------------------------------------------------------
+
+/**
+ * Scenes of what the pool swims show about the swim's CSS. Open Settings with
+ * one in the address, beside a scene of the sports that ticks Swim:
+ * `/settings?sports=confirmed&swims=in-line`. It is read like `runs=` and goes
+ * with any of their scenes.
+ *
+ *   (none), faster  the fastest laps give 1:39.5/100 m: faster than the
+ *                   1:44.5/100 m of `sports=confirmed`, so proposed; under
+ *                   `sports=all`, with no CSS set, a candidate for the first
+ *   in-line         they give 1:43.5/100 m, within 2% of 1:44.5/100 m
+ *   slower          they give 1:50/100 m, slower than 1:44.5/100 m
+ *   none            no CSS stands: no pool swim has a lap of exactly 200 m,
+ *                   and one pool swim still waits for its laps
+ *
+ * Taking the CSS moves the swim's CSS of the scene of the sports, after which
+ * the swims show it in line.
+ */
+const SWIM_SCENES = ['faster', 'in-line', 'slower', 'none'] as const
+type SwimScene = (typeof SWIM_SCENES)[number]
+
+function swimSceneOf(referer: string | undefined): SwimScene {
+  if (referer === undefined) return 'faster'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('swims')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return SWIM_SCENES.find((one) => one === asked) ?? 'faster'
+}
+
+/**
+ * Each scene's CSS in seconds per 100 m, null where none stands, and its two
+ * laps' moving seconds (400 m, then 200 m; null for none) with how many days
+ * back each was swum. Invented so that the CSS is half their difference.
+ */
+const SWIM_LAPS: Record<
+  SwimScene,
+  { css: number | null; laps: [number, number | null, number, number] }
+> = {
+  faster: { css: 99.5, laps: [380, 181, 17, 6] },
+  'in-line': { css: 103.5, laps: [395, 188, 17, 6] },
+  slower: { css: 110, laps: [420, 200, 17, 6] },
+  none: { css: null, laps: [402, null, 23, 0] },
+}
+
+function swimLapsOf(scene: SwimScene): SwimProposalLap[] {
+  const [long, short, longBack, shortBack] = SWIM_LAPS[scene].laps
+  const laps: SwimProposalLap[] = [
+    { distance_m: 400, moving_seconds: long, day: dayBefore(longBack) },
+  ]
+  if (short !== null) {
+    laps.push({
+      distance_m: 200,
+      moving_seconds: short,
+      day: dayBefore(shortBack),
+    })
+  }
+  return laps
+}
+
+/**
+ * What the pool swims show, held against the swim's CSS in force in the scene
+ * of the sports at this moment: roughly as the server decides it.
+ */
+function swimProposalOf(
+  scene: SwimScene,
+  sports: SportScene,
+): SwimThresholdProposal {
+  const held =
+    otherThresholdsOf(sports).find(
+      (one) => one.sport === 'swim' && one.kind === 'css',
+    )?.in_force?.value ?? null
+  const { css } = SWIM_LAPS[scene]
+  const margin = 0.02
+  const difference = css === null || held === null ? null : (css - held) / held
+  const verdict: SwimProposalVerdict =
+    css === null
+      ? 'no_fit'
+      : difference === null
+        ? 'candidate'
+        : difference < -margin
+          ? 'faster'
+          : difference > margin
+            ? 'slower'
+            : 'in_line'
+  return {
+    sport: 'swim',
+    kind: 'css',
+    verdict,
+    css_s_per_100m: css,
+    in_force_s_per_100m: held,
+    difference,
+    margin,
+    first_day: dayBefore(89),
+    last_day: dayBefore(0),
+    swims: scene === 'none' ? 6 : 21,
+    waiting: scene === 'none' ? 1 : 0,
+    laps: swimLapsOf(scene),
+    no_fit: css === null ? 'no_200' : null,
+    why:
+      css === null
+        ? 'No pool swim of the last 90 days has a lap of exactly 200 m, so there is no CSS to propose'
+        : null,
+    assumes:
+      "This CSS comes from your fastest 400 m and 200 m laps in the pool of the last 90 days, by the CSS test's formula. It assumes both were swum as hard as you could hold for that distance. Sets in training rarely are, so it is more often too slow than too fast, and a slower CSS is never proposed.",
+  }
 }
 
 // --- goals -------------------------------------------------------------------------------------
@@ -16301,6 +16577,8 @@ function answer(
   readinessScene: ReadinessScene,
   reportScene: ReportScene,
   adaptScene: AdaptScene,
+  runScene: RunScene,
+  swimScene: SwimScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -16461,11 +16739,14 @@ function answer(
         body: thresholdsBefore(scene, sportScene, history),
       }
     case 'POST /api/v1/athlete/thresholds':
-      return confirmThreshold(sent, scene, sportScene)
+      return confirmThreshold(sent, scene, sportScene, runScene, swimScene)
     case 'POST /api/v1/athlete/thresholds/css-from-test':
       return cssFromTest(sent)
     case 'GET /api/v1/athlete/threshold-proposals':
-      return { status: 200, body: thresholdProposals(scene) }
+      return {
+        status: 200,
+        body: thresholdProposals(scene, sportScene, runScene, swimScene),
+      }
     case 'GET /api/v1/athlete/thresholds/intervals':
       return { status: 200, body: thresholdsAtIntervals }
     case 'GET /api/v1/goals':
@@ -16635,6 +16916,8 @@ export function mockBackend(): Plugin {
             readinessScene,
             reportScene,
             adaptScene,
+            runSceneOf(request.headers.referer),
+            swimSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

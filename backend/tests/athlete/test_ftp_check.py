@@ -224,6 +224,7 @@ def add_at_0006(engine: Engine, rides: list[Ride]) -> None:
             )
 
 
+@pytest.mark.db
 @pytest.mark.fresh_schema
 def test_the_measure_reads_a_copy_at_migration_0006(migrated_database: str, engine: Engine) -> None:
     command.downgrade(alembic_config(migrated_database), "0006")

@@ -4,6 +4,7 @@ import {
   formatDurationToTheSecond,
   formatFactor,
   formatKilometres,
+  formatMetres,
   formatPace,
   formatRange,
   formatSecondsChangeRange,
@@ -170,5 +171,12 @@ describe('a range of seconds added, as the server gives it (step B2 of stage 5)'
   it('writes no sign on zero, and one number when both ends are the same', () => {
     expect(formatSecondsChangeRange(0, 4)).toBe('0 to +4 s')
     expect(formatSecondsChangeRange(4, 4)).toBe('+4 s')
+  })
+})
+
+describe('a distance in whole metres', () => {
+  it('writes the metres rounded, with a separator for thousands', () => {
+    expect(formatMetres(920)).toBe('920 m')
+    expect(formatMetres(7400.4)).toBe('7,400 m')
   })
 })
