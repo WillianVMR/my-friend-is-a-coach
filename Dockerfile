@@ -55,7 +55,8 @@ EXPOSE 8000
 # app/db/migrate.py (spec 5.4). A migration that fails, or cannot get a lock
 # within 30 seconds, stops the container, so the deploy fails and the version
 # running is left as it was. A container that finds the database ahead of its
-# code (a newer version migrated it) runs no migration and serves anyway.
+# code (a newer version migrated it) runs no migration and serves anyway. The
+# step says on standard output where it is, so the log shows where a start stops.
 #
 # - $PORT: hosts such as Render say which port to listen on.
 # - --no-proxy-headers: the application reads X-Forwarded-For itself and trusts

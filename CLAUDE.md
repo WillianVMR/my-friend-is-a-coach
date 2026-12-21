@@ -1951,11 +1951,12 @@ both sides on every push.
   two helpers change or delete an event as the athlete would there.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts,
-  through `python -m app.db.migrate`. A migration waits at most 30 seconds for a
-  lock, and one that fails or cannot get it stops the container, so the version
-  running is kept. A version that finds the database at a revision it does not know
-  runs no migration and serves anyway, so a migration that removes or renames
-  something waits until the code that used it is gone (R425).
+  through `python -m app.db.migrate`. A version that finds the database at a
+  revision it does not know runs no migration and serves anyway, so a migration that
+  removes or renames something waits until the code that used it is gone (R425). A
+  migration waits at most 30 seconds for a lock, and one that fails or cannot get it
+  stops the container, so the version running is kept; why two starts hung on
+  2026-12-21 is not found (R426).
 - The frontend calls the API on its own origin. In development Vite proxies `/api`
   and `/health` to the backend; in production the API serves the built frontend
   (D21). Do not add CORS.
