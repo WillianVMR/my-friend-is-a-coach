@@ -226,9 +226,12 @@ both sides on every push.
   `thresholds.threshold_pace_assessed` read it from the stored curves, as
   `ftp_assessed` does the FTP; the proposals' route and taking it as `estimated`
   both go through it, and a pace is taken only under `MAY_BE_TAKEN`. The route
-  sends paces in whole seconds per km, never the critical speed. Its limits stay
-  proposed; `python -m app.athlete.speed_check`, built like `grade_check`, measures
-  them.
+  sends paces in whole seconds per km, never the critical speed. The fit's limits,
+  the 2% margin and a first pace taken with none in force were accepted by the
+  athlete on 2026-12-21, as built; the local history could not try them, so the
+  first real proposals come from production. The band of the way not chosen and
+  the stream's hole and fall stay proposed. `python -m app.athlete.speed_check`,
+  built like `grade_check`, measures them.
   The swim's CSS proposed from laps (`css_laps.py`, spec 8.4) is the CSS test's
   formula on the fastest work laps of exactly 400 m and 200 m of the pool swims,
   worked out by `pace.css_from_test_times` and nowhere else, behind guards on how
@@ -493,8 +496,8 @@ both sides on every push.
   speaks only where there is none, or where that one is not above the FTP in force.
   `Assessment.basis` says which a verdict rests on, and `Assessment.value` is what
   taking it stores: `_hold_to_the_estimate` and the weekly report read those, never
-  `estimate.value` alone. The numbers of the second (`SHORTER_*`) are proposed and not
-  yet accepted by the athlete; tests read them, never their values. The stored row
+  `estimate.value` alone. The numbers of the second (`SHORTER_*`) were accepted by the
+  athlete on 2026-12-21, as built; tests read them, never their values. The stored row
   says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
   copy, counts only, read-only, on the columns of migration 0006 alone; never run it
   yourself against a database with real training.
