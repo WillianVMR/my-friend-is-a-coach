@@ -5,6 +5,7 @@ import type {
   ProposalEstimate,
   ProposalShorterEstimate,
   ThresholdProposal,
+  RunThresholdProposal,
   CssTestTimes,
   IntervalsThresholds,
   ThresholdConfirmation,
@@ -33,6 +34,10 @@ export type {
   ProposalEstimate,
   ProposalShorterEstimate,
   ProposalVerdict,
+  RunNoFit,
+  RunProposalEffort,
+  RunProposalVerdict,
+  RunThresholdProposal,
   ThresholdConfirmation,
   ThresholdKind,
   ThresholdOf,
@@ -113,7 +118,28 @@ export function useThresholdsAtIntervals(asked: boolean) {
  */
 export const thresholdProposalsKey = ['athlete', 'threshold-proposals'] as const
 
-/** What the athlete model makes of the rides: the FTP they show, held against the one in force. */
+/** The bike's FTP among the proposals, if the answer holds it. */
+export function ftpProposal(
+  answer: ThresholdProposals | undefined,
+): ThresholdProposal | undefined {
+  return answer?.proposals.find(
+    (one): one is ThresholdProposal => one.kind === 'ftp',
+  )
+}
+
+/** The run's threshold pace among the proposals, if the answer holds it. */
+export function runProposal(
+  answer: ThresholdProposals | undefined,
+): RunThresholdProposal | undefined {
+  return answer?.proposals.find(
+    (one): one is RunThresholdProposal => one.kind === 'threshold_pace',
+  )
+}
+
+/**
+ * What the athlete model makes of the rides and the runs: the FTP and the
+ * run's threshold pace they show, each held against the one in force.
+ */
 export function useThresholdProposals() {
   return useQuery({
     queryKey: thresholdProposalsKey,

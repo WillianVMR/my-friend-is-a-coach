@@ -1248,10 +1248,12 @@ describe('the thresholds of each sport', () => {
         .getAllByRole('heading', { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual(['Bike', 'Run', 'Swim', 'What Intervals.icu holds'])
+    // What the runs show stands under the run's thresholds, as the rides' under the bike's.
     expect(namesIn(sportOf(section, 'Run'))).toEqual([
       'Threshold pace',
       'LTHR',
       'Maximum heart rate',
+      'What your runs show',
     ])
     expect(namesIn(sportOf(section, 'Swim'))).toEqual([
       'CSS',

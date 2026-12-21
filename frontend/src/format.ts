@@ -328,6 +328,15 @@ export function formatDistance(metres: number, sport: string): string {
     : `${kilometres.format(metres / 1000)} km`
 }
 
+/**
+ * A distance in whole metres, whatever its sport: 920 m, 7,400 m. For a
+ * best effort of a run, where a tenth of a kilometre would make two apart
+ * look the same.
+ */
+export function formatMetres(metres: number): string {
+  return `${whole.format(metres)} m`
+}
+
 const kilometresAsSent = new Intl.NumberFormat('en-GB', {
   maximumFractionDigits: 3,
 })

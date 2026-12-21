@@ -1080,11 +1080,71 @@ export interface ThresholdProposal {
   shorter: ProposalShorterEstimate | null
 }
 
+/**
+ * What the runs make of the run's threshold pace against the one in force
+ * (step A2 of stage 5): no fit stands, a candidate with none in force, a
+ * faster pace (the only proposal), in line with it, or slower.
+ */
+export type RunProposalVerdict =
+  'no_fit' | 'candidate' | 'faster' | 'in_line' | 'slower'
+
+/** Why no fit stands: its case. The sentence for the screen is `why`. */
+export type RunNoFit =
+  | 'no_efforts'
+  | 'too_few_durations'
+  | 'shortest_too_long'
+  | 'longest_too_short'
+  | 'not_above_zero'
+
+/** The furthest distance covered in one duration, hills corrected, and the day of the run. */
+export interface RunProposalEffort {
+  duration_seconds: number
+  distance_m: number
+  /** As YYYY-MM-DD. */
+  day: string
+}
+
+/**
+ * What the runs show for the run's threshold pace, from the athlete's best
+ * efforts (step A2 of stage 5). Never more than a proposal. Paces are whole
+ * seconds per kilometre.
+ */
+export interface RunThresholdProposal {
+  sport: 'run'
+  kind: 'threshold_pace'
+  verdict: RunProposalVerdict
+  /** What taking it would store. Null when no fit stands. */
+  pace_s_per_km: number | null
+  /** The threshold pace that holds today. Null when none does. */
+  in_force_s_per_km: number | null
+  /** (pace - in force) / in force: below zero for a faster pace. Null without both. */
+  difference: number | null
+  /** How far from the pace in force, either way, it is still in line with it. */
+  margin: number
+  /** The period: the last 90 days, as YYYY-MM-DD. */
+  first_day: string
+  last_day: string
+  /** Outdoor runs of the period whose efforts were read. */
+  runs: number
+  /** Outdoor runs of the period still waiting for their streams or their numbers. */
+  waiting: number
+  /** The best efforts of the period from 3 to 30 minutes, shortest first. */
+  efforts: RunProposalEffort[]
+  /** Why no fit stands, with the verdict no_fit: its case and its fixed sentence. */
+  no_fit: RunNoFit | null
+  why: string | null
+  /** What it assumes, a fixed sentence for the screen to repeat. */
+  assumes: string
+}
+
 export interface ThresholdProposals {
   /** Today on the athlete's calendar: the day the period ends. Null before the first sync. */
   today: string | null
-  /** So far only the bike's FTP. Empty before the first sync. */
-  proposals: ThresholdProposal[]
+  /**
+   * The bike's FTP, then the run's threshold pace, told apart by `kind`.
+   * Empty before the first sync.
+   */
+  proposals: (ThresholdProposal | RunThresholdProposal)[]
 }
 
 /** Worked out by the server when read: never by the frontend. */
