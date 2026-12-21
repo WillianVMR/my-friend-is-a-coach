@@ -92,12 +92,15 @@ MARGIN_PERCENT = 2
 MARGIN_SHARE = MARGIN_PERCENT / 100
 
 # The estimate from shorter efforts (step A5 of stage 5). Its numbers are here and
-# nowhere else, each proposed, to be accepted by the athlete (step A5 of stage 5), with
-# the sources of the proposal of 2026-12-18 beside it ("full text": the article was
-# opened whole; "abstract only": only its abstract was).
+# nowhere else, each with the sources of the proposal of 2026-12-18 beside it ("full
+# text": the article was opened whole; "abstract only": only its abstract was).
+# Accepted by the athlete on 2026-12-21, as built ("Accept, may be taken"), with the
+# checker's pick 1a: the estimate may be taken as the FTP with one confirmation.
+# Accepted is not sourced: what rests on abstracts or on the proposal's own arithmetic
+# still does, as said beside each (R380).
 #
-# The share of the fit's critical power read as an FTP. Proposed, to be accepted by the
-# athlete (step A5 of stage 5). FTP over CP is about 0.97 in Karsten 2021 (full text)
+# The share of the fit's critical power read as an FTP. Accepted by the athlete on
+# 2026-12-21, as built (step A5 of stage 5). FTP over CP is about 0.97 in Karsten 2021 (full text)
 # and 0.94 in McGrath 2021 (full text), 1.01 in Morgan 2019 (abstract only), each
 # against 95% of 20 minutes; 0.94 to 0.96 against the power of an hour in MacInnis 2019
 # (abstract only); CP is held only 20 to about 41 minutes, Brickley 2002 (abstract
@@ -110,19 +113,19 @@ SHORTER_NUMERATOR = 19
 SHORTER_DENOMINATOR = 20
 # The same as a share, for a screen to say. The estimate is never worked out with it.
 SHORTER_SHARE = SHORTER_NUMERATOR / SHORTER_DENOMINATOR
-# When the fit may stand alone: at least this many of FIT_SECONDS. Proposed, to be
-# accepted by the athlete (step A5 of stage 5). Three to five trials is the usual
+# When the fit may stand alone: at least this many of FIT_SECONDS. Accepted by the
+# athlete on 2026-12-21, as built (step A5 of stage 5). Three to five trials is the usual
 # protocol, at least three recommended (Leo 2022 and Jones and Vanhatalo 2017, full
 # text); two agreed with three within 1 W (Simpson and Kordi 2017, abstract only); three
 # because our points are best efforts, not trials. FIT_MINIMUM, the cross-check's,
 # stays 2.
 SHORTER_DURATIONS_AT_LEAST = 3
-# The shortest of them at most this many seconds, 5 minutes. Proposed, to be accepted by
-# the athlete (step A5 of stage 5). The shortest trial is about 2 to 5 minutes (Leo
+# The shortest of them at most this many seconds, 5 minutes. Accepted by the athlete on
+# 2026-12-21, as built (step A5 of stage 5). The shortest trial is about 2 to 5 minutes (Leo
 # 2022, full text).
 SHORTER_SHORTEST_AT_MOST = 300
-# The longest of them at least this many seconds, 12 minutes. Proposed, to be accepted
-# by the athlete (step A5 of stage 5). The longest trial is about 12 to 15 minutes (Leo
+# The longest of them at least this many seconds, 12 minutes. Accepted by the athlete
+# on 2026-12-21, as built (step A5 of stage 5). The longest trial is about 12 to 15 minutes (Leo
 # 2022, full text); with every trial under 12 minutes CP is overestimated (Mattioni
 # Maturana 2018, abstract only). Efforts of different days of the 90 may be mixed, as
 # the classic protocol runs its trials on different days (Jones and Vanhatalo 2017,
@@ -132,7 +135,7 @@ SHORTER_LONGEST_AT_LEAST = 720
 
 # What the estimate from shorter efforts assumes, in the proposal's words (section 3 of
 # the proposal of 2026-12-18; Leo 2022, full text): a fixed sentence the route gives a
-# screen. Proposed, to be accepted by the athlete (step A5 of stage 5).
+# screen. Accepted by the athlete on 2026-12-21, as built (step A5 of stage 5).
 SHORTER_ASSUMES = (
     "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as"
     f" {round(100 * SHORTER_SHARE)}% of the power they point to. It assumes each was ridden"
