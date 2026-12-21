@@ -19,10 +19,18 @@ from sqlalchemy import Engine, event, update
 from sqlalchemy.orm import Session
 
 from app.adaptation.reads import adaptation
-from app.adaptation.weekly import Adaptation
-from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.adaptation.weekly import Adaptation, CssProposal, PaceProposal
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE, RUN_FLAT_CURVE
 from app.athlete.week import week_of
-from app.db.models import Activity, ActivityCurve, ActivityStream, Athlete, Plan, PlanWeek
+from app.db.models import (
+    Activity,
+    ActivityCurve,
+    ActivityLap,
+    ActivityStream,
+    Athlete,
+    Plan,
+    PlanWeek,
+)
 from app.ingestion.encoding import encode_samples
 from app.methodology.loader import LoadedMethodology
 from app.planner.store import levels_last_planned
@@ -309,8 +317,11 @@ def test_the_read_answers_the_rules_of_three_made_up_weeks(
 # - the key sessions `levels_last_planned` reads 2;
 # - the matching of the runs 3; the rows of the sessions measured 1, their activities 1,
 #   and the channels of each of the three whose recording is fetched 3;
-# - the FTP proposal 3, as the route reads it.
-QUERIES = 37
+# - the FTP proposal 3, as the route reads it;
+# - the run's threshold pace proposal 3 (the pace in force 1, the runs' curves 1, the runs
+#   waiting 1) and the swim's CSS proposal 4 (the CSS in force 1, the laps 1, the swims 1,
+#   the swims waiting 1), as the route reads them (step A6 of stage 5).
+QUERIES = 44
 
 
 def test_a_week_not_generated_has_no_target_and_no_run_costs_no_matching(
@@ -323,14 +334,17 @@ def test_a_week_not_generated_has_no_target_and_no_run_costs_no_matching(
         None,
     )
     assert (found.templates, found.levels(), found.proposal) == ((), {}, None)
+    # No run and no swim: neither the run's nor the swim's proposal (no fit) is named.
+    assert (found.run_proposal, found.swim_proposal) == (None, None)
     assert found.basis.rule == "load_not_judged"
     assert len(heard) == NO_RUN_QUERIES
 
 
 # With nothing generated: what `reference_load` takes 6 (the loads done 1, the planned loads
 # 1, the four weeks looked back on 4), the series' last day 1, the newest plan of the week
-# judged 1, the key sessions 1, the FTP proposal 3. No run: no matching, no channel.
-NO_RUN_QUERIES = 12
+# judged 1, the key sessions 1, the FTP proposal 3, the run's pace proposal 3 and the swim's
+# CSS proposal 4. No run: no matching, no channel.
+NO_RUN_QUERIES = 19
 
 
 def test_with_no_advance_the_levels_are_those_last_planned(
@@ -402,3 +416,143 @@ def test_the_target_is_the_newest_plans_stored_target(engine: Engine, athlete: A
         )
     found = read(engine, athlete)
     assert (found.load.target, found.load.unjudged) == (0.0, "no_target")
+
+
+# --- the run's and the swim's proposals (step A6 of stage 5) -------------------------------
+
+# The durations the run's fit reads (`app.athlete.critical_speed.FIT_SECONDS`).
+_FIT_SECONDS = (180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800)
+
+
+def a_run(engine: Engine, athlete: Athlete, day: date) -> None:
+    """An outdoor run on `day` whose flat-equivalent best distances lie on 4 m/s and 200 m
+    exactly: 1000 / 4 = 250 s per km."""
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(_numbers)}",
+            sport="run",
+            type="Run",
+            start_time=datetime.combine(day, time(13, 0), tzinfo=UTC),
+            local_date=day,
+            indoor=False,
+            streams_fetched_at=datetime(2027, 1, 17, tzinfo=UTC),
+            model_version=MODEL_VERSION,
+            raw={},
+        )
+        session.add(activity)
+        session.flush()
+        session.add(
+            ActivityCurve(
+                activity_id=activity.id,
+                kind=RUN_FLAT_CURVE,
+                durations=list(_FIT_SECONDS),
+                best_values=[4.0 * one + 200.0 for one in _FIT_SECONDS],
+            )
+        )
+
+
+def a_swim(engine: Engine, athlete: Athlete, day: date) -> None:
+    """A pool swim of 25 m on `day`, a 400 m in 360 s and a 200 m in 171 s:
+    (360 - 171) / 2 = 94.5 s per 100 m."""
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(_numbers)}",
+            sport="swim",
+            type="Swim",
+            start_time=datetime.combine(day, time(10, 0), tzinfo=UTC),
+            local_date=day,
+            pool_length_m=25.0,
+            laps_fetched_at=datetime(2027, 1, 17, tzinfo=UTC),
+            raw={},
+        )
+        session.add(activity)
+        session.flush()
+        for position, (kind, distance, moving) in enumerate(
+            [("work", 400.0, 360.0), ("recovery", None, 30.0), ("work", 200.0, 171.0)]
+        ):
+            session.add(
+                ActivityLap(
+                    activity_id=activity.id,
+                    position=position,
+                    kind=kind,
+                    distance_m=distance,
+                    moving_seconds=moving,
+                    elapsed_seconds=moving,
+                )
+            )
+
+
+def in_force(engine: Engine, athlete: Athlete, sport: str, kind: str, value: float) -> None:
+    with Session(engine) as session, session.begin():
+        a_threshold(
+            session,
+            session.get_one(Athlete, athlete.id),
+            kind,
+            value,
+            date(2026, 11, 1),
+            sport=sport,
+        )
+
+
+@pytest.mark.parametrize(
+    ("held", "named"),
+    [
+        # None in force: a candidate, not named (pick A of the athlete, 2026-12-21).
+        (None, None),
+        # 250 against 256: more than 2% faster, the proposal stands.
+        (256, PaceProposal(value=250, in_force=256)),
+        # 250 against 255: within 2%, in line; against 245, slower.
+        (255, None),
+        (245, None),
+    ],
+)
+def test_the_runs_threshold_pace_proposal_is_named_only_when_faster_than_the_one_in_force(
+    engine: Engine, athlete: Athlete, held: int | None, named: PaceProposal | None
+) -> None:
+    if held is not None:
+        in_force(engine, athlete, "run", "threshold_pace", held)
+    a_run(engine, athlete, date(2027, 1, 10))
+
+    found = read(engine, athlete)
+
+    assert found.run_proposal == named
+    assert (found.proposal, found.swim_proposal) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("held", "named"),
+    [
+        (None, None),
+        # 94.5 against 97: 2.6% faster, the proposal stands.
+        (97.0, CssProposal(value=94.5, in_force=97.0)),
+        # 94.5 against 96: 1.6% faster, in line; against 92, slower.
+        (96.0, None),
+        (92.0, None),
+    ],
+)
+def test_the_swims_css_proposal_is_named_only_when_faster_than_the_one_in_force(
+    engine: Engine, athlete: Athlete, held: float | None, named: CssProposal | None
+) -> None:
+    if held is not None:
+        in_force(engine, athlete, "swim", "css", held)
+    a_swim(engine, athlete, date(2027, 1, 10))
+
+    found = read(engine, athlete)
+
+    assert found.swim_proposal == named
+    assert (found.proposal, found.run_proposal) == (None, None)
+
+
+def test_the_run_and_swim_proposals_stand_together(engine: Engine, athlete: Athlete) -> None:
+    # Both stand together, read on the read's `today` as the bike's is.
+    in_force(engine, athlete, "run", "threshold_pace", 256)
+    in_force(engine, athlete, "swim", "css", 97.0)
+    a_run(engine, athlete, date(2027, 1, 10))
+    a_swim(engine, athlete, date(2027, 1, 10))
+
+    found = read(engine, athlete)
+
+    assert found.run_proposal == PaceProposal(value=250, in_force=256)
+    assert found.swim_proposal == CssProposal(value=94.5, in_force=97.0)

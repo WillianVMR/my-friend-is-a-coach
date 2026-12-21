@@ -3,7 +3,7 @@
 Pure: no database, no clock, no I/O. The read (`app.adaptation.reads.adaptation`)
 hands in what was planned and done, and `adapt` answers, for a week to be made, four
 parts: the load of the week before judged against its target, what the next week
-builds on, each key template's level, and the FTP proposal that stands. Every number
+builds on, each key template's level, and the threshold proposals that stand. Every number
 of the rules is a constant here and nowhere else, and every rule has an id from a
 closed list with one fixed sentence beside it. A sentence holds no number worked out
 from the athlete's data; the facts are fields.
@@ -35,7 +35,9 @@ the checker's, approved with it.
    (ruling 10); each session's outcome (`outcome_of`); and the level after,
    `Ladder.level_after` itself with the outcomes of the sessions judged, whatever a
    file says (ruling 4). A level never goes down (ruling 3).
-4. **The proposal.** The bike's FTP proposal that stands, handed in (ruling 9).
+4. **The proposal.** The bike's FTP proposal that stands, handed in (ruling 9). Since
+   step A6 of stage 5 the run's threshold pace proposal and the swim's CSS proposal too,
+   each handed in, each only when it stands against a threshold in force (pick A).
 
 The weekly rules do not read readiness (ruling 7).
 """
@@ -467,9 +469,58 @@ class Proposal:
         return PROPOSAL_RULE_OF[self.basis]
 
 
+# Since step A6 of stage 5 the run's threshold pace proposal and the swim's CSS proposal are
+# named too, each only when it stands against a threshold in force (pick A of the athlete,
+# 2026-12-21): a first pace or CSS with none in force (verdict `candidate`) is not named,
+# as an FTP with none in force is not. Each has one rule, and no "no proposal" change.
+PaceProposalRule = Literal["pace_proposal_stands"]
+CssProposalRule = Literal["css_proposal_stands"]
+
+PACE_PROPOSAL_SENTENCE = (
+    "A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold."
+)
+CSS_PROPOSAL_SENTENCE = (
+    "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold."
+)
+
+
+@dataclass(frozen=True)
+class PaceProposal:
+    """The run's threshold pace proposal that stands: the estimate and the pace in force, in
+    whole seconds per kilometre."""
+
+    value: int
+    in_force: int
+
+    @property
+    def rule(self) -> PaceProposalRule:
+        return "pace_proposal_stands"
+
+    @property
+    def sentence(self) -> str:
+        return PACE_PROPOSAL_SENTENCE
+
+
+@dataclass(frozen=True)
+class CssProposal:
+    """The swim's CSS proposal that stands: the estimate and the CSS in force, in seconds per
+    100 m, whole or half."""
+
+    value: float
+    in_force: float
+
+    @property
+    def rule(self) -> CssProposalRule:
+        return "css_proposal_stands"
+
+    @property
+    def sentence(self) -> str:
+        return CSS_PROPOSAL_SENTENCE
+
+
 # --- the four together ----------------------------------------------------------------------
 
-Rule = BasisRule | LevelRule | ProposalRule
+Rule = BasisRule | LevelRule | ProposalRule | PaceProposalRule | CssProposalRule
 
 
 @dataclass(frozen=True)
@@ -484,6 +535,10 @@ class Adaptation:
     # `levels_last_planned`'s answer, from the same history.
     last_planned: Mapping[str, int]
     proposal: Proposal | None
+    # The run's threshold pace proposal and the swim's CSS proposal that stand, or None
+    # (step A6 of stage 5).
+    run_proposal: PaceProposal | None = None
+    swim_proposal: CssProposal | None = None
 
     @property
     def proposal_rule(self) -> ProposalRule:
@@ -513,6 +568,8 @@ def adapt(
     found: Mapping[uuid.UUID, Found],
     climbs: Mapping[str, Climb],
     proposal: Proposal | None,
+    run_proposal: PaceProposal | None = None,
+    swim_proposal: CssProposal | None = None,
 ) -> Adaptation:
     """The weekly rules for the week to be made, `week`.
 
@@ -521,7 +578,9 @@ def adapt(
     `reference_load` takes; `history` the key sessions `levels_last_planned` reads;
     `found` what is known of the sessions of the runs (`runs_of`), by id, a session
     not named not judged; `climbs` the methodology's templates with a ladder
-    (`climbs_of`); `proposal` the FTP proposal that stands, or None.
+    (`climbs_of`); `proposal` the FTP proposal that stands, or None; `run_proposal` and
+    `swim_proposal` the run's threshold pace and the swim's CSS proposals that stand, or
+    None (step A6 of stage 5).
     """
     judged = week_of(week.first_day - timedelta(days=DAYS_IN_A_WEEK))
     load = week_load(judged, target=target, done=done, series_last_day=series_last_day)
@@ -550,4 +609,6 @@ def adapt(
         ),
         last_planned=last_planned(history, week),
         proposal=proposal,
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )

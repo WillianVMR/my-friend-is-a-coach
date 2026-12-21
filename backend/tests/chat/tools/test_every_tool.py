@@ -294,6 +294,11 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_activity.grade_adjusted_pace_s_per_km",
             "get_activity.threshold_pace_s_per_km",
             "get_activity.css_s_per_100m",
+            # Step A6 of stage 5: the run's and the swim's proposals of the weekly report.
+            "get_adaptation_report.changes.pace_s_per_km",
+            "get_adaptation_report.changes.in_force_s_per_km",
+            "get_adaptation_report.changes.css_s_per_100m",
+            "get_adaptation_report.changes.in_force_s_per_100m",
             "get_race_day.legs.target.css_offset_s_per_100m",
             "get_race_day.legs.target.target_s_per_km",
             "get_race_day.legs.target.target_s_per_100m",

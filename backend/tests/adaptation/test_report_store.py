@@ -256,6 +256,7 @@ def test_the_statements_of_one_run(engine: Engine, athlete: Athlete) -> None:
 # The statements of one run that stores a report, on the week above, counted on the test
 # database: the athlete 1, its row held 1, the methodology chosen 1, the newest plan of
 # the week judged 1; the matching of the week and a day either side 3; the weekly rules
-# of the week after (`adaptation`) 27, on one generated week with one session of a run
+# of the week after (`adaptation`) 34 (27 before step A6 of stage 5, which reads the run's
+# and the swim's proposals: 3 and 4), on one generated week with one session of a run
 # measured; the sessions' titles 1; the week's newest report 1; the insert 1.
-RUN_STATEMENTS = 37
+RUN_STATEMENTS = 44

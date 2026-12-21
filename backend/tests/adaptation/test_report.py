@@ -32,6 +32,8 @@ from app.adaptation.weekly import (
     Adaptation,
     Basis,
     BasisRule,
+    CssProposal,
+    PaceProposal,
     Proposal,
     RunSession,
     TemplateLevel,
@@ -104,7 +106,13 @@ RULE_OF: dict[str, BasisRule] = {
 }
 
 
-def rules(*, done: float = 360.0, proposal: Proposal | None = None) -> Adaptation:
+def rules(
+    *,
+    done: float = 360.0,
+    proposal: Proposal | None = None,
+    run_proposal: PaceProposal | None = None,
+    swim_proposal: CssProposal | None = None,
+) -> Adaptation:
     """The weekly rules of the week to be made: a target of 300, `done` on the week's
     seven days, the short intervals at level 1 with two sessions done, which advance."""
     load = week_load(
@@ -133,6 +141,8 @@ def rules(*, done: float = 360.0, proposal: Proposal | None = None) -> Adaptatio
         ),
         last_planned={SHORT: 1, "bike_long_intervals": 1},
         proposal=proposal,
+        run_proposal=run_proposal,
+        swim_proposal=swim_proposal,
     )
 
 
@@ -376,4 +386,98 @@ def test_a_report_of_another_shape_is_never_the_same_and_is_not_read() -> None:
     stored = {**report_to_json(report()), "shape": 2}
     assert not same_report(stored, report())
     with pytest.raises(UnknownShape):
+        report_from_json(stored)
+
+
+# --- the run's and the swim's proposals (step A6 of stage 5) -------------------------------
+
+PACE = PaceProposal(value=278, in_force=285)
+CSS = CssProposal(value=99.5, in_force=104.5)
+FTP = Proposal(value=266, in_force=250.0, basis="twenty_minutes")
+
+
+def test_all_three_proposals_come_after_the_templates_in_the_contracts_order() -> None:
+    stored = report_to_json(report(proposal=FTP, run_proposal=PACE, swim_proposal=CSS))
+
+    assert [one["part"] for one in stored["changes"]] == [
+        "basis",
+        "template",
+        "proposal",
+        "run_proposal",
+        "swim_proposal",
+    ]
+    assert stored["changes"][2:] == [
+        {
+            "part": "proposal",
+            "rule": "proposal_stands",
+            "sentence": PROPOSAL_SENTENCES["proposal_stands"],
+            "value": 266,
+            "in_force": 250.0,
+        },
+        {
+            "part": "run_proposal",
+            "rule": "pace_proposal_stands",
+            "sentence": "A threshold pace proposal stands, from your best run efforts. Only you"
+            " confirm a threshold.",
+            "value": 278,
+            "in_force": 285,
+        },
+        {
+            "part": "swim_proposal",
+            "rule": "css_proposal_stands",
+            "sentence": "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you"
+            " confirm a threshold.",
+            "value": 99.5,
+            "in_force": 104.5,
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    ("run_proposal", "swim_proposal", "parts"),
+    [
+        (PACE, None, ["basis", "template", "run_proposal"]),
+        (None, CSS, ["basis", "template", "swim_proposal"]),
+        (PACE, CSS, ["basis", "template", "run_proposal", "swim_proposal"]),
+    ],
+)
+def test_each_proposal_that_stands_is_stored_alone_and_reads_back(
+    run_proposal: PaceProposal | None, swim_proposal: CssProposal | None, parts: list[str]
+) -> None:
+    built = report(run_proposal=run_proposal, swim_proposal=swim_proposal)
+    stored = json.loads(json.dumps(report_to_json(built)))
+
+    assert [one["part"] for one in stored["changes"]] == parts
+    assert report_from_json(stored) == built
+    assert same_report(stored, built)
+    # Without it, another report.
+    assert not same_report(stored, report())
+
+
+def test_a_report_stored_before_the_run_and_swim_proposals_reads_as_before() -> None:
+    # A report stored before step A6 of stage 5 holds neither part, and its JSON is the
+    # one a report with neither stores now: the shape did not change.
+    stored = json.loads(json.dumps(report_to_json(report(proposal=FTP))))
+
+    found = report_from_json(stored)
+
+    assert (found.proposal, found.run_proposal, found.swim_proposal) == (FTP, None, None)
+    assert same_report(stored, report(proposal=FTP))
+
+
+@pytest.mark.parametrize("part", ["run_proposal", "swim_proposal"])
+def test_a_stored_run_or_swim_proposal_of_no_known_rule_is_not_read(part: str) -> None:
+    stored = report_to_json(report(run_proposal=PACE, swim_proposal=CSS))
+    (change,) = [one for one in stored["changes"] if one["part"] == part]
+    change["rule"] = "proposal_stands"
+
+    with pytest.raises(UnknownShape, match="no known rule"):
+        report_from_json(stored)
+
+
+def test_a_stored_change_of_no_known_part_is_not_read() -> None:
+    stored = report_to_json(report(run_proposal=PACE))
+    stored["changes"][-1]["part"] = "bike_proposal"
+
+    with pytest.raises(UnknownShape, match="no known part"):
         report_from_json(stored)

@@ -18,10 +18,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, inspect, select
 from sqlalchemy.orm import Session
 
-from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES, PROPOSAL_SENTENCES
+from app.adaptation.weekly import (
+    BASIS_SENTENCES,
+    CSS_PROPOSAL_SENTENCE,
+    LEVEL_SENTENCES,
+    PACE_PROPOSAL_SENTENCE,
+    PROPOSAL_SENTENCES,
+)
 from app.api.adaptation import NO_METHODOLOGY, NO_REPORT, NOT_A_MONDAY, NOT_GENERATED
 from app.api.athlete import NO_ATHLETE
-from app.db.models import AdaptationReport, PlannedSession
+from app.db.models import AdaptationReport, Athlete, PlannedSession
 from app.main import create_app
 from tests.adaptation.test_report_store import (
     MONDAY,
@@ -30,7 +36,16 @@ from tests.adaptation.test_report_store import (
     an_athlete,
     the_week,
 )
-from tests.adaptation.test_weekly_reads import SHORT, a_week, fill, ridden, three_weeks
+from tests.adaptation.test_weekly_reads import (
+    SHORT,
+    a_run,
+    a_swim,
+    a_week,
+    fill,
+    in_force,
+    ridden,
+    three_weeks,
+)
 from tests.api.test_jobs import JOB_SECRET, WITH_THE_SECRET
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -362,6 +377,8 @@ SENTENCES_OF_PART: dict[str, Any] = {
     "basis": BASIS_SENTENCES,
     "template": LEVEL_SENTENCES,
     "proposal": PROPOSAL_SENTENCES,
+    "run_proposal": {"pace_proposal_stands": PACE_PROPOSAL_SENTENCE},
+    "swim_proposal": {"css_proposal_stands": CSS_PROPOSAL_SENTENCE},
 }
 SWIM = "swim_short_intervals"
 
@@ -397,11 +414,13 @@ def test_the_job_stores_a_report_whose_every_change_names_its_rule_and_its_sente
     """The made-up weeks of `tests.adaptation.test_weekly_reads.three_weeks`, with a key swim
     at its top level beside them: the week judged done above its target holds the raise
     (basis), the short intervals advance, the long ones hold and the swim stays at its top
-    (template), and an FTP proposal stands (proposal), every part and every rule of a
-    template a report can hold."""
+    (template), and an FTP proposal stands (proposal), and a threshold pace proposal
+    (run_proposal) and a CSS proposal (swim_proposal) stand against those in force (step A6
+    of stage 5): every part, and every rule of a template, a report can hold."""
     athlete = an_athlete(engine)
     sessions = three_weeks(engine, athlete)
     a_key_swim_at_its_top_level(engine, sessions[SHORT][2])
+    the_run_and_the_swim_propose(engine, athlete)
 
     assert_no_body(call(job))
 
@@ -416,5 +435,46 @@ def test_the_job_stores_a_report_whose_every_change_names_its_rule_and_its_sente
         ("holds", "bike_long_intervals"),
         ("at_top", SWIM),
     }
-    assert found[-1] == ("proposal", "proposal_stands", None)
+    assert found[-3:] == [
+        ("proposal", "proposal_stands", None),
+        ("run_proposal", "pace_proposal_stands", None),
+        ("swim_proposal", "css_proposal_stands", None),
+    ]
     assert {part for part, _, _ in found} == set(SENTENCES_OF_PART)
+
+
+def the_run_and_the_swim_propose(engine: Engine, athlete: Athlete) -> None:
+    """A run and a swim on Sunday 20 December 2026, before the weeks judged, of 250 s per km
+    and 94.5 s per 100 m, against 256 and 97 in force: both proposals stand."""
+    in_force(engine, athlete, "run", "threshold_pace", 256)
+    in_force(engine, athlete, "swim", "css", 97.0)
+    a_run(engine, athlete, date(2026, 12, 20))
+    a_swim(engine, athlete, date(2026, 12, 20))
+
+
+def test_the_run_and_swim_proposals_are_served_after_the_bikes(
+    api: TestClient, engine: Engine
+) -> None:
+    athlete = an_athlete(engine)
+    the_week(engine, athlete)
+    the_run_and_the_swim_propose(engine, athlete)
+
+    report = api.post(RUN).json()["report"]
+
+    assert report["changes"][-2:] == [
+        {
+            "part": "run_proposal",
+            "rule": "pace_proposal_stands",
+            "sentence": PACE_PROPOSAL_SENTENCE,
+            "value": 250,
+            "in_force": 256,
+        },
+        {
+            "part": "swim_proposal",
+            "rule": "css_proposal_stands",
+            "sentence": CSS_PROPOSAL_SENTENCE,
+            "value": 94.5,
+            "in_force": 97.0,
+        },
+    ]
+    assert api.get(REPORT).json() == report

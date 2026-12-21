@@ -4,7 +4,8 @@ stage 4).
 Read as `GET /adaptation/report` reads it: the newest report of the week judged named by
 its Monday, or with none named the newest report of the latest week judged that has one
 (`app.adaptation.store`), answered by the route's own function (`answer_of`). Its fields
-are selected and renamed: a threshold proposal's watts are put in fields that say so, the
+are selected and renamed: a threshold proposal's watts, or a pace's seconds per km or per
+100 m, are put in fields that say so, the
 levels are a list rather than an object keyed by template id, and the report's own id and
 the hash of the methodology file are not given. Nothing is worked out. Only the athlete of
 the conversation's reports are read.
@@ -18,13 +19,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.adaptation.matching import MatchClass
 from app.adaptation.store import latest_reported_week, newest_report
-from app.adaptation.weekly import BasisRule, LevelRule, LoadUnjudged, LoadVerdict, Outcome
+from app.adaptation.weekly import (
+    BasisRule,
+    CssProposalRule,
+    LevelRule,
+    LoadUnjudged,
+    LoadVerdict,
+    Outcome,
+    PaceProposalRule,
+)
 from app.api.adaptation import (
     NO_REPORT,
     NOT_A_MONDAY,
     AdaptationReportAnswer,
     BasisChange,
     ProposalChange,
+    RunProposalChange,
+    SwimProposalChange,
     TemplateChange,
     answer_of,
 )
@@ -153,6 +164,33 @@ class ReportProposal(BaseModel):
     in_force_watts: float
 
 
+class ReportRunProposal(BaseModel):
+    """The run's threshold pace proposal that stands. Only the athlete confirms a threshold."""
+
+    part: Literal["run_proposal"]
+    rule: PaceProposalRule
+    sentence: str
+    # Whole seconds per kilometre.
+    pace_s_per_km: int
+    in_force_s_per_km: int
+
+
+class ReportSwimProposal(BaseModel):
+    """The swim's CSS proposal that stands. Only the athlete confirms a threshold."""
+
+    part: Literal["swim_proposal"]
+    rule: CssProposalRule
+    sentence: str
+    # Seconds per 100 m, whole or half.
+    css_s_per_100m: float
+    in_force_s_per_100m: float
+
+
+ReportChange = (
+    ReportBasis | ReportTemplate | ReportProposal | ReportRunProposal | ReportSwimProposal
+)
+
+
 class ReportLevel(BaseModel):
     """The level Generate would take for a key template."""
 
@@ -173,9 +211,10 @@ class AdaptationReportResult(BaseModel):
     # In the matching's order.
     sessions: list[ReportSession]
     unplanned: list[ReportUnplanned]
-    # In order: what the next week builds on, each key template's level, the proposal
-    # when one stands.
-    changes: list[ReportBasis | ReportTemplate | ReportProposal]
+    # In order: what the next week builds on, each key template's level, the FTP proposal
+    # when one stands, then the run's threshold pace proposal and the swim's CSS proposal
+    # when each stands.
+    changes: list[ReportChange]
     levels: list[ReportLevel]
 
 
@@ -246,8 +285,8 @@ def _result(answer: AdaptationReportAnswer) -> AdaptationReportResult:
 
 
 def _change(
-    one: BasisChange | TemplateChange | ProposalChange,
-) -> ReportBasis | ReportTemplate | ReportProposal:
+    one: BasisChange | TemplateChange | ProposalChange | RunProposalChange | SwimProposalChange,
+) -> ReportChange:
     if isinstance(one, BasisChange):
         return ReportBasis(
             part=one.part,
@@ -273,6 +312,22 @@ def _change(
                 for entry in one.run
             ],
         )
+    if isinstance(one, RunProposalChange):
+        return ReportRunProposal(
+            part=one.part,
+            rule=one.rule,
+            sentence=one.sentence,
+            pace_s_per_km=one.value,
+            in_force_s_per_km=one.in_force,
+        )
+    if isinstance(one, SwimProposalChange):
+        return ReportSwimProposal(
+            part=one.part,
+            rule=one.rule,
+            sentence=one.sentence,
+            css_s_per_100m=one.value,
+            in_force_s_per_100m=one.in_force,
+        )
     return ReportProposal(
         part=one.part,
         rule=one.rule,
@@ -291,8 +346,8 @@ GET_ADAPTATION_REPORT = Tool(
         " its ratios, the activities no session planned, the changes for the next week each"
         " with its rule and the rule's fixed sentence (what the next week builds on, each key"
         " template's name, null when its file is gone, and its level now and after with the"
-        " sessions that counted, an FTP proposal"
-        " that stands), and the level Generate would take for each key template. Call it"
+        " sessions that counted, and the FTP, threshold pace and CSS proposals that"
+        " stand), and the level Generate would take for each key template. Call it"
         " when the athlete asks how a past week went or what the report says. The argument"
         " `week` is the Monday of the week judged, as YYYY-MM-DD, or null for the newest"
         " report."
