@@ -13,6 +13,7 @@ import { loggedIn, stubBackend } from '../test/backend'
 import { raceDay10kExample, raceDayHalfExample } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
+import { onAPhone } from '../test/viewport'
 
 /**
  * The page of an event's race day (spec 10.6, step B2 of stage 5). Every
@@ -29,6 +30,10 @@ const raceDayOf = (id: string) => `GET /api/v1/goals/${id}/race-day`
 const pageOf = (id: string) => `/calendar/event/${id}`
 
 const json = (body: unknown) => () => Response.json(body)
+
+/** The server's sentence of a race beyond the window, made up. */
+const TOO_FAR =
+  'Not sent: the race is not inside the two weeks a publish sends.'
 
 /** A logged-in backend that answers what the page asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
@@ -293,6 +298,9 @@ describe("the page of an event's race day, a single sport", () => {
           time_seconds: null,
           missing: [],
           sentences: [sentence],
+          published: 'too_far',
+          published_at: null,
+          published_sentence: TOO_FAR,
         },
       ],
       warmups: [],
@@ -352,6 +360,90 @@ describe("when an event's race day cannot be shown", () => {
 
     expect(
       await screen.findByRole('heading', { level: 1, name: HALF.name }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe("whether a race day's legs are sent to Intervals.icu", () => {
+  it('says for each leg the server’s sentence, and when it was last sent', async () => {
+    await open(HALF)
+
+    const [swim, bike, run] = legs()
+    expect(
+      within(swim!).getByText('Sent to Intervals.icu as this page shows it.'),
+    ).toBeInTheDocument()
+    // The tests run in UTC; a browser shows its own time zone.
+    expect(
+      within(swim!).getByText('Last sent on 1 Jun 2026, 07:30.'),
+    ).toBeInTheDocument()
+    expect(
+      within(bike!).getByText(
+        'Sent to Intervals.icu, and changed since: the next publish sends it again.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(bike!).getByText('Last sent on 1 Jun 2026, 07:30.'),
+    ).toBeInTheDocument()
+    expect(
+      within(run!).getByText(
+        'Not sent to Intervals.icu yet: the next publish sends it.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(run!).queryByText(/^Last sent on/)).toBeNull()
+  })
+
+  it('says a leg that cannot be sent in the server’s sentence, with no time', async () => {
+    await open(TEN_K)
+
+    const [run] = legs()
+    expect(
+      within(run!).getByText(
+        'A threshold it needs is not set, so it cannot be sent to Intervals.icu.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(run!).queryByText(/^Last sent on/)).toBeNull()
+  })
+
+  it('says a race beyond the window is not sent', async () => {
+    await open({
+      ...HALF,
+      legs: HALF.legs.map((leg) => ({
+        ...leg,
+        published: 'too_far' as const,
+        published_at: null,
+        published_sentence: TOO_FAR,
+      })),
+    })
+
+    for (const leg of legs()) {
+      expect(within(leg).getByText(TOO_FAR)).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/^Last sent on/)).toBeNull()
+  })
+
+  it('leads to Planning, where publishing happens', async () => {
+    await open(HALF)
+
+    expect(
+      within(screen.getByRole('region', { name: 'The legs' })).getByRole(
+        'link',
+        { name: 'Publish to Intervals.icu from Planning' },
+      ),
+    ).toHaveAttribute('href', '/planning')
+  })
+
+  it('says the same on a phone', async () => {
+    onAPhone()
+    await open(HALF)
+
+    const [swim] = legs()
+    expect(
+      within(swim!).getByText('Last sent on 1 Jun 2026, 07:30.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', {
+        name: 'Publish to Intervals.icu from Planning',
+      }),
     ).toBeInTheDocument()
   })
 })

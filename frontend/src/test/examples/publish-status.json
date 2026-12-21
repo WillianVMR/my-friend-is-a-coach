@@ -25,5 +25,37 @@
     }
   ],
   "edited_outside": 1,
-  "warning": 0
+  "warning": 0,
+  "race_legs": [
+    {
+      "goal_id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20",
+      "event_name": "Made-up Bay Half",
+      "day": "2027-06-13",
+      "leg": 1,
+      "sport": "swim",
+      "name": "Made-up Bay Half · Swim",
+      "action": "unchanged",
+      "cannot_sentence": null
+    },
+    {
+      "goal_id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20",
+      "event_name": "Made-up Bay Half",
+      "day": "2027-06-13",
+      "leg": 2,
+      "sport": "bike",
+      "name": "Made-up Bay Half · Ride",
+      "action": "update",
+      "cannot_sentence": null
+    },
+    {
+      "goal_id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20",
+      "event_name": "Made-up Bay Half",
+      "day": "2027-06-13",
+      "leg": 3,
+      "sport": "run",
+      "name": "Made-up Bay Half · Run",
+      "action": "create",
+      "cannot_sentence": null
+    }
+  ]
 }

@@ -1939,6 +1939,172 @@ const SEVERAL: Partial<PlannedWeek> = {
   ],
 }
 
+const raceDays = (region: HTMLElement) =>
+  within(region).queryByRole('list', { name: 'Race days' })
+
+/** Each race of the list as its line reads, then each of its legs. */
+function racesRead(region: HTMLElement) {
+  const list = raceDays(region)!
+  return Array.from(list.children).map((race) => [
+    race.querySelector('p')?.textContent,
+    ...Array.from(race.querySelectorAll('ul li')).map((leg) => leg.textContent),
+  ])
+}
+
+describe('the race days in the Publish block (step B2 of stage 5)', () => {
+  it('names each race inside the window with its day, and each leg with what a publish would do', async () => {
+    await open()
+
+    const region = await publishRegion()
+    expect(racesRead(region)).toEqual([
+      [
+        'Made-up Bay Half, Sun 13 Jun 2027',
+        'The swim: already sent',
+        'The ride: changed, to send again',
+        'The run: to send',
+      ],
+    ])
+    expect(
+      within(region).getByRole('link', { name: 'Made-up Bay Half' }),
+    ).toHaveAttribute(
+      'href',
+      '/calendar/event/019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d20',
+    )
+    // The session counts stay the sessions'.
+    expect(counts(region)[0]).toEqual(['To send', '3'])
+  })
+
+  it('says a leg to remove, and one that cannot be sent in the server’s sentence', async () => {
+    const [swim, bike] = publishStatusExample.race_legs
+    const cannot =
+      'A threshold this leg needs is not set, so it cannot be sent.'
+    await open({
+      [PUBLISH_STATUS]: status({
+        race_legs: [
+          { ...swim!, action: 'remove' },
+          { ...bike!, action: 'cannot', cannot_sentence: cannot },
+        ],
+      }),
+    })
+
+    expect(racesRead(await publishRegion())).toEqual([
+      [
+        'Made-up Bay Half, Sun 13 Jun 2027',
+        'The swim: to remove from Intervals.icu',
+        `The ride: ${cannot}`,
+      ],
+    ])
+  })
+
+  it('shows each race apart, in the server’s order', async () => {
+    const [swim] = publishStatusExample.race_legs
+    const other = {
+      ...swim!,
+      goal_id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d99',
+      event_name: 'Made-up Harbour 10K',
+      day: '2027-06-20',
+      sport: 'run' as const,
+      name: 'Made-up Harbour 10K · Run',
+      action: 'create' as const,
+    }
+    await open({
+      [PUBLISH_STATUS]: status({ race_legs: [swim!, other] }),
+    })
+
+    expect(racesRead(await publishRegion())).toEqual([
+      ['Made-up Bay Half, Sun 13 Jun 2027', 'The swim: already sent'],
+      ['Made-up Harbour 10K, Sun 20 Jun 2027', 'The run: to send'],
+    ])
+  })
+
+  it('shows nothing of race days when none is inside the window', async () => {
+    await open({ [PUBLISH_STATUS]: status({ race_legs: [] }) })
+
+    const region = await publishRegion()
+    expect(raceDays(region)).toBeNull()
+    expect(within(region).queryByText('Race days')).toBeNull()
+  })
+
+  it('offers Publish when only a leg is pending, as the server says', async () => {
+    await open({
+      [PUBLISH_STATUS]: status({ ...ALL_SENT, pending: true }),
+    })
+
+    expect(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+  })
+
+  it('says what a publish did with the legs, from its counts, where a screen reader hears it', async () => {
+    const user = userEvent.setup()
+    await open({ [PUBLISH]: json(publishRunExample) })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(
+        'Race days: 1 leg sent, 1 changed and sent again, 0 removed, 1 already sent.',
+      ),
+    ).toBe(within(publishBlock()).getByRole('status').firstElementChild)
+  })
+
+  it('says the legs that could not be sent and those removed', async () => {
+    const user = userEvent.setup()
+    await open({
+      [PUBLISH]: json({
+        ...publishRunExample,
+        race_legs_created: 0,
+        race_legs_updated: 0,
+        race_legs_removed: 3,
+        race_legs_unchanged: 0,
+        race_legs_cannot: 2,
+      }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(
+        'Race days: 0 legs sent, 0 changed and sent again, 3 removed, 0 already sent, 2 cannot be sent.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of legs after a publish that had none', async () => {
+    const user = userEvent.setup()
+    await open({
+      [PUBLISH]: json({
+        ...publishRunExample,
+        race_legs_created: 0,
+        race_legs_updated: 0,
+        race_legs_removed: 0,
+        race_legs_unchanged: 0,
+        race_legs_cannot: 0,
+      }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(/^Published: /),
+    ).toBeInTheDocument()
+    expect(within(publishBlock()).queryByText(/^Race days: /)).toBeNull()
+  })
+
+  it('shows the race days on a phone too', async () => {
+    onAPhone()
+    await open()
+
+    expect(racesRead(await publishRegion())[0]).toHaveLength(4)
+  })
+})
+
 describe('a week of several sports', () => {
   it('shows each sport’s time, load and share of the time, as the server sends them', async () => {
     await open({ [WEEKS]: json(weeks(SEVERAL)) })

@@ -999,3 +999,24 @@
 .adaptFoundSession {
   font-weight: 600;
 }
+
+/* The race days a publish sends (step B2 of stage 5): a race, then its legs. */
+.raceDays {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.raceDay + .raceDay {
+  margin-top: 0.5rem;
+}
+
+.raceLegs {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.raceLegsDone {
+  display: block;
+}

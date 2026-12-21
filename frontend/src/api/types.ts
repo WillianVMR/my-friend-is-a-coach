@@ -2637,6 +2637,32 @@ export interface PublishStatus {
   /** How many they are, and how many of them the athlete has not answered. */
   edited_outside: number
   warning: number
+  /**
+   * The legs of the race days inside the window, by day, event name and leg;
+   * empty when no race is inside it. The session counts above leave them out.
+   */
+  race_legs: RaceLegToPublish[]
+}
+
+/** What a publish would do now with one leg of a race day (step B2 of stage 5). */
+export type RaceLegAction =
+  'create' | 'update' | 'remove' | 'unchanged' | 'cannot'
+
+/** One leg of a race day inside the window, as a publish would treat it. */
+export interface RaceLegToPublish {
+  /** The event's id. */
+  goal_id: string
+  event_name: string
+  /** The race's day, as an ISO day. */
+  day: string
+  /** Its place in the race, from 1. */
+  leg: number
+  sport: PlannedSport
+  /** The workout's name as sent: "<event> · <Swim|Ride|Run>". */
+  name: string
+  action: RaceLegAction
+  /** The server's fixed sentence when `action` is `cannot`; else null. */
+  cannot_sentence: string | null
 }
 
 /** A session edited outside that a publish looks at now. */
@@ -2668,6 +2694,12 @@ export interface PublishRun {
    * lock); false when it had nothing to look at.
    */
   look_failed: boolean
+  /** What it did with the legs of the race days inside the window; 0 when none is. */
+  race_legs_created: number
+  race_legs_updated: number
+  race_legs_removed: number
+  race_legs_unchanged: number
+  race_legs_cannot: number
 }
 
 /** What a check for outside edits did (POST /publish/check), in sessions. */
@@ -3723,7 +3755,21 @@ export interface RaceLeg {
   missing: RaceThreshold[]
   /** The server's fixed sentences that apply, shown as given. */
   sentences: string[]
+  /** Whether it is sent to Intervals.icu, as the server says (step B2 of stage 5). */
+  published: RaceLegPublished
+  /** When it was last sent, as ISO 8601 with a time zone; null when never. */
+  published_at: string | null
+  /** The server's fixed sentence for `published`, with no number, shown as given. */
+  published_sentence: string
 }
+
+/**
+ * Whether a leg is sent: `sent` as shown, `changed` since it was sent,
+ * `not_sent` yet inside the window, `cannot` for a threshold missing, and
+ * `too_far` for a race beyond the window or past.
+ */
+export type RaceLegPublished =
+  'sent' | 'changed' | 'not_sent' | 'cannot' | 'too_far'
 
 /** A stretch of a warm-up, by time, at its target. */
 export interface RaceStep {
