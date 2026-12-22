@@ -2621,8 +2621,21 @@ decided by the athlete with the plan of step 5 of stage 3).
     "Nothing to show yet. Import your history from Intervals.icu first, then set
     your thresholds on the Settings screen."; with no threshold confirmed, "No
     threshold confirmed yet. Thresholds are set on the Settings screen."; both
-    link to Settings. A read that fails says so in the words of the other parts,
+    link to Settings, since 2026-12-22 to its Thresholds section. A read that fails says so in the words of the other parts,
     and offers to try again.
+- Since 2026-12-22 the five data checks (fitness and fatigue, rides, runs and swims,
+  grade-adjusted pace, heart-rate load, in that order) are one group at the end of
+  the screen, headed "Data checks" and closed when the page opens (decided by the
+  athlete that day: on a phone they were most of the page, and one of them asked
+  Intervals.icu on every visit). Under the heading, open or closed: "Our numbers
+  beside Intervals.icu's. Opening this asks Intervals.icu for its power curve."
+  - Neither `GET /stats/data-check` nor `GET /stats/data-check/power-curve` (16) is
+    asked before the group, "The five checks", is first opened. From then on what it
+    holds stays, also while it is closed: closing it loses nothing, and opening it
+    again asks nothing by itself.
+  - Each check keeps its name and what it says, its heading one level down.
+  - "Sync on the Settings screen", under the chart of fitness, leads to the
+    Intervals.icu section of Settings (`/settings#intervals`).
 
 How the screen behaves:
 
@@ -2640,8 +2653,8 @@ How the screen behaves:
 - In a table that is wider than a phone, the differences stand before the values
   they come from: what scrolls out of sight is the detail, not the finding.
 - Each part loads and fails by itself. The power curve of the data check is the one
-  part that needs Intervals.icu at that moment (8.8), and says so when it cannot be
-  reached.
+  part that needs Intervals.icu at that moment, when the group of checks is opened
+  (8.8), and says so when it cannot be reached.
 
 ### 4.4 Settings
 
@@ -6142,7 +6155,8 @@ comparison is not an automated test against a stored extract. It has two parts:
     data, since the host gives no shell.
   - Days and rides are compared from what is stored (`GET /stats/data-check`). The
     power curve cannot be: what Intervals.icu stores of a ride holds no curve of its
-    own, so that part asks Intervals.icu, once, when it is looked at
+    own, so that part asks Intervals.icu, once, when it is looked at, since
+    2026-12-22 when the group of data checks on Statistics is first opened (4.3)
     (`GET /stats/data-check/power-curve`), and may fail where the rest cannot.
   - Normalized power is compared in whole watts, ours rounded as theirs is, and the
     difference shown is that one. It is counted and has no row above: nothing is
@@ -17354,7 +17368,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused). Since step B2 of stage 5, part 2, the status and the run name the legs of race days too |

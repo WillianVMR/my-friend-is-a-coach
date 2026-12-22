@@ -2049,7 +2049,9 @@ both sides on every push.
   (`adapt`), shown only where the options say `adapts`; they repeat the server's
   sentences and preview, and word only their own labels.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
-  after a sync stored and write nothing. Every answer under `/api`, and `/health`,
+  after a sync stored and write nothing. The screen asks the two of the data checks
+  only once their group is first opened (`src/pages/statistics/DataChecks.tsx`),
+  since one of them asks Intervals.icu. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP

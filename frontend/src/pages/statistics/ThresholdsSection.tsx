@@ -65,12 +65,12 @@ export function ThresholdsSection() {
         <p className={styles.empty}>
           Nothing to show yet. Import your history from Intervals.icu first,
           then set your thresholds on the{' '}
-          <Link to="/settings">Settings screen</Link>.
+          <Link to="/settings#thresholds">Settings screen</Link>.
         </p>
       ) : asked.data.thresholds.every((one) => one.in_force === null) ? (
         <p className={styles.empty}>
           No threshold confirmed yet. Thresholds are set on the{' '}
-          <Link to="/settings">Settings screen</Link>.
+          <Link to="/settings#thresholds">Settings screen</Link>.
         </p>
       ) : (
         <Offered
