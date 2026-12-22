@@ -42,17 +42,6 @@ class Refused(Exception):
         self.sentence = sentence
 
 
-def the_athlete(session: Session) -> Athlete | None:
-    """The oldest athlete, or None before the first sync made one.
-
-    For the routes alone, until each reads its session's athlete
-    (`app.auth.accounts.session_athlete`, step D1 of stage 5). Nothing below the routes
-    finds an athlete by itself: it is handed one. What has no session, a job or a
-    command, works for `app.auth.accounts.owner_athlete`.
-    """
-    return session.scalars(select(Athlete).order_by(Athlete.id).limit(1)).first()
-
-
 def lock_athlete(session: Session, athlete: Athlete) -> None:
     """Hold the athlete's row until the transaction ends: one write at a time judges the rules."""
     session.execute(select(Athlete.id).where(Athlete.id == athlete.id).with_for_update())

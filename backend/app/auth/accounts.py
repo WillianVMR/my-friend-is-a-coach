@@ -174,9 +174,10 @@ def session_athlete(
     """FastAPI dependency: the athlete of the session's account, or None before there is one.
 
     Refuses as `require_session` does. The owner's account with no athlete bound
-    reads the only athlete there is, as `the_athlete` does, unless another account
-    holds it. No route uses it yet:
-    phase 2 of step D1 moves them.
+    reads the only athlete there is, unless another account holds it; any other
+    account with none bound has none. Every route behind the login works for this
+    athlete and no other, through this dependency or `app.api.intervals.athlete_id_of`
+    (`tests/api/test_whose_athlete.py` holds them to it).
     """
     name = session_account(request)
     accounts: AccountsInTable = request.app.state.accounts_in_table
