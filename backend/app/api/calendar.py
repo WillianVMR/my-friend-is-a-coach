@@ -224,8 +224,15 @@ class CalendarEvent(BaseModel):
     state: Literal["in_force", "past"]
 
 
+# Where a day stands against the athlete's today.
+When = Literal["past", "today", "to_come"]
+
+
 class CalendarDay(BaseModel):
     day: date
+    # The day against `today` in the athlete's time zone, so the frontend compares no
+    # dates.
+    when: When
     # The events of the day that are not set aside, in force or past, by priority, A
     # first, then name. Empty on most days.
     events: list[CalendarEvent]
@@ -580,6 +587,12 @@ def _stored(
     )
 
 
+def _when(day: date, today: date) -> When:
+    if day == today:
+        return "today"
+    return "past" if day < today else "to_come"
+
+
 def _week(
     week: Week,
     events: Mapping[date, list[CalendarEvent]],
@@ -628,6 +641,7 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
+                when=_when(day, today),
                 events=events.get(day, []),
                 planned=[
                     plan_session(

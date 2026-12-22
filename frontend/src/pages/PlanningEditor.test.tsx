@@ -734,7 +734,7 @@ describe('the impact panel', () => {
       name: 'Time in the zones',
     })
     expect(within(zones).getByRole('group', { name: 'Now' })).toHaveTextContent(
-      'Low 92.1%, aim 93%, 85% to 97%, withinModerate 0%, aim 0%, 0% to 5%, withinHigh 7.9%, aim 7%, 3% to 15%, within',
+      'Low 92.1%, aim 93%, range 85% to 97%, in the range.Low 92.1% · aim 93%, range 85% to 97% · in the rangeModerate 0%, aim 0%, range 0% to 5%, in the range.Moderate 0% · aim 0%, range 0% to 5% · in the rangeHigh 7.9%, aim 7%, range 3% to 15%, in the range.High 7.9% · aim 7%, range 3% to 15% · in the range',
     )
     expect(
       within(zones).getByRole('group', { name: 'After' }),

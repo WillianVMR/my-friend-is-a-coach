@@ -393,6 +393,12 @@ planned session is paired with what was done
 minute and the workout text that would be sent, marked "Not published", or
 "Published on" and when it was last sent once Publish has sent it (below).
 
+On a phone the Calendar shows one week and opens on today: today's events, planned
+sessions and activities first, then the seven days, then what the week adds up to. If the
+week breaks a rule, one line above says so and leads to Planning. A day that is over with
+nothing recorded says "No activity"; today and the days to come say "Nothing planned" when
+the week was generated and holds nothing for them.
+
 The Calendar also shows each event on its day, A events first, a past one marked as
 past and one set aside not at all. An event still to come, or on its day, has a race
 day: each leg in race order with the range to hold, by heart rate on the bike with the

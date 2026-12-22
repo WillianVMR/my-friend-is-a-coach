@@ -543,7 +543,7 @@
 .zone {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.5rem;
+  gap: 0 0.25rem;
 }
 
 .zoneShare {
@@ -674,6 +674,38 @@
   font-size: 0.875rem;
 }
 
+/* The rule a week breaks, above its days rather than in its totals. */
+.list > .breaks {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* Today, before the seven days, with its edge in the lane blue. */
+.todayBlock {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--lane);
+  border-radius: 10px;
+  background: var(--surface);
+  scroll-margin-top: 1rem;
+}
+
+.todayHeading {
+  margin: 0 0 0.5rem;
+  color: var(--lane);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.todayDate {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.none a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
 .days {
   margin: 0;
   padding: 0;
@@ -724,7 +756,8 @@
 
 /* Under what was planned: what was done, or the word that nothing was. */
 .list .cards + .cards,
-.list .cards + .none {
+.list .cards + .none,
+.list .none + .cards {
   margin-top: 0.5rem;
 }
 

@@ -242,6 +242,33 @@ def test_the_answer_says_which_day_it_is_for_the_athlete_and_in_which_time_zone(
     assert body["timezone"] == "America/Sao_Paulo"
 
 
+def whens(api: TestClient, day: str) -> list[str]:
+    """When each day of the week of `day` is, Monday first."""
+    body = api.get(CALENDAR, params={"from": day, "to": day}).json()
+    return [one["when"] for one in body["weeks"][0]["days"]]
+
+
+def test_a_day_says_whether_it_is_past_today_or_to_come(api: TestClient, athlete: Athlete) -> None:
+    # Today is Tuesday 1 December.
+    assert whens(api, "2026-12-03") == ["past", "today"] + ["to_come"] * 5
+
+
+def test_a_week_without_today_is_wholly_past_or_wholly_to_come(
+    api: TestClient, athlete: Athlete
+) -> None:
+    assert whens(api, "2026-11-25") == ["past"] * 7
+    assert whens(api, "2026-12-09") == ["to_come"] * 7
+
+
+def test_when_a_day_is_goes_by_the_athletes_time_zone(
+    anonymous: TestClient, api: TestClient, athlete: Athlete
+) -> None:
+    # Half past one on Tuesday in UTC, still Monday evening in São Paulo.
+    anonymous.app.state.clock = lambda: datetime(2026, 12, 1, 1, 30, tzinfo=UTC)  # type: ignore[attr-defined]
+
+    assert whens(api, "2026-12-01") == ["today"] + ["to_come"] * 6
+
+
 # --- an activity ------------------------------------------------------------------------------
 
 

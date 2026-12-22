@@ -2693,3 +2693,10 @@ both sides on every push.
   day, never a month or a week, so it is right at both widths. The page of an
   activity (`/calendar/activity/{id}`) leads back to its day for the same reason,
   and so does the page of a planned session (`/calendar/planned/{id}`).
+- The phone's week (`WeekList.tsx`, spec 4.1) opens on today: readiness, the rule the
+  week breaks, the Today block, the seven days, the week's totals last. Today's cards
+  are in the block only, its entry in the list says "Shown above."; a week without
+  today has no block. Whether a day is past, today or to come is the server's `when`
+  on each day, so the screen compares no dates, and only a day that is over says "No
+  activity". A test finds what a day holds with `shown()` and its entry in the list
+  with `listed()` (`src/test/read.ts`).

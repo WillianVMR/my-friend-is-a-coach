@@ -1204,6 +1204,32 @@ server says which by `state`, so the frontend compares no dates. A set-aside eve
 a marker goal are not listed. Decided by the checker on 2026-12-18 (B2's contract),
 which closes R99's part on the Calendar.
 
+**Since 2026-12-22 a phone's week opens on today**, decided by the athlete that day
+("Today block on top", "Quieter days"). Below 60rem the order is:
+
+1. the readiness line, when there is one;
+2. "This week breaks a rule." with its link to Planning, one line, only in a week with
+   warnings, and not a second time in the week's totals (in the month it stays in the
+   week's cell);
+3. when the week holds today, the **Today block**: a heading with "Today" and the day's
+   date, then today's events, planned sessions and activities, the cards of the list in
+   the order they have inside a day;
+4. the seven days, Monday first. Today's entry keeps its date and its mark, and says
+   "Shown above.", a link to the block, in place of the cards a second time;
+5. what the week adds up to.
+
+A week without today has no block. What a day says when something is missing, in the list
+and in the block:
+
+- a day that is over, with no activity: "No activity";
+- today and a day to come: nothing about activities. In a week a plan generated, with no
+  planned session and no event on the day: "Nothing planned". In a week nobody
+  generated, a day to come with nothing on it is only its date, and the Today block with
+  nothing at all in it says "Nothing planned or recorded yet."
+
+Whether a day is over, today or to come is the server's: each day of `GET /calendar` has
+`when` (16), so the frontend compares no dates. The month's layout is as it was.
+
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
   weeks, so the frontend never works out where a week starts.
@@ -1220,7 +1246,8 @@ which closes R99's part on the Calendar.
   everything the week adds up to. An activity that is gone from Intervals.icu is
   not shown.
 - **The week summary** holds how many activities count, their time and their load,
-  how many of those loads are ours, and fitness, fatigue and form of all sports
+  how many of those loads are ours ("Loads worked out here", "1 of 3 activities"),
+  and fitness, fatigue and form of all sports
   together on the week's last day. In a week that is not over they are those of the
   last day the daily series reaches, which is the day of the last sync, and that
   day is named. A week with no activity that the series does not reach, one to come
@@ -1250,9 +1277,9 @@ ruling of step 12" is the planner's.
   "Key session" for a key one. In the week list, where there is room, it also says
   when the session starts, on the athlete's clock; the month's cell has no room
   for it, as for an activity's start (a ruling of step 12). A day's planned cards
-  come before its activities. A day with planned sessions and no activity still
-  says "No activity" in the week list: what was done is said as before (a ruling
-  of step 12).
+  come before its activities. The ruling of step 12 that every day with no
+  activity says "No activity" in the week list was replaced by the athlete on
+  2026-12-22: only a day that is over says it (above).
 - **The week's planned figures**, in a generated week only: how many sessions,
   their time and their load, sums of its sessions worked out when read. They stand
   beside the done side's activities, time and load, as two named sides, Planned
@@ -1263,7 +1290,9 @@ ruling of step 12" is the planner's.
 - **Planned intensity**, under them: the week's planned time in each of the three
   zones as a share, beside the target, the least and the most of the week's phase
   in the methodology file the plan was made with, and the server's verdict in
-  words: within, under its least, or over its most. The verdict is `W-DIST`'s rule
+  words: in the range, below the range, or above the range (the words since
+  2026-12-22), as "Low 79.3% · aim 85%, range 80% to 95% · below the range".
+  The verdict is `W-DIST`'s rule
   (11.1), the short week's tolerance included, judged by the server; the screen
   compares no number. When that file has changed since the plan was made, or is no
   longer installed, the shares come alone with the server's sentence why (16). A
@@ -17413,6 +17442,9 @@ fields: the athlete's events of that day that are not set aside, by priority, A 
 then by name, each with `id`, `name`, `priority`, `discipline` and `state`, `in_force`
 or `past` (4.1). One query more, of a few columns; a marker goal is not listed.
 
+Since 2026-12-22 each day of `GET /calendar` has `when`, after its `day`: `past`, `today`
+or `to_come`, the day against `today` in the athlete's time zone (4.1).
+
 **`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
 and both included, for a period of at most 92 days. The answer is always whole
 weeks: every week that shares a day with the period, each with its seven days, the
@@ -19613,7 +19645,8 @@ Moved here from stage 1 on 2026-12-01:
     `W-DIST` and the Calendar both asking it (11.1); the Calendar's `intensity`
     with its `verdict`, and the two cases of `no_target` with their sentences
     (16); a planned card's start shown in the week list only, as an activity's
-    is, and "No activity" on a day with only planned sessions (4.1); the same 404
+    is, and "No activity" on a day with only planned sessions (4.1; replaced on
+    2026-12-22 by the athlete's decision); the same 404
     and sentence for an id no session has and before the first sync, and `text`
     null for a session of two target kinds, with the page's own sentence (16,
     4.1); the page's nested lists, "Not published" between the heading and the

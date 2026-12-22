@@ -35,6 +35,7 @@ import type {
   CoachTokens,
   ConversationDetail,
   Conversations,
+  CalendarDay,
   CalendarWeek,
   CopyChoice,
   CurvePoint,
@@ -1626,10 +1627,12 @@ function calendarWeek(
   inputs: Inputs,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
-  const days = Array.from({ length: 7 }, (_, offset) => {
+  const days = Array.from({ length: 7 }, (_, offset): CalendarDay => {
     const day = dayAt(monday + offset * DAY_MS)
+    const passed = startOf(day) - startOf(dayBefore(0))
     return {
       day,
+      when: passed === 0 ? 'today' : passed < 0 ? 'past' : 'to_come',
       events: eventsOnCalendar(inputs, day),
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
       activities: activitiesOn(day, sports, weighted, scene),
@@ -11827,8 +11830,8 @@ function applyAdaptation(
  *   M       four sessions, 45 + 75 + 60 + 90 = 270 min = 16,200 s, load
  *           32.5 + 82.5 + 71 + 75 = 261.0; low 45 + 51 + 28 + 90 = 214 min,
  *           moderate 32, high 24 (214 + 32 + 24 = 270); against the base
- *           phase: low 214/270 = 0.793, under its least 0.80; moderate
- *           32/270 = 0.119, over its most 0.10; high 24/270 = 0.089, within
+ *           phase: low 214/270 = 0.793, below its range from 0.80; moderate
+ *           32/270 = 0.119, above its range to 0.10; high 24/270 = 0.089, within
  *           0.05 to 0.15. Monday's session has passed with nothing done, and
  *           Tuesday, Thursday and Saturday have an activity too
  *   M + 7   the scene's plan: four sessions, 75 + 60 + 180 + 90 = 405 min =

@@ -587,8 +587,12 @@ export interface CalendarEvent {
   state: 'in_force' | 'past'
 }
 
+/** Where a day stands against the athlete's today, as the server judges it. */
+export type CalendarWhen = 'past' | 'today' | 'to_come'
+
 export interface CalendarDay {
   day: string
+  when: CalendarWhen
   /**
    * The day's events that are not set aside, in force or past, by priority, A
    * first, then name. Empty on most days.
