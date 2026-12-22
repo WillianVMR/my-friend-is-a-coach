@@ -2771,6 +2771,24 @@ between the two (below).
     show at least this much, so it can be the first FTP.
   - Every number and the verdict are the server's. The screen chooses its
     sentences by the verdict, and the block loads and fails by itself.
+- **What your runs show** (8.3; step A2 of stage 5, 2026-12-21), under the run's
+  thresholds, so only when the profile names the run: the threshold pace the best
+  efforts point to, hills corrected, with how many outdoor runs of which days it
+  comes from; how many runs still wait for their numbers; a sentence for the verdict;
+  the server's sentence of what the pace assumes; and, folded away, the efforts behind
+  it as a table of duration, distance and day. With no pace, the server's sentence of
+  why, what was read, and the efforts there are.
+  - **Use this** is there only when the pace is faster by more than the margin, or
+    when no threshold pace is set. It puts the pace into the threshold pace's form, to
+    be confirmed there with the source `estimated`. In line or slower, the sentence
+    says so and there is no button.
+  - After a confirmation, or a refusal in the server's sentence, what the runs show is
+    asked for again. Its numbers are the server's, and it loads and fails by itself.
+- **What your swims show** (8.4; step A4 of stage 5, 2026-12-21), under the swim's
+  thresholds, so only when the profile names the swim: the same for the CSS that the
+  fastest 400 m and 200 m laps give, with how many pool swims it comes from, how many
+  still wait for their laps, and the laps behind it as a table of distance, time and
+  day. **Use this** puts the CSS into the CSS's form, under the same rule.
 - **A note at the FTP** names the value when one is proposed, and leads to what
   the rides show.
 - **What reads the thresholds,** and the section says so: the load of a ride is
