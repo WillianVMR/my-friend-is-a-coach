@@ -28,7 +28,8 @@ from tests.ingestion.fake import API_KEY
 pytestmark = pytest.mark.db
 
 NOTHING_YET = {
-    "configured": True,
+    # Its sync is refused as without a key, and the status says the same.
+    "configured": False,
     "last_succeeded_at": None,
     "last_failed_at": None,
     "last_error": None,
@@ -85,6 +86,7 @@ def test_the_owner_syncs_among_two_and_the_seconds_status_says_nothing_of_it(
     assert two.owner.post(BACKFILL).status_code == 200
 
     mine = two.owner.get(STATUS).json()
+    assert mine["configured"] is True
     assert mine["last_result"]["activities_created"] == 2
     assert (mine["streams_pending"], mine["daily_load_days"] > 0) == (1, True)
     with Session(two.engine) as session:
@@ -116,6 +118,8 @@ def test_before_the_first_sync_the_second_account_does_not_make_the_athlete(
 def test_without_a_key_every_account_gets_the_same_refusal(migrated_database: str) -> None:
     app = create_app(make_settings(database_url=migrated_database, accounts=SECOND_ACCOUNT))
     for second in (False, True):
-        refused = logged_in(app, second=second).post(RUN)
+        client = logged_in(app, second=second)
+        refused = client.post(RUN)
         assert (refused.status_code, refused.json()) == (409, NO_KEY)
+        assert client.get(STATUS).json()["configured"] is False
     app.state.engine.dispose()

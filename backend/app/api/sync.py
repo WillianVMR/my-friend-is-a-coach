@@ -31,7 +31,7 @@ from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
 from app.auth.accounts import session_athlete
-from app.auth.session import require_session
+from app.auth.session import require_session, session_account
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion import laps
@@ -175,7 +175,8 @@ class StravaStubs(BaseModel):
 
 
 class SyncStatus(BaseModel):
-    # Whether an Intervals.icu API key is set at all.
+    # Whether this account can sync: an Intervals.icu API key is set, and the account is
+    # the owner's, whose key it is (spec 5.6).
     configured: bool
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
@@ -350,7 +351,9 @@ def get_status(
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
     )
     return SyncStatus(
-        configured=settings.intervals_api_key is not None,
+        # By the account and not its athlete, as `only_the_owner` refuses.
+        configured=settings.intervals_api_key is not None
+        and session_account(request) == settings.owner_name,
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
