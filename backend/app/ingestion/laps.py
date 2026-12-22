@@ -155,9 +155,12 @@ def store_laps(session: Session, activity: Activity, answer: schemas.ActivityInt
     """Make the stored laps of one swim what was read. True when anything was written.
 
     The same laps write nothing. Laps that differ in anything replace the swim's
-    rows whole, inside the caller's transaction.
+    rows whole, inside the caller's transaction. An answer with no interval says
+    nothing about the swim: the laps stored stay (spec 7.2).
     """
     given = [_lap_of(interval) for interval in answer.icu_intervals]
+    if not given:
+        return False
     stored = [
         _stored(row)
         for row in session.scalars(

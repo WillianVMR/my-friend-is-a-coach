@@ -329,6 +329,25 @@ def test_the_same_laps_read_again_write_nothing(
     assert [(row.id, row.updated_at) for row in lap_rows(engine, AS_SETS)] == before
 
 
+def test_an_empty_reply_keeps_the_stored_laps(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.SWIM_LAPS_AS_SETS])
+    server.reply(payloads.INTERVALS_AS_SETS)
+    fetch(engine, client)
+    rows = [(row.id, row.updated_at) for row in lap_rows(engine, AS_SETS)]
+    values = laps_of(engine, AS_SETS)
+    assert len(values) == 7
+    read_again(engine)
+    server.reply({**payloads.INTERVALS_AS_SETS, "icu_intervals": []})
+
+    assert fetch(engine, client) == LapsResult(fetched=1)
+    assert [(row.id, row.updated_at) for row in lap_rows(engine, AS_SETS)] == rows
+    assert laps_of(engine, AS_SETS) == values
+    # Read, so it is not asked about again.
+    assert activity(engine, AS_SETS).laps_fetched_at == LATER
+
+
 def test_laps_that_differ_replace_the_swims_rows_whole(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
