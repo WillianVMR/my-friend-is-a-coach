@@ -135,6 +135,16 @@ STRAVA_STUB: dict[str, Any] = {
     "_note": "STRAVA activities are not available via the API",
 }
 
+# Our guess at what the API may return for an activity from Garmin once it no longer
+# passes Garmin's data on: nobody has seen one (**Verify**, spec 7.4). It has a type,
+# which a Strava stub has not, and no duration.
+GARMIN_STUB: dict[str, Any] = {
+    "id": "i100002",  # the id of OUTDOOR_RIDE, so it names a stored activity
+    "start_date_local": "2026-11-22T08:30:00",
+    "type": "Ride",
+    "source": "GARMIN_CONNECT",
+}
+
 WELLNESS_DAY: dict[str, Any] = {
     "id": "2026-11-21",
     "restingHR": 47,

@@ -559,8 +559,15 @@ def _store_wellness(
 
 
 def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any] | None:
-    """The stored fields of an activity, or None when the record has no usable data."""
+    """The stored fields of an activity, or None when the record has no usable data.
+
+    A record with neither a moving nor an elapsed time is empty whatever else it
+    carries (spec 7.4): a stub may keep its type. One of the two is enough, as in an
+    activity typed in by hand.
+    """
     if item.type is None or item.start_date_local is None:
+        return None
+    if item.moving_time is None and item.elapsed_time is None:
         return None
     start_time = item.start_date or item.start_date_local.replace(tzinfo=ZoneInfo(athlete.timezone))
     return {

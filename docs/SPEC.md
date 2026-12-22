@@ -4940,7 +4940,7 @@ system correct.
   changed. One that is not deleted counts among those still there. A usable record
   still restores a deleted activity. Until 2026-12-02 an activity whose record came
   back empty counted as missing.
-- Strava stubs (7.4) are counted in the result and not stored.
+- Stubs (7.4), whatever their source, are counted in the result and not stored.
 - A wellness value that comes back empty does not replace a stored one: resting heart
   rate, HRV, sleep and sleep score (decided on 2026-12-22, for the day Garmin's data
   stops arriving, R20). A zero is a value and does. It holds for a sync and for a
@@ -5161,6 +5161,14 @@ with Intervals.icu's. If they do not, that points to both being counted there.
   The account used so far holds none, so the warning has only been exercised with
   made-up records (**Verify**, 7.1). A stored activity whose record comes back as a
   stub is left as it is, and is not marked deleted (7.2).
+- **What a stub is.** A record without a type, without a start, or with neither a
+  moving nor an elapsed time, whatever else it carries and whatever its source
+  (2026-12-22). One of the two times is enough: an activity typed in by hand may
+  hold nothing more, and it is stored. Before that day a record with a type and a
+  start was never a stub, so an emptied one would have erased the stored activity's
+  values. **Verify** the real form of a Garmin stub, should Intervals.icu stop
+  passing on Garmin's data (R20): nobody has seen one, and the made-up record of the
+  tests, with a type, a start and a source and no duration, is a guess.
 - **Stream checks.** Three checks run on the stored streams of every activity, in
   the pass that computes our numbers (8.9), and each flags the stretches it does
   not trust. Built in stage 2, before the FTP proposal (8.2), which is the first

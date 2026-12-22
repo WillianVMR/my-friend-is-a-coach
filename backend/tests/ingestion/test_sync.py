@@ -1661,6 +1661,102 @@ def test_an_import_leaves_a_deleted_activity_whose_record_comes_back_empty_delet
     assert row_of(engine, "i200001") == before
 
 
+# --- an empty record that carries a type ---------------------------------------------------------
+# What Garmin's activities may come back as (spec 7.4): the form is our guess.
+
+
+def garmin_stub_of(ride: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **payloads.GARMIN_STUB,
+        "id": ride["id"],
+        "start_date_local": ride["start_date_local"],
+        "type": ride["type"],
+    }
+
+
+def test_a_stub_with_a_type_leaves_the_stored_activity_alone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.OUTDOOR_RIDE], [])
+    sync(engine, client)
+    mark_streams_as_read(engine)
+    before = row_of(engine, "i100002")
+
+    serve(server, [payloads.GARMIN_STUB], [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result.stubs_skipped == 1
+    assert result.activities_updated == 0
+    assert row_of(engine, "i100002") == before
+
+
+def test_a_stub_with_a_type_is_not_stored(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.GARMIN_STUB], [])
+
+    result = sync(engine, client)
+
+    assert result.stubs_skipped == 1
+    assert result.activities_created == 0
+    with Session(engine) as session:
+        assert session.scalars(select(Activity)).all() == []
+
+
+def test_a_deleted_activity_whose_stub_has_a_type_stays_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.OUTDOOR_RIDE], [])
+    sync(engine, client)
+    mark_deleted(engine, "i100002", EARLIER)
+    before = row_of(engine, "i100002")
+
+    serve(server, [payloads.GARMIN_STUB], [])
+    result = sync(engine, client)
+
+    assert result.stubs_skipped == 1
+    assert row_of(engine, "i100002") == before
+    assert activity(engine, "i100002").deleted_at == EARLIER
+
+
+def test_a_late_reply_of_nothing_but_stubs_with_a_type_changes_nothing_and_is_not_refused(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, whose(engine), now=EARLIER)
+    before = {ride["id"]: row_of(engine, ride["id"]) for ride in rides}
+
+    serve(server, [garmin_stub_of(ride) for ride in rides], [])
+    result = run_sync(engine, client, whose(engine), now=NOW).result
+
+    assert result.stubs_skipped == 12
+    assert (result.activities_updated, result.activities_deleted) == (0, 0)
+    assert {ride["id"]: row_of(engine, ride["id"]) for ride in rides} == before
+
+
+@pytest.mark.parametrize("duration", ["moving_time", "elapsed_time"])
+@pytest.mark.parametrize("kind", ["Ride", "Swim"])
+def test_an_activity_with_one_duration_and_nothing_else_is_stored(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, kind: str, duration: str
+) -> None:
+    # Typed in by hand: no distance, no heart rate, no recording.
+    typed_in = {
+        "id": "i100009",
+        "start_date_local": "2026-11-22T08:30:00",
+        "type": kind,
+        duration: 1800,
+    }
+    serve(server, [typed_in], [])
+
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_created=1)
+    stored = activity(engine, "i100009")
+    seconds = {"moving_time": stored.moving_seconds, "elapsed_time": stored.elapsed_seconds}
+    assert seconds == {"moving_time": None, "elapsed_time": None, duration: 1800}
+
+
 def test_backfill_keeps_its_outcome_apart_from_the_last_sync(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
