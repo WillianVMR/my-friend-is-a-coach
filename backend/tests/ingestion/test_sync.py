@@ -780,6 +780,7 @@ def test_run_sync_records_when_it_ran_and_what_it_did(
         "activities_unchanged": 0,
         "activities_deleted": 0,
         "stubs_skipped": 0,
+        "garmin_stubs": 0,
         "wellness_created": 2,
         "wellness_updated": 0,
         "wellness_unchanged": 0,
@@ -1685,8 +1686,7 @@ def test_a_stub_with_a_type_leaves_the_stored_activity_alone(
     serve(server, [payloads.GARMIN_STUB], [])
     result = sync(engine, client, now=NOW.replace(hour=18))
 
-    assert result.stubs_skipped == 1
-    assert result.activities_updated == 0
+    assert result == SyncResult(stubs_skipped=1, garmin_stubs=1)
     assert row_of(engine, "i100002") == before
 
 
@@ -1697,8 +1697,7 @@ def test_a_stub_with_a_type_is_not_stored(
 
     result = sync(engine, client)
 
-    assert result.stubs_skipped == 1
-    assert result.activities_created == 0
+    assert result == SyncResult(stubs_skipped=1, garmin_stubs=1)
     with Session(engine) as session:
         assert session.scalars(select(Activity)).all() == []
 
@@ -1714,7 +1713,7 @@ def test_a_deleted_activity_whose_stub_has_a_type_stays_deleted(
     serve(server, [payloads.GARMIN_STUB], [])
     result = sync(engine, client)
 
-    assert result.stubs_skipped == 1
+    assert result == SyncResult(stubs_skipped=1, garmin_stubs=1)
     assert row_of(engine, "i100002") == before
     assert activity(engine, "i100002").deleted_at == EARLIER
 
@@ -1730,9 +1729,24 @@ def test_a_late_reply_of_nothing_but_stubs_with_a_type_changes_nothing_and_is_no
     serve(server, [garmin_stub_of(ride) for ride in rides], [])
     result = run_sync(engine, client, whose(engine), now=NOW).result
 
-    assert result.stubs_skipped == 12
-    assert (result.activities_updated, result.activities_deleted) == (0, 0)
+    assert result == SyncResult(stubs_skipped=12, garmin_stubs=12)
     assert {ride["id"]: row_of(engine, ride["id"]) for ride in rides} == before
+
+
+def test_only_an_empty_record_whose_own_source_is_garmin_connect_counts_as_garmins(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    others = ["STRAVA", "GARMIN", "garmin_connect", None]
+    emptied = [
+        {**payloads.GARMIN_STUB, "id": f"i10002{n}", "source": source}
+        for n, source in enumerate(others)
+    ]
+    # Usable, and from Garmin: no stub at all.
+    serve(server, [payloads.GARMIN_STUB, *emptied, payloads.EASY_RUN], [])
+
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_created=1, stubs_skipped=5, garmin_stubs=1)
 
 
 @pytest.mark.parametrize("duration", ["moving_time", "elapsed_time"])
@@ -1764,7 +1778,8 @@ def test_backfill_keeps_its_outcome_apart_from_the_last_sync(
     run_sync(engine, client, whose(engine), now=NOW)
     later = NOW.replace(hour=18)
 
-    serve(server, [payloads.STRAVA_STUB, *RIDES, *rides_in_march(3)], DAYS)
+    emptied = {**payloads.GARMIN_STUB, "id": "i100010"}
+    serve(server, [payloads.STRAVA_STUB, emptied, *RIDES, *rides_in_march(3)], DAYS)
     backfill(engine, client, now=later)
 
     with Session(engine) as session:
@@ -1779,7 +1794,8 @@ def test_backfill_keeps_its_outcome_apart_from_the_last_sync(
         "activities_updated": 0,
         "activities_unchanged": 2,
         "activities_deleted": 0,
-        "stubs_skipped": 1,
+        "stubs_skipped": 2,
+        "garmin_stubs": 1,
         "wellness_created": 0,
         "wellness_updated": 0,
         "wellness_unchanged": 2,

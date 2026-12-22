@@ -57,7 +57,7 @@ def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
 
     assert lines == [
         "Last 24 months: 2 activities new, 0 changed, 0 unchanged, 0 marked deleted; "
-        "1 without data (Strava import)",
+        "1 without data, 0 of them from Garmin Connect",
         "Wellness: 2 days new, 0 changed, 0 unchanged",
         "Copies of another activity, set aside: 0",
         "Streams: 1 activities read, 0 refused, 1 waiting",
@@ -88,7 +88,7 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
 
     assert lines == [
         "Last 24 months: 0 activities new, 0 changed, 2 unchanged, 0 marked deleted; "
-        "1 without data (Strava import)",
+        "1 without data, 0 of them from Garmin Connect",
         "Wellness: 0 days new, 0 changed, 2 unchanged",
         "Copies of another activity, set aside: 0",
         "Streams: 0 activities read, 0 refused, 0 waiting",
@@ -98,6 +98,21 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
         "Daily load: 2 days, 0 rows written",
     ]
     assert len(server.requests) == 3  # the profile and the two lists
+
+
+def test_the_command_says_how_many_empty_records_came_from_garmin(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.GARMIN_STUB, payloads.STRAVA_STUB])
+    server.reply([])
+
+    lines = run(engine, client)
+
+    assert lines[0] == (
+        "Last 24 months: 0 activities new, 0 changed, 0 unchanged, 0 marked deleted; "
+        "2 without data, 1 of them from Garmin Connect"
+    )
 
 
 def test_the_command_says_how_many_copies_are_set_aside(
@@ -237,7 +252,7 @@ def test_the_command_marks_as_deleted_as_many_as_it_was_told_to_accept(
     assert exit_code == 0
     assert capsys.readouterr().out.splitlines()[1] == (
         "Last 24 months: 0 activities new, 0 changed, 1 unchanged, 11 marked deleted; "
-        "0 without data (Strava import)"
+        "0 without data, 0 of them from Garmin Connect"
     )
     assert live_activities(engine) == 1
 

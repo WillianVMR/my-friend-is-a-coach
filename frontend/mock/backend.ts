@@ -744,6 +744,7 @@ const FOUND: SyncCounts = {
   activities_unchanged: 31,
   activities_deleted: 0,
   stubs_skipped: 0,
+  garmin_stubs: 0,
   wellness_created: 1,
   wellness_updated: 0,
   wellness_unchanged: 14,
@@ -918,6 +919,7 @@ function syncStatus(history: History, connected: boolean): SyncStatus {
     daily_load_days: any ? DAYS : 0,
     duplicates: any ? 2 : 0,
     strava_stubs: null,
+    garmin_stubs: null,
     refused: sync.refused,
   }
 }
@@ -999,6 +1001,7 @@ function syncBackfill(
     activities_unchanged: first ? 0 : late ? sync.stored - 120 : sync.stored,
     activities_deleted: 0,
     stubs_skipped: 0,
+    garmin_stubs: 0,
     wellness_created: first ? 367 : 0,
     wellness_updated: 0,
     wellness_unchanged: first ? 0 : 367,
@@ -1034,6 +1037,7 @@ function acceptGone(sync: SyncState): Backfill {
     activities_unchanged: sync.stored,
     activities_deleted: gone,
     stubs_skipped: 0,
+    garmin_stubs: 0,
     wellness_created: 0,
     wellness_updated: 0,
     wellness_unchanged: 367,

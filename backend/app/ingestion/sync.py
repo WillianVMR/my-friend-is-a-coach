@@ -80,6 +80,9 @@ _KEPT_WHEN_EMPTY = frozenset({"resting_hr", "hrv", "sleep_seconds", "sleep_score
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
 
+# The `source` Intervals.icu gives an activity that came from Garmin Connect.
+_GARMIN = "GARMIN_CONNECT"
+
 
 @dataclass(frozen=True)
 class SyncResult:
@@ -90,6 +93,8 @@ class SyncResult:
     activities_deleted: int = 0
     # Records without usable data, such as Strava imports (spec 7.4). Not stored.
     stubs_skipped: int = 0
+    # Those among them that came from Garmin Connect, by the record's own source.
+    garmin_stubs: int = 0
     wellness_created: int = 0
     wellness_updated: int = 0
     wellness_unchanged: int = 0
@@ -458,6 +463,9 @@ def _store_activities(
         if (values := _activity_values(item, athlete)) is not None
     }
     counts["stubs_skipped"] += len(fetched) - len(usable)
+    counts["garmin_stubs"] += sum(
+        item.source == _GARMIN and item.id not in usable for item in fetched
+    )
     # An empty record still says the activity is there. A stored one it names is
     # neither gone nor changed: it is left exactly as it is, deleted or not.
     named = {item.id for item in fetched}

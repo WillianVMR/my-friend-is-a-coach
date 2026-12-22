@@ -9,6 +9,7 @@
     "activities_unchanged": 31,
     "activities_deleted": 0,
     "stubs_skipped": 0,
+    "garmin_stubs": 0,
     "wellness_created": 1,
     "wellness_updated": 0,
     "wellness_unchanged": 14,
@@ -20,6 +21,7 @@
     "activities_unchanged": 19,
     "activities_deleted": 0,
     "stubs_skipped": 0,
+    "garmin_stubs": 0,
     "wellness_created": 352,
     "wellness_updated": 0,
     "wellness_unchanged": 15,
@@ -34,5 +36,6 @@
   "daily_load_days": 365,
   "duplicates": 2,
   "strava_stubs": null,
+  "garmin_stubs": null,
   "refused": null
 }

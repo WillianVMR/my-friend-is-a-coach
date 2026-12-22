@@ -2729,6 +2729,9 @@ Intervals.icu connection status and last sync time; and the destination checklis
 - The warning of 7.4 when Intervals.icu holds activities that came through Strava,
   and the reason of the last failed attempt, until a sync or a history import
   succeeds.
+- A warning of its own when activities from Garmin arrive empty (7.4, R20; built on
+  2026-12-22): how many in the last sync and in the last history import, and that
+  what is already stored here stays. Until then they were counted as Strava's.
 - **Sync now.** It runs a sync (7.2) and then fetches what is still waiting, a batch
   at a time, saying how much is left; the notes of the section follow each batch.
   It stops when nothing waits or when a batch moves nothing, and then says that not
@@ -5160,7 +5163,10 @@ with Intervals.icu's. If they do not, that points to both being counted there.
 - Activities imported into Intervals.icu from Strava come back from the API as empty
   stubs, and their webhooks are not sent. Garmin and Zwift must be connected to
   Intervals.icu directly. The Settings screen warns when a stub is seen:
-  `GET /sync/status` reports how many the last sync and the last backfill counted.
+  `GET /sync/status` reports how many the last sync and the last backfill counted,
+  those from Garmin Connect (`garmin_stubs`, by the record's own source, exactly
+  `GARMIN_CONNECT`) apart from the rest (`strava_stubs`), each with a warning of its
+  own (4.4).
   The account used so far holds none, so the warning has only been exercised with
   made-up records (**Verify**, 7.1). A stored activity whose record comes back as a
   stub is left as it is, and is not marked deleted (7.2).
@@ -19354,7 +19360,11 @@ whether this account has a key to use, the `connected` of `GET /intervals/connec
 and null otherwise. Since step A3 of stage 5 the status also counts the pool swims
 waiting for their laps (`laps_pending`) and those whose laps Intervals.icu refused
 (`laps_failed`), and the answer of the sync carries `laps`, the batch of laps that
-followed its streams, null when it could not be fetched (7.2).
+followed its streams, null when it could not be fetched (7.2). `strava_stubs` and
+`garmin_stubs` hold how many empty records the last sync and the last backfill saw,
+without Garmin's and Garmin's alone, each null when both its numbers are 0 (7.4). The
+counts of a run carry `garmin_stubs` within `stubs_skipped`; a run remembered before
+2026-12-22 has none, and reads as 0.
 
 **`POST /sync/backfill`** takes `months`, from 1 to 600 and 24 when left out, and
 `confirm_deletions`, a whole number from 0 and 0 when left out: how many stored

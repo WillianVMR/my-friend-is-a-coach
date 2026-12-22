@@ -72,7 +72,8 @@ def backfill_to_the_end(
         f"Last {months} months: {result.activities_created} activities new, "
         f"{result.activities_updated} changed, {result.activities_unchanged} unchanged, "
         f"{result.activities_deleted} marked deleted; "
-        f"{result.stubs_skipped} without data (Strava import)",
+        f"{result.stubs_skipped} without data, "
+        f"{result.garmin_stubs} of them from Garmin Connect",
         file=out,
     )
     print(

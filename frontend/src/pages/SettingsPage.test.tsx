@@ -504,6 +504,26 @@ describe('the Intervals.icu connection', () => {
     ).toBeInTheDocument()
   })
 
+  it('says that Garmin activities arrive empty, and does not blame Strava', async () => {
+    const { section } = await open({
+      [STATUS]: status({ garmin_stubs: { last_sync: 2, last_backfill: 5 } }),
+    })
+
+    expect(
+      within(section).getByText(
+        'Intervals.icu no longer passes on some of your Garmin activities: 2 in the last sync, 5 in the last history import. What is already stored here stays.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/through Strava/)).toBeNull()
+  })
+
+  it('says nothing about empty activities when none came', async () => {
+    const { section } = await open()
+
+    expect(within(section).queryByText(/no longer passes on/)).toBeNull()
+    expect(within(section).queryByText(/through Strava/)).toBeNull()
+  })
+
   it('says when the last attempt failed and why, until a sync succeeds', async () => {
     const { section } = await open({
       [STATUS]: status({ last_error: 'GET /athlete/0/activities: 503' }),
