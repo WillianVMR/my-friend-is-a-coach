@@ -961,6 +961,8 @@ def test_the_calendar_writes_nothing_with_a_plan(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     store(engine, athlete, MONDAY, BUILD_WEEK)
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(CALENDAR, params=NOVEMBER)
     before = every_table(engine)
 
     api.get(CALENDAR, params=NOVEMBER)

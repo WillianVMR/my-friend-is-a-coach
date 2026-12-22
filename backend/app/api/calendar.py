@@ -59,7 +59,6 @@ from app.api.planned import (
 )
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.goals import EVENT, Discipline, Priority, state_of
-from app.athlete.inputs import the_athlete
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
 from app.athlete.recovery import (
@@ -71,6 +70,7 @@ from app.athlete.recovery import (
     readiness,
 )
 from app.athlete.week import Done, Standing, Week, duration, summarize, weeks_touching
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, Goal, WellnessDay
 from app.db.session import get_session
@@ -295,6 +295,7 @@ def get_calendar(
     start: Annotated[date, Query(alias="from")],
     end: Annotated[date, Query(alias="to")],
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Calendar:
     """What was planned and what was done in a period, by week and day, with what each week
     adds up to on either side.
@@ -308,7 +309,7 @@ def get_calendar(
     try:
         return read_calendar(
             session,
-            the_athlete(session),
+            athlete,
             start,
             end,
             now=request.app.state.clock(),
