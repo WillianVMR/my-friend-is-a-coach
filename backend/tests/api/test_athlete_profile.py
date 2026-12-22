@@ -162,6 +162,8 @@ def test_the_same_sports_twice_write_nothing(
 def test_the_sports_the_athlete_starts_with_sent_again_write_nothing(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(PROFILE)
     before = every_table(engine)
 
     assert put(api, {"sports": ["bike"], "hr_weighting": None})["sports"] == ["bike"]
