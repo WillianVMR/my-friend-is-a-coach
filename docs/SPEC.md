@@ -424,7 +424,7 @@ marker goal beside an A event, as built (part 2)", below).
   swimming event with only a duration have no range: no speed is assumed (R373).
   Since step B2 of stage 5 its page shows it (`GET /goals/{id}/race-day`, 16), the
   Calendar shows the event on its day (4.1), and the coach reads it (`get_race_day`,
-  15.3). Publishing it is part 2 of step B2, not built.
+  15.3). Its legs are published since part 2 of step B2 (2026-12-21; 14.2).
 - **Every discipline** (step 15 of stage 3, part 1, built on 2026-12-08; the
   athlete approved the step's plan that day). An event is of one of four
   disciplines: `cycling`, `running`, `swimming` or `triathlon`. The server sets
@@ -2757,7 +2757,7 @@ between the two (below).
   supports it, with the efforts behind it as a table; how many rides of the
   period still wait for their numbers; and a sentence for the verdict. With no
   ride of the 90 days reaching 20 minutes, it says that there is no estimate.
-  - Since step A5 of stage 5 (backend built, the screen to follow): the estimate
+  - Since step A5 of stage 5 (2026-12-21): the estimate
     from shorter efforts beside it, 95% of the critical power of the efforts from
     3 to 15 minutes, with the efforts behind it and the server's fixed sentence of
     what it assumes; the verdict says which of the two it rests on (`basis`), and
@@ -2771,6 +2771,24 @@ between the two (below).
     show at least this much, so it can be the first FTP.
   - Every number and the verdict are the server's. The screen chooses its
     sentences by the verdict, and the block loads and fails by itself.
+- **What your runs show** (8.3; step A2 of stage 5, 2026-12-21), under the run's
+  thresholds, so only when the profile names the run: the threshold pace the best
+  efforts point to, hills corrected, with how many outdoor runs of which days it
+  comes from; how many runs still wait for their numbers; a sentence for the verdict;
+  the server's sentence of what the pace assumes; and, folded away, the efforts behind
+  it as a table of duration, distance and day. With no pace, the server's sentence of
+  why, what was read, and the efforts there are.
+  - **Use this** is there only when the pace is faster by more than the margin, or
+    when no threshold pace is set. It puts the pace into the threshold pace's form, to
+    be confirmed there with the source `estimated`. In line or slower, the sentence
+    says so and there is no button.
+  - After a confirmation, or a refusal in the server's sentence, what the runs show is
+    asked for again. Its numbers are the server's, and it loads and fails by itself.
+- **What your swims show** (8.4; step A4 of stage 5, 2026-12-21), under the swim's
+  thresholds, so only when the profile names the swim: the same for the CSS that the
+  fastest 400 m and 200 m laps give, with how many pool swims it comes from, how many
+  still wait for their laps, and the laps behind it as a table of distance, time and
+  day. **Use this** puts the CSS into the CSS's form, under the same rule.
 - **A note at the FTP** names the value when one is proposed, and leads to what
   the rides show.
 - **What reads the thresholds,** and the section says so: the load of a ride is
@@ -4680,7 +4698,7 @@ account, so that case stays marked **Verify**.
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
 | Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). An activity also carries Intervals.icu's heart-rate load, `hr_load`, and the LTHR, maximum heart rate and resting heart rate it was worked out with, `lthr`, `athlete_max_hr` and `icu_resting_hr`; on the local copy read on 2026-12-07 all four are JSON numbers where present, and `hr_load_type` is `HRSS` on every activity with a heart-rate load. Since step 4 of stage 3 the sync keeps the four, where they are JSON numbers, as `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr` (6, 8.5, 8.8); anything else there, text or nothing, is kept as nothing. A run also carries Intervals.icu's grade-adjusted pace, `gap`; since step A1 of stage 5 the sync keeps it, where it is a JSON number, as `intervals_gap` (6, 8.3). Its unit is not documented: **Verify**. The measuring command of 8.3 prints, as counts, where its values lie against each run's own average speed read as metres per second, seconds per kilometre and minutes per kilometre, and reads it as metres per second, the unit of the record's other speeds, until that is settled. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
-| Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18). An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers; the sync stores `pool_length` as `pool_length_m` (6). **Settled on 2026-12-18** by the athlete's run of `check --laps` (below), counts only: of 42 swims in 90 days, 40 pool swims, all 40 answered and none refused; the record carried `pool_length` on 40, `lengths` on 39 and `icu_lap_count` on 40, as numbers; a swim had one interval on 3, 2 to 5 on 16, 6 to 20 on 15 and 21 to 60 on 6; 190 intervals were `WORK` and 177 `RECOVERY`; as many intervals as `icu_lap_count` on 29 of 40, as many as `lengths` on 0 of 39; every interval carried a distance on 3 swims of 40, every moving time was above zero on 40 of 40; an interval of 200 m or longer on 30 swims, of 400 m or longer on 24. So a pool swim's intervals are its sets and its rests, on most swims the device's own laps, never its lengths. Since step A3 they are stored as given (`activity_lap`, 6; 7.2). **Verify**: whether a work interval's distance is a whole number of pool lengths (R361) |
+| Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18). An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers; the sync stores `pool_length` as `pool_length_m` (6). **Settled on 2026-12-18** by the athlete's run of `check --laps` (below), counts only: of 42 swims in 90 days, 40 pool swims, all 40 answered and none refused; the record carried `pool_length` on 40, `lengths` on 39 and `icu_lap_count` on 40, as numbers; a swim had one interval on 3, 2 to 5 on 16, 6 to 20 on 15 and 21 to 60 on 6; 190 intervals were `WORK` and 177 `RECOVERY`; as many intervals as `icu_lap_count` on 29 of 40, as many as `lengths` on 0 of 39; every interval carried a distance on 3 swims of 40, every moving time was above zero on 40 of 40; an interval of 200 m or longer on 30 swims, of 400 m or longer on 24. So a pool swim's intervals are its sets and its rests, on most swims the device's own laps, never its lengths. Since step A3 they are stored as given (`activity_lap`, 6; 7.2). Whether a work interval's distance is a whole number of pool lengths, a **Verify** then, was answered by the probe's further questions: 177 of 182 were (R361, R418) |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it. Settled for the swim on 2026-12-07, by the swims' own threshold pace (below, R49); **Verify** for the run in our own account |
@@ -5325,7 +5343,14 @@ are defaults the athlete has not reviewed (R9).
       that long; if some were not, it can be too high or too low."
     - How it would have stood on the local copy is measured by `python -m
       app.athlete.ftp_check` (counts only, read-only, the columns of migration 0006
-      alone); the checker runs it, and its counts are recorded here once taken.
+      alone). Run by the checker on the local copy on 2026-12-18, on the step's branch
+      before its merge (`f2bb951`), over 365 days, each with its own 90 days: 134 rides
+      with a power curve; both estimates on 365 days, the one from shorter efforts only
+      on 0. By critical power over the best 20 minutes: below 0.92 on 115 days, 0.92 to
+      0.98 on 51, 0.98 to 1.02 on 179, 1.02 and above on 20. The estimate from shorter
+      efforts stood above the FTP in use by the margin (more than 2%) on 0 days, and
+      neither estimate was proposed on any: over that year the step would have proposed
+      nothing.
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -15498,9 +15523,9 @@ The tools are thirteen since step B2 of stage 5 (`get_race_day`, after
 (`TOOLS`, `app/chat/tools/`), the two of step C3 last, so what a provider is told
 about them is the same bytes on every request; the change of step C3 changed them
 once, so the thinking kept from conversations started before its deploy is dropped
-once, as each request asks (`drop_block`, 15.5, R72). Nine only read since step 10
-of stage 4 (eight before), and one,
-`propose_brief`, drafts (below). Each reads what a screen reads: it calls the public read of the route module behind that
+once, as each request asks (`drop_block`, 15.5, R72). Ten only read since step B2 of
+stage 5 (nine since step 10 of stage 4, eight before), and three draft:
+`propose_brief`, `propose_sessions` and `propose_changes` (below). Each reads what a screen reads: it calls the public read of the route module behind that
 screen (a `read_*` function in `app/api/`), and selects and renames the fields of
 its answer. It works out no number (D1, D2), so the coach and the screens cannot
 disagree. A value goes out as the read gives it, at full precision: nothing is
@@ -24979,7 +25004,7 @@ whose key is another athlete's is refused; the login page asks for a name, and n
 one account is shown to the next. `backend/tests/api/test_whose_athlete.py` walks the
 routes of the application and fails, by name, for one that works for no session's
 athlete and is not on its written list. A second account has no athlete and no
-Intervals.icu before step D2, each athlete's own key (R427).
+Intervals.icu before step D2, each athlete's own key (R427). Merged with step D2 (below).
 
 Step D2, each account's own Intervals.icu key. Approved by the athlete on 2026-12-22 with
 the plan ("Approve as written", pick 3a) and built that day on `stage-5/credentials`:
@@ -24995,6 +25020,29 @@ OAuth is not built (5.6). R427 closed, R431 to R435 opened. Tested with two acco
 with a key and an Intervals.icu of its own, made up (`tests/api/two_keys.py`): the first
 syncs in either order, and the walk of the jobs. For the athlete after the deploy: set
 `CREDENTIALS_KEY` on Render (`docs/deploy.md`), without which no key can be saved.
+
+Steps D1 and D2 merged by the athlete on 2026-12-22 at 16:28 UTC: pull request 105 (step
+D1, `stage-5/accounts`, head `f8e5388`) and pull request 106 (step D2,
+`stage-5/credentials`, head `66763e5`). Pull request 106 was built on 105 and held its
+commits, so one merge, `fc0078a`, brought both, with the tree of `66763e5`, and one
+deploy runs migrations 0040 and 0041. The checker's runs on `66763e5`: the whole backend
+suite, 11,067 passed; the run without a database, 7,553 passed; ruff, format and mypy
+clean; the frontend's 1,608 tests passed, and its lint, format, type check and build
+clean; the key section of Settings looked at in the mock at phone and desktop width. No
+real call to Intervals.icu or to a model was made.
+
+CI on `main` at `fc0078a` passed on 2026-12-22 at 16:55 UTC. Render's automatic deploy
+began then and was a success at 16:57 UTC, by its deployment record on GitHub; it ran
+migrations 0040 and 0041 in one start. Seen by the checker at 17:26 UTC, through public
+reads only: the public schema holds `GET /api/v1/intervals/connection` and `PUT` and
+`DELETE /api/v1/intervals/key`, and a route behind the login answers `401` without a
+session, with `Cache-Control: no-store`. Not seen: the health route's own answer. `GET
+/health` answered `204` with no body, and so did `/healthz`, a path the application does
+not have. That answer comes neither from the service nor from its host: a web-protection
+program on the machine the look was made from answers these paths itself (seen at 17:35
+UTC: the connection is signed by the program's own certificate authority, and the answer
+carries none of the host's headers, while the schema's answer on the same connection
+carries them all). Nothing says that the route's own answer is wrong (R436).
 
 Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
@@ -25042,7 +25090,8 @@ Acceptance: the tests on made-up runs (a hilly run's load against the same run o
 flat, a run with a factor of older formulas, an indoor run, a second rebuild writing
 nothing, the check's records and counts, the key run uphill inside its range by
 grade-adjusted pace and below it by recorded pace, the routes); R12 closed, R351 to
-R354 opened.
+R354 opened. Both halves and the screens merged as pull request 97 (`e6500e2`) on
+2026-12-21.
 
 #### Step A2 — Threshold pace from critical speed
 
@@ -25054,12 +25103,12 @@ A1's branch: a run's best efforts as recorded and flat-equivalent
 and its verdict, with the two ways of choosing the efforts
 (`app/athlete/critical_speed.py`); and the measuring command
 `app.athlete.speed_check` (8.3, 8.8). No migration: `activity_curve.kind` is held by no
-constraint. The checker's recommended picks, which the athlete has yet to confirm:
-which efforts feed the fit is settled by the measurement's counts and accepted by the
-athlete, so both are built; only a faster pace is ever proposed. Every limit of 8.3's
-entry waits for the same acceptance. No route, no screen and no threshold written in
-this half: the proposals' route and screen are another step's, and this step's are
-added after it merges.
+constraint. The checker's recommended picks, settled by the athlete on 2026-12-21
+(below): which efforts feed the fit is settled by the measurement's counts and accepted
+by the athlete, so both are built; only a faster pace is ever proposed. Every limit of
+8.3's entry waited for the same acceptance, which named the fit's and the margin and not
+the rest (below). No route, no screen and no threshold written in this half: they came
+with the second half and its screen, in the same pull request.
 
 The second half, the backend (2026-12-21), on the same branch with steps A1, A3, A5
 and the race day merged in. The athlete's pick of 2026-12-21: "Hill-corrected, every
@@ -25073,9 +25122,11 @@ its example in `athlete-threshold-proposals.json` worked out by hand and checked
 first pace taken with none in force were accepted by the athlete on 2026-12-21, as
 built ("Accept as built"); the local history could not try them (R393), so the first
 real proposals come from production, and the constants the question did not name (the
-hole's, the fall's, the band of the way not chosen) stay proposed. Not yet: the
-screen (a frontend writer follows; until then the frontend's type check fails on the example), the weekly report and the coach naming the proposal (step
-A6). Risks R393 to R395.
+hole's, the fall's, the band of the way not chosen) stay proposed. The screen, "What
+your runs show" on Settings, with the frontend's type and the stand-in's scenes, followed
+the same day on the same branch (`f0496f8`). Merged as pull request 100 (`69dcc56`) on
+2026-12-21. The weekly report and the coach name the proposal since step A6 (pull request
+103). Risks R393 to R395.
 
 **Step A3, a pool swim's laps read** (begun 2026-12-18). Plan approved by the
 athlete on 2026-12-18 ("Approve as written"), on branch `stage-5/swim-laps`. A swim's recording gives no pace by the second (R294), so
@@ -25090,7 +25141,8 @@ The step reads a pool swim's laps from Intervals.icu, in two pieces.
   interval a swim, no intervals, a refused swim. Nothing is stored; no migration.
 - **The probe's run** (the athlete, 2026-12-18): a pool swim's intervals are its sets
   and its rests, on most swims the device's own laps, never its lengths; the counts
-  are in 7.1, and the call's **Verify** is settled but for whole pool lengths (R361).
+  are in 7.1, and the call's **Verify** is settled but for whole pool lengths, which the
+  probe's further questions answered since (R361).
 - **Piece 2, the laps stored** (built): migration 0038 (`activity_lap`, and on
   `activity` `laps_fetched_at`, `laps_error`, `pool_length_m`, the last filled from
   the stored payload so the next sync changes nothing); the pass `app.ingestion.laps`
@@ -25099,8 +25151,9 @@ The step reads a pool swim's laps from Intervals.icu, in two pieces.
   `GET /sync/status`, `laps` on the answers of `POST /sync/run` and
   `POST /sync/streams`; Sync now goes on while laps wait, and Settings says how many
   pool swims wait for their laps and whose were refused. The pool-swim rule is one,
-  in `sport.py`, which the probe and the pass both read. Nothing reads the laps yet.
-  Risks R359 to R361.
+  in `sport.py`, which the probe and the pass both read. Nothing read the laps in this
+  step; step A4 reads them (below). Risks R359 to R361.
+- **Merged** as pull request 99 (`186dc09`) on 2026-12-21.
 
 **Step A4, the swim's CSS proposed from laps** (2026-12-21). Plan approved by the
 athlete on 2026-12-21 ("Approve as written") with pick (a): the fastest 400 m and the
@@ -25115,22 +25168,25 @@ its example in `athlete-threshold-proposals.json`, worked out by hand and checke
 `tests/api/test_examples.py` (16); the measuring command `app.athlete.css_check`. No
 migration. The guards' 2% and 12% and the verdict's 2% were accepted by the athlete on
 2026-12-21, as built ("Accept as built"); they are still the writer's own arithmetic,
-not sourced, and nothing real was measured before the deploy (R414, R415). Not yet: the screen, the frontend's type and the stand-in (a frontend writer follows;
-until then the frontend's type check fails on the example), the weekly report and the
-coach naming the proposal (step A6), and the measurement on real laps, after the
-deploy. Risks R414 to R419.
+not sourced, and nothing real was measured before the deploy (R414, R415). The screen,
+"What your swims show" on Settings, the frontend's type and the stand-in followed the same
+day on the same branch (`b308933`; R419 closed). Merged as pull request 101 (`f3c153c`) on
+2026-12-21. The weekly report and the coach name the proposal since step A6 (pull request
+103). Not yet: the measurement on real laps, after the deploy. Risks R414 to R419.
 
 **Step A5, the FTP estimated from shorter efforts too** (begun 2026-12-18). Stage
-pick 2a. The backend is built on `stage-5/ftp-shorter-efforts`, not pushed: a
+pick 2a. The backend is built on `stage-5/ftp-shorter-efforts`: a
 second estimate (8.2), the verdict's basis, taking it (3.1, R379), the route's fields
 (16), the weekly report's rule (13.3) and the coach's `ReportProposal`, and the
-measuring command `python -m app.athlete.ftp_check`. The screen follows from the
-example. The numbers (the share 0.95, at least 3 durations, the shortest at most 5
+measuring command `python -m app.athlete.ftp_check`. The screen followed from the
+example on the same branch (`c20d388`, `260542a`). Merged as pull request 98 (`588975b`)
+on 2026-12-21. The numbers (the share 0.95, at least 3 durations, the shortest at most 5
 minutes, the longest at least 12) and the checker's pick 1a, that the estimate may be
 taken as the FTP with one confirmation, were accepted by the athlete on 2026-12-21, as
 built ("Accept, may be taken"); R380's acceptance closed with them. Open before it
 merges: the checker runs the measure on the local copy and its counts are recorded in
-8.2.
+8.2. The counts were taken on 2026-12-18 and are recorded in 8.2 since the close-out of
+the stage.
 
 **Step A6, the weekly report and the coach name the run's and the swim's proposals**
 (2026-12-21). Plan approved by the athlete on 2026-12-21 ("Approve as written"), with
@@ -25146,9 +25202,10 @@ naming the three proposals, and one sentence of the prompt names them (15.3). Th
 prompt and the description change the bytes every request to the provider holds
 (R402); no schema changes. No migration: a report is stored as JSON.
 Every read of the weekly rules now reads the two assessments too (seven statements
-more), Generate's and the coach's drafts' included, which use neither. Not yet: the
-screen's two lines and the three examples (a frontend writer, the same day). Risks
-R421 to R424.
+more), Generate's and the coach's drafts' included, which use neither. The screen's two
+lines (`30f5bbe`) and the three examples, with both proposals (`30f5bbe`, `203bcee`),
+followed the same day on the same branch. Merged as pull request 103 (`f54d8d3`) on
+2026-12-21. Risks R421 to R424.
 
 **Step B2, part 1: a race day read by the screens and the coach** (begun on
 2026-12-18, built in parallel with other steps of stage 5, on
@@ -25182,8 +25239,10 @@ percentage being the frontend's formatting; units in the field names.
   1 draft with valid arguments, no tool called twice in one answer: held.
   Observations that fail nothing: the longest silence was 13.8 seconds, in the third
   question's last call; the last draft's reason held no number.
-- Not yet: the frontend's page and the Calendar's mark (another writer), the record of
-  the checks, and part 2 (publishing a race day).
+- The frontend's page (`8941e84`), the Calendar's mark (`ba43968`) and the way from
+  Settings (`1cf3a5f`) followed the same day on the same branch. Merged with step B1 as
+  pull request 96 (`1771778`) on 2026-12-18. Part 2 (publishing a race day) is below. Not
+  yet: the record of the checks.
 
 **Step B2, part 2: a race day's legs published** (approved by the athlete on
 2026-12-21 with both recommended picks: the legs inside the Publish there is, beside the
@@ -25211,7 +25270,44 @@ sessions, and a probe first; on `stage-5/race-day-published`).
   The athlete decided on 2026-12-21 that a triathlon's swim is sent as open water
   (R404, closed). Risks R405 to R408. The matrix row of a race day (14.5) is not
   walked.
-- Not yet: the screens (the frontend's branch).
+- The screens followed the same day on the same branch: a race day's legs in Publish and
+  on the race day's page (`da4cef0`, `339ae5d`). Merged as pull request 102 (`f63e573`) on
+  2026-12-21.
+
+**Stage 5 is closed** with this pull request. What was built, each step with its pull
+request:
+
+- A1, grade-adjusted run pace: 97.
+- A2, a run's threshold pace proposed from critical speed: 100.
+- A3, a pool swim's laps stored: 99.
+- A4, the swim's CSS proposed from laps: 101.
+- A5, the FTP estimated from shorter efforts too: 98.
+- A6, the weekly report and the coach name the run's and the swim's proposals: 103.
+- B1, a race day and its numbers (9.8, 10.6), and B2, part 1, its page, the Calendar and
+  the coach: 96.
+- B2, part 2, a race day's legs published: 102.
+- D1, the login per athlete: 105.
+- D2, each account's own Intervals.icu key: 106.
+- Beside the steps, the fix of the deploys that did not start on 2026-12-21 (5.4, R425,
+  R426): 104, merged that day at 22:12 UTC (`a64eef3`), its automatic deploy a success at
+  22:47.
+
+Decided out: the own Google Calendar integration, by the athlete on 2026-12-18 (14.6);
+and OAuth with Intervals.icu, not built (5.6).
+
+What stays open:
+
+- The athlete sets `CREDENTIALS_KEY` on the host before any account can save a key
+  (`docs/deploy.md`).
+- The athlete's looks still owed: what a watch shows for a race leg (14.5); the laps
+  fetched and the first real run and CSS proposals in production (R393, R414).
+- Why two automatic starts hung on 2026-12-21 is unknown (R426).
+- A program between the browser and the service may answer `/health` itself, which the
+  frontend asks to know that the server is awake (R436).
+- Proposed and not accepted: the run's limits on holes and falls in a recording, 30 s and
+  1 m, and the band 0.98 to 1.02 of the way not chosen (8.3). Named by no acceptance: the
+  swim's lap tolerances, a quarter of a metre and a hundredth of a length, which are the
+  laps probe's, and a first CSS taken with none in force (8.4).
 
 ---
 
@@ -25243,7 +25339,7 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Closed in step 6 of stage 4 (2026-12-17) by ruling 1 of 13.3: the job works out the week it judges from the athlete's today, the latest week whose Sunday is today or earlier, so a run on either side of the athlete's midnight, a late run or a run by hand judges the same week (a test holds Monday 00:27 UTC for an athlete still on Sunday and one already on Monday). The cron lines are in UTC and the `timezone` key is not relied on; it stays unconfirmed (5.5) |
-| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak. Since step A5 of stage 5 (built, numbers accepted by the athlete on 2026-12-21) an estimate from shorter efforts, 95% of the critical power of the efforts from 3 to 15 minutes, speaks where the 20-minute one is absent or not above, so the bike can show progress without an all-out 20 minutes; how it would have stood on the year is measured by `app.athlete.ftp_check` (8.2) |
+| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak. Since step A5 of stage 5 (built, numbers accepted by the athlete on 2026-12-21) an estimate from shorter efforts, 95% of the critical power of the efforts from 3 to 15 minutes, speaks where the 20-minute one is absent or not above, so the bike can show progress without an all-out 20 minutes; measured by `app.athlete.ftp_check` on the local copy on 2026-12-18, it would have proposed nothing over the year either (8.2) |
 | R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Closed on 2026-12-03, decided by the athlete in the plan of step 9 of stage 2: the methodology file's taper rules, two weeks in the Polarized file, and the event's duration is not read. When the plan has fewer weeks than the taper, the taper keeps its last weeks (3.2, 9.4, 10.2) |
 | R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: the sports practiced are set on Settings and stored on the athlete's row, any of bike, run and swim, at least one, the bike alone to start with, and a save is just the new set (3.1, 4.4, 6, 16). What it left: nothing read them yet. Since step 9 of stage 3 the planner can plan any set of the three sports given it, and reads no profile. Since step 10 of stage 3 (2026-12-07) Generate plans the profile's sports, whatever the event, the base names them (3.2), and a practiced sport that no window allows is missing (4.4): the sports practiced decide which sessions a plan has. Nothing of this risk still stands; which models read them is said with each model (8) |
 | R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: `GET/PUT /athlete` is built (16), and the Profile section of Settings reads and sets the sports practiced (R27, 4.4). What it leaves: the time zone stays Intervals.icu's. The sync copies it at each sync, Settings shows it and says that it is changed there, and no route sets it. Units are metric and are not collected (3.1) |
@@ -25533,9 +25629,9 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R352 | The grade factor is a straight average of the cost over distance, and time plays no part (8.3); a run's load reads the factor as one number over the run. Found in step A1 of stage 5 | A run that climbs slowly and descends fast is weighted by distance, not by time, so its graded average speed differs from one weighted by time; the key run's work, read second by second, does not have this | Open: the measurement on 4 runs agreed within 2% on 2; a fifth of runs within 5% says it is near enough for now |
 | R353 | A key run's work read by grade-adjusted pace (13.1) uses the recorded speed times the ratio at each second, and the speed channel is Intervals.icu's smoothed speed while the slope is over 100 m of distance; on a steep short climb the two are not aligned. Found in step A1 of stage 5 | A second near the foot or the top of a short steep climb may be read faster or slower than it was on the flat, which moves a few seconds across a range's end | Open: the share in range gives no verdict on the page (13.1); a key session's level reads only whether more than half was below |
 | R354 | The coach's `get_planned_session` does not give by which pace a key run's work was read (`pace_read`); only the page does. The brief of step A1 of stage 5 named no change to that tool. Found in step A1 of stage 5 | The coach's seconds in, below and above the range are read the same way as the page's, by grade-adjusted pace outdoors; only the sentence saying so is missing, so the coach cannot tell the athlete by which pace the work was read | Open: a field of the tool, and its test, are a small follow-up when the checker asks |
-| R359 | A pool swim's intervals are not always the device's laps: as many intervals as `icu_lap_count` on 29 pool swims of 40 in the probe of 2026-12-18, so on at least 11 Intervals.icu drew them otherwise (step A3 of stage 5) | Whatever reads `activity_lap` as the laps the athlete pressed, such as a best 400 m found in them (A4), can read a set split or joined | Open: the laps are stored as given and nothing reads them yet; the step that reads them says how it treats a swim whose count differs |
-| R360 | A lap's distance may be missing: every interval carried a distance on only 3 pool swims of 40 in the probe | A lap with no distance cannot be a best distance, and a sum of the laps falls short of the swim | Open: stored empty, never guessed; the step that reads the laps decides what a lap without a distance is worth |
-| R361 | Whether a work interval's distance is a whole number of pool lengths is not known: the probe's test asked it of every interval, and it held on 0 of 40 swims, rests and missing distances included | A best 400 m read from a lap of 398.7 m would be off by its rounding | **Verify**: a second probe asks it of work intervals with a distance; nothing built in step A3 assumes it |
+| R359 | A pool swim's intervals are not always the device's laps: as many intervals as `icu_lap_count` on 29 pool swims of 40 in the probe of 2026-12-18, so on at least 11 Intervals.icu drew them otherwise (step A3 of stage 5) | Whatever reads `activity_lap` as the laps the athlete pressed, such as a best 400 m found in them (A4), can read a set split or joined | Open: the laps are stored as given. Since step A4 of stage 5 (2026-12-21) they are read for the CSS proposed from laps, as Intervals.icu draws them (8.4, R418); 8.4 does not treat a swim whose count differs apart |
+| R360 | A lap's distance may be missing: every interval carried a distance on only 3 pool swims of 40 in the probe | A lap with no distance cannot be a best distance, and a sum of the laps falls short of the swim | Settled by step A4 of stage 5 (2026-12-21): stored empty, never guessed, and the CSS from laps reads only laps of exactly 400 m or 200 m, so one with no distance never counts (8.4) |
+| R361 | Whether a work interval's distance is a whole number of pool lengths is not known: the probe's test asked it of every interval, and it held on 0 of 40 swims, rests and missing distances included | A best 400 m read from a lap of 398.7 m would be off by its rounding | Settled by the probe's further questions, asked of work laps: 177 of 182 a whole number of pool lengths (R418). The CSS from laps reads only those that are (8.4) |
 | R369 | The race day's numbers (9.8) and the checker's recommendations on the proposal's eight open points (10.6) were proposed on 2026-12-18. About 3 rest on a study with coaches beside it, about 33 on coaches only and about 41 on no published source, by the proposal's count, and the file says so beside each. Found in step B1 of stage 5 | A race day that misstates what a race asks | Acceptance: closed on 2026-12-18, when the athlete accepted the numbers and the eight rulings as built ("Accept as built"), the day written in the file's header and the hash pinned again. What stays open is that most numbers rest on coaches or on no published source, as R187 says of the race paces: closed by a study that measures them, read and the numbers reviewed again |
 | R370 | Whose threshold heart rate (the checker's ruling 8): Strauss's bike LTHR is a 40-minute time trial's and his run LTHR a 10 km's; Mosley's are a one-hour effort's; the application's are the athlete's confirmed values, tested differently. The sprint's and the olympic's heart rates assume they are the same. Found in step B1 of stage 5 (9.8) | A heart rate range a few beats off what its source meant | Open |
 | R371 | The extreme bands keep their ranges (the checker's ruling 7): a run of 50 to 1,000 km (0.70–0.80, ceiling 0.89) and a swim under 800 m (CSS − 4 to − 1) or over 30 km (+ 20 to + 30) take numbers no source gives for the whole band. Found in step B1 of stage 5 (9.8) | A very long or a very short event gets a range that may not fit it | Open |
@@ -25544,7 +25640,7 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R374 | A race day is no planned session (the checker's ruling 2): its ride outdoors by heart rate above low intensity is refused by 10.5 only for a planned key ride, and nothing validates a race day. Its ride's FTP equivalent cannot be ridden by power on the athlete's road bike, which has no power meter (1.4). Heart rate lags in a short effort; a triathlon's ride has no known duration, so the sentence that says so is never on it. Found in step B1 of stage 5 (10.6) | In a sprint's ride, or a surge of a warm-up, the heart rate reads below its range in the first minutes whatever the effort | Open |
 | R375 | A warm-up says nothing of the time between it and the start, nor whether the course allows a swim before an open-water start (R51); a custom triathlon takes the warm-up of the row its ride takes, a pick no source gives. Found in step B1 of stage 5 (9.8) | A warm-up that cannot be done as written on the day | Open |
 | R379 | An FTP taken from the estimate from shorter efforts is stored with the source `estimated`, like one from the best 20 minutes: the threshold table's check allows three sources, and step A5 of stage 5 made no migration (3.1, 8.2) | Which estimate an FTP came from cannot be told later from its row; a screen or the coach that lists the FTP's history cannot say "from shorter efforts" | Open. A fourth source, or a column for the basis, needs a migration and a ruling; until then the verdict's basis is said only while the proposal is read |
-| R380 | The estimate from shorter efforts rests on best efforts from rides, not on trials, and its numbers (0.95, 3 durations, 5 and 12 minutes) were proposed on 2026-12-18 (8.2) | An effort ridden below its limit moves the fit's critical power, in a direction no published source gives; the estimate can be too high or too low | Acceptance: closed on 2026-12-21, when the athlete accepted the numbers and the checker's pick 1a as built ("Accept, may be taken"). Open: that the estimate rests on best efforts and not on trials, and that some of its numbers rest on abstracts or on the proposal's own arithmetic, as the comments in `app/athlete/ftp.py` say beside each. The screen says so in the server's fixed sentence; `app.athlete.ftp_check` measures how the estimate lies against the 20-minute one on the local copy |
+| R380 | The estimate from shorter efforts rests on best efforts from rides, not on trials, and its numbers (0.95, 3 durations, 5 and 12 minutes) were proposed on 2026-12-18 (8.2) | An effort ridden below its limit moves the fit's critical power, in a direction no published source gives; the estimate can be too high or too low | Acceptance: closed on 2026-12-21, when the athlete accepted the numbers and the checker's pick 1a as built ("Accept, may be taken"). Open: that the estimate rests on best efforts and not on trials, and that some of its numbers rest on abstracts or on the proposal's own arithmetic, as the comments in `app/athlete/ftp.py` say beside each. The screen says so in the server's fixed sentence; `app.athlete.ftp_check` measured on 2026-12-18 how the estimate lies against the 20-minute one on the local copy (8.2) |
 | R389 | A run's best efforts rest on its distance stream as stored. A jump of position that the stream carries as distance inside ordinary sampling (10 s or less) is not looked for: only a fall of the distance and a hole longer than 30 s refuse a recording (8.3). Found in step A2 of stage 5 | A false fast stretch would raise a best effort and could make a faster pace a proposal | Open. The measurement prints refusals as counts; a ceiling on speed between samples is the fix if the counts or a proposal show one |
 | R390 | The fit takes every stored duration from 3 to 30 minutes, each weighing the same. On the bike the 20-minute effort carried 57% of a fit's weight from 3 to 20 minutes (8.2), and the longest efforts here may carry as much | Critical speed may lean on the 20 to 30-minute efforts and largely repeat them | Open. The limits were accepted by the athlete on 2026-12-21, as built, without counts (R393); to be read against the first real proposals |
 | R391 | Intervals.icu's threshold pace is read from the payload of the day's latest run as metres per second where it lies from 1000/600 to 1000/150 m/s. Its unit for a run is a Verify (R49); a value in minutes per kilometre from 2.5 to 6.67 lies in the same range | The measurement's tally could hold paces read in the wrong unit | Open. Settled with R49 |
@@ -25556,7 +25652,7 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R400 | A race day reads the thresholds in force on the athlete's today, not on the event's day, and every threshold whatever the athlete's sports (step B2 of stage 5) | A threshold expected to change before the event is not foreseen; a leg of a sport the profile does not name is worked out all the same | Shown with `basis`, which says the numbers are today's; the page is read again as the day comes |
 | R401 | A past event has no race day (the checker's ruling): the Calendar lists it with `state` past and no link, and what its race day said is not kept | The athlete cannot look back at the ranges an event was raced at | Accepted for part 1; a record of the race day, if wanted, is a later step |
 | R402 | A thirteenth tool changes the tools every request to the provider holds (step B2 of stage 5): the bytes cached before its deploy are not read again, once, and a schema the provider refuses would break every turn (as C4 did) | The coach fails in production | `get_race_day`'s arguments are one nullable date, sent not strict as every tool is (R263); the athlete runs the real-call check before the push. Run by the athlete on 2026-12-18 with the thirteen tools sent (`python -m app.chat.check`): all three questions held (15.5). Open until the deploy: one run settles nothing about how reliably |
-| R403 | How Intervals.icu reads a step by distance is not verified (step B2 of stage 5, part 2): a race leg's text has one step in `mtr` or in kilometres, a decimal such as `21.097km` among them, and plain lines after it; nothing published so far had a step in kilometres (14.3) | A leg is read with no length, the wrong length, or no target, and the watch shows it so | Closed on 2026-12-21: the athlete's run of the probe of race legs (14.2, "Confirmed") read each of the three legs, `1500mtr`, `40km` and `10km`, as a workout of one step with our distance and its pace or heart-rate target, for an open-water swim, a ride and a run. Open: a decimal distance (only whole kilometres were sent), what a watch shows of such a workout (the race-day row of the 14.5 matrix is not walked), and the swim leg brought no load back |
+| R403 | How Intervals.icu reads a step by distance is not verified (step B2 of stage 5, part 2): a race leg's text has one step in `mtr` or in kilometres, a decimal such as `21.097km` among them, and plain lines after it; nothing published so far had a step in kilometres (14.3) | A leg is read with no length, the wrong length, or no target, and the watch shows it so | Closed on 2026-12-21: the athlete's run of the probe of race legs (14.2, "Confirmed") read each of the three legs, `1500mtr`, `40km` and `10km`, as a workout of one step with our distance and its pace or heart-rate target, for an open-water swim, a ride and a run. The decimal distance, not sent in that run, was read as ours in a second one the same day (R420, closed). Open: what a watch shows of such a workout (the race-day row of the 14.5 matrix is not walked), and the swim leg brought no load back |
 | R404 | No race leg was sent as an open-water swim (step B2 of stage 5, part 2, a ruling of piece 1): neither the race-day file nor a stored goal says where a swim is raced | A swim raced in open water arrives on the watch as a pool swim | Closed by the athlete on 2026-12-21 ("Open water for triathlons"): a triathlon's swim leg is sent as `OpenWaterSwim`, a swimming event's as `Swim`. A swimming event raced in open water still arrives as a pool swim; a field of the event, if wanted, is a later step |
 | R405 | `race_leg_published.goal_id` is no foreign key (step B2 of stage 5, part 2, a ruling of piece 2), so the row outlives a deleted goal and its event can still be removed | A row could name a goal that no longer exists; nothing else ties the two | No route deletes a goal (16); the next publish removes such rows' events and the rows themselves, tested in `test_publish_race_legs.py` |
 | R406 | A race leg's event edited in Intervals.icu is not seen (step B2 of stage 5, part 2): the check for outside edits leaves race legs out, by the step's plan (14.4) | An athlete's edit of a leg stays until what we would send changes, then is overwritten without a warning | Open: comparing a leg's event with what was sent is a later step |
@@ -25572,7 +25668,7 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R416 | A lap's hardness is unknown: a set in training is rarely swum all-out, and nothing says which was. A 400 swum easier than the 200 gives a CSS too slow; a 200 swum easier than the 400 gives one too fast, which the guards catch only when the two are less than 2% apart | A CSS proposed faster than the athlete can hold, if the 200 was the easier lap | Only a faster CSS is ever proposed and it never holds without the athlete's confirmation; the fixed sentence of what it assumes says so; the two laps and their days are shown |
 | R417 | The two laps may come from two swims weeks apart (pick (a)), so the CSS mixes two days' form | A CSS no single day's swimming showed | Accepted with the pick: the 90 days bound it, as the bike's and the run's estimates; pick (b), both from one swim, was the safer and rarer choice |
 | R418 | A lap is as Intervals.icu draws it: its distance as the device counted lengths, its moving time as the device stopped and started. A miscounted length makes a 375 m or 425 m set a 400 m one, or the reverse; times are taken in whole seconds, a half going up | A CSS off by a few seconds per 100 m, or a lap left out | Only distances of exactly 400 m and 200 m, a whole number of pool lengths, count; the probe found 177 of 182 work laps whole; the laps behind the proposal are shown with their days |
-| R419 | The frontend lags the API (step A4 of stage 5): `frontend/src/api/types.ts` has no swim entry, so the frontend's type check fails on the example, and the stand-in still says "Only the FTP and the run's threshold pace have an estimate of ours" | CI fails on the frontend until the frontend writer's commit; the stand-in refuses a CSS taken as ours | The frontend writer follows on the same branch before the push |
+| R419 | The frontend lags the API (step A4 of stage 5): `frontend/src/api/types.ts` has no swim entry, so the frontend's type check fails on the example, and the stand-in still says "Only the FTP and the run's threshold pace have an estimate of ours" | CI fails on the frontend until the frontend writer's commit; the stand-in refuses a CSS taken as ours | Closed on 2026-12-21 in step A4 of stage 5, before its merge: the swim's type, the block on Settings and the stand-in came on the same branch (`b308933`, 17) |
 | R420 | A step by a decimal of kilometres, such as a half marathon's `21.097km` or a marathon's `42.195km`, is not verified (the probe of race legs, 2026-12-21): the run that closed R403 sent whole kilometres only | A half or full triathlon's run, or a running race, is read with no length or the wrong length, and the watch shows it so | Closed on 2026-12-21: the athlete's run of `python -m app.publishing.race_probe --send --race half` (14.2, "Confirmed", from `c7e22c9`) read the run's `21.097km` as a workout of one step with our 21097 m and its pace target, with the swim's `1900mtr` and the ride's `90km` likewise. Open: what a watch shows of such a workout (the race-day row of the 14.5 matrix is not walked), and a swim leg brings no load back |
 | R421 | The report names a run's or a swim's proposal only on the day it is written (step A6 of stage 5): a proposal is worked out when read (8.2), so one that stands on Wednesday and not on Sunday night is never in a report, and one named on Monday may no longer stand when the athlete reads it on Friday | The report and Settings may disagree, the report naming a pace Settings no longer proposes, or missing one Settings showed | Accepted, as for the bike's FTP since step 5 of stage 4: Settings is where a threshold is confirmed, and it reads the proposal now. Each sentence ends "Only you confirm a threshold" |
 | R422 | A first threshold pace or CSS, with none in force (`candidate`), is never named in the report (pick A of the athlete, 2026-12-21) | An athlete with no run or swim threshold is not told by the report that one could be taken | Accepted with the pick: Settings shows the candidate, as it shows an FTP candidate, which the report does not name either |
@@ -25589,3 +25685,4 @@ sessions, and a probe first; on `stage-5/race-day-published`).
 | R433 | Intervals.icu's limit of 10 calls a second is of an address (7.1), and every account's calls leave from the service's (step D2 of stage 5) | One account's history import or batch of streams can bring a `429` on another's sync or publish | Accepted: the client waits out a short limit once, a sync that fails loses nothing and is tried again, and the jobs walk one account after the other. Nothing holds back two people at their screens at the same moment |
 | R434 | The key's field on Settings asks browsers and password managers not to save it (`autocomplete="one-time-code"` and the attributes 1Password, Bitwarden and LastPass read), and this was tried in no real password manager (step D2 of stage 5) | A manager may still offer to save the key, or fill the field with a password, which Intervals.icu would then refuse | Open until someone saves a key with a manager installed. A key kept in the athlete's own manager is not a leak |
 | R435 | An account whose sync always fails, its key revoked for one, never gets a newer successful sync, so it stays first in the walk of every job (5.5, step D2 of stage 5) | It spends the start of every request, its failure is the answer of every run, and a failure of another account's is not seen in the workflow's log | Open. Its failure does not stop the others, and its Settings says what failed once it has an athlete (before its first sync a failure is kept nowhere, 7.2); removing the key takes it out of the walk of the sync and the publish. Ordering by the last attempt instead would settle the place, not the answer |
+| R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |

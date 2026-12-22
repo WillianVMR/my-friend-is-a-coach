@@ -255,6 +255,18 @@ from the rides that are in.
   any other value, in every case, below the FTP too. The server checks that it is
   still the estimate at that moment.
 
+Under the run's thresholds, **What your runs show** gives a threshold pace from your
+best efforts of 3 to 30 minutes on outdoor runs of the last 90 days, hills corrected,
+with the efforts behind it. Under the swim's, **What your swims show** gives a CSS from
+your fastest 400 m and fastest 200 m laps in the pool of the last 90 days, with the two
+laps. When there is none, each says why.
+
+- A pace or a CSS is proposed only when it is more than 2% faster than yours, or offered
+  as your first when none is set. One in line or slower is shown, and cannot be taken.
+- Both say what they assume: that you went as hard as you could hold.
+- **Use this** puts the value into its form, where you confirm it. The server checks that
+  it is still what your runs or swims propose.
+
 The FTP is what a ride's load of our own is worked out with: the one that holds on
 the ride's day, and the one Intervals.icu recorded on the ride for the days before
 your first (spec 8.5). Confirming an FTP works out again the load of every ride from

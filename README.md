@@ -180,8 +180,10 @@ Then open <http://localhost:5174>.
 - **No sign-up.** Whoever hosts a copy can give other people an account
   ([docs/deploy.md](docs/deploy.md#more-than-one-account)), and each connects their own
   Intervals.icu with its API key. Nobody can make an account for themselves.
-- **Later:** finding your thresholds from your training by itself, a race-day plan,
-  and a Google Calendar of its own.
+- **No threshold set by itself.** It proposes an FTP from your rides, a threshold pace
+  from your runs and a CSS from your pool swims; only you confirm one.
+- **No Google Calendar of its own.** Google Calendar can subscribe to your Intervals.icu
+  calendar instead.
 
 ## For developers
 
