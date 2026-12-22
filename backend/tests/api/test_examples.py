@@ -49,6 +49,7 @@ from app.api import (
     coach,
     commands,
     goals,
+    intervals_key,
     methodologies,
     plan,
     planned,
@@ -122,6 +123,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
+    # The account's API key, saved and removed (step D2 of stage 5).
+    "intervals-connection.json": intervals_key.IntervalsConnection,
     "sync-run.json": sync.SyncRun,
     "sync-backfill.json": sync.Backfill,
     "sync-streams.json": sync.StreamsBatch,
@@ -233,6 +236,7 @@ def test_every_example_has_a_model() -> None:
         availability,
         preferences,
         methodologies,
+        intervals_key,
         sync,
         plan,
         publish,
