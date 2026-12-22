@@ -1,0 +1,111 @@
+"""The Statistics screen reads the session's athlete (spec 5.6, step D1 of stage 5).
+Every number here is made up."""
+
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.db.models import Athlete
+from tests.accounts import TwoAccounts
+from tests.api.test_stats import (
+    CURVE_CHECK,
+    DATA_CHECK,
+    FULL,
+    LOAD,
+    NOW,
+    POWER_CURVE,
+    add_compared_ride,
+    add_day,
+    serve_curves,
+)
+from tests.api.unbound import NO_KEY, connect, unbind
+from tests.ingestion.fake import API_KEY
+
+pytestmark = pytest.mark.db
+
+NO_SERIES: dict[str, Any] = {
+    "sport": "all",
+    "sports": [],
+    "first_day": None,
+    "last_day": None,
+    "days": [],
+}
+
+
+def the_owner_trained(two: TwoAccounts) -> None:
+    """A day of the series and a ride compared with Intervals.icu's, the owner's."""
+    two.app.state.clock = lambda: NOW
+    with Session(two.engine) as session, session.begin():
+        mine = session.get_one(Athlete, two.owner_id)
+        mine.intervals_athlete_id = "i0001"
+        add_day(session, mine, 0)
+        add_compared_ride(session, mine, "mine", 2, curve=FULL)
+
+
+def test_the_series_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+
+    assert len(two.owner.get(LOAD).json()["days"]) == 1
+    assert two.second.get(LOAD).json() == NO_SERIES
+    unbind(two)
+    assert two.second.get(LOAD).json() == NO_SERIES
+
+
+def test_the_power_curve_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+
+    assert [one["rides"] for one in two.owner.get(POWER_CURVE).json()["curves"]] == [1, 0, 1]
+    theirs = two.second.get(POWER_CURVE).json()
+    assert [(one["rides"], one["points"]) for one in theirs["curves"]] == [(0, [])] * 3
+    unbind(two)
+    assert two.second.get(POWER_CURVE).json() == {"today": None, "curves": []}
+
+
+def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+
+    mine = two.owner.get(DATA_CHECK).json()
+    assert [one["intervals_id"] for one in mine["rides"]["rides"]] == ["mine"]
+    assert mine["load_sources"]["total"] == 1
+
+    def nothing_of_it() -> None:
+        theirs = two.second.get(DATA_CHECK).json()
+        assert theirs["load_sources"] == {"ours": 0, "total": 0}
+        assert theirs["daily"]["days"] == []
+        assert theirs["rides"]["rides"] == []
+        assert theirs["runs_and_swims"]["activities"] == []
+        assert theirs["grade_adjusted_pace"]["runs"] == []
+        assert theirs["heart_rate"]["activities"] == []
+        assert theirs["heart_rate"]["weighting_set"] is False
+
+    nothing_of_it()
+    unbind(two)
+    nothing_of_it()
+
+
+def test_only_the_owners_account_asks_for_intervals_icus_curves(
+    make_two: Callable[..., TwoAccounts],
+) -> None:
+    two = make_two(intervals_api_key=API_KEY)
+    server = connect(two)
+    the_owner_trained(two)
+
+    # With no ride to compare it answers as before the first sync, and asks nobody.
+    empty = two.second.get(CURVE_CHECK)
+    assert empty.status_code == 200
+    assert [one["rides_compared"] for one in empty.json()["durations"]] == [0] * 5
+    # With one of its own it is refused: the key is not its athlete's.
+    with Session(two.engine) as session, session.begin():
+        theirs = session.get_one(Athlete, two.second_id)
+        add_compared_ride(session, theirs, "theirs", 3, curve=FULL)
+    refused = two.second.get(CURVE_CHECK)
+    assert (refused.status_code, refused.json()) == (409, NO_KEY)
+    unbind(two)
+    assert two.second.get(CURVE_CHECK).json() == empty.json()
+    assert server.requests == []
+
+    serve_curves(server, ("mine", [700, 400, 300, 250, 200]))
+    mine = two.owner.get(CURVE_CHECK).json()
+    assert mine["durations"][0]["rides_compared"] == 1
