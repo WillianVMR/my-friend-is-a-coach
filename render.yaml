@@ -24,12 +24,19 @@ services:
         sync: false
       - key: PASSWORD_HASH
         sync: false
-      # Optional, both of them: the service runs without. Render asks for a
+      # Optional, the three of them: the service runs without. Render asks for a
       # `sync: false` value only when it first creates a service. On a service
       # that already exists, type them into its Environment page.
       #
-      # The personal Intervals.icu API key (spec 7.1). Without it nothing syncs.
+      # The owner's Intervals.icu API key (spec 7.1). Without it the owner saves one
+      # on Settings, as every other account does, or nothing syncs.
       - key: INTERVALS_API_KEY
+        sync: false
+      # What the Intervals.icu keys saved on Settings are encrypted with (spec 5.6):
+      # a random value of 32 characters or more. Without it no key can be saved.
+      # Changed or lost, those keys no longer open and are typed again. Not generated
+      # here, so that whoever hosts the service has a copy.
+      - key: CREDENTIALS_KEY
         sync: false
       # What the scheduled sync sends to be let in (spec 5.5): the same value as
       # the JOB_SECRET secret of the repository's Actions. Without it no job can

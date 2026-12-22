@@ -1,8 +1,10 @@
 # Intervals.icu
 
-The application reads training data through the Intervals.icu API. Generate a
-personal API key in Intervals.icu under Settings, then Developer Settings, and put it
-in `.env` as `INTERVALS_API_KEY`. Then check the connection from `backend/`:
+The application reads training data through the Intervals.icu API, with a personal API
+key. You find it in Intervals.icu under Settings, then Developer Settings. There are two
+ways to give it: save it on the **Settings** screen ([below](#your-own-api-key)), or, for
+the owner's account, put it in `.env` as `INTERVALS_API_KEY`. The commands of this page
+read only the second. To check that one, from `backend/`:
 
 ```bash
 uv run python -m app.ingestion.check
@@ -13,7 +15,29 @@ names of things. It prints no names and no measurements.
 
 To log in, type your password; the owner can leave the name empty, and anyone else types
 the name of their account ([more than one account](deploy.md#more-than-one-account)).
-The key above is the owner's, and only the owner's account syncs with it.
+The key in `.env` is the owner's, and only the owner's account syncs with it.
+
+## Your own API key
+
+Every account can connect its own Intervals.icu, if whoever hosts the application has
+[set it up to store keys](deploy.md#intervalsicu-keys-saved-on-settings).
+
+1. In Intervals.icu, open Settings and copy the API key under Developer Settings.
+2. Here, log in, open **Settings**, and paste it under **API key** in the Intervals.icu
+   section. Press **Save key**. The key is tried with Intervals.icu first, and one that
+   does not work, or is another athlete's than the one you already have here, is not
+   stored.
+3. Press **Import history** there to bring your training in.
+
+The key is stored encrypted and never shown again. **Replace key** puts another in its
+place. **Remove key** forgets it: what has come in stays, and nothing more comes in or is
+published until there is a key again. The owner's account goes back to the key set on the
+server, if there is one.
+
+If Settings says that you are not connected though you saved a key, the server's
+encryption key was changed: save yours again.
+
+## Sync
 
 To bring in what is new, log in, open **Settings** and press **Sync now**. A sync asks
 Intervals.icu about every day since two weeks before the last sync: the last 14 days
@@ -179,7 +203,7 @@ far apart the two sides are, and the days, rides, runs, swims and loads from hea
 rate outside a tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the screen,
-so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
+so it needs your API key and says so when Intervals.icu cannot be reached.
 
 ## Profile
 
