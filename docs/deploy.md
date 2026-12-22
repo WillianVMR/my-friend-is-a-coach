@@ -15,7 +15,9 @@ It reads its settings from the environment:
 | ---------------------------------- | ------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                     | PostgreSQL connection string. Required                                                      |
 | `SESSION_SECRET`                   | Key that signs the session cookie, 32 characters or more. Required                          |
-| `PASSWORD_HASH`                    | Argon2id hash of the login password. Required                                               |
+| `PASSWORD_HASH`                    | Argon2id hash of the owner's login password. Required                                       |
+| `OWNER_NAME`                       | The owner's account name. Default `owner`; a login without a name opens it                  |
+| `ACCOUNTS`                         | Other accounts, `name:hash` entries separated by `;`. Optional: see below                   |
 | `SESSION_COOKIE_SECURE`            | Leave unset anywhere but localhost; `false` only for plain HTTP                             |
 | `TRUSTED_PROXY_HOPS`               | Reverse proxies in front that append to `X-Forwarded-For`. Default 0: header ignored        |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | Give up on a database that does not answer. Default 10                                      |
@@ -63,7 +65,7 @@ limits of both free tiers.
    Environment page, which restarts it.
 
 4. **Check.** Open `https://<service>.onrender.com/health`, then the site itself, and
-   log in.
+   log in with your password, leaving the name empty.
 5. **Proxy count.** `render.yaml` sets `TRUSTED_PROXY_HOPS` to 3, the chain seen on
    Render on 2026-11-30. To check it again, enter a wrong password once. The service
    log then shows `Login failed: wrong password (client=... forwarded_for='...')`,
@@ -72,6 +74,32 @@ limits of both free tiers.
 
 A push to `main` deploys once its CI checks pass. The free service sleeps after 15
 idle minutes, and the next visit waits about a minute.
+
+### More than one account
+
+The password of step 2 is the owner's, and a login without a name opens the owner's
+account. To let someone else log in, declare an account for them; there is no sign-up
+page and no password reset (spec 5.6).
+
+1. Print the account's entry. A name is 2 to 32 lower case letters, digits, `-` and
+   `_`, starting with a letter.
+
+   ```bash
+   docker compose run --rm --no-deps backend python -m app.auth.cli NAME
+   ```
+
+2. In Render, open the service's Environment page and add `ACCOUNTS` with the entry,
+   **without** the surrounding quotes and without the `ACCOUNTS=` prefix. Several
+   entries go in one value, separated by `;`. The service restarts, and does not start
+   if an entry is malformed.
+
+To change a password, replace its hash. Sessions already open last until they run out.
+To close an account, take its entry out: its sessions end, and its data stays stored.
+`OWNER_NAME` changes the owner's name, which is `owner`; the owner then logs in again.
+
+Each account sees and changes its own athlete alone. For now the service holds one
+Intervals.icu key, the owner's, so another account can log in and has no training data,
+and the scheduled jobs work for the owner.
 
 ### The scheduled sync
 

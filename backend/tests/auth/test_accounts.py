@@ -241,7 +241,7 @@ def test_the_owner_unbound_reads_an_athlete_made_after_the_accounts_came_in(
     assert athlete_of(app, OWNER_LOGIN) is None
     an_athlete(engine)
 
-    # Made outside a sync, so nothing bound it: read as `the_athlete` reads it.
+    # Made outside a sync, so nothing bound it: read as the only athlete there is.
     assert stored(engine)["owner"].athlete_id is None
     assert athlete_of(app, OWNER_LOGIN) == "Test Athlete 1"
 

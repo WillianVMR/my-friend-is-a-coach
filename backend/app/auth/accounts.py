@@ -195,7 +195,12 @@ def session_athlete(
 ) -> Athlete | None:
     """FastAPI dependency: the athlete of the session's account, or None before there is one.
 
-    Refuses as `require_session` does.
+    Refuses as `require_session` does. The owner's account with no athlete bound
+    reads the only athlete there is, unless another account holds it; any other
+    account with none bound has none. Every route behind the login works for this
+    athlete and no other, through this dependency, `app.api.intervals.athlete_id_of` or
+    `app.api.intervals.work_of_the_session` (`tests/api/test_whose_athlete.py` holds them
+    to it).
     """
     athlete_id = athlete_id_of_account(session, session_account_row(request, session))
     return None if athlete_id is None else session.get(Athlete, athlete_id)
