@@ -259,7 +259,7 @@ def test_a_week_of_several_sports_stopped_by_the_weekly_hours_says_so() -> None:
     assert sum(one.seconds for one in answer.week.sessions) <= 420 * MINUTE
     assert {one.sport for one in answer.week.sessions} == set(EVERY)
     assert limited_by_sentence(answer.limited_by, EVERY) == (
-        "The easy sessions stop at the weekly hours."
+        "More easy training would take the week over your weekly hours."
     )
 
 
@@ -367,46 +367,62 @@ def test_the_bikes_reasons_are_reasons_itself() -> None:
 @pytest.mark.parametrize(
     ("case", "sports", "sentence"),
     [
-        ("target", ("bike",), "The easy riding stops at the week's target load."),
-        ("hours", ("bike",), "The easy riding stops at the weekly hours."),
-        ("windows", ("bike",), "The easy riding stops at what the windows hold."),
+        ("target", ("bike",), "More easy riding would take the week over its target load."),
+        ("hours", ("bike",), "More easy riding would take the week over your weekly hours."),
+        ("windows", ("bike",), "No more easy riding fits in your availability windows."),
         (
             "distribution",
             ("bike",),
-            "The easy riding stops where the methodology's shares of time in each zone "
-            "allow no more.",
+            "More easy riding would break the methodology's shares of time in each zone.",
         ),
-        ("ramp", ("bike",), "The easy riding stops at the most fitness may rise in a week."),
-        ("target", ("run",), "The easy running stops at the week's target load."),
-        ("hours", ("run",), "The easy running stops at the weekly hours."),
-        ("windows", ("run",), "The easy running stops at what the windows hold."),
+        (
+            "ramp",
+            ("bike",),
+            "More easy riding would raise fitness faster than the methodology allows.",
+        ),
+        ("target", ("run",), "More easy running would take the week over its target load."),
+        ("hours", ("run",), "More easy running would take the week over your weekly hours."),
+        ("windows", ("run",), "No more easy running fits in your availability windows."),
         (
             "distribution",
             ("run",),
-            "The easy running stops where the methodology's shares of time in each zone "
-            "allow no more.",
+            "More easy running would break the methodology's shares of time in each zone.",
         ),
-        ("ramp", ("run",), "The easy running stops at the most fitness may rise in a week."),
-        ("target", ("swim",), "The easy swimming stops at the week's target load."),
-        ("hours", ("swim",), "The easy swimming stops at the weekly hours."),
-        ("windows", ("swim",), "The easy swimming stops at what the windows hold."),
+        (
+            "ramp",
+            ("run",),
+            "More easy running would raise fitness faster than the methodology allows.",
+        ),
+        ("target", ("swim",), "More easy swimming would take the week over its target load."),
+        ("hours", ("swim",), "More easy swimming would take the week over your weekly hours."),
+        ("windows", ("swim",), "No more easy swimming fits in your availability windows."),
         (
             "distribution",
             ("swim",),
-            "The easy swimming stops where the methodology's shares of time in each zone "
-            "allow no more.",
+            "More easy swimming would break the methodology's shares of time in each zone.",
         ),
-        ("ramp", ("swim",), "The easy swimming stops at the most fitness may rise in a week."),
-        ("target", EVERY, "The easy sessions stop at the week's target load."),
-        ("hours", ("bike", "run"), "The easy sessions stop at the weekly hours."),
-        ("windows", ("run", "swim"), "The easy sessions stop at what the windows hold."),
+        (
+            "ramp",
+            ("swim",),
+            "More easy swimming would raise fitness faster than the methodology allows.",
+        ),
+        ("target", EVERY, "More easy training would take the week over its target load."),
+        (
+            "hours",
+            ("bike", "run"),
+            "More easy training would take the week over your weekly hours.",
+        ),
+        ("windows", ("run", "swim"), "No more easy training fits in your availability windows."),
         (
             "distribution",
             ("bike", "swim"),
-            "The easy sessions stop where the methodology's shares of time in each zone "
-            "allow no more.",
+            "More easy training would break the methodology's shares of time in each zone.",
         ),
-        ("ramp", EVERY, "The easy sessions stop at the most fitness may rise in a week."),
+        (
+            "ramp",
+            EVERY,
+            "More easy training would raise fitness faster than the methodology allows.",
+        ),
     ],
 )
 def test_every_limit_has_its_sentence_by_sports(

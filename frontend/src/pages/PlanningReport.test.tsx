@@ -198,9 +198,9 @@ describe('the weekly report above Generate', () => {
         .getAllByRole('listitem')
         .map((one) => one.textContent),
     ).toEqual([
-      'Builds on a load of 450.0, from the week of 30 Nov 2026. The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
-      'Long intervals: level 1. 0 of 2 counted. Not enough sessions at this level counted yet: the template holds its level.',
-      'Short intervals: level 2 to level 3. 2 of 2 counted. Enough sessions at this level counted: the template moves to its next level.',
+      'Next week’s load starts from 450.0, the load of the week of 30 Nov 2026. The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.',
+      'Long intervals: level 1. Sessions that count towards the next level: 0 of 2. The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.',
+      'Short intervals: level 2 to level 3. Sessions that count towards the next level: 2 of 2. Enough sessions at this level count, so the level goes up by one.',
       'FTP proposed: 262 W, in force 250 W. An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold. Look at it in Settings.',
     ])
     expect(
@@ -823,7 +823,7 @@ describe('what the weekly rules changed, in Made from', () => {
               part: 'basis',
               rule: 'raise_held',
               sentence:
-                'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
+                'The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.',
             },
             ...planExample.plan!.made_from.adaptation!.changes,
           ],
@@ -848,9 +848,9 @@ describe('what the weekly rules changed, in Made from', () => {
         .getAllByRole('listitem')
         .map((one) => one.textContent),
     ).toEqual([
-      'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.',
+      'The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.',
       // Named by the server's name for the template.
-      'Short intervals: level 2 to level 3. Enough sessions at this level counted: the template moves to its next level.',
+      'Short intervals: level 2 to level 3. Enough sessions at this level count, so the level goes up by one.',
     ])
   })
 
@@ -871,7 +871,7 @@ describe('what the weekly rules changed, in Made from', () => {
         .getAllByRole('listitem')
         .map((one) => one.textContent),
     ).toEqual([
-      'bike_short_intervals: level 2 to level 3. Enough sessions at this level counted: the template moves to its next level.',
+      'bike_short_intervals: level 2 to level 3. Enough sessions at this level count, so the level goes up by one.',
     ])
   })
 

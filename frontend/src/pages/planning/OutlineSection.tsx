@@ -7,6 +7,7 @@ import {
   KIND_NAMES,
   laterEventInWords,
   PHASE_NAMES,
+  SET_BY_LABEL,
   SET_BY_NAMES,
   phaseInWords,
   planEventInWords,
@@ -91,7 +92,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
               <th scope="col">Kind</th>
               <th scope="col">Days planned</th>
               <th scope="col">Target load</th>
-              <th scope="col">Set by</th>
+              <th scope="col">{SET_BY_LABEL}</th>
               <th scope="col">Generated</th>
             </tr>
           </thead>

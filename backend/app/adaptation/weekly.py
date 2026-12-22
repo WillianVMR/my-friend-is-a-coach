@@ -149,21 +149,24 @@ def week_load(
 
 BasisRule = Literal["builds_on_done", "builds_as_planned", "raise_held", "load_not_judged"]
 
+# The words are of the plain-words pass of 2026-12-22. The report shows each after the
+# reference load and its week, which need not be the week before; "Made from" shows
+# `raise_held` alone.
 BASIS_SENTENCES: Mapping[BasisRule, str] = {
     "builds_on_done": (
-        f"The week before was below {_percent(BELOW)} of its target. The next week builds on "
-        "the load done, as every week does, with no catching up."
+        f"The week before was below {_percent(BELOW)} of its target. Nothing is added to catch "
+        "up: every week starts from the load done."
     ),
     "builds_as_planned": (
-        f"The week before was within {_percent(BELOW)} to {_percent(ABOVE)} of its target. "
-        "The next week builds as planned."
+        f"The week before was between {_percent(BELOW)} and {_percent(ABOVE)} of its target, so "
+        "the next week's load is worked out as usual."
     ),
     "raise_held": (
-        f"The week before was above {_percent(ABOVE)} of its target. The next build week aims "
-        "at the load done, with no raise, for one week."
+        f"The week before was above {_percent(ABOVE)} of its target, so a build week right after "
+        "it aims at the load already done, with no raise for that one week."
     ),
     "load_not_judged": (
-        "The load of the week before is not judged. The next week builds as planned."
+        "The load of the week before is not judged, so the next week's load is worked out as usual."
     ),
 }
 
@@ -224,10 +227,15 @@ OUTCOME_SENTENCES: Mapping[Outcome, str] = {
 
 LevelRule = Literal["advances", "holds", "at_top"]
 
+# The words are of the plain-words pass of 2026-12-22. What counts is `OUTCOME_COUNTS`.
 LEVEL_SENTENCES: Mapping[LevelRule, str] = {
-    "advances": "Enough sessions at this level counted: the template moves to its next level.",
-    "holds": "Not enough sessions at this level counted yet: the template holds its level.",
-    "at_top": "The template is at its top level, and stays there.",
+    "advances": "Enough sessions at this level count, so the level goes up by one.",
+    "holds": (
+        "The level stays the same until enough sessions count. A session counts when it was done "
+        "as planned or exceeded, unless most of its work was below target or it went over its "
+        "heart rate ceiling."
+    ),
+    "at_top": "This is the top level, so the level stays the same.",
 }
 
 

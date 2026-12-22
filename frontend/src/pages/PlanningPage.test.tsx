@@ -308,13 +308,13 @@ describe('the week', () => {
       ['Phase', 'Base'],
       ['Kind', 'Build'],
       ['Target load', '380.0'],
-      ['Set by', 'The progression'],
+      ['Target load set by', "the plan's progression"],
       ['Planned load', '274.0'],
       ['Time', '5 h 0 min'],
     ])
     expect(
       within(region).getByText(
-        'The easy riding stops at what the windows hold.',
+        'No more easy riding fits in your availability windows.',
       ),
     ).toBeInTheDocument()
     expect(within(region).queryByText(/above its target/i)).toBeNull()
@@ -435,7 +435,8 @@ describe('the week', () => {
           above_target: true,
           limited_by: {
             case: 'target',
-            sentence: "The easy riding stops at the week's target load.",
+            sentence:
+              'More easy riding would take the week over its target load.',
           },
         }),
       ),
@@ -444,7 +445,7 @@ describe('the week', () => {
     const region = await weekRegion()
     expect(
       within(region).queryByText(
-        "The easy riding stops at the week's target load.",
+        'More easy riding would take the week over its target load.',
       ),
     ).toBeNull()
   })
@@ -947,13 +948,45 @@ describe('the outline', () => {
         'Kind',
         'Days planned',
         'Target load',
-        'Set by',
+        'Target load set by',
         'Generated',
       ],
-      ['7 Dec 2026', 'Base', 'Build', '7', '380.0', 'The progression', 'Yes'],
-      ['14 Dec 2026', 'Base', 'Build', '7', '400.5', 'The progression', 'No'],
-      ['21 Dec 2026', 'Taper', 'Taper', '7', '0.0', 'The ceiling', 'No'],
-      ['28 Dec 2026', 'Taper', 'Taper', '6', '0.0', 'The ceiling', 'No'],
+      [
+        '7 Dec 2026',
+        'Base',
+        'Build',
+        '7',
+        '380.0',
+        "the plan's progression",
+        'Yes',
+      ],
+      [
+        '14 Dec 2026',
+        'Base',
+        'Build',
+        '7',
+        '400.5',
+        "the plan's progression",
+        'No',
+      ],
+      [
+        '21 Dec 2026',
+        'Taper',
+        'Taper',
+        '7',
+        '0.0',
+        'the most your availability holds',
+        'No',
+      ],
+      [
+        '28 Dec 2026',
+        'Taper',
+        'Taper',
+        '6',
+        '0.0',
+        'the most your availability holds',
+        'No',
+      ],
     ])
   })
 })
@@ -2123,7 +2156,7 @@ const SEVERAL: Partial<PlannedWeek> = {
   ],
   limited_by: {
     case: 'windows',
-    sentence: 'The easy sessions stop at what the windows hold.',
+    sentence: 'No more easy training fits in your availability windows.',
   },
   sessions: [
     planWeeksExample.weeks[0]!.sessions[0]!,
@@ -2358,7 +2391,7 @@ describe('a week of several sports', () => {
     ])
     expect(
       within(region).getByText(
-        'The easy sessions stop at what the windows hold.',
+        'No more easy training fits in your availability windows.',
       ),
     ).toBeInTheDocument()
   })

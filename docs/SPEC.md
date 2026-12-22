@@ -1882,10 +1882,13 @@ history as built", below).
     adjacent, its time and load "of" the planned ones with the server's ratio), then
     "Not planned", the activities nothing planned; "Changes for next week", each
     change with its numbers and its rule's sentence as the server sent it: the basis
-    as "Builds on a load of" the reference load ", from the week of" its Monday; a
-    template as its name, its level and the level after ("Short intervals: level 2 to
-    level 3.", one level when it stays; levels shown counted from 1), and "N of M
-    counted." except at the top; a proposal as "FTP proposed:" the value ", in force"
+    as "Next week’s load starts from" the reference load ", the load of the week of"
+    its Monday; a template as its name, its level and the level after ("Short
+    intervals: level 2 to level 3.", one level when it stays; levels shown counted
+    from 1), and "Sessions that count towards the next level: N of M." except at the
+    top (these words and the rules' sentences of the basis and the levels,
+    `BASIS_SENTENCES` and `LEVEL_SENTENCES`, are of the owner's plain-words pass of
+    2026-12-22; a report stored before keeps its old sentences); a proposal as "FTP proposed:" the value ", in force"
     the FTP in force, with "Look at it in Settings". A template is named by the
     server's `name`, by its id when that is null. Under the changes stands the
     server's sentence of what the report is to the week after it, except for
@@ -2103,8 +2106,11 @@ history as built", below).
     the level the server says it would be planned at, a brick day the brief did
     not name starts at "No brick", and a day it did not name with every sport it
     allows ticked.
-  - A generated week shows "Set by" after "Target load", what set the target in
-    the Outline's words, "The week’s brief" when its brief set it; and a week made
+  - A generated week shows "Target load set by" after "Target load", what set the
+    target in the Outline's words: "the plan's progression", "the limit on fitness
+    gain", "the most your availability holds", or "this week's brief" when its brief
+    set it (`SET_BY_LABEL` and `SET_BY_NAMES` in `words.ts`; the words are of the
+    owner's plain-words pass of 2026-12-22). A week made
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
     ride, Long run) and "Why" when a reason was given, all from the server's
@@ -3693,8 +3699,8 @@ Requests that change the plan are stage 4 (15.1).
     15 of stage 3 made a split left out the athlete's own split or the default,
     never the methodology's (a ruling of the checker, 2026-12-09).
   - "Why:" and the coach's reason.
-  - Unless the draft is generated, "The week this makes": Target load, Set by (in
-    the Outline's words), Planned load and Time; then each day that holds a session,
+  - Unless the draft is generated, "The week this makes": Target load, Target load
+    set by (in the Outline's words), Planned load and Time; then each day that holds a session,
     each session with its title, its sport unless the week is of the bike alone, a
     brick's leg ("Brick:" the kind, "leg" its place "of" the legs), its start, its
     length, "Load" and its load, and "Key session" under a key one; and a brick left
@@ -8770,13 +8776,15 @@ inputs give an equal answer.
   `W-RAMP` `ramp`, and any other invariant, all about where sessions go,
   `windows` (a ruling). Since step 11 each value has a fixed sentence with no
   number (`LIMITED_BY` in `app/planner/week.py`), which Planning shows; the values
-  are the athlete's of 2026-12-03, the wording a ruling of step 11, to review:
-  - `target`: "The easy riding stops at the week's target load."
-  - `hours`: "The easy riding stops at the weekly hours."
-  - `windows`: "The easy riding stops at what the windows hold."
-  - `distribution`: "The easy riding stops where the methodology's shares of time
-    in each zone allow no more."
-  - `ramp`: "The easy riding stops at the most fitness may rise in a week."
+  are the athlete's of 2026-12-03, the wording of the owner's plain-words pass of
+  2026-12-22 (it was a ruling of step 11):
+  - `target`: "More easy riding would take the week over its target load."
+  - `hours`: "More easy riding would take the week over your weekly hours."
+  - `windows`: "No more easy riding fits in your availability windows."
+  - `distribution`: "More easy riding would break the methodology's shares of time
+    in each zone."
+  - `ramp`: "More easy riding would raise fitness faster than the methodology
+    allows."
 - **Choosing between the counts.** Of the counts that have a week, a week within
   its target comes before any week above it (a ruling). Among those within it, the
   one whose shares of time in the three zones are nearest the phase's targets, the
@@ -8959,11 +8967,10 @@ rules of `W-CROSS` that the builder shares with the validator.
   brief sets a long session: its sport then starts the walk at the least amount
   that lays it out ("The week brief as built", below).
 - **Sentences by sport** (a ruling). What stopped the easy training is said of the
-  sport for a week of one sport, and of the easy sessions for several
-  (`limited_by_sentence`): the five sentences of `LIMITED_BY` with "The easy
-  running stops", "The easy swimming stops" or "The easy sessions stop" in place
-  of "The easy riding stops", as in "The easy sessions stop at the week's target
-  load." The reasons of a session are by sport too (`reason_sentence`, 10.1).
+  sport for a week of one sport, and of easy training for several
+  (`limited_by_sentence`): the five sentences of `LIMITED_BY` with "easy running",
+  "easy swimming" or "easy training" in place of "easy riding", as in "More easy
+  training would take the week over its target load." The reasons of a session are by sport too (`reason_sentence`, 10.1).
   `LIMITED_BY` and `REASONS` stay the bike's. Since step 10 of stage 3 the API
   says every reason through `reason_sentence` and what limited a week through
   `limited_by_sentence`, with the plan's sports read from its stored copy (16).

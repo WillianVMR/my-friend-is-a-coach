@@ -618,9 +618,9 @@ first while no week is generated for this week or the next. It says:
   over 115%, within it between, or why it is not judged;
 - **Planned and done**: each planned session with how it went and the activity that
   carried it out, then **Not planned**, the activities no session took;
-- **Changes for next week**, each with the sentence of the rule behind it: what the
-  next week's load builds on; each key session's level, and how many of the
-  sessions it needs to move up are counted; and an FTP your rides propose, with
+- **Changes for next week**, each with the sentence of the rule behind it: the
+  load the next week's starts from; each key session's level, and how many of the
+  sessions it needs to move up count so far; and an FTP your rides propose, with
   **Look at it in Settings**;
 - what the report is to the week after it, your readiness, and when it was
   written, with **Write it again now**.
@@ -629,9 +629,9 @@ The rules behind the changes:
 
 - **Load below 85% of its target:** the next week is built from the load done. No
   catching up.
-- **Load above 115% of its target:** the next build week aims at what was done, with
-  no raise, for one week.
-- **Load within:** the next week builds as planned.
+- **Load above 115% of its target:** a build week right after it aims at the load
+  already done, with no raise for that one week.
+- **Load within:** the next week's load is worked out as usual.
 - **A key session's level** moves up once enough sessions at that level, as the
   methodology asks, were done as planned or exceeded. A session that was missed or
   partial, that had more than half of its work below its range, or that went over
