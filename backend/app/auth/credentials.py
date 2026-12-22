@@ -21,7 +21,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.accounts import owner_athlete_id
+from app.auth.accounts import athlete_id_of_account
 from app.auth.seal import seal, unseal
 from app.db.models import Account
 from app.settings import Settings
@@ -63,6 +63,12 @@ def can_store_keys(settings: Settings) -> bool:
     return settings.credentials_key is not None
 
 
+def can_hold_a_key(settings: Settings) -> bool:
+    """Whether any account could have a key to use, as the settings alone say: without
+    either secret none can, and the table need not be read to know it."""
+    return settings.intervals_api_key is not None or can_store_keys(settings)
+
+
 def store_key(
     session: Session, settings: Settings, account: Account, key: SecretStr, *, now: datetime
 ) -> None:
@@ -98,15 +104,15 @@ def key_in_use(settings: Settings, account: Account) -> KeyInUse:
 def accounts_with_a_key(session: Session, settings: Settings) -> list[AccountWithKey]:
     """Every account in the table that has a key to use, the oldest account first.
 
-    The owner's athlete is the one `owner_athlete_id` answers, so an owner not bound
-    yet still has the only athlete there is.
+    Its athlete is the one `athlete_id_of_account` answers, so an owner not bound yet
+    still has the only athlete there is.
     """
     found = []
     for account in session.scalars(select(Account).order_by(Account.id)):
         in_use = key_in_use(settings, account)
         if in_use.key is None:
             continue
-        athlete_id = owner_athlete_id(session) if account.owner else account.athlete_id
+        athlete_id = athlete_id_of_account(session, account)
         found.append(
             AccountWithKey(account.id, account.name, account.owner, athlete_id, in_use.key)
         )

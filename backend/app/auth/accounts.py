@@ -7,8 +7,9 @@ differs: a declared account is made or has its hash updated, the owner's row
 follows OWNER_NAME, and a row no longer declared is kept as it is (it opens
 nothing, since a login never reads the table) with its athlete's data.
 
-The owner's account is bound to the athlete when there is exactly one: here, and
-by the sync that makes the athlete (`bind_the_owner`).
+An account is bound to its athlete by its own first sync, which makes the athlete
+(`bind_to`). The owner's is also bound here, to an athlete from before there were
+accounts, when that is the only one.
 """
 
 import logging
@@ -71,16 +72,18 @@ def bring_in(session: Session, declared: Mapping[str, SecretStr], owner_name: st
         _bind_the_only_athlete(session, owner)
 
 
-def bind_the_owner(session: Session, athlete: Athlete) -> None:
-    """Bind the owner's account to `athlete` when it is the only athlete and the owner has none.
+def owner_account_id(session: Session) -> uuid.UUID | None:
+    """The id of the owner's account, or None before the accounts were brought in."""
+    return session.scalar(select(Account.id).where(Account.owner))
 
-    Called by the sync when it makes the athlete. Before the accounts were brought
-    in there is no owner's row, and `bring_in` binds it later.
+
+def bind_to(session: Session, account_id: uuid.UUID, athlete: Athlete) -> None:
+    """Bind `athlete`, which the account's first sync has just made, to that account.
+
+    To no other account, and whatever other athletes there are; the caller commits.
     """
-    owner = session.scalars(select(Account).where(Account.owner)).one_or_none()
-    if owner is None or owner.athlete_id is not None:
-        return
-    _bind_the_only_athlete(session, owner)
+    session.get_one(Account, account_id).athlete_id = athlete.id
+    session.flush()
 
 
 def _bind_the_only_athlete(session: Session, owner: Account) -> None:
@@ -91,16 +94,12 @@ def _bind_the_only_athlete(session: Session, owner: Account) -> None:
 
 
 def owner_athlete(session: Session) -> Athlete | None:
-    """The athlete that work with no session is for: the owner's (spec 5.6).
+    """The athlete of the owner's account (spec 5.6): the one bound to it, or, while none
+    is bound, the only athlete there is. None before there is one. Writes nothing.
 
-    A job, a command and a check have no session to say whose they are. There is
-    one Intervals.icu key, the environment's, and it is the owner's, so they work
-    for the athlete of the owner's account: the one bound to it, or, while none is
-    bound, the only athlete there is, as `session_athlete` reads it. None before
-    there is one. Writes nothing.
-
-    Step D2 of stage 5, where each athlete has a key of their own, replaces this
-    by a walk over the athletes.
+    A command has no session to say whose it is, and its Intervals.icu key is the
+    environment's, the owner's, so it works for this athlete. A job walks the
+    accounts instead (`app.api.jobs`).
     """
     athlete_id = owner_athlete_id(session)
     return None if athlete_id is None else session.get(Athlete, athlete_id)
@@ -167,25 +166,36 @@ class AccountsInTable:
             self._done = True
 
 
+def athlete_id_of_account(session: Session, account: Account) -> uuid.UUID | None:
+    """The id of the account's athlete, or None before there is one.
+
+    The owner's account with no athlete bound has the only athlete there is, unless
+    another account holds it (`owner_athlete_id`).
+    """
+    return owner_athlete_id(session) if account.owner else account.athlete_id
+
+
+def session_account_row(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> Account:
+    """FastAPI dependency: the row of the session's account. Refuses as `require_session` does.
+
+    May commit: the accounts are brought in first, on the first need.
+    """
+    name = session_account(request)
+    accounts: AccountsInTable = request.app.state.accounts_in_table
+    accounts.ensure(session)
+    return session.scalars(select(Account).where(Account.name == name)).one()
+
+
 def session_athlete(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Athlete | None:
     """FastAPI dependency: the athlete of the session's account, or None before there is one.
 
-    Refuses as `require_session` does. The owner's account with no athlete bound
-    reads the only athlete there is, as `the_athlete` does, unless another account
-    holds it. No route uses it yet:
-    phase 2 of step D1 moves them.
+    Refuses as `require_session` does.
     """
-    name = session_account(request)
-    accounts: AccountsInTable = request.app.state.accounts_in_table
-    accounts.ensure(session)
-    account = session.scalars(select(Account).where(Account.name == name)).one_or_none()
-    if account is None:
-        return None
-    if account.athlete_id is not None:
-        return session.get(Athlete, account.athlete_id)
-    if account.owner:
-        return owner_athlete(session)
-    return None
+    athlete_id = athlete_id_of_account(session, session_account_row(request, session))
+    return None if athlete_id is None else session.get(Athlete, athlete_id)

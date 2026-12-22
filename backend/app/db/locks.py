@@ -12,7 +12,8 @@ import uuid
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
-# What stands for the athlete before there is one: the sync that makes the first.
+# What stands for the athlete where there is none and no account to name instead: the
+# sync that makes an athlete names its account's id (`app.ingestion.sync`).
 _NO_ATHLETE_YET = "none"
 
 

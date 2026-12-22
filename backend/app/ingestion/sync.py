@@ -1,6 +1,7 @@
 """Reconciliation: make the database agree with Intervals.icu (spec 7.2).
 
-Each run is for one athlete, the one it is handed: it reads their profile,
+Each run is for one athlete, the one it is handed, or the one it makes for the
+account it is told, on that account's first: it reads their profile,
 activities and wellness for a window of days on their calendar and makes the
 database agree. Running it again on the same data writes nothing.
 
@@ -26,9 +27,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from app.auth.accounts import bind_the_owner
+from app.auth.accounts import bind_to, owner_account_id
 from app.db.locks import try_lock
-from app.db.models import DEFAULT_TIMEZONE, Activity, Athlete, SyncState, WellnessDay
+from app.db.models import DEFAULT_TIMEZONE, Account, Activity, Athlete, SyncState, WellnessDay
 from app.ingestion import schemas
 from app.ingestion.dedup import mark_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -186,13 +187,19 @@ _WindowOf = Callable[[Session, Athlete, date], _Window]
 
 
 def run_sync(
-    engine: Engine, client: IntervalsClient, athlete_id: uuid.UUID | None, *, now: datetime
+    engine: Engine,
+    client: IntervalsClient,
+    athlete_id: uuid.UUID | None,
+    *,
+    now: datetime,
+    account_id: uuid.UUID | None = None,
 ) -> Reconciled:
     """Reconcile the days since the last sync in one transaction, and remember the outcome.
 
-    `athlete_id` is whose sync it is: None before there is an athlete, which this
-    makes. Raises AnotherAthletesKey, having changed nothing, when the client's key
-    is not that athlete's.
+    `athlete_id` is whose sync it is: None before the account has an athlete, which this
+    makes and binds to the account `account_id`. A command names no account, and works
+    for the owner's. Raises AnotherAthletesKey, having changed nothing, when the
+    client's key is not that athlete's.
 
     Raises TooManyDeletions, having changed nothing, when it asked about more
     than its usual 14 days and much of what is stored for them is missing from
@@ -201,7 +208,9 @@ def run_sync(
     """
 
     def work(session: Session) -> Reconciled:
-        athlete, result, oldest = _reconcile(session, client, athlete_id, now, _since_the_last_sync)
+        athlete, result, oldest = _reconcile(
+            session, client, athlete_id, account_id, now, _since_the_last_sync
+        )
         state = _state_of(session, athlete)
         state.last_succeeded_at = now
         state.last_error = None
@@ -210,7 +219,7 @@ def run_sync(
         return Reconciled(athlete.id, result)
 
     try:
-        return _one_at_a_time(engine, athlete_id, now, work)
+        return _one_at_a_time(engine, athlete_id, account_id, now, work)
     except TooManyDeletions as refusal:
         # Nobody is asked to confirm a sync, so the reason is kept for the
         # screen: in words, and as the counts and days it can act on.
@@ -226,6 +235,7 @@ def run_backfill(
     now: datetime,
     months: int = BACKFILL_MONTHS,
     accept_deletions: int = 0,
+    account_id: uuid.UUID | None = None,
 ) -> Reconciled:
     """Reconcile the last `months` months in one transaction (spec 7.2).
 
@@ -234,8 +244,8 @@ def run_backfill(
     It marks as deleted only what the athlete accepted: it raises
     TooManyDeletions, having written nothing, when more stored activities are
     missing from the reply than `accept_deletions`. Told nothing, it marks
-    nothing, and one activity gone is enough to refuse. `athlete_id` is as for
-    `run_sync`.
+    nothing, and one activity gone is enough to refuse. `athlete_id` and `account_id`
+    are as for `run_sync`.
     """
 
     def work(session: Session) -> Reconciled:
@@ -243,6 +253,7 @@ def run_backfill(
             session,
             client,
             athlete_id,
+            account_id,
             now,
             _the_last_months(months, _refuses_more_than(accept_deletions)),
         )
@@ -259,19 +270,20 @@ def run_backfill(
 
     # A refused import is not remembered: the person who sent it is at the
     # screen, and what the screen says about the last sync stays as it was.
-    return _one_at_a_time(engine, athlete_id, now, work)
+    return _one_at_a_time(engine, athlete_id, account_id, now, work)
 
 
 def reconcile(
     session: Session, client: IntervalsClient, athlete_id: uuid.UUID | None, *, now: datetime
 ) -> SyncResult:
     """Make the last 14 days agree with Intervals.icu. The caller owns the transaction."""
-    return _reconcile(session, client, athlete_id, now, _the_last_14_days)[1]
+    return _reconcile(session, client, athlete_id, None, now, _the_last_14_days)[1]
 
 
 def _one_at_a_time(
     engine: Engine,
     athlete_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
     now: datetime,
     work: Callable[[Session], Reconciled],
 ) -> Reconciled:
@@ -279,7 +291,7 @@ def _one_at_a_time(
     remember a failure."""
     try:
         with Session(engine) as session, session.begin():
-            if not hold_the_sync_lock(session, athlete_id):
+            if not hold_the_sync_lock(session, athlete_id, account_id):
                 raise SyncAlreadyRunning
             return work(session)
     except AnotherAthletesKey as refusal:
@@ -292,14 +304,20 @@ def _one_at_a_time(
         raise
 
 
-def hold_the_sync_lock(session: Session, athlete_id: uuid.UUID | None) -> bool:
+def hold_the_sync_lock(
+    session: Session, athlete_id: uuid.UUID | None, account_id: uuid.UUID | None = None
+) -> bool:
     """Take the lock a reconciliation of this athlete runs under. False when it is held.
 
     Held until the session's transaction ends (`app.db.locks`). Whatever else
     marks the athlete's copies takes it too: a reconciliation that finishes at
     the same moment would otherwise write its own verdicts over theirs. Another
-    athlete's sync is not in the way. None is the sync that makes the athlete.
+    athlete's sync is not in the way. The sync that makes an athlete has None to
+    name and holds its account's lock instead, so that the first syncs of two
+    accounts are not in each other's way either.
     """
+    if athlete_id is None:
+        return try_lock(session, _LOCK_NAME, account_id or owner_account_id(session))
     return try_lock(session, _LOCK_NAME, athlete_id)
 
 
@@ -347,10 +365,11 @@ def _reconcile(
     session: Session,
     client: IntervalsClient,
     athlete_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
     now: datetime,
     window_of: _WindowOf,
 ) -> tuple[Athlete, SyncResult, date]:
-    athlete = _store_athlete(session, athlete_id, client.get_athlete())
+    athlete = _store_athlete(session, athlete_id, account_id, client.get_athlete())
     today = now.astimezone(ZoneInfo(athlete.timezone)).date()
     window = window_of(session, athlete, today)
 
@@ -369,14 +388,25 @@ def _reconcile(
 
 
 def _store_athlete(
-    session: Session, athlete_id: uuid.UUID | None, profile: schemas.Athlete
+    session: Session,
+    athlete_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
+    profile: schemas.Athlete,
 ) -> Athlete:
-    """The athlete the run is for, with the profile's name and time zone; made when None.
+    """The athlete the run is for, with the profile's name and time zone; made when None,
+    and bound to the account, the owner's when none is told, in the same transaction.
 
     Raises AnotherAthletesKey when the profile is of another athlete than the one
     handed, or of one stored when none was: a run writes to its own athlete and to
     no other. An athlete stored without an Intervals.icu id takes the profile's.
+    Raises SyncAlreadyRunning when the account has got its athlete since the run was
+    asked for: another first sync has just done this one's work.
     """
+    if athlete_id is None:
+        # Before the accounts were brought in there is none, and `bring_in` binds later.
+        account_id = account_id or owner_account_id(session)
+        if account_id is not None and session.get_one(Account, account_id).athlete_id is not None:
+            raise SyncAlreadyRunning
     known = session.scalars(
         select(Athlete.id).where(Athlete.intervals_athlete_id == profile.id)
     ).one_or_none()
@@ -391,7 +421,8 @@ def _store_athlete(
         )
         session.add(athlete)
         session.flush()
-        bind_the_owner(session, athlete)
+        if account_id is not None:
+            bind_to(session, account_id, athlete)
         return athlete
     if athlete.intervals_athlete_id not in (None, profile.id):
         raise AnotherAthletesKey

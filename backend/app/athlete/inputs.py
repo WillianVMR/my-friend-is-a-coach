@@ -47,8 +47,8 @@ def the_athlete(session: Session) -> Athlete | None:
 
     For the routes alone, until each reads its session's athlete
     (`app.auth.accounts.session_athlete`, step D1 of stage 5). Nothing below the routes
-    finds an athlete by itself: it is handed one. What has no session, a job or a
-    command, works for `app.auth.accounts.owner_athlete`.
+    finds an athlete by itself: it is handed one. A job walks the accounts, and a
+    command works for `app.auth.accounts.owner_athlete`.
     """
     return session.scalars(select(Athlete).order_by(Athlete.id).limit(1)).first()
 
