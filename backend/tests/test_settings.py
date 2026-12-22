@@ -35,6 +35,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "TRUSTED_PROXY_HOPS",
         "INTERVALS_API_KEY",
         "JOB_SECRET",
+        "CREDENTIALS_KEY",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
         "OWNER_NAME",
@@ -159,6 +160,46 @@ def test_job_secret_shorter_than_32_characters_is_rejected() -> None:
         make_settings(job_secret=short)
 
     assert short not in str(error.value)
+
+
+CREDENTIALS_KEY = "a-credentials-key-made-up-for-the-tests-0123456789"
+
+
+def test_credentials_key_is_optional_and_secret() -> None:
+    # The application must start without it. Until it is set, no key can be stored.
+    assert make_settings().credentials_key is None
+    # An empty line in .env means "not set", not "the secret is an empty string".
+    assert make_settings(credentials_key="").credentials_key is None
+
+    settings = make_settings(credentials_key=CREDENTIALS_KEY)
+
+    assert settings.credentials_key is not None
+    assert settings.credentials_key.get_secret_value() == CREDENTIALS_KEY
+    assert CREDENTIALS_KEY not in repr(settings)
+    assert CREDENTIALS_KEY not in str(settings)
+
+
+def test_credentials_key_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    assert settings_from_env().credentials_key is None
+
+    clean_env.setenv("CREDENTIALS_KEY", CREDENTIALS_KEY)
+    settings = settings_from_env()
+
+    assert settings.credentials_key is not None
+    assert settings.credentials_key.get_secret_value() == CREDENTIALS_KEY
+
+
+def test_credentials_key_shorter_than_32_characters_is_rejected() -> None:
+    short = "only-31-characters-long-secret-"
+    assert len(short) == 31
+
+    with pytest.raises(ValidationError, match="credentials_key") as error:
+        make_settings(credentials_key=short)
+
+    assert short not in str(error.value)
+    assert make_settings(credentials_key=short + "x").credentials_key is not None
 
 
 def test_database_connect_timeout_defaults_to_10_seconds_and_has_a_floor() -> None:

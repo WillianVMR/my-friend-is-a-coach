@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     # Personal API key for Intervals.icu (spec 7.1). Optional: the application
     # starts without it, and what needs it says that it is missing.
     intervals_api_key: SecretStr | None = None
+    # What the Intervals.icu keys typed on Settings are encrypted with (spec 5.6).
+    # Optional: until it is set the server stores no key, and everything else works.
+    # Changed or lost, the stored keys no longer open and are typed again.
+    credentials_key: SecretStr | None = Field(default=None, min_length=32)
     # Writes to Intervals.icu (events on the athlete's calendar, spec 14.2) are
     # refused unless this is true. It is off by default so that nothing but
     # production can put anything on the athlete's calendar. Nothing sets it yet:
@@ -153,7 +157,9 @@ class Settings(BaseSettings):
             raise ValueError("must be a PostgreSQL URL (postgresql://...)")
         return f"postgresql+psycopg://{rest}"
 
-    @field_validator("intervals_api_key", "job_secret", "anthropic_api_key", mode="before")
+    @field_validator(
+        "intervals_api_key", "job_secret", "credentials_key", "anthropic_api_key", mode="before"
+    )
     @classmethod
     def _empty_means_not_set(cls, value: object) -> object:
         return None if value == "" else value
