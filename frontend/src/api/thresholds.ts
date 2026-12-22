@@ -97,6 +97,12 @@ export function cssFromTestTimes(times: CssTestTimes): Promise<CssFromTest> {
   )
 }
 
+/** Where what Intervals.icu holds is kept, once asked. */
+export const thresholdsAtIntervalsKey = [
+  'athlete',
+  'thresholds-at-intervals',
+] as const
+
 /**
  * What Intervals.icu holds for the same thresholds now.
  *
@@ -106,7 +112,7 @@ export function cssFromTestTimes(times: CssTestTimes): Promise<CssFromTest> {
 export function useThresholdsAtIntervals(asked: boolean) {
   return useQuery({
     // Apart from the thresholds themselves: confirming one changes nothing there.
-    queryKey: ['athlete', 'thresholds-at-intervals'],
+    queryKey: thresholdsAtIntervalsKey,
     queryFn: ({ signal }) =>
       whenAwake(
         () =>
