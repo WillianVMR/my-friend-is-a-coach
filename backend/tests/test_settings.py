@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from argon2 import PasswordHasher
 from pydantic import ValidationError
 
 from app.settings import Settings
@@ -34,8 +35,11 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "TRUSTED_PROXY_HOPS",
         "INTERVALS_API_KEY",
         "JOB_SECRET",
+        "CREDENTIALS_KEY",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
+        "OWNER_NAME",
+        "ACCOUNTS",
         *COACH_ENV,
     ):
         monkeypatch.delenv(name, raising=False)
@@ -156,6 +160,46 @@ def test_job_secret_shorter_than_32_characters_is_rejected() -> None:
         make_settings(job_secret=short)
 
     assert short not in str(error.value)
+
+
+CREDENTIALS_KEY = "a-credentials-key-made-up-for-the-tests-0123456789"
+
+
+def test_credentials_key_is_optional_and_secret() -> None:
+    # The application must start without it. Until it is set, no key can be stored.
+    assert make_settings().credentials_key is None
+    # An empty line in .env means "not set", not "the secret is an empty string".
+    assert make_settings(credentials_key="").credentials_key is None
+
+    settings = make_settings(credentials_key=CREDENTIALS_KEY)
+
+    assert settings.credentials_key is not None
+    assert settings.credentials_key.get_secret_value() == CREDENTIALS_KEY
+    assert CREDENTIALS_KEY not in repr(settings)
+    assert CREDENTIALS_KEY not in str(settings)
+
+
+def test_credentials_key_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    assert settings_from_env().credentials_key is None
+
+    clean_env.setenv("CREDENTIALS_KEY", CREDENTIALS_KEY)
+    settings = settings_from_env()
+
+    assert settings.credentials_key is not None
+    assert settings.credentials_key.get_secret_value() == CREDENTIALS_KEY
+
+
+def test_credentials_key_shorter_than_32_characters_is_rejected() -> None:
+    short = "only-31-characters-long-secret-"
+    assert len(short) == 31
+
+    with pytest.raises(ValidationError, match="credentials_key") as error:
+        make_settings(credentials_key=short)
+
+    assert short not in str(error.value)
+    assert make_settings(credentials_key=short + "x").credentials_key is not None
 
 
 def test_database_connect_timeout_defaults_to_10_seconds_and_has_a_floor() -> None:
@@ -477,3 +521,92 @@ def test_a_coach_number_out_of_its_bounds_is_refused_with_a_sentence(
         with pytest.raises(ValidationError) as error:
             make_settings(**{field: value})
         assert sentence in str(error.value)
+
+
+# --- accounts (step D1 of stage 5, spec 5.6) ------------------------------------------------
+
+OTHER_HASH = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash("another password")
+
+
+def test_without_accounts_the_owner_alone_is_declared() -> None:
+    settings = make_settings()
+
+    assert settings.owner_name == "owner"
+    assert list(settings.declared_accounts()) == ["owner"]
+    assert settings.declared_accounts()["owner"].get_secret_value() == TEST_PASSWORD_HASH
+
+
+def test_accounts_are_read_as_names_and_hashes_from_the_environment(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("OWNER_NAME", "willian")
+    # Spaces and line breaks around the entries are allowed; an empty entry is skipped.
+    clean_env.setenv("ACCOUNTS", f" alice:{OTHER_HASH} ;\n bruno-2:{TEST_PASSWORD_HASH};")
+
+    declared = settings_from_env().declared_accounts()
+
+    assert list(declared) == ["willian", "alice", "bruno-2"]
+    assert declared["alice"].get_secret_value() == OTHER_HASH
+    assert declared["bruno-2"].get_secret_value() == TEST_PASSWORD_HASH
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_empty_accounts_means_none(value: str) -> None:
+    assert list(make_settings(accounts=value).declared_accounts()) == ["owner"]
+
+
+def test_an_empty_owner_name_is_the_default() -> None:
+    assert make_settings(owner_name="").owner_name == "owner"
+
+
+@pytest.mark.parametrize("name", ["Owner", "o", "1st", "with space", "x" * 33, "é"])
+def test_owner_name_must_be_a_valid_name(name: str) -> None:
+    with pytest.raises(ValidationError, match="owner_name"):
+        make_settings(owner_name=name)
+
+
+@pytest.mark.parametrize(
+    ("accounts", "says"),
+    [
+        (f"Alice:{OTHER_HASH}", "entry 1"),
+        (f"alice:{OTHER_HASH};{OTHER_HASH}", "entry 2"),
+        (f"a:{OTHER_HASH}", "entry 1"),
+        (f"alice:{OTHER_HASH};alice:{OTHER_HASH}", "'alice' twice"),
+        (f"owner:{OTHER_HASH}", "the owner's name"),
+        ("alice:", "the hash of 'alice'"),
+        ("alice:$argon2id$v=19$m=65536,t=3,p=4", "the hash of 'alice'"),
+        ("alice:$2b$12$bcryptlookinghash", "the hash of 'alice'"),
+    ],
+)
+def test_accounts_that_cannot_be_used_stop_the_start(accounts: str, says: str) -> None:
+    with pytest.raises(ValidationError, match=says):
+        make_settings(accounts=accounts)
+
+
+def test_an_account_may_not_take_the_owners_chosen_name() -> None:
+    with pytest.raises(ValidationError, match="'willian', the owner's name"):
+        make_settings(owner_name="willian", accounts=f"willian:{OTHER_HASH}")
+
+
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        f"alice:{OTHER_HASH};{OTHER_HASH}",
+        f"Alice:{OTHER_HASH}",
+        f"alice:{OTHER_HASH}x$",
+        f"alice:{OTHER_HASH};alice:{OTHER_HASH}",
+    ],
+)
+def test_a_refused_account_never_shows_a_hash(accounts: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        make_settings(accounts=accounts)
+
+    text = str(error.value)
+    assert OTHER_HASH not in text
+    assert "argon2" not in text
+
+
+def test_accounts_do_not_appear_in_repr() -> None:
+    assert OTHER_HASH not in repr(make_settings(accounts=f"alice:{OTHER_HASH}"))

@@ -257,12 +257,16 @@ def say(session: Session, activity_id: uuid.UUID, choice: str | None, *, now: da
         stored.chosen_at = now
 
 
-def count_duplicates(session: Session) -> int:
-    """How many activities are set aside because another copy counts."""
+def count_duplicates(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's activities are set aside because another copy counts."""
     return session.scalars(
         select(func.count())
         .select_from(Activity)
-        .where(Activity.deleted_at.is_(None), Activity.is_canonical.is_(False))
+        .where(
+            Activity.athlete_id == athlete_id,
+            Activity.deleted_at.is_(None),
+            Activity.is_canonical.is_(False),
+        )
     ).one()
 
 

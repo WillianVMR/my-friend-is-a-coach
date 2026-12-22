@@ -9,16 +9,18 @@ aside and a deletion all reach it this way, with nothing to track.
 A year is a few hundred activities and under two thousand rows.
 """
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series
 from app.athlete.load import Source, load_brought
+from app.db.locks import try_lock, wait_for_lock
 from app.db.models import Activity, Athlete, DailyLoad
 
 _LOCK_NAME = "athlete-daily"
@@ -28,20 +30,24 @@ _VALUES = ("load", "fitness_load", "fitness", "fatigue", "form")
 
 @dataclass(frozen=True)
 class DailyResult:
-    # Days in the series of all sports together, over every athlete.
+    # Days in the athlete's series of all sports together.
     days: int = 0
     # Rows added, changed or removed by this rebuild.
     written: int = 0
 
 
-def rebuild_daily_load(engine: Engine, *, now: datetime, wait: bool = False) -> DailyResult:
-    """Make the stored series of every athlete agree with their activities, up to today.
+def rebuild_daily_load(
+    engine: Engine, athlete_id: uuid.UUID | None, *, now: datetime, wait: bool = False
+) -> DailyResult:
+    """Make the stored series of one athlete agree with their activities, up to today.
 
-    When another rebuild is running, this one returns at once having done
-    nothing, unless told to `wait`: then it waits for that one to finish, and
-    does its own work from what it left.
+    When another rebuild of the same athlete's is running, this one returns at
+    once having done nothing, unless told to `wait`: then it waits for that one
+    to finish, and does its own work from what it left. None, before the first
+    sync made an athlete, has no series.
     """
-    days = written = 0
+    if athlete_id is None:
+        return DailyResult()
     with Session(engine) as session, session.begin():
         if wait:
             # A confirmed FTP rewrites the loads just before this. A rebuild
@@ -49,26 +55,25 @@ def rebuild_daily_load(engine: Engine, *, now: datetime, wait: bool = False) -> 
             # rewritten, and one that skipped would leave the series behind
             # until the next sync. So the loads are read once the lock is
             # held, never before.
-            session.execute(
-                text("select pg_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-            )
-        elif not session.execute(
-            text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-        ).scalar_one():
+            wait_for_lock(session, _LOCK_NAME, athlete_id)
+        elif not try_lock(session, _LOCK_NAME, athlete_id):
             # Another rebuild is doing the same work from the same activities.
             return DailyResult()
-        for athlete in session.scalars(select(Athlete)):
-            today = now.astimezone(ZoneInfo(athlete.timezone)).date()
-            series = daily_series(_loads(session, athlete), last_day=today)
-            days += sum(day.sport == ALL_SPORTS for day in series)
-            written += _store(session, athlete, series)
-    return DailyResult(days=days, written=written)
+        athlete = session.get_one(Athlete, athlete_id)
+        today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+        series = daily_series(_loads(session, athlete), last_day=today)
+        return DailyResult(
+            days=sum(day.sport == ALL_SPORTS for day in series),
+            written=_store(session, athlete, series),
+        )
 
 
-def count_days(session: Session) -> int:
-    """How many days the stored series of all sports together covers."""
+def count_days(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many days the athlete's stored series of all sports together covers."""
     return session.scalars(
-        select(func.count()).select_from(DailyLoad).where(DailyLoad.sport == ALL_SPORTS)
+        select(func.count())
+        .select_from(DailyLoad)
+        .where(DailyLoad.athlete_id == athlete_id, DailyLoad.sport == ALL_SPORTS)
     ).one()
 
 

@@ -30,6 +30,7 @@ about its unit are printed first, as counts, to say whether the reading holds.
 import math
 import statistics
 import sys
+import uuid
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TextIO
@@ -40,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.check import LOAD_POINTS, LOAD_SHARE, Agreement, paced_comparison_load
 from app.athlete.grade import DESCENT_WAYS, WINDOWS_M, Descents, grade_factor
+from app.auth.accounts import owner_athlete_id
 from app.db.models import Activity, ActivityStream
 from app.db.session import create_db_engine
 from app.ingestion.encoding import decode_samples
@@ -102,8 +104,8 @@ class GradeReport:
     pace_load_on_their_factor: Agreement = field(default_factory=lambda: Agreement(0, 0))
 
 
-def measure(session: Session) -> GradeReport:
-    """Count, over the runs that count, what the report prints."""
+def measure(session: Session, athlete_id: uuid.UUID | None) -> GradeReport:
+    """Count, over the athlete's runs that count, what the report prints."""
     report = GradeReport()
     on_distance = [0, 0]
     on_their_factor = [0, 0]
@@ -119,7 +121,7 @@ def measure(session: Session) -> GradeReport:
             threshold_sent,
             pace_load_sent,
             gap_sent,
-        ).where(and_(Activity.counts, Activity.sport == "run"))
+        ).where(and_(Activity.athlete_id == athlete_id, Activity.counts, Activity.sport == "run"))
     ).all()
     for activity_id, indoor, moving, distance, threshold, pace_load, their_gap in rows:
         report.runs += 1
@@ -175,11 +177,12 @@ def measure(session: Session) -> GradeReport:
 
 
 def run_check(engine: Engine, *, out: TextIO) -> GradeReport:
-    """Measure inside a read-only transaction, print the report, and write nothing."""
+    """Measure the owner's athlete inside a read-only transaction, print the report, and write
+    nothing."""
     with Session(engine) as session:
         session.execute(text("set transaction read only"))
         try:
-            report = measure(session)
+            report = measure(session, owner_athlete_id(session))
         finally:
             session.rollback()
     print_report(report, out)

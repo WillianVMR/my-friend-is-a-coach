@@ -22,6 +22,7 @@ from app.chat.tool import ToolContext
 from app.chat.tools.week import GET_WEEK
 from app.db.models import Athlete, WellnessDay
 from app.main import create_app
+from tests.accounts import second_athlete
 from tests.athlete.test_recovery import Values, history
 from tests.chat.tools.test_week import as_the_tool
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -110,9 +111,9 @@ def test_a_month_that_holds_today_gives_the_same(
 def test_another_athletes_days_are_not_read(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
-    with Session(engine, expire_on_commit=False) as session, session.begin():
-        other = Athlete(name="Another Made-up Athlete", intervals_athlete_id="i0002")
-        session.add(other)
+    other_id = second_athlete(engine, athlete.id)
+    with Session(engine) as session:
+        other = session.get_one(Athlete, other_id)
     store(engine, other, amber_today())
     assert readiness_of(api, TODAYS_WEEK)["state"] == "no_recent_data"
 
@@ -185,6 +186,8 @@ def test_readiness_costs_one_query_and_only_when_the_weeks_hold_today(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     store(engine, athlete, amber_today())
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    readiness_of(api, TODAYS_WEEK)
     with every_statement() as without_today:
         assert readiness_of(api, {"from": "2026-12-08", "to": "2026-12-08"}) is None
     with every_statement() as with_today:

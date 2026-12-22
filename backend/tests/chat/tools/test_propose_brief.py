@@ -42,6 +42,7 @@ from app.planner.brief import WeekBrief
 from app.planner.ready import MISSING
 from app.planner.store import HOLDS_LOCKED
 from app.validation.violation import case_of
+from tests.accounts import whose
 from tests.api.test_plan import a_ready_athlete, an_athlete
 from tests.api.test_week_marks import preview_and_apply
 from tests.chat.tools.world import MONDAY, NOW, Rows, call, every_row, refusal
@@ -96,6 +97,7 @@ def generated_by_the_coach(
     try:
         generate_week(
             engine,
+            whose(engine),
             installed,
             shipped_threshold_tests(),
             NOW,

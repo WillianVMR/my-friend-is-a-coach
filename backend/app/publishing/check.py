@@ -38,9 +38,8 @@ from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
-from app.db.models import PlannedSessionDrift, PublishCheck
+from app.db.models import Athlete, PlannedSessionDrift, PublishCheck
 from app.ingestion.intervals import IntervalsClient
 from app.publishing.decide import WINDOW_DAYS, StoredSession, sent_by_a_publish
 from app.publishing.drift import Found, answer_kept, looked_at, what_differs
@@ -65,37 +64,38 @@ class Checked:
 def check(
     engine: Engine,
     connect: Callable[[], AbstractContextManager[IntervalsClient]],
+    athlete_id: uuid.UUID | None,
     *,
     now: datetime,
 ) -> Checked:
-    """Read the calendar and store what differs from what was sent, one run at a time.
+    """Read the athlete's calendar and store what differs from what was sent, one run at a time.
 
+    None, before the first sync made an athlete, has nothing to look at.
     `connect` gives the client, open for the length of its block; it is asked
     for only when there is a session to look at. Raises PublishAlreadyRunning,
     having done nothing, when a publish or another check holds the lock.
     Whatever the client raises ends the run with nothing written.
     """
-    with one_at_a_time(engine):
-        return check_holding_the_lock(engine, connect, now=now)
+    if athlete_id is None:
+        return Checked()
+    with one_at_a_time(engine, athlete_id):
+        return check_holding_the_lock(engine, connect, athlete_id, now=now)
 
 
 def check_holding_the_lock(
     engine: Engine,
     connect: Callable[[], AbstractContextManager[IntervalsClient]],
+    athlete_id: uuid.UUID,
     *,
     now: datetime,
 ) -> Checked:
-    """The check itself, for a caller that already holds the publisher's lock.
+    """The check itself, for a caller that already holds the athlete's publisher's lock.
 
     A publish that checks after its writes calls this inside its own lock,
     which a second `one_at_a_time` would find taken.
     """
     with Session(engine) as session:
-        athlete = the_athlete(session)
-        if athlete is None:
-            return Checked()
-        athlete_id = athlete.id
-        today = today_of(athlete, now)
+        today = today_of(session.get_one(Athlete, athlete_id), now)
         sessions = stored_sessions(session, athlete_id)
     looked = looked_at(today, sessions)
     if not looked:

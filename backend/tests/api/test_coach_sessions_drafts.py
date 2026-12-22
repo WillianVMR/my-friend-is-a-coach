@@ -127,6 +127,9 @@ def anonymous(migrated_database: str, clock: Clock, installed: Installed) -> Ite
 @pytest.fixture
 def api(anonymous: TestClient) -> TestClient:
     assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+    # The first request brings the accounts into their table (spec 5.6), so that a test
+    # that counts what a route writes does not count them.
+    assert anonymous.get(CONVERSATIONS).is_success
     return anonymous
 
 

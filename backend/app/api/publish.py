@@ -20,6 +20,8 @@ point marked "a ruling" is step 13's, not the athlete's.
 
 import logging
 import uuid
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, cast
@@ -28,14 +30,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.api.intervals import intervals_client
+from app.api.intervals import Work, athlete_id_of, intervals_client, work_of_the_session
 from app.api.plan import NO_SUCH_SESSION
 from app.api.planned import DriftField, SessionOutside
 from app.api.sync import AlreadyRunning
 from app.athlete.availability import clock_text
-from app.athlete.inputs import the_athlete
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
+from app.db.models import Athlete
 from app.db.session import get_session
+from app.ingestion.intervals import IntervalsClient
 from app.methodology.schema import Sport
 from app.publishing import answers
 from app.publishing.check import check, checked_at, marked
@@ -67,8 +71,8 @@ CANNOT_SEND = "Some sessions have targets of two kinds and cannot be sent."
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
     409: {
-        "description": "Publishing is turned off on this service, no API key is set, or a "
-        "publish is already running; the sentence says which"
+        "description": "Publishing is turned off on this service, no API key is set for the "
+        "account, or a publish is already running; the sentence says which"
     },
     502: {
         "description": "Intervals.icu refused the key, could not be reached, or answered "
@@ -207,11 +211,11 @@ class OutsideAnswered(BaseModel):
 def get_status(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PublishStatus:
     """What a publish would do now. Asks nothing of Intervals.icu and writes nothing."""
     settings: Settings = request.app.state.settings
     writes_allowed = settings.allow_intervals_writes
-    athlete = the_athlete(session)
     if athlete is None:
         return PublishStatus(
             writes_allowed=writes_allowed,
@@ -290,16 +294,24 @@ def run(request: Request) -> PublishRun:
     then sends what is new or changed; then the same for race legs. Safe to
     repeat: what was sent and has not changed is not sent again.
     """
-    return publish_once(request)
+    return publish_once(request, work_of_the_session)
 
 
-def publish_once(request: Request) -> PublishRun:
-    """One publish, with every way it can fail as an HTTP error.
+def refuse_with_writes_off(request: Request) -> None:
+    """Refuse to publish where writes to Intervals.icu are off. Reads nothing."""
+    settings: Settings = request.app.state.settings
+    if not settings.allow_intervals_writes:
+        raise HTTPException(status.HTTP_409_CONFLICT, WRITES_OFF)
+
+
+def publish_once(request: Request, whose: Callable[[Request], Work]) -> PublishRun:
+    """One publish of one athlete's sessions, with every way it can fail as an HTTP error.
 
     What `POST /publish/run` does, and what the scheduled publish job does
     (`app.api.jobs`, step 14), so that the two cannot drift apart. Where writes
     are off it refuses before anything else: no client is built and nothing is
-    read.
+    read, not even whose sessions they are and with which key, which `whose` finds.
+    An account with no key is refused only when there is something to ask.
 
     After the publish, the check for outside edits, each under the publisher's
     lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
@@ -310,16 +322,19 @@ def publish_once(request: Request) -> PublishRun:
     `look_failed` true. A check with nothing to look at says `looked` false and
     `look_failed` false. What the publish itself raises still fails the request.
     """
-    settings: Settings = request.app.state.settings
-    if not settings.allow_intervals_writes:
-        raise HTTPException(status.HTTP_409_CONFLICT, WRITES_OFF)
-    now = request.app.state.clock()
+    refuse_with_writes_off(request)
+    engine, now = request.app.state.engine, request.app.state.clock()
+    work = whose(request)
+
+    def connect() -> AbstractContextManager[IntervalsClient]:
+        return intervals_client(request, work.key)
+
     try:
-        done = publish(request.app.state.engine, lambda: intervals_client(request), now=now)
+        done = publish(engine, connect, work.athlete_id, now=now)
     except PublishAlreadyRunning:
         raise AlreadyRunning(ALREADY_RUNNING) from None
     try:
-        looked = check(request.app.state.engine, lambda: intervals_client(request), now=now).looked
+        looked = check(engine, connect, work.athlete_id, now=now).looked
     except PublishAlreadyRunning, HTTPException:
         return PublishRun(**asdict(done), looked=False, look_failed=True)
     except Exception as error:
@@ -350,10 +365,12 @@ def run_check(request: Request) -> PublishChecked:
     publishing is off. Reads nothing when no published session is to look at.
     Safe to send twice.
     """
+    work = work_of_the_session(request)
     try:
         done = check(
             request.app.state.engine,
-            lambda: intervals_client(request),
+            lambda: intervals_client(request, work.key),
+            work.athlete_id,
             now=request.app.state.clock(),
         )
     except PublishAlreadyRunning:
@@ -384,8 +401,9 @@ def answer_outside(
     to Intervals.icu.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session, session.begin():
-        athlete = the_athlete(session)
+        athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
         if athlete is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
         try:

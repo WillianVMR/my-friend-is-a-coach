@@ -7,6 +7,13 @@
  * code outside the application can share it.
  */
 
+/** Who is logged in (spec 5.6). */
+export interface SessionStatus {
+  authenticated: true
+  /** The name of the session's account. */
+  name: string
+}
+
 /** Every sport together, or one of them. */
 export type SeriesName = 'all' | 'bike' | 'run' | 'swim' | 'other'
 
@@ -417,8 +424,20 @@ export interface LastBackfill extends SyncCounts {
   oldest: string
 }
 
+/** An account's connection to Intervals.icu (spec 5.6). The key itself is in no answer. */
+export interface IntervalsConnection {
+  /** Whether this account has a key the server can use: true exactly when `source` is not null. */
+  connected: boolean
+  /** A key saved on Settings, or the one set in the server's environment, which is the owner's. */
+  source: 'typed' | 'server' | null
+  /** When the typed key was saved, as an instant; null for any other source. */
+  set_at: string | null
+  /** Whether the server is able to store keys. */
+  can_store: boolean
+}
+
 export interface SyncStatus {
-  /** Whether an Intervals.icu API key is set at all. */
+  /** Whether this account has an Intervals.icu API key: `connected` of its connection. */
   configured: boolean
   /** Instants, as ISO 8601 with a time zone. */
   last_succeeded_at: string | null

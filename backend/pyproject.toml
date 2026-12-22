@@ -6,6 +6,7 @@ dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.18.0",
     "argon2-cffi>=25.1.0",
+    "cryptography>=51.0.1",
     "fastapi>=0.165.0",
     "httpx2>=2.16.2",
     "itsdangerous>=2.2.0",

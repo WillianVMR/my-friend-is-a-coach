@@ -165,8 +165,8 @@ Then open <http://localhost:5174>.
    [docs/running-locally.md](docs/running-locally.md).
 2. **Or deploy it** on the free tiers of Render and Neon:
    [docs/deploy.md](docs/deploy.md).
-3. **Connect Intervals.icu** with your API key, import your history, and set your
-   thresholds, goal, availability and methodology:
+3. **Connect Intervals.icu** with your API key, on Settings or on the server, import
+   your history, and set your thresholds, goal, availability and methodology:
    [docs/using-it.md](docs/using-it.md).
 4. **Connect the coach**, if you want it: whoever hosts the application sets the
    provider and its key on the server, as [docs/coach.md](docs/coach.md) explains.
@@ -177,8 +177,9 @@ Then open <http://localhost:5174>.
 
 ## What it does not do yet
 
-- **One athlete per copy.** There is one login and no sign-up: each athlete runs a
-  copy of their own.
+- **No sign-up.** Whoever hosts a copy can give other people an account
+  ([docs/deploy.md](docs/deploy.md#more-than-one-account)), and each connects their own
+  Intervals.icu with its API key. Nobody can make an account for themselves.
 - **Later:** finding your thresholds from your training by itself, a race-day plan,
   and a Google Calendar of its own.
 

@@ -42,15 +42,6 @@ class Refused(Exception):
         self.sentence = sentence
 
 
-def the_athlete(session: Session) -> Athlete | None:
-    """The athlete, or None before the first sync made one.
-
-    Version 1 has one athlete (decision D5). Ordered so a test with a second
-    one knows which is asked: ids follow the clock.
-    """
-    return session.scalars(select(Athlete).order_by(Athlete.id).limit(1)).first()
-
-
 def lock_athlete(session: Session, athlete: Athlete) -> None:
     """Hold the athlete's row until the transaction ends: one write at a time judges the rules."""
     session.execute(select(Athlete.id).where(Athlete.id == athlete.id).with_for_update())

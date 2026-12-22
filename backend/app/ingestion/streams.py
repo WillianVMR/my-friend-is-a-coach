@@ -1,22 +1,25 @@
 """Fetch the streams of activities that do not have them yet (spec 6 and 7.2).
 
-One activity at a time, each in its own transaction: memory stays flat whatever
-the length of the history (spec 5.4), and a batch that is cut off, by an error
-or by the host restarting, loses only the activity it was working on. What is
-left to do is read from the activity rows, so there is no cursor to keep.
+A batch works for one athlete, the one it is handed. It takes one activity at a
+time, each in its own transaction: memory stays flat whatever the length of the
+history (spec 5.4), and a batch that is cut off, by an error or by the host
+restarting, loses only the activity it was working on. What is left to do is
+read from the activity rows, so there is no cursor to keep.
 
 A batch is bounded in activities and in time, because the host may cut a long
 request (spec 5.4). The caller repeats it until nothing is pending.
 """
 
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Engine, func, select, text
+from sqlalchemy import ColumnElement, Engine, func, select
 from sqlalchemy.orm import Session
 
+from app.db.locks import try_lock
 from app.db.models import Activity, ActivityStream
 from app.ingestion import schemas
 from app.ingestion.encoding import encode_samples
@@ -52,19 +55,22 @@ class StreamsResult:
 
 
 class StreamsAlreadyRunning(Exception):
-    """Another batch is fetching streams."""
+    """Another batch is fetching the same athlete's streams."""
 
 
 def fetch_missing_streams(
     engine: Engine,
     client: IntervalsClient,
+    athlete_id: uuid.UUID | None,
     *,
     now: datetime,
     max_activities: int = BATCH_ACTIVITIES,
     max_seconds: float = BATCH_SECONDS,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> StreamsResult:
-    """Fetch streams, newest activity first, until the batch is full or none is left.
+    """Fetch one athlete's streams, newest activity first, until the batch is full or none is left.
+
+    None, before the first sync made an athlete, has nothing to fetch.
 
     A failure that is not about one activity (network, key, rate limit) ends
     the batch by raising; the activities done before it stay done.
@@ -78,14 +84,11 @@ def fetch_missing_streams(
         with Session(engine) as session, session.begin():
             # Held for this one activity, and released by PostgreSQL itself if
             # the process dies. Two batches never work on the same activity.
-            locked = session.execute(
-                text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-            ).scalar_one()
-            if not locked:
+            if not try_lock(session, _LOCK_NAME, athlete_id):
                 raise StreamsAlreadyRunning
             activity = session.scalars(
                 select(Activity)
-                .where(*to_fetch())
+                .where(Activity.athlete_id == athlete_id, *to_fetch())
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
@@ -106,26 +109,35 @@ def fetch_missing_streams(
             fetched += 1
 
     with Session(engine) as session:
-        return StreamsResult(fetched=fetched, failed=failed, pending=count_pending(session))
+        return StreamsResult(
+            fetched=fetched, failed=failed, pending=count_pending(session, athlete_id)
+        )
 
 
-def count_pending(session: Session) -> int:
-    """How many activities are still waiting for their streams."""
-    return session.scalars(select(func.count()).select_from(Activity).where(*to_fetch())).one()
-
-
-def count_refused(session: Session) -> int:
-    """How many activities had their streams refused by Intervals.icu."""
+def count_pending(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's activities are still waiting for their streams."""
     return session.scalars(
         select(func.count())
         .select_from(Activity)
-        .where(Activity.deleted_at.is_(None), Activity.streams_error.is_not(None))
+        .where(Activity.athlete_id == athlete_id, *to_fetch())
+    ).one()
+
+
+def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's activities had their streams refused by Intervals.icu."""
+    return session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        .where(
+            Activity.athlete_id == athlete_id,
+            Activity.deleted_at.is_(None),
+            Activity.streams_error.is_not(None),
+        )
     ).one()
 
 
 def to_fetch() -> tuple[ColumnElement[bool], ...]:
-    """Still to fetch: streams not read yet, and not refused by Intervals.icu."""
-    # Version 1 has one athlete (decision D5), the one the API key belongs to.
+    """Still to fetch, of whichever athlete: streams not read yet, and not refused."""
     return (
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_(None),

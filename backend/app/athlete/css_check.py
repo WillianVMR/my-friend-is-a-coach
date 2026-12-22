@@ -21,6 +21,7 @@ against the CSS in force on that day, as the athlete confirmed it.
 """
 
 import sys
+import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -44,7 +45,8 @@ from app.athlete.css_laps import (
     counts_as,
 )
 from app.athlete.thresholds import confirmed, in_force
-from app.db.models import Activity, ActivityLap, Athlete
+from app.auth.accounts import owner_athlete_id
+from app.db.models import Activity, ActivityLap
 from app.db.session import create_db_engine
 from app.ingestion.sport import POOL_SWIM
 from app.settings import Settings, get_settings
@@ -85,12 +87,12 @@ class CssReport:
     bands: list[int] = field(default_factory=lambda: [0] * (len(BAND_EDGES) + 1))
 
 
-def measure(session: Session) -> CssReport:
-    """Count, over the pool swims that count, what the report prints."""
+def measure(session: Session, athlete_id: uuid.UUID | None) -> CssReport:
+    """Count, over the athlete's pool swims that count, what the report prints."""
     report = CssReport()
     swims = session.execute(
         select(Activity.local_date, Activity.laps_fetched_at, Activity.laps_error).where(
-            Activity.counts, Activity.type == POOL_SWIM
+            Activity.athlete_id == athlete_id, Activity.counts, Activity.type == POOL_SWIM
         )
     ).all()
     if not swims:
@@ -111,16 +113,19 @@ def measure(session: Session) -> CssReport:
                 ActivityLap.moving_seconds,
             )
             .join(ActivityLap, ActivityLap.activity_id == Activity.id)
-            .where(Activity.counts, Activity.type == POOL_SWIM, ActivityLap.kind == WORK)
+            .where(
+                Activity.athlete_id == athlete_id,
+                Activity.counts,
+                Activity.type == POOL_SWIM,
+                ActivityLap.kind == WORK,
+            )
         )
     ]
     report.work_laps = len(laps)
     report.long_laps = sum(counts_as(lap, LONG_M) for lap in laps)
     report.short_laps = sum(counts_as(lap, SHORT_M) for lap in laps)
 
-    # Version 1 has one athlete (decision D5).
-    athlete = session.scalars(select(Athlete)).first()
-    held = confirmed(session, athlete.id, "swim")["css"] if athlete is not None else []
+    held = confirmed(session, athlete_id, "swim")["css"] if athlete_id is not None else []
     last = max(day for day, _, _ in swims)
     report.days = DAYS
     for offset in range(DAYS - 1, -1, -1):
@@ -141,11 +146,12 @@ def _count_day(report: CssReport, assessment: Assessment) -> None:
 
 
 def run_check(engine: Engine, *, out: TextIO) -> CssReport:
-    """Measure inside a read-only transaction, print the report, and write nothing."""
+    """Measure the owner's athlete inside a read-only transaction, print the report, and write
+    nothing."""
     with Session(engine) as session:
         session.execute(text("set transaction read only"))
         try:
-            report = measure(session)
+            report = measure(session, owner_athlete_id(session))
         finally:
             session.rollback()
     print_report(report, out)

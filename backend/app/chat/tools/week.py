@@ -219,9 +219,9 @@ class WeekResult(BaseModel):
 
 
 def get_week(context: ToolContext, arguments: WeekArguments) -> WeekResult:
-    the_athlete(context)
     calendar = read_calendar(
         context.session,
+        the_athlete(context),
         arguments.day,
         arguments.day,
         now=context.now,

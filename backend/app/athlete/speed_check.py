@@ -13,7 +13,7 @@ read-only transaction and writes nothing.
 
 The database it reads may be many migrations behind (the local copy it is run on was
 at 0006, and holds no stored curve of a run), so it relies only on columns that every
-revision since 0006 has, and names each one: of `activity`, `id`, `sport`,
+revision since 0006 has, and names each one: of `activity`, `id`, `athlete_id`, `sport`,
 `local_date`, `indoor`, `raw`, `deleted_at` and `is_canonical` (the last two are what
 `Activity.counts` reads); of `activity_stream`, `activity_id`, `channel` and `data`.
 Each run's best efforts and grade factor are worked out in memory from its stored
@@ -28,6 +28,7 @@ would (`SPEED_LIES`), as the sync and migration 0018 read it.
 """
 
 import sys
+import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -57,6 +58,7 @@ from app.athlete.critical_speed import (
 from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
 from app.athlete.pace import THRESHOLD_PACE_HIGHEST, THRESHOLD_PACE_LOWEST
 from app.athlete.run_curve import CURVE_DURATIONS, REFUSALS, Refusal, Refused, run_efforts
+from app.auth.accounts import owner_athlete_id
 from app.db.models import Activity, ActivityStream
 from app.db.session import create_db_engine
 from app.ingestion.encoding import decode_samples
@@ -138,8 +140,8 @@ class _Run:
     threshold: float | None
 
 
-def measure(session: Session) -> SpeedReport:
-    """Count, over the runs that count, what the report prints."""
+def measure(session: Session, athlete_id: uuid.UUID | None) -> SpeedReport:
+    """Count, over the athlete's runs that count, what the report prints."""
     report = SpeedReport()
     rows = session.execute(
         select(
@@ -148,7 +150,7 @@ def measure(session: Session) -> SpeedReport:
             Activity.local_date,
             _a_json_number("threshold_pace"),
         )
-        .where(and_(Activity.counts, Activity.sport == "run"))
+        .where(and_(Activity.athlete_id == athlete_id, Activity.counts, Activity.sport == "run"))
         .order_by(
             Activity.local_date, Activity.raw["start_date_local"].astext.nulls_first(), Activity.id
         )
@@ -211,11 +213,12 @@ def measure(session: Session) -> SpeedReport:
 
 
 def run_check(engine: Engine, *, out: TextIO) -> SpeedReport:
-    """Measure inside a read-only transaction, print the report, and write nothing."""
+    """Measure the owner's athlete inside a read-only transaction, print the report, and write
+    nothing."""
     with Session(engine) as session:
         session.execute(text("set transaction read only"))
         try:
-            report = measure(session)
+            report = measure(session, owner_athlete_id(session))
         finally:
             session.rollback()
     print_report(report, out)

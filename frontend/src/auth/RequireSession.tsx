@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useSession } from '../api/auth'
+import { AccountSession } from './AccountSession'
 import styles from './RequireSession.module.css'
 
 /** Everything inside needs a login; without one, go to the login page. */
@@ -31,5 +32,9 @@ export function RequireSession() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
 
-  return <Outlet />
+  return (
+    <AccountSession key={session.data.name} session={session.data}>
+      <Outlet />
+    </AccountSession>
+  )
 }

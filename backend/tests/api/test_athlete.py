@@ -10,7 +10,7 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.athlete import critical_speed, css_laps, thresholds
@@ -27,6 +27,7 @@ from app.athlete.ftp import (
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.power import load
 from app.db.base import Base
+from app.db.locks import wait_for_lock
 from app.db.models import (
     Activity,
     ActivityCurve,
@@ -39,6 +40,7 @@ from app.db.models import (
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
+from tests.accounts import whose
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import API_KEY, FakeIntervals
@@ -113,8 +115,8 @@ def anonymous(migrated_database: str, server: FakeIntervals, clock: Clock) -> It
     """The application on a real database, with nobody logged in, and a stand-in Intervals.icu."""
     app = create_app(make_settings(database_url=migrated_database, intervals_api_key=API_KEY))
     app.state.clock = clock
-    app.state.intervals_client_factory = lambda: IntervalsClient(
-        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    app.state.intervals_client_factory = lambda key: IntervalsClient(
+        key.get_secret_value(), transport=httpx2.MockTransport(server.handle), sleep=server.sleep
     )
     with TestClient(app) as client:
         yield client
@@ -869,7 +871,7 @@ def test_without_an_api_key_there_is_nothing_to_look_up(
 
     assert response.status_code == 409
     assert response.json() == {
-        "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+        "detail": "Intervals.icu is not connected: no API key is set for this account."
     }
 
 
@@ -1644,7 +1646,7 @@ def test_a_confirmed_ftp_brings_the_load_of_its_rides_before_the_answer(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     held = paced(engine, athlete, "2026-11-20")
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert daily(engine, "2026-11-20") == pytest.approx(64.0)
 
     after = confirm(api, value=200, valid_from="2026-11-20")
@@ -1783,7 +1785,7 @@ def test_a_confirmed_swim_lthr_brings_the_swims_heart_rate_load_before_the_answe
     with Session(engine) as session, session.begin():
         session.get_one(Athlete, athlete.id).hr_weighting = k
     swim = an_hour_at_160(engine, athlete, "2026-11-20", "swim")
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert daily(engine, "2026-11-20") == pytest.approx(40.0)
     # The maximum alone is not a pair, and Intervals.icu recorded none.
     first = confirm(api, sport="swim", kind="max_hr", value=190, valid_from="2026-11-01")
@@ -1856,8 +1858,8 @@ def test_a_confirmed_threshold_pace_brings_the_load_of_its_runs_before_the_answe
         intervals_threshold_pace=4.0,
     )
     ride_left = paced(engine, athlete, "2026-11-25")
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_activity_loads(engine, whose(engine))
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert paced_loaded(engine, run) == (pytest.approx(100.0), 250.0, "intervals")
     # Ours on Intervals.icu's threshold is stored, not counted: its own 70 is.
     assert daily(engine, "2026-11-20") == pytest.approx(70.0)
@@ -1888,8 +1890,8 @@ def test_a_confirmed_css_brings_the_load_of_its_swims_before_the_answer(
         intervals_threshold_pace=1.25,
         intervals_load=40,
     )
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_activity_loads(engine, whose(engine))
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert paced_loaded(engine, swim) == (pytest.approx(72.9), 80.0, "intervals")
     # Ours on Intervals.icu's CSS is stored, not counted: its own 40 is.
     assert daily(engine, "2026-11-20") == pytest.approx(40.0)
@@ -1920,8 +1922,8 @@ def test_a_css_confirmed_from_an_earlier_day_moves_the_swims_from_that_day_on(
         )
         for day, theirs in (("2026-10-20", 40), ("2026-11-20", 45))
     }
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_activity_loads(engine, whose(engine))
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert daily(engine, "2026-10-20") == pytest.approx(40.0)
     assert daily(engine, "2026-11-20") == pytest.approx(45.0)
 
@@ -1958,7 +1960,7 @@ def test_confirming_again_finishes_a_first_attempt_cut_before_the_rebuilds(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     held = paced(engine, athlete, "2026-11-20")
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     # The row was committed, and the loads are still those of before.
     with Session(engine) as session, session.begin():
         thresholds.confirm(
@@ -1986,6 +1988,8 @@ def test_a_value_refused_as_out_of_bounds_rebuilds_nothing(
 ) -> None:
     # Loads a rebuild would change: none stored, and no daily series.
     paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(THRESHOLDS)
     before = every_table(engine)
 
     assert refusal(api, value=2500, valid_from="2026-11-01") == (
@@ -2007,6 +2011,8 @@ def test_a_value_refused_as_not_the_estimate_rebuilds_nothing(
         load_ftp=None,
         load_ftp_source=None,
     )
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(THRESHOLDS)
     before = every_table(engine)
 
     # The estimate is 280 * 19 / 20 = 266, not 265.
@@ -2023,7 +2029,7 @@ def test_a_sync_running_does_not_stop_a_confirmation_or_its_loads(
     held = paced(engine, athlete, "2026-11-20")
 
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+        wait_for_lock(other, "intervals-sync", whose(engine))
 
         response = api.post(
             THRESHOLDS,

@@ -13,6 +13,7 @@
 """
 
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -22,15 +23,17 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.intervals import intervals_client
+from app.api.intervals import Work, intervals_client, work_of_the_session
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
+from app.auth.accounts import session_account_row, session_athlete
+from app.auth.credentials import key_in_use
 from app.auth.session import require_session
-from app.db.models import Athlete, SyncState
+from app.db.models import Account, Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
@@ -45,19 +48,22 @@ from app.ingestion.streams import (
 )
 from app.ingestion.sync import (
     BACKFILL_MONTHS,
+    AnotherAthletesKey,
     SyncAlreadyRunning,
     TooManyDeletions,
     run_backfill,
     run_sync,
 )
-from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(require_session)])
 
 MAX_BACKFILL_MONTHS = 600
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
-    409: {"description": "No API key is set, or the same work is already running"},
+    409: {
+        "description": "No API key is set, it is another athlete's, or the same work is "
+        "already running"
+    },
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
 }
@@ -169,7 +175,8 @@ class StravaStubs(BaseModel):
 
 
 class SyncStatus(BaseModel):
-    # Whether an Intervals.icu API key is set at all.
+    # Whether this account has an Intervals.icu API key to use (spec 5.6): the `connected`
+    # of `GET /intervals/connection`.
     configured: bool
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
@@ -202,8 +209,8 @@ _MAY_REFUSE_DELETIONS: dict[int | str, dict[str, Any]] = {
     409: {
         "model": DeletionsRefused,
         "description": "Much of what is stored is missing from Intervals.icu, with the code "
-        "`deletions` and the counts. The other refusals, no API key set or the same work "
-        "already running, carry `detail` alone",
+        "`deletions` and the counts. The other refusals, no API key set, the key of "
+        "another athlete or the same work already running, carry `detail` alone",
     },
 }
 
@@ -218,40 +225,43 @@ def run(request: Request) -> SyncRun:
     having changed nothing, when much of what is stored for them is missing
     from Intervals.icu.
     """
-    return sync_once(request)
+    return sync_once(request, work_of_the_session(request))
 
 
-def sync_once(request: Request) -> SyncRun:
-    """One sync and what follows: a batch of streams, of laps, of numbers, the loads, the series.
+def sync_once(request: Request, work: Work) -> SyncRun:
+    """One sync of one account and what follows: a batch of streams, of laps, of numbers, the
+    loads, the series.
 
     What Sync now's first call does and what the scheduled job does (spec 5.5),
     so that the two cannot drift apart. Every way it can fail is an HTTP error.
+    The first sync of an account makes its athlete and binds it to that account.
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
     # was told to accept those deletions.
-    with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
-        result = run_sync(engine, client, now=now)
+    with _intervals(request, work, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
+        done = run_sync(engine, client, work.athlete_id, now=now, account_id=work.account_id)
+        athlete_id = done.athlete_id
         started = time.monotonic()
         try:
-            streams = fetch_missing_streams(engine, client, now=now)
+            streams = fetch_missing_streams(engine, client, athlete_id, now=now)
         except IntervalsError, StreamsAlreadyRunning:
             # The sync is done and recorded. Streams are fetched one activity at
             # a time, so whatever is missing is simply still pending.
             streams = None
         try:
-            lap_counts = _laps(engine, client, now, started)
+            lap_counts = _laps(engine, client, athlete_id, now, started)
         except IntervalsError, LapsAlreadyRunning:
             # The same for the laps, one pool swim at a time.
             lap_counts = None
-    model = _compute(engine, now)
+    model = _compute(engine, athlete_id, now)
     with Session(engine) as session:
         return SyncRun(
-            **asdict(result),
+            **asdict(done.result),
             streams=StreamCounts(**asdict(streams)) if streams is not None else None,
             laps=lap_counts,
             model=model,
-            duplicates=count_duplicates(session),
+            duplicates=count_duplicates(session, athlete_id),
         )
 
 
@@ -271,12 +281,15 @@ def backfill(
     counts. Before it answers, each activity's load and the daily series are
     brought up to date with what it stored.
     """
+    work = work_of_the_session(request)
     engine, now = request.app.state.engine, request.app.state.clock()
-    with _intervals(request) as client:
-        result = run_backfill(
+    with _intervals(request, work) as client:
+        done = run_backfill(
             engine,
             client,
+            work.athlete_id,
             now=now,
+            account_id=work.account_id,
             months=months,
             accept_deletions=confirm_deletions,
         )
@@ -285,13 +298,14 @@ def backfill(
     # is made of the loads, so the loads come first, and neither is skipped
     # for a rebuild that is running: both wait for it, as a confirmed FTP
     # does. No numbers are computed here: that is `POST /sync/streams`'s.
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=now, wait=True)
+    athlete_id = done.athlete_id
+    rebuild_activity_loads(engine, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=now, wait=True)
     with Session(engine) as session:
         return Backfill(
-            **asdict(result),
-            streams_pending=count_pending(session),
-            duplicates=count_duplicates(session),
+            **asdict(done.result),
+            streams_pending=count_pending(session, athlete_id),
+            duplicates=count_duplicates(session, athlete_id),
         )
 
 
@@ -305,23 +319,28 @@ def streams(request: Request) -> StreamsBatch:
     is stored on its own, so a batch that fails or is cut off keeps what it had
     already done. `laps` is null when another batch was fetching laps.
     """
+    work = work_of_the_session(request)
     engine, now = request.app.state.engine, request.app.state.clock()
-    with _intervals(request) as client:
+    athlete_id = work.athlete_id
+    with _intervals(request, work) as client:
         started = time.monotonic()
-        result = fetch_missing_streams(engine, client, now=now)
+        result = fetch_missing_streams(engine, client, athlete_id, now=now)
         try:
-            lap_counts = _laps(engine, client, now, started)
+            lap_counts = _laps(engine, client, athlete_id, now, started)
         except LapsAlreadyRunning:
             lap_counts = None
-    return StreamsBatch(**asdict(result), laps=lap_counts, model=_compute(engine, now))
+    return StreamsBatch(**asdict(result), laps=lap_counts, model=_compute(engine, athlete_id, now))
 
 
 @router.get("/status")
-def get_status(request: Request, session: Session = Depends(get_session)) -> SyncStatus:  # noqa: B008
-    settings: Settings = request.app.state.settings
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    athlete = session.scalars(select(Athlete)).first()
-    state = session.get(SyncState, athlete.id) if athlete is not None else None
+def get_status(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    account: Account = Depends(session_account_row),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> SyncStatus:
+    athlete_id = athlete.id if athlete is not None else None
+    state = session.get(SyncState, athlete_id) if athlete_id is not None else None
     last_result = state.last_result if state else None
     last_backfill = state.last_backfill if state else None
     last_refusal = state.last_refusal if state else None
@@ -330,31 +349,38 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
     )
     return SyncStatus(
-        configured=settings.intervals_api_key is not None,
+        configured=key_in_use(request.app.state.settings, account).key is not None,
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
         last_result=LastSync(**{"oldest": None, **last_result}) if last_result else None,
         last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
-        streams_pending=count_pending(session),
-        streams_failed=count_refused(session),
-        laps_pending=laps.count_pending(session),
-        laps_failed=laps.count_refused(session),
-        model_pending=count_to_compute(session),
-        daily_load_days=count_days(session),
-        duplicates=count_duplicates(session),
+        streams_pending=count_pending(session, athlete_id),
+        streams_failed=count_refused(session, athlete_id),
+        laps_pending=laps.count_pending(session, athlete_id),
+        laps_failed=laps.count_refused(session, athlete_id),
+        model_pending=count_to_compute(session, athlete_id),
+        daily_load_days=count_days(session, athlete_id),
+        duplicates=count_duplicates(session, athlete_id),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
         refused=Deletions(**last_refusal) if last_refusal else None,
     )
 
 
-def _laps(engine: Engine, client: IntervalsClient, now: datetime, started: float) -> LapCounts:
+def _laps(
+    engine: Engine,
+    client: IntervalsClient,
+    athlete_id: uuid.UUID | None,
+    now: datetime,
+    started: float,
+) -> LapCounts:
     """A batch of pool swims' laps in what the streams left of their time, which may be none."""
     left = BATCH_SECONDS - (time.monotonic() - started)
-    return LapCounts(**asdict(fetch_missing_laps(engine, client, now=now, max_seconds=left)))
+    done = fetch_missing_laps(engine, client, athlete_id, now=now, max_seconds=left)
+    return LapCounts(**asdict(done))
 
 
-def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
+def _compute(engine: Engine, athlete_id: uuid.UUID | None, now: datetime) -> ModelCounts | None:
     """One bounded batch of our own numbers, then the loads and the daily series that follow.
 
     None needs anything from Intervals.icu. The loads and the series are each
@@ -363,11 +389,11 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
     the series is made of the loads.
     """
     try:
-        model = ModelCounts(**asdict(compute_missing(engine)))
+        model = ModelCounts(**asdict(compute_missing(engine, athlete_id)))
     except ModelAlreadyRunning:
         model = None
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=now)
+    rebuild_activity_loads(engine, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=now)
     return model
 
 
@@ -415,14 +441,16 @@ class AlreadyRunning(HTTPException):
 
 @contextmanager
 def _intervals(
-    request: Request, *, if_much_is_gone: str | None = None
+    request: Request, work: Work, *, if_much_is_gone: str | None = None
 ) -> Iterator[IntervalsClient]:
-    """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
+    """The account's client, with every way the work of a sync can fail as an HTTP error."""
     try:
-        with intervals_client(request) as client:
+        with intervals_client(request, work.key) as client:
             yield client
     except SyncAlreadyRunning:
         raise AlreadyRunning("A sync is already running") from None
+    except AnotherAthletesKey as refusal:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal.sentence) from None
     except StreamsAlreadyRunning:
         raise AlreadyRunning("Streams are already being fetched") from None
     except LapsAlreadyRunning:

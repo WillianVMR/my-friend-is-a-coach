@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
 import { itIs } from './test/clock'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
@@ -44,6 +45,8 @@ beforeEach(() => {
 /** What the Settings screen reads as soon as it opens. */
 const SETTINGS = {
   'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
+  'GET /api/v1/intervals/connection': () =>
+    Response.json(intervalsConnectionExample),
   'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>
@@ -97,9 +100,13 @@ describe('without a session', () => {
 
   it('logs in with the password and opens the screen that was requested', async () => {
     const user = userEvent.setup()
+    let open = false
     const calls = stubBackend({
-      [ME]: loggedOut,
-      [LOGIN]: noContent,
+      [ME]: () => (open ? loggedIn() : loggedOut()),
+      [LOGIN]: () => {
+        open = true
+        return noContent()
+      },
       ...PLANNING,
     })
     renderApp('/planning')
@@ -117,7 +124,36 @@ describe('without a session', () => {
     })
   })
 
-  it('says so when the password is wrong, and stays on the login page', async () => {
+  it('offers both fields to a password manager, and says who needs no name', async () => {
+    stubBackend({ [ME]: loggedOut })
+
+    renderApp('/login')
+
+    const name = await screen.findByLabelText('Name')
+    expect(name).toHaveAttribute('autocomplete', 'username')
+    expect(name).toHaveAccessibleDescription('The owner can leave this empty.')
+    expect(name).not.toBeRequired()
+    expect(screen.getByLabelText('Password')).toHaveAttribute(
+      'autocomplete',
+      'current-password',
+    )
+  })
+
+  it('says so when the browser kept no session after a right password', async () => {
+    const user = userEvent.setup()
+    stubBackend({ [ME]: loggedOut, [LOGIN]: noContent })
+    renderApp('/calendar')
+
+    await user.type(await screen.findByLabelText('Password'), 'open sesame')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your browser did not keep the login. Allow cookies for this site and try again.',
+    )
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled()
+  })
+
+  it('says so when the name or the password is wrong, and stays on the login page', async () => {
     const user = userEvent.setup()
     stubBackend({
       [ME]: loggedOut,
@@ -130,7 +166,7 @@ describe('without a session', () => {
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Wrong password.',
+      'Wrong name or password.',
     )
     expect(screen.getByLabelText('Password')).toHaveValue('')
   })

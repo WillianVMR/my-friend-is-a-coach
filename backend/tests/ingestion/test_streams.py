@@ -6,14 +6,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, ActivityStream
 from app.ingestion.encoding import decode_samples
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.ingestion.streams import StreamsAlreadyRunning, StreamsResult, fetch_missing_streams
 from app.ingestion.sync import reconcile
+from tests.accounts import whose
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
 
@@ -35,12 +37,12 @@ def store(
     server.reply(activities)
     server.reply([])
     with Session(engine) as session, session.begin():
-        reconcile(session, client, now=NOW)
+        reconcile(session, client, whose(session), now=NOW)
     server.requests.clear()
 
 
 def fetch(engine: Engine, client: IntervalsClient, **limits: Any) -> StreamsResult:
-    return fetch_missing_streams(engine, client, now=LATER, **limits)
+    return fetch_missing_streams(engine, client, whose(engine), now=LATER, **limits)
 
 
 def activity(engine: Engine, intervals_id: str) -> Activity:
@@ -299,7 +301,7 @@ def test_only_one_batch_runs_at_a_time(
     store(engine, client, server, RIDES)
     with engine.connect() as other:
         # Another batch holds the lock while it works on an activity.
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-streams'))"))
+        wait_for_lock(other, "intervals-streams", whose(engine))
 
         with pytest.raises(StreamsAlreadyRunning):
             fetch(engine, client)

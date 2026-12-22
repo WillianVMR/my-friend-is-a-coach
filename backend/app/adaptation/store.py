@@ -29,11 +29,11 @@ from app.adaptation.report import (
     same_report,
     week_judged,
 )
-from app.athlete.inputs import lock_athlete, the_athlete
+from app.athlete.inputs import lock_athlete
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.thresholds import today_of
 from app.athlete.week import week_of
-from app.db.models import AdaptationReport
+from app.db.models import AdaptationReport, Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import LoadedMethodology
 from app.planner.store import newest_plan_of_week
@@ -85,9 +85,12 @@ def latest_reported_week(session: Session, athlete_id: uuid.UUID) -> date | None
 
 
 def write_report(
-    session: Session, installed: Mapping[str, LoadedMethodology], now: datetime
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
 ) -> Written | Nothing:
-    """One run of the weekly adaptation, inside the caller's transaction.
+    """One run of the weekly adaptation for the athlete, inside the caller's transaction.
 
     In this order: no athlete, nothing; the athlete's row held (`lock_athlete`), so two
     runs at once store one report; the athlete's today, from `now` and the athlete's
@@ -97,7 +100,6 @@ def write_report(
     (ruling 3); the report built; compared with the week's newest report, by content
     and by the methodology file's id and hash, and stored only when it differs.
     """
-    athlete = the_athlete(session)
     if athlete is None:
         return Nothing("no_athlete")
     lock_athlete(session, athlete)

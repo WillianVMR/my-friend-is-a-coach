@@ -25,8 +25,10 @@ from app.api.planned import (
     held_row,
     session_fields,
 )
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
+from app.db.models import Athlete
 from app.db.session import get_session
 from app.editing.commands import SENTENCES, Held
 from app.editing.store import FILE_CHANGED, ChangeRead, PlanRead, read_history
@@ -154,6 +156,7 @@ def get_changes(
     week_start: date,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> WeekHistory:
     """The history of the week from `week_start`: every plan that generated it, newest
     first, each with its changes, newest first. Writes nothing and takes no lock.
@@ -163,7 +166,6 @@ def get_changes(
     in `refused`, once for the week, and no change taking a revert, as
     `GET /commands/options` answers it.
     """
-    athlete = the_athlete(session)
     if athlete is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     try:

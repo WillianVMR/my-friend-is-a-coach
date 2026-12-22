@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { CoachEvent } from '../api/types'
+import type { CoachEvent, SessionStatus } from '../api/types'
 
 /** What a handler is told of the request it answers. */
 export interface Asked {
@@ -60,8 +60,13 @@ export function takeUnexpectedRequests(): string[] {
   return unexpected.splice(0)
 }
 
-export const loggedIn: Handler = () =>
-  Response.json({ authenticated: true }, { status: 200 })
+/** The session of the account called `name`. */
+export const loggedInAs =
+  (name: string): Handler =>
+  () =>
+    Response.json({ authenticated: true, name } satisfies SessionStatus)
+
+export const loggedIn: Handler = loggedInAs('owner')
 
 export const loggedOut: Handler = () =>
   Response.json({ detail: 'Not logged in' }, { status: 401 })

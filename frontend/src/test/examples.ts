@@ -22,6 +22,7 @@ import type {
   DeletionsRefused,
   EditOptions,
   Goals,
+  IntervalsConnection,
   IntervalsThresholds,
   LoadSeries,
   Methodologies,
@@ -81,6 +82,7 @@ import commandsApply from './examples/commands-apply.json'
 import commandsOptions from './examples/commands-options.json'
 import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
+import intervalsConnection from './examples/intervals-connection.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
 import planBrief from './examples/plan-brief.json'
@@ -135,6 +137,8 @@ const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
+const checkedIntervalsConnection: AsJson<IntervalsConnection> =
+  intervalsConnection
 const checkedSyncRun: AsJson<SyncRun> = syncRun
 const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
 const checkedSyncBackfill: AsJson<Backfill> = syncBackfill
@@ -204,6 +208,9 @@ export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
 export const syncStatusExample = checkedSyncStatus as SyncStatus
+/** An account connected with a key saved on Settings (step D2 of stage 5). */
+export const intervalsConnectionExample =
+  checkedIntervalsConnection as IntervalsConnection
 export const syncRunExample = checkedSyncRun as SyncRun
 export const syncStreamsExample = checkedSyncStreams as StreamsBatch
 export const syncBackfillExample = checkedSyncBackfill as Backfill

@@ -24,6 +24,7 @@ from app.db.models import (
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
+from tests.accounts import whose
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion.fake import API_KEY, FakeIntervals
 
@@ -54,8 +55,8 @@ def anonymous(migrated_database: str, server: FakeIntervals) -> Iterator[TestCli
     """
     app = create_app(make_settings(database_url=migrated_database, intervals_api_key=API_KEY))
     app.state.clock = lambda: NOW
-    app.state.intervals_client_factory = lambda: IntervalsClient(
-        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    app.state.intervals_client_factory = lambda key: IntervalsClient(
+        key.get_secret_value(), transport=httpx2.MockTransport(server.handle), sleep=server.sleep
     )
     with TestClient(app) as client:
         yield client
@@ -438,7 +439,9 @@ def store_series(engine: Engine, last: int) -> None:
     """Store the daily series as the rebuild leaves it, from the stored loads, up to day `last`."""
     day = FIRST_DAY + timedelta(days=last)
     # Three in the afternoon in UTC is noon of that day where the athlete lives.
-    rebuild_daily_load(engine, now=datetime(day.year, day.month, day.day, 15, 0, tzinfo=UTC))
+    rebuild_daily_load(
+        engine, whose(engine), now=datetime(day.year, day.month, day.day, 15, 0, tzinfo=UTC)
+    )
 
 
 # What one day adds: 1 - e^(-1/42) of the gap to fitness, 1 - e^(-1/7) to fatigue (spec 8.6).
@@ -1394,7 +1397,7 @@ def test_without_an_api_key_the_curve_check_says_so(
 
     assert response.status_code == 409
     assert response.json() == {
-        "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+        "detail": "Intervals.icu is not connected: no API key is set for this account."
     }
 
 

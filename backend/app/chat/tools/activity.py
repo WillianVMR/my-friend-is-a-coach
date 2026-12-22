@@ -132,8 +132,8 @@ class ActivityResult(BaseModel):
 
 
 def get_activity(context: ToolContext, arguments: ActivityArguments) -> ActivityResult:
-    the_athlete(context)
-    detail = read_activity(context.session, arguments.activity_id, now=context.now)
+    athlete = the_athlete(context)
+    detail = read_activity(context.session, athlete, arguments.activity_id, now=context.now)
     if detail is None:
         raise ToolRefusal(NOT_FOUND)
     return _result(detail)

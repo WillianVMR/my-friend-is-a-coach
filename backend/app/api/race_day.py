@@ -32,9 +32,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.athlete import goals as rules
-from app.athlete.inputs import the_athlete
 from app.athlete.race_thresholds import thresholds_today
 from app.athlete.thresholds import today_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Goal as StoredGoal
@@ -281,6 +281,7 @@ def get_race_day(
     goal_id: uuid.UUID,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> RaceDay:
     """The race day of an event in force, against the thresholds in force today. Writes
     nothing.
@@ -289,7 +290,7 @@ def get_race_day(
     athlete has, a marker goal, and an event that is past or set aside.
     """
     try:
-        return read_race_day(session, the_athlete(session), goal_id, request.app.state.clock())
+        return read_race_day(session, athlete, goal_id, request.app.state.clock())
     except NoRaceDay as missing:
         raise HTTPException(status.HTTP_404_NOT_FOUND, missing.sentence) from None
 

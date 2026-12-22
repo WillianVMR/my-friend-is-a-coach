@@ -25,10 +25,10 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.intervals import CANNOT_ASK, intervals_client
+from app.api.intervals import CANNOT_ASK, athlete_id_of, intervals_client, work_of_the_session
 from app.athlete import critical_speed, css_laps, profile
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
@@ -46,7 +46,6 @@ from app.athlete.ftp import (
 )
 from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.heart import WEIGHTINGS
-from app.athlete.inputs import the_athlete
 from app.athlete.pace import css_from_test_times, read_pace, read_time
 from app.athlete.thresholds import (
     BIKE,
@@ -68,6 +67,7 @@ from app.athlete.thresholds import (
     timeline,
     today_of,
 )
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -468,12 +468,14 @@ class ThresholdProposals(BaseModel):
 
 
 @router.get("")
-def get_profile(session: Session = Depends(get_session)) -> Profile:  # noqa: B008
+def get_profile(
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Profile:
     """The athlete's time zone and the sports practiced. Writes nothing.
 
     Before the first sync there is no athlete: no time zone and no sports.
     """
-    return read_profile(the_athlete(session))
+    return read_profile(athlete)
 
 
 @router.put(
@@ -505,18 +507,19 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
     the loads.
     """
     engine: Engine = request.app.state.engine
+    athlete_id = athlete_id_of(request)
     with Session(engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
-            if athlete is None:
+            athlete = session.get(Athlete, athlete_id) if athlete_id is not None else None
+            if athlete_id is None or athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
             profile.save_hr_weighting(session, athlete, said.hr_weighting)
         answer = read_profile(athlete)
     # As a confirmed threshold does: both wait for a rebuild that is running,
     # so neither is skipped.
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=request.app.state.clock(), wait=True)
+    rebuild_activity_loads(engine, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=request.app.state.clock(), wait=True)
     return answer
 
 
@@ -532,9 +535,13 @@ def read_profile(athlete: Athlete | None) -> Profile:
 
 
 @router.get("/thresholds")
-def get_thresholds(request: Request, session: Session = Depends(get_session)) -> Thresholds:  # noqa: B008
+def get_thresholds(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Thresholds:
     """The thresholds that hold today, since when, and what held before."""
-    return read_thresholds(session, request.app.state.clock())
+    return read_thresholds(session, athlete, request.app.state.clock())
 
 
 @router.post(
@@ -574,10 +581,10 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(engine) as session, session.begin():
-        # Version 1 has one athlete (decision D5); it exists after the first sync.
-        athlete = session.scalars(select(Athlete)).first()
-        if athlete is None:
+        athlete = session.get(Athlete, athlete_id) if athlete_id is not None else None
+        if athlete_id is None or athlete is None:
             raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
         try:
             confirm(
@@ -603,10 +610,10 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         # sync writes nothing that depends on a threshold but these two
         # rebuilds, and they read committed rows. What matters is that neither
         # is skipped, so both wait for one that is running.
-        loads_changed = rebuild_activity_loads(engine)
-        rebuild_daily_load(engine, now=now, wait=True)
+        loads_changed = rebuild_activity_loads(engine, athlete_id)
+        rebuild_daily_load(engine, athlete_id, now=now, wait=True)
     with Session(engine) as session:
-        after = read_thresholds(session, now)
+        after = read_thresholds(session, session.get(Athlete, athlete_id), now)
     return ThresholdsConfirmed(
         today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
     )
@@ -637,6 +644,7 @@ def work_out_css(said: CssTestTimes) -> CssFromTest:
 def get_threshold_proposals(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> ThresholdProposals:
     """What the rides and runs of the last 90 days show for each threshold, held against the
     one in force.
@@ -652,8 +660,6 @@ def get_threshold_proposals(
     confirming an estimate is a confirmation like any other, with the source
     `estimated`.
     """
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
         return ThresholdProposals(today=None, proposals=[])
 
@@ -691,7 +697,7 @@ def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
     threshold pace comes as the seconds the rules work out from Intervals.icu's
     value read as a speed, and only within its bounds (`held_at_intervals`).
     """
-    with intervals_client(request) as client:
+    with intervals_client(request, work_of_the_session(request).key) as client:
         held = held_at_intervals(client.list_sport_settings())
     return IntervalsThresholds(
         indoor_ftp=held.indoor_ftp,
@@ -714,10 +720,9 @@ def _value_of(said: Confirmation) -> float:
     return read_pace(said.pace or "", half=said.kind == "css")
 
 
-def read_thresholds(session: Session, now: datetime) -> Thresholds:
-    """The thresholds as `GET /athlete/thresholds` answers them; the coach's tools read
+def read_thresholds(session: Session, athlete: Athlete | None, now: datetime) -> Thresholds:
+    """The athlete's thresholds as `GET /athlete/thresholds` answers them; the coach's tools read
     them too."""
-    athlete = session.scalars(select(Athlete)).first()
     sports = dict.fromkeys(sport for sport, _ in THRESHOLDS)
     stored = {
         sport: confirmed(session, athlete.id, sport) if athlete is not None else {}

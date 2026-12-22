@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.publishing.check import check
 from app.publishing.publish import Published, publish
+from tests.accounts import whose
 from tests.api.test_publish import NOW, hash_of
 from tests.ingestion.fake_calendar import FIRST_EVENT_ID, FakeCalendar
 from tests.publishing import test_check as checking
@@ -77,11 +78,11 @@ def test_an_event_changed_there_and_overwritten_is_ours_again_and_its_row_gone(
     engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
 ) -> None:
     calendar.edit_as_the_athlete(EVENT_A, description="- 50m 56-75%", name="Invented title")
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     answer(engine, published.a, "overwrite", NOW + timedelta(minutes=10))
     writes = len(calendar.writes)
 
-    done = publish(engine, writer(calendar), now=LATER)
+    done = publish(engine, writer(calendar), whose(engine), now=LATER)
 
     assert done == Published(updated=1, unchanged=2)
     # One upsert matched on external_id, and nothing else.
@@ -94,7 +95,7 @@ def test_an_event_changed_there_and_overwritten_is_ours_again_and_its_row_gone(
     assert five(engine, published.a) == (EVENT_A, hash_of(engine, published.a), LATER, 2_700, 45)
     assert drift_rows(engine) == {}
 
-    again = publish(engine, writer(calendar), now=LATEST)
+    again = publish(engine, writer(calendar), whose(engine), now=LATEST)
 
     assert again == Published(unchanged=3)
     assert len(calendar.writes) == writes + 1
@@ -104,10 +105,10 @@ def test_an_event_deleted_there_and_overwritten_stands_again_under_a_new_id(
     engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
 ) -> None:
     calendar.delete_as_the_athlete(EVENT_A)
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     answer(engine, published.a, "overwrite", NOW + timedelta(minutes=10))
 
-    done = publish(engine, writer(calendar), now=LATER)
+    done = publish(engine, writer(calendar), whose(engine), now=LATER)
 
     assert done == Published(updated=1, unchanged=2)
     # The stand-in made 5001 to 5003 for the first publish: the upsert creates 5004.
@@ -123,19 +124,19 @@ def test_an_event_deleted_there_and_overwritten_stands_again_under_a_new_id(
     )
     assert drift_rows(engine) == {}
     # Looked at again, it is as sent.
-    assert check(engine, reader, now=LATEST).edited_outside == 0
+    assert check(engine, reader, whose(engine), now=LATEST).edited_outside == 0
 
 
 def test_an_acknowledged_session_is_not_sent_and_keeps_its_row(
     engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
 ) -> None:
     calendar.edit_as_the_athlete(EVENT_A, description="- 50m 56-75%")
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     answer(engine, published.a, "acknowledged", NOW + timedelta(minutes=10))
     rows = drift_rows(engine)
     writes = len(calendar.writes)
 
-    done = publish(engine, writer(calendar), now=LATER)
+    done = publish(engine, writer(calendar), whose(engine), now=LATER)
 
     assert done == Published(unchanged=3)
     assert len(calendar.writes) == writes
@@ -148,12 +149,12 @@ def test_a_session_skipped_loses_its_row_with_its_event(
     engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
 ) -> None:
     calendar.edit_as_the_athlete(EVENT_B, name="Invented title")
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     assert set(drift_rows(engine)) == {published.b}
     with Session(engine) as session, session.begin():
         session.get_one(PlannedSessionRow, published.b).status = "skipped"
 
-    done = publish(engine, writer(calendar), now=LATER)
+    done = publish(engine, writer(calendar), whose(engine), now=LATER)
 
     assert done == Published(removed=1, unchanged=2)
     assert calendar.writes[-1].content == b'[{"id":5002}]'
@@ -167,11 +168,11 @@ def test_a_session_changed_by_us_and_sent_loses_its_row(
     # A change of ours waiting is sent by the next publish anyway (a ruling approved
     # with the plan); the publish that sends it removes the row.
     calendar.edit_as_the_athlete(EVENT_A, indoor=False)
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     with Session(engine) as session, session.begin():
         session.get_one(PlannedSessionRow, published.a).start_time = time(6, 30)
 
-    done = publish(engine, writer(calendar), now=LATER)
+    done = publish(engine, writer(calendar), whose(engine), now=LATER)
 
     assert done == Published(updated=1, unchanged=2)
     (event,) = calendar.with_external_id(str(published.a))
@@ -185,12 +186,12 @@ def test_the_day_of_the_window_is_the_athletes(
     # On Friday the 15th the 14th's session is gone by: no publish sends it, so an
     # overwrite stored for it changes nothing and its row stays.
     calendar.edit_as_the_athlete(EVENT_A, name="Invented title")
-    check(engine, reader, now=NOW)
+    check(engine, reader, whose(engine), now=NOW)
     answer(engine, published.a, "overwrite", NOW + timedelta(minutes=10))
     friday = datetime(2027, 1, 15, 15, 0, tzinfo=NOW.tzinfo)
     writes = len(calendar.writes)
 
-    done = publish(engine, writer(calendar), now=friday)
+    done = publish(engine, writer(calendar), whose(engine), now=friday)
 
     # The window is now the 15th to 15 + 13 = the 28th: the 27th's ride comes into
     # it and is created, alone in the upsert; the 19th's and the 21st's are as sent.

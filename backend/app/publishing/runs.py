@@ -12,9 +12,10 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.db.locks import try_lock
 from app.db.models import PlannedSessionDrift
 from app.planner import store
 from app.publishing.decide import StoredSession
@@ -24,12 +25,12 @@ LOCK_NAME = "intervals-publish"
 
 
 class PublishAlreadyRunning(Exception):
-    """Another publish, or a check for outside edits, holds the lock."""
+    """Another publish or check for outside edits, for the same athlete, holds the lock."""
 
 
 @contextmanager
-def one_at_a_time(engine: Engine) -> Iterator[None]:
-    """Hold the publisher's lock for the block, or raise PublishAlreadyRunning.
+def one_at_a_time(engine: Engine, athlete_id: uuid.UUID) -> Iterator[None]:
+    """Hold the athlete's publisher's lock for the block, or raise PublishAlreadyRunning.
 
     A transaction of its own holds it, as the sync's and the streams' locks
     are held, so PostgreSQL releases it if the process dies. That transaction
@@ -38,10 +39,7 @@ def one_at_a_time(engine: Engine) -> Iterator[None]:
     lock's connection and no other.
     """
     with Session(engine) as lock, lock.begin():
-        locked = lock.execute(
-            text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": LOCK_NAME}
-        ).scalar_one()
-        if not locked:
+        if not try_lock(lock, LOCK_NAME, athlete_id):
             raise PublishAlreadyRunning
         yield
 

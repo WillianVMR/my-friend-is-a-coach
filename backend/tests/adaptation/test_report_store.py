@@ -80,7 +80,7 @@ def run(
     engine: Engine, now: datetime = NOW, installed: dict[str, LoadedMethodology] = INSTALLED
 ) -> Written | Nothing:
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        return write_report(session, installed, now)
+        return write_report(session, session.scalars(select(Athlete)).one_or_none(), installed, now)
 
 
 def reports(engine: Engine) -> list[AdaptationReport]:

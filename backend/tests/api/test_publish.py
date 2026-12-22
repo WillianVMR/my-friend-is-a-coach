@@ -19,15 +19,18 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from pydantic import SecretStr
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
+from app.db.locks import wait_for_lock
 from app.db.models import Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from app.planner import store
 from app.publishing.events import event_for, sent_hash
+from tests.accounts import whose
 from tests.api.made_up_plans import Made, ftp_step, lthr_step, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion.fake import API_KEY
@@ -53,7 +56,7 @@ LATER = datetime(2027, 1, 13, 14, 0, tzinfo=UTC)
 
 WRITES_OFF = "Publishing is turned off on this service"
 ALREADY_RUNNING = "A publish is already running"
-NO_KEY = "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+NO_KEY = "Intervals.icu is not connected: no API key is set for this account."
 UNREACHABLE = "Intervals.icu could not be reached"
 RATE_LIMITED = "Intervals.icu rate limit reached"
 CANNOT_SEND = "Some sessions have targets of two kinds and cannot be sent."
@@ -157,10 +160,10 @@ def make_api(
             connections.checked_out.append(engine.pool.checkedout())  # type: ignore[attr-defined]
             return calendar.handle(request)
 
-        def factory() -> IntervalsClient:
+        def factory(key: SecretStr) -> IntervalsClient:
             connections.clients += 1
             return IntervalsClient(
-                API_KEY,
+                key.get_secret_value(),
                 transport=httpx2.MockTransport(handle),
                 sleep=calendar.sleep,
                 allow_writes=settings.allow_intervals_writes,
@@ -785,7 +788,7 @@ def test_a_run_while_another_holds_the_lock_is_refused(
 ) -> None:
     other_engine = create_engine(migrated_database)
     with other_engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-publish'))"))
+        wait_for_lock(other, "intervals-publish", whose(other_engine))
 
         response = api.post(RUN)
 

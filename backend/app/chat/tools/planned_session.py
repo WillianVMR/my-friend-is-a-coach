@@ -206,11 +206,15 @@ class PlannedSessionResult(BaseModel):
 
 
 def get_planned_session(context: ToolContext, arguments: SessionArguments) -> PlannedSessionResult:
-    the_athlete(context)
+    athlete = the_athlete(context)
     try:
         # The application's methodologies, so its double threshold day is the page's.
         detail = read_session(
-            context.session, arguments.session_id, context.methodologies, now=context.now
+            context.session,
+            athlete,
+            arguments.session_id,
+            context.methodologies,
+            now=context.now,
         )
     except NoSuchSession:
         raise ToolRefusal(NO_SUCH_SESSION) from None

@@ -75,13 +75,20 @@ export function usePowerCurve() {
   })
 }
 
+/** Where the comparison of the power curve is kept, once read. */
+export const powerCurveCheckKey = [
+  'stats',
+  'data-check',
+  'power-curve',
+] as const
+
 /**
  * The power curve next to Intervals.icu's. Answering it, the backend asks
  * Intervals.icu, so it is asked for again less often than the rest.
  */
 export function usePowerCurveCheck() {
   return useQuery({
-    queryKey: ['stats', 'data-check', 'power-curve'],
+    queryKey: powerCurveCheckKey,
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<PowerCurveCheck>('/api/v1/stats/data-check/power-curve'),

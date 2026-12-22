@@ -2,6 +2,7 @@
 
 import io
 import itertools
+import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -173,7 +174,7 @@ def test_it_writes_nothing(engine: Engine) -> None:
 def test_its_transaction_refuses_a_write(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     store_swims(engine)
 
-    def writes(session: Session) -> CssReport:
+    def writes(session: Session, _: uuid.UUID | None) -> CssReport:
         session.execute(text("update activity set name = 'changed'"))
         return CssReport()
 

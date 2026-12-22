@@ -1,7 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { logout, sessionQueryKey } from '../api/auth'
+import { useAccount } from '../auth/account'
 import styles from './AppShell.module.css'
 import { AskCoachContext, type AskCoach } from './coach/askCoach'
 import { CoachPanel, type AskedOfCoach } from './coach/CoachPanel'
@@ -20,7 +19,7 @@ import { screens } from './screens'
  * workout attached to the next message.
  */
 export function AppShell() {
-  const queryClient = useQueryClient()
+  const account = useAccount()
   const panelId = useId()
   const [coachOpen, setCoachOpen] = useState(false)
   // The panel is put on the page the first time it opens, and then kept.
@@ -39,16 +38,6 @@ export function AppShell() {
       attach: (workout) => opened({ workout }),
     }
   }, [])
-
-  async function logOut() {
-    await logout()
-    queryClient.setQueryData(sessionQueryKey, false)
-    // Drop everything that was fetched while logged in. The session query
-    // stays: the route guard is subscribed to it.
-    queryClient.removeQueries({
-      predicate: (query) => query.queryKey[0] !== sessionQueryKey[0],
-    })
-  }
 
   function toggleCoach() {
     setCoachOpened(true)
@@ -83,13 +72,20 @@ export function AppShell() {
           >
             Coach
           </button>
-          <button
-            type="button"
-            className={styles.logout}
-            onClick={() => void logOut()}
-          >
-            Log out
-          </button>
+          <div className={styles.account}>
+            {account.name && (
+              <span className={styles.accountName} title={account.name}>
+                {account.name}
+              </span>
+            )}
+            <button
+              type="button"
+              className={styles.logout}
+              onClick={() => void account.logOut()}
+            >
+              Log out
+            </button>
+          </div>
         </div>
       </header>
       <div className={styles.body}>

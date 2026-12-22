@@ -20,11 +20,12 @@ Every activity is looked at, whether it counts or not: a copy set aside or a
 deletion may count again later, and a year is a few hundred rows.
 """
 
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import astuple, dataclass
 from datetime import date
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, load_only
 
 from app.athlete import thresholds
@@ -41,6 +42,7 @@ from app.athlete.load import (
 )
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, WellnessDay
 from app.ingestion.encoding import decode_hr_time
 
@@ -107,19 +109,21 @@ class _Held:
     weighting: float | None
 
 
-def rebuild_activity_loads(engine: Engine) -> int:
-    """Make the stored load of every activity what its numbers give. How many were written."""
-    written = 0
+def rebuild_activity_loads(engine: Engine, athlete_id: uuid.UUID | None) -> int:
+    """Make the stored load of every activity of one athlete what its numbers give.
+
+    Answers how many were written. None, before the first sync made an athlete, has none.
+    """
+    if athlete_id is None:
+        return 0
     with Session(engine) as session, session.begin():
-        # This waits for a rebuild that is running, where the daily series
+        # This waits for the athlete's rebuild that is running, where the daily series
         # skips. That one may have read the thresholds before one was
         # confirmed, and a rebuild that skipped would leave that value out
         # until something else ran one. So the thresholds are read once the
         # lock is held, never before.
-        session.execute(text("select pg_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME})
-        for athlete in session.scalars(select(Athlete)):
-            written += _rebuild(session, athlete)
-    return written
+        wait_for_lock(session, _LOCK_NAME, athlete_id)
+        return _rebuild(session, session.get_one(Athlete, athlete_id))
 
 
 def _held(session: Session, athlete: Athlete) -> _Held:

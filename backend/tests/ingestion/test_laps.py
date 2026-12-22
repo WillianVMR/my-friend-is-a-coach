@@ -8,14 +8,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, func, select, text, update
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, ActivityLap
 from app.ingestion import laps
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.ingestion.laps import LapsAlreadyRunning, LapsResult, fetch_missing_laps, lap_kind
 from app.ingestion.sync import reconcile
+from tests.accounts import whose
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
 
@@ -39,12 +41,12 @@ def store(
     server.reply(activities)
     server.reply([])
     with Session(engine) as session, session.begin():
-        reconcile(session, client, now=NOW)
+        reconcile(session, client, whose(session), now=NOW)
     server.requests.clear()
 
 
 def fetch(engine: Engine, client: IntervalsClient, **limits: Any) -> LapsResult:
-    return fetch_missing_laps(engine, client, now=LATER, **limits)
+    return fetch_missing_laps(engine, client, whose(engine), now=LATER, **limits)
 
 
 def activity(engine: Engine, intervals_id: str) -> Activity:
@@ -254,7 +256,7 @@ def test_only_one_batch_runs_at_a_time(
 ) -> None:
     store(engine, client, server, [payloads.SWIM_LAPS_AS_LENGTHS])
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-laps'))"))
+        wait_for_lock(other, "intervals-laps", whose(engine))
 
         with pytest.raises(LapsAlreadyRunning):
             fetch(engine, client)
@@ -282,7 +284,10 @@ def test_a_refused_swim_is_remembered_by_its_status_and_not_asked_about_again(
     assert fetch(engine, client) == LapsResult()
     assert server.requests == []
     with Session(engine) as session:
-        assert (laps.count_pending(session), laps.count_refused(session)) == (0, 1)
+        assert (
+            laps.count_pending(session, whose(session)),
+            laps.count_refused(session, whose(session)),
+        ) == (0, 1)
 
 
 def test_a_failure_keeps_the_swims_already_done(
@@ -378,7 +383,7 @@ def test_a_second_sync_of_the_same_swims_changes_nothing(
     server.reply(swims)
     server.reply([])
     with Session(engine) as session, session.begin():
-        result = reconcile(session, client, now=NOW)
+        result = reconcile(session, client, whose(session), now=NOW)
 
     assert result.activities_unchanged == 2
     assert activity(engine, AS_SETS).laps_fetched_at == LATER
@@ -408,4 +413,4 @@ def test_a_swim_whose_pool_length_changed_has_its_laps_read_again(
     assert (sets.pool_length_m, sets.laps_fetched_at) == (22.86, None)
     assert (refused.laps_error, refused.laps_fetched_at) == (None, None)
     with Session(engine) as session:
-        assert laps.count_pending(session) == 2
+        assert laps.count_pending(session, whose(session)) == 2

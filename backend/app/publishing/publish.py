@@ -57,7 +57,6 @@ from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
 from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek, RaceLegPublished
 from app.db.models import PlannedSession as PlannedSessionRow
@@ -147,11 +146,13 @@ def last_published_at(session: Session, athlete_id: uuid.UUID) -> datetime | Non
 def publish(
     engine: Engine,
     connect: Callable[[], AbstractContextManager[IntervalsClient]],
+    athlete_id: uuid.UUID | None,
     *,
     now: datetime,
 ) -> Published:
-    """Do what a publish would do now, one publish at a time; answer what it did.
+    """Do what a publish of the athlete's would do now, one at a time; answer what it did.
 
+    None, before the first sync made an athlete, has nothing to publish.
     `connect` gives the client, open for the length of its block; it is asked
     for only when there is something to remove or to send. Raises
     PublishAlreadyRunning, having done nothing, when another publish holds the
@@ -160,13 +161,11 @@ def publish(
     once the others are stored (a ruling of step 13). Raised inside the block
     `connect` gives, both reach the caller as that block turns them.
     """
-    with one_at_a_time(engine):
+    if athlete_id is None:
+        return Published()
+    with one_at_a_time(engine, athlete_id):
         with Session(engine) as session:
-            athlete = the_athlete(session)
-            if athlete is None:
-                return Published()
-            athlete_id = athlete.id
-            found = what_now(session, athlete, now)
+            found = what_now(session, session.get_one(Athlete, athlete_id), now)
         work = found.publish
         legs = found.race
         to_send = work.create + work.update

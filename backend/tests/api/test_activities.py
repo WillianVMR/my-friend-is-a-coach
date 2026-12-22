@@ -8,13 +8,15 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, DedupChoice
 from app.ingestion.dedup import mark_duplicates
 from app.main import create_app
+from tests.accounts import whose
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -924,7 +926,7 @@ def test_no_choice_is_taken_while_a_sync_runs(
     counted, copy = a_pair(engine, athlete)
 
     with engine.connect() as other, other.begin():
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+        wait_for_lock(other, "intervals-sync", whose(engine))
         response = api.post(f"/api/v1/activities/{copy.id}/dedup", json={"choice": "counts"})
 
     assert response.status_code == 409

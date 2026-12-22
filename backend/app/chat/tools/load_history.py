@@ -57,13 +57,13 @@ class LoadHistory(BaseModel):
 
 
 def get_load_history(context: ToolContext, arguments: LoadHistoryArguments) -> LoadHistory:
-    the_athlete(context)
+    athlete = the_athlete(context)
     first, last = arguments.first_day, arguments.last_day
     if last < first:
         raise ToolRefusal(PERIOD_ENDS_BEFORE_IT_STARTS)
     if (last - first).days >= MAX_DAYS:
         raise ToolRefusal(PERIOD_TOO_LONG)
-    found = read_load(context.session, arguments.series, first, last)
+    found = read_load(context.session, athlete, arguments.series, first, last)
     return LoadHistory(
         series=found.sport,
         series_there_are=list(found.sports),

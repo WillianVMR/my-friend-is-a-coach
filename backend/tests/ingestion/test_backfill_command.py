@@ -14,6 +14,7 @@ from app.db.models import Activity, ActivityStream, DailyLoad
 from app.ingestion.backfill import backfill_to_the_end, main
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.sync import run_backfill
+from tests.accounts import whose
 from tests.conftest import make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
@@ -201,7 +202,7 @@ def eleven_of_twelve_gone(
     server.reply(payloads.ATHLETE)
     server.reply(history)
     server.reply([])
-    run_backfill(engine, client, now=NOW)
+    run_backfill(engine, client, whose(engine), now=NOW)
     server.reply(payloads.ATHLETE)
     server.reply(history[:1])
     server.reply([])

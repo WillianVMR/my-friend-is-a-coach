@@ -23,8 +23,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.orm import Session
 
+from app.db.locks import wait_for_lock
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlannedSessionDrift
+from tests.accounts import whose
 from tests.api import test_publish as publishing
 from tests.api.made_up_plans import store_plan
 from tests.api.test_jobs import JOB_SECRET, WITH_THE_SECRET
@@ -245,7 +247,7 @@ def test_a_check_while_a_publish_or_a_check_holds_the_lock_is_refused(
     requests = len(calendar.requests)
     other_engine = create_engine(migrated_database)
     with other_engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-publish'))"))
+        wait_for_lock(other, "intervals-publish", whose(other_engine))
 
         response = api.post(CHECK)
 

@@ -57,7 +57,7 @@ uv run ruff format .               # format (CI runs: ruff format --check .)
 uv run mypy                        # type check, strict
 uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
-uv run python -m app.auth.cli      # print a PASSWORD_HASH line
+uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
@@ -533,7 +533,7 @@ both sides on every push.
   the one thing the form checks; everything else is the server's to refuse.
 - The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
   `availability.py` and `preferences.py`, with what they share in `inputs.py`:
-  `the_athlete`, `lock_athlete`, which every write takes first, and `Refused`
+  `lock_athlete`, which every write takes first, and `Refused`
   (goals has its own, with `NotNow` and `NoSuchGoal`). The routes
   (`app/api/goals.py`, `availability.py`, `preferences.py`) only turn those into
   answers: 422 for what cannot be, 409 for what cannot be now, 404 for what is not
@@ -1773,11 +1773,47 @@ both sides on every push.
   pickling drawn inputs and building them with the old code taken out by `git
   archive` into a directory of its own, not by drawing twice.
 - `GET /health` must never touch the database (spec 16).
-- Routes behind the login depend on `app.auth.session.require_session`.
+- A route behind the login works for its session's athlete (spec 5.6): it depends on
+  `app.auth.accounts.session_athlete`, or, where it opens its own database sessions or
+  holds none while it works, asks `app.api.intervals.athlete_id_of(request)`, or
+  `work_of_the_session(request)` when it needs the account's Intervals.icu key too. Its
+  router depends on `app.auth.session.require_session` too. Never look for "the only
+  athlete" or the oldest. `tests/api/test_whose_athlete.py` walks every route and fails
+  by name for one that does none of these; a route that needs no athlete is an exception on
+  its list, with its guard and the reason.
+- A read or a write by an id from the caller is held to the session's athlete, and
+  another athlete's row answers "not found", as one never stored does. Test it with
+  two accounts: `tests/accounts.py` (the fixtures `two` and `make_two`).
+- What has no session: a job walks the accounts (`app/api/jobs.py`), and a command works
+  for the owner's athlete (`app.auth.accounts.owner_athlete_id`), which no route uses.
+  Below the routes nothing finds an athlete: it is handed one.
+- Locks are an athlete's own: take them through `app/db/locks.py`, with the work's
+  name and the athlete's id, never by an advisory lock of your own.
+- Each account has its own Intervals.icu key (spec 5.6). It is a `SecretStr` from the
+  body to the seal (`app/auth/seal.py`) and appears in no log, error or answer, a 422
+  included. Keys are stored, removed and read only through `app/auth/credentials.py`,
+  which decides the one an account uses (`key_in_use`). The environment's
+  `INTERVALS_API_KEY` is the owner's: no other account uses it, and it is never copied to
+  the table. Commands and probes use it and never a stored key.
+- The application's client is made in one place, `intervals_client(request, key)`, with
+  the key of the account the work is for: the session's (`work_of_the_session`) or the
+  one a job walks (`Work`).
+- A sync is told its account. The first one makes the athlete, binds it to that account in
+  the same transaction and locks by the account's id. A sync whose key answers with
+  another athlete's profile writes no training data (`AnotherAthletesKey`).
+- Accounts (spec 5.6) are declared in the environment: `PASSWORD_HASH` and
+  `OWNER_NAME` for the owner, `ACCOUNTS` for the others. The login and the session
+  check them in memory and touch no database; the session holds the account's name
+  and nothing else. `app.auth.accounts` alone writes the `account` table, brought in
+  on the first need, never in `create_app`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
-  status and no body, on failure too: its caller's log is public. The sync job and
+  status and no body, on failure too: its caller's log is public. It walks the declared
+  accounts one after the other, the one synced longest ago first, and starts no further
+  one after `WALK_SECONDS`; one account's failure does not stop the next, and the answer
+  is the first failure's status, 204 without one. Keep `WALK_SECONDS` well under
+  `JOB_SECONDS` of `call-job.sh`. The sync job and
   `POST /sync/run` share `sync_once`, so change what a sync does there. The
   publish job and `POST /publish/run` share `publish_once`, so change what a
   publish does there; the job answers 204 when a publish was already running, as
@@ -1804,8 +1840,8 @@ both sides on every push.
 - Writes to Intervals.icu (spec 14.2) stop at a wall in the client: a client not
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
-  `ALLOW_INTERVALS_WRITES` (`IntervalsClient.from_settings`), which is off unless
-  set to true. Only production may have it on: `render.yaml` sets it once, to
+  `ALLOW_INTERVALS_WRITES` (`IntervalsClient.with_key`, whatever the account), which is
+  off unless set to true. Only production may have it on: `render.yaml` sets it once, to
   `"true"`, for the Render service (the existing service took it from there,
   confirmed in spec 5.6; a service that does not gets it typed into Render's
   Environment page, outside the repository), and
@@ -1879,7 +1915,7 @@ both sides on every push.
   the athlete's clock, and that stands; a published session of an earlier plan, or
   one that does not stand (skipped or deleted, `StoredSession.stands`), is removed,
   whatever its day. An edited session keeps its id, so its event is updated under
-  the same `external_id`. A run takes its own lock (`intervals-publish`), removes
+  the same `external_id`. A run takes the athlete's own lock (`intervals-publish`), removes
   first, by id, in one bulk delete, and commits that; then creates and updates in
   one upsert matched on `external_id`, and stores each event's id, hash, time,
   length and load from the answer. It never reads the calendar before a write, and

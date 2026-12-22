@@ -5,6 +5,7 @@ import type { Preferences } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   coachExample,
@@ -68,6 +69,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
+    'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     [PROFILE]: allThreeSports,
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),

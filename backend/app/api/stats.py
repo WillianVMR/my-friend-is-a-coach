@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from app.api.intervals import CANNOT_ASK, intervals_client
+from app.api.intervals import CANNOT_ASK, intervals_client, work_of_the_session
 from app.athlete.check import (
     CHECK_DURATIONS,
     CURVE_SHARE,
@@ -63,6 +63,7 @@ from app.athlete.check import Agreement as Counted
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.curve import RideCurve, best_efforts, windows
 from app.athlete.fitness import ALL_SPORTS, ramp
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad
 from app.db.session import get_session
@@ -104,6 +105,7 @@ def get_load(
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> LoadSeries:
     """Daily load, fitness, fatigue, form and ramp of one series, oldest day first.
 
@@ -111,7 +113,7 @@ def get_load(
     them the whole series comes back.
     """
     try:
-        return read_load(session, sport, start, end)
+        return read_load(session, athlete, sport, start, end)
     except PeriodBackwards as refused:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
 
@@ -126,15 +128,19 @@ class PeriodBackwards(Exception):
     sentence = PERIOD_ENDS_BEFORE_IT_STARTS
 
 
-def read_load(session: Session, sport: Series, start: date | None, end: date | None) -> LoadSeries:
-    """One series as `GET /stats/load` answers it; the coach's tools read it too.
+def read_load(
+    session: Session,
+    athlete: Athlete | None,
+    sport: Series,
+    start: date | None,
+    end: date | None,
+) -> LoadSeries:
+    """One of the athlete's series as `GET /stats/load` answers it; the coach's tools read it too.
 
     Raises PeriodBackwards for a period that ends before it starts.
     """
     if start is not None and end is not None and start > end:
         raise PeriodBackwards
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
         return LoadSeries(sport=sport, sports=[], first_day=None, last_day=None, days=[])
 
@@ -197,14 +203,17 @@ class PowerCurve(BaseModel):
 
 
 @router.get("/power-curve")
-def get_power_curve(request: Request, session: Session = Depends(get_session)) -> PowerCurve:  # noqa: B008
+def get_power_curve(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> PowerCurve:
     """The best power held for each length of time, from the rides with trainer power.
 
     The best of the stored curves of the rides that count, over three periods.
     It is worked out here because the periods end today: a best effort leaves
     the last 90 days as the days pass, whether or not anything was synced.
     """
-    athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
         return PowerCurve(today=None, curves=[])
 
@@ -485,7 +494,10 @@ class DataCheck(BaseModel):
 
 
 @router.get("/data-check")
-def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
+def get_data_check(
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> DataCheck:
     """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
 
     And the load of each run and swim, the grade-adjusted pace of each run outdoors,
@@ -495,16 +507,17 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
     Everything here is compared from what is stored. The power curve needs
     Intervals.icu itself and has a route of its own.
     """
-    days = day_comparisons(session)
+    athlete_id = athlete.id if athlete is not None else None
+    days = day_comparisons(session, athlete_id)
     fitness, fatigue = count_agreeing_days(days)
-    ours, total = count_load_sources(session)
-    rides = ride_comparisons(session)
+    ours, total = count_load_sources(session, athlete_id)
+    rides = ride_comparisons(session, athlete_id)
     normalized_power, load = count_agreeing_rides(rides)
-    paced = paced_comparisons(session)
+    paced = paced_comparisons(session, athlete_id)
     paced_counted = count_agreeing_paced(paced)
-    graded = grade_adjusted_comparisons(session)
+    graded = grade_adjusted_comparisons(session, athlete_id)
     graded_paces, graded_on_recorded, graded_on_graded = count_grade_adjusted(graded)
-    by_heart_rate = heart_rate_comparisons(session)
+    by_heart_rate = heart_rate_comparisons(session, athlete_id)
     heart_rate_counted = count_agreeing_heart_rate(by_heart_rate)
     return DataCheck(
         model_version=MODEL_VERSION,
@@ -606,7 +619,7 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
             ],
         ),
         heart_rate=HeartRateCheck(
-            weighting_set=hr_weighting_set(session),
+            weighting_set=hr_weighting_set(session, athlete_id),
             load_tolerance_share=LOAD_SHARE,
             load_tolerance_points=LOAD_POINTS,
             rides_with_power=_count(heart_rate_counted["ride_with_power"]),
@@ -699,15 +712,17 @@ def get_power_curve_check(request: Request) -> PowerCurveCheck:
     to compare, Intervals.icu is not asked.
     """
     engine: Engine = request.app.state.engine
+    work = work_of_the_session(request)
+    athlete_id = work.athlete_id
     # No database connection is held while Intervals.icu is asked.
     with Session(engine) as session:
-        athlete = session.scalars(select(Athlete)).first()
-        compared = ride_comparisons(session)
+        athlete = session.get(Athlete, athlete_id) if athlete_id is not None else None
+        compared = [] if athlete is None else ride_comparisons(session, athlete.id)
     if athlete is None or not compared:
         return _curve_check([])
 
     today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
-    with intervals_client(request) as client:
+    with intervals_client(request, work.key) as client:
         theirs = client.list_activity_power_curves(
             # Stored by the first sync; asked for only if it somehow is not there.
             athlete.intervals_athlete_id or client.get_athlete().id,
@@ -716,7 +731,7 @@ def get_power_curve_check(request: Request) -> PowerCurveCheck:
             secs=list(CHECK_DURATIONS),
         )
     with Session(engine) as session:
-        return _curve_check(ride_curves(session, theirs))
+        return _curve_check(ride_curves(session, athlete.id, theirs))
 
 
 def _curve_check(rides: list[RideCurves]) -> PowerCurveCheck:
