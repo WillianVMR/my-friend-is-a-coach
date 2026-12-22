@@ -89,8 +89,9 @@ class Account(Base):
     """A login, declared in the host's environment and brought into this table (spec 5.6).
 
     The owner's is PASSWORD_HASH under OWNER_NAME; the others come from ACCOUNTS.
-    `app.auth.accounts` makes, updates and binds the rows, and
-    `app.auth.credentials` writes the Intervals.icu key; nothing else writes them.
+    `app.auth.accounts` makes, updates and binds the rows, `app.auth.credentials`
+    writes the Intervals.icu key and `app.api.language` the language; nothing else
+    writes them.
     A login is checked against the environment, not against this table, so a
     row no longer declared opens nothing; it is kept, and so is its athlete's data.
     """
@@ -106,6 +107,7 @@ class Account(Base):
             "(intervals_key_sealed is null) = (intervals_key_set_at is null)",
             name="intervals_key_with_time",
         ),
+        CheckConstraint("language in ('en', 'pt', 'es')", name="language"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -123,6 +125,8 @@ class Account(Base):
     # when it was saved. The key set in the server's environment is never copied here.
     intervals_key_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
     intervals_key_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The language chosen for this account, one of `app.words.languages`; none until one is.
+    language: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

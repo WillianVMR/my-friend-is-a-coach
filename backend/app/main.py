@@ -28,6 +28,7 @@ from app.api import (
     health,
     intervals_key,
     jobs,
+    language,
     plan,
     preferences,
     publish,
@@ -152,6 +153,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(intervals_key.router)
+    app.include_router(language.router)
     app.include_router(sync.router)
     app.include_router(jobs.router)
     app.include_router(stats.router)
