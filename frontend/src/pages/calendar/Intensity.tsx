@@ -60,26 +60,33 @@ function ZoneLine({ zone }: { zone: PlannedZone }) {
     </>
   )
   if (target === null || min === null || max === null || verdict === null) {
-    return <li className={styles.zone}>{seen}</li>
+    return <li>{seen}</li>
   }
   const aim = `aim ${formatShare(target)}, range ${formatShare(min)} to ${formatShare(max)}`
   return (
-    <li>
+    <li className={styles.zoneLine}>
       <span className={styles.unseen}>
         {`${name} ${share}, ${aim}, ${VERDICT_WORDS[verdict]}.`}
       </span>
       <span aria-hidden="true" className={styles.zone}>
-        <span>{seen} ·</span>{' '}
-        <span className={styles.zoneAim}>
-          {aim} ·{' '}
-          <span className={verdict === 'within' ? undefined : styles.outside}>
-            {VERDICT_WORDS[verdict]}
-          </span>
+        <span className={styles.zonePart}>{seen}</span>{' '}
+        <span className={`${styles.zonePart} ${styles.zoneAim}`}>
+          <Dot />
+          {aim}
+        </span>{' '}
+        <span
+          className={`${styles.zonePart} ${styles.zoneAim} ${verdict === 'within' ? '' : styles.outside}`}
+        >
+          <Dot />
+          {VERDICT_WORDS[verdict]}
         </span>
       </span>
     </li>
   )
 }
+
+/** Between two parts of a line; out of sight where its part starts a line. */
+const Dot = () => <span className={styles.zoneDot}>· </span>
 
 /**
  * The server's verdict in the screen's words. The verdict is the server's

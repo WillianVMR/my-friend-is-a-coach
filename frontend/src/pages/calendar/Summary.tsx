@@ -115,8 +115,8 @@ const done = ({ load_sources, ...summary }: WeekSummary): Figure[] => [
   { name: 'Load', value: formatNumber(summary.load) },
   {
     // The loads our own formulas produced; the others are Intervals.icu's.
-    name: 'Loads worked out here',
-    value: `${load_sources.ours} of ${load_sources.total} ${load_sources.total === 1 ? 'activity' : 'activities'}`,
+    name: 'Worked out here',
+    value: `${load_sources.ours} of ${load_sources.total}`,
     aside: true,
   },
 ]

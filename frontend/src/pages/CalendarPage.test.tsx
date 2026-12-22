@@ -229,7 +229,7 @@ describe('the month, on a wide screen', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Loads worked out here': '1 of 3 activities',
+      'Worked out here': '1 of 3',
       Fitness: '43.2',
       Fatigue: '51.0',
       Form: '−7.8',
@@ -289,7 +289,7 @@ describe('the month, on a wide screen', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Loads worked out here': '1 of 3 activities',
+      'Worked out here': '1 of 3',
       Fitness: '\u2013',
       Fatigue: '\u2013',
       Form: '\u2013',
@@ -725,7 +725,7 @@ describe('one week, on a phone', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Loads worked out here': '1 of 3 activities',
+      'Worked out here': '1 of 3',
       Fitness: '43.2',
       Fatigue: '51.0',
       Form: '\u22127.8',
@@ -1359,7 +1359,7 @@ describe('what is planned', () => {
         Activities: '4',
         Time: '3 h 5 min',
         Load: '141.5',
-        'Loads worked out here': '1 of 3 activities',
+        'Worked out here': '1 of 3',
       })
       // Fitness, fatigue and form stay as they are.
       const all = figures(week)
@@ -1674,7 +1674,7 @@ describe('what is planned', () => {
         Activities: '4',
         Time: '3 h 5 min',
         Load: '141.5',
-        'Loads worked out here': '1 of 3 activities',
+        'Worked out here': '1 of 3',
       })
       expect(zones(week)).toEqual([
         'Low 95% · aim 93%, range 85% to 97% · in the range',
