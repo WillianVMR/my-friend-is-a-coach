@@ -47,10 +47,11 @@ from app.adaptation.weekly import (
 )
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import Readiness, readiness_on
+from app.api.intervals import athlete_id_of
 from app.athlete.availability import clock_text
-from app.athlete.inputs import the_athlete
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.thresholds import today_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import AdaptationReport, Athlete
 from app.db.session import get_session
@@ -327,12 +328,12 @@ def get_report(
     request: Request,
     week: date | None = None,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> AdaptationReportAnswer:
     """The newest report of the latest week judged that has one; with `week`, a Monday,
     the newest report of that week judged. Writes nothing."""
     if week is not None and week.isoweekday() != 1:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NOT_A_MONDAY)
-    athlete = the_athlete(session)
     monday = (
         None
         if athlete is None
@@ -358,10 +359,7 @@ _NOTHING_TO_WRITE: dict[int | str, dict[str, Any]] = {
 def run(request: Request) -> AdaptationRun:
     """Run the weekly adaptation now, as the scheduled job does, and answer the week's
     newest report. Safe to repeat: a report the same as the newest is not stored again."""
-    with Session(request.app.state.engine) as session:
-        athlete = the_athlete(session)
-        athlete_id = athlete.id if athlete is not None else None
-    done = adapt_once(request, athlete_id)
+    done = adapt_once(request, athlete_id_of(request))
     if isinstance(done, Nothing):
         raise HTTPException(status.HTTP_409_CONFLICT, NOTHING[done.case])
     return AdaptationRun(
@@ -378,10 +376,10 @@ _NO_ATHLETE_YET: dict[int | str, dict[str, Any]] = {
 def get_planning(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> AdaptationPlanning:
     """The newest report of the week judged now, or why there is none; what its next week
     is to Generate now; and readiness. Writes nothing, and reads no weekly rule."""
-    athlete = the_athlete(session)
     if athlete is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
