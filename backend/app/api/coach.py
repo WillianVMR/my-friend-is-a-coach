@@ -1103,7 +1103,7 @@ def generate_from_draft(
     """
     state = request.app.state
     with Session(state.engine) as session:
-        _, conversation = _read(session, conversation_id)
+        athlete, conversation = _read(session, conversation_id)
     messages = conversation.messages
     found = drafts_of(messages)
     place = next((at for at, one in enumerate(found) if one.id == draft_id), None)
@@ -1114,6 +1114,7 @@ def generate_from_draft(
     draft = found[place]
     return generate_week(
         state.engine,
+        athlete.id,
         state.methodologies,
         state.threshold_tests,
         state.clock(),

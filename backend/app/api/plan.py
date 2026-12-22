@@ -48,6 +48,7 @@ from app.athlete.inputs import Refused, the_athlete
 from app.athlete.markers import Marker
 from app.athlete.thresholds import today_of
 from app.athlete.week import Week, week_of, weeks_touching
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Plan as PlanRow
@@ -953,8 +954,12 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         brief, why = brief_of(said.brief)
     except BriefShapeRefused as refused:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+    with Session(request.app.state.engine) as session:
+        athlete = session_athlete(request, session)
+        athlete_id = athlete.id if athlete is not None else None
     return generate_week(
         request.app.state.engine,
+        athlete_id,
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
@@ -969,6 +974,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
 
 def generate_week(
     engine: Engine,
+    athlete_id: uuid.UUID | None,
     installed: Mapping[str, LoadedMethodology],
     tests: LoadedThresholdTests,
     now: datetime,
@@ -980,20 +986,20 @@ def generate_week(
     by: BriefBy,
     report: uuid.UUID | None = None,
 ) -> Plan:
-    """Generate the week from `week_start` with `brief`, filled by `by` for the reason
-    `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
+    """Generate the athlete's week from `week_start` with `brief`, filled by `by` for the
+    reason `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
     otherwise; step 7 of stage 4), and answer what GET /plan answers afterwards. `POST
     /plan/generate` calls it for the athlete's brief, and the coach's draft does for the
     coach's (step C3 of the coach), so the two cannot store or refuse apart.
 
-    It holds the transaction: the athlete is found and `store.generate` runs inside
-    it, and a refusal stores nothing. No athlete is a 409 with `NO_ATHLETE`; a
-    `Refused` a 409 with its sentence; a `store.BriefRefused` a 422 with its case's
-    sentence.
+    It holds the transaction: the athlete handed is read and `store.generate` runs
+    inside it, and a refusal stores nothing. None, no athlete yet, is a 409 with
+    `NO_ATHLETE`; a `Refused` a 409 with its sentence; a `store.BriefRefused` a 422
+    with its case's sentence.
     """
     with Session(engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:

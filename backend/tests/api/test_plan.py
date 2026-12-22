@@ -63,6 +63,7 @@ from app.planner.store import (
     what_generate_reads,
 )
 from app.planner.week import SENTENCES
+from tests.accounts import whose
 from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
@@ -3093,6 +3094,7 @@ def generated_by(
     state = api.app.state  # type: ignore[attr-defined]
     answer: dict[str, Any] = generate_week(
         state.engine,
+        whose(state.engine),
         state.methodologies,
         state.threshold_tests,
         state.clock(),
