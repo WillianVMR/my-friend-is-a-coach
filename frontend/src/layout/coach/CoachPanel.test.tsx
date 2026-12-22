@@ -22,6 +22,7 @@ import { itIs } from '../../test/clock'
 import { nothingToOfferRoutes } from '../../test/editOptions'
 import { noReportRoutes } from '../../test/report'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
@@ -69,6 +70,8 @@ const CALENDAR = {
 
 const SETTINGS = {
   'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
+  'GET /api/v1/intervals/connection': () =>
+    Response.json(intervalsConnectionExample),
   'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>

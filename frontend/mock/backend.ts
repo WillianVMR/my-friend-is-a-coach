@@ -58,6 +58,7 @@ import type {
   HeartRateActivityCheck,
   HeartRateGroup,
   HrWeighting,
+  IntervalsConnection,
   IntervalsThresholds,
   LastBackfill,
   LoadDay,
@@ -894,11 +895,11 @@ function syncOf(history: History): SyncState {
 const anythingIn = (sync: SyncState) =>
   sync.lastSucceededAt !== null || sync.backfill !== null
 
-function syncStatus(history: History): SyncStatus {
+function syncStatus(history: History, connected: boolean): SyncStatus {
   const sync = syncOf(history)
   const any = anythingIn(sync)
   return {
-    configured: true,
+    configured: connected,
     last_succeeded_at: sync.lastSucceededAt,
     last_failed_at: sync.failedAt,
     last_error:
@@ -16582,11 +16583,83 @@ function withReportMade(plan: Plan, scene: ReportScene): Plan {
   }
 }
 
+/**
+ * Scenes of the connection to Intervals.icu, so that each state of the API key
+ * can be looked at. Open Settings with one in the address, `/settings?connection=none`;
+ * it is read like `rides=` and goes with any of the other scenes.
+ *
+ *   (none)     the key set on the server is in use, and one can be saved
+ *   none       no key, and one can be saved: `&history=first` too shows an
+ *              account that has just been made
+ *   no-store   no key, and the server cannot store one
+ *
+ * A key saved stays saved in its scene while this server runs, until it is
+ * removed. The key typed is not kept. `refuse`, typed as the key, is refused.
+ */
+const KEY_SCENES = ['server', 'none', 'no-store'] as const
+type KeyScene = (typeof KEY_SCENES)[number]
+
+function keySceneOf(referer: string | undefined): KeyScene {
+  if (referer === undefined) return 'server'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('connection')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return KEY_SCENES.find((one) => one === asked) ?? 'server'
+}
+
+/** When the key of each scene was saved, for those that have one. */
+const keysSavedAt = new Map<KeyScene, string>()
+
+function connection(scene: KeyScene): IntervalsConnection {
+  const savedAt = keysSavedAt.get(scene) ?? null
+  const source =
+    savedAt !== null ? 'typed' : scene === 'server' ? 'server' : null
+  return {
+    connected: source !== null,
+    source,
+    set_at: savedAt,
+    can_store: scene !== 'no-store',
+  }
+}
+
+/** Save a key, or refuse it as the server does. */
+function keepKey(
+  sent: unknown,
+  scene: KeyScene,
+): { status: number; body: unknown } {
+  const refuse = (status: number, detail: string) => ({
+    status,
+    body: { detail },
+  })
+  const key = (sent as { api_key?: unknown } | null | undefined)?.api_key
+  if (typeof key !== 'string' || key === '') {
+    return refuse(422, 'The API key is empty or too long.')
+  }
+  if (scene === 'no-store') {
+    return refuse(
+      409,
+      'This server cannot store keys: CREDENTIALS_KEY is not set.',
+    )
+  }
+  if (key === 'refuse') {
+    return refuse(
+      409,
+      'Intervals.icu did not accept this API key. Nothing was stored.',
+    )
+  }
+  keysSavedAt.set(scene, new Date().toISOString())
+  return { status: 200, body: connection(scene) }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
   'POST /api/v1/sync/backfill',
   'POST /api/v1/sync/streams',
+  'PUT /api/v1/intervals/key',
   'GET /api/v1/athlete/thresholds/intervals',
   'POST /api/v1/plan/generate',
   'POST /api/v1/adaptation/run',
@@ -16625,6 +16698,7 @@ function answer(
   adaptScene: AdaptScene,
   runScene: RunScene,
   swimScene: SwimScene,
+  keyScene: KeyScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -16734,6 +16808,13 @@ function answer(
       return { status: 204 }
     case 'POST /api/v1/auth/logout':
       return { status: 204 }
+    case 'GET /api/v1/intervals/connection':
+      return { status: 200, body: connection(keyScene) }
+    case 'PUT /api/v1/intervals/key':
+      return keepKey(sent, keyScene)
+    case 'DELETE /api/v1/intervals/key':
+      keysSavedAt.delete(keyScene)
+      return { status: 200, body: connection(keyScene) }
     case 'GET /api/v1/stats/load': {
       const sport = (url.searchParams.get('sport') ?? 'all') as SeriesName
       return SPORTS.includes(sport)
@@ -16764,7 +16845,10 @@ function answer(
         : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
-      return { status: 200, body: syncStatus(history) }
+      return {
+        status: 200,
+        body: syncStatus(history, connection(keyScene).connected),
+      }
     case 'POST /api/v1/sync/run':
       return syncRun(history)
     case 'POST /api/v1/sync/backfill': {
@@ -16972,6 +17056,7 @@ export function mockBackend(): Plugin {
             adaptScene,
             runSceneOf(request.headers.referer),
             swimSceneOf(request.headers.referer),
+            keySceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

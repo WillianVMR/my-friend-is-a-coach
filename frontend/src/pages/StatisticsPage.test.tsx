@@ -1316,14 +1316,14 @@ describe('the data check of the rides', () => {
           Response.json(
             {
               detail:
-                'Intervals.icu is not connected: INTERVALS_API_KEY is not set',
+                'Intervals.icu is not connected: no API key is set for this account.',
             },
             { status: 409 },
           ),
       })
 
       expect(await within(section).findByRole('alert')).toHaveTextContent(
-        'Intervals.icu is not connected: INTERVALS_API_KEY is not set.',
+        'Intervals.icu is not connected: no API key is set for this account.',
       )
       // A refusal is an answer: nothing asks whether the server is awake.
       expect(calls.filter((call) => call.path === '/health')).toHaveLength(0)

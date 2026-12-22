@@ -6,6 +6,7 @@ import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
+  intervalsConnectionExample,
   activityExample,
   activityRunExample,
   availabilityExample,
@@ -1079,6 +1080,7 @@ describe('saying which recording counts', () => {
     const proposals = '/api/v1/athlete/threshold-proposals'
     const calls = backend({
       'GET /api/v1/sync/status': json(syncStatusExample),
+      'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
       'GET /api/v1/athlete': json(profileExample),
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),
       [`GET ${proposals}`]: json(thresholdProposalsExample),
