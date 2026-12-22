@@ -1291,7 +1291,8 @@ ruling of step 12" is the planner's.
   zones as a share, beside the target, the least and the most of the week's phase
   in the methodology file the plan was made with, and the server's verdict in
   words: in the range, below the range, or above the range (the words since
-  2026-12-22), as "Low 79.3% · aim 85%, range 80% to 95% · below the range". The verdict is `W-DIST`'s rule
+  2026-12-22), as "Low 79.3% · aim 85%, range 80% to 95% · below the range".
+  The verdict is `W-DIST`'s rule
   (11.1), the short week's tolerance included, judged by the server; the screen
   compares no number. When that file has changed since the plan was made, or is no
   longer installed, the shares come alone with the server's sentence why (16). A
