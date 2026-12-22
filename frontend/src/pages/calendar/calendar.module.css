@@ -540,10 +540,35 @@
   list-style: none;
 }
 
+/*
+ * A zone's parts wrap whole. Each starts with room for the dot before it, and
+ * the line is pulled left by that room and cut off there: so a dot is seen
+ * between two parts of one line, and never where a part starts a line.
+ */
+.zoneLine {
+  overflow: hidden;
+}
+
 .zone {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.25rem;
+  align-items: baseline;
+  margin-left: -0.75rem;
+}
+
+.zonePart {
+  position: relative;
+  min-width: 0;
+  padding-left: 0.75rem;
+}
+
+.zoneDot {
+  position: absolute;
+  left: 0;
+  width: 0.75rem;
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-align: center;
 }
 
 .zoneShare {
@@ -623,12 +648,15 @@
   font-size: 1.0625rem;
 }
 
-/* A word on the load, on a line of its own under the six sums. */
+/* A word on the load, on a line of its own under it, at the right where it is. */
 .list .sumAside {
   grid-column: 1 / -1;
-  order: 1;
-  justify-content: flex-start;
+  justify-content: flex-end;
   font-size: 0.75rem;
+}
+
+.list .side .sumAside {
+  justify-content: flex-start;
 }
 
 .list .asOf {

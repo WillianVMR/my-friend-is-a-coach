@@ -1246,7 +1246,7 @@ Whether a day is over, today or to come is the server's: each day of `GET /calen
   everything the week adds up to. An activity that is gone from Intervals.icu is
   not shown.
 - **The week summary** holds how many activities count, their time and their load,
-  how many of those loads are ours ("Loads worked out here", "1 of 3 activities"),
+  how many of those loads are ours ("Worked out here", "1 of 3", directly under the load),
   and fitness, fatigue and form of all sports
   together on the week's last day. In a week that is not over they are those of the
   last day the daily series reaches, which is the day of the last sync, and that
