@@ -31,6 +31,7 @@ NOTHING = {
     "activities_unchanged": 0,
     "activities_deleted": 0,
     "stubs_skipped": 0,
+    "garmin_stubs": 0,
     "wellness_created": 0,
     "wellness_updated": 0,
     "wellness_unchanged": 0,
@@ -1122,6 +1123,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "laps_pending": 0,
         "laps_failed": 0,
         "strava_stubs": None,
+        "garmin_stubs": None,
         "refused": None,
     }
 
@@ -1222,7 +1224,7 @@ def test_status_counts_the_activities_whose_streams_were_refused(
     assert (status["streams_pending"], status["streams_failed"]) == (0, 1)
 
 
-# --- the Strava warning (spec 7.4) ----------------------------------------------------------
+# --- the warnings about empty records (spec 7.4) ---------------------------------------------
 
 
 def test_status_says_when_a_sync_saw_activities_that_came_through_strava(
@@ -1254,7 +1256,60 @@ def test_status_has_no_strava_warning_when_none_was_seen(
     serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
     api.post(BACKFILL)
 
-    assert api.get(STATUS).json()["strava_stubs"] is None
+    status = api.get(STATUS).json()
+    assert (status["strava_stubs"], status["garmin_stubs"]) == (None, None)
+
+
+def test_status_says_when_a_sync_saw_empty_garmin_activities_and_does_not_blame_strava(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.GARMIN_STUB])
+    server.reply([])
+    api.post(RUN)
+
+    status = api.get(STATUS).json()
+    assert status["garmin_stubs"] == {"last_sync": 1, "last_backfill": 0}
+    assert status["strava_stubs"] is None
+
+
+def test_status_tells_the_empty_records_of_garmin_from_those_of_strava(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    older_stub = {**payloads.STRAVA_STUB, "id": "9000000002"}
+    serve_a_backfill(server, [payloads.GARMIN_STUB, payloads.STRAVA_STUB, older_stub])
+    assert api.post(BACKFILL).json()["garmin_stubs"] == 1
+
+    status = api.get(STATUS).json()
+    assert status["garmin_stubs"] == {"last_sync": 0, "last_backfill": 1}
+    assert status["strava_stubs"] == {"last_sync": 0, "last_backfill": 2}
+
+
+def test_status_of_runs_remembered_before_garmins_empty_records_were_counted(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.STRAVA_STUB])
+    server.reply([])
+    api.post(RUN)
+    serve_a_backfill(server, [payloads.STRAVA_STUB])
+    api.post(BACKFILL)
+    engine = create_engine(migrated_database)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "update sync_state set last_result = last_result - 'garmin_stubs', "
+                "last_backfill = last_backfill - 'garmin_stubs'"
+            )
+        )
+    engine.dispose()
+
+    status = api.get(STATUS).json()
+
+    assert status["last_result"]["garmin_stubs"] == 0
+    assert status["last_backfill"]["garmin_stubs"] == 0
+    assert status["garmin_stubs"] is None
+    assert status["strava_stubs"] == {"last_sync": 1, "last_backfill": 1}
 
 
 # --- when it cannot run -----------------------------------------------------------------

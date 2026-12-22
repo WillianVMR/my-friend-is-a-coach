@@ -2763,6 +2763,9 @@ Intervals.icu connection status and last sync time; and the destination checklis
 - The warning of 7.4 when Intervals.icu holds activities that came through Strava,
   and the reason of the last failed attempt, until a sync or a history import
   succeeds.
+- A warning of its own when activities from Garmin arrive empty (7.4, R20; built on
+  2026-12-22): how many in the last sync and in the last history import, and that
+  what is already stored here stays. Until then they were counted as Strava's.
 - **Sync now.** It runs a sync (7.2) and then fetches what is still waiting, a batch
   at a time, saying how much is left; the notes of the section follow each batch.
   It stops when nothing waits or when a batch moves nothing, and then says that not
@@ -4982,7 +4985,14 @@ system correct.
   changed. One that is not deleted counts among those still there. A usable record
   still restores a deleted activity. Until 2026-12-02 an activity whose record came
   back empty counted as missing.
-- Strava stubs (7.4) are counted in the result and not stored.
+- Stubs (7.4), whatever their source, are counted in the result and not stored.
+- A wellness value that comes back empty does not replace a stored one: resting heart
+  rate, HRV, sleep and sleep score (decided on 2026-12-22, for the day Garmin's data
+  stops arriving, R20). A zero is a value and does. It holds for a sync and for a
+  history import. A day not stored yet is stored as it came, empty values included,
+  and a value that arrives later fills it. The price: a value cleared on purpose at
+  Intervals.icu stays here. Intervals.icu's own fitness and fatigue are followed as
+  they come.
 - One run at a time for an athlete, in one transaction: a failed call leaves the data as
   it was. The lock is that athlete's own, or the account's before it has one (5.6).
 - A run writes to the athlete it is for and to no other. When the key answers with the
@@ -5063,6 +5073,9 @@ Fitness needs at least 120 days of load to be meaningful.
 - **Keeping streams current.** When a stored field that describes the recording
   changes (start, durations, distance, average or normalized power, average heart
   rate), the activity's streams are read again. A rename does not.
+  A channel missing from the new reply is an edit, and is removed. A reply with no
+  channel worth storing is no edit: the stored recording stays, and the activity
+  counts as read (2026-12-22, R20).
 - **Refusals.** When Intervals.icu refuses the streams of one activity, the status
   is recorded on it and it is left alone until it changes. A failure that is not
   about one activity (network, key, rate limit) ends the batch.
@@ -5078,7 +5091,9 @@ Fitness needs at least 120 days of load to be meaningful.
   recorded as its status alone and the swim is left alone until its record changes,
   as for the streams; a change of a field that describes the recording or of the
   pool's length has its laps read again. The same laps twice write nothing; laps
-  that differ replace the swim's rows whole, in its one transaction.
+  that differ replace the swim's rows whole, in its one transaction. An answer with
+  no interval keeps the laps already stored, and the swim counts as read (2026-12-22,
+  R20); the price is that laps cleared on purpose at Intervals.icu stay here.
   `GET /sync/status` counts the swims waiting (`laps_pending`) and refused
   (`laps_failed`), and Sync now goes on while laps wait.
 - **On the host.** The free host may cut a long request short and may restart at
@@ -5192,10 +5207,21 @@ with Intervals.icu's. If they do not, that points to both being counted there.
 - Activities imported into Intervals.icu from Strava come back from the API as empty
   stubs, and their webhooks are not sent. Garmin and Zwift must be connected to
   Intervals.icu directly. The Settings screen warns when a stub is seen:
-  `GET /sync/status` reports how many the last sync and the last backfill counted.
+  `GET /sync/status` reports how many the last sync and the last backfill counted,
+  those from Garmin Connect (`garmin_stubs`, by the record's own source, exactly
+  `GARMIN_CONNECT`) apart from the rest (`strava_stubs`), each with a warning of its
+  own (4.4).
   The account used so far holds none, so the warning has only been exercised with
   made-up records (**Verify**, 7.1). A stored activity whose record comes back as a
   stub is left as it is, and is not marked deleted (7.2).
+- **What a stub is.** A record without a type, without a start, or with neither a
+  moving nor an elapsed time, whatever else it carries and whatever its source
+  (2026-12-22). One of the two times is enough: an activity typed in by hand may
+  hold nothing more, and it is stored. Before that day a record with a type and a
+  start was never a stub, so an emptied one would have erased the stored activity's
+  values. **Verify** the real form of a Garmin stub, should Intervals.icu stop
+  passing on Garmin's data (R20): nobody has seen one, and the made-up record of the
+  tests, with a type, a start and a source and no duration, is a guess.
 - **Stream checks.** Three checks run on the stored streams of every activity, in
   the pass that computes our numbers (8.9), and each flags the stretches it does
   not trust. Built in stage 2, before the FTP proposal (8.2), which is the first
@@ -19395,7 +19421,11 @@ whether this account has a key to use, the `connected` of `GET /intervals/connec
 and null otherwise. Since step A3 of stage 5 the status also counts the pool swims
 waiting for their laps (`laps_pending`) and those whose laps Intervals.icu refused
 (`laps_failed`), and the answer of the sync carries `laps`, the batch of laps that
-followed its streams, null when it could not be fetched (7.2).
+followed its streams, null when it could not be fetched (7.2). `strava_stubs` and
+`garmin_stubs` hold how many empty records the last sync and the last backfill saw,
+without Garmin's and Garmin's alone, each null when both its numbers are 0 (7.4). The
+counts of a run carry `garmin_stubs` within `stubs_skipped`; a run remembered before
+2026-12-22 has none, and reads as 0.
 
 **`POST /sync/backfill`** takes `months`, from 1 to 600 and 24 when left out, and
 `confirm_deletions`, a whole number from 0 and 0 when left out: how many stored
@@ -25557,7 +25587,7 @@ On the frontend, `src/words`:
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved. Since step 4 of stage 3 heart-rate load is built: an outdoor ride and any activity of another sport, and a run or a swim with no load from pace on the athlete's own threshold, bring our heart-rate load once the athlete's own LTHR and maximum heart rate hold and a weighting is set, and Intervals.icu's otherwise (8.5). The series the check builds takes ours on Intervals.icu's heart rates for outdoor rides and other sports. Measured on 2026-12-07, with every heart-rate activity on our load on Intervals.icu's heart rates and the weighting set in the profile, fitness and fatigue agreed with Intervals.icu's daily values on 275 of 275 days, heart-rate loads making 38% of all load. So the load borrowed is now only where nothing of the athlete's is set, or nothing was recorded to compute one from |
-| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
+| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Since 2026-12-22 stored data also survives empty wellness values, streams and laps, and a record with a type and no duration (7.2, 7.4), and Settings says when Garmin's activities arrive empty (4.4). New Garmin data would still stop: the athlete approved Garmin as a second source that day, and it is not built. Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown was open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4). Closed by step 4 of stage 4 (2026-12-16): `GET /calendar` gives readiness when its weeks hold today, and the Calendar shows it as one line, at both widths (4.1, 8.7, 16) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |

@@ -53,6 +53,7 @@ export function IntervalsSection() {
 function Connection({ status }: { status: SyncStatus }) {
   const found = status.last_result
   const stubs = status.strava_stubs
+  const emptied = status.garmin_stubs
   // Only one of the two runs at a time: each button is held while the other runs.
   const [syncing, setSyncing] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -118,6 +119,14 @@ function Connection({ status }: { status: SyncStatus }) {
           be read: {stubs.last_sync} in the last sync, {stubs.last_backfill} in
           the last history import. Connect Garmin and Zwift to Intervals.icu
           directly.
+        </p>
+      )}
+
+      {emptied && (
+        <p className={styles.warning}>
+          Intervals.icu no longer passes on some of your Garmin activities:{' '}
+          {emptied.last_sync} in the last sync, {emptied.last_backfill} in the
+          last history import. What is already stored here stays.
         </p>
       )}
 

@@ -331,8 +331,10 @@ export interface SyncCounts {
   activities_unchanged: number
   /** No longer at Intervals.icu, so no longer counted here. */
   activities_deleted: number
-  /** Activities that came through Strava, which cannot be read (spec 7.4). */
+  /** Activities whose records came back without usable data (spec 7.4). */
   stubs_skipped: number
+  /** Those among them that came from Garmin Connect. */
+  garmin_stubs: number
   wellness_created: number
   wellness_updated: number
   wellness_unchanged: number
@@ -436,6 +438,12 @@ export interface IntervalsConnection {
   can_store: boolean
 }
 
+/** Activities whose records came back without usable data (spec 7.4). */
+export interface EmptyRecords {
+  last_sync: number
+  last_backfill: number
+}
+
 export interface SyncStatus {
   /** Whether this account has an Intervals.icu API key: `connected` of its connection. */
   configured: boolean
@@ -458,8 +466,10 @@ export interface SyncStatus {
   daily_load_days: number
   /** Activities set aside because another copy of the same workout counts. */
   duplicates: number
-  /** Null unless the last sync or the last import saw activities from Strava. */
-  strava_stubs: { last_sync: number; last_backfill: number } | null
+  /** Empty records but Garmin's. Null unless the last sync or the last import saw any. */
+  strava_stubs: EmptyRecords | null
+  /** The same for those that came from Garmin Connect. */
+  garmin_stubs: EmptyRecords | null
   /**
    * What the last attempt found, when it was a sync refused over deletions.
    * Null otherwise; `last_error` holds its sentence either way.

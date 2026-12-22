@@ -72,8 +72,16 @@ _MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport", "i
 # recording's, and the pool's length (`app.ingestion.laps`).
 _LAP_FIELDS = _RECORDING_FIELDS | {"pool_length_m"}
 
+# What the watch measured of a day. Empty in a reply, these say nothing, so what is
+# stored stays: Intervals.icu may stop passing on Garmin's values (spec 7.2, R20).
+# Its own two figures, fitness and fatigue, are followed as they come.
+_KEPT_WHEN_EMPTY = frozenset({"resting_hr", "hrv", "sleep_seconds", "sleep_score"})
+
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
+
+# The `source` Intervals.icu gives an activity that came from Garmin Connect.
+_GARMIN = "GARMIN_CONNECT"
 
 
 @dataclass(frozen=True)
@@ -85,6 +93,8 @@ class SyncResult:
     activities_deleted: int = 0
     # Records without usable data, such as Strava imports (spec 7.4). Not stored.
     stubs_skipped: int = 0
+    # Those among them that came from Garmin Connect, by the record's own source.
+    garmin_stubs: int = 0
     wellness_created: int = 0
     wellness_updated: int = 0
     wellness_unchanged: int = 0
@@ -453,6 +463,9 @@ def _store_activities(
         if (values := _activity_values(item, athlete)) is not None
     }
     counts["stubs_skipped"] += len(fetched) - len(usable)
+    counts["garmin_stubs"] += sum(
+        item.source == _GARMIN and item.id not in usable for item in fetched
+    )
     # An empty record still says the activity is there. A stored one it names is
     # neither gone nor changed: it is left exactly as it is, deleted or not.
     named = {item.id for item in fetched}
@@ -541,7 +554,13 @@ def _store_wellness(
         if row is None:
             session.add(WellnessDay(athlete_id=athlete.id, local_date=day.day, **values))
             counts["wellness_created"] += 1
-        elif _apply(row, values):
+            continue
+        told = {
+            name: value
+            for name, value in values.items()
+            if value is not None or name not in _KEPT_WHEN_EMPTY
+        }
+        if _apply(row, told):
             counts["wellness_updated"] += 1
         else:
             counts["wellness_unchanged"] += 1
@@ -549,7 +568,9 @@ def _store_wellness(
 
 def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any] | None:
     """The stored fields of an activity, or None when the record has no usable data."""
-    if item.type is None or item.start_date_local is None:
+    # `is_stub` decides. The two tests after it never add to its answer: they tell the
+    # type checker, which cannot see into a property, that the two are there.
+    if item.is_stub or item.type is None or item.start_date_local is None:
         return None
     start_time = item.start_date or item.start_date_local.replace(tzinfo=ZoneInfo(athlete.timezone))
     return {

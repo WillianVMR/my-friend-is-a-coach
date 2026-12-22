@@ -14,7 +14,7 @@
 
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
@@ -74,7 +74,9 @@ class SyncCounts(BaseModel):
     activities_updated: int
     activities_unchanged: int
     activities_deleted: int
+    # Records without usable data, and those among them from Garmin Connect (spec 7.4).
     stubs_skipped: int
+    garmin_stubs: int
     wellness_created: int
     wellness_updated: int
     wellness_unchanged: int
@@ -167,8 +169,8 @@ class LastBackfill(SyncCounts):
     oldest: date
 
 
-class StravaStubs(BaseModel):
-    """Activities that reached Intervals.icu through Strava and cannot be read (spec 7.4)."""
+class EmptyRecords(BaseModel):
+    """Activities whose records came back without usable data (spec 7.4)."""
 
     last_sync: int
     last_backfill: int
@@ -195,8 +197,11 @@ class SyncStatus(BaseModel):
     daily_load_days: int
     # Activities set aside because another copy of the same workout counts.
     duplicates: int
-    # Null unless the last sync or the last backfill saw such activities.
-    strava_stubs: StravaStubs | None
+    # Empty records but Garmin's: activities that came through Strava, as far as is
+    # known. Null unless the last sync or the last backfill saw any.
+    strava_stubs: EmptyRecords | None
+    # The same for those that came from Garmin Connect.
+    garmin_stubs: EmptyRecords | None
     # What the last attempt found, when it was a sync refused over deletions.
     # Null otherwise; `last_error` holds its sentence either way.
     refused: Deletions | None
@@ -341,13 +346,9 @@ def get_status(
 ) -> SyncStatus:
     athlete_id = athlete.id if athlete is not None else None
     state = session.get(SyncState, athlete_id) if athlete_id is not None else None
-    last_result = state.last_result if state else None
-    last_backfill = state.last_backfill if state else None
+    last_result = _with_garmins_count(state.last_result if state else None)
+    last_backfill = _with_garmins_count(state.last_backfill if state else None)
     last_refusal = state.last_refusal if state else None
-    stubs = StravaStubs(
-        last_sync=(last_result or {}).get("stubs_skipped", 0),
-        last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
-    )
     return SyncStatus(
         configured=key_in_use(request.app.state.settings, account).key is not None,
         last_succeeded_at=state.last_succeeded_at if state else None,
@@ -362,9 +363,30 @@ def get_status(
         model_pending=count_to_compute(session, athlete_id),
         daily_load_days=count_days(session, athlete_id),
         duplicates=count_duplicates(session, athlete_id),
-        strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
+        strava_stubs=_empty_records(
+            last_result, last_backfill, lambda run: run["stubs_skipped"] - run["garmin_stubs"]
+        ),
+        garmin_stubs=_empty_records(last_result, last_backfill, lambda run: run["garmin_stubs"]),
         refused=Deletions(**last_refusal) if last_refusal else None,
     )
+
+
+def _with_garmins_count(result: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A remembered result; one from before Garmin's empty records were counted has none."""
+    return {"garmin_stubs": 0, **result} if result else None
+
+
+def _empty_records(
+    last_result: dict[str, Any] | None,
+    last_backfill: dict[str, Any] | None,
+    count: Callable[[dict[str, Any]], int],
+) -> EmptyRecords | None:
+    """How many the last sync and the last backfill saw; None when neither saw any."""
+    records = EmptyRecords(
+        last_sync=count(last_result) if last_result else 0,
+        last_backfill=count(last_backfill) if last_backfill else 0,
+    )
+    return records if records.last_sync or records.last_backfill else None
 
 
 def _laps(

@@ -55,6 +55,7 @@ NOTHING_YET = {
     "daily_load_days": 0,
     "duplicates": 0,
     "strava_stubs": None,
+    "garmin_stubs": None,
     "refused": None,
 }
 

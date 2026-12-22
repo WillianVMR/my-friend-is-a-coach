@@ -50,7 +50,7 @@ def test_check_reports_what_each_endpoint_returned(
         "    fields with a value: id, pace_units, threshold_pace, types, warmup_time",
         "    threshold pace: below 30 yes; 1000 / pace whole no; 100 / pace whole no; "
         "pace x 60 whole no",
-        "Activities since 2026-11-08: 3, of which 1 without data (Strava import)",
+        "Activities since 2026-11-08: 3, of which 1 without data",
         "  types: Ride 1, VirtualRide 1",
         "  sources: GARMIN_CONNECT 1, STRAVA 1, ZWIFT 1",
         "Streams of the newest activity with data: heartrate (5 samples), watts (5 samples)",
@@ -184,6 +184,25 @@ def test_a_threshold_pace_that_is_not_a_positive_number_has_no_form(value: float
     assert pace_form(value) is None
 
 
+def test_check_counts_a_stub_that_carries_a_type_as_without_data(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([])
+    server.reply([payloads.GARMIN_STUB, payloads.STRAVA_STUB])
+    server.reply([])
+    output = io.StringIO()
+
+    run_check(client, today=TODAY, out=output)
+
+    lines = output.getvalue().splitlines()
+    assert lines[2:5] == [
+        "Activities since 2026-11-08: 2, of which 2 without data",
+        "  sources: GARMIN_CONNECT 1, STRAVA 1",
+        "Streams: no activity with data to ask about",
+    ]
+
+
 def test_check_without_any_activity_skips_the_streams(
     client: IntervalsClient, server: FakeIntervals
 ) -> None:
@@ -198,7 +217,7 @@ def test_check_without_any_activity_skips_the_streams(
     assert output.getvalue().splitlines() == [
         "Athlete: found, time zone America/Sao_Paulo",
         "Sport settings: 0 groups",
-        "Activities since 2026-11-08: 1, of which 1 without data (Strava import)",
+        "Activities since 2026-11-08: 1, of which 1 without data",
         "  sources: STRAVA 1",
         "Streams: no activity with data to ask about",
         "Wellness since 2026-11-08: 0 days; resting HR on 0, HRV on 0, sleep on 0",

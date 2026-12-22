@@ -1,6 +1,7 @@
 import base64
 from collections.abc import Callable
 from datetime import UTC, date, datetime
+from typing import Any
 
 import httpx2
 import pytest
@@ -216,6 +217,28 @@ def test_strava_import_comes_back_as_a_stub(client: IntervalsClient, server: Fak
     assert stub.type is None
     assert stub.moving_time is None
     assert ride.is_stub is False
+
+
+@pytest.mark.parametrize(
+    ("record", "empty"),
+    [
+        (payloads.GARMIN_STUB, True),
+        ({**payloads.GARMIN_STUB, "moving_time": 1800}, False),
+        ({**payloads.GARMIN_STUB, "elapsed_time": 1800}, False),
+        ({**payloads.TRAINER_RIDE, "type": None}, True),
+        ({**payloads.TRAINER_RIDE, "start_date_local": None}, True),
+    ],
+    ids=["no duration", "moving time", "elapsed time", "no type", "no local start"],
+)
+def test_what_makes_a_record_a_stub(
+    client: IntervalsClient, server: FakeIntervals, record: dict[str, Any], empty: bool
+) -> None:
+    # Spec 7.4, whatever else the record carries.
+    server.reply([record])
+
+    [item] = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert item.is_stub is empty
 
 
 def test_wellness_day(client: IntervalsClient, server: FakeIntervals) -> None:
