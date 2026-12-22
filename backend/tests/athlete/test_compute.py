@@ -403,14 +403,15 @@ def test_a_flag_whose_stretch_changed_is_replaced(
     assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 31.0)]
 
 
-def test_an_activity_that_lost_its_streams_loses_its_flags(
+def test_a_ride_that_lost_its_power_loses_its_power_spike(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
     compute_missing(engine, whose(engine))
+    assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 30.0)]
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
-    server.reply([])
+    server.reply([stream for stream in with_a_spike() if stream["type"] != "watts"])
     fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
     compute_missing(engine, whose(engine))
@@ -520,19 +521,43 @@ def test_an_activity_without_a_heart_rate_stream_has_no_time_at_any_heart_rate(
     assert ride.model_version == compute.MODEL_VERSION
 
 
-def test_an_activity_that_lost_its_streams_loses_its_time_at_each_heart_rate(
+def test_an_activity_that_lost_its_heart_rate_loses_its_time_at_each_heart_rate(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
     compute_missing(engine, whose(engine))
+    assert hr_time(engine, OUTDOOR_RIDE) == seconds_at(b95=3.0, b99=6.0, b110=1.0, b112=6.0)
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
-    server.reply([])
+    server.reply(
+        [stream for stream in payloads.OUTDOOR_RIDE_STREAMS if stream["type"] != "heartrate"]
+    )
     fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
     compute_missing(engine, whose(engine))
 
     assert hr_time(engine, OUTDOOR_RIDE) is None
+
+
+def test_an_empty_streams_reply_leaves_the_flags_and_the_time_at_each_heart_rate(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+    compute_missing(engine, whose(engine))
+    before = flag_ids(engine)
+    assert len(before) == 1
+    assert hr_time(engine, TRAINER_RIDE) == seconds_at(b120=59.0)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    server.reply([])
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
+
+    # Worked out again, from the recording that stayed (spec 7.2).
+    assert compute_missing(engine, whose(engine)) == ModelResult(computed=1)
+
+    assert flag_ids(engine) == before
+    assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 30.0)]
+    assert hr_time(engine, TRAINER_RIDE) == seconds_at(b120=59.0)
 
 
 # --- the grade factor of a run --------------------------------------------------------------
