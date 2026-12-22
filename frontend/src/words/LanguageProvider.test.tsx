@@ -219,6 +219,7 @@ describe('the account’s language', () => {
     expect(document.documentElement).toHaveAttribute('lang', 'pt-BR')
     // Read again by the tree mounted again, and then no more.
     expect(times(calls, READ)).toBe(2)
+    expect(times(calls, ME)).toBe(1)
   })
 
   it('leaves things as they were when it was never chosen', async () => {
@@ -279,6 +280,12 @@ describe('choosing a language', () => {
     await screen.findByText('Um dia livre')
     expect(screen.getByText('22 de dez. de 2026')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Typed'), 'something')
+    // Everything the screen shows from here on, change by change.
+    const shown: string[] = []
+    const watching = new MutationObserver(() =>
+      shown.push(document.body.textContent),
+    )
+    watching.observe(document.body, { childList: true, subtree: true })
 
     await user.click(screen.getByRole('button', { name: 'Save es' }))
 
@@ -294,9 +301,12 @@ describe('choosing a language', () => {
       path: '/api/v1/language',
       body: { language: 'es' },
     })
-    // Both clients were emptied: the session and the sentence were asked again.
+    // What the server words was asked again. Who is logged in was not.
     expect(times(calls, SENTENCE)).toBe(2)
-    expect(times(calls, ME)).toBe(2)
+    expect(times(calls, ME)).toBe(1)
+    watching.disconnect()
+    expect(shown.some((text) => text.includes('Un día libre'))).toBe(true)
+    expect(shown.filter((text) => text.includes('Checking'))).toEqual([])
     expect(remembered()).toBe('es')
     expect(document.documentElement).toHaveAttribute('lang', 'es')
   })
