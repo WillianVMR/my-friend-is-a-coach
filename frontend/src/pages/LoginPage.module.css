@@ -51,6 +51,12 @@
   font: inherit;
 }
 
+.help {
+  margin: -0.625rem 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
 .problem {
   margin: -0.25rem 0 1rem;
   color: var(--danger);

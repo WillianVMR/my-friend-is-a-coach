@@ -26,13 +26,13 @@ from pydantic import BaseModel
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.intervals import intervals_client
+from app.api.intervals import athlete_id_of, intervals_client, only_the_owner
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
-from app.athlete.inputs import the_athlete
-from app.auth.session import require_session
-from app.db.models import SyncState
+from app.auth.accounts import session_athlete
+from app.auth.session import require_session, session_account
+from app.db.models import Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
@@ -175,7 +175,8 @@ class StravaStubs(BaseModel):
 
 
 class SyncStatus(BaseModel):
-    # Whether an Intervals.icu API key is set at all.
+    # Whether this account can sync: an Intervals.icu API key is set, and the account is
+    # the owner's, whose key it is (spec 5.6).
     configured: bool
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
@@ -224,7 +225,8 @@ def run(request: Request) -> SyncRun:
     having changed nothing, when much of what is stored for them is missing
     from Intervals.icu.
     """
-    return sync_once(request, _whose)
+    only_the_owner(request)
+    return sync_once(request, athlete_id_of)
 
 
 def sync_once(request: Request, whose: Callable[[Request], uuid.UUID | None]) -> SyncRun:
@@ -282,12 +284,13 @@ def backfill(
     counts. Before it answers, each activity's load and the daily series are
     brought up to date with what it stored.
     """
+    only_the_owner(request)
     engine, now = request.app.state.engine, request.app.state.clock()
     with _intervals(request) as client:
         done = run_backfill(
             engine,
             client,
-            _whose(request),
+            athlete_id_of(request),
             now=now,
             months=months,
             accept_deletions=confirm_deletions,
@@ -318,8 +321,9 @@ def streams(request: Request) -> StreamsBatch:
     is stored on its own, so a batch that fails or is cut off keeps what it had
     already done. `laps` is null when another batch was fetching laps.
     """
+    only_the_owner(request)
     engine, now = request.app.state.engine, request.app.state.clock()
-    athlete_id = _whose(request)
+    athlete_id = athlete_id_of(request)
     with _intervals(request) as client:
         started = time.monotonic()
         result = fetch_missing_streams(engine, client, athlete_id, now=now)
@@ -331,9 +335,12 @@ def streams(request: Request) -> StreamsBatch:
 
 
 @router.get("/status")
-def get_status(request: Request, session: Session = Depends(get_session)) -> SyncStatus:  # noqa: B008
+def get_status(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> SyncStatus:
     settings: Settings = request.app.state.settings
-    athlete = the_athlete(session)
     athlete_id = athlete.id if athlete is not None else None
     state = session.get(SyncState, athlete_id) if athlete_id is not None else None
     last_result = state.last_result if state else None
@@ -344,7 +351,9 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
     )
     return SyncStatus(
-        configured=settings.intervals_api_key is not None,
+        # By the account and not its athlete, as `only_the_owner` refuses.
+        configured=settings.intervals_api_key is not None
+        and session_account(request) == settings.owner_name,
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
@@ -360,14 +369,6 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
         refused=Deletions(**last_refusal) if last_refusal else None,
     )
-
-
-def _whose(request: Request) -> uuid.UUID | None:
-    """The id of the athlete a route works for, in a short session closed before the work.
-    None before the first sync."""
-    with Session(request.app.state.engine) as session:
-        athlete = the_athlete(session)
-        return athlete.id if athlete is not None else None
 
 
 def _laps(

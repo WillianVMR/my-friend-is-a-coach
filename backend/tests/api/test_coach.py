@@ -59,6 +59,7 @@ from app.chat.sentences import FAILED, STOPPED, STOPPED_HERE, FailedKind, Stoppe
 from app.chat.tools import TOOLS
 from app.db.models import Activity, Athlete
 from app.main import create_app
+from tests.accounts import second_athlete
 from tests.api.coach_made_up import (
     CONNECTED,
     CONVERSATIONS,
@@ -433,7 +434,7 @@ def test_no_conversation_is_listed_before_the_first_sync(world: World) -> None:
 
 def test_another_athlete_s_conversations_are_not_listed(world: World) -> None:
     athlete = an_athlete(world.engine)
-    other = an_athlete(world.engine, "Another Athlete")
+    other = second_athlete(world.engine, athlete)
     theirs = a_conversation(world.engine, other)
     a_finished_turn(world.engine, theirs, "a", "Not yours")
     mine = a_conversation(world.engine, athlete)
@@ -618,7 +619,7 @@ def test_a_turn_that_did_not_end_well_shows_its_sentence(
 
 def test_a_conversation_that_is_not_there_is_not_found(world: World) -> None:
     athlete = an_athlete(world.engine)
-    other = an_athlete(world.engine, "Another Athlete")
+    other = second_athlete(world.engine, athlete)
     deleted = a_conversation(world.engine, athlete)
     theirs = a_conversation(world.engine, other)
     assert world.client.delete(f"{CONVERSATIONS}/{deleted}").status_code == 204
@@ -658,8 +659,7 @@ def test_a_deleted_conversation_is_not_found_and_not_listed(world: World) -> Non
 
 
 def test_another_athlete_s_conversation_is_not_deleted(world: World) -> None:
-    an_athlete(world.engine)
-    other = an_athlete(world.engine, "Another Athlete")
+    other = second_athlete(world.engine, an_athlete(world.engine))
     theirs = a_conversation(world.engine, other)
 
     answer = world.client.delete(f"{CONVERSATIONS}/{theirs}")
@@ -1045,7 +1045,7 @@ def test_keep_alives_are_sent_while_the_coach_says_nothing(talk: Talk) -> None:
 def test_a_message_is_refused_before_any_stream_when_it_cannot_be_answered(
     talk: Talk,
 ) -> None:
-    other = an_athlete(talk.world.engine, "Another Athlete")
+    other = second_athlete(talk.world.engine, talk.athlete)
     theirs = a_conversation(talk.world.engine, other)
     pinned_elsewhere = a_conversation(talk.world.engine, talk.athlete, model="another-model")
     deleted = a_conversation(talk.world.engine, talk.athlete)
@@ -1342,7 +1342,7 @@ def test_a_workout_that_is_not_there_refuses_the_message_and_stores_nothing(
     world = make_world(coach_turns_per_day=1, **CONNECTED)
     athlete = an_athlete(world.engine)
     talk = Talk(world, athlete, a_conversation(world.engine, athlete))
-    other = an_athlete(world.engine, "Another Athlete")
+    other = second_athlete(world.engine, athlete)
     standin = provide(world.app, [[TextPiece("Yes."), end()]])
     planned, deleted = planned_sessions(world.engine, athlete, "Made-up easy ride", "Deleted")
     edited(world.engine, deleted, status="deleted", origin="manual")

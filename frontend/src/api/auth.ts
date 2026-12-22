@@ -1,21 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
-import { ApiError, request } from './http'
+import { ApiError, getJson, request } from './http'
+import type { SessionStatus } from './types'
 
 export const sessionQueryKey = ['session'] as const
 
-/** True when the browser holds a valid session cookie. */
-async function fetchSession(): Promise<boolean> {
+/** Who is logged in; null when the browser holds no valid session cookie. */
+export async function fetchSession(): Promise<SessionStatus | null> {
   try {
-    await request('GET', '/api/v1/auth/me')
-    return true
+    return await getJson<SessionStatus>('/api/v1/auth/me')
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      return false
+      return null
     }
     throw error
   }
 }
 
+/**
+ * Who is logged in, kept in the client around the whole application. Behind
+ * the login another client is in reach (`AccountSession`): ask `useAccount`
+ * there.
+ */
 export function useSession() {
   return useQuery({
     queryKey: sessionQueryKey,
@@ -25,8 +30,13 @@ export function useSession() {
   })
 }
 
-export async function login(password: string): Promise<void> {
-  await request('POST', '/api/v1/auth/login', { password })
+/** Log in to the account called `name`, or to the owner's when it is empty. */
+export async function login(name: string, password: string): Promise<void> {
+  await request(
+    'POST',
+    '/api/v1/auth/login',
+    name === '' ? { password } : { name, password },
+  )
 }
 
 export async function logout(): Promise<void> {

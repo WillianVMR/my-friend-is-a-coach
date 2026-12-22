@@ -36,14 +36,14 @@ from app.api.commands import (
     editor_refusals,
     preview_sides,
 )
+from app.api.intervals import athlete_id_of
 from app.api.plan import planned_week
 from app.api.planned import change_violations
 from app.athlete.availability import clock_text
-from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
 from app.athlete.week import week_of
 from app.auth.session import require_session
-from app.db.models import Plan
+from app.db.models import Athlete, Plan
 from app.editing.commands import (
     AddSession,
     Command,
@@ -157,8 +157,9 @@ def preview_adaptation(said: AdaptSent, request: Request) -> WeekAdaptation:
     such as a week that cannot be made again, is the editor's own 422.
     """
     state = request.app.state
+    athlete_id = athlete_id_of(request)
     with Session(state.engine) as session:
-        athlete = the_athlete(session)
+        athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
         if athlete is None:
             raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
         now = state.clock()
@@ -206,9 +207,10 @@ def apply_adaptation(said: AdaptApplySent, request: Request) -> CommandsApplied:
     breaks after the change warns and never blocks, as for every change.
     """
     state = request.app.state
+    athlete_id = athlete_id_of(request)
     with Session(state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             now = state.clock()

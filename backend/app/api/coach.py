@@ -40,10 +40,12 @@ from app.api.activities import read_activity
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
 from app.api.commands import PreviewSide, SessionCommandSent
+from app.api.intervals import athlete_id_of
 from app.api.methodologies import read_methodologies
 from app.api.plan import NoSuchSession, Plan, generate_week, read_plan, read_planned_session
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.thresholds import today_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.chat import store
 from app.chat.contract import ChatProvider, ProviderNotConfigured, Usage
@@ -929,8 +931,12 @@ def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_CONVERSATION)
 
 
-def _read(session: Session, conversation_id: uuid.UUID) -> tuple[Athlete, store.StoredConversation]:
-    athlete = the_athlete(session)
+def _read(
+    request: Request, session: Session, conversation_id: uuid.UUID
+) -> tuple[Athlete, store.StoredConversation]:
+    """The session's athlete and a conversation of theirs; another athlete's is not found.
+    Not inside a transaction (`session_athlete`)."""
+    athlete = session_athlete(request, session)
     if athlete is None:
         raise _not_found()
     try:
@@ -976,11 +982,11 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": NO_SUCH_CONV
 def get_coach(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> CoachStatus:
     """Whether the coach is connected, the day's turns, and what talking to it sends."""
     settings: Settings = request.app.state.settings
     provider = _provider(request.app.state)
-    athlete = the_athlete(session)
     today = (
         0
         if athlete is None
@@ -999,9 +1005,9 @@ def get_coach(
 @router.get("/coach/conversations")
 def get_conversations(
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Conversations:
     """The athlete's conversations with at least one message of theirs, newest first."""
-    athlete = the_athlete(session)
     if athlete is None:
         return Conversations(conversations=[])
     rows = session.execute(
@@ -1036,9 +1042,10 @@ def start_conversation(request: Request) -> ConversationDetail:
     if provider is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
     settings: Settings = state.settings
+    athlete_id = athlete_id_of(request)
     with Session(state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = session.get(Athlete, athlete_id) if athlete_id is not None else None
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             info = store.start_conversation(
@@ -1060,7 +1067,7 @@ def get_conversation(
 ) -> ConversationDetail:
     """A conversation's messages as the screen shows them, each draft with its standing as
     the tables stand now. Writes nothing."""
-    athlete, conversation = _read(session, conversation_id)
+    athlete, conversation = _read(request, session, conversation_id)
     return _detail(session, athlete, request.app.state, conversation)
 
 
@@ -1103,7 +1110,7 @@ def generate_from_draft(
     """
     state = request.app.state
     with Session(state.engine) as session:
-        _, conversation = _read(session, conversation_id)
+        athlete, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
     found = drafts_of(messages)
     place = next((at for at, one in enumerate(found) if one.id == draft_id), None)
@@ -1114,6 +1121,7 @@ def generate_from_draft(
     draft = found[place]
     return generate_week(
         state.engine,
+        athlete.id,
         state.methodologies,
         state.threshold_tests,
         state.clock(),
@@ -1172,7 +1180,7 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
     """
     state = request.app.state
     with Session(state.engine) as session:
-        _, conversation = _read(session, conversation_id)
+        theirs, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
     found = sessions_drafts_of(messages)
     draft = next((one for one in found if one.id == draft_id), None)
@@ -1184,9 +1192,10 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
     now: datetime = state.clock()
     week_start = draft.result.week_start
     command = draft.command
+    athlete_id = theirs.id
     with Session(state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -1279,7 +1288,7 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
     """
     state = request.app.state
     with Session(state.engine) as session:
-        _, conversation = _read(session, conversation_id)
+        theirs, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
     draft = next((one for one in changes_drafts_of(messages) if one.id == draft_id), None)
     if draft is None:
@@ -1288,9 +1297,10 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
     installed: Mapping[str, LoadedMethodology] = state.methodologies
     tests: LoadedThresholdTests = state.threshold_tests
     now: datetime = state.clock()
+    athlete_id = theirs.id
     with Session(state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -1329,16 +1339,24 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
 def delete_conversation(conversation_id: uuid.UUID, request: Request) -> Response:
     """Delete a conversation: from now on it is not found. Refused while a turn runs in it."""
     state = request.app.state
+    # Whose it is comes first: another athlete's is not found, its turn running or not,
+    # and is never taken.
+    with Session(state.engine) as session:
+        athlete = session_athlete(request, session)
+        if athlete is None:
+            raise _not_found()
+        athlete_id = athlete.id
+        try:
+            store.find_conversation(session, athlete_id, conversation_id)
+        except store.ConversationNotFound:
+            raise _not_found() from None
     turns: CoachTurns = state.coach_turns
     if not turns.take(conversation_id):
         raise HTTPException(status.HTTP_409_CONFLICT, TURN_RUNNING)
     try:
         with Session(state.engine) as session, session.begin():
-            athlete = the_athlete(session)
-            if athlete is None:
-                raise _not_found()
             try:
-                store.delete_conversation(session, athlete.id, conversation_id, now=state.clock())
+                store.delete_conversation(session, athlete_id, conversation_id, now=state.clock())
             except store.ConversationNotFound:
                 raise _not_found() from None
     finally:
@@ -1349,29 +1367,32 @@ def delete_conversation(conversation_id: uuid.UUID, request: Request) -> Respons
 # --- the stream -----------------------------------------------------------------------------------
 
 
-def turn_instructions(session: Session, installed: Mapping[str, LoadedMethodology]) -> str:
+def turn_instructions(
+    session: Session, athlete: Athlete, installed: Mapping[str, LoadedMethodology]
+) -> str:
     """The stable instructions of a turn: the prompt, and the coach notes of the methodology
-    chosen in Settings now, read as the tools read it. The prompt alone when none is chosen,
-    the one chosen is not installed, or it has no notes."""
-    chosen = read_methodologies(session, the_athlete(session), installed).chosen
+    the athlete chose in Settings now, read as the tools read it. The prompt alone when none
+    is chosen, the one chosen is not installed, or it has no notes."""
+    chosen = read_methodologies(session, athlete, installed).chosen
     notes = None if chosen is None else installed[chosen].notes
     return instructions(notes=None if notes is None else notes.text)
 
 
 def _find(
-    engine: Engine, installed: Mapping[str, LoadedMethodology], conversation_id: uuid.UUID
+    request: Request, conversation_id: uuid.UUID
 ) -> tuple[uuid.UUID, store.ConversationInfo, str]:
     """The athlete's id, the conversation and the turn's instructions, in a short session
     closed before the stream."""
-    with Session(engine) as session:
-        athlete = the_athlete(session)
+    state = request.app.state
+    with Session(state.engine) as session:
+        athlete = session_athlete(request, session)
         if athlete is None:
             raise _not_found()
         try:
             info = store.find_conversation(session, athlete.id, conversation_id)
         except store.ConversationNotFound:
             raise _not_found() from None
-        return athlete.id, info, turn_instructions(session, installed)
+        return athlete.id, info, turn_instructions(session, athlete, state.methodologies)
 
 
 def _workout(session: Session, athlete: Athlete, said: SaidAbout) -> store.About | None:
@@ -1396,14 +1417,16 @@ def _workout(session: Session, athlete: Athlete, said: SaidAbout) -> store.About
     return store.About(kind=said.kind, id=said.id, day=activity.day, title=title)
 
 
-def _resolve(engine: Engine, conversation_id: uuid.UUID, said: Said) -> tuple[store.About, ...]:
-    """The workouts a new message points at, read in a short session closed before the
+def _resolve(
+    engine: Engine, athlete_id: uuid.UUID, conversation_id: uuid.UUID, said: Said
+) -> tuple[store.About, ...]:
+    """The athlete's workouts a new message points at, read in a short session closed before the
     stream; none for a `client_id` already stored, whose stored ones stand. A 404 with
     `WORKOUT_GONE` when any is not found, before anything is stored."""
     if not said.about:
         return ()
     with Session(engine) as session:
-        athlete = the_athlete(session)
+        athlete = session.get(Athlete, athlete_id)
         if athlete is None:
             raise _not_found()
         if store.user_message_of(session, conversation_id, str(said.client_id)) is not None:
@@ -1452,14 +1475,12 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
     provider = _provider(state)
     # Read at each turn, a continuation's too: a turn continued after the athlete chose
     # another methodology is sent the notes of the one chosen now.
-    athlete_id, info, stable = await run_in_threadpool(
-        _find, state.engine, state.methodologies, conversation_id
-    )
+    athlete_id, info, stable = await run_in_threadpool(_find, request, conversation_id)
     if provider is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
     if (info.provider, info.model) != (provider.name, settings.coach_model):
         raise HTTPException(status.HTTP_409_CONFLICT, OTHER_MODEL)
-    about = await run_in_threadpool(_resolve, state.engine, conversation_id, said)
+    about = await run_in_threadpool(_resolve, state.engine, athlete_id, conversation_id, said)
     turns: CoachTurns = state.coach_turns
     if not turns.take(conversation_id):
         raise HTTPException(status.HTTP_409_CONFLICT, TURN_RUNNING)

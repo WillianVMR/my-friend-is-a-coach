@@ -1988,6 +1988,8 @@ def test_a_value_refused_as_out_of_bounds_rebuilds_nothing(
 ) -> None:
     # Loads a rebuild would change: none stored, and no daily series.
     paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(THRESHOLDS)
     before = every_table(engine)
 
     assert refusal(api, value=2500, valid_from="2026-11-01") == (
@@ -2009,6 +2011,8 @@ def test_a_value_refused_as_not_the_estimate_rebuilds_nothing(
         load_ftp=None,
         load_ftp_source=None,
     )
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(THRESHOLDS)
     before = every_table(engine)
 
     # The estimate is 280 * 19 / 20 = 266, not 265.

@@ -16,6 +16,7 @@ from app.api.athlete import NO_ATHLETE
 from app.db.base import Base
 from app.db.models import Athlete, AvailabilityOverride, AvailabilityWindow
 from app.main import create_app
+from tests.accounts import second_athlete
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -513,15 +514,13 @@ def test_a_day_that_has_passed_cannot_be_given_back_even_without_an_override(
 def test_giving_a_day_back_removes_that_row_and_no_other(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
+    other_id = second_athlete(engine, athlete.id)
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        other = Athlete(name="Other Athlete", intervals_athlete_id="i0002")
-        session.add(other)
-        session.flush()
         # The other athlete's override of the same day, and a window of each template.
         session.add(
-            AvailabilityOverride(athlete_id=other.id, local_date=date(2026, 12, 5), windows=[])
+            AvailabilityOverride(athlete_id=other_id, local_date=date(2026, 12, 5), windows=[])
         )
-        for whose in (athlete.id, other.id):
+        for whose in (athlete.id, other_id):
             session.add(
                 AvailabilityWindow(
                     athlete_id=whose,
@@ -549,7 +548,7 @@ def test_giving_a_day_back_removes_that_row_and_no_other(
         ).all()
     assert sorted(left, key=repr) == sorted(
         [
-            (other.id, date(2026, 12, 5)),
+            (other_id, date(2026, 12, 5)),
             (athlete.id, date(2026, 12, 6)),
             (athlete.id, date(2026, 12, 12)),
         ],

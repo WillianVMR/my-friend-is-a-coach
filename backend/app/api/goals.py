@@ -20,12 +20,13 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.intervals import athlete_id_of
 from app.athlete import goals as rules
-from app.athlete.inputs import the_athlete
 from app.athlete.profile import sports_of
 from app.athlete.thresholds import BOUNDS as THRESHOLD_BOUNDS
 from app.athlete.thresholds import confirmed, in_force, today_of
 from app.athlete.week import block_first_day, week_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Goal as StoredGoal
@@ -391,7 +392,11 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 
 
 @router.get("/goals")
-def get_goals(request: Request, session: Session = Depends(get_session)) -> Goals:  # noqa: B008
+def get_goals(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Goals:
     """The goals in force, events and marker goals, or the base, and the goals before them.
     Writes nothing.
 
@@ -401,7 +406,7 @@ def get_goals(request: Request, session: Session = Depends(get_session)) -> Goal
     """
     return read_goals(
         session,
-        the_athlete(session),
+        athlete,
         request.app.state.clock(),
         tests=request.app.state.threshold_tests,
         installed=request.app.state.methodologies,
@@ -424,9 +429,10 @@ def set_goal(said: Annotated[GoalSent, Body()], request: Request) -> Goals:
     follows from its marker; its target is read as a value of its threshold.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             today = today_of(athlete, now)
@@ -469,9 +475,10 @@ def change_goal(
     nothing.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             today = today_of(athlete, now)

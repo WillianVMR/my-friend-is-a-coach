@@ -41,6 +41,7 @@ from app.db.models import (
 from app.main import create_app
 from app.methodology.loader import Installed
 from app.planner.store import HOLDS_LOCKED, NOT_THE_REPORT, what_generate_reads
+from tests.accounts import second_athlete
 from tests.adaptation.test_weekly_reads import LONG, SHORT, fill, key, ridden, statements
 from tests.api.made_up_plans import edited, store_plan
 from tests.api.test_plan import a_day, a_ready_athlete, synced
@@ -656,9 +657,9 @@ def test_readiness_is_the_calendars_in_each_state(
     athlete = a_ready(engine)
     wellness(engine, athlete, days)
     # Another athlete's days are not read.
-    with Session(engine, expire_on_commit=False) as session, session.begin():
-        other = Athlete(name="Another made-up athlete", timezone="America/Sao_Paulo")
-        session.add(other)
+    other_id = second_athlete(engine, athlete.id)
+    with Session(engine) as session:
+        other = session.get_one(Athlete, other_id)
     wellness(engine, other, red())
 
     found = planning(api)["readiness"]

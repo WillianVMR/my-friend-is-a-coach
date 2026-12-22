@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
+from app.api.intervals import athlete_id_of
 from app.api.matched import SessionDone, session_done
 from app.api.planned import (
     EditViolation,
@@ -44,10 +45,11 @@ from app.api.planned import (
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.bricks import BrickKind
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.markers import Marker
 from app.athlete.thresholds import today_of
 from app.athlete.week import Week, week_of, weeks_touching
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Plan as PlanRow
@@ -921,11 +923,12 @@ WHY_MOST = 500
 def get_plan(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
     return _plan(
         session,
-        the_athlete(session),
+        athlete,
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
@@ -955,6 +958,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
     return generate_week(
         request.app.state.engine,
+        athlete_id_of(request),
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
@@ -969,6 +973,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
 
 def generate_week(
     engine: Engine,
+    athlete_id: uuid.UUID | None,
     installed: Mapping[str, LoadedMethodology],
     tests: LoadedThresholdTests,
     now: datetime,
@@ -980,20 +985,20 @@ def generate_week(
     by: BriefBy,
     report: uuid.UUID | None = None,
 ) -> Plan:
-    """Generate the week from `week_start` with `brief`, filled by `by` for the reason
-    `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
+    """Generate the athlete's week from `week_start` with `brief`, filled by `by` for the
+    reason `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
     otherwise; step 7 of stage 4), and answer what GET /plan answers afterwards. `POST
     /plan/generate` calls it for the athlete's brief, and the coach's draft does for the
     coach's (step C3 of the coach), so the two cannot store or refuse apart.
 
-    It holds the transaction: the athlete is found and `store.generate` runs inside
-    it, and a refusal stores nothing. No athlete is a 409 with `NO_ATHLETE`; a
-    `Refused` a 409 with its sentence; a `store.BriefRefused` a 422 with its case's
-    sentence.
+    It holds the transaction: the athlete handed is read and `store.generate` runs
+    inside it, and a refusal stores nothing. None, no athlete yet, is a 409 with
+    `NO_ATHLETE`; a `Refused` a 409 with its sentence; a `store.BriefRefused` a 422
+    with its case's sentence.
     """
     with Session(engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -1029,6 +1034,7 @@ def get_plan_brief(
     week_start: date,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> WeekBriefOptions:
     """What a brief of the week from `week_start` may hold, and what the methodology fills
     with none (the week brief, stage 3). Writes nothing and asks Intervals.icu nothing.
@@ -1040,7 +1046,6 @@ def get_plan_brief(
     limits or its phase, or a constant or a rule of `app.planner.brief` or
     `app.planner.week` (`_brief_options`).
     """
-    athlete = the_athlete(session)
     if athlete is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
@@ -1114,6 +1119,7 @@ def get_plan_weeks(
     end: Annotated[date, Query(alias="to")],
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PlanWeeks:
     """The generated weeks of a period, oldest first, each from the newest plan that
     generated it (decided). Writes nothing.
@@ -1127,7 +1133,6 @@ def get_plan_weeks(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
-    athlete = the_athlete(session)
     if athlete is None:
         return PlanWeeks(weeks=[])
     weeks = weeks_touching(start, end)
@@ -1147,6 +1152,7 @@ def get_planned_session(
     session_id: uuid.UUID,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PlannedSessionDetail:
     """One planned session with its steps, their targets and its workout text. Writes nothing.
 
@@ -1158,7 +1164,7 @@ def get_planned_session(
     try:
         return read_planned_session(
             session,
-            the_athlete(session),
+            athlete,
             session_id,
             request.app.state.methodologies,
             now=request.app.state.clock(),

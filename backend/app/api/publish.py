@@ -29,13 +29,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.api.intervals import intervals_client
+from app.api.intervals import athlete_id_of, intervals_client, only_the_owner
 from app.api.plan import NO_SUCH_SESSION
 from app.api.planned import DriftField, SessionOutside
 from app.api.sync import AlreadyRunning
 from app.athlete.availability import clock_text
-from app.athlete.inputs import the_athlete
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
+from app.db.models import Athlete
 from app.db.session import get_session
 from app.methodology.schema import Sport
 from app.publishing import answers
@@ -208,11 +209,11 @@ class OutsideAnswered(BaseModel):
 def get_status(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PublishStatus:
     """What a publish would do now. Asks nothing of Intervals.icu and writes nothing."""
     settings: Settings = request.app.state.settings
     writes_allowed = settings.allow_intervals_writes
-    athlete = the_athlete(session)
     if athlete is None:
         return PublishStatus(
             writes_allowed=writes_allowed,
@@ -295,11 +296,16 @@ def run(request: Request) -> PublishRun:
 
 
 def _whose(request: Request) -> uuid.UUID | None:
-    """The id of the athlete a route works for, in a short session closed before the work.
-    None before the first sync."""
-    with Session(request.app.state.engine) as session:
-        athlete = the_athlete(session)
-        return athlete.id if athlete is not None else None
+    """The id of the session's athlete, for a route that may ask Intervals.icu; None before
+    there is one, and then it asks nothing.
+
+    The key is the environment's, which is the owner's: any other account's athlete is
+    refused as when no key is set (step D1 of stage 5), until each has its own (D2).
+    """
+    athlete_id = athlete_id_of(request)
+    if athlete_id is not None:
+        only_the_owner(request)
+    return athlete_id
 
 
 def publish_once(request: Request, whose: Callable[[Request], uuid.UUID | None]) -> PublishRun:
@@ -399,8 +405,9 @@ def answer_outside(
     to Intervals.icu.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session, session.begin():
-        athlete = the_athlete(session)
+        athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
         if athlete is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
         try:
