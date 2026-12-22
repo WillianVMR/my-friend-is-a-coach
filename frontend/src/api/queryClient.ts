@@ -1,18 +1,13 @@
 import { QueryCache, QueryClient } from '@tanstack/react-query'
-import { sessionQueryKey } from './auth'
 import { ApiError } from './http'
 
-export function createQueryClient(): QueryClient {
-  const client: QueryClient = new QueryClient({
+/** `onSessionEnded` is told when a read is refused because nobody is logged in. */
+export function createQueryClient(onSessionEnded?: () => void): QueryClient {
+  return new QueryClient({
     queryCache: new QueryCache({
-      onError: (error, query) => {
-        // The session ended while the app was open: back to the login page.
-        if (
-          error instanceof ApiError &&
-          error.status === 401 &&
-          query.queryKey[0] !== sessionQueryKey[0]
-        ) {
-          client.setQueryData(sessionQueryKey, false)
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === 401) {
+          onSessionEnded?.()
         }
       },
     }),
@@ -25,5 +20,4 @@ export function createQueryClient(): QueryClient {
       },
     },
   })
-  return client
 }

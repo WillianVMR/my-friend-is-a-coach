@@ -7,6 +7,13 @@
  * code outside the application can share it.
  */
 
+/** Who is logged in (spec 5.6). */
+export interface SessionStatus {
+  authenticated: true
+  /** The name of the session's account. */
+  name: string
+}
+
 /** Every sport together, or one of them. */
 export type SeriesName = 'all' | 'bike' | 'run' | 'swim' | 'other'
 
