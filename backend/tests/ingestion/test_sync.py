@@ -506,6 +506,85 @@ def test_changed_wellness_day_is_updated(
     assert day.sleep_seconds == 25200
 
 
+# A day whose values Intervals.icu no longer passes on: its own two figures are all that is left.
+EMPTIED_DAY = {"id": "2026-11-21", "ctl": 55.2, "atl": 61.7}
+
+
+def the_day(engine: Engine) -> WellnessDay:
+    with Session(engine) as session:
+        return session.scalars(select(WellnessDay)).one()
+
+
+def test_a_wellness_value_that_comes_back_empty_is_kept(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [payloads.WELLNESS_DAY])
+    sync(engine, client)
+    before = the_day(engine).updated_at
+
+    serve(server, [], [EMPTIED_DAY])
+    result = sync(engine, client)
+
+    assert result == SyncResult(wellness_unchanged=1)
+    day = the_day(engine)
+    assert (day.resting_hr, day.hrv, day.sleep_seconds, day.sleep_score) == (47, 68.5, 27000, 81.0)
+    assert day.updated_at == before
+
+
+def test_a_wellness_value_that_changes_is_still_updated(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [payloads.WELLNESS_DAY])
+    sync(engine, client)
+
+    serve(server, [], [{**payloads.WELLNESS_DAY, "restingHR": 49, "hrv": None}])
+    result = sync(engine, client)
+
+    assert result == SyncResult(wellness_updated=1)
+    assert (the_day(engine).resting_hr, the_day(engine).hrv) == (49, 68.5)
+
+
+def test_a_wellness_value_of_zero_is_a_value(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [payloads.WELLNESS_DAY])
+    sync(engine, client)
+
+    serve(server, [], [{**payloads.WELLNESS_DAY, "sleepSecs": 0, "sleepScore": 0}])
+    result = sync(engine, client)
+
+    assert result == SyncResult(wellness_updated=1)
+    assert (the_day(engine).sleep_seconds, the_day(engine).sleep_score) == (0, 0)
+
+
+def test_a_night_that_arrives_after_the_heart_rate_is_added_to_its_day(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # The day is stored first with its sleep empty, as it came.
+    serve(server, [], [{**payloads.WELLNESS_DAY, "sleepSecs": None, "sleepScore": None}])
+    assert sync(engine, client) == SyncResult(wellness_created=1)
+    assert (the_day(engine).resting_hr, the_day(engine).sleep_seconds) == (47, None)
+
+    serve(server, [], [payloads.WELLNESS_DAY])
+    result = sync(engine, client)
+
+    assert result == SyncResult(wellness_updated=1)
+    assert (the_day(engine).sleep_seconds, the_day(engine).sleep_score) == (27000, 81.0)
+
+
+def test_the_fitness_intervals_works_out_itself_is_followed_even_when_empty(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [payloads.WELLNESS_DAY])
+    sync(engine, client)
+
+    serve(server, [], [{**payloads.WELLNESS_DAY, "ctl": None, "atl": 60.1}])
+    result = sync(engine, client)
+
+    assert result == SyncResult(wellness_updated=1)
+    assert (the_day(engine).intervals_fitness, the_day(engine).intervals_fatigue) == (None, 60.1)
+
+
 def test_athlete_profile_changes_are_followed(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
@@ -1291,6 +1370,20 @@ def test_second_backfill_of_the_same_data_changes_nothing(
     with Session(engine) as session:
         after = sorted((a.id, a.updated_at) for a in session.scalars(select(Activity)))
     assert after == before
+
+
+def test_a_history_import_keeps_a_wellness_value_that_comes_back_empty_too(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [payloads.WELLNESS_DAY])
+    backfill(engine, client)
+
+    serve(server, [], [EMPTIED_DAY])
+    result = backfill(engine, client)
+
+    assert result == SyncResult(wellness_unchanged=1)
+    day = the_day(engine)
+    assert (day.resting_hr, day.hrv, day.sleep_seconds, day.sleep_score) == (47, 68.5, 27000, 81.0)
 
 
 def test_a_sync_after_a_backfill_finds_nothing_to_do(

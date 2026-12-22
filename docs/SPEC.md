@@ -4941,6 +4941,13 @@ system correct.
   still restores a deleted activity. Until 2026-12-02 an activity whose record came
   back empty counted as missing.
 - Strava stubs (7.4) are counted in the result and not stored.
+- A wellness value that comes back empty does not replace a stored one: resting heart
+  rate, HRV, sleep and sleep score (decided on 2026-12-22, for the day Garmin's data
+  stops arriving, R20). A zero is a value and does. It holds for a sync and for a
+  history import. A day not stored yet is stored as it came, empty values included,
+  and a value that arrives later fills it. The price: a value cleared on purpose at
+  Intervals.icu stays here. Intervals.icu's own fitness and fatigue are followed as
+  they come.
 - One run at a time for an athlete, in one transaction: a failed call leaves the data as
   it was. The lock is that athlete's own, or the account's before it has one (5.6).
 - A run writes to the athlete it is for and to no other. When the key answers with the

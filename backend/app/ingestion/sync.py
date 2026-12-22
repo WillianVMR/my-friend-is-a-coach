@@ -72,6 +72,11 @@ _MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport", "i
 # recording's, and the pool's length (`app.ingestion.laps`).
 _LAP_FIELDS = _RECORDING_FIELDS | {"pool_length_m"}
 
+# What the watch measured of a day. Empty in a reply, these say nothing, so what is
+# stored stays: Intervals.icu may stop passing on Garmin's values (spec 7.2, R20).
+# Its own two figures, fitness and fatigue, are followed as they come.
+_KEPT_WHEN_EMPTY = frozenset({"resting_hr", "hrv", "sleep_seconds", "sleep_score"})
+
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
 
@@ -541,7 +546,13 @@ def _store_wellness(
         if row is None:
             session.add(WellnessDay(athlete_id=athlete.id, local_date=day.day, **values))
             counts["wellness_created"] += 1
-        elif _apply(row, values):
+            continue
+        told = {
+            name: value
+            for name, value in values.items()
+            if value is not None or name not in _KEPT_WHEN_EMPTY
+        }
+        if _apply(row, told):
             counts["wellness_updated"] += 1
         else:
             counts["wellness_unchanged"] += 1
