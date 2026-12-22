@@ -17,8 +17,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.intervals import athlete_id_of
 from app.athlete import methodology as rules
-from app.athlete.inputs import the_athlete
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -229,12 +230,13 @@ _CHOICE_REFUSALS: dict[int | str, dict[str, object]] = {
 def get_methodologies(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Methodologies:
     """The installed methodologies and the athlete's choice, with the warning when it is
     not meant for the athlete's goal. Writes nothing."""
     return read_methodologies(
         session,
-        the_athlete(session),
+        athlete,
         request.app.state.methodologies,
         now=request.app.state.clock(),
     )
@@ -247,9 +249,10 @@ def choose_methodology(said: MethodologyChoice, request: Request) -> Methodologi
     Only what differs is written, so the same choice twice writes nothing.
     """
     installed: Installed = request.app.state.methodologies
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             if said.id not in installed:
