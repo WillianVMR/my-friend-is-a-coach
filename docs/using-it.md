@@ -11,6 +11,10 @@ uv run python -m app.ingestion.check
 It calls each endpoint the application uses and reports what came back as counts and
 names of things. It prints no names and no measurements.
 
+To log in, type your password; the owner can leave the name empty, and anyone else types
+the name of their account ([more than one account](deploy.md#more-than-one-account)).
+The key above is the owner's, and only the owner's account syncs with it.
+
 To bring in what is new, log in, open **Settings** and press **Sync now**. A sync asks
 Intervals.icu about every day since two weeks before the last sync: the last 14 days
 when you sync often, more after a pause. The card there shows how the last sync

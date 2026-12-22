@@ -177,8 +177,10 @@ Then open <http://localhost:5174>.
 
 ## What it does not do yet
 
-- **One athlete per copy.** There is one login and no sign-up: each athlete runs a
-  copy of their own.
+- **One athlete per copy.** Other people can be given an account
+  ([docs/deploy.md](docs/deploy.md#more-than-one-account)), but only the owner's is
+  connected to Intervals.icu, and there is no sign-up: for now each athlete runs a copy
+  of their own.
 - **Later:** finding your thresholds from your training by itself, a race-day plan,
   and a Google Calendar of its own.
 

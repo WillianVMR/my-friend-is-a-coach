@@ -30,7 +30,8 @@ You need Docker with Compose.
    docker compose up
    ```
 
-4. Open <http://localhost:5173> and log in with your password.
+4. Open <http://localhost:5173> and log in with your password. The name can stay
+   empty: that is the owner's account.
 
 | Service  | Address                 | Notes                                              |
 | -------- | ----------------------- | -------------------------------------------------- |
