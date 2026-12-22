@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from app.db.models import Account
 from app.ingestion.intervals import IntervalsClient
 from tests.accounts import SECOND, TwoAccounts
-from tests.ingestion.fake import API_KEY, FakeIntervals
+from tests.ingestion.fake import FakeIntervals
 
 # What a route that asks Intervals.icu answers when no key is set.
-NO_KEY = {"detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"}
+NO_KEY = {"detail": "Intervals.icu is not connected: no API key is set for this account."}
 NO_ATHLETE = {"detail": "There is no athlete yet. Sync with Intervals.icu first"}
 
 
@@ -27,7 +27,7 @@ def unbind(two: TwoAccounts) -> None:
 def connect(two: TwoAccounts) -> FakeIntervals:
     """A stand-in for Intervals.icu behind the application's client."""
     server = FakeIntervals()
-    two.app.state.intervals_client_factory = lambda: IntervalsClient(
-        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    two.app.state.intervals_client_factory = lambda key: IntervalsClient(
+        key.get_secret_value(), transport=httpx2.MockTransport(server.handle), sleep=server.sleep
     )
     return server

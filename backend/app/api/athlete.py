@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.intervals import CANNOT_ASK, athlete_id_of, intervals_client, only_the_owner
+from app.api.intervals import CANNOT_ASK, athlete_id_of, intervals_client, work_of_the_session
 from app.athlete import critical_speed, css_laps, profile
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
@@ -697,8 +697,7 @@ def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
     threshold pace comes as the seconds the rules work out from Intervals.icu's
     value read as a speed, and only within its bounds (`held_at_intervals`).
     """
-    only_the_owner(request)
-    with intervals_client(request) as client:
+    with intervals_client(request, work_of_the_session(request).key) as client:
         held = held_at_intervals(client.list_sport_settings())
     return IntervalsThresholds(
         indoor_ftp=held.indoor_ftp,

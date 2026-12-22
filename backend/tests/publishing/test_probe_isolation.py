@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from app.main import create_app
 from app.publishing import look, probe
@@ -145,14 +146,13 @@ def test_only_the_publish_routes_import_the_check_and_the_answers() -> None:
 
 def test_the_application_hands_out_a_client_that_writes_only_with_the_switch_on() -> None:
     # Changed on purpose by the same pull request: the switch, ALLOW_INTERVALS_WRITES,
-    # decides. Each client is built only to read the property: nothing is sent.
-    off = create_app(make_settings(intervals_api_key="made-up-key-for-the-factory"))
-    on = create_app(
-        make_settings(intervals_api_key="made-up-key-for-the-factory", allow_intervals_writes=True)
-    )
+    # decides, whatever the key it is made with. Each client is built only to read the
+    # property: nothing is sent.
+    off = create_app(make_settings())
+    on = create_app(make_settings(allow_intervals_writes=True))
 
     for app, writes in ((off, False), (on, True)):
-        client = app.state.intervals_client_factory()
+        client = app.state.intervals_client_factory(SecretStr("a-made-up-key"))
         try:
             assert client.writes_allowed is writes
         finally:

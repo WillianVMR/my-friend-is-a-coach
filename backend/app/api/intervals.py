@@ -3,32 +3,36 @@
 The details are fixed sentences. Intervals errors hold no response data
 either, but nothing from the far side should reach a browser unasked.
 
-The key is the environment's, and it is the owner's (spec 5.6): a route asks
-only for the owner's account (`only_the_owner`).
+The client is made with the key of the account the work is for (spec 5.6): the
+session's in a route (`work_of_the_session`), the one walked in a job. An account
+with no key to use is refused, and never works with another's.
 """
 
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, Request, status
+from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
-from app.auth.accounts import session_athlete
-from app.auth.session import session_account
+from app.auth.accounts import athlete_id_of_account, session_account_row, session_athlete
+from app.auth.credentials import key_in_use
 from app.ingestion.intervals import (
     IntervalsAuthError,
     IntervalsClient,
     IntervalsError,
-    IntervalsNotConfigured,
     IntervalsRateLimited,
 )
-from app.settings import Settings
+
+# The fixed sentence for an account with no key to use.
+NOT_CONNECTED = "Intervals.icu is not connected: no API key is set for this account."
 
 # For a route's `responses`: what it answers when it cannot ask Intervals.icu.
 CANNOT_ASK: dict[int | str, dict[str, Any]] = {
-    409: {"description": "No API key is set"},
+    409: {"description": "No API key is set for this account"},
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
 }
@@ -46,35 +50,39 @@ def athlete_id_of(request: Request) -> uuid.UUID | None:
         return athlete.id if athlete is not None else None
 
 
-def _not_connected() -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT,
-        "Intervals.icu is not connected: INTERVALS_API_KEY is not set",
-    )
+@dataclass(frozen=True)
+class Work:
+    """Whose the work is: an account, its athlete and the Intervals.icu key it uses.
 
-
-def only_the_owner(request: Request) -> None:
-    """Refuse an account that is not the owner's as when no key is set: the key there is
-    opens the owner's data at Intervals.icu, and no other athlete's.
-
-    By the account and not by its athlete, so that a second account does not pass
-    while neither has one. Reads no table. Not for a job, which has no session.
+    `athlete_id` is None before the account's first sync, and `key` is None when the
+    account has none to use.
     """
-    settings: Settings = request.app.state.settings
-    if session_account(request) != settings.owner_name:
-        raise _not_connected()
+
+    account_id: uuid.UUID
+    athlete_id: uuid.UUID | None
+    key: SecretStr | None
+
+
+def work_of_the_session(request: Request) -> Work:
+    """The session's account, for a route that asks Intervals.icu; read as `athlete_id_of`
+    reads, and like it never called inside a transaction."""
+    with Session(request.app.state.engine) as session:
+        account = session_account_row(request, session)
+        return Work(
+            account_id=account.id,
+            athlete_id=athlete_id_of_account(session, account),
+            key=key_in_use(request.app.state.settings, account).key,
+        )
 
 
 @contextmanager
-def intervals_client(request: Request) -> Iterator[IntervalsClient]:
-    """The Intervals.icu client, open for the length of the block."""
+def intervals_client(request: Request, key: SecretStr | None) -> Iterator[IntervalsClient]:
+    """The Intervals.icu client that uses `key`, open for the length of the block. None, an
+    account with no key to use, is refused before any client is made."""
+    if key is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
     try:
-        client = request.app.state.intervals_client_factory()
-    except IntervalsNotConfigured:
-        raise _not_connected() from None
-
-    try:
-        with client:
+        with request.app.state.intervals_client_factory(key) as client:
             yield client
     except IntervalsAuthError:
         raise HTTPException(

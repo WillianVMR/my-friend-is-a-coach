@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from app.api.intervals import CANNOT_ASK, athlete_id_of, intervals_client, only_the_owner
+from app.api.intervals import CANNOT_ASK, intervals_client, work_of_the_session
 from app.athlete.check import (
     CHECK_DURATIONS,
     CURVE_SHARE,
@@ -712,17 +712,17 @@ def get_power_curve_check(request: Request) -> PowerCurveCheck:
     to compare, Intervals.icu is not asked.
     """
     engine: Engine = request.app.state.engine
-    athlete_id = athlete_id_of(request)
+    work = work_of_the_session(request)
+    athlete_id = work.athlete_id
     # No database connection is held while Intervals.icu is asked.
     with Session(engine) as session:
         athlete = session.get(Athlete, athlete_id) if athlete_id is not None else None
         compared = [] if athlete is None else ride_comparisons(session, athlete.id)
     if athlete is None or not compared:
         return _curve_check([])
-    only_the_owner(request)
 
     today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
-    with intervals_client(request) as client:
+    with intervals_client(request, work.key) as client:
         theirs = client.list_activity_power_curves(
             # Stored by the first sync; asked for only if it somehow is not there.
             athlete.intervals_athlete_id or client.get_athlete().id,

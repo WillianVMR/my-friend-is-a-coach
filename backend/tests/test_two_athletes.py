@@ -50,7 +50,7 @@ from app.chat.tools.load_history import LoadHistoryArguments, get_load_history
 from app.chat.tools.planned_session import SessionArguments, get_planned_session
 from app.chat.tools.week import WeekArguments, get_week
 from app.db.locks import wait_for_lock
-from app.db.models import Activity, Athlete, DailyLoad, SyncState, Threshold
+from app.db.models import Account, Activity, Athlete, DailyLoad, SyncState, Threshold
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion import laps, streams
 from app.ingestion.dedup import count_duplicates
@@ -67,7 +67,7 @@ from app.ingestion.sync import (
 from app.publishing.check import Checked, check
 from app.publishing.publish import publish
 from app.publishing.runs import PublishAlreadyRunning
-from tests.accounts import TwoAccounts, an_athlete, second_athlete, whose
+from tests.accounts import SECOND, TwoAccounts, an_athlete, second_athlete, whose
 from tests.api.made_up_plans import store_plan
 from tests.api.test_publish import easy
 from tests.athlete.test_check import add_ride
@@ -219,9 +219,16 @@ def test_a_key_of_another_athlete_writes_nothing(
     engine: Engine, pair: Two, client: IntervalsClient, server: FakeIntervals, handed: str
 ) -> None:
     server.reply(OWNERS_PROFILE)
+    athlete_id: uuid.UUID | None = pair.second
+    with Session(engine) as session, session.begin():
+        account = session.scalars(select(Account).where(Account.name == SECOND)).one()
+        account_id = account.id
+        if handed == "none":
+            # As before the second account's first sync.
+            athlete_id = account.athlete_id = None
 
     with pytest.raises(AnotherAthletesKey):
-        run_sync(engine, client, pair.second if handed == "the second" else None, now=NOW)
+        run_sync(engine, client, athlete_id, now=NOW, account_id=account_id)
 
     # The profile alone was read: no activity was asked for.
     assert len(server.requests) == 1
@@ -558,7 +565,7 @@ def test_the_check_against_intervals_is_of_the_owners_athlete(
 JOB_SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
 
 
-def test_the_jobs_work_for_the_owners_athlete(
+def test_the_jobs_ask_intervals_for_the_owner_alone_when_only_the_owner_has_a_key(
     engine: Engine, make_two: Callable[..., TwoAccounts]
 ) -> None:
     # Older than the owner's, so taking the oldest athlete would take this one.
@@ -572,8 +579,8 @@ def test_the_jobs_work_for_the_owners_athlete(
     server.reply([])
     server.reply([])
     two.app.state.clock = lambda: NOW
-    two.app.state.intervals_client_factory = lambda: IntervalsClient(
-        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    two.app.state.intervals_client_factory = lambda key: IntervalsClient(
+        key.get_secret_value(), transport=httpx2.MockTransport(server.handle), sleep=server.sleep
     )
 
     def call(job: str) -> int:
@@ -598,7 +605,7 @@ def test_the_jobs_work_for_the_owners_athlete(
     ours = planned(engine, two.owner_id, "Made-up ride")
     planned(engine, older, "Another made-up ride")
     planned(engine, two.second_id, "A third made-up ride")
-    two.app.state.intervals_client_factory = lambda: calendar.connect(allow_writes=True)
+    two.app.state.intervals_client_factory = lambda _key: calendar.connect(allow_writes=True)
 
     assert call("publish") == 204
     assert [event["external_id"] for event in calendar.events] == [str(ours)]

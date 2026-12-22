@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, text
 from app.db.locks import wait_for_lock
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
-from tests.accounts import whose
+from tests.accounts import an_athlete
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import API_KEY, FakeIntervals
@@ -51,8 +51,10 @@ def make_app_client(
         settings.setdefault("job_secret", JOB_SECRET)
         app = create_app(make_settings(database_url=migrated_database, **settings))
         if settings["intervals_api_key"] is not None:
-            app.state.intervals_client_factory = lambda: IntervalsClient(
-                API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+            app.state.intervals_client_factory = lambda key: IntervalsClient(
+                key.get_secret_value(),
+                transport=httpx2.MockTransport(server.handle),
+                sleep=server.sleep,
             )
         app.state.clock = lambda: NOW
         client = TestClient(app)
@@ -243,9 +245,10 @@ def test_a_sync_that_is_already_running_is_not_a_failure(
     api: TestClient, server: FakeIntervals, migrated_database: str
 ) -> None:
     engine = create_engine(migrated_database)
+    athlete_id = an_athlete(engine, "Test Athlete")
     with engine.connect() as other:
         # Someone pressed Sync now at this moment: the work is being done.
-        wait_for_lock(other, "intervals-sync", whose(engine))
+        wait_for_lock(other, "intervals-sync", athlete_id)
 
         response = api.post(JOB, headers=WITH_THE_SECRET)
 

@@ -14,7 +14,7 @@
 
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
@@ -26,13 +26,14 @@ from pydantic import BaseModel
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.intervals import athlete_id_of, intervals_client, only_the_owner
+from app.api.intervals import Work, intervals_client, work_of_the_session
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
-from app.auth.accounts import session_athlete
-from app.auth.session import require_session, session_account
-from app.db.models import Athlete, SyncState
+from app.auth.accounts import session_account_row, session_athlete
+from app.auth.credentials import key_in_use
+from app.auth.session import require_session
+from app.db.models import Account, Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
@@ -53,7 +54,6 @@ from app.ingestion.sync import (
     run_backfill,
     run_sync,
 )
-from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(require_session)])
 
@@ -175,8 +175,8 @@ class StravaStubs(BaseModel):
 
 
 class SyncStatus(BaseModel):
-    # Whether this account can sync: an Intervals.icu API key is set, and the account is
-    # the owner's, whose key it is (spec 5.6).
+    # Whether this account has an Intervals.icu API key to use (spec 5.6): the `connected`
+    # of `GET /intervals/connection`.
     configured: bool
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
@@ -225,25 +225,22 @@ def run(request: Request) -> SyncRun:
     having changed nothing, when much of what is stored for them is missing
     from Intervals.icu.
     """
-    only_the_owner(request)
-    return sync_once(request, athlete_id_of)
+    return sync_once(request, work_of_the_session(request))
 
 
-def sync_once(request: Request, whose: Callable[[Request], uuid.UUID | None]) -> SyncRun:
-    """One sync of one athlete and what follows: a batch of streams, of laps, of numbers, the
+def sync_once(request: Request, work: Work) -> SyncRun:
+    """One sync of one account and what follows: a batch of streams, of laps, of numbers, the
     loads, the series.
 
     What Sync now's first call does and what the scheduled job does (spec 5.5),
     so that the two cannot drift apart. Every way it can fail is an HTTP error.
-    `whose` finds the athlete, and is asked only once there is a key to sync with, so
-    that without one nothing is read. It answers None before there is an athlete: the
-    sync makes the first.
+    The first sync of an account makes its athlete and binds it to that account.
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
     # was told to accept those deletions.
-    with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
-        done = run_sync(engine, client, whose(request), now=now)
+    with _intervals(request, work, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
+        done = run_sync(engine, client, work.athlete_id, now=now, account_id=work.account_id)
         athlete_id = done.athlete_id
         started = time.monotonic()
         try:
@@ -284,14 +281,15 @@ def backfill(
     counts. Before it answers, each activity's load and the daily series are
     brought up to date with what it stored.
     """
-    only_the_owner(request)
+    work = work_of_the_session(request)
     engine, now = request.app.state.engine, request.app.state.clock()
-    with _intervals(request) as client:
+    with _intervals(request, work) as client:
         done = run_backfill(
             engine,
             client,
-            athlete_id_of(request),
+            work.athlete_id,
             now=now,
+            account_id=work.account_id,
             months=months,
             accept_deletions=confirm_deletions,
         )
@@ -321,10 +319,10 @@ def streams(request: Request) -> StreamsBatch:
     is stored on its own, so a batch that fails or is cut off keeps what it had
     already done. `laps` is null when another batch was fetching laps.
     """
-    only_the_owner(request)
+    work = work_of_the_session(request)
     engine, now = request.app.state.engine, request.app.state.clock()
-    athlete_id = athlete_id_of(request)
-    with _intervals(request) as client:
+    athlete_id = work.athlete_id
+    with _intervals(request, work) as client:
         started = time.monotonic()
         result = fetch_missing_streams(engine, client, athlete_id, now=now)
         try:
@@ -338,9 +336,9 @@ def streams(request: Request) -> StreamsBatch:
 def get_status(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    account: Account = Depends(session_account_row),  # noqa: B008
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> SyncStatus:
-    settings: Settings = request.app.state.settings
     athlete_id = athlete.id if athlete is not None else None
     state = session.get(SyncState, athlete_id) if athlete_id is not None else None
     last_result = state.last_result if state else None
@@ -351,9 +349,7 @@ def get_status(
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
     )
     return SyncStatus(
-        # By the account and not its athlete, as `only_the_owner` refuses.
-        configured=settings.intervals_api_key is not None
-        and session_account(request) == settings.owner_name,
+        configured=key_in_use(request.app.state.settings, account).key is not None,
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
@@ -445,11 +441,11 @@ class AlreadyRunning(HTTPException):
 
 @contextmanager
 def _intervals(
-    request: Request, *, if_much_is_gone: str | None = None
+    request: Request, work: Work, *, if_much_is_gone: str | None = None
 ) -> Iterator[IntervalsClient]:
-    """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
+    """The account's client, with every way the work of a sync can fail as an HTTP error."""
     try:
-        with intervals_client(request) as client:
+        with intervals_client(request, work.key) as client:
             yield client
     except SyncAlreadyRunning:
         raise AlreadyRunning("A sync is already running") from None

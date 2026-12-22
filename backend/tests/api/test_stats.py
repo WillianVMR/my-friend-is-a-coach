@@ -55,8 +55,8 @@ def anonymous(migrated_database: str, server: FakeIntervals) -> Iterator[TestCli
     """
     app = create_app(make_settings(database_url=migrated_database, intervals_api_key=API_KEY))
     app.state.clock = lambda: NOW
-    app.state.intervals_client_factory = lambda: IntervalsClient(
-        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    app.state.intervals_client_factory = lambda key: IntervalsClient(
+        key.get_secret_value(), transport=httpx2.MockTransport(server.handle), sleep=server.sleep
     )
     with TestClient(app) as client:
         yield client
@@ -1397,7 +1397,7 @@ def test_without_an_api_key_the_curve_check_says_so(
 
     assert response.status_code == 409
     assert response.json() == {
-        "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+        "detail": "Intervals.icu is not connected: no API key is set for this account."
     }
 
 

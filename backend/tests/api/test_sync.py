@@ -12,7 +12,7 @@ from app.athlete.heart import WEIGHTINGS
 from app.db.locks import wait_for_lock
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
-from tests.accounts import whose
+from tests.accounts import an_athlete, whose
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import API_KEY, FakeIntervals
@@ -53,8 +53,10 @@ def make_app_client(
         settings.setdefault("intervals_api_key", API_KEY)
         app = create_app(make_settings(database_url=migrated_database, **settings))
         if settings["intervals_api_key"] is not None:
-            app.state.intervals_client_factory = lambda: IntervalsClient(
-                API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+            app.state.intervals_client_factory = lambda key: IntervalsClient(
+                key.get_secret_value(),
+                transport=httpx2.MockTransport(server.handle),
+                sleep=server.sleep,
             )
         app.state.clock = lambda: NOW
         client = TestClient(app)
@@ -1269,7 +1271,7 @@ def test_without_an_api_key_the_sync_says_so(
         assert response.status_code == 409
         # The sentence and nothing else: only a refusal over deletions has a code.
         assert response.json() == {
-            "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+            "detail": "Intervals.icu is not connected: no API key is set for this account."
         }
     assert api.get(STATUS).json()["configured"] is False
     assert server.requests == []
@@ -1310,8 +1312,9 @@ def test_second_sync_while_one_runs_is_refused(
     api: TestClient, server: FakeIntervals, migrated_database: str
 ) -> None:
     engine = create_engine(migrated_database)
+    athlete_id = an_athlete(engine, "Test Athlete")
     with engine.connect() as other:
-        wait_for_lock(other, "intervals-sync", whose(engine))
+        wait_for_lock(other, "intervals-sync", athlete_id)
 
         response = api.post(RUN)
 
@@ -1325,8 +1328,9 @@ def test_backfill_while_a_sync_runs_is_refused(
     api: TestClient, server: FakeIntervals, migrated_database: str
 ) -> None:
     engine = create_engine(migrated_database)
+    athlete_id = an_athlete(engine, "Test Athlete")
     with engine.connect() as other:
-        wait_for_lock(other, "intervals-sync", whose(engine))
+        wait_for_lock(other, "intervals-sync", athlete_id)
 
         response = api.post(BACKFILL)
 

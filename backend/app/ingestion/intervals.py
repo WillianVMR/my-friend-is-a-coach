@@ -13,8 +13,8 @@ hand, calls the others.
   It never retries blindly, and it retries nothing else: the sync that uses it is
   idempotent and runs again on its own schedule (spec 7.2).
 - Writes are off unless the client is built with `allow_writes=True`, which
-  `from_settings` takes from ALLOW_INTERVALS_WRITES (spec 14.2). Until then every
-  request that is not a GET is refused before it is sent.
+  `with_key` takes from ALLOW_INTERVALS_WRITES, whatever the key (spec 14.2). Until
+  then every request that is not a GET is refused before it is sent.
 - A write is sent once and never again by the client: not on a 429, not after a
   timeout, not on a server error. When a write ends in IntervalsUnavailable, it is
   not known whether it was applied.
@@ -33,7 +33,7 @@ from types import TracebackType
 from typing import Any, Literal, Self
 
 import httpx2
-from pydantic import TypeAdapter, ValidationError
+from pydantic import SecretStr, TypeAdapter, ValidationError
 
 from app.ingestion.schemas import (
     Activity,
@@ -159,13 +159,17 @@ class IntervalsClient:
         self.rate_limit: RateLimitStatus | None = None
 
     @classmethod
+    def with_key(cls, settings: Settings, key: SecretStr) -> Self:
+        """The client that uses `key`, an account's (spec 5.6). Whether it may write is the
+        host's to say, for every account alike."""
+        return cls(key.get_secret_value(), allow_writes=settings.allow_intervals_writes)
+
+    @classmethod
     def from_settings(cls, settings: Settings) -> Self:
+        """The client of a command: its key is the environment's, the owner's."""
         if settings.intervals_api_key is None:
             raise IntervalsNotConfigured("INTERVALS_API_KEY is not set")
-        return cls(
-            settings.intervals_api_key.get_secret_value(),
-            allow_writes=settings.allow_intervals_writes,
-        )
+        return cls.with_key(settings, settings.intervals_api_key)
 
     @property
     def writes_allowed(self) -> bool:

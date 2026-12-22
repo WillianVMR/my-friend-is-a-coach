@@ -1,5 +1,5 @@
-"""Publishing is the session's athlete's, and only the owner's reaches Intervals.icu, whose
-key the environment's is (spec 5.6, 14.2, step D1 of stage 5). The calendar is the stand-in's."""
+"""Publishing is the session's athlete's, with the key of the session's account and no other
+(spec 5.6, 14.2, steps D1 and D2 of stage 5). The calendar is the stand-in's."""
 
 import uuid
 from collections.abc import Callable
@@ -7,6 +7,7 @@ from datetime import date, time
 
 import httpx2
 import pytest
+from pydantic import SecretStr
 
 from app.ingestion.intervals import IntervalsClient
 from tests.accounts import TwoAccounts
@@ -47,10 +48,10 @@ def make(make_two: Make, calendar: FakeCalendar, asked: Asked) -> Make:
     def made(*, writes: bool = True) -> TwoAccounts:
         two = make_two(intervals_api_key=API_KEY, allow_intervals_writes=writes)
 
-        def factory() -> IntervalsClient:
+        def factory(key: SecretStr) -> IntervalsClient:
             asked.clients += 1
             return IntervalsClient(
-                API_KEY,
+                key.get_secret_value(),
                 transport=httpx2.MockTransport(calendar.handle),
                 sleep=calendar.sleep,
                 allow_writes=writes,
@@ -103,8 +104,12 @@ def test_the_second_account_never_acts_with_the_owners_key(
         their_ride(two)
     before = everything(two.engine)
 
-    refused(two.second.post(RUN), 409, NO_KEY)
-    refused(two.second.post(CHECK), 409, NO_KEY)
+    # The second account has no key: refused once there is something to ask, as the owner is.
+    if something_to_send:
+        refused(two.second.post(RUN), 409, NO_KEY)
+    else:
+        assert ok(two.second.post(RUN))["created"] == 0
+    assert ok(two.second.post(CHECK))["looked"] is False
     assert everything(two.engine) == before
     assert asked.clients == 0
 

@@ -120,8 +120,9 @@ def create_app(
 
     app.add_middleware(NoStoreMiddleware)
 
-    # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time.
-    app.state.intervals_client_factory = lambda: IntervalsClient.from_settings(settings)
+    # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time. The
+    # client is made with the key it is handed: the one of the account it works for.
+    app.state.intervals_client_factory = lambda key: IntervalsClient.with_key(settings, key)
     app.state.clock = lambda: datetime.now(UTC)
 
     # The coach (spec 15): its provider, built when first asked for, the

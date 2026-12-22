@@ -19,6 +19,7 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
@@ -55,7 +56,7 @@ LATER = datetime(2027, 1, 13, 14, 0, tzinfo=UTC)
 
 WRITES_OFF = "Publishing is turned off on this service"
 ALREADY_RUNNING = "A publish is already running"
-NO_KEY = "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+NO_KEY = "Intervals.icu is not connected: no API key is set for this account."
 UNREACHABLE = "Intervals.icu could not be reached"
 RATE_LIMITED = "Intervals.icu rate limit reached"
 CANNOT_SEND = "Some sessions have targets of two kinds and cannot be sent."
@@ -159,10 +160,10 @@ def make_api(
             connections.checked_out.append(engine.pool.checkedout())  # type: ignore[attr-defined]
             return calendar.handle(request)
 
-        def factory() -> IntervalsClient:
+        def factory(key: SecretStr) -> IntervalsClient:
             connections.clients += 1
             return IntervalsClient(
-                API_KEY,
+                key.get_secret_value(),
                 transport=httpx2.MockTransport(handle),
                 sleep=calendar.sleep,
                 allow_writes=settings.allow_intervals_writes,
