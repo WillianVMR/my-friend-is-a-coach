@@ -1,3 +1,4 @@
+import { currentLanguage } from '../words/language'
 import type { Deletions } from './types'
 
 /** The server answered, but not with success. */
@@ -36,7 +37,8 @@ export class NetworkError extends Error {
 /**
  * Send a request and answer its response when it succeeded. `signal` aborts
  * it, which fails it as no answer at all (`NetworkError`): the caller that
- * aborted knows why.
+ * aborted knows why. Every request says which language the screen is in, so
+ * the server can word its answer in it.
  */
 export async function request(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -49,8 +51,10 @@ export async function request(
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers:
-        body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        'Accept-Language': currentLanguage(),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     })
