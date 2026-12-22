@@ -78,16 +78,18 @@ function Standing({ status }: { status: CoachStatus }) {
           on the server, as the README explains.
         </p>
       )}
-      <div className={styles.block}>
-        <h3 id={sentId} className={styles.subheading}>
-          What talking to the coach sends
-        </h3>
+      <details className={styles.fold}>
+        <summary>
+          <h3 id={sentId} className={styles.subheading}>
+            What talking to the coach sends
+          </h3>
+        </summary>
         <ul aria-labelledby={sentId} className={styles.coachSent}>
           {status.sent_to_provider.map((sentence) => (
             <li key={sentence}>{sentence}</li>
           ))}
         </ul>
-      </div>
+      </details>
     </>
   )
 }

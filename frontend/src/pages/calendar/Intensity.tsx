@@ -13,8 +13,9 @@ const ZONE_NAMES: Record<Zone, string> = {
 /**
  * A generated week's planned time in the three zones, as shares, each beside
  * the target, least and most of the week's phase in the methodology file the
- * plan was made with, and whether it is within or under its least or over its
- * most (spec 4.1, step 12). In words, no chart, at both widths.
+ * plan was made with, and whether it is in the range, below it or above it
+ * (spec 4.1, step 12). In words, no chart, at both widths. The dots between
+ * the parts are for the eye; a screen reader hears a sentence.
  *
  * Every number and the verdict are the server's: it judges a zone by W-DIST's
  * rule, the short week's tolerance included, and says which bound a zone
@@ -51,34 +52,49 @@ export function Intensity({
 
 function ZoneLine({ zone }: { zone: PlannedZone }) {
   const { target, min, max, verdict } = zone
+  const name = ZONE_NAMES[zone.zone]
+  const share = formatShare(zone.share)
+  const seen = (
+    <>
+      {name} <strong className={styles.zoneShare}>{share}</strong>
+    </>
+  )
+  if (target === null || min === null || max === null || verdict === null) {
+    return <li>{seen}</li>
+  }
+  const aim = `aim ${formatShare(target)}, range ${formatShare(min)} to ${formatShare(max)}`
   return (
-    <li className={styles.zone}>
-      <span>
-        {ZONE_NAMES[zone.zone]}{' '}
-        <strong className={styles.zoneShare}>{formatShare(zone.share)}</strong>
+    <li className={styles.zoneLine}>
+      <span className={styles.unseen}>
+        {`${name} ${share}, ${aim}, ${VERDICT_WORDS[verdict]}.`}
       </span>
-      {target !== null && min !== null && max !== null && verdict !== null && (
-        <>
-          <span className={styles.unseen}>, </span>
-          <span className={styles.zoneAim}>
-            {`aim ${formatShare(target)}, ${formatShare(min)} to ${formatShare(max)}, `}
-            <span className={verdict === 'within' ? undefined : styles.outside}>
-              {VERDICT_WORDS[verdict]}
-            </span>
-          </span>
-        </>
-      )}
+      <span aria-hidden="true" className={styles.zone}>
+        <span className={styles.zonePart}>{seen}</span>{' '}
+        <span className={`${styles.zonePart} ${styles.zoneAim}`}>
+          <Dot />
+          {aim}
+        </span>{' '}
+        <span
+          className={`${styles.zonePart} ${styles.zoneAim} ${verdict === 'within' ? '' : styles.outside}`}
+        >
+          <Dot />
+          {VERDICT_WORDS[verdict]}
+        </span>
+      </span>
     </li>
   )
 }
 
+/** Between two parts of a line; out of sight where its part starts a line. */
+const Dot = () => <span className={styles.zoneDot}>· </span>
+
 /**
  * The server's verdict in the screen's words. The verdict is the server's
- * alone, within or which bound the zone misses by W-DIST's rule; the screen
- * compares no number.
+ * alone, in the range or which bound the zone misses by W-DIST's rule; the
+ * screen compares no number.
  */
 const VERDICT_WORDS: Record<ZoneVerdict, string> = {
-  within: 'within',
-  below_min: 'under its least',
-  above_max: 'over its most',
+  within: 'in the range',
+  below_min: 'below the range',
+  above_max: 'above the range',
 }

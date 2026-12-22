@@ -587,8 +587,12 @@ export interface CalendarEvent {
   state: 'in_force' | 'past'
 }
 
+/** Where a day stands against the athlete's today, as the server judges it. */
+export type CalendarWhen = 'past' | 'today' | 'to_come'
+
 export interface CalendarDay {
   day: string
+  when: CalendarWhen
   /**
    * The day's events that are not set aside, in force or past, by priority, A
    * first, then name. Empty on most days.
@@ -3700,6 +3704,11 @@ export interface AdaptationReport {
   unplanned: ReportUnplanned[]
   /** The basis, each key template's level, each threshold proposal that stands. */
   changes: ReportChange[]
+  /**
+   * The server's sentence of what makes a session count towards a template's
+   * level; null with no template's change, and in a report stored before it.
+   */
+  what_counts: string | null
   /** The levels Generate would take, by template id. */
   levels: Record<string, number>
 }

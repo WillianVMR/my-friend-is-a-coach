@@ -304,6 +304,23 @@ describe('the goal', () => {
     ).toEqual(['Take back Made-up Hill Climb'])
   })
 
+  it('keeps the earlier events closed until their heading is pressed', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    const heading = within(section).getByRole('heading', {
+      level: 3,
+      name: 'Earlier goals',
+    })
+    const takeBack = within(section).getByText('Take back')
+    expect(heading.closest('details')).not.toHaveAttribute('open')
+    expect(heading).toBeVisible()
+    expect(takeBack).not.toBeVisible()
+
+    await user.click(heading)
+
+    expect(takeBack).toBeVisible()
+  })
+
   it('offers to take back an event the server says may be', async () => {
     const { section } = await open({
       [GOALS]: json(
@@ -1766,11 +1783,11 @@ describe('several goals in force (step 17 of stage 3)', () => {
   })
   const CHANGE_SPRING = `PUT /api/v1/goals/${SPRING_CLASSIC.id}`
 
-  /** The goals in force, each a group named by its heading. */
+  /** The goals in force, each a group named by its heading; a fold is a group too. */
   const groups = (section: HTMLElement) =>
     within(section)
       .getAllByRole('group')
-      .filter((group) => group.querySelector('h3') !== null)
+      .filter((group) => group.matches(':not(details):has(h3)'))
 
   const groupOf = (section: HTMLElement, name: string) =>
     within(within(section).getByRole('group', { name }))
@@ -1955,6 +1972,46 @@ describe('several goals in force (step 17 of stage 3)', () => {
     expect(
       groups(section).map((group) => group.querySelector('h3')?.textContent),
     ).toEqual(['Raise your FTP', 'Made-up Gran Fondo'])
+  })
+
+  it('opens the earlier goals once when a goal is set aside, and leaves closing them to the athlete', async () => {
+    const user = userEvent.setup()
+    const after = goals({
+      in_force: [RAISE_FTP, GRAN_FONDO],
+      earlier: [
+        { ...SPRING_CLASSIC, state: 'set_aside', can_take_back: true },
+        AUTUMN_CENTURY,
+      ],
+    })
+    const { section } = await open({
+      [GOALS]: json(season),
+      [CHANGE_SPRING]: json(after),
+    })
+    const heading = () =>
+      within(section).getByRole('heading', { level: 3, name: 'Earlier goals' })
+    const fold = () => heading().closest('details')
+    expect(fold()).not.toHaveAttribute('open')
+
+    await user.click(
+      groupOf(section, 'Made-up Spring Classic').getByRole('button', {
+        name: 'Set aside',
+      }),
+    )
+
+    const takeBack = await within(section).findByRole('button', {
+      name: 'Take back Made-up Spring Classic',
+    })
+    expect(fold()).toHaveAttribute('open')
+    expect(takeBack).toBeVisible()
+
+    await user.click(heading())
+    expect(takeBack).not.toBeVisible()
+
+    // Drawn again, by a form opened above it, it stays as the athlete left it.
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    expect(takeBack).not.toBeVisible()
   })
 
   it('says a refusal under the goal it concerns', async () => {

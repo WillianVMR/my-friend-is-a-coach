@@ -30,10 +30,10 @@ export function RunsAndSwimsCheckSection() {
   const check = useDataCheck()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
+    <section aria-labelledby={headingId} className={styles.check}>
+      <h3 id={headingId} className={styles.checkHeading}>
         Data check: runs and swims
-      </h2>
+      </h3>
       {check.isPending ? (
         <Pending />
       ) : check.isError ? (

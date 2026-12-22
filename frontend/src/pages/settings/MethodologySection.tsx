@@ -343,7 +343,7 @@ function Holds({ chosen }: { chosen: MethodologySummary }) {
 
   return (
     <details
-      className={styles.methodologyHolds}
+      className={styles.fold}
       onToggle={(event) => {
         if (event.currentTarget.open) setOpened(true)
       }}

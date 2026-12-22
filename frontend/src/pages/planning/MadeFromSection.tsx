@@ -13,6 +13,7 @@ import {
   formatWatts,
 } from '../../format'
 import styles from './planning.module.css'
+import { SECTIONS } from './sections'
 import own from './report.module.css'
 import { levelsInWords } from './reportWords'
 import { MADE_FOR_DISTANCE } from './words'
@@ -81,9 +82,13 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   ]
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
-        Made from
+    <section
+      id={SECTIONS['made-from'].id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        {SECTIONS['made-from'].name}
       </h2>
       <div role="group" aria-label="What the plan was made from">
         <dl className={styles.madeFrom}>

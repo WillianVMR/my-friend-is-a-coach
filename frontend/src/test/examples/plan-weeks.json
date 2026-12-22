@@ -16,7 +16,7 @@
       ],
       "limited_by": {
         "case": "windows",
-        "sentence": "The easy riding stops at what the windows hold."
+        "sentence": "No more easy riding fits in your availability windows."
       },
       "above_target": false,
       "sessions": [
@@ -130,7 +130,7 @@
       ],
       "limited_by": {
         "case": "windows",
-        "sentence": "The easy sessions stop at what the windows hold."
+        "sentence": "No more easy training fits in your availability windows."
       },
       "above_target": false,
       "sessions": [

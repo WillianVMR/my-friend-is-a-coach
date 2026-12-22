@@ -32,6 +32,7 @@ import { useWide } from '../calendar/useWide'
 import { type SectionId } from '../settings/sections'
 import { written } from '../settings/thresholdWords'
 import styles from './planning.module.css'
+import { SECTIONS } from './sections'
 import own from './report.module.css'
 import {
   classWords,
@@ -45,7 +46,7 @@ type Writing =
   { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; error: unknown }
 
 /**
- * The weekly report on Planning, above Generate (spec 13.3, stage 4 step 7):
+ * The weekly report on Planning, directly above Generate (spec 13.3, stage 4 step 7):
  * the week judged, its load against its target with the server's verdict,
  * each planned session with its class and the activity that carried it out,
  * the activities nothing planned, the changes for the next week each with
@@ -66,9 +67,13 @@ export function ReportBlock() {
   const asked = useAdaptationPlanning()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
-        Weekly report
+    <section
+      id={SECTIONS.report.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        {SECTIONS.report.name}
       </h2>
       {asked.isPending ? (
         <Pending />
@@ -147,6 +152,10 @@ function Report({ report }: { report: AdaptationReport }) {
           <ChangeLine key={changeKey(one)} change={one} />
         ))}
       </ul>
+      {/* Said once for every template's line; an older report has none. */}
+      {report.what_counts !== null && (
+        <p className={own.counts}>{report.what_counts}</p>
+      )}
     </>
   )
 }
@@ -243,8 +252,9 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            Builds on a load of {formatNumber(change.reference_load)}, from the
-            week of {formatDay(change.reference_monday)}.
+            Next week&apos;s load starts from{' '}
+            {formatNumber(change.reference_load)}, the load of the week of{' '}
+            {formatDay(change.reference_monday)}.
           </span>{' '}
           {change.sentence}
         </li>
@@ -255,7 +265,8 @@ function ChangeLine({ change }: { change: ReportChange }) {
           <span className={own.what}>{levelsInWords(change)}</span>{' '}
           {change.rule !== 'at_top' && (
             <>
-              {change.counted} of {change.needed} counted.{' '}
+              Sessions that count towards the next level: {change.counted} of{' '}
+              {change.needed}.{' '}
             </>
           )}
           {change.sentence}

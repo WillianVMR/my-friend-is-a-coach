@@ -1238,6 +1238,32 @@ server says which by `state`, so the frontend compares no dates. A set-aside eve
 a marker goal are not listed. Decided by the checker on 2026-12-18 (B2's contract),
 which closes R99's part on the Calendar.
 
+**Since 2026-12-22 a phone's week opens on today**, decided by the athlete that day
+("Today block on top", "Quieter days"). Below 60rem the order is:
+
+1. the readiness line, when there is one;
+2. "This week breaks a rule." with its link to Planning, one line, only in a week with
+   warnings, and not a second time in the week's totals (in the month it stays in the
+   week's cell);
+3. when the week holds today, the **Today block**: a heading with "Today" and the day's
+   date, then today's events, planned sessions and activities, the cards of the list in
+   the order they have inside a day;
+4. the seven days, Monday first. Today's entry keeps its date and its mark, and says
+   "Shown above.", a link to the block, in place of the cards a second time;
+5. what the week adds up to.
+
+A week without today has no block. What a day says when something is missing, in the list
+and in the block:
+
+- a day that is over, with no activity: "No activity";
+- today and a day to come: nothing about activities. In a week a plan generated, with no
+  planned session and no event on the day: "Nothing planned". In a week nobody
+  generated, a day to come with nothing on it is only its date, and the Today block with
+  nothing at all in it says "Nothing planned or recorded yet."
+
+Whether a day is over, today or to come is the server's: each day of `GET /calendar` has
+`when` (16), so the frontend compares no dates. The month's layout is as it was.
+
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
   weeks, so the frontend never works out where a week starts.
@@ -1254,7 +1280,8 @@ which closes R99's part on the Calendar.
   everything the week adds up to. An activity that is gone from Intervals.icu is
   not shown.
 - **The week summary** holds how many activities count, their time and their load,
-  how many of those loads are ours, and fitness, fatigue and form of all sports
+  how many of those loads are ours ("Worked out here", "1 of 3", directly under the load),
+  and fitness, fatigue and form of all sports
   together on the week's last day. In a week that is not over they are those of the
   last day the daily series reaches, which is the day of the last sync, and that
   day is named. A week with no activity that the series does not reach, one to come
@@ -1284,9 +1311,9 @@ ruling of step 12" is the planner's.
   "Key session" for a key one. In the week list, where there is room, it also says
   when the session starts, on the athlete's clock; the month's cell has no room
   for it, as for an activity's start (a ruling of step 12). A day's planned cards
-  come before its activities. A day with planned sessions and no activity still
-  says "No activity" in the week list: what was done is said as before (a ruling
-  of step 12).
+  come before its activities. The ruling of step 12 that every day with no
+  activity says "No activity" in the week list was replaced by the athlete on
+  2026-12-22: only a day that is over says it (above).
 - **The week's planned figures**, in a generated week only: how many sessions,
   their time and their load, sums of its sessions worked out when read. They stand
   beside the done side's activities, time and load, as two named sides, Planned
@@ -1297,7 +1324,9 @@ ruling of step 12" is the planner's.
 - **Planned intensity**, under them: the week's planned time in each of the three
   zones as a share, beside the target, the least and the most of the week's phase
   in the methodology file the plan was made with, and the server's verdict in
-  words: within, under its least, or over its most. The verdict is `W-DIST`'s rule
+  words: in the range, below the range, or above the range (the words since
+  2026-12-22), as "Low 79.3% · aim 85%, range 80% to 95% · below the range".
+  The verdict is `W-DIST`'s rule
   (11.1), the short week's tolerance included, judged by the server; the screen
   compares no number. When that file has changed since the plan was made, or is no
   longer installed, the shares come alone with the server's sentence why (16). A
@@ -1603,6 +1632,27 @@ draft card reads too (4.6).
 - **Week editor:** upcoming weeks with sessions placed inside availability windows.
   Manual actions: move, swap, replace with another session type, change duration,
   change intensity level, skip, add, delete, lock or unlock, regenerate the week.
+- **The order of the page** (decided by the athlete on 2026-12-22;
+  `src/pages/PlanningPage.tsx`). With a week generated for this week or the next:
+  the week or weeks, Publish, Weekly report, Generate, The outline, Made from. The
+  week is what the page is opened for, and in the order before it started about two
+  screens down. With none generated: Weekly report, Generate, "This week and next",
+  whose sentence links to Generate ("Generate one"), then Publish, The outline and
+  Made from when a plan is stored. Nothing is folded or hidden, and the report
+  stands directly above Generate in both, so what Generate says of it holds.
+  - The order is chosen once the plan and its weeks have answered, and no section is
+    drawn before, so none jumps while the page loads; it then holds until an answer
+    calls for the other. Weeks that cannot be read stand first, with their error.
+    After Generate makes a week the page opens on it, its heading focused.
+  - Under the title "On this page" links to the sections drawn, in the page's order,
+    each week by its heading, as Settings has (4.4; `src/components/OnThisPage.tsx`).
+    Here a link also moves the focus to the section's heading, at once.
+  - An address may name a section: `report`, `generate`, `weeks` (the place of the
+    weeks while there is none), `week-` and the week's first day as the API gives it,
+    `publish`, `outline`, `made-from`. Opened, it lands there as on Settings; one that
+    names no section of the page does nothing. A race day's "Publish to Intervals.icu
+    from Planning" leads to `/planning#publish`, and Settings' "Generate it on the
+    Planning screen" to `/planning#generate`.
 - **Impact panel:** before any change is applied, shows the week's load, hours,
   intensity distribution and every rule the change would break (section 12).
 - **Chat panel**: since step C2 of the coach it is not Planning's but the frame's: the
@@ -1853,9 +1903,9 @@ history as built", below).
   list it.
   - **On the screen** (`src/pages/planning/ReportBlock.tsx`, `GenerateBlock.tsx`,
     `MadeFromSection.tsx`, words in `reportWords.ts`; the words and the layout are
-    rulings of the step). A block "Weekly report" stands first on Planning, above
-    Generate. With a report it says "The week of" the week judged; "Load", what was
-    done "of a target of" the target, the server's ratio, and the verdict in words
+    rulings of the step). A block "Weekly report" stands on Planning directly above
+    Generate ("The order of the page", above). With a report it says "The week of" the
+    week judged; "Load", what was done "of a target of" the target, the server's ratio, and the verdict in words
     ("Below its target.", "Within its target.", "Above its target.", or why none:
     "Not judged: the week was not generated.", "Not judged: the week had no load to
     aim at.", "Not judged yet: the load series does not reach its Sunday."); "Planned
@@ -1866,10 +1916,14 @@ history as built", below).
     adjacent, its time and load "of" the planned ones with the server's ratio), then
     "Not planned", the activities nothing planned; "Changes for next week", each
     change with its numbers and its rule's sentence as the server sent it: the basis
-    as "Builds on a load of" the reference load ", from the week of" its Monday; a
-    template as its name, its level and the level after ("Short intervals: level 2 to
-    level 3.", one level when it stays; levels shown counted from 1), and "N of M
-    counted." except at the top; a proposal as "FTP proposed:" the value ", in force"
+    as "Next week's load starts from" the reference load ", the load of the week of"
+    its Monday; a template as its name, its level and the level after ("Short
+    intervals: level 2 to level 3.", one level when it stays; levels shown counted
+    from 1), and "Sessions that count towards the next level: N of M." except at the
+    top, and once under the list the server's sentence of what makes a session count,
+    `what_counts`, when the report holds one (these words and the rules' sentences of the basis and the levels,
+    `BASIS_SENTENCES` and `LEVEL_SENTENCES`, are of the owner's plain-words pass of
+    2026-12-22; a report stored before keeps its old sentences); a proposal as "FTP proposed:" the value ", in force"
     the FTP in force, with "Look at it in Settings". A template is named by the
     server's `name`, by its id when that is null. Under the changes stands the
     server's sentence of what the report is to the week after it, except for
@@ -2087,8 +2141,11 @@ history as built", below).
     the level the server says it would be planned at, a brick day the brief did
     not name starts at "No brick", and a day it did not name with every sport it
     allows ticked.
-  - A generated week shows "Set by" after "Target load", what set the target in
-    the Outline's words, "The week’s brief" when its brief set it; and a week made
+  - A generated week shows "Target load set by" after "Target load", what set the
+    target in the Outline's words: "the plan's progression", "the limit on fitness
+    gain", "the most your availability holds", or "this week's brief" when its brief
+    set it, with a capital where the words stand alone (`SET_BY_LABEL` and `SET_BY_NAMES` in `words.ts`; the words are of the
+    owner's plain-words pass of 2026-12-22). A week made
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
     ride, Long run) and "Why" when a reason was given, all from the server's
@@ -2208,10 +2265,10 @@ history as built", below).
     the newest plan, thresholds that no longer hold and to generate again, stand
     only in the section of the week that plan generated. After a Generate the
     focus goes to the heading of the week it made, by the Monday the answer gives.
-    While no week of the two was generated, or they are on their way or cannot be
-    read, a section headed "This week and next" holds the place (a ruling of step
-    12 of stage 3), and says "No week has been generated for this week or the next
-    yet." when there is none.
+    While no week of the two was generated, or they cannot be read or are asked
+    again after that, a section headed "This week and next" holds the place (a
+    ruling of step 12 of stage 3), and says "No week has been generated for this
+    week or the next yet." with a link to Generate when there is none.
   - **Marks and warnings** (rulings approved with the plan). A session says its
     marks in words under its title, as on the Calendar (4.1): "Changed by hand",
     "Locked", "Skipped" and "Breaks a rule", a skipped one with its title struck
@@ -2655,8 +2712,21 @@ decided by the athlete with the plan of step 5 of stage 3).
     "Nothing to show yet. Import your history from Intervals.icu first, then set
     your thresholds on the Settings screen."; with no threshold confirmed, "No
     threshold confirmed yet. Thresholds are set on the Settings screen."; both
-    link to Settings. A read that fails says so in the words of the other parts,
+    link to Settings, since 2026-12-22 to its Thresholds section. A read that fails says so in the words of the other parts,
     and offers to try again.
+- Since 2026-12-22 the five data checks (fitness and fatigue, rides, runs and swims,
+  grade-adjusted pace, heart-rate load, in that order) are one group at the end of
+  the screen, headed "Data checks" and closed when the page opens (decided by the
+  athlete that day: on a phone they were most of the page, and one of them asked
+  Intervals.icu on every visit). Under the heading, open or closed: "Our numbers
+  beside Intervals.icu's. Opening this asks Intervals.icu for its power curve."
+  - Neither `GET /stats/data-check` nor `GET /stats/data-check/power-curve` (16) is
+    asked before the group, "The five checks", is first opened. From then on what it
+    holds stays, also while it is closed: closing it loses nothing, and opening it
+    again asks nothing by itself.
+  - Each check keeps its name and what it says, its heading one level down.
+  - "Sync on the Settings screen", under the chart of fitness, leads to the
+    Intervals.icu section of Settings (`/settings#intervals`).
 
 How the screen behaves:
 
@@ -2674,8 +2744,8 @@ How the screen behaves:
 - In a table that is wider than a phone, the differences stand before the values
   they come from: what scrolls out of sight is the detail, not the finding.
 - Each part loads and fails by itself. The power curve of the data check is the one
-  part that needs Intervals.icu at that moment (8.8), and says so when it cannot be
-  reached.
+  part that needs Intervals.icu at that moment, when the group of checks is opened
+  (8.8), and says so when it cannot be reached.
 
 ### 4.4 Settings
 
@@ -2954,7 +3024,11 @@ thresholds.
     - **Earlier goals**, the heading that was "Earlier events" (ruling 9), lists
       both kinds: a marker goal by its name, its sport and "test day" before its
       day, then whether it is past or set aside, with Take back where the server
-      says it can be.
+      says it can be. Since 2026-12-22 the list is closed until its heading is
+      pressed, as the values that held before under a threshold are; with no
+      earlier goal nothing is drawn, as before. Setting a goal aside opens the list
+      once, so that the goal and its Take back are in view; the athlete can close it
+      again.
     - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
       `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
       `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
@@ -3446,6 +3520,9 @@ it, and the section works nothing out.
   (5.6).
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
+  Since 2026-12-22 the list is closed until its heading is pressed, on arrival at
+  `/settings#coach` too: on a phone it was about a third of the page. It comes with
+  the section's own read, so opening it asks for nothing.
   The list is the server's so that a new tool, which fails a test until it has its
   sentence, reaches the screen with no change to the frontend. Since step C3 of the
   coach it has a sentence for each of the nine tools (`SENT_BY_TOOL` in
@@ -3657,8 +3734,8 @@ Requests that change the plan are stage 4 (15.1).
     15 of stage 3 made a split left out the athlete's own split or the default,
     never the methodology's (a ruling of the checker, 2026-12-09).
   - "Why:" and the coach's reason.
-  - Unless the draft is generated, "The week this makes": Target load, Set by (in
-    the Outline's words), Planned load and Time; then each day that holds a session,
+  - Unless the draft is generated, "The week this makes": Target load, Target load
+    set by (in the Outline's words), Planned load and Time; then each day that holds a session,
     each session with its title, its sport unless the week is of the bike alone, a
     brick's leg ("Brick:" the kind, "leg" its place "of" the legs), its start, its
     length, "Load" and its load, and "Key session" under a key one; and a brick left
@@ -6184,7 +6261,8 @@ comparison is not an automated test against a stored extract. It has two parts:
     data, since the host gives no shell.
   - Days and rides are compared from what is stored (`GET /stats/data-check`). The
     power curve cannot be: what Intervals.icu stores of a ride holds no curve of its
-    own, so that part asks Intervals.icu, once, when it is looked at
+    own, so that part asks Intervals.icu, once, when it is looked at, since
+    2026-12-22 when the group of data checks on Statistics is first opened (4.3)
     (`GET /stats/data-check/power-curve`), and may fail where the rest cannot.
   - Normalized power is compared in whole watts, ours rounded as theirs is, and the
     difference shown is that one. It is counted and has no row above: nothing is
@@ -8741,13 +8819,15 @@ inputs give an equal answer.
   `W-RAMP` `ramp`, and any other invariant, all about where sessions go,
   `windows` (a ruling). Since step 11 each value has a fixed sentence with no
   number (`LIMITED_BY` in `app/planner/week.py`), which Planning shows; the values
-  are the athlete's of 2026-12-03, the wording a ruling of step 11, to review:
-  - `target`: "The easy riding stops at the week's target load."
-  - `hours`: "The easy riding stops at the weekly hours."
-  - `windows`: "The easy riding stops at what the windows hold."
-  - `distribution`: "The easy riding stops where the methodology's shares of time
-    in each zone allow no more."
-  - `ramp`: "The easy riding stops at the most fitness may rise in a week."
+  are the athlete's of 2026-12-03, the wording of the owner's plain-words pass of
+  2026-12-22 (it was a ruling of step 11):
+  - `target`: "More easy riding would take the week over its target load."
+  - `hours`: "More easy riding would take the week over your weekly hours."
+  - `windows`: "No more easy riding fits in your availability windows."
+  - `distribution`: "More easy riding would break the methodology's shares of time
+    in each zone."
+  - `ramp`: "More easy riding would raise fitness faster than the methodology
+    allows."
 - **Choosing between the counts.** Of the counts that have a week, a week within
   its target comes before any week above it (a ruling). Among those within it, the
   one whose shares of time in the three zones are nearest the phase's targets, the
@@ -8930,11 +9010,10 @@ rules of `W-CROSS` that the builder shares with the validator.
   brief sets a long session: its sport then starts the walk at the least amount
   that lays it out ("The week brief as built", below).
 - **Sentences by sport** (a ruling). What stopped the easy training is said of the
-  sport for a week of one sport, and of the easy sessions for several
-  (`limited_by_sentence`): the five sentences of `LIMITED_BY` with "The easy
-  running stops", "The easy swimming stops" or "The easy sessions stop" in place
-  of "The easy riding stops", as in "The easy sessions stop at the week's target
-  load." The reasons of a session are by sport too (`reason_sentence`, 10.1).
+  sport for a week of one sport, and of easy training for several
+  (`limited_by_sentence`): the five sentences of `LIMITED_BY` with "easy running",
+  "easy swimming" or "easy training" in place of "easy riding", as in "More easy
+  training would take the week over its target load." The reasons of a session are by sport too (`reason_sentence`, 10.1).
   `LIMITED_BY` and `REASONS` stay the bike's. Since step 10 of stage 3 the API
   says every reason through `reason_sentence` and what limited a week through
   `limited_by_sentence`, with the plan's sports read from its stored copy (16).
@@ -14372,7 +14451,10 @@ no job changes a week under way.
   swim's CSS proposal (`swim_proposal`, rule `css_proposal_stands`, `value` and
   `in_force` in seconds per 100 m, whole or half), each only when it stands (13.2).
   The shape stays 1: a report stored before holds neither and reads back with none,
-  and a part or a rule not known is refused as the bike's is; and `levels`, the levels Generate would take
+  and a part or a rule not known is refused as the bike's is; `what_counts`, the one
+  sentence of what makes a session count towards a level (`COUNTS_SENTENCE`), only
+  with a template's change (since 2026-12-22; a report stored before holds none and is
+  answered with null); and `levels`, the levels Generate would take
   (`Adaptation.levels()`). `report_from_json` reads it back; a report written and
   read back from PostgreSQL equals the one built (a test on the database holds it).
 - **The comparison** (`same_report`) is of the JSON, sentences included, so a report
@@ -17405,7 +17487,7 @@ the catalogs hold words every answer is in English whatever the header asks.
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
@@ -17422,6 +17504,9 @@ Since step B2 of stage 5 each day of `GET /calendar` has `events`, first among i
 fields: the athlete's events of that day that are not set aside, by priority, A first,
 then by name, each with `id`, `name`, `priority`, `discipline` and `state`, `in_force`
 or `past` (4.1). One query more, of a few columns; a marker goal is not listed.
+
+Since 2026-12-22 each day of `GET /calendar` has `when`, after its `day`: `past`, `today`
+or `to_come`, the day against `today` in the athlete's time zone (4.1).
 
 **`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
 and both included, for a period of at most 92 days. The answer is always whole
@@ -18906,7 +18991,9 @@ clock), `unplanned`, `changes` (each with its `part`, `basis`, `template` or
 `value` and `in_force` as Settings gives the same paces, in that order after the
 bike's and only when it stands; its `rule` and its `sentence`; since step 7 a template's change also
 carries `name`, the template's name in the file the report names, or null; 13.3, "On
-Planning") and `levels`. No readiness. With no report,
+Planning"), `what_counts` (what makes a session count towards a level, a fixed
+sentence; null with no template's change and in a report stored before 2026-12-22)
+and `levels`. No readiness. With no report,
 before the first sync included, it answers 404 "There is no adaptation report for
 that week"; a `week` that is a day but not a Monday is 422 "A week is named by its
 Monday", and one that is not a day the framework's own 422.
@@ -19630,7 +19717,8 @@ Moved here from stage 1 on 2026-12-01:
     `W-DIST` and the Calendar both asking it (11.1); the Calendar's `intensity`
     with its `verdict`, and the two cases of `no_target` with their sentences
     (16); a planned card's start shown in the week list only, as an activity's
-    is, and "No activity" on a day with only planned sessions (4.1); the same 404
+    is, and "No activity" on a day with only planned sessions (4.1; replaced on
+    2026-12-22 by the athlete's decision); the same 404
     and sentence for an id no session has and before the first sync, and `text`
     null for a session of two target kinds, with the page's own sentence (16,
     4.1); the page's nested lists, "Not published" between the heading and the
@@ -25816,7 +25904,9 @@ On the frontend, `src/words`:
 | R433 | Intervals.icu's limit of 10 calls a second is of an address (7.1), and every account's calls leave from the service's (step D2 of stage 5) | One account's history import or batch of streams can bring a `429` on another's sync or publish | Accepted: the client waits out a short limit once, a sync that fails loses nothing and is tried again, and the jobs walk one account after the other. Nothing holds back two people at their screens at the same moment |
 | R434 | The key's field on Settings asks browsers and password managers not to save it (`autocomplete="one-time-code"` and the attributes 1Password, Bitwarden and LastPass read), and this was tried in no real password manager (step D2 of stage 5) | A manager may still offer to save the key, or fill the field with a password, which Intervals.icu would then refuse | Open until someone saves a key with a manager installed. A key kept in the athlete's own manager is not a leak |
 | R435 | An account whose sync always fails, its key revoked for one, never gets a newer successful sync, so it stays first in the walk of every job (5.5, step D2 of stage 5) | It spends the start of every request, its failure is the answer of every run, and a failure of another account's is not seen in the workflow's log | Open. Its failure does not stop the others, and its Settings says what failed once it has an athlete (before its first sync a failure is kept nowhere, 7.2); removing the key takes it out of the walk of the sync and the publish. Ordering by the last attempt instead would settle the place, not the answer |
-| R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
+| R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested. On 2026-12-22 the athlete reported that the application opens normally in the browser on that computer, so the risk has shown in command-line reads from it and not in use | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
+| R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words |
+| R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
 | R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates; and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until sentences are translated: each step that words an area adds a test that every sentence of that area is known. Until then the catalogs are empty |
 | R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No answer has such a field yet |
 | R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Open: both are settled with the step that makes typed numbers follow the language, the one of Settings. Until the other languages are switched on only the mock shows them |

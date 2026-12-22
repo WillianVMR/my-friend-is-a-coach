@@ -34,6 +34,7 @@ from app.adaptation.inweek import (
 )
 from app.adaptation.weekly import (
     BASIS_SENTENCES,
+    COUNTS_SENTENCE,
     CSS_PROPOSAL_SENTENCE,
     LEVEL_SENTENCES,
     PACE_PROPOSAL_SENTENCE,
@@ -1470,6 +1471,7 @@ def test_the_adaptation_examples_name_templates_and_say_sentences_as_the_code_do
         assert one["sentence"] == LEVEL_SENTENCES[one["rule"]]
     (basis,) = [one for one in report["changes"] if one["part"] == "basis"]
     assert basis["sentence"] == BASIS_SENTENCES[basis["rule"]]
+    assert report["what_counts"] == COUNTS_SENTENCE
     # Step A6 of stage 5: the run's and the swim's proposals, after the bike's.
     assert [one["part"] for one in report["changes"]][-3:] == [
         "proposal",

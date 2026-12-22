@@ -22,6 +22,7 @@ import { countOf, formatDateTime, formatDay, formatWeekday } from '../../format'
 import { useAnswerFocus } from './answerFocus'
 import { OutsideAnswers } from './OutsideAnswers'
 import styles from './planning.module.css'
+import { SECTIONS } from './sections'
 
 type State =
   | { phase: 'idle' }
@@ -97,9 +98,13 @@ export function PublishBlock() {
   }
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
+    <section
+      id={SECTIONS.publish.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Publish
+        {SECTIONS.publish.name}
       </h2>
       {asked.isPending ? (
         <Pending />

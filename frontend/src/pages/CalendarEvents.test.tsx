@@ -124,8 +124,8 @@ describe('the events on the week, on a phone', () => {
     expect(
       within(card).getByRole('link', { name: 'Made-up Riverside 10K' }),
     ).toHaveAttribute('href', `/calendar/event/${TEN_K.id}`)
-    // An event is not an activity: the day still says it has none.
-    expect(saturday).toHaveTextContent('No activity')
+    // A day to come says nothing of activities.
+    expect(saturday).not.toHaveTextContent('No activity')
   })
 
   it('shows a past event without a link', async () => {

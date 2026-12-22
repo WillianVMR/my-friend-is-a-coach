@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.adaptation.weekly import (
     BASIS_SENTENCES,
+    COUNTS_SENTENCE,
     CSS_PROPOSAL_SENTENCE,
     LEVEL_SENTENCES,
     PACE_PROPOSAL_SENTENCE,
@@ -273,6 +274,7 @@ def test_a_run_stores_the_report_and_answers_it(api: TestClient, engine: Engine)
         LEVEL_SENTENCES["holds"],
         SHORT,
     )
+    assert report["what_counts"] == COUNTS_SENTENCE
     assert report["levels"] == {SHORT: 1}
     assert "readiness" not in report
 
@@ -351,6 +353,19 @@ def test_the_newest_report_of_a_week_answers(api: TestClient, engine: Engine, cl
     answer: dict[str, Any] = api.get(REPORT, params={"week": "2027-01-11"}).json()
     assert answer == newer["report"]
     assert len(answer["unplanned"]) == 1
+
+
+def test_a_report_stored_before_what_counts_answers_none(api: TestClient, engine: Engine) -> None:
+    the_week(engine, an_athlete(engine))
+    api.post(RUN)
+    with Session(engine) as session, session.begin():
+        row = session.scalars(select(AdaptationReport)).one()
+        row.content = {key: one for key, one in row.content.items() if key != "what_counts"}
+
+    answer = api.get(REPORT)
+
+    assert answer.status_code == 200
+    assert answer.json()["what_counts"] is None
 
 
 def test_no_report_is_a_404_with_its_sentence(api: TestClient, engine: Engine) -> None:

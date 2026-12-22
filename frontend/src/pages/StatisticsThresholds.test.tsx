@@ -387,7 +387,7 @@ describe('thresholds over time', () => {
     )
     expect(
       within(section).getByRole('link', { name: 'Settings screen' }),
-    ).toHaveAttribute('href', '/settings')
+    ).toHaveAttribute('href', '/settings#thresholds')
     expect(within(section).queryByRole('slider')).not.toBeInTheDocument()
   })
 

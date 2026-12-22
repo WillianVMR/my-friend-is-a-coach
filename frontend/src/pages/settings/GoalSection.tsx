@@ -173,6 +173,8 @@ function Standing({
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
+  // Closed when the page opens; the athlete's to open and close.
+  const [earlierOpen, setEarlierOpen] = useState(false)
   const [done, setDone] = useState<Done | null>(null)
   const earlierId = useId()
 
@@ -253,6 +255,8 @@ function Standing({
           ? await changeMarker(goal.id, { ...markerGivenBack(goal), status })
           : await changeEvent(goal.id, { ...givenBack(goal), status })
       took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
+      // The goal set aside is in the fold now: open it, so its Take back shows.
+      if (status === 'set_aside') setEarlierOpen(true)
       // The button pressed is gone: a goal taken back has its Change, and the
       // button that sets a goal of its kind stands under the goals.
       closed(
@@ -415,10 +419,16 @@ function Standing({
       </p>
 
       {goals.earlier.length > 0 && (
-        <div className={styles.block}>
-          <h3 id={earlierId} className={styles.subheading}>
-            Earlier goals
-          </h3>
+        <details
+          className={styles.fold}
+          open={earlierOpen}
+          onToggle={(event) => setEarlierOpen(event.currentTarget.open)}
+        >
+          <summary>
+            <h3 id={earlierId} className={styles.subheading}>
+              Earlier goals
+            </h3>
+          </summary>
           <ul aria-labelledby={earlierId} className={styles.events}>
             {goals.earlier.map((one) => (
               <li key={one.id} className={styles.candidate}>
@@ -451,7 +461,7 @@ function Standing({
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </>
   )

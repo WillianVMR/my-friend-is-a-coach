@@ -58,6 +58,7 @@
       "days": [
         {
           "day": "2026-11-23",
+          "when": "past",
           "events": [],
           "planned": [],
           "activities": [
@@ -80,6 +81,7 @@
         },
         {
           "day": "2026-11-24",
+          "when": "past",
           "events": [],
           "planned": [
             {
@@ -142,6 +144,7 @@
         },
         {
           "day": "2026-11-25",
+          "when": "past",
           "events": [],
           "planned": [],
           "activities": [
@@ -179,6 +182,7 @@
         },
         {
           "day": "2026-11-26",
+          "when": "today",
           "events": [],
           "planned": [
             {
@@ -232,9 +236,16 @@
           ],
           "activities": []
         },
-        { "day": "2026-11-27", "events": [], "planned": [], "activities": [] },
+        {
+          "day": "2026-11-27",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
         {
           "day": "2026-11-28",
+          "when": "to_come",
           "events": [],
           "planned": [
             {
@@ -264,7 +275,13 @@
           ],
           "activities": []
         },
-        { "day": "2026-11-29", "events": [], "planned": [], "activities": [] }
+        {
+          "day": "2026-11-29",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        }
       ]
     },
     {
@@ -282,13 +299,44 @@
       },
       "planned": null,
       "days": [
-        { "day": "2026-11-30", "events": [], "planned": [], "activities": [] },
-        { "day": "2026-12-01", "events": [], "planned": [], "activities": [] },
-        { "day": "2026-12-02", "events": [], "planned": [], "activities": [] },
-        { "day": "2026-12-03", "events": [], "planned": [], "activities": [] },
-        { "day": "2026-12-04", "events": [], "planned": [], "activities": [] },
+        {
+          "day": "2026-11-30",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
+        {
+          "day": "2026-12-01",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
+        {
+          "day": "2026-12-02",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
+        {
+          "day": "2026-12-03",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
+        {
+          "day": "2026-12-04",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        },
         {
           "day": "2026-12-05",
+          "when": "to_come",
           "events": [
             {
               "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d21",
@@ -301,7 +349,13 @@
           "planned": [],
           "activities": []
         },
-        { "day": "2026-12-06", "events": [], "planned": [], "activities": [] }
+        {
+          "day": "2026-12-06",
+          "when": "to_come",
+          "events": [],
+          "planned": [],
+          "activities": []
+        }
       ]
     }
   ],

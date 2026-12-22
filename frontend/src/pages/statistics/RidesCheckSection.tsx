@@ -35,10 +35,10 @@ export function RidesCheckSection() {
   const check = useDataCheck()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
+    <section aria-labelledby={headingId} className={styles.check}>
+      <h3 id={headingId} className={styles.checkHeading}>
         Data check: rides
-      </h2>
+      </h3>
       {check.isPending ? (
         <Pending />
       ) : check.isError ? (
@@ -206,7 +206,7 @@ function CurveCheck() {
 
   return (
     <div className={styles.block}>
-      <h3 className={styles.subheading}>Power curve</h3>
+      <h4 className={styles.subheading}>Power curve</h4>
       <p className={styles.lede}>
         Each side&apos;s best power over all the rides, at the five durations
         the check looks at. Intervals.icu is asked for its own here, so this
