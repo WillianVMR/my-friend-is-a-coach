@@ -12,7 +12,7 @@ It reads, and writes nothing: one read-only transaction. It first prints the hos
 the name of the database it reads. It asks nothing of Intervals.icu.
 
 A local copy may stand at migration 0006, so it relies only on columns that exist
-there, each named: `activity` (id, sport, local_date, indoor, deleted_at,
+there, each named: `activity` (id, athlete_id, sport, local_date, indoor, deleted_at,
 is_canonical, intervals_ftp, raw) and `activity_curve` (activity_id, kind,
 durations, best_values). So it reads every stored power curve, of whatever formula
 version, and the FTP in use on a day is the latest trainer ride's `intervals_ftp` on or
@@ -22,6 +22,7 @@ before it, the rides of a day ordered by the start Intervals.icu gave
 
 import math
 import sys
+import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -30,11 +31,13 @@ from typing import TextIO
 from sqlalchemy import Engine, and_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Connection, make_url
+from sqlalchemy.orm import Session
 from sqlalchemy.sql import column, table
 
 from app.athlete.compute import POWER_CURVE
 from app.athlete.curve import RideCurve, best_efforts, windows
 from app.athlete.ftp import MARGIN_PERCENT, assess, estimate, shorter_estimate
+from app.auth.accounts import owner_athlete_id
 from app.db.session import create_db_engine
 from app.settings import Settings, get_settings
 
@@ -54,6 +57,7 @@ ABOVE_BANDS = "1.10 and above"
 _activity = table(
     "activity",
     column("id"),
+    column("athlete_id"),
     column("sport"),
     column("local_date"),
     column("indoor"),
@@ -182,8 +186,8 @@ def _above(value: int, ftp: int) -> bool:
     return 100 * (value - ftp) > MARGIN_PERCENT * ftp
 
 
-def read_rides(connection: Connection) -> list[Ride]:
-    """The bike rides that count, with their power curves where stored. Named columns of
+def read_rides(connection: Connection, athlete_id: uuid.UUID | None) -> list[Ride]:
+    """The athlete's bike rides that count, with their power curves where stored. Named columns of
     migration 0006 only."""
     start = _activity.c.raw["start_date_local"].astext
     rows = connection.execute(
@@ -202,6 +206,7 @@ def read_rides(connection: Connection) -> list[Ride]:
             )
         )
         .where(
+            _activity.c.athlete_id == athlete_id,
             _activity.c.sport == "bike",
             _activity.c.is_canonical.is_(True),
             _activity.c.deleted_at.is_(None),
@@ -220,10 +225,13 @@ def read_rides(connection: Connection) -> list[Ride]:
 
 
 def run_measure(engine: Engine, *, today: date, out: TextIO) -> Measured:
-    """Print the counts, and answer them. `main` has printed the database first."""
+    """Print the counts of the owner's athlete, and answer them. `main` has printed the
+    database first."""
     with engine.connect() as connection:
         connection.execute(text("SET TRANSACTION READ ONLY"))
-        rides = read_rides(connection)
+        with Session(connection) as session:
+            athlete_id = owner_athlete_id(session)
+            rides = read_rides(connection, athlete_id)
         connection.rollback()
     found = measure(rides, today)
     _print(found, rides, out)

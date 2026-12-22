@@ -264,7 +264,7 @@ def test_it_writes_nothing(engine: Engine) -> None:
 def test_its_transaction_refuses_a_write(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     store_runs(engine)
 
-    def writes(session: Session) -> SpeedReport:
+    def writes(session: Session, _: uuid.UUID | None) -> SpeedReport:
         session.execute(text("update activity set name = 'changed'"))
         return SpeedReport()
 
