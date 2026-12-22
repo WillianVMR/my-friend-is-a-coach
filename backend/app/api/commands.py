@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.api.athlete import NO_ATHLETE
 from app.api.availability import ClockTime, Window
 from app.api.calendar import PlannedIntensity, PlannedZone
+from app.api.intervals import athlete_id_of
 from app.api.plan import PlannedWeek, SessionSnapshot, SportShare, planned_week
 from app.api.planned import (
     EditViolation,
@@ -32,11 +33,12 @@ from app.api.planned import (
     session_fields,
 )
 from app.athlete.availability import by_start, clock_text, clock_time
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.thresholds import today_of
 from app.athlete.week import week_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
-from app.db.models import Plan
+from app.db.models import Athlete, Plan
 from app.db.session import get_session
 from app.editing import commands as rules
 from app.editing.commands import sentence_of
@@ -385,8 +387,9 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
     """The week before and after the commands, applied in order, and the token that applies
     them. Writes nothing."""
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
-        athlete = the_athlete(session)
+        athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
         if athlete is None:
             raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
         with editor_refusals():
@@ -427,9 +430,10 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
     A rule the week breaks warns and never blocks (decided by the athlete on
     2026-12-07): the change is stored with the violations after it.
     """
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             now = request.app.state.clock()
@@ -471,6 +475,7 @@ def get_edit_options(
     week_start: date,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> EditOptions:
     """What an edit of the week from `week_start` may hold now. Writes nothing and takes no
     lock.
@@ -481,7 +486,6 @@ def get_edit_options(
     installed as it was answers with that sentence in `refused` and nothing to
     offer, so the screen says in place why the week takes no edit.
     """
-    athlete = the_athlete(session)
     if athlete is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     try:
