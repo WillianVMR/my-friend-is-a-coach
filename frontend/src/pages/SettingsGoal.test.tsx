@@ -304,6 +304,23 @@ describe('the goal', () => {
     ).toEqual(['Take back Made-up Hill Climb'])
   })
 
+  it('keeps the earlier events closed until their heading is pressed', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    const heading = within(section).getByRole('heading', {
+      level: 3,
+      name: 'Earlier goals',
+    })
+    const takeBack = within(section).getByText('Take back')
+    expect(heading.closest('details')).not.toHaveAttribute('open')
+    expect(heading).toBeVisible()
+    expect(takeBack).not.toBeVisible()
+
+    await user.click(heading)
+
+    expect(takeBack).toBeVisible()
+  })
+
   it('offers to take back an event the server says may be', async () => {
     const { section } = await open({
       [GOALS]: json(
@@ -1766,11 +1783,11 @@ describe('several goals in force (step 17 of stage 3)', () => {
   })
   const CHANGE_SPRING = `PUT /api/v1/goals/${SPRING_CLASSIC.id}`
 
-  /** The goals in force, each a group named by its heading. */
+  /** The goals in force, each a group named by its heading; a fold is a group too. */
   const groups = (section: HTMLElement) =>
     within(section)
       .getAllByRole('group')
-      .filter((group) => group.querySelector('h3') !== null)
+      .filter((group) => group.matches(':not(details):has(h3)'))
 
   const groupOf = (section: HTMLElement, name: string) =>
     within(within(section).getByRole('group', { name }))

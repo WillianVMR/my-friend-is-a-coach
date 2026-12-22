@@ -2933,7 +2933,9 @@ thresholds.
     - **Earlier goals**, the heading that was "Earlier events" (ruling 9), lists
       both kinds: a marker goal by its name, its sport and "test day" before its
       day, then whether it is past or set aside, with Take back where the server
-      says it can be.
+      says it can be. Since 2026-12-22 the list is closed until its heading is
+      pressed, as the values that held before under a threshold are; with no
+      earlier goal nothing is drawn, as before.
     - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
       `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
       `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
@@ -3425,6 +3427,9 @@ it, and the section works nothing out.
   (5.6).
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
+  Since 2026-12-22 the list is closed until its heading is pressed, on arrival at
+  `/settings#coach` too: on a phone it was about a third of the page. It comes with
+  the section's own read, so opening it asks for nothing.
   The list is the server's so that a new tool, which fails a test until it has its
   sentence, reaches the screen with no change to the frontend. Since step C3 of the
   coach it has a sentence for each of the nine tools (`SENT_BY_TOOL` in

@@ -415,10 +415,12 @@ function Standing({
       </p>
 
       {goals.earlier.length > 0 && (
-        <div className={styles.block}>
-          <h3 id={earlierId} className={styles.subheading}>
-            Earlier goals
-          </h3>
+        <details className={styles.fold}>
+          <summary>
+            <h3 id={earlierId} className={styles.subheading}>
+              Earlier goals
+            </h3>
+          </summary>
           <ul aria-labelledby={earlierId} className={styles.events}>
             {goals.earlier.map((one) => (
               <li key={one.id} className={styles.candidate}>
@@ -451,7 +453,7 @@ function Standing({
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </>
   )
