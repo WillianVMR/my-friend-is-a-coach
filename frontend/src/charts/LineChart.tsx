@@ -10,6 +10,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { dayToDate, formatDuration } from '../format'
+import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
 import styles from './LineChart.module.css'
 
@@ -95,15 +96,18 @@ const PAGE = { days: 7, durations: 5 }
 const LANDMARKS = [5, 15, 60, 300, 1200, 3600, 7200, 10800, 14400]
 const LANDMARK_GAP = 48
 
-const dayAndMonth = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-})
-const month = new Intl.DateTimeFormat('en-GB', {
-  month: 'short',
-  timeZone: 'UTC',
-})
+const dayAndMonth = inEachLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }),
+)
+const month = inEachLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }),
+)
 
 interface Tick {
   at: number
@@ -367,10 +371,10 @@ function pointer(event: PointerEvent<SVGSVGElement>): 'mouse' | 'touch' {
 
 /** A day along the bottom: "23 Nov" over weeks, "Dec" or "2027" over many months. */
 function dayName(date: Date, spanDays: number): string {
-  if (spanDays <= 120) return dayAndMonth.format(date)
+  if (spanDays <= 120) return dayAndMonth().format(date)
   return date.getUTCMonth() === 0
     ? String(date.getUTCFullYear())
-    : month.format(date)
+    : month().format(date)
 }
 
 /**

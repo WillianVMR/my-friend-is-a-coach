@@ -1,0 +1,6 @@
+- en: "The {thing} waits until {day}, 3 of 12 cups poured."
+  pt: "Até {day} o {thing} espera, com 12 xícaras e 3 servidas."
+  es: "Hasta el {day} la {thing} espera, con 12 tazas y 3 servidas."
+- en: "Pour {cups} cups; {cups} is enough"
+  pt: "Sirva {cups} xícaras; {cups} bastam"
+  es: "Sirve {cups} tazas; {cups} bastan"

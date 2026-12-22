@@ -51,6 +51,7 @@ from app.api import (
     commands,
     goals,
     intervals_key,
+    language,
     methodologies,
     plan,
     planned,
@@ -126,6 +127,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
     "intervals-connection.json": intervals_key.IntervalsConnection,
+    # The language the account chose (step 1 of the languages).
+    "language.json": language.AccountLanguage,
     "sync-run.json": sync.SyncRun,
     "sync-backfill.json": sync.Backfill,
     "sync-streams.json": sync.StreamsBatch,
@@ -238,6 +241,7 @@ def test_every_example_has_a_model() -> None:
         preferences,
         methodologies,
         intervals_key,
+        language,
         sync,
         plan,
         publish,

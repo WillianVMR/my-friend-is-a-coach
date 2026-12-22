@@ -4,7 +4,7 @@
 
 `docs/SPEC.md` is the source of truth. Read it before changing behavior.
 
-- Section 2 is the decision log (D1 to D22).
+- Section 2 is the decision log (D1 to D23).
 - Section 17 defines the stages and their acceptance criteria.
 - Section 18 lists risks and open items.
 
@@ -61,6 +61,7 @@ uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUN
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
+uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
 uv run python -m tests.planner.reference --show   # the fifteen athletes' reference weeks, for a person to read
 uv run python -m tests.planner.reference --write  # writes the fifteen fixtures anew (spec 11.3)
 ```
@@ -1806,6 +1807,22 @@ both sides on every push.
   check them in memory and touch no database; the session holds the account's name
   and nothing else. `app.auth.accounts` alone writes the `account` table, brought in
   on the first need, never in `create_app`.
+- The server is English inside (D23). Only `app/api` and `app/main.py` may import
+  `app.words` beyond `app.words.languages`; `tests/words/test_only_the_door.py` says
+  so. Nothing that compares, stores, plans, publishes or speaks to the coach asks for
+  the request's language.
+- A text is worded as it leaves, in two ways only (`app/words/door.py`): an
+  `HTTPException`'s `detail`, and a field of an answer typed `Sentence`. Give a
+  `Sentence` field no default text (R440). An exception with a handler of its own, like
+  `RefusedOverDeletions`, is worded only through a `Sentence` field of its body.
+- The server's words live in `app/words/catalogs`, the three languages side by side, and
+  are found by their English: change an English sentence and you change its entry in the
+  same commit. A catalog that fails stops the start. After changing one, run
+  `python -m app.words.export`: a test holds `frontend/mock/words.json` to the catalogs.
+- A translation never changes a number or a verdict, and never carries a number of its
+  own. The loader refuses an entry whose digits differ from the English.
+- The language of an answer is the request's `Accept-Language`, never the one stored for
+  the account (`app/api/language.py`), which only the frontend reads.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
@@ -2003,6 +2020,21 @@ both sides on every push.
   such as whether a day is within tolerance, comes from the API too. So does
   whether a typed value can be: a form checks nothing itself, and shows the
   server's sentence when a value is refused.
+- The frontend's languages live in `src/words` (D23). `offered.ts` alone says which are
+  offered: only English outside the mock, until the last step of the languages.
+  - Words are defined with `catalog` (`catalog.ts`), the three languages in one file, and
+    read with `useWords`, or `wordsNow` outside a component.
+  - A formatter never names a locale: it asks `inEachLanguage` (`intl.ts`). Do not
+    keep a formatted text or a word in a module's constant: it would keep its language.
+  - `formatPace` keeps its point in every language until typed numbers follow the
+    language, in the step of Settings (R441).
+  - Every request carries `Accept-Language`, from `src/api/http.ts`; send none around it.
+  - An account's language is saved through `useAccount().saveLanguage`, which also
+    speaks it. A change mounts the tree again, and the login's query client goes with it;
+    anything with words ever read outside a login must be dropped in `LanguageProvider`.
+  - A test is in English with only English offered unless it calls `speaking()` or
+    `offerEveryLanguage()` (`src/test/language.ts`). Look at a language in the mock with
+    `?language=pt` or `?language=es`.
 - The weekly adaptation report (spec 13.3) is built by a pure function
   (`app/adaptation/report.py`) from the week's matching and the weekly rules, and
   adds no number or sentence of its own. Reports are kept as plans are: a run adds

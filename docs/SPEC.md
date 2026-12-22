@@ -126,6 +126,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D20 | Garmin watch | Intervals.icu "Upload planned workouts" | No Garmin business program needed |
 | D21 | Deployable unit | One service: the API also serves the built frontend | Same origin, one deploy, simple auth |
 | D22 | Spec language | English | Chosen by the author |
+| D23 | App languages | English, Brazilian Portuguese (`pt`) and one neutral Spanish (`es`). The language belongs to the account and is chosen in Settings. The server works in English inside and words its sentences as they leave, in the language the request asks for. Built in steps, and only English is offered in production until the last one (below). Decided by the athlete on 2026-12-22 | One place words a sentence, and nothing that compares, stores or computes depends on a language |
 
 **D1 and D2 since step C4 of the coach** (2026-12-11). The athlete wrote "If the AI is
 limited to create sessions based on code, its a useless platform for serious
@@ -138,6 +139,39 @@ of step C3 stays beside the written sessions; and the ceiling of the coach's
 instructions rises to 6,000 words. The step was built on the athlete's word, "one fable
 orchestrating opus to run in background as parallel as possible": a checker on Fable
 planning and checking, writers on Opus in parallel worktrees, one stream each (17).
+
+**D23, the languages of the application** (decided by the athlete on 2026-12-22,
+"Approve as recommended"). D22 stands: the spec, the code and the logs stay in English.
+
+- **Which.** Portuguese is Brazil's and speaks to the athlete as "você". Spanish is one
+  neutral Spanish and speaks as "tú".
+- **Whose.** The language belongs to the account: it is stored on the server and chosen
+  in Settings. Before a login, and until an account has chosen, it is the browser's
+  language when that is one of the three, and English otherwise.
+- **Who words the server's sentences.** The server. Inside it everything is English, and
+  a sentence is worded as it leaves, in the language the request asks for. The frontend
+  still repeats the server's sentences.
+- **No translation library**, but small modules of our own on both sides (5.2).
+- **What is translated.** The screens, the login, the server's sentences and refusals,
+  and what the application itself says around the coach. The texts of a methodology are
+  worded beside its file, which is never changed, so its hash stays. The name of a
+  published session follows in a late step.
+- **What stays in English.** The coach's prompt, the descriptions of its tools, the coach
+  notes and what the coach is shown, byte for byte. So do the workout text's syntax and
+  its headings, until a probe says that the headings are free words.
+- **Numbers and dates** are shown in the language's own form, and typed the same way: a
+  field in Portuguese or Spanish will read a comma as the decimal mark and refuse a
+  point. Units stay metric. A translation never carries a number of its own and never
+  changes a number or a verdict (D1 and D2 stand).
+- **Who writes the words.** A glossary of the training terms, which the athlete accepts,
+  comes before any sentence is translated. No model translates while the application runs.
+- **The order.** The work is built in steps, both languages in each. In production only
+  English is offered until the last step switches the others on.
+
+Step 1, the mechanism, is built (17). After it nothing an athlete sees has changed: no
+sentence is translated and Settings offers no language. The rules elsewhere in this
+document that say today's behavior, such as a sentence "in plain English" (10.6, 11.1) or
+a decimal comma that is not read (4.4), hold until the step that changes each rewrites it.
 
 ---
 
@@ -3924,6 +3958,13 @@ of which Python's own library lacks. Only `app/auth/seal.py` imports it.
 `pyproject.toml` pins it `>=51.0.1`, the version locked. It is the one package it brought
 into `uv.lock`: cffi, which it needs, was there for argon2-cffi.
 
+No translation library was added for the languages of D23, by the athlete's decision of
+2026-12-22. On the frontend, typed catalogs of our own and the browser's own `Intl` give
+what one would: the type check refuses a language that lacks an entry, and `Intl` writes
+the dates, the numbers, the plurals and the lists. On the server, catalogs of our own are
+checked when the application starts. The price is that code, and no tools for
+translators. If outside translators ever join, a library is the thing to look at again.
+
 **Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
 takes only the arithmetic of a chart from three small modules: d3-scale (axes and
 ticks, including the logarithmic one the power curve needs), d3-shape (line, area and
@@ -3962,6 +4003,7 @@ my-friend-is-a-coach/
 │   │   ├── editing/       # commands, preview, history
 │   │   ├── adaptation/    # planned vs completed, weekly rules
 │   │   ├── publishing/    # workout text renderer, Intervals.icu events
+│   │   ├── words/         # the languages: catalogs, and wording what leaves (D23)
 │   │   ├── chat/          # the coach (15), step C1 of the coach:
 │   │   │   ├── contract.py    # messages, parts, events, errors: no provider's import
 │   │   │   ├── loop.py        # one turn: ask, run tools, store, bounds
@@ -4597,7 +4639,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | Entity | Key fields | Notes |
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row for each athlete, made by the first sync of its account (5.6, 7.2). The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
-| `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6). The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here |
+| `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved, the language chosen for it (`language`, text: `en`, `pt` or `es`, empty until one is chosen) | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6), but for the key's columns and the language, below. The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here. `language` came with migration 0042 (step 1 of the languages, D23, 2026-12-22), a nullable column with no row changed, which the code before it ignores; the table holds that it is one of the three codes (`ck_account_language`), and only `PUT /language` writes it (16) |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
@@ -17449,6 +17491,15 @@ types expect. Look again when a generator runs on TypeScript 7.
 Every answer of the API, and `/health`, carries `Cache-Control: no-store`: the
 answers hold health data, and a stored `/health` would call a sleeping service awake.
 
+**The language of an answer** (D23, step 1 of the languages). The frontend sends
+`Accept-Language` with exactly one of `en`, `pt` and `es` on every request. The server
+reads the header on requests under `/api`: of the languages it speaks, the one with the
+highest weight, the first written among equals. A range counts by its primary subtag, so
+`pt-BR` is `pt`, and a weight of 0 refuses it. With no header, no language spoken here or
+a malformed part, it is English. What an account stored (`GET /language`) words no answer:
+only the header does. The sentences this document quotes are the English ones, and until
+the catalogs hold words every answer is in English whatever the header asks.
+
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
@@ -17464,6 +17515,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
+| Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2. Since step 21 of stage 3, `POST /publish/check` (check for outside edits now; 409, 502 or 503 when it cannot) and `POST /publish/outside/{session_id}` (the athlete's answer to a session edited outside; 404 or 409 when refused). Since step B2 of stage 5, part 2, the status and the run name the legs of race days too |
 | Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4. `GET /adaptation/planning` (what Planning's block shows: the report of the week judged now, why there is none, what its next week is to Generate, and readiness), built in step 7. `POST /adaptation/week/preview` (what the rules inside the week find and the one change they propose, previewed; writes nothing) and `POST /adaptation/week/apply` (stores that change). Built in step 8 of stage 4 |
@@ -19346,6 +19398,13 @@ rate limit reached", as the other routes that ask it.
 **`DELETE /intervals/key`** forgets the key saved for the account, if there is one, and
 answers the connection as it is then: for the owner, `source` `server` where the server
 has a key. Nothing else is deleted, and it is safe to send twice.
+
+**`GET /language`** (step 1 of the languages, D23) gives the language chosen for the
+session's account as `language`: `en`, `pt` or `es`, or null when the account never chose
+one. **`PUT /language`** takes `{"language": "pt"}`, stores it in place of any before it
+and answers the same shape. Any other value is the framework's own 422. It is safe to send
+twice. Both work for the session's account and not for its athlete, so an account may
+choose before its first sync makes one.
 
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
@@ -25427,6 +25486,82 @@ What stays open:
   swim's lap tolerances, a quarter of a metre and a hundredth of a length, which are the
   laps probe's, and a first CSS taken with none in force (8.4).
 
+### The languages of the application
+
+Portuguese and Spanish beside English (D23), begun after stage 5 and outside its list.
+
+**Step 1, the mechanism.** Approved by the athlete on 2026-12-22 with the plan of the
+languages ("Approve as recommended") and built that day on `languages/mechanism`, the
+frontend on `languages/mechanism-front` and merged into it. It touches no page and no
+sentence of the application: the catalogs of the server are empty, and in production only
+English is offered. Migration 0042 (6). Risks R439 to R444.
+
+On the server, the package `app/words`:
+
+- **The catalogs** are `.yaml` files in `app/words/catalogs`, each a list of entries with
+  a text in the three languages side by side, found by its English. An entry whose English
+  holds `{name}` placeholders is a template: it words every finished English sentence that
+  fits it, with the same values. A value that is itself an entry, such as a weekday, is
+  worded too. So the code that builds a sentence stays as it is. A sentence stored in
+  English can be worded when it is read, but only while a catalog still holds that
+  English: when a sentence is reworded, its old wording stays in the catalog for as long
+  as stored reports and plans may hold it (R437), or those rows are read in English. A
+  text that no entry knows, or that fits two templates, leaves in English (R439).
+- **Loading is strict**, and a catalog that fails stops the start with every problem at
+  once, each naming the file and, where there is one, the entry. So does a directory of
+  catalogs that is not there; an empty one is fine. Refused of a file: one that
+  is neither a `.yaml` file nor the `README.md`, one that is not YAML in UTF-8, one that is
+  not a list, and a key written twice in one entry. Refused of an entry: keys other than
+  exactly `en`, `pt` and `es`; a text that is not text, is blank or has spaces at its ends;
+  a brace that is not a placeholder; and a translation whose placeholders or digits are not
+  those of the English, in any order, or that ends with a full stop where the English does
+  not, or the reverse. Refused between entries: an English written twice, in one file or
+  two, and an English that another entry's template also fits.
+- **The door** (`app/words/door.py`). A middleware holds the language of a request under
+  `/api` until the last byte of its answer. A text is worded as it leaves in two ways only:
+  the `detail` of a refusal, by the handler of every `HTTPException`, and a field of an
+  answer typed `Sentence`, when the answer is written as JSON. No answer has such a field
+  yet. The refusal over deletions has a handler of its own (16), so its sentence is worded
+  only once its field is typed `Sentence`. The framework's own 422 is left as it is.
+- **Only the door words.** Outside `app/words`, `app/api` and `app/main.py`, a module may
+  import `app.words.languages` and nothing else of the package. A test reads the imports
+  and holds it, so what compares, stores, plans, publishes or speaks to the coach stays
+  English.
+- **The account's language**: the column (6) and its two routes (16).
+- **The mock's words**: `python -m app.words.export` writes the catalogs to
+  `frontend/mock/words.json`, and a test holds the file to them.
+
+On the frontend, `src/words`:
+
+- **What is offered** is said in one place, `offered.ts`: English alone, and all three in
+  the mock. While only English is offered the browser is not asked for its languages, its
+  storage is not touched and no request is made about a language. Every request still
+  carries `Accept-Language`, then always `en`.
+- **The language to start in** is the one this browser used last, else the first of the
+  browser's own languages that is offered, else English (`choice.ts`). After a login the
+  account's language, once read, goes before these; an account that never chose, or a read
+  that fails, leaves the language as it is.
+- **A change of language** mounts everything inside `LanguageProvider` again. What was read
+  during the login goes with it, since the server worded it in the old language; who is
+  logged in and the address stay. So a screen starts over as if its address were opened
+  again: it lands again on the section the address names, and a part opened by hand, such
+  as the "Data checks" of Statistics (4.3), closes. `useAccount().saveLanguage` stores the account's language
+  and then speaks it. No screen calls it yet.
+- **The catalogs** are typed (`catalog.ts`): an area's words in the three languages in one
+  file, an entry being a string, or a function when values go in. The type check refuses a
+  language that lacks an entry, has one too many, or whose function takes other values than
+  the English one.
+- **Formats.** `format.ts` and the days along a chart are written by `Intl` in the current
+  language, and the English is unchanged. Units are the same in every language. Still in
+  their English form in every language: a pace and the ticks of a chart's values (R441), and
+  Intervals.icu's name for a kind of activity.
+- **Tests** are in English with only English offered, unless one says otherwise
+  (`src/test/language.ts`).
+- **The mock** starts in another language with `?language=pt` or `?language=es` in the
+  address, keeps an account's language, and words an answer's text when the whole of it is
+  the English of an entry. It fits no template, so a sentence with values in it stays in
+  English there.
+
 ---
 
 ## 18. Risks and open items
@@ -25806,3 +25941,9 @@ What stays open:
 | R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested. On 2026-12-22 the athlete reported that the application opens normally in the browser on that computer, so the risk has shown in command-line reads from it and not in use | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
 | R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words |
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
+| R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until sentences are translated: each step that words an area adds a test that every sentence of that area is known. Until then the catalogs are empty |
+| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No answer has such a field yet |
+| R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Open: both are settled with the step that makes typed numbers follow the language, the one of Settings. Until the other languages are switched on only the mock shows them |
+| R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
+| R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
+| R444 | Wording at the door tries each template on every text that no entry holds as it stands (step 1 of the languages) | With the real catalogs, some hundreds of templates, a large answer in Portuguese or Spanish could be slow. English tries none | Open, not measured: measure it when the first large area is worded |

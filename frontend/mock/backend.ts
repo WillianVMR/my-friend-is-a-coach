@@ -1,6 +1,8 @@
 import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import { readWords, wordedJson } from './words.ts'
 import type {
+  AccountLanguage,
   ActivityCopy,
   ApplySent,
   ChangedSession,
@@ -15544,6 +15546,9 @@ function piecesOf(text: string): string[] {
   return pieces
 }
 
+/** An answer as JSON, in the language its request asked for. The words are read when the mock starts. */
+let written = wordedJson([])
+
 function sendJson(
   response: ServerResponse,
   status: number,
@@ -15556,7 +15561,7 @@ function sendJson(
     return
   }
   response.setHeader('Content-Type', 'application/json')
-  response.end(JSON.stringify(body))
+  response.end(written(body, response.req.headers['accept-language']))
 }
 
 /**
@@ -16687,6 +16692,16 @@ const OWNER = 'owner'
 /** Whose account is open: the name last logged in with. Any name will do here. */
 let accountName = OWNER
 
+/** The language the account chose, null while it never did. */
+let accountLanguage: AccountLanguage['language'] = null
+
+function chooseLanguage(sent: unknown): { status: number; body?: unknown } {
+  const said = (sent as { language?: unknown } | null | undefined)?.language
+  if (said !== 'en' && said !== 'pt' && said !== 'es') return { status: 422 }
+  accountLanguage = said
+  return { status: 200, body: { language: accountLanguage } }
+}
+
 function nameIn(sent: unknown): string {
   const name = (sent as { name?: unknown } | null | undefined)?.name
   return typeof name === 'string' ? name : OWNER
@@ -16974,6 +16989,10 @@ function answer(
         planScene,
         publishScene,
       )
+    case 'GET /api/v1/language':
+      return { status: 200, body: { language: accountLanguage } }
+    case 'PUT /api/v1/language':
+      return chooseLanguage(sent)
     case 'GET /api/v1/publish/status':
       return {
         status: 200,
@@ -17018,6 +17037,7 @@ function answer(
 }
 
 export function mockBackend(): Plugin {
+  written = wordedJson(readWords())
   return {
     name: 'mock-backend',
     configureServer(server) {
@@ -17081,7 +17101,9 @@ export function mockBackend(): Plugin {
               return
             }
             response.setHeader('Content-Type', 'application/json')
-            response.end(JSON.stringify(found.body))
+            response.end(
+              written(found.body, request.headers['accept-language']),
+            )
           }
           const route = `${method} ${url.pathname}`
           if (

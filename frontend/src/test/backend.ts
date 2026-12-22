@@ -5,6 +5,10 @@ import type { CoachEvent, SessionStatus } from '../api/types'
 export interface Asked {
   /** The request's own signal: a response that streams ends when it aborts. */
   signal: AbortSignal | null
+  /** The language it asked for (`Accept-Language`). */
+  language: string | null
+  /** What it sent. */
+  body: unknown
 }
 
 type Handler = (asked?: Asked) => Response | Promise<Response>
@@ -31,17 +35,20 @@ export function stubBackend(routes: Record<string, Handler>): RecordedCall[] {
       if (init?.signal?.aborted) throw aborted()
       const method = init?.method ?? 'GET'
       const path = String(input)
-      calls.push({
-        method,
-        path,
-        body: init?.body ? JSON.parse(String(init.body)) : undefined,
-      })
+      const body: unknown = init?.body
+        ? JSON.parse(String(init.body))
+        : undefined
+      calls.push({ method, path, body })
       const handler = routes[`${method} ${path}`]
       if (!handler) {
         unexpected.push(`${method} ${path}`)
         throw new Error(`Unexpected request: ${method} ${path}`)
       }
-      return handler({ signal: init?.signal ?? null })
+      return handler({
+        signal: init?.signal ?? null,
+        language: new Headers(init?.headers).get('Accept-Language'),
+        body,
+      })
     }),
   )
   return calls

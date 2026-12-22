@@ -72,6 +72,14 @@ NOT_THE_SESSIONS: dict[str, tuple[Callable[..., Any] | None, str]] = {
         require_session,
         "forgets the key of the session's account; its athlete's data stays",
     ),
+    "GET /api/v1/language": (
+        require_session,
+        "the language of the session's account; no athlete's data",
+    ),
+    "PUT /api/v1/language": (
+        require_session,
+        "the language of the session's account, which may choose before it has an athlete",
+    ),
     "POST /api/internal/jobs/sync": (
         require_job_secret,
         "a job: walks the accounts with a key, each for its own athlete",
