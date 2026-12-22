@@ -5325,7 +5325,8 @@ are defaults the athlete has not reviewed (R9).
       that long; if some were not, it can be too high or too low."
     - How it would have stood on the local copy is measured by `python -m
       app.athlete.ftp_check` (counts only, read-only, the columns of migration 0006
-      alone); the checker runs it, and its counts are recorded here once taken.
+      alone); the checker runs it, and its counts are recorded here once taken. They
+      are not recorded yet (2026-12-22).
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -25147,7 +25148,7 @@ minutes, the longest at least 12) and the checker's pick 1a, that the estimate m
 taken as the FTP with one confirmation, were accepted by the athlete on 2026-12-21, as
 built ("Accept, may be taken"); R380's acceptance closed with them. Open before it
 merges: the checker runs the measure on the local copy and its counts are recorded in
-8.2.
+8.2. It merged (pull request 98) without the counts recorded there.
 
 **Step A6, the weekly report and the coach name the run's and the swim's proposals**
 (2026-12-21). Plan approved by the athlete on 2026-12-21 ("Approve as written"), with
@@ -25262,6 +25263,8 @@ What stays open:
   (`docs/deploy.md`).
 - The athlete's looks still owed: what a watch shows for a race leg (14.5); the laps
   fetched and the first real run and CSS proposals in production (R393, R414).
+- The measure of the FTP estimate from shorter efforts on the local copy
+  (`app.athlete.ftp_check`), its counts still to be recorded in 8.2.
 - Why two automatic starts hung on 2026-12-21 is unknown (R426).
 - Proposed and not accepted: the run's limits on holes and falls in a recording, 30 s and
   1 m, and the band 0.98 to 1.02 of the way not chosen (8.3). Named by no acceptance: the
