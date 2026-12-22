@@ -148,8 +148,9 @@ const CASES: Case[] = [
   ['formatHoursAsSent', [0], '0 hora', '0 horas'],
 
   ['formatPace', [245], '4:05', '4:05'],
-  ['formatPace', [100.5], '1:40,5', '1:40,5'],
-  ['formatPace', [9.5], '0:09,5', '0:09,5'],
+  // The point stays until typed numbers follow the language too (pick P6).
+  ['formatPace', [100.5], '1:40.5', '1:40.5'],
+  ['formatPace', [9.5], '0:09.5', '0:09.5'],
 
   // Not worded yet: the same as in English.
   ['formatActivityType', ['VirtualRide'], 'Virtual ride', 'Virtual ride'],

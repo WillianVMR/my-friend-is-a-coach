@@ -509,11 +509,15 @@ export function formatHoursAsSent(hours: number): string {
 
 /**
  * A pace the server gives in seconds, written as the athlete writes one:
- * 245 as 4:05, 100.5 as 1:40.5, 600 as 10:00, 50 as 0:50. In English the same shape as
+ * 245 as 4:05, 100.5 as 1:40.5, 600 as 10:00, 50 as 0:50. The same shape as
  * the server's own (`write_pace` in the backend's pace.py), so a value put
- * into a form from here is sent back as text the server reads; the other
- * languages write their own decimal mark, which it does not read. The unit,
+ * into a form from here is sent back as text the server reads. The unit,
  * per kilometre or per 100 m, is the caller's to add.
+ *
+ * So the half second keeps its point in every language for now: Settings puts
+ * this text into fields and into a request, and the server does not read a
+ * comma. What a field shows and what may be typed into it change together,
+ * with the Settings step of the languages (pick P6).
  *
  * Formatting only: the seconds are split into minutes and seconds to be
  * shown, and nothing reads a pace from text here (decisions D1 and D2). A
@@ -525,5 +529,5 @@ export function formatPace(seconds: number): string {
   const minutes = Math.floor(halves / 120)
   const rest = halves - minutes * 120
   const written = `${minutes}:${String(Math.floor(rest / 2)).padStart(2, '0')}`
-  return rest % 2 === 0 ? written : `${written}${decimalMark()}5`
+  return rest % 2 === 0 ? written : `${written}.5`
 }
