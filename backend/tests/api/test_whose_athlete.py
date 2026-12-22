@@ -60,6 +60,18 @@ NOT_THE_SESSIONS: dict[str, tuple[Callable[..., Any] | None, str]] = {
         require_session,
         "what a shipped file holds, the same for everyone; reads no database",
     ),
+    "GET /api/v1/intervals/connection": (
+        require_session,
+        "whether the session's account has a key, never the key; no athlete's data",
+    ),
+    "PUT /api/v1/intervals/key": (
+        require_session,
+        "the key of the session's account, which it has before its first sync makes an athlete",
+    ),
+    "DELETE /api/v1/intervals/key": (
+        require_session,
+        "forgets the key of the session's account; its athlete's data stays",
+    ),
     "POST /api/internal/jobs/sync": (
         require_job_secret,
         "a job: walks the accounts with a key, each for its own athlete",
