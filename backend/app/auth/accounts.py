@@ -13,6 +13,7 @@ by the sync that makes the athlete (`bind_the_owner`).
 
 import logging
 import threading
+import uuid
 from collections.abc import Mapping
 
 from fastapi import Depends, Request
@@ -83,19 +84,53 @@ def bind_the_owner(session: Session, athlete: Athlete) -> None:
 
 
 def _bind_the_only_athlete(session: Session, owner: Account) -> None:
-    athlete = _the_only_athlete_unbound(session)
-    if athlete is not None:
-        owner.athlete_id = athlete.id
+    athlete_id = _the_only_athlete_unbound(session)
+    if athlete_id is not None:
+        owner.athlete_id = athlete_id
         session.flush()
 
 
-def _the_only_athlete_unbound(session: Session) -> Athlete | None:
-    """The athlete when there is exactly one and no account holds it, else None."""
-    if session.scalar(select(func.count()).select_from(Athlete)) != 1:
+def owner_athlete(session: Session) -> Athlete | None:
+    """The athlete that work with no session is for: the owner's (spec 5.6).
+
+    A job, a command and a check have no session to say whose they are. There is
+    one Intervals.icu key, the environment's, and it is the owner's, so they work
+    for the athlete of the owner's account: the one bound to it, or, while none is
+    bound, the only athlete there is, as `session_athlete` reads it. None before
+    there is one. Writes nothing.
+
+    Step D2 of stage 5, where each athlete has a key of their own, replaces this
+    by a walk over the athletes.
+    """
+    athlete_id = owner_athlete_id(session)
+    return None if athlete_id is None else session.get(Athlete, athlete_id)
+
+
+def owner_athlete_id(session: Session) -> uuid.UUID | None:
+    """The id of `owner_athlete`, reading no other column of the athlete.
+
+    The measuring commands run on a local copy that may stand at a migration from
+    before the accounts (0040): it holds no owner, and the only athlete is theirs.
+    """
+    if session.scalar(select(func.to_regclass(Account.__tablename__))) is None:
+        return _the_only_athlete(session)
+    bound = session.scalar(select(Account.athlete_id).where(Account.owner))
+    return bound if bound is not None else _the_only_athlete_unbound(session)
+
+
+def _the_only_athlete(session: Session) -> uuid.UUID | None:
+    """The athlete's id when there is exactly one, else None."""
+    found = session.scalars(select(Athlete.id).limit(2)).all()
+    return found[0] if len(found) == 1 else None
+
+
+def _the_only_athlete_unbound(session: Session) -> uuid.UUID | None:
+    """The athlete's id when there is exactly one and no account holds it, else None."""
+    athlete_id = _the_only_athlete(session)
+    if athlete_id is None:
         return None
-    athlete = session.scalars(select(Athlete)).one()
-    taken = session.scalar(select(Account.id).where(Account.athlete_id == athlete.id))
-    return athlete if taken is None else None
+    taken = session.scalar(select(Account.id).where(Account.athlete_id == athlete_id))
+    return athlete_id if taken is None else None
 
 
 class AccountsInTable:
@@ -152,5 +187,5 @@ def session_athlete(
     if account.athlete_id is not None:
         return session.get(Athlete, account.athlete_id)
     if account.owner:
-        return _the_only_athlete_unbound(session)
+        return owner_athlete(session)
     return None
