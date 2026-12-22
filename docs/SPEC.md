@@ -4234,7 +4234,8 @@ a week of runners.
   same-origin and no CORS setup is needed.
 - **Accounts** (step D1 of stage 5; the checker's picks of 2026-12-18, approved by the
   athlete on 2026-12-22 as written: no sign-up, no password reset, no account page, and
-  the coach on for every account, each under its own daily ceiling). An account is declared in the host's environment, typed
+  the coach on for every account, each under its own daily ceiling). An account is
+  declared in the host's environment, typed
   by hand as the one password was, since nothing can run a command against
   production:
   - `PASSWORD_HASH` stays and is the owner's. `OWNER_NAME` names the owner's account,
@@ -4255,7 +4256,8 @@ a week of runners.
     waits on a sleeping database (5.4). The session cookie holds the account's name
     and nothing else. A session whose name is no longer declared (removed, or the
     owner renamed), and one from before accounts, which names none, is refused with
-    `401`; its owner logs in again, once for the change to accounts (R412). `GET /auth/me` answers the account's name.
+    `401`; its owner logs in again, once for the change to accounts (R412).
+    `GET /auth/me` answers the account's name.
   - The `account` table (6) ties an account to its athlete. The declared accounts
     are brought into it once per running process, by the first request that needs
     an account's row (`session_athlete`), not when the application is created: the
