@@ -533,7 +533,7 @@ both sides on every push.
   the one thing the form checks; everything else is the server's to refuse.
 - The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
   `availability.py` and `preferences.py`, with what they share in `inputs.py`:
-  `the_athlete`, `lock_athlete`, which every write takes first, and `Refused`
+  `lock_athlete`, which every write takes first, and `Refused`
   (goals has its own, with `NotNow` and `NoSuchGoal`). The routes
   (`app/api/goals.py`, `availability.py`, `preferences.py`) only turn those into
   answers: 422 for what cannot be, 409 for what cannot be now, 404 for what is not
@@ -1773,14 +1773,29 @@ both sides on every push.
   pickling drawn inputs and building them with the old code taken out by `git
   archive` into a directory of its own, not by drawing twice.
 - `GET /health` must never touch the database (spec 16).
-- Routes behind the login depend on `app.auth.session.require_session`.
+- A route behind the login works for its session's athlete (spec 5.6): it depends on
+  `app.auth.accounts.session_athlete`, or, where it opens its own database sessions or
+  holds none while it works, asks `app.api.intervals.athlete_id_of(request)`. Its
+  router depends on `app.auth.session.require_session` too. Never look for "the only
+  athlete" or the oldest. `tests/api/test_whose_athlete.py` walks every route and fails
+  by name for one that does neither; a route that needs no athlete is an exception on
+  its list, with its guard and the reason.
+- A read or a write by an id from the caller is held to the session's athlete, and
+  another athlete's row answers "not found", as one never stored does. Test it with
+  two accounts: `tests/accounts.py` (the fixtures `two` and `make_two`).
+- What has no session, a job or a command, works for
+  `app.auth.accounts.owner_athlete`. A route behind the login never uses it. Below the
+  routes nothing finds an athlete: it is handed one.
+- Locks are an athlete's own: take them through `app/db/locks.py`, with the work's
+  name and the athlete's id, never by an advisory lock of your own.
+- Until step D2 of stage 5 the one Intervals.icu key is the owner's: a route that asks
+  Intervals.icu calls `only_the_owner(request)` before it does. A sync whose key answers
+  with another athlete's profile writes no training data (`AnotherAthletesKey`).
 - Accounts (spec 5.6) are declared in the environment: `PASSWORD_HASH` and
   `OWNER_NAME` for the owner, `ACCOUNTS` for the others. The login and the session
   check them in memory and touch no database; the session holds the account's name
   and nothing else. `app.auth.accounts` alone writes the `account` table, brought in
-  on the first need, never in `create_app`. `session_athlete` gives the session's
-  athlete; until phase 2 of step D1 moves the routes to it they read the first
-  athlete, so declare no second account in production (R409).
+  on the first need, never in `create_app`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
@@ -1886,7 +1901,7 @@ both sides on every push.
   the athlete's clock, and that stands; a published session of an earlier plan, or
   one that does not stand (skipped or deleted, `StoredSession.stands`), is removed,
   whatever its day. An edited session keeps its id, so its event is updated under
-  the same `external_id`. A run takes its own lock (`intervals-publish`), removes
+  the same `external_id`. A run takes the athlete's own lock (`intervals-publish`), removes
   first, by id, in one bulk delete, and commits that; then creates and updates in
   one upsert matched on `external_id`, and stores each event's id, hash, time,
   length and load from the answer. It never reads the calendar before a write, and
