@@ -25037,9 +25037,12 @@ migrations 0040 and 0041 in one start. Seen by the checker at 17:26 UTC, through
 reads only: the public schema holds `GET /api/v1/intervals/connection` and `PUT` and
 `DELETE /api/v1/intervals/key`, and a route behind the login answers `401` without a
 session, with `Cache-Control: no-store`. Not seen: the health route's own answer. `GET
-/health` answered `204` with no body in under a tenth of a second, and so did `/healthz`,
-a path the application does not have, so that answer came from in front of the
-application and says nothing of it; why is not known.
+/health` answered `204` with no body, and so did `/healthz`, a path the application does
+not have. That answer comes neither from the service nor from its host: a web-protection
+program on the machine the look was made from answers these paths itself (seen at 17:35
+UTC: the connection is signed by the program's own certificate authority, and the answer
+carries none of the host's headers, while the schema's answer on the same connection
+carries them all). Nothing says that the route's own answer is wrong (R436).
 
 Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
@@ -25299,9 +25302,8 @@ What stays open:
 - The athlete's looks still owed: what a watch shows for a race leg (14.5); the laps
   fetched and the first real run and CSS proposals in production (R393, R414).
 - Why two automatic starts hung on 2026-12-21 is unknown (R426).
-- `/health` was answered from in front of the application on 2026-12-22, unexplained
-  (above). To be looked at: it is what the frontend asks to know that the server is awake
-  (5.4).
+- A program between the browser and the service may answer `/health` itself, which the
+  frontend asks to know that the server is awake (R436).
 - Proposed and not accepted: the run's limits on holes and falls in a recording, 30 s and
   1 m, and the band 0.98 to 1.02 of the way not chosen (8.3). Named by no acceptance: the
   swim's lap tolerances, a quarter of a metre and a hundredth of a length, which are the
@@ -25683,3 +25685,4 @@ What stays open:
 | R433 | Intervals.icu's limit of 10 calls a second is of an address (7.1), and every account's calls leave from the service's (step D2 of stage 5) | One account's history import or batch of streams can bring a `429` on another's sync or publish | Accepted: the client waits out a short limit once, a sync that fails loses nothing and is tried again, and the jobs walk one account after the other. Nothing holds back two people at their screens at the same moment |
 | R434 | The key's field on Settings asks browsers and password managers not to save it (`autocomplete="one-time-code"` and the attributes 1Password, Bitwarden and LastPass read), and this was tried in no real password manager (step D2 of stage 5) | A manager may still offer to save the key, or fill the field with a password, which Intervals.icu would then refuse | Open until someone saves a key with a manager installed. A key kept in the athlete's own manager is not a leak |
 | R435 | An account whose sync always fails, its key revoked for one, never gets a newer successful sync, so it stays first in the walk of every job (5.5, step D2 of stage 5) | It spends the start of every request, its failure is the answer of every run, and a failure of another account's is not seen in the workflow's log | Open. Its failure does not stop the others, and its Settings says what failed once it has an athlete (before its first sync a failure is kept nowhere, 7.2); removing the key takes it out of the walk of the sync and the publish. Ordering by the last attempt instead would settle the place, not the answer |
+| R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
