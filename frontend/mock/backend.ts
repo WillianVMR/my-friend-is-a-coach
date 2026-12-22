@@ -17,6 +17,7 @@ import type {
   PreviewSent,
   PreviewSide,
   SessionCommand,
+  SessionStatus,
   ActivityDetail,
   Availability,
   AvailabilityDay,
@@ -16596,6 +16597,17 @@ const SLOW_MS = 900
 
 const SPORTS = Object.keys(SHARE) as SeriesName[]
 
+/** The name a login without one opens, as the server's own default. */
+const OWNER = 'owner'
+
+/** Whose account is open: the name last logged in with. Any name will do here. */
+let accountName = OWNER
+
+function nameIn(sent: unknown): string {
+  const name = (sent as { name?: unknown } | null | undefined)?.name
+  return typeof name === 'string' ? name : OWNER
+}
+
 /** What the stand-in answers to one request; undefined leaves it to Vite. */
 function answer(
   method: string,
@@ -16710,8 +16722,16 @@ function answer(
   }
   switch (route) {
     case 'GET /api/v1/auth/me':
-      return { status: 200, body: { authenticated: true } }
+      return {
+        status: 200,
+        body: {
+          authenticated: true,
+          name: accountName,
+        } satisfies SessionStatus,
+      }
     case 'POST /api/v1/auth/login':
+      accountName = nameIn(sent)
+      return { status: 204 }
     case 'POST /api/v1/auth/logout':
       return { status: 204 }
     case 'GET /api/v1/stats/load': {
