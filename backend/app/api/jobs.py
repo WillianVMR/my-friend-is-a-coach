@@ -61,7 +61,7 @@ _ANSWERS: dict[int | str, dict[str, Any]] = {
 def sync(request: Request) -> Response:
     """Sync, as the first call of Sync now does (spec 7.2). Safe to repeat."""
     try:
-        sync_once(request, _owners(request))
+        sync_once(request, _owners)
     except AlreadyRunning:
         # Someone pressed Sync now at this moment. The work is being done.
         pass
@@ -106,7 +106,7 @@ def publish(request: Request) -> Response:
     repeated run sends nothing more.
     """
     try:
-        publish_once(request, _owners(request))
+        publish_once(request, _owners)
     except AlreadyRunning:
         # Someone pressed Publish at this moment. The work is being done.
         pass

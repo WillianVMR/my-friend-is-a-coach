@@ -14,7 +14,7 @@
 
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
@@ -224,22 +224,24 @@ def run(request: Request) -> SyncRun:
     having changed nothing, when much of what is stored for them is missing
     from Intervals.icu.
     """
-    return sync_once(request, _whose(request))
+    return sync_once(request, _whose)
 
 
-def sync_once(request: Request, athlete_id: uuid.UUID | None) -> SyncRun:
+def sync_once(request: Request, whose: Callable[[Request], uuid.UUID | None]) -> SyncRun:
     """One sync of one athlete and what follows: a batch of streams, of laps, of numbers, the
     loads, the series.
 
     What Sync now's first call does and what the scheduled job does (spec 5.5),
     so that the two cannot drift apart. Every way it can fail is an HTTP error.
-    `athlete_id` is None before there is an athlete: the sync makes the first.
+    `whose` finds the athlete, and is asked only once there is a key to sync with, so
+    that without one nothing is read. It answers None before there is an athlete: the
+    sync makes the first.
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
     # was told to accept those deletions.
     with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
-        done = run_sync(engine, client, athlete_id, now=now)
+        done = run_sync(engine, client, whose(request), now=now)
         athlete_id = done.athlete_id
         started = time.monotonic()
         try:

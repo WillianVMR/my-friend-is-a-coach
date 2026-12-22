@@ -20,6 +20,7 @@ point marked "a ruling" is step 13's, not the athlete's.
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, cast
@@ -290,7 +291,7 @@ def run(request: Request) -> PublishRun:
     then sends what is new or changed; then the same for race legs. Safe to
     repeat: what was sent and has not changed is not sent again.
     """
-    return publish_once(request, _whose(request))
+    return publish_once(request, _whose)
 
 
 def _whose(request: Request) -> uuid.UUID | None:
@@ -301,13 +302,13 @@ def _whose(request: Request) -> uuid.UUID | None:
         return athlete.id if athlete is not None else None
 
 
-def publish_once(request: Request, athlete_id: uuid.UUID | None) -> PublishRun:
+def publish_once(request: Request, whose: Callable[[Request], uuid.UUID | None]) -> PublishRun:
     """One publish of one athlete's sessions, with every way it can fail as an HTTP error.
 
     What `POST /publish/run` does, and what the scheduled publish job does
     (`app.api.jobs`, step 14), so that the two cannot drift apart. Where writes
-    are off it refuses before anything else: no client is built and nothing of
-    the athlete's sessions is read.
+    are off it refuses before anything else: no client is built and nothing is
+    read, not even whose sessions they are, which `whose` finds.
 
     After the publish, the check for outside edits, each under the publisher's
     lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
@@ -322,6 +323,7 @@ def publish_once(request: Request, athlete_id: uuid.UUID | None) -> PublishRun:
     if not settings.allow_intervals_writes:
         raise HTTPException(status.HTTP_409_CONFLICT, WRITES_OFF)
     now = request.app.state.clock()
+    athlete_id = whose(request)
     try:
         done = publish(
             request.app.state.engine, lambda: intervals_client(request), athlete_id, now=now
