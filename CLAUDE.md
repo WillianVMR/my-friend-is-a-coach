@@ -2166,9 +2166,10 @@ both sides on every push.
     `edited_outside` either (step 21 of stage 3, pick 7), though
     `get_planned_session` reads the page with the clock since step 10 of stage 4;
     naming it in a tool is a decision of the athlete's. Since step 10 of stage 4
-    there are twelve tools: `get_adaptation_report` answers the stored weekly
-    report as `GET /adaptation/report` does, and the number check reads a field
-    named `ratio` or ending in `_ratio` as a percent whatever its size. No value of
+    `get_adaptation_report` answers the stored weekly
+    report as `GET /adaptation/report` does, and since step B2 of stage 5 there are
+    thirteen tools, with `get_race_day` (spec 15.3). Since step 10 too the number
+    check reads a field named `ratio` or ending in `_ratio` as a percent whatever its size. No value of
     sleep, HRV or resting heart rate is sent, only readiness's verdict. The prompt says what they mean
     since step C3 of the coach, within its ceiling of 7,500 words (raised from
     6,000 with the plan of stage 4; from 4,000 by the athlete's pick of

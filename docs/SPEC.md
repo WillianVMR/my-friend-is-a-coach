@@ -15498,9 +15498,9 @@ The tools are thirteen since step B2 of stage 5 (`get_race_day`, after
 (`TOOLS`, `app/chat/tools/`), the two of step C3 last, so what a provider is told
 about them is the same bytes on every request; the change of step C3 changed them
 once, so the thinking kept from conversations started before its deploy is dropped
-once, as each request asks (`drop_block`, 15.5, R72). Nine only read since step 10
-of stage 4 (eight before), and one,
-`propose_brief`, drafts (below). Each reads what a screen reads: it calls the public read of the route module behind that
+once, as each request asks (`drop_block`, 15.5, R72). Ten only read since step B2 of
+stage 5 (nine since step 10 of stage 4, eight before), and three draft:
+`propose_brief`, `propose_sessions` and `propose_changes` (below). Each reads what a screen reads: it calls the public read of the route module behind that
 screen (a `read_*` function in `app/api/`), and selects and renames the fields of
 its answer. It works out no number (D1, D2), so the coach and the screens cannot
 disagree. A value goes out as the read gives it, at full precision: nothing is
