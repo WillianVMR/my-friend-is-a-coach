@@ -2419,12 +2419,20 @@ both sides on every push.
   many loads changed is the server's `loads_changed`, said inside the
   announcement of "Confirmed."; the screen counts nothing itself.
 - The sections of Settings are listed once, in `src/pages/settings/sections.ts`:
-  the links under the title come from it, and `useArrival` (`arrival.ts`) brings
+  the links under the title come from it, and `useArrival`
+  (`src/components/arrival.ts`) brings
   the section an address names (`/settings#goal`) into view and focuses its
   heading once nothing is still being fetched. It acts when the page is opened,
   not when the part after `#` changes, so following a link inside Settings moves
   no focus (spec R45, open). The last section is Destinations, the
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
+- "On this page" (`src/components/OnThisPage.tsx`) and `useArrival` are shared by
+  Settings and Planning; a section they lead to has an `id` and an `h2` with
+  `tabIndex={-1}`. Planning's ids and names are in `src/pages/planning/sections.ts`,
+  and there a link moves the focus too (`SectionLink`). Planning's order depends on
+  whether a week is generated for this week or the next (spec 4.2): `PlanningPage`
+  draws its sections and their links from one list, by key, so that a change of the
+  order loses nothing a section holds. Add a section to that list.
 - The forms of the goal, the week, a single day and the preferences check nothing:
   they send what was typed (`eventDraft.ts`, `markerDraft.ts`, `weekDraft.ts`) and
   show the server's sentence. Save is held only while a day or a time is empty

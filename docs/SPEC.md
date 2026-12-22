@@ -1569,6 +1569,27 @@ draft card reads too (4.6).
 - **Week editor:** upcoming weeks with sessions placed inside availability windows.
   Manual actions: move, swap, replace with another session type, change duration,
   change intensity level, skip, add, delete, lock or unlock, regenerate the week.
+- **The order of the page** (decided by the athlete on 2026-12-22;
+  `src/pages/PlanningPage.tsx`). With a week generated for this week or the next:
+  the week or weeks, Publish, Weekly report, Generate, The outline, Made from. The
+  week is what the page is opened for, and in the order before it started about two
+  screens down. With none generated: Weekly report, Generate, "This week and next",
+  whose sentence links to Generate ("Generate one"), then Publish, The outline and
+  Made from when a plan is stored. Nothing is folded or hidden, and the report
+  stands directly above Generate in both, so what Generate says of it holds.
+  - The order is chosen once the plan and its weeks have answered, and no section is
+    drawn before, so none jumps while the page loads; it then holds until an answer
+    calls for the other. Weeks that cannot be read stand first, with their error.
+    After Generate makes a week the page opens on it, its heading focused.
+  - Under the title "On this page" links to the sections drawn, in the page's order,
+    each week by its heading, as Settings has (4.4; `src/components/OnThisPage.tsx`).
+    Here a link also moves the focus to the section's heading, at once.
+  - An address may name a section: `report`, `generate`, `weeks` (the place of the
+    weeks while there is none), `week-` and the week's first day as the API gives it,
+    `publish`, `outline`, `made-from`. Opened, it lands there as on Settings; one that
+    names no section of the page does nothing. A race day's "Publish to Intervals.icu
+    from Planning" leads to `/planning#publish`, and Settings' "Generate it on the
+    Planning screen" to `/planning#generate`.
 - **Impact panel:** before any change is applied, shows the week's load, hours,
   intensity distribution and every rule the change would break (section 12).
 - **Chat panel**: since step C2 of the coach it is not Planning's but the frame's: the
@@ -1819,9 +1840,9 @@ history as built", below).
   list it.
   - **On the screen** (`src/pages/planning/ReportBlock.tsx`, `GenerateBlock.tsx`,
     `MadeFromSection.tsx`, words in `reportWords.ts`; the words and the layout are
-    rulings of the step). A block "Weekly report" stands first on Planning, above
-    Generate. With a report it says "The week of" the week judged; "Load", what was
-    done "of a target of" the target, the server's ratio, and the verdict in words
+    rulings of the step). A block "Weekly report" stands on Planning directly above
+    Generate ("The order of the page", above). With a report it says "The week of" the
+    week judged; "Load", what was done "of a target of" the target, the server's ratio, and the verdict in words
     ("Below its target.", "Within its target.", "Above its target.", or why none:
     "Not judged: the week was not generated.", "Not judged: the week had no load to
     aim at.", "Not judged yet: the load series does not reach its Sunday."); "Planned
@@ -2174,10 +2195,10 @@ history as built", below).
     the newest plan, thresholds that no longer hold and to generate again, stand
     only in the section of the week that plan generated. After a Generate the
     focus goes to the heading of the week it made, by the Monday the answer gives.
-    While no week of the two was generated, or they are on their way or cannot be
-    read, a section headed "This week and next" holds the place (a ruling of step
-    12 of stage 3), and says "No week has been generated for this week or the next
-    yet." when there is none.
+    While no week of the two was generated, or they cannot be read or are asked
+    again after that, a section headed "This week and next" holds the place (a
+    ruling of step 12 of stage 3), and says "No week has been generated for this
+    week or the next yet." with a link to Generate when there is none.
   - **Marks and warnings** (rulings approved with the plan). A session says its
     marks in words under its title, as on the Calendar (4.1): "Changed by hand",
     "Locked", "Skipped" and "Breaks a rule", a skipped one with its title struck

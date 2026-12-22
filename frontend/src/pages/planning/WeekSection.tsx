@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
 import { useEditOptions } from '../../api/commands'
 import { explain } from '../../api/explain'
-import { usePlanningWeeks } from '../../api/plan'
+import type { usePlanningWeeks } from '../../api/plan'
 import type {
   EditViolation,
   Plan,
@@ -15,9 +15,9 @@ import type {
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { SectionLink } from '../../components/OnThisPage'
 import { AskAboutThis } from '../../layout/coach/AskAboutThis'
 import {
-  formatDay,
   formatDayOfWeek,
   formatDuration,
   formatHours,
@@ -34,6 +34,7 @@ import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
 import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
+import { SECTIONS, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
 import { ViolationList } from './violations'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
@@ -60,9 +61,10 @@ import {
  * its own, oldest first (decided by the athlete on 2026-12-08, step 12 of
  * stage 3). They come from one request, from `today` to `next.week_end` as
  * GET /plan gave them; the server answers every generated week that shares a
- * day with that period, so the screen works out no day and no week. A newest
- * plan whose week is older than this week shows no week here (a ruling
- * approved with the plan): the Calendar has it.
+ * day with that period, so the screen works out no day and no week. The page
+ * asks for them (`asked`), since the order of its sections follows from the
+ * answer. A newest plan whose week is older than this week shows no week here
+ * (a ruling approved with the plan): the Calendar has it.
  *
  * `focus` is the Monday of the week a Generate made: once that week's
  * section is on the screen its heading takes the focus, and `onFocused` is
@@ -70,15 +72,17 @@ import {
  */
 export function WeekSections({
   plan,
+  asked,
   focus,
   onFocused,
 }: {
   plan: Plan
+  /** The weeks as the page asks them; not asked with no plan stored. */
+  asked: ReturnType<typeof usePlanningWeeks>
   focus: string | null
   onFocused: () => void
 }) {
-  // With no plan stored no week has been generated: nothing is asked.
-  const asked = usePlanningWeeks(plan, plan.plan !== null)
+  // With no plan stored no week has been generated: nothing was asked.
   if (plan.plan === null) {
     return <Holder>{NONE}</Holder>
   }
@@ -122,7 +126,8 @@ export function WeekSections({
 /** What is said while no week of this week or the next has been generated. */
 const NONE = (
   <p className={styles.empty}>
-    No week has been generated for this week or the next yet.
+    No week has been generated for this week or the next yet.{' '}
+    <SectionLink id={SECTIONS.generate.id}>Generate one</SectionLink>
   </p>
 )
 
@@ -135,9 +140,13 @@ const NONE = (
 function Holder({ children }: { children: ReactNode }) {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
-        This week and next
+    <section
+      id={SECTIONS.weeks.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        {SECTIONS.weeks.name}
       </h2>
       {children}
     </section>
@@ -167,6 +176,7 @@ function WeekSection({
   onFocused: () => void
 }) {
   const headingId = useId()
+  const section = weekSection(week)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (focus) {
@@ -181,9 +191,13 @@ function WeekSection({
   const editor = useWeekEditor(week, options.data, heading)
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
+    <section
+      id={section.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Week of {formatDay(week.week_start)} to {formatDay(week.week_end)}
+        {section.name}
       </h2>
       {options.isError && (
         <Problem
