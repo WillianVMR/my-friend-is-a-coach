@@ -17371,6 +17371,9 @@ fields: the athlete's events of that day that are not set aside, by priority, A 
 then by name, each with `id`, `name`, `priority`, `discipline` and `state`, `in_force`
 or `past` (4.1). One query more, of a few columns; a marker goal is not listed.
 
+Since 2026-12-22 each day of `GET /calendar` has `when`, after its `day`: `past`, `today`
+or `to_come`, the day against `today` in the athlete's time zone (4.1).
+
 **`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
 and both included, for a period of at most 92 days. The answer is always whole
 weeks: every week that shares a day with the period, each with its seven days, the

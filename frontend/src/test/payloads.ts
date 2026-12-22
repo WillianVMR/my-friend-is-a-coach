@@ -1,5 +1,6 @@
 import type { LoadDay } from '../api/stats'
 import type { CalendarWeek } from '../api/types'
+import { calendarExample } from './examples'
 
 /** `count` made-up days in a row, oldest first, the last of them `lastDay`. */
 export function loadDays(count: number, lastDay = '2026-11-30'): LoadDay[] {
@@ -18,7 +19,10 @@ export function loadDays(count: number, lastDay = '2026-11-30'): LoadDay[] {
   })
 }
 
-/** The week that starts on `monday` (YYYY-MM-DD), with nothing in it. */
+/**
+ * The week that starts on `monday` (YYYY-MM-DD), with nothing in it, its days
+ * against the today of the Calendar's example, as the server says them.
+ */
 export function emptyWeek(monday: string): CalendarWeek {
   const start = Date.parse(`${monday}T00:00:00Z`)
   const days = Array.from({ length: 7 }, (_, index) =>
@@ -38,6 +42,17 @@ export function emptyWeek(monday: string): CalendarWeek {
       as_of: null,
     },
     planned: null,
-    days: days.map((day) => ({ day, events: [], planned: [], activities: [] })),
+    days: days.map((day) => ({
+      day,
+      when:
+        day === calendarExample.today
+          ? 'today'
+          : day < calendarExample.today!
+            ? 'past'
+            : 'to_come',
+      events: [],
+      planned: [],
+      activities: [],
+    })),
   }
 }
