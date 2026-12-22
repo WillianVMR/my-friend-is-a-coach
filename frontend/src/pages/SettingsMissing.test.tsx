@@ -195,7 +195,7 @@ describe('what is still missing before a week can be generated', () => {
       within(block()).getByRole('link', {
         name: 'Generate it on the Planning screen',
       }),
-    ).toHaveAttribute('href', '/planning')
+    ).toHaveAttribute('href', '/planning#generate')
     expect(within(block()).queryByRole('list')).toBeNull()
   })
 

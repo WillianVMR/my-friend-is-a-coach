@@ -35,6 +35,7 @@ import type {
   CoachTokens,
   ConversationDetail,
   Conversations,
+  CalendarDay,
   CalendarWeek,
   CopyChoice,
   CurvePoint,
@@ -1626,10 +1627,12 @@ function calendarWeek(
   inputs: Inputs,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
-  const days = Array.from({ length: 7 }, (_, offset) => {
+  const days = Array.from({ length: 7 }, (_, offset): CalendarDay => {
     const day = dayAt(monday + offset * DAY_MS)
+    const passed = startOf(day) - startOf(dayBefore(0))
     return {
       day,
+      when: passed === 0 ? 'today' : passed < 0 ? 'past' : 'to_come',
       events: eventsOnCalendar(inputs, day),
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
       activities: activitiesOn(day, sports, weighted, scene),
@@ -7216,8 +7219,10 @@ const MISSING_SENTENCES: Record<MissingCase, string> = {
 }
 const NOTHING_FITS =
   'No session of this phase fits the windows of the weekly template.'
-const LIMITED_BY_WINDOWS = 'The easy riding stops at what the windows hold.'
-const LIMITED_BY_TARGET = "The easy riding stops at the week's target load."
+const LIMITED_BY_WINDOWS =
+  'No more easy riding fits in your availability windows.'
+const LIMITED_BY_TARGET =
+  'More easy riding would take the week over its target load.'
 const REASONS = {
   key: "One of the week's key sessions.",
   long: "The week's long ride.",
@@ -7419,7 +7424,7 @@ const REASONS_BY_SPORT = {
 
 /** The server's sentence for a week of several sports, copied from `app/planner/week.py`. */
 const LIMITED_BY_WINDOWS_OF_SEVERAL =
-  'The easy sessions stop at what the windows hold.'
+  'No more easy training fits in your availability windows.'
 
 /** One invented session of any sport on the day `offset` days after the Monday. */
 function sportSession(
@@ -11827,8 +11832,8 @@ function applyAdaptation(
  *   M       four sessions, 45 + 75 + 60 + 90 = 270 min = 16,200 s, load
  *           32.5 + 82.5 + 71 + 75 = 261.0; low 45 + 51 + 28 + 90 = 214 min,
  *           moderate 32, high 24 (214 + 32 + 24 = 270); against the base
- *           phase: low 214/270 = 0.793, under its least 0.80; moderate
- *           32/270 = 0.119, over its most 0.10; high 24/270 = 0.089, within
+ *           phase: low 214/270 = 0.793, below its range from 0.80; moderate
+ *           32/270 = 0.119, above its range to 0.10; high 24/270 = 0.089, within
  *           0.05 to 0.15. Monday's session has passed with nothing done, and
  *           Tuesday, Thursday and Saturday have an activity too
  *   M + 7   the scene's plan: four sessions, 75 + 60 + 180 + 90 = 405 min =
@@ -16101,11 +16106,12 @@ const NOTHING_TO_WRITE: Partial<
 
 /** The rules' sentences, copied from `app/adaptation/weekly.py`. */
 const RAISE_HELD =
-  'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.'
+  'The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.'
 const ADVANCES =
-  'Enough sessions at this level counted: the template moves to its next level.'
-const HOLDS =
-  'Not enough sessions at this level counted yet: the template holds its level.'
+  'Enough sessions at this level count, so the level goes up by one.'
+const HOLDS = 'The level stays the same until enough sessions count.'
+const WHAT_COUNTS =
+  'A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.'
 
 /** A made-up id of the report part, numbered. */
 const reportId = (serial: number) =>
@@ -16348,6 +16354,7 @@ function inventedReport(
       },
       ...(paces ? PACE_PROPOSALS : []),
     ],
+    what_counts: WHAT_COUNTS,
     levels: { bike_short_intervals: 2 },
   }
 }

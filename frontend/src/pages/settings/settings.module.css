@@ -1,5 +1,10 @@
-.section {
+/* The sections, and the links to them, are of one width. */
+.section,
+.onThisPage {
   max-width: 44rem;
+}
+
+.section {
   margin-top: 2rem;
   padding: 1.25rem;
   border: 1px solid var(--line);
@@ -617,41 +622,6 @@
   outline-offset: 2px;
 }
 
-/* --- the links to the sections -------------------------------------------- */
-
-.onThisPage {
-  max-width: 44rem;
-  margin-top: 0.5rem;
-}
-
-.onThisPageName {
-  margin: 0 0 0.25rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
-.onThisPage ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Tall enough for a thumb, and the lane's color like the other links. */
-.onThisPage a {
-  display: inline-block;
-  padding: 0.5rem 0;
-  color: var(--lane);
-  font-weight: 600;
-}
-
-.onThisPage a:hover {
-  color: var(--lane-deep);
-}
-
 /* --- what is still missing before a week can be generated ----------------- */
 
 /* Each sentence a link, tall enough for a thumb. */
@@ -1019,17 +989,24 @@
   font-size: 0.9375rem;
 }
 
-.methodologyHolds {
+/* A part of a section that is closed until it is asked for. */
+.fold {
   margin-top: 1rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--line);
 }
 
-.methodologyHolds summary {
+.fold summary {
   /* Tall enough for a thumb. */
   padding: 0.375rem 0;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* A heading that is the summary: beside its marker, not under it. */
+.fold summary > h3 {
+  display: inline;
+  margin: 0;
 }
 
 .methodologyDetail {

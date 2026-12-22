@@ -166,50 +166,40 @@ SENTENCES: dict[RefusalCase, str] = {
     "no_week_passes": "No week that the windows can hold passes the methodology's rules.",
 }
 
-# One fixed sentence for each thing that stops the easy riding (spec 10.2, "What
-# stopped it"), with no number and nothing of the athlete's. `windows` is also
-# what an empty week says, and what a rule about where sessions go says. The
-# values were decided by the athlete on 2026-12-03; the sentences are a ruling
-# of the planner of step 11 of stage 2.
-LIMITED_BY: dict[LimitedBy, str] = {
-    "target": "The easy riding stops at the week's target load.",
-    "hours": "The easy riding stops at the weekly hours.",
-    "windows": "The easy riding stops at what the windows hold.",
-    "distribution": (
-        "The easy riding stops where the methodology's shares of time in each zone allow no more."
-    ),
-    "ramp": "The easy riding stops at the most fitness may rise in a week.",
-}
 
-
-def _limited_by_of(subject: str, stops: str) -> dict[LimitedBy, str]:
-    """The five sentences of `LIMITED_BY` said of another subject."""
+def _limited_by_of(training: str) -> dict[LimitedBy, str]:
+    """One fixed sentence for each thing that stops the easy `training` (spec 10.2, "What
+    stopped it"), with no number and nothing of the athlete's. `windows` is also what an
+    empty week says, and what a rule about where sessions go says. The values were
+    decided by the athlete on 2026-12-03; the words are of the plain-words pass of
+    2026-12-22."""
     return {
-        "target": f"{subject} {stops} at the week's target load.",
-        "hours": f"{subject} {stops} at the weekly hours.",
-        "windows": f"{subject} {stops} at what the windows hold.",
+        "target": f"More {training} would take the week over its target load.",
+        "hours": f"More {training} would take the week over your weekly hours.",
+        "windows": f"No more {training} fits in your availability windows.",
         "distribution": (
-            f"{subject} {stops} where the methodology's shares of time in each zone allow no more."
+            f"More {training} would break the methodology's shares of time in each zone."
         ),
-        "ramp": f"{subject} {stops} at the most fitness may rise in a week.",
+        "ramp": f"More {training} would raise fitness faster than the methodology allows.",
     }
 
 
+LIMITED_BY: dict[LimitedBy, str] = _limited_by_of("easy riding")
 # The same sentences for a week of one sport, of each sport, and for a week of
 # several sports: a ruling of the planner of step 9 of stage 3. The bike's are
 # `LIMITED_BY` itself.
 _LIMITED_BY_OF_SPORT: dict[Sport, dict[LimitedBy, str]] = {
     "bike": LIMITED_BY,
-    "run": _limited_by_of("The easy running", "stops"),
-    "swim": _limited_by_of("The easy swimming", "stops"),
+    "run": _limited_by_of("easy running"),
+    "swim": _limited_by_of("easy swimming"),
 }
-_LIMITED_BY_OF_SEVERAL: dict[LimitedBy, str] = _limited_by_of("The easy sessions", "stop")
+_LIMITED_BY_OF_SEVERAL: dict[LimitedBy, str] = _limited_by_of("easy training")
 
 
 def limited_by_sentence(case: LimitedBy, sports: Sequence[Sport]) -> str:
     """The fixed sentence of what stopped the easy training of a week planned for `sports`:
     for one sport, `LIMITED_BY`'s sentence said of easy riding, running or swimming; for
-    several, of the easy sessions. No sport is a ValueError."""
+    several, of easy training. No sport is a ValueError."""
     if not sports:
         raise ValueError("a week is planned for one sport or more")
     if len(sports) == 1:

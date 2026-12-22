@@ -317,8 +317,7 @@ function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
       onTurn={(on) => change({ load: { ...draft.load, on } })}
       off={
         <p className={styles.briefOff}>
-          {formatNumber(methodology)}, set by{' '}
-          {SET_BY_NAMES[set_by].toLowerCase()}.
+          {formatNumber(methodology)}, set by {SET_BY_NAMES[set_by]}.
         </p>
       }
     >

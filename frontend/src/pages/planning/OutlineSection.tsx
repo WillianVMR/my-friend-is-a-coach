@@ -2,11 +2,14 @@ import { useId } from 'react'
 import type { StoredPlan } from '../../api/types'
 import { formatDay, formatDays, formatNumber } from '../../format'
 import styles from './planning.module.css'
+import { SECTIONS } from './sections'
 import {
   KIND_NAMES,
   laterEventInWords,
   PHASE_NAMES,
+  SET_BY_LABEL,
   SET_BY_NAMES,
+  standingAlone,
   phaseInWords,
   planEventInWords,
   planMarkerBesideEventSentence,
@@ -24,9 +27,13 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
   const phasesId = useId()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
-        The outline
+    <section
+      id={SECTIONS.outline.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        {SECTIONS.outline.name}
       </h2>
       <p className={styles.says}>
         {plan.event !== null
@@ -86,7 +93,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
               <th scope="col">Kind</th>
               <th scope="col">Days planned</th>
               <th scope="col">Target load</th>
-              <th scope="col">Set by</th>
+              <th scope="col">{SET_BY_LABEL}</th>
               <th scope="col">Generated</th>
             </tr>
           </thead>
@@ -101,7 +108,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
                 <td>{KIND_NAMES[week.kind]}</td>
                 <td>{week.planned_days}</td>
                 <td>{formatNumber(week.target_load)}</td>
-                <td>{SET_BY_NAMES[week.set_by]}</td>
+                <td>{standingAlone(SET_BY_NAMES[week.set_by])}</td>
                 <td>{week.generated ? 'Yes' : 'No'}</td>
               </tr>
             ))}

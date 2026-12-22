@@ -13,8 +13,8 @@ on a narrower one. It stays open with its conversation from one screen to the ne
 You write a message, the reply comes in as it is written, with what the coach read,
 and Stop ends a turn. Conversations are kept until you delete them. The coach is not
 told which screen is open. The **Coach** section of Settings says whether the coach
-is connected, the provider and the model, the turns of the day, and what talking to
-it sends. When the chosen methodology has coach notes, prose written from its
+is connected, the provider and the model, the turns of the day, and, once you open
+the list, what talking to it sends. When the chosen methodology has coach notes, prose written from its
 sources and accepted by the athlete (spec 9.2), the coach is sent them with its
 instructions.
 
@@ -109,7 +109,8 @@ page wins over it.
 
 **What leaves the application.** Each turn sends Anthropic what this list says,
 word for word as `GET /api/v1/coach` gives it (`sent_to_provider` in
-`backend/app/api/coach.py`) and the Coach section of Settings shows it. With every
+`backend/app/api/coach.py`) and the Coach section of Settings shows it, under "What
+talking to the coach sends". With every
 turn:
 
 - Your messages to the coach, its earlier replies in the same conversation, and the

@@ -156,7 +156,7 @@
                 "share": 1.0
               }
             ],
-            "limited_by": "The easy riding stops at the week's target load.",
+            "limited_by": "More easy riding would take the week over its target load.",
             "left_out": [],
             "sessions": [
               {

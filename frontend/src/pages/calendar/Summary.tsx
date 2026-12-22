@@ -36,7 +36,14 @@ interface Figure {
  * says so in one sentence with the way to Planning, where they are listed
  * (step 12 of stage 3). It counts nothing and lists nothing.
  */
-export function Summary({ week }: { week: CalendarWeek }) {
+export function Summary({
+  week,
+  ruleAbove = false,
+}: {
+  week: CalendarWeek
+  /** The phone's week says the broken rule above its days, so not here again. */
+  ruleAbove?: boolean
+}) {
   const { summary, planned } = week
   const nothing = summary.activities === 0 && summary.as_of === null
 
@@ -78,16 +85,20 @@ export function Summary({ week }: { week: CalendarWeek }) {
           {planned.intensity !== null && (
             <Intensity intensity={planned.intensity} />
           )}
-          {planned.warnings.length > 0 && (
-            <p className={styles.breaks}>
-              This week breaks a rule.{' '}
-              <Link to="/planning">See it on Planning</Link>
-            </p>
-          )}
+          {!ruleAbove && <BreaksARule week={week} />}
         </>
       )}
     </div>
   )
+}
+
+/** That a generated week breaks a rule, and the way to where it is listed. */
+export function BreaksARule({ week }: { week: CalendarWeek }) {
+  return week.planned !== null && week.planned.warnings.length > 0 ? (
+    <p className={styles.breaks}>
+      This week breaks a rule. <Link to="/planning">See it on Planning</Link>
+    </p>
+  ) : null
 }
 
 /** The planned side: how many sessions, their time and their load. */
@@ -98,13 +109,14 @@ const plannedFigures = (planned: WeekPlanned): Figure[] => [
 ]
 
 /** What was done: the activities that count, their time and load, and whose loads. */
-const done = (summary: WeekSummary): Figure[] => [
+const done = ({ load_sources, ...summary }: WeekSummary): Figure[] => [
   { name: 'Activities', value: String(summary.activities) },
   { name: 'Time', value: formatHours(summary.seconds) },
   { name: 'Load', value: formatNumber(summary.load) },
   {
-    name: 'Our loads',
-    value: `${summary.load_sources.ours} of ${summary.load_sources.total}`,
+    // The loads our own formulas produced; the others are Intervals.icu's.
+    name: 'Worked out here',
+    value: `${load_sources.ours} of ${load_sources.total}`,
     aside: true,
   },
 ]

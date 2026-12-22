@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Plan,
   PlannedWeek,
@@ -308,13 +308,13 @@ describe('the week', () => {
       ['Phase', 'Base'],
       ['Kind', 'Build'],
       ['Target load', '380.0'],
-      ['Set by', 'The progression'],
+      ['Target load set by', "The plan's progression"],
       ['Planned load', '274.0'],
       ['Time', '5 h 0 min'],
     ])
     expect(
       within(region).getByText(
-        'The easy riding stops at what the windows hold.',
+        'No more easy riding fits in your availability windows.',
       ),
     ).toBeInTheDocument()
     expect(within(region).queryByText(/above its target/i)).toBeNull()
@@ -435,7 +435,8 @@ describe('the week', () => {
           above_target: true,
           limited_by: {
             case: 'target',
-            sentence: "The easy riding stops at the week's target load.",
+            sentence:
+              'More easy riding would take the week over its target load.',
           },
         }),
       ),
@@ -444,7 +445,7 @@ describe('the week', () => {
     const region = await weekRegion()
     expect(
       within(region).queryByText(
-        "The easy riding stops at the week's target load.",
+        'More easy riding would take the week over its target load.',
       ),
     ).toBeNull()
   })
@@ -947,13 +948,45 @@ describe('the outline', () => {
         'Kind',
         'Days planned',
         'Target load',
-        'Set by',
+        'Target load set by',
         'Generated',
       ],
-      ['7 Dec 2026', 'Base', 'Build', '7', '380.0', 'The progression', 'Yes'],
-      ['14 Dec 2026', 'Base', 'Build', '7', '400.5', 'The progression', 'No'],
-      ['21 Dec 2026', 'Taper', 'Taper', '7', '0.0', 'The ceiling', 'No'],
-      ['28 Dec 2026', 'Taper', 'Taper', '6', '0.0', 'The ceiling', 'No'],
+      [
+        '7 Dec 2026',
+        'Base',
+        'Build',
+        '7',
+        '380.0',
+        "The plan's progression",
+        'Yes',
+      ],
+      [
+        '14 Dec 2026',
+        'Base',
+        'Build',
+        '7',
+        '400.5',
+        "The plan's progression",
+        'No',
+      ],
+      [
+        '21 Dec 2026',
+        'Taper',
+        'Taper',
+        '7',
+        '0.0',
+        'The most your availability holds',
+        'No',
+      ],
+      [
+        '28 Dec 2026',
+        'Taper',
+        'Taper',
+        '6',
+        '0.0',
+        'The most your availability holds',
+        'No',
+      ],
     ])
   })
 })
@@ -1438,7 +1471,7 @@ describe('generating', () => {
 })
 
 describe('the page', () => {
-  it('has one title and its sections in order: the weekly report, Generate, the week, Publish, the outline, what it was made from', async () => {
+  it('has one title and opens on the week: then Publish, the weekly report, Generate, the outline, what it was made from', async () => {
     await open()
     await weekRegion()
 
@@ -1452,13 +1485,252 @@ describe('the page', () => {
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
     ).toEqual([
+      FIRST_WEEK,
+      'Publish',
       'Weekly report',
       'Generate',
-      FIRST_WEEK,
+      'The outline',
+      'Made from',
+    ])
+  })
+})
+
+describe('the order of the sections and the links to them', () => {
+  const headings = () =>
+    screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+  const row = () => screen.getByRole('navigation', { name: 'On this page' })
+  const links = () =>
+    within(row())
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')])
+  const headingOf = (name: string) =>
+    screen.getByRole('heading', { level: 2, name })
+  const FAILED = () =>
+    Response.json({ detail: 'Internal Server Error' }, { status: 500 })
+
+  const scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled.mockClear()
+    // jsdom has none of its own.
+    Element.prototype.scrollIntoView = scrolled
+  })
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+
+  /** Every link leads to the section whose heading has its name. */
+  function expectLinksToFit() {
+    expect(links().map(([name]) => name)).toEqual(headings())
+    for (const [name, href] of links()) {
+      expect(document.getElementById(href!.slice(1))).toBe(
+        screen.getByRole('region', { name: name! }),
+      )
+    }
+  }
+
+  it('lists what is drawn, in the page’s order, under the title', async () => {
+    await open()
+    await weekRegion()
+
+    expect(links()).toEqual([
+      [FIRST_WEEK, '#week-2026-12-07'],
+      ['Publish', '#publish'],
+      ['Weekly report', '#report'],
+      ['Generate', '#generate'],
+      ['The outline', '#outline'],
+      ['Made from', '#made-from'],
+    ])
+    expectLinksToFit()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Planning' })
+        .nextElementSibling,
+    ).toBe(row())
+  })
+
+  it('lists each of two weeks by its own name', async () => {
+    await open({ [WEEKS]: json(planWeeksExample) })
+    await weekRegion()
+
+    expect(links().slice(0, 3)).toEqual([
+      [FIRST_WEEK, '#week-2026-12-07'],
+      ['Week of 14 Dec 2026 to 20 Dec 2026', '#week-2026-12-14'],
+      ['Publish', '#publish'],
+    ])
+    expectLinksToFit()
+  })
+
+  it('opens on the report and Generate while a plan has no week here', async () => {
+    await open({ [WEEKS]: json({ weeks: [] }) })
+
+    expect(headings()).toEqual([
+      'Weekly report',
+      'Generate',
+      'This week and next',
       'Publish',
       'The outline',
       'Made from',
     ])
+    expectLinksToFit()
+  })
+
+  it('lists three sections with no plan', async () => {
+    await open({ [PLAN]: json(READY) })
+
+    expect(headings()).toEqual([
+      'Weekly report',
+      'Generate',
+      'This week and next',
+    ])
+    expectLinksToFit()
+  })
+
+  it('has no links before anything has come in', async () => {
+    await open({ [PLAN]: json(NO_ATHLETE) })
+
+    expect(
+      screen.queryByRole('navigation', { name: 'On this page' }),
+    ).toBeNull()
+  })
+
+  it('draws no section until the weeks have answered', async () => {
+    let answer: (response: Response) => void = () => {}
+    backend({
+      [WEEKS]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    renderApp('/planning')
+
+    await screen.findByRole('heading', { level: 1, name: 'Planning' })
+    await waitFor(() => expect(screen.getByText('Loading…')).toBeVisible())
+    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([])
+
+    answer(Response.json(ONE_WEEK))
+    await weekRegion()
+    expect(headings()[0]).toBe(FIRST_WEEK)
+  })
+
+  it('puts weeks that cannot be read first, asked once, and keeps the page while they are asked again', async () => {
+    const user = userEvent.setup()
+    let answer = FAILED
+    const calls = await open({
+      [WEEKS]: () => answer(),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    const region = await screen.findByRole('region', {
+      name: 'This week and next',
+    })
+    expect(headings().slice(0, 3)).toEqual([
+      'This week and next',
+      'Publish',
+      'Weekly report',
+    ])
+    expectLinksToFit()
+    const before = asked(calls, WEEKS_PATH).length
+    expect(before).toBe(1)
+
+    const generate = generateBlock()
+    answer = json(ONE_WEEK)
+    await user.click(within(region).getByRole('button', { name: 'Try again' }))
+    await weekRegion()
+    // The same block all along: what it holds was not lost.
+    expect(generateBlock()).toBe(generate)
+  })
+
+  it('moves the focus to a section’s heading on a click, each time', async () => {
+    const user = userEvent.setup()
+    await open()
+    await weekRegion()
+
+    for (const [name] of links()) {
+      scrolled.mockClear()
+      await user.click(within(row()).getByRole('link', { name: name! }))
+      expect(headingOf(name!)).toHaveFocus()
+      expect(scrolled.mock.contexts).toEqual([
+        screen.getByRole('region', { name: name! }),
+      ])
+    }
+    await user.click(within(row()).getByRole('link', { name: 'Publish' }))
+    await user.click(within(row()).getByRole('link', { name: 'Publish' }))
+    expect(headingOf('Publish')).toHaveFocus()
+  })
+
+  it('leads from the week that is not there to Generate', async () => {
+    const user = userEvent.setup()
+    await open({ [PLAN]: json(READY) })
+
+    const link = within(
+      screen.getByRole('region', { name: 'This week and next' }),
+    ).getByRole('link', { name: 'Generate one' })
+    expect(link).toHaveAttribute('href', '#generate')
+    await user.click(link)
+
+    expect(headingOf('Generate')).toHaveFocus()
+    expect(scrolled.mock.contexts).toEqual([generateBlock()])
+  })
+
+  it.each([
+    ['publish', 'Publish'],
+    ['generate', 'Generate'],
+    ['week-2026-12-07', FIRST_WEEK],
+  ])('lands on the section when opened at #%s', async (id, name) => {
+    backend()
+    renderApp(`/planning#${id}`)
+
+    await waitFor(() => expect(scrolled).toHaveBeenCalled())
+    expect(scrolled.mock.contexts).toEqual([
+      screen.getByRole('region', { name }),
+    ])
+    expect(headingOf(name)).toHaveFocus()
+  })
+
+  it('does nothing for an address that names no section', async () => {
+    backend()
+    renderApp('/planning#nowhere')
+    await publishRegion()
+    await weekRegion()
+
+    expect(scrolled).not.toHaveBeenCalled()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('opens on the week once Generate makes one, the focus on its heading, even when the address named a section not there yet', async () => {
+    const user = userEvent.setup()
+    backend({ [PLAN]: json(READY), [GENERATE]: json(planExample) })
+    renderApp('/planning#publish')
+    await user.click(
+      await within(
+        await screen.findByRole('region', { name: 'Generate' }),
+      ).findByRole('button', { name: 'Generate' }),
+    )
+
+    await weekRegion()
+    await publishRegion()
+    expect(headings().slice(0, 4)).toEqual([
+      FIRST_WEEK,
+      'Publish',
+      'Weekly report',
+      'Generate',
+    ])
+    expectLinksToFit()
+    expect(headingOf(FIRST_WEEK)).toHaveFocus()
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  it('keeps the focus on Publish’s heading after a publish, whatever section the address names', async () => {
+    const user = userEvent.setup()
+    await open({ [PUBLISH]: json(publishRunExample) })
+    await publishRegion()
+    await user.click(within(row()).getByRole('link', { name: 'Generate' }))
+    await user.click(
+      within(publishBlock()).getByRole('button', { name: /^Publish/ }),
+    )
+
+    await waitFor(() => expect(headingOf('Publish')).toHaveFocus())
+    await publishRegion()
+    expect(headingOf('Publish')).toHaveFocus()
+    expect(scrolled).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -1884,7 +2156,7 @@ const SEVERAL: Partial<PlannedWeek> = {
   ],
   limited_by: {
     case: 'windows',
-    sentence: 'The easy sessions stop at what the windows hold.',
+    sentence: 'No more easy training fits in your availability windows.',
   },
   sessions: [
     planWeeksExample.weeks[0]!.sessions[0]!,
@@ -2119,7 +2391,7 @@ describe('a week of several sports', () => {
     ])
     expect(
       within(region).getByText(
-        'The easy sessions stop at what the windows hold.',
+        'No more easy training fits in your availability windows.',
       ),
     ).toBeInTheDocument()
   })
@@ -2359,11 +2631,11 @@ describe('this week and next week (step 12 of stage 3)', () => {
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
     ).toEqual([
-      'Weekly report',
-      'Generate',
       FIRST_WEEK,
       NEXT_WEEK,
       'Publish',
+      'Weekly report',
+      'Generate',
       'The outline',
       'Made from',
     ])

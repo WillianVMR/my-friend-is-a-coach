@@ -237,6 +237,10 @@ class AdaptationReportAnswer(BaseModel):
     # proposal when one stands, then the run's threshold pace proposal and the swim's CSS
     # proposal when each stands.
     changes: list[Change]
+    # What makes a session count towards a template's level, a fixed sentence
+    # (`app.adaptation.weekly.COUNTS_SENTENCE`); null with no template's change, and in a
+    # report stored before 2026-12-22, which holds none.
+    what_counts: str | None
     # The levels Generate would take, by template id.
     levels: dict[str, int]
 
@@ -469,6 +473,7 @@ def answer_of(
                 else {**one, "name": template_name(loaded, one["template_id"])}
                 for one in content["changes"]
             ],
+            "what_counts": content.get("what_counts"),
             "levels": content["levels"],
         }
     )

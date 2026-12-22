@@ -176,7 +176,7 @@ function Series({
       {series.last_day && (
         <p className={styles.note}>
           Up to {formatDay(series.last_day)}, the day of the last sync.{' '}
-          <Link to="/settings">Sync on the Settings screen</Link>
+          <Link to="/settings#intervals">Sync on the Settings screen</Link>
         </p>
       )}
 

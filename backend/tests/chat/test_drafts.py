@@ -75,7 +75,7 @@ BUILT = ProposeResult(
         load=80.0,
         planned_seconds=3600,
         by_sport=[DraftSportSum(sport="bike", planned_seconds=3600, load=80.0, share=1.0)],
-        limited_by="The easy riding stops at the week's target load.",
+        limited_by="More easy riding would take the week over its target load.",
         left_out=[],
         sessions=[SESSION],
     ),
@@ -249,7 +249,7 @@ OLDER = json.dumps(
             "load": 80.0,
             "planned_seconds": 3600,
             "by_sport": [{"sport": "bike", "planned_seconds": 3600, "load": 80.0, "share": 1.0}],
-            "limited_by": "The easy riding stops at the week's target load.",
+            "limited_by": "More easy riding would take the week over its target load.",
             "left_out": [],
             "sessions": [
                 {

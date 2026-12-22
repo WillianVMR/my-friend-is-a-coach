@@ -48,6 +48,12 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   })
 }
 
+/** Press the group the five data checks are in: closed when the page opens. */
+async function pressChecks() {
+  const summary = await screen.findByText('The five checks')
+  await userEvent.setup().click(summary)
+}
+
 async function fitnessSection() {
   return screen.findByRole('region', { name: 'Fitness, fatigue and form' })
 }
@@ -243,7 +249,7 @@ describe('the chart of fitness, fatigue and form', () => {
       within(section).getByRole('link', {
         name: 'Sync on the Settings screen',
       }),
-    ).toHaveAttribute('href', '/settings')
+    ).toHaveAttribute('href', '/settings#intervals')
   })
 
   it('gives the same days as a table, newest first', async () => {
@@ -618,6 +624,133 @@ describe('the power curve', () => {
   })
 })
 
+describe('the group of the data checks', () => {
+  const group = () => screen.findByRole('region', { name: 'Data checks' })
+  const fold = async () =>
+    within(await group())
+      .getByText('The five checks')
+      .closest('details')!
+  const asked = (calls: ReturnType<typeof backend>) =>
+    calls
+      .map((call) => call.path)
+      .filter((path) => path !== '/api/v1/auth/me')
+      .toSorted()
+
+  const CHARTS = [
+    '/api/v1/athlete/thresholds',
+    '/api/v1/stats/load?sport=all',
+    '/api/v1/stats/power-curve',
+  ]
+  const CHECKS = [
+    '/api/v1/stats/data-check',
+    '/api/v1/stats/data-check/power-curve',
+  ]
+
+  /** The three charts, each with its answer. */
+  async function chartsDrawn() {
+    for (const name of [
+      'Thresholds over time',
+      'Fitness, fatigue and form',
+      'Power curve',
+    ]) {
+      const section = await screen.findByRole('region', { name })
+      await within(section).findByRole('slider')
+    }
+  }
+
+  it('is closed when the page opens, last on it, and asks for nothing', async () => {
+    // No route for either data check: asking for one would fail the test.
+    const calls = stubBackend({
+      [ME]: loggedIn,
+      [LOAD]: json(loadExample),
+      [POWER_CURVE]: json(powerCurveExample),
+      [THRESHOLDS]: json(thresholdsExample),
+    })
+    renderApp('/statistics')
+    await chartsDrawn()
+
+    expect(await fold()).not.toHaveAttribute('open')
+    expect(
+      within(await group()).getByText(
+        "Our numbers beside Intervals.icu's. Opening this asks Intervals.icu for its power curve.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'Thresholds over time',
+      'Fitness, fatigue and form',
+      'Power curve',
+      'Data checks',
+    ])
+    expect(screen.queryByText(/^Data check:/)).toBeNull()
+    expect(asked(calls)).toEqual(CHARTS)
+  })
+
+  it('asks for both once opened, and holds the five checks in their order', async () => {
+    const calls = backend({})
+    renderApp('/statistics')
+    await chartsDrawn()
+    await pressChecks()
+
+    const section = await group()
+    expect(await fold()).toHaveAttribute('open')
+    expect(
+      await within(section).findByRole('table', {
+        name: 'Best power over all rides',
+      }),
+    ).toBeVisible()
+    expect(
+      within(section)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'Data check: fitness and fatigue',
+      'Data check: rides',
+      'Data check: runs and swims',
+      'Data check: grade-adjusted pace',
+      'Data check: heart-rate load',
+    ])
+    expect(
+      within(
+        within(section).getByRole('region', { name: 'Data check: rides' }),
+      ).getByRole('heading', { level: 4, name: 'Power curve' }),
+    ).toBeInTheDocument()
+    expect(asked(calls)).toEqual([...CHARTS, ...CHECKS].toSorted())
+  })
+
+  it('keeps what it holds when closed, and asks for nothing when opened again', async () => {
+    const user = userEvent.setup()
+    const calls = backend({})
+    renderApp('/statistics')
+    await pressChecks()
+    const rides = await screen.findByRole('region', {
+      name: 'Data check: rides',
+    })
+    await within(rides).findByRole('table', {
+      name: 'Best power over all rides',
+    })
+    await user.click(
+      within(rides).getByRole('button', { name: 'Show all 3 rides' }),
+    )
+    const table = within(rides).getByRole('table', {
+      name: 'All rides compared',
+    })
+    const before = calls.length
+
+    await pressChecks()
+    expect(await fold()).not.toHaveAttribute('open')
+    expect(table).toBeInTheDocument()
+    expect(table).not.toBeVisible()
+
+    await pressChecks()
+    expect(table).toBeVisible()
+    expect(calls).toHaveLength(before)
+  })
+})
+
 describe('the data check of the days', () => {
   async function checkSection() {
     return screen.findByRole('region', {
@@ -634,6 +767,7 @@ describe('the data check of the days', () => {
   async function open(check = dataCheckExample) {
     backend({ [DATA_CHECK]: json(check) })
     renderApp('/statistics')
+    await pressChecks()
     const section = await checkSection()
     await within(section).findByRole('group', {
       name: "Days within 1.0 of Intervals.icu's",
@@ -832,6 +966,7 @@ describe('the data check of the days', () => {
     })
 
     renderApp('/statistics')
+    await pressChecks()
 
     expect(
       await within(await checkSection()).findByRole('alert'),
@@ -863,6 +998,7 @@ describe('the data check of the rides', () => {
   async function open(routes = {}) {
     const calls = backend(routes)
     renderApp('/statistics')
+    await pressChecks()
     const section = await ridesSection()
     await within(section).findByRole('group', {
       name: 'Rides that agree with Intervals.icu',
@@ -1352,6 +1488,7 @@ describe('the data check of the runs and swims', () => {
   async function open(routes = {}) {
     backend(routes)
     renderApp('/statistics')
+    await pressChecks()
     const section = await pacedSection()
     await within(section).findByRole('group', { name: GROUP })
     return section
@@ -1363,18 +1500,6 @@ describe('the data check of the runs and swims', () => {
       ...dataCheckExample,
       runs_and_swims: { ...paced, ...changes },
     }),
-  })
-
-  it('stands after the data check of the rides', async () => {
-    await open()
-
-    const headings = screen
-      .getAllByRole('heading', { level: 2 })
-      .map((heading) => heading.textContent)
-    expect(headings.slice(-4, -2)).toEqual([
-      'Data check: rides',
-      'Data check: runs and swims',
-    ])
   })
 
   it('counts the runs and the swims apart, in the tolerance the backend gives', async () => {
@@ -1579,6 +1704,7 @@ describe('the data check of grade-adjusted pace', () => {
   async function open(routes = {}) {
     backend(routes)
     renderApp('/statistics')
+    await pressChecks()
     const section = await gradedSection()
     await within(section).findByRole('group', { name: GROUP })
     return section
@@ -1821,6 +1947,7 @@ describe('the data check of the heart-rate loads', () => {
   async function open(routes = {}) {
     backend(routes)
     renderApp('/statistics')
+    await pressChecks()
     const section = await heartRateSection()
     await within(section).findByText(/^Each activity with a heart-rate load/)
     return section
@@ -1835,19 +1962,6 @@ describe('the data check of the heart-rate loads', () => {
   })
 
   const NONE = { compared: 0, agreeing: 0 }
-
-  it('stands after the data check of grade-adjusted pace', async () => {
-    await open()
-
-    const headings = screen
-      .getAllByRole('heading', { level: 2 })
-      .map((heading) => heading.textContent)
-    expect(headings.slice(-3)).toEqual([
-      'Data check: runs and swims',
-      'Data check: grade-adjusted pace',
-      'Data check: heart-rate load',
-    ])
-  })
 
   it('says what is compared, in the tolerance the backend gives', async () => {
     const section = await open()

@@ -242,6 +242,33 @@
   color: var(--danger);
 }
 
+/* What the closed group of checks holds, said while it is closed. */
+.checksLede {
+  max-width: 40rem;
+  margin: 0 0 0.5rem;
+  color: var(--ink-soft);
+}
+
+.checks > summary {
+  /* Tall enough for a thumb. */
+  padding: 0.375rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* One check of the group: set apart by a line, with no frame of its own. */
+.check {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.checkHeading {
+  margin: 0 0 1rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
 /* A part of a section with a life of its own: it loads and fails by itself. */
 .block {
   margin-top: 1.75rem;
@@ -253,6 +280,16 @@
   margin: 0 0 0.5rem;
   font-size: 1.0625rem;
   font-weight: 700;
+}
+
+/* Inside a check a part has no line, which would read as the next check's. */
+.check .block {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.check .subheading {
+  font-size: 1rem;
 }
 
 /* A name in a table of numbers: to the left, and free to take two lines. */

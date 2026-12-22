@@ -31,6 +31,7 @@ from typing import Any, cast
 
 from app.adaptation.matching import ActivityMatch, MatchClass, Matching
 from app.adaptation.weekly import (
+    COUNTS_SENTENCE,
     PROPOSAL_RULE_OF,
     PROPOSAL_SENTENCES,
     Adaptation,
@@ -242,7 +243,8 @@ def report_to_json(report: Report) -> dict[str, Any]:
     Each change is `{"part", "rule", "sentence", ...its facts}`, in the order of
     `Report`'s changes; each proposal is a change only when it stands. A report with no
     run or swim proposal is stored as it was before step A6 of stage 5, so the shape
-    did not change.
+    did not change. `what_counts`, the sentence of what makes a session count, is there
+    only with a template's change; a report stored before 2026-12-22 has none.
     """
     changes: list[dict[str, Any]] = [
         {
@@ -302,6 +304,7 @@ def report_to_json(report: Report) -> dict[str, Any]:
             }
         )
     load = report.load
+    what_counts = {"what_counts": COUNTS_SENTENCE} if report.templates else {}
     return {
         "shape": SHAPE,
         "week": report.week.first_day.isoformat(),
@@ -325,6 +328,7 @@ def report_to_json(report: Report) -> dict[str, Any]:
             for one in report.unplanned
         ],
         "changes": changes,
+        **what_counts,
         "levels": dict(sorted(report.levels.items())),
     }
 

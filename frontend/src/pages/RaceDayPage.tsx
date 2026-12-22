@@ -22,6 +22,7 @@ import styles from './calendar/activity.module.css'
 import own from './calendar/race.module.css'
 import { RaceSteps } from './calendar/RaceSteps'
 import { powerOf, rangeOf, shareOf } from './calendar/raceWords'
+import type { PlanningSectionId } from './planning/sections'
 import { SESSION_SPORTS } from './planning/words'
 import { DISCIPLINE_NAMES, FORMAT_NAMES } from './settings/goalWords'
 import titles from './Screen.module.css'
@@ -110,7 +111,9 @@ function Detail({ race }: { race: RaceDay }) {
           ))}
         </ol>
         <p className={own.settings}>
-          <Link to="/planning">Publish to Intervals.icu from Planning</Link>
+          <Link to={`/planning#${'publish' satisfies PlanningSectionId}`}>
+            Publish to Intervals.icu from Planning
+          </Link>
         </p>
       </section>
 

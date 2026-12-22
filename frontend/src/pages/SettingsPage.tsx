@@ -1,6 +1,6 @@
-import { useId } from 'react'
+import { useArrival } from '../components/arrival'
+import { OnThisPage } from '../components/OnThisPage'
 import titles from './Screen.module.css'
-import { useArrival } from './settings/arrival'
 import { AvailabilitySection } from './settings/AvailabilitySection'
 import { CoachSection } from './settings/CoachSection'
 import { DestinationsSection } from './settings/DestinationsSection'
@@ -14,6 +14,8 @@ import styles from './settings/settings.module.css'
 import { StillMissing } from './settings/StillMissing'
 import { ThresholdsSection } from './settings/ThresholdsSection'
 
+const IDS = SECTIONS.map((section) => section.id)
+
 /**
  * What the application is set up with (spec 4.4). So far that is the
  * connection to Intervals.icu, the athlete's profile (the sports practiced
@@ -23,23 +25,11 @@ import { ThresholdsSection } from './settings/ThresholdsSection'
  * still missing before a week can be generated.
  */
 export function SettingsPage() {
-  const nameId = useId()
-  useArrival()
+  useArrival(IDS)
   return (
     <>
       <h1 className={titles.title}>Settings</h1>
-      <nav aria-labelledby={nameId} className={styles.onThisPage}>
-        <p id={nameId} className={styles.onThisPageName}>
-          On this page
-        </p>
-        <ul>
-          {SECTIONS.map((section) => (
-            <li key={section.id}>
-              <a href={`#${section.id}`}>{section.name}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <OnThisPage sections={SECTIONS} className={styles.onThisPage} />
       <StillMissing />
       <IntervalsSection />
       <ProfileSection />

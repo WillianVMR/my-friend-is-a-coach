@@ -97,13 +97,11 @@ ANOTHER_HASH = "fedcba9876543210" * 4
 
 # The fixed sentences of what limited a week, as the athlete reads them.
 LIMITED_BY = {
-    "target": "The easy riding stops at the week's target load.",
-    "hours": "The easy riding stops at the weekly hours.",
-    "windows": "The easy riding stops at what the windows hold.",
-    "distribution": (
-        "The easy riding stops where the methodology's shares of time in each zone allow no more."
-    ),
-    "ramp": "The easy riding stops at the most fitness may rise in a week.",
+    "target": "More easy riding would take the week over its target load.",
+    "hours": "More easy riding would take the week over your weekly hours.",
+    "windows": "No more easy riding fits in your availability windows.",
+    "distribution": ("More easy riding would break the methodology's shares of time in each zone."),
+    "ramp": "More easy riding would raise fitness faster than the methodology allows.",
 }
 
 
@@ -1900,15 +1898,15 @@ REASON_SENTENCES = {
     ("swim", "fill"): "Easy swimming that brings the week to its load.",
 }
 
-# What limited a week of several sports, said of the easy sessions.
+# What limited a week of several sports, said of easy training.
 LIMITED_BY_OF_SEVERAL = {
-    "target": "The easy sessions stop at the week's target load.",
-    "hours": "The easy sessions stop at the weekly hours.",
-    "windows": "The easy sessions stop at what the windows hold.",
+    "target": "More easy training would take the week over its target load.",
+    "hours": "More easy training would take the week over your weekly hours.",
+    "windows": "No more easy training fits in your availability windows.",
     "distribution": (
-        "The easy sessions stop where the methodology's shares of time in each zone allow no more."
+        "More easy training would break the methodology's shares of time in each zone."
     ),
-    "ramp": "The easy sessions stop at the most fitness may rise in a week.",
+    "ramp": "More easy training would raise fitness faster than the methodology allows.",
 }
 
 

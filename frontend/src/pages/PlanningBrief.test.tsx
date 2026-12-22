@@ -184,7 +184,7 @@ describe('the brief of the week', () => {
     await openBrief(user)
 
     expect(group('Load')).toHaveTextContent(
-      'LoadSet the load477.0, set by the progression.',
+      "LoadSet the load477.0, set by the plan's progression.",
     )
     expect(group('Split')).toHaveTextContent(
       'SplitSet the splitBike 62.5%, Run 37.5%.',
@@ -1374,8 +1374,8 @@ describe('a generated week made with a brief', () => {
       screen.getByRole('region', { name: WEEK }),
     ).getByRole('group', { name: 'The week in numbers' })
     expect(
-      within(numbers).getByText('Set by').nextElementSibling,
-    ).toHaveTextContent("The week's brief")
+      within(numbers).getByText('Target load set by').nextElementSibling,
+    ).toHaveTextContent("This week's brief")
   })
 
   it('says the split it set, by sport', async () => {

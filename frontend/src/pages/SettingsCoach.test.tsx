@@ -130,6 +130,25 @@ describe('the coach, connected', () => {
     expect(sent(section)).toEqual(coachExample.sent_to_provider)
   })
 
+  it('keeps that list closed until its heading is pressed', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open()
+    const heading = within(section).getByRole('heading', {
+      level: 3,
+      name: 'What talking to the coach sends',
+    })
+    const first = within(section).getByText(coachExample.sent_to_provider[0]!)
+    expect(heading.closest('details')).not.toHaveAttribute('open')
+    expect(heading).toBeVisible()
+    expect(first).not.toBeVisible()
+    const before = calls.length
+
+    await user.click(heading)
+
+    expect(first).toBeVisible()
+    expect(calls).toHaveLength(before)
+  })
+
   it('says the readiness verdict is sent and the values it comes from are not', async () => {
     const { section } = await open()
 

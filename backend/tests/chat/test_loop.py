@@ -1358,9 +1358,9 @@ def test_a_summary_of_the_report_with_its_numbers_and_a_ratio_as_a_percent_is_no
     a_stored_report(world)
     reply = (
         "Last week you did 360 of a target of 300, 120% of it. The rule says: The week before"
-        " was above 115% of its target, so the next build week aims at the load done, with no"
-        " raise. Your short intervals counted 2 of 2 and move from level 1 to the next."
-        " Wednesday's ride was partial, at 67% of its planned time."
+        " was above 115% of its target, so a build week right after it aims at the load already"
+        " done, with no raise for that one week. Your short intervals counted 2 of 2 and"
+        " move from level 1 to the next. Wednesday's ride was partial, at 67% of its planned time."
     )
 
     events = world.run(

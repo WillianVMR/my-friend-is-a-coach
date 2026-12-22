@@ -2049,7 +2049,9 @@ both sides on every push.
   (`adapt`), shown only where the options say `adapts`; they repeat the server's
   sentences and preview, and word only their own labels.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
-  after a sync stored and write nothing. Every answer under `/api`, and `/health`,
+  after a sync stored and write nothing. The screen asks the two of the data checks
+  only once their group is first opened (`src/pages/statistics/DataChecks.tsx`),
+  since one of them asks Intervals.icu. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
@@ -2417,12 +2419,20 @@ both sides on every push.
   many loads changed is the server's `loads_changed`, said inside the
   announcement of "Confirmed."; the screen counts nothing itself.
 - The sections of Settings are listed once, in `src/pages/settings/sections.ts`:
-  the links under the title come from it, and `useArrival` (`arrival.ts`) brings
+  the links under the title come from it, and `useArrival`
+  (`src/components/arrival.ts`) brings
   the section an address names (`/settings#goal`) into view and focuses its
   heading once nothing is still being fetched. It acts when the page is opened,
   not when the part after `#` changes, so following a link inside Settings moves
   no focus (spec R45, open). The last section is Destinations, the
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
+- "On this page" (`src/components/OnThisPage.tsx`) and `useArrival` are shared by
+  Settings and Planning; a section they lead to has an `id` and an `h2` with
+  `tabIndex={-1}`. Planning's ids and names are in `src/pages/planning/sections.ts`,
+  and there a link moves the focus too (`SectionLink`). Planning's order depends on
+  whether a week is generated for this week or the next (spec 4.2): `PlanningPage`
+  draws its sections and their links from one list, by key, so that a change of the
+  order loses nothing a section holds. Add a section to that list.
 - The forms of the goal, the week, a single day and the preferences check nothing:
   they send what was typed (`eventDraft.ts`, `markerDraft.ts`, `weekDraft.ts`) and
   show the server's sentence. Save is held only while a day or a time is empty
@@ -2683,3 +2693,10 @@ both sides on every push.
   day, never a month or a week, so it is right at both widths. The page of an
   activity (`/calendar/activity/{id}`) leads back to its day for the same reason,
   and so does the page of a planned session (`/calendar/planned/{id}`).
+- The phone's week (`WeekList.tsx`, spec 4.1) opens on today: readiness, the rule the
+  week breaks, the Today block, the seven days, the week's totals last. Today's cards
+  are in the block only, its entry in the list says "Shown above."; a week without
+  today has no block. Whether a day is past, today or to come is the server's `when`
+  on each day, so the screen compares no dates, and only a day that is over says "No
+  activity". A test finds what a day holds with `shown()` and its entry in the list
+  with `listed()` (`src/test/read.ts`).
