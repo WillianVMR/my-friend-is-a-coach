@@ -268,7 +268,7 @@ describe('the card', () => {
       figures(within(card).getByRole('group', { name: 'The week in numbers' })),
     ).toEqual({
       'Target load': '149.5',
-      'Set by': 'The progression',
+      'Target load set by': "the plan's progression",
       'Planned load': '147.0',
       Time: '2 h 30 min',
     })
@@ -419,7 +419,7 @@ describe('the card', () => {
       figures(within(card).getByRole('group', { name: 'The week in numbers' })),
     ).toEqual({
       'Target load': '10.0',
-      'Set by': "The week's brief",
+      'Target load set by': "this week's brief",
       'Planned load': '999.0',
       Time: '1 min',
     })

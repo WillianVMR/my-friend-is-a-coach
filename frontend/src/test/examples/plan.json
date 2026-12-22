@@ -107,7 +107,7 @@
           {
             "part": "template",
             "rule": "advances",
-            "sentence": "Enough sessions at this level counted: the template moves to its next level.",
+            "sentence": "Enough sessions at this level count, so the level goes up by one.",
             "template_id": "bike_short_intervals",
             "name": "Short intervals",
             "level": 1,

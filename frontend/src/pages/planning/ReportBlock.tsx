@@ -243,8 +243,8 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            Builds on a load of {formatNumber(change.reference_load)}, from the
-            week of {formatDay(change.reference_monday)}.
+            Next week’s load starts from {formatNumber(change.reference_load)},
+            the load of the week of {formatDay(change.reference_monday)}.
           </span>{' '}
           {change.sentence}
         </li>
@@ -255,7 +255,8 @@ function ChangeLine({ change }: { change: ReportChange }) {
           <span className={own.what}>{levelsInWords(change)}</span>{' '}
           {change.rule !== 'at_top' && (
             <>
-              {change.counted} of {change.needed} counted.{' '}
+              Sessions that count towards the next level: {change.counted} of{' '}
+              {change.needed}.{' '}
             </>
           )}
           {change.sentence}

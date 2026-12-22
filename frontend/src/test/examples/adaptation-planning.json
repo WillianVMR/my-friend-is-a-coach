@@ -127,7 +127,7 @@
       {
         "part": "basis",
         "rule": "raise_held",
-        "sentence": "The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.",
+        "sentence": "The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.",
         "reference_load": 450.0,
         "reference_monday": "2026-11-30",
         "raise_held": true
@@ -135,7 +135,7 @@
       {
         "part": "template",
         "rule": "holds",
-        "sentence": "Not enough sessions at this level counted yet: the template holds its level.",
+        "sentence": "The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
         "template_id": "bike_long_intervals",
         "name": "Long intervals",
         "level": 0,
@@ -153,7 +153,7 @@
       {
         "part": "template",
         "rule": "advances",
-        "sentence": "Enough sessions at this level counted: the template moves to its next level.",
+        "sentence": "Enough sessions at this level count, so the level goes up by one.",
         "template_id": "bike_short_intervals",
         "name": "Short intervals",
         "level": 1,

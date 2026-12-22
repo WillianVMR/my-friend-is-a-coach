@@ -20,6 +20,7 @@ import { ReplaceQuestion } from '../../pages/planning/ReplaceQuestion'
 import {
   BRICK_NAMES,
   SESSION_SPORTS,
+  SET_BY_LABEL,
   SET_BY_NAMES,
   leftOutSentence,
 } from '../../pages/planning/words'
@@ -186,7 +187,7 @@ function DraftedWeek({ week }: { week: DraftWeek }) {
   const sayTheSport = week.by_sport.some((one) => one.sport !== 'bike')
   const figures = [
     { name: 'Target load', value: formatNumber(week.target_load) },
-    { name: 'Set by', value: SET_BY_NAMES[week.set_by] },
+    { name: SET_BY_LABEL, value: SET_BY_NAMES[week.set_by] },
     { name: 'Planned load', value: formatNumber(week.load) },
     { name: 'Time', value: formatHours(week.planned_seconds) },
   ]

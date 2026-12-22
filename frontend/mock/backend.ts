@@ -7216,8 +7216,10 @@ const MISSING_SENTENCES: Record<MissingCase, string> = {
 }
 const NOTHING_FITS =
   'No session of this phase fits the windows of the weekly template.'
-const LIMITED_BY_WINDOWS = 'The easy riding stops at what the windows hold.'
-const LIMITED_BY_TARGET = "The easy riding stops at the week's target load."
+const LIMITED_BY_WINDOWS =
+  'No more easy riding fits in your availability windows.'
+const LIMITED_BY_TARGET =
+  'More easy riding would take the week over its target load.'
 const REASONS = {
   key: "One of the week's key sessions.",
   long: "The week's long ride.",
@@ -7419,7 +7421,7 @@ const REASONS_BY_SPORT = {
 
 /** The server's sentence for a week of several sports, copied from `app/planner/week.py`. */
 const LIMITED_BY_WINDOWS_OF_SEVERAL =
-  'The easy sessions stop at what the windows hold.'
+  'No more easy training fits in your availability windows.'
 
 /** One invented session of any sport on the day `offset` days after the Monday. */
 function sportSession(
@@ -16101,11 +16103,11 @@ const NOTHING_TO_WRITE: Partial<
 
 /** The rules' sentences, copied from `app/adaptation/weekly.py`. */
 const RAISE_HELD =
-  'The week before was above 115% of its target. The next build week aims at the load done, with no raise, for one week.'
+  'The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.'
 const ADVANCES =
-  'Enough sessions at this level counted: the template moves to its next level.'
+  'Enough sessions at this level count, so the level goes up by one.'
 const HOLDS =
-  'Not enough sessions at this level counted yet: the template holds its level.'
+  'The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.'
 
 /** A made-up id of the report part, numbered. */
 const reportId = (serial: number) =>

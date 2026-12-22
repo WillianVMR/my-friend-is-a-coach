@@ -47,6 +47,7 @@ import {
   leftOutSentence,
   PHASE_NAMES,
   SESSION_SPORTS,
+  SET_BY_LABEL,
   SET_BY_NAMES,
   SPORT_NAMES,
   sessionMarks,
@@ -251,7 +252,7 @@ function Week({
     { name: 'Kind', value: KIND_NAMES[week.kind] },
     { name: 'Target load', value: formatNumber(week.target_load) },
     // What set the target, in the Outline's words (the week brief, stage 3).
-    { name: 'Set by', value: SET_BY_NAMES[week.set_by] },
+    { name: SET_BY_LABEL, value: SET_BY_NAMES[week.set_by] },
     { name: 'Planned load', value: formatNumber(week.load) },
     { name: 'Time', value: formatHours(week.seconds) },
   ]
