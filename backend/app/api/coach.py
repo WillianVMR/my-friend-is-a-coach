@@ -63,7 +63,7 @@ from app.chat.tools import TOOLS
 from app.chat.tools.propose_brief import DraftBrief, DraftSportSum, DraftWeek
 from app.chat.tools.propose_sessions import UNMADE, SessionsDraftSession, SessionsRemoved
 from app.chat.tools.week import WeekWarning
-from app.db.models import Activity, Athlete, Conversation, ConversationMessage, PlanChange
+from app.db.models import Athlete, Conversation, ConversationMessage, PlanChange
 from app.db.models import Plan as PlanRow
 from app.db.session import get_session
 from app.editing import store as editing
@@ -1381,14 +1381,13 @@ def _workout(session: Session, athlete: Athlete, said: SaidAbout) -> store.About
     Intervals.icu) and of this athlete. None when its page would not find it."""
     if said.kind == "planned_session":
         try:
-            session_detail = read_planned_session(session, said.id)
+            session_detail = read_planned_session(session, athlete, said.id)
         except NoSuchSession:
             return None
         return store.About(
             kind=said.kind, id=said.id, day=session_detail.day, title=session_detail.title
         )
-    owner = session.scalar(select(Activity.athlete_id).where(Activity.id == said.id))
-    activity = None if owner != athlete.id else read_activity(session, said.id)
+    activity = read_activity(session, athlete, said.id)
     if activity is None:
         return None
     name = activity.name

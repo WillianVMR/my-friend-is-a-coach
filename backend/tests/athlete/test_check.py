@@ -52,6 +52,7 @@ from app.db.models import Activity, ActivityCurve, ActivityFlag, Athlete, DailyL
 from app.ingestion import schemas
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
+from tests.accounts import whose
 from tests.ingestion.fake import FakeIntervals
 
 pytestmark = pytest.mark.db
@@ -164,7 +165,7 @@ def test_normalized_power_agrees_within_a_watt(engine: Engine, athlete: Athlete)
         add_ride(session, athlete, "two off", watts=201.6, theirs=(200, 64))
 
     with Session(engine) as session:
-        normalized_power, _ = compare_numbers(session)
+        normalized_power, _ = compare_numbers(session, whose(session))
 
     assert normalized_power == Agreement(compared=3, agreeing=2)
 
@@ -185,7 +186,7 @@ def test_load_agrees_within_three_percent_or_two_points(engine: Engine, athlete:
         add_ride(session, athlete, "over three percent", seconds=7420, ftp=200, theirs=(200, 200))
 
     with Session(engine) as session:
-        _, load = compare_numbers(session)
+        _, load = compare_numbers(session, whose(session))
 
     assert load == Agreement(compared=5, agreeing=3)
 
@@ -201,7 +202,7 @@ def test_only_rides_that_count_and_have_both_numbers_are_compared(
         add_ride(session, athlete, "no numbers of theirs", theirs=(None, None))
 
     with Session(engine) as session:
-        normalized_power, load = compare_numbers(session)
+        normalized_power, load = compare_numbers(session, whose(session))
 
     assert normalized_power == Agreement(compared=1, agreeing=1)
     assert load == Agreement(compared=1, agreeing=1)
@@ -218,8 +219,8 @@ def test_a_ride_on_the_athletes_ftp_is_compared_by_our_formula_with_intervals_ft
 
     with Session(engine) as session:
         stored = session.scalars(select(Activity.load)).one()
-        (ride,) = ride_comparisons(session)
-        _, load = compare_numbers(session)
+        (ride,) = ride_comparisons(session, whose(session))
+        _, load = compare_numbers(session, whose(session))
 
     # The stored load would be 100 - 64 = 36 points off, where max(2, 3% of 64) = 2 is allowed.
     assert stored == pytest.approx(100.0)
@@ -238,7 +239,7 @@ def test_a_ride_with_no_stored_load_but_what_the_formula_needs_is_compared(
         add_ride(session, athlete, "not stored yet", seconds=1800, stored=False, theirs=(200, 32))
 
     with Session(engine) as session:
-        (ride,) = ride_comparisons(session)
+        (ride,) = ride_comparisons(session, whose(session))
 
     assert ride.load == pytest.approx(32.0)
     assert ride.load_agrees
@@ -261,10 +262,10 @@ def test_a_ride_whose_load_cannot_be_worked_out_with_intervals_ftp_is_not_compar
     theirs = curves(("i1", [600, None, None, None, None]))
 
     with Session(engine) as session:
-        assert ride_comparisons(session) == []
-        assert compare_numbers(session) == (Agreement(0, 0), Agreement(0, 0))
+        assert ride_comparisons(session, whose(session)) == []
+        assert compare_numbers(session, whose(session)) == (Agreement(0, 0), Agreement(0, 0))
         # Nor is its power curve: the curve compares the rides the load does.
-        assert ride_curves(session, theirs) == []
+        assert ride_curves(session, whose(session), theirs) == []
 
 
 def test_rides_whose_stored_load_used_another_ftp_than_intervals_are_counted(
@@ -283,7 +284,7 @@ def test_rides_whose_stored_load_used_another_ftp_than_intervals_are_counted(
         add_ride(session, athlete, "not compared", day=17, athlete_ftp=200, ftp=None)
 
     with Session(engine) as session:
-        rides = ride_comparisons(session)
+        rides = ride_comparisons(session, whose(session))
 
     assert [(ride.intervals_id, ride.stored_load_on_another_ftp) for ride in rides] == [
         ("another", True),
@@ -307,7 +308,7 @@ def test_each_ride_comes_with_both_sides_newest_first(engine: Engine, athlete: A
         add_ride(session, athlete, "between", day=20)
 
     with Session(engine) as session:
-        rides = ride_comparisons(session)
+        rides = ride_comparisons(session, whose(session))
 
     assert [ride.intervals_id for ride in rides] == ["newer", "between", "older"]
     assert rides[0].name == "Tempo on the trainer"
@@ -398,7 +399,7 @@ def test_each_ride_is_compared_at_each_duration_within_one_percent(
     )
 
     with Session(engine) as session:
-        by_ride, _ = compare_curves(session, theirs)
+        by_ride, _ = compare_curves(session, whose(session), theirs)
 
     assert by_ride == {
         5: Agreement(compared=2, agreeing=2),
@@ -417,7 +418,7 @@ def test_the_athletes_best_is_compared_at_each_duration(engine: Engine, athlete:
     theirs = curves(("i1", [603, 420, 300, None, None]), ("i2", [652, 303, None, None, None]))
 
     with Session(engine) as session:
-        _, best = compare_curves(session, theirs)
+        _, best = compare_curves(session, whose(session), theirs)
 
     # Best of ours and of theirs: 650 and 652, 400 and 420, 300 and 300.
     assert best == {5: True, 60: False, 300: True, 1200: None, 3600: None}
@@ -445,7 +446,7 @@ def test_each_rides_curve_comes_with_both_sides_where_both_have_a_value(
         ("theirs only", [500, 400, 300, 200, 100]),
     )
     with Session(engine) as session:
-        rides = ride_curves(session, theirs)
+        rides = ride_curves(session, whose(session), theirs)
 
     assert [ride.intervals_id for ride in rides] == ["long", "short"]  # newest first
     assert (rides[0].day, rides[0].name) == (date(2026, 11, 21), "Long ride")
@@ -478,7 +479,7 @@ def test_the_best_of_each_side_is_taken_over_all_rides_at_each_checked_duration(
 
     theirs = curves(("a", [690, 404, None, None, None]), ("b", [710, 410, None, None, None]))
     with Session(engine) as session:
-        best = best_of_each_side(ride_curves(session, theirs))
+        best = best_of_each_side(ride_curves(session, whose(session), theirs))
 
     # Each side's own best, which need not come from the same ride.
     assert best == {
@@ -510,8 +511,8 @@ def test_a_ride_with_flagged_power_is_set_aside_and_counted_neither_way(
     )
 
     with Session(engine) as session:
-        rides = ride_curves(session, theirs)
-        by_ride, best = compare_curves(session, theirs)
+        rides = ride_curves(session, whose(session), theirs)
+        by_ride, best = compare_curves(session, whose(session), theirs)
 
     # It is still listed, with both sides, and says that it is set aside.
     assert [(ride.intervals_id, ride.set_aside) for ride in rides] == [
@@ -540,8 +541,8 @@ def test_a_ride_flagged_for_something_else_than_its_power_is_compared_like_any_o
     theirs = curves(("i1", [650, None, None, None, None]))
 
     with Session(engine) as session:
-        rides = ride_curves(session, theirs)
-        by_ride, _ = compare_curves(session, theirs)
+        rides = ride_curves(session, whose(session), theirs)
+        by_ride, _ = compare_curves(session, whose(session), theirs)
 
     assert [ride.set_aside for ride in rides] == [False]
     assert by_ride[5] == Agreement(compared=1, agreeing=0)
@@ -555,7 +556,7 @@ def test_with_every_ride_set_aside_there_is_nothing_to_compare(
     theirs = curves(("i1", [600, None, None, None, None]))
 
     with Session(engine) as session:
-        best = best_of_each_side(ride_curves(session, theirs))
+        best = best_of_each_side(ride_curves(session, whose(session), theirs))
 
     assert best[5] is None
     assert not curve_is_met(best)
@@ -638,7 +639,7 @@ def test_runs_and_swims_are_compared_with_our_formula_on_intervals_threshold_new
         add_paced(session, athlete, "slow run", day=20, **a_run(pace_load=70.0))
 
     with Session(engine) as session:
-        compared = paced_comparisons(session)
+        compared = paced_comparisons(session, whose(session))
 
     assert [one.intervals_id for one in compared] == ["run", "slow run", "swim"]
     run, slow, swim = compared
@@ -674,7 +675,7 @@ def test_runs_and_swims_are_counted_apart(engine: Engine, athlete: Athlete) -> N
         add_ride(session, athlete, "ride")
 
     with Session(engine) as session:
-        counted = count_agreeing_paced(paced_comparisons(session))
+        counted = count_agreeing_paced(paced_comparisons(session, whose(session)))
 
     assert counted == {
         "run": Agreement(compared=1, agreeing=1),
@@ -686,7 +687,7 @@ def test_with_nothing_to_compare_both_sports_are_counted_as_none(
     engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session:
-        assert count_agreeing_paced(paced_comparisons(session)) == {
+        assert count_agreeing_paced(paced_comparisons(session, whose(session))) == {
             "run": Agreement(0, 0),
             "swim": Agreement(0, 0),
         }
@@ -730,7 +731,7 @@ def test_a_run_or_swim_without_what_the_comparison_needs_is_not_compared(
         add_paced(session, athlete, "i1", **values)
 
     with Session(engine) as session:
-        assert paced_comparisons(session) == []
+        assert paced_comparisons(session, whose(session)) == []
 
 
 def test_runs_and_swims_whose_stored_load_used_another_threshold_are_counted(
@@ -747,7 +748,7 @@ def test_runs_and_swims_whose_stored_load_used_another_threshold_are_counted(
         add_paced(session, athlete, "none", day=18)
 
     with Session(engine) as session:
-        compared = paced_comparisons(session)
+        compared = paced_comparisons(session, whose(session))
 
     assert [(one.intervals_id, one.stored_load_on_another_threshold) for one in compared] == [
         ("another", True),
@@ -862,7 +863,9 @@ def add_their_day(
 def store_series(engine: Engine, last: int) -> None:
     """Store the daily series as the rebuild leaves it, from the stored loads, up to day `last`."""
     # Three in the afternoon in UTC is noon of that day where the athlete lives (America/Sao_Paulo).
-    rebuild_daily_load(engine, now=datetime.combine(day_number(last), time(15), tzinfo=UTC))
+    rebuild_daily_load(
+        engine, whose(engine), now=datetime.combine(day_number(last), time(15), tzinfo=UTC)
+    )
 
 
 def test_days_are_compared_within_one_point_after_a_90_day_warm_up(
@@ -887,7 +890,7 @@ def test_days_are_compared_within_one_point_after_a_90_day_warm_up(
     store_series(engine, 94)
 
     with Session(engine) as session:
-        fitness_agreement, fatigue_agreement = compare_days(session)
+        fitness_agreement, fatigue_agreement = compare_days(session, whose(session))
 
     assert fitness_agreement == Agreement(compared=5, agreeing=4)
     assert fatigue_agreement == Agreement(compared=5, agreeing=4)
@@ -922,8 +925,8 @@ def test_days_without_a_value_from_intervals_and_other_series_are_not_compared(
         add_their_day(session, athlete, 92, 0.0, 0.0)
 
     with Session(engine) as session:
-        fitness, fatigue = compare_days(session)
-        days = day_comparisons(session)
+        fitness, fatigue = compare_days(session, whose(session))
+        days = day_comparisons(session, whose(session))
 
     assert fitness == Agreement(compared=1, agreeing=1)
     assert fatigue == Agreement(compared=1, agreeing=1)
@@ -932,7 +935,7 @@ def test_days_without_a_value_from_intervals_and_other_series_are_not_compared(
 
 def test_no_series_no_days_to_compare(engine: Engine, athlete: Athlete) -> None:
     with Session(engine) as session:
-        assert compare_days(session) == (Agreement(0, 0), Agreement(0, 0))
+        assert compare_days(session, whose(session)) == (Agreement(0, 0), Agreement(0, 0))
 
 
 def test_without_a_stored_series_activities_give_no_days_to_compare(
@@ -943,7 +946,7 @@ def test_without_a_stored_series_activities_give_no_days_to_compare(
         add_their_day(session, athlete, 0, *steady(0))
 
     with Session(engine) as session:
-        assert day_comparisons(session) == []
+        assert day_comparisons(session, whose(session)) == []
 
 
 def test_each_day_comes_with_both_sides_oldest_first_and_says_if_it_is_warm_up(
@@ -958,7 +961,7 @@ def test_each_day_comes_with_both_sides_oldest_first_and_says_if_it_is_warm_up(
     store_series(engine, 90)
 
     with Session(engine) as session:
-        days = day_comparisons(session)
+        days = day_comparisons(session, whose(session))
 
     assert [day.day for day in days] == [day_number(n) for n in range(91)]
     warm_up, first_counted = days[89], days[90]
@@ -1007,7 +1010,7 @@ def test_days_without_a_value_from_intervals_and_other_series_are_left_out_of_th
     store_series(engine, 2)
 
     with Session(engine) as session:
-        days = day_comparisons(session)
+        days = day_comparisons(session, whose(session))
 
     assert [day.day for day in days] == [FIRST_DAY]
 
@@ -1062,8 +1065,8 @@ def test_with_an_ftp_of_the_athletes_the_days_are_compared_on_a_series_with_inte
                 DailyLoad.sport == "all", DailyLoad.local_date == day_number(90)
             )
         ).one()
-        days = day_comparisons(session)
-        fitness, fatigue = compare_days(session)
+        days = day_comparisons(session, whose(session))
+        fitness, fatigue = compare_days(session, whose(session))
 
     # The stored series is 72 x 0.023528 = 1.69 above in fitness and 72 x 0.133122
     # = 9.58 above in fatigue (200 - 128 = 72): both more than the point allowed.
@@ -1098,7 +1101,7 @@ def test_with_no_ftp_of_the_athletes_the_days_compared_are_the_stored_series(
             row.local_date: (row.fitness, row.fatigue)
             for row in session.scalars(select(DailyLoad).where(DailyLoad.sport == "all"))
         }
-        days = day_comparisons(session)
+        days = day_comparisons(session, whose(session))
 
     # Exactly the same, to the last bit, on every one of the 91 days.
     assert len(stored) == 91
@@ -1126,7 +1129,7 @@ def test_a_ride_whose_numbers_are_of_older_formulas_brings_intervals_load_to_the
     store_series(engine, 0)
 
     with Session(engine) as session:
-        (day,) = day_comparisons(session)
+        (day,) = day_comparisons(session, whose(session))
 
     # 90 x 0.023528 = 2.12 and 90 x 0.133122 = 11.98.
     assert (day.fitness, day.fatigue) == pytest.approx((90 * FITNESS_STEP, 90 * FATIGUE_STEP))
@@ -1196,7 +1199,7 @@ def test_load_sources_count_the_activities_whose_load_is_our_own(
         add_ride(session, athlete, "a copy", is_canonical=False, dedup_group_id=uuid.uuid7())
 
     with Session(engine) as session:
-        assert count_load_sources(session) == (1, 3)
+        assert count_load_sources(session, whose(session)) == (1, 3)
 
 
 def test_load_sources_count_a_run_or_swim_load_of_ours_only_on_the_athletes_own_threshold(
@@ -1213,7 +1216,7 @@ def test_load_sources_count_a_run_or_swim_load_of_ours_only_on_the_athletes_own_
         add_ride(session, athlete, "from older formulas", model_version_override=True)
 
     with Session(engine) as session:
-        assert count_load_sources(session) == (2, 5)
+        assert count_load_sources(session, whose(session)) == (2, 5)
 
 
 def add_by_heart_rate(
@@ -1262,7 +1265,7 @@ def test_load_sources_count_a_heart_rate_load_of_ours_only_when_it_counts(
         )
 
     with Session(engine) as session:
-        assert count_load_sources(session) == (3, 5)
+        assert count_load_sources(session, whose(session)) == (3, 5)
 
 
 # --- the heart-rate load -----------------------------------------------------------------------
@@ -1360,7 +1363,7 @@ def test_heart_rate_loads_are_compared_on_intervals_heart_rates_and_the_weightin
         add_hr(session, athlete, "Pilates", sport="other", day=17, hr_load=97.0)
 
     with Session(engine) as session:
-        compared = heart_rate_comparisons(session)
+        compared = heart_rate_comparisons(session, whose(session))
 
     assert [(one.intervals_id, one.group) for one in compared] == [
         ("outdoor", "outdoor_ride"),
@@ -1405,7 +1408,7 @@ def test_the_heart_rate_load_compared_takes_the_athletes_weighting(
         add_hr(session, athlete, "i1", hr_time=at_beat(120))
 
     with Session(engine) as session:
-        (one,) = heart_rate_comparisons(session)
+        (one,) = heart_rate_comparisons(session, whose(session))
 
     # 100 x 0.5 x e^0.835 / (0.7857 x e^1.3121) = 39.49.
     assert one.load == pytest.approx(an_hour_at_120(1.67))
@@ -1419,13 +1422,15 @@ def test_without_a_weighting_no_heart_rate_load_is_compared(
         add_hr(session, athlete, "i1")
 
     with Session(engine) as session:
-        assert not hr_weighting_set(session)
-        assert heart_rate_comparisons(session) == []
+        assert not hr_weighting_set(session, whose(session))
+        assert heart_rate_comparisons(session, whose(session)) == []
 
     weigh(engine, athlete, 1.92)
     with Session(engine) as session:
-        assert hr_weighting_set(session)
-        assert [one.intervals_id for one in heart_rate_comparisons(session)] == ["i1"]
+        assert hr_weighting_set(session, whose(session))
+        assert [one.intervals_id for one in heart_rate_comparisons(session, whose(session))] == [
+            "i1"
+        ]
 
 
 @pytest.mark.parametrize(
@@ -1469,7 +1474,7 @@ def test_an_activity_without_what_the_heart_rate_comparison_needs_is_not_compare
         add_hr(session, athlete, "i1", **values)
 
     with Session(engine) as session:
-        assert heart_rate_comparisons(session) == []
+        assert heart_rate_comparisons(session, whose(session)) == []
 
 
 def test_heart_rate_loads_are_counted_per_group(engine: Engine, athlete: Athlete) -> None:
@@ -1481,7 +1486,7 @@ def test_heart_rate_loads_are_counted_per_group(engine: Engine, athlete: Athlete
         add_hr(session, athlete, "virtual ride", normalized_watts=200.0)
 
     with Session(engine) as session:
-        counted = count_agreeing_heart_rate(heart_rate_comparisons(session))
+        counted = count_agreeing_heart_rate(heart_rate_comparisons(session, whose(session)))
 
     assert counted == {
         "ride_with_power": Agreement(1, 1),
@@ -1504,7 +1509,7 @@ def test_heart_rate_loads_whose_stored_load_used_other_heart_rates_are_counted(
         add_hr(session, athlete, "none", day=17)
 
     with Session(engine) as session:
-        compared = heart_rate_comparisons(session)
+        compared = heart_rate_comparisons(session, whose(session))
 
     assert [(one.intervals_id, one.stored_load_on_other_heart_rates) for one in compared] == [
         ("another LTHR", True),
@@ -1555,14 +1560,14 @@ def test_the_days_compared_take_our_heart_rate_load_for_outdoor_rides_and_other_
     store_series(engine, 0)
 
     with Session(engine) as session:
-        (day,) = day_comparisons(session)
+        (day,) = day_comparisons(session, whose(session))
 
     # 100 + 100 + 40 + 40 = 280 on the day.
     assert (day.fitness, day.fatigue) == pytest.approx((280 * FITNESS_STEP, 280 * FATIGUE_STEP))
 
     weigh(engine, athlete, None)
     with Session(engine) as session:
-        (day,) = day_comparisons(session)
+        (day,) = day_comparisons(session, whose(session))
 
     # Without a weighting every one brings Intervals.icu's 40: 160.
     assert (day.fitness, day.fatigue) == pytest.approx((160 * FITNESS_STEP, 160 * FATIGUE_STEP))
@@ -1962,7 +1967,7 @@ def test_each_run_outdoors_is_compared_by_grade_adjusted_pace_and_load_newest_fi
         add_paced(session, athlete, "swim", grade_factor=1.1, intervals_gap=1.0)
 
     with Session(engine) as session:
-        compared = grade_adjusted_comparisons(session)
+        compared = grade_adjusted_comparisons(session, whose(session))
 
     assert [one.intervals_id for one in compared] == ["hilly", "far off"]
     hilly, far = compared
@@ -1989,7 +1994,7 @@ def test_a_run_with_a_load_from_pace_and_no_gap_is_compared_by_its_load_alone(
         add_paced(session, athlete, "run", **a_hilly_run(intervals_gap=None, pace_load=79.0))
 
     with Session(engine) as session:
-        (run,) = grade_adjusted_comparisons(session)
+        (run,) = grade_adjusted_comparisons(session, whose(session))
 
     assert (run.intervals_grade_adjusted_pace, run.pace_agrees) == (None, None)
     assert run.load_on_recorded_distance_agrees is True

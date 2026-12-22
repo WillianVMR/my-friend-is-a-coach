@@ -6,17 +6,19 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from app.athlete import compute
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, ModelResult, compute_missing
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, ActivityCurve, ActivityFlag
 from app.ingestion.encoding import decode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.streams import fetch_missing_streams
 from app.ingestion.sync import reconcile
+from tests.accounts import whose
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
 
@@ -48,7 +50,7 @@ def sync(
     server.reply(activities)
     server.reply([])
     with Session(engine) as session, session.begin():
-        reconcile(session, client, now=NOW)
+        reconcile(session, client, whose(session), now=NOW)
 
 
 def store(
@@ -61,7 +63,7 @@ def store(
     """Sync one activity and fetch its streams."""
     sync(engine, client, server, [activity])
     server.reply(its_streams)
-    fetch_missing_streams(engine, client, now=NOW)
+    fetch_missing_streams(engine, client, whose(engine), now=NOW)
 
 
 def activity(engine: Engine, intervals_id: str) -> Activity:
@@ -85,7 +87,7 @@ def test_a_trainer_ride_gets_its_normalized_power_and_curve_and_its_load_from_th
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
 
-    result = compute_missing(engine)
+    result = compute_missing(engine, whose(engine))
 
     assert result == ModelResult(computed=1, pending=0)
     ride = activity(engine, TRAINER_RIDE)
@@ -99,7 +101,7 @@ def test_a_trainer_ride_gets_its_normalized_power_and_curve_and_its_load_from_th
     # The load is not the pass's: it follows from the stored numbers.
     assert ride.load is None
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.load == pytest.approx(64.0)
@@ -114,7 +116,7 @@ def test_a_pause_in_the_recording_is_skipped(
     paused = streams([200.0] * 60, time=[*range(30), *range(100, 130)])
     store(engine, client, server, payloads.TRAINER_RIDE, paused)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert activity(engine, TRAINER_RIDE).normalized_watts == pytest.approx(200.0)
 
@@ -127,7 +129,7 @@ def test_a_pause_counts_as_no_power_in_the_curve(
     paused = streams([200.0] * 60, time=[*range(30), *range(100, 130)])
     store(engine, client, server, payloads.TRAINER_RIDE, paused)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     stored = curve(engine, TRAINER_RIDE)
     assert stored is not None
@@ -141,8 +143,8 @@ def test_an_activity_without_power_gets_no_numbers_and_is_not_looked_at_again(
 ) -> None:
     store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
 
-    first = compute_missing(engine)
-    second = compute_missing(engine)
+    first = compute_missing(engine, whose(engine))
+    second = compute_missing(engine, whose(engine))
 
     assert first == ModelResult(computed=1)
     assert second == ModelResult()
@@ -158,7 +160,7 @@ def test_power_that_was_not_measured_is_not_used(
     estimated = {**payloads.TRAINER_RIDE, "device_watts": False}
     store(engine, client, server, estimated, STEADY)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts is None
@@ -171,7 +173,7 @@ def test_power_measured_on_a_run_is_not_the_bike_models_business(
     run = {**payloads.TRAINER_RIDE, "type": "VirtualRun"}
     store(engine, client, server, run, STEADY)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts is None
@@ -185,7 +187,7 @@ def test_power_recorded_at_uneven_steps_is_not_used(
     uneven = streams([200.0] * 60, time=list(range(0, 300, 5)))
     store(engine, client, server, payloads.TRAINER_RIDE, uneven)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts is None
@@ -198,8 +200,8 @@ def test_a_ride_without_a_known_ftp_has_power_numbers_but_no_load(
 ) -> None:
     store(engine, client, server, {**payloads.TRAINER_RIDE, "icu_ftp": None}, STEADY)
 
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts == pytest.approx(200.0)
@@ -212,7 +214,7 @@ def test_a_ride_shorter_than_thirty_seconds_has_a_curve_but_no_normalized_power(
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, streams([300.0] * 20))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts is None
@@ -261,7 +263,7 @@ def test_a_recording_without_a_fault_has_no_flag(
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == []
 
@@ -271,7 +273,7 @@ def test_a_power_spike_is_flagged_and_counts_as_no_power_in_the_curve(
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 30.0)]
     stored = curve(engine, TRAINER_RIDE)
@@ -287,8 +289,8 @@ def test_normalized_power_and_load_keep_a_spike_as_it_was_recorded(
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
 
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     # Of the 31 half minutes in the ride, 30 hold the spike: (29 x 200 + 5000) / 30 = 360.
     expected = ((30 * 360.0**4 + 200.0**4) / 31) ** 0.25
@@ -303,7 +305,7 @@ def test_power_that_was_not_measured_is_not_checked_for_spikes(
     estimated = {**payloads.TRAINER_RIDE, "device_watts": False}
     store(engine, client, server, estimated, with_a_spike())
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == []
 
@@ -317,7 +319,7 @@ def test_a_heart_rate_dropout_is_flagged_on_an_activity_with_no_numbers_of_ours(
     ]
     store(engine, client, server, payloads.OUTDOOR_RIDE, dropped)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, OUTDOOR_RIDE) == [("hr_dropout", 20.0, 34.0)]
     ride = activity(engine, OUTDOOR_RIDE)
@@ -344,7 +346,7 @@ def test_a_gap_is_flagged_where_the_distance_went_on_and_a_pause_is_not(
     ]
     store(engine, client, server, payloads.OUTDOOR_RIDE, recording)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, OUTDOOR_RIDE) == [("gap", 139.0, 260.0)]
 
@@ -356,12 +358,12 @@ def test_flags_that_still_hold_are_not_written_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     before = flag_ids(engine)
 
     # New formulas make the ride due again; its recording is what it was.
     monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
-    assert compute_missing(engine) == ModelResult(computed=1)
+    assert compute_missing(engine, whose(engine)) == ModelResult(computed=1)
 
     assert len(before) == 1
     assert flag_ids(engine) == before
@@ -371,13 +373,13 @@ def test_streams_read_again_take_their_flags_with_them(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply(STEADY)
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == []
     stored = curve(engine, TRAINER_RIDE)
@@ -389,14 +391,14 @@ def test_a_flag_whose_stretch_changed_is_replaced(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     # The same start, a second longer.
     server.reply(with_a_spike(seconds=2))
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 31.0)]
 
@@ -405,13 +407,13 @@ def test_an_activity_that_lost_its_streams_loses_its_flags(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply([])
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert flags(engine, TRAINER_RIDE) == []
 
@@ -440,7 +442,7 @@ def test_an_outdoor_ride_gets_its_time_at_each_heart_rate(
     # 3, 6, 1 and 6 s, and the last sample stands for none.
     store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert hr_time(engine, OUTDOOR_RIDE) == seconds_at(b95=3.0, b99=6.0, b110=1.0, b112=6.0)
     # The time is the pass's; no load of ours comes from it here.
@@ -452,7 +454,7 @@ def test_a_trainer_ride_gets_its_time_at_each_heart_rate_beside_its_power_number
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     # A minute at 120, a second a sample; the last sample stands for none.
     assert hr_time(engine, TRAINER_RIDE) == seconds_at(b120=59.0)
@@ -469,7 +471,7 @@ def test_a_swims_rests_where_the_distance_stands_still_are_left_out(
     ]
     store(engine, client, server, payloads.POOL_SWIM, recording)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     # Samples 0, 1 and 4 count, a second each; 140.5 is put at 141.
     assert hr_time(engine, "i100004") == seconds_at(b130=1.0, b131=1.0, b141=1.0)
@@ -484,7 +486,7 @@ def test_a_run_without_a_distance_stream_counts_every_sample(
     ]
     store(engine, client, server, payloads.EASY_RUN, recording)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     # 1 + 1 s at 150, and 10 s at 152: the 28 s step is a pause, cut to 10.
     assert hr_time(engine, "i100005") == seconds_at(b150=2.0, b152=10.0)
@@ -499,7 +501,7 @@ def test_heart_rate_samples_none_of_which_counts_store_no_time_at_any_heart_rate
     ]
     store(engine, client, server, payloads.OUTDOOR_RIDE, recording)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     # Worked out: the empty list, not NULL.
     assert hr_time(engine, OUTDOOR_RIDE) == []
@@ -511,7 +513,7 @@ def test_an_activity_without_a_heart_rate_stream_has_no_time_at_any_heart_rate(
     recording = [{"type": "time", "data": [0, 1, 2]}, {"type": "watts", "data": [200] * 3}]
     store(engine, client, server, payloads.TRAINER_RIDE, recording)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.hr_time is None
@@ -522,13 +524,13 @@ def test_an_activity_that_lost_its_streams_loses_its_time_at_each_heart_rate(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply([])
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert hr_time(engine, OUTDOOR_RIDE) is None
 
@@ -553,8 +555,8 @@ def test_a_run_outdoors_gets_its_grade_factor_and_its_load_reads_it(
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, CLIMB)
 
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     run = activity(engine, EASY_RUN)
     assert run.grade_factor == pytest.approx(UP_010)
@@ -569,7 +571,7 @@ def test_a_run_indoors_gets_no_grade_factor(
 ) -> None:
     store(engine, client, server, {**payloads.EASY_RUN, "trainer": True}, CLIMB)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert activity(engine, EASY_RUN).grade_factor is None
 
@@ -579,7 +581,7 @@ def test_a_run_whose_place_is_not_known_counts_as_outdoors(
 ) -> None:
     store(engine, client, server, {**payloads.EASY_RUN, "trainer": None}, CLIMB)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert activity(engine, EASY_RUN).grade_factor == pytest.approx(UP_010)
 
@@ -589,7 +591,7 @@ def test_a_run_without_an_altitude_stream_gets_no_grade_factor(
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, CLIMB[:2] + CLIMB[3:])
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     run = activity(engine, EASY_RUN)
     assert run.grade_factor is None
@@ -601,7 +603,7 @@ def test_a_ride_gets_no_grade_factor(
 ) -> None:
     store(engine, client, server, payloads.OUTDOOR_RIDE, CLIMB)
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert activity(engine, OUTDOOR_RIDE).grade_factor is None
 
@@ -613,10 +615,10 @@ def test_a_run_computed_again_writes_no_new_grade_factor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, CLIMB)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     first = activity(engine, EASY_RUN)
 
-    assert compute_missing(engine) == ModelResult()
+    assert compute_missing(engine, whose(engine)) == ModelResult()
     assert activity(engine, EASY_RUN).updated_at == first.updated_at
 
     written: list[object] = []
@@ -629,7 +631,7 @@ def test_a_run_computed_again_writes_no_new_grade_factor(
 
     monkeypatch.setattr(compute, "_grade_factor", watched)
     monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert written == [first.grade_factor]
     assert activity(engine, EASY_RUN).grade_factor == first.grade_factor
@@ -640,12 +642,12 @@ def test_a_run_whose_indoor_flag_changes_is_due_again_and_its_factor_follows(
     engine: Engine, client: IntervalsClient, server: FakeIntervals, before: bool, after: bool
 ) -> None:
     store(engine, client, server, {**payloads.EASY_RUN, "trainer": before}, CLIMB)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     sync(engine, client, server, [{**payloads.EASY_RUN, "trainer": after}])
 
     assert activity(engine, EASY_RUN).model_version is None
-    assert compute_missing(engine) == ModelResult(computed=1)
+    assert compute_missing(engine, whose(engine)) == ModelResult(computed=1)
     factor = activity(engine, EASY_RUN).grade_factor
     assert factor is None if after else factor == pytest.approx(UP_010)
 
@@ -654,13 +656,13 @@ def test_a_run_that_lost_its_altitude_loses_its_grade_factor(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, CLIMB)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply(CLIMB[:2])
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert activity(engine, EASY_RUN).grade_factor is None
 
@@ -673,7 +675,7 @@ def test_an_activity_whose_streams_are_not_read_yet_waits(
 ) -> None:
     sync(engine, client, server, [payloads.TRAINER_RIDE])
 
-    result = compute_missing(engine)
+    result = compute_missing(engine, whose(engine))
 
     # Not counted as pending either: there is nothing to compute from yet.
     assert result == ModelResult()
@@ -684,10 +686,10 @@ def test_a_second_pass_computes_nothing_and_writes_nothing(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     before = activity(engine, TRAINER_RIDE).updated_at
 
-    result = compute_missing(engine)
+    result = compute_missing(engine, whose(engine))
 
     assert result == ModelResult()
     assert activity(engine, TRAINER_RIDE).updated_at == before
@@ -697,15 +699,15 @@ def test_streams_read_again_bring_new_numbers(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         # What the sync does when the recording itself changed.
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply(streams([100.0] * 60))
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    result = compute_missing(engine)
-    rebuild_activity_loads(engine)
+    result = compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     assert result == ModelResult(computed=1)
     ride = activity(engine, TRAINER_RIDE)
@@ -720,16 +722,16 @@ def test_a_ride_that_lost_its_power_loses_its_numbers_and_its_curve(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
     assert activity(engine, TRAINER_RIDE).load is not None
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply([stream for stream in STEADY if stream["type"] != "watts"])
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     ride = activity(engine, TRAINER_RIDE)
     assert ride.normalized_watts is None
@@ -741,14 +743,14 @@ def test_a_changed_ftp_brings_a_new_load_without_computing_the_ride_again(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     server.requests.clear()
 
     # The threshold of that day was corrected in Intervals.icu. The FTP is no
     # input of the pass: the load follows at the loads rebuild.
     sync(engine, client, server, [{**payloads.TRAINER_RIDE, "icu_ftp": 200}])
-    result = compute_missing(engine)
-    rebuild_activity_loads(engine)
+    result = compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     assert result == ModelResult()
     ride = activity(engine, TRAINER_RIDE)
@@ -762,13 +764,13 @@ def test_a_renamed_ride_keeps_its_numbers(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
-    rebuild_activity_loads(engine)
+    compute_missing(engine, whose(engine))
+    rebuild_activity_loads(engine, whose(engine))
 
     sync(engine, client, server, [{**payloads.TRAINER_RIDE, "name": "Sweet spot"}])
 
-    assert compute_missing(engine) == ModelResult()
-    assert rebuild_activity_loads(engine) == 0
+    assert compute_missing(engine, whose(engine)) == ModelResult()
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
     assert activity(engine, TRAINER_RIDE).load == pytest.approx(64.0)
 
 
@@ -779,10 +781,10 @@ def test_new_formulas_compute_everything_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
-    result = compute_missing(engine)
+    result = compute_missing(engine, whose(engine))
 
     assert result == ModelResult(computed=1)
     assert activity(engine, TRAINER_RIDE).model_version == compute.MODEL_VERSION
@@ -794,7 +796,7 @@ def test_an_activity_marked_deleted_is_passed_over(
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
     sync(engine, client, server, [])  # gone from Intervals.icu
 
-    assert compute_missing(engine) == ModelResult()
+    assert compute_missing(engine, whose(engine)) == ModelResult()
     assert activity(engine, TRAINER_RIDE).model_version is None
 
 
@@ -805,7 +807,7 @@ def both_rides(engine: Engine, client: IntervalsClient, server: FakeIntervals) -
     sync(engine, client, server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
     server.reply(payloads.OUTDOOR_RIDE_STREAMS)
     server.reply(STEADY)
-    fetch_missing_streams(engine, client, now=NOW)
+    fetch_missing_streams(engine, client, whose(engine), now=NOW)
 
 
 def test_a_batch_stops_at_its_activity_limit_newest_first_and_says_what_is_left(
@@ -813,7 +815,7 @@ def test_a_batch_stops_at_its_activity_limit_newest_first_and_says_what_is_left(
 ) -> None:
     both_rides(engine, client, server)
 
-    result = compute_missing(engine, max_activities=1)
+    result = compute_missing(engine, whose(engine), max_activities=1)
 
     assert result == ModelResult(computed=1, pending=1)
     assert activity(engine, OUTDOOR_RIDE).model_version == compute.MODEL_VERSION
@@ -826,7 +828,9 @@ def test_a_batch_starts_no_activity_after_its_time_is_up(
     both_rides(engine, client, server)
     clock = itertools.count(start=0, step=10)
 
-    result = compute_missing(engine, max_seconds=8, monotonic=lambda: float(next(clock)))
+    result = compute_missing(
+        engine, whose(engine), max_seconds=8, monotonic=lambda: float(next(clock))
+    )
 
     assert result == ModelResult(computed=1, pending=1)
 
@@ -836,9 +840,9 @@ def test_only_one_batch_runs_at_a_time(
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-model'))"))
+        wait_for_lock(other, "athlete-model", whose(engine))
 
         with pytest.raises(ModelAlreadyRunning):
-            compute_missing(engine)
+            compute_missing(engine, whose(engine))
 
     assert activity(engine, TRAINER_RIDE).model_version is None

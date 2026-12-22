@@ -512,11 +512,12 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
             profile.save_hr_weighting(session, athlete, said.hr_weighting)
+            athlete_id = athlete.id
         answer = read_profile(athlete)
     # As a confirmed threshold does: both wait for a rebuild that is running,
     # so neither is skipped.
-    rebuild_activity_loads(engine)
-    rebuild_daily_load(engine, now=request.app.state.clock(), wait=True)
+    rebuild_activity_loads(engine, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=request.app.state.clock(), wait=True)
     return answer
 
 
@@ -534,7 +535,7 @@ def read_profile(athlete: Athlete | None) -> Profile:
 @router.get("/thresholds")
 def get_thresholds(request: Request, session: Session = Depends(get_session)) -> Thresholds:  # noqa: B008
     """The thresholds that hold today, since when, and what held before."""
-    return read_thresholds(session, request.app.state.clock())
+    return read_thresholds(session, the_athlete(session), request.app.state.clock())
 
 
 @router.post(
@@ -579,6 +580,7 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         athlete = session.scalars(select(Athlete)).first()
         if athlete is None:
             raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+        athlete_id = athlete.id
         try:
             confirm(
                 session,
@@ -603,10 +605,10 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         # sync writes nothing that depends on a threshold but these two
         # rebuilds, and they read committed rows. What matters is that neither
         # is skipped, so both wait for one that is running.
-        loads_changed = rebuild_activity_loads(engine)
-        rebuild_daily_load(engine, now=now, wait=True)
+        loads_changed = rebuild_activity_loads(engine, athlete_id)
+        rebuild_daily_load(engine, athlete_id, now=now, wait=True)
     with Session(engine) as session:
-        after = read_thresholds(session, now)
+        after = read_thresholds(session, session.get(Athlete, athlete_id), now)
     return ThresholdsConfirmed(
         today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
     )
@@ -714,10 +716,9 @@ def _value_of(said: Confirmation) -> float:
     return read_pace(said.pace or "", half=said.kind == "css")
 
 
-def read_thresholds(session: Session, now: datetime) -> Thresholds:
-    """The thresholds as `GET /athlete/thresholds` answers them; the coach's tools read
+def read_thresholds(session: Session, athlete: Athlete | None, now: datetime) -> Thresholds:
+    """The athlete's thresholds as `GET /athlete/thresholds` answers them; the coach's tools read
     them too."""
-    athlete = session.scalars(select(Athlete)).first()
     sports = dict.fromkeys(sport for sport, _ in THRESHOLDS)
     stored = {
         sport: confirmed(session, athlete.id, sport) if athlete is not None else {}

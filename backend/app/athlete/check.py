@@ -30,6 +30,7 @@ compared and the check says so, never which weighting it is.
 
 import math
 import sys
+import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -46,6 +47,7 @@ from app.athlete.heart import hr_load
 from app.athlete.load import PACED, factor_used, load_brought, load_pace, run_paces
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load as formula_load
+from app.auth.accounts import owner_athlete_id
 from app.db.models import (
     Activity,
     ActivityCurve,
@@ -281,8 +283,10 @@ def _agrees(ours: float | None, theirs: float | None) -> bool | None:
     return None if ours is None or theirs is None else load_within(ours, theirs)
 
 
-def grade_adjusted_comparisons(session: Session) -> list[GradeAdjustedComparison]:
-    """Every run compared (`_grade_compared`), newest first."""
+def grade_adjusted_comparisons(
+    session: Session, athlete_id: uuid.UUID | None
+) -> list[GradeAdjustedComparison]:
+    """Every run of the athlete's compared (`_grade_compared`), newest first."""
     compared = []
     for (
         day,
@@ -310,7 +314,7 @@ def grade_adjusted_comparisons(session: Session) -> list[GradeAdjustedComparison
             Activity.intervals_threshold_pace,
             Activity.intervals_pace_load,
         )
-        .where(_grade_compared())
+        .where(Activity.athlete_id == athlete_id, _grade_compared())
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         used = factor_used("run", indoor=indoor, grade_factor=factor, model_version=model_version)
@@ -494,8 +498,8 @@ def comparison_load(
     return formula_load(moving_seconds, normalized_watts, intervals_ftp)
 
 
-def ride_comparisons(session: Session) -> list[RideComparison]:
-    """Every ride compared (`_compared`), newest first."""
+def ride_comparisons(session: Session, athlete_id: uuid.UUID | None) -> list[RideComparison]:
+    """Every ride of the athlete's compared (`_compared`), newest first."""
     rides = []
     for (
         day,
@@ -519,7 +523,7 @@ def ride_comparisons(session: Session) -> list[RideComparison]:
             Activity.intervals_load,
             Activity.load_ftp,
         )
-        .where(_compared())
+        .where(Activity.athlete_id == athlete_id, _compared())
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         ours = comparison_load(seconds, watts, their_ftp)
@@ -572,8 +576,8 @@ def paced_comparison_load(
     return load, pace.pace
 
 
-def paced_comparisons(session: Session) -> list[PacedComparison]:
-    """Every run and swim compared (`_paced_compared`), newest first."""
+def paced_comparisons(session: Session, athlete_id: uuid.UUID | None) -> list[PacedComparison]:
+    """Every run and swim of the athlete's compared (`_paced_compared`), newest first."""
     compared = []
     for (
         day,
@@ -599,7 +603,7 @@ def paced_comparisons(session: Session) -> list[PacedComparison]:
             Activity.load_pace,
             Activity.load_pace_source,
         )
-        .where(_paced_compared())
+        .where(Activity.athlete_id == athlete_id, _paced_compared())
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         worked_out = paced_comparison_load(sport, seconds, distance, their_speed)
@@ -672,16 +676,18 @@ def hr_comparison_load(
     )
 
 
-def hr_weighting_set(session: Session) -> bool:
-    """Whether the athlete chose a weighting of the heart-rate load: without one, none is compared.
+def hr_weighting_set(session: Session, athlete_id: uuid.UUID | None) -> bool:
+    """Whether the athlete chose a weighting of the heart-rate load: without one, none is
+    compared."""
+    chosen = exists().where(Athlete.id == athlete_id, Athlete.hr_weighting.is_not(None))
+    return session.scalar(select(chosen)) is True
 
-    Version 1 has one athlete (decision D5).
-    """
-    return session.scalar(select(exists().where(Athlete.hr_weighting.is_not(None)))) is True
 
-
-def heart_rate_comparisons(session: Session) -> list[HeartRateComparison]:
-    """Every activity whose heart-rate load is compared (`_hr_compared`), newest first.
+def heart_rate_comparisons(
+    session: Session, athlete_id: uuid.UUID | None
+) -> list[HeartRateComparison]:
+    """Every activity of the athlete's whose heart-rate load is compared
+    (`_hr_compared`), newest first.
 
     None while the athlete has no weighting.
     """
@@ -723,7 +729,7 @@ def heart_rate_comparisons(session: Session) -> list[HeartRateComparison]:
             Activity.load_hr_source,
         )
         .join(Athlete, Athlete.id == Activity.athlete_id)
-        .where(_hr_compared())
+        .where(Activity.athlete_id == athlete_id, _hr_compared())
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         ours = hr_comparison_load(
@@ -778,9 +784,9 @@ def count_on_other_heart_rates(activities: list[HeartRateComparison]) -> int:
     return sum(activity.stored_load_on_other_heart_rates for activity in activities)
 
 
-def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
+def compare_numbers(session: Session, athlete_id: uuid.UUID | None) -> tuple[Agreement, Agreement]:
     """How many rides agree on normalized power, and how many on load."""
-    return count_agreeing_rides(ride_comparisons(session))
+    return count_agreeing_rides(ride_comparisons(session, athlete_id))
 
 
 def count_agreeing_rides(rides: list[RideComparison]) -> tuple[Agreement, Agreement]:
@@ -804,8 +810,10 @@ def enough_rides_agree(load: Agreement) -> bool:
     return (load.share or 0) >= LOAD_RIDES_REQUIRED
 
 
-def ride_curves(session: Session, theirs: schemas.ActivityPowerCurves) -> list[RideCurves]:
-    """The curve of every ride both sides have, newest first.
+def ride_curves(
+    session: Session, athlete_id: uuid.UUID | None, theirs: schemas.ActivityPowerCurves
+) -> list[RideCurves]:
+    """The curve of every ride of the athlete's both sides have, newest first.
 
     A ride has a value at a checked duration when our stored curve reaches it
     and Intervals.icu gave one for it. A ride with flagged power is among
@@ -826,7 +834,7 @@ def ride_curves(session: Session, theirs: schemas.ActivityPowerCurves) -> list[R
             flagged_power,
         )
         .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
-        .where(_compared(), ActivityCurve.kind == POWER_CURVE)
+        .where(Activity.athlete_id == athlete_id, _compared(), ActivityCurve.kind == POWER_CURVE)
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         their_curve = their_curves.get(intervals_id)
@@ -906,21 +914,22 @@ def curve_is_met(best: dict[int, CurveValue | None]) -> bool:
 
 
 def compare_curves(
-    session: Session, theirs: schemas.ActivityPowerCurves
+    session: Session, athlete_id: uuid.UUID | None, theirs: schemas.ActivityPowerCurves
 ) -> tuple[dict[int, Agreement], dict[int, bool | None]]:
     """The power curve at each checked duration: ride by ride, and the best over all rides.
 
     For the best, None means that neither side has a value at that duration.
     """
-    rides = ride_curves(session, theirs)
+    rides = ride_curves(session, athlete_id, theirs)
     best = best_of_each_side(rides)
     return count_agreeing_curves(rides), {
         duration: value.agrees if value is not None else None for duration, value in best.items()
     }
 
 
-def day_comparisons(session: Session) -> list[DayComparison]:
-    """Fitness and fatigue of all sports together next to Intervals.icu's, oldest day first.
+def day_comparisons(session: Session, athlete_id: uuid.UUID | None) -> list[DayComparison]:
+    """The athlete's fitness and fatigue of all sports together next to Intervals.icu's,
+    oldest day first.
 
     Not the stored series: one built when this is read, from the activities
     that count, with each ride's load worked out with Intervals.icu's FTP
@@ -931,7 +940,9 @@ def day_comparisons(session: Session) -> list[DayComparison]:
     stored series there is nothing to compare.
     """
     last_day = session.scalars(
-        select(func.max(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
+        select(func.max(DailyLoad.local_date)).where(
+            DailyLoad.athlete_id == athlete_id, DailyLoad.sport == ALL_SPORTS
+        )
     ).one()
     if last_day is None:
         return []
@@ -969,7 +980,7 @@ def day_comparisons(session: Session) -> list[DayComparison]:
             Activity.intervals_load,
         )
         .join(Athlete, Athlete.id == Activity.athlete_id)
-        .where(Activity.counts)
+        .where(Activity.athlete_id == athlete_id, Activity.counts)
     ):
         # What the activity brings to the stored series (`app.athlete.daily`),
         # with our formula's load on Intervals.icu's numbers in the place of
@@ -1014,7 +1025,7 @@ def day_comparisons(session: Session) -> list[DayComparison]:
                 WellnessDay.local_date,
                 WellnessDay.intervals_fitness,
                 WellnessDay.intervals_fatigue,
-            ).where(WellnessDay.local_date <= last_day)
+            ).where(WellnessDay.athlete_id == athlete_id, WellnessDay.local_date <= last_day)
         )
     }
     return compare_series(activities, intervals_days, last_day=last_day)
@@ -1057,9 +1068,9 @@ def compare_series(
     return comparisons
 
 
-def compare_days(session: Session) -> tuple[Agreement, Agreement]:
+def compare_days(session: Session, athlete_id: uuid.UUID | None) -> tuple[Agreement, Agreement]:
     """How many days agree on fitness and on fatigue, after the warm-up."""
-    return count_agreeing_days(day_comparisons(session))
+    return count_agreeing_days(day_comparisons(session, athlete_id))
 
 
 def count_agreeing_days(days: list[DayComparison]) -> tuple[Agreement, Agreement]:
@@ -1075,8 +1086,9 @@ def every_day_agrees(agreement: Agreement) -> bool:
     return agreement.compared > 0 and agreement.agreeing == agreement.compared
 
 
-def count_load_sources(session: Session) -> tuple[int, int]:
-    """Of the activities that count and bring a load: how many bring ours, and how many there are.
+def count_load_sources(session: Session, athlete_id: uuid.UUID | None) -> tuple[int, int]:
+    """Of the athlete's activities that count and bring a load: how many bring ours, and
+    how many there are.
 
     The rest of the load behind the daily series is Intervals.icu's own (spec 8.9).
     """
@@ -1108,30 +1120,37 @@ def count_load_sources(session: Session) -> tuple[int, int]:
             ),
             func.count(),
         ).where(
-            Activity.counts, or_(Activity.load.is_not(None), Activity.intervals_load.is_not(None))
+            Activity.athlete_id == athlete_id,
+            Activity.counts,
+            or_(Activity.load.is_not(None), Activity.intervals_load.is_not(None)),
         )
     ).one()
     return ours, either
 
 
 def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: TextIO) -> bool:
-    """Print the comparison. True when every tolerance of spec 8.8 that is built is met."""
+    """Print the comparison for the owner's athlete. True when every tolerance of spec
+    8.8 that is built is met."""
     with Session(engine) as session:
-        rides_met = _check_rides(session, client, today, out)
+        # Whose key the client's is (`owner_athlete_id`).
+        athlete_id = owner_athlete_id(session)
+        rides_met = _check_rides(session, athlete_id, client, today, out)
         # Reported only: nothing here changes what the check returns.
-        _check_runs_and_swims(session, out)
-        _check_grade_adjusted(session, out)
-        _check_heart_rate(session, out)
-        days_met = _check_days(session, out)
+        _check_runs_and_swims(session, athlete_id, out)
+        _check_grade_adjusted(session, athlete_id, out)
+        _check_heart_rate(session, athlete_id, out)
+        days_met = _check_days(session, athlete_id, out)
     return rides_met and days_met
 
 
-def _check_days(session: Session, out: TextIO) -> bool:
-    ours, either = count_load_sources(session)
+def _check_days(session: Session, athlete_id: uuid.UUID | None, out: TextIO) -> bool:
+    ours, either = count_load_sources(session, athlete_id)
     print(f"Activities whose load is our own: {ours} of {either}", file=out)
 
     met = True
-    for name, agreement in zip(("Fitness", "Fatigue"), compare_days(session), strict=True):
+    for name, agreement in zip(
+        ("Fitness", "Fatigue"), compare_days(session, athlete_id), strict=True
+    ):
         this_met = every_day_agrees(agreement)
         print(
             f"{name} within {DAILY_POINTS} after {WARM_UP_DAYS} days: {agreement}; "
@@ -1142,8 +1161,8 @@ def _check_days(session: Session, out: TextIO) -> bool:
     return met
 
 
-def _check_runs_and_swims(session: Session, out: TextIO) -> None:
-    compared = paced_comparisons(session)
+def _check_runs_and_swims(session: Session, athlete_id: uuid.UUID | None, out: TextIO) -> None:
+    compared = paced_comparisons(session, athlete_id)
     counted = count_agreeing_paced(compared)
     named: tuple[tuple[PacedSport, str], ...] = (("run", "Runs"), ("swim", "Swims"))
     for sport, plural in named:
@@ -1160,8 +1179,10 @@ def _check_runs_and_swims(session: Session, out: TextIO) -> None:
     )
 
 
-def _check_grade_adjusted(session: Session, out: TextIO) -> None:
-    paces, on_recorded, on_graded = count_grade_adjusted(grade_adjusted_comparisons(session))
+def _check_grade_adjusted(session: Session, athlete_id: uuid.UUID | None, out: TextIO) -> None:
+    paces, on_recorded, on_graded = count_grade_adjusted(
+        grade_adjusted_comparisons(session, athlete_id)
+    )
     print(
         f"Runs' grade-adjusted pace within {PACE_SHARE:.0%} of Intervals.icu's: {paces}; "
         "reported, judged against nothing",
@@ -1184,12 +1205,12 @@ _HEART_RATE_PLURALS: dict[HeartRateGroup, str] = {
 }
 
 
-def _check_heart_rate(session: Session, out: TextIO) -> None:
-    if not hr_weighting_set(session):
+def _check_heart_rate(session: Session, athlete_id: uuid.UUID | None, out: TextIO) -> None:
+    if not hr_weighting_set(session, athlete_id):
         # Which weighting it is, once chosen, is never printed.
         print("Heart-rate load: the weighting is not set, so nothing is compared", file=out)
         return
-    compared = heart_rate_comparisons(session)
+    compared = heart_rate_comparisons(session, athlete_id)
     counted = count_agreeing_heart_rate(compared)
     for group in HEART_RATE_GROUPS:
         # Ours worked out with Intervals.icu's heart rates, as the rides' with its FTP.
@@ -1206,8 +1227,14 @@ def _check_heart_rate(session: Session, out: TextIO) -> None:
     )
 
 
-def _check_rides(session: Session, client: IntervalsClient, today: date, out: TextIO) -> bool:
-    compared = ride_comparisons(session)
+def _check_rides(
+    session: Session,
+    athlete_id: uuid.UUID | None,
+    client: IntervalsClient,
+    today: date,
+    out: TextIO,
+) -> bool:
+    compared = ride_comparisons(session, athlete_id)
     power, load = count_agreeing_rides(compared)
     print(f"Rides with our numbers and Intervals.icu's: {power.compared}", file=out)
     if not power.compared:
@@ -1216,7 +1243,7 @@ def _check_rides(session: Session, client: IntervalsClient, today: date, out: Te
     first_day, intervals_athlete_id = session.execute(
         select(Activity.local_date, Athlete.intervals_athlete_id)
         .join(Athlete, Athlete.id == Activity.athlete_id)
-        .where(_compared())
+        .where(Activity.athlete_id == athlete_id, _compared())
         .order_by(Activity.local_date)
         .limit(1)
     ).one()
@@ -1227,7 +1254,7 @@ def _check_rides(session: Session, client: IntervalsClient, today: date, out: Te
         newest=today,
         secs=list(CHECK_DURATIONS),
     )
-    rides = ride_curves(session, curves)
+    rides = ride_curves(session, athlete_id, curves)
     by_ride = count_agreeing_curves(rides)
     best_values = best_of_each_side(rides)
     best = {

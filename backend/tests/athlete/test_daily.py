@@ -7,12 +7,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from app.athlete import compute
 from app.athlete.daily import DailyResult, rebuild_daily_load
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DailyLoad
+from tests.accounts import whose
 
 pytestmark = pytest.mark.db
 
@@ -81,7 +83,7 @@ def november(day: int) -> date:
 def test_the_series_runs_from_the_first_activity_to_today(engine: Engine, athlete: Athlete) -> None:
     add(engine, athlete, 20)
 
-    result = rebuild_daily_load(engine, now=NOW)
+    result = rebuild_daily_load(engine, whose(engine), now=NOW)
 
     # Three days, for all sports together and for the bike.
     assert result == DailyResult(days=3, written=6)
@@ -103,7 +105,7 @@ def test_our_load_is_used_where_we_have_one_and_intervals_load_otherwise(
     add(engine, athlete, 22, theirs=62, ours=64.0)
     add(engine, athlete, 22, theirs=30, sport="swim", type="Swim")
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine)[november(22)].load == pytest.approx(94.0)
     assert rows(engine, "bike")[november(22)].load == pytest.approx(64.0)
@@ -127,7 +129,7 @@ def test_a_swim_on_intervals_icus_css_brings_intervals_icus_load(
         load_pace_source="intervals",
     )
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine, "swim")[november(22)].load == pytest.approx(30.0)
 
@@ -146,7 +148,7 @@ def test_a_swim_on_the_athletes_css_brings_ours(engine: Engine, athlete: Athlete
         load_pace_source="ours",
     )
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine, "swim")[november(22)].load == pytest.approx(72.9)
     assert rows(engine)[november(22)].load == pytest.approx(72.9)
@@ -158,7 +160,7 @@ def test_a_load_of_ours_from_older_formulas_is_not_used(engine: Engine, athlete:
         # Due again: the number that is still there came from something older.
         connection.execute(update(Activity).values(model_version=None))
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine)[november(22)].load == 62
 
@@ -168,7 +170,7 @@ def test_activities_that_do_not_count_are_left_out(engine: Engine, athlete: Athl
     add(engine, athlete, 22, theirs=70, deleted_at=NOW)
     add(engine, athlete, 22, theirs=90, is_canonical=False, dedup_group_id=uuid.uuid7())
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine)[november(22)].load == 50
 
@@ -178,7 +180,7 @@ def test_an_activity_with_no_load_from_either_side_is_left_out(
 ) -> None:
     add(engine, athlete, 20, theirs=None)
 
-    assert rebuild_daily_load(engine, now=NOW) == DailyResult()
+    assert rebuild_daily_load(engine, whose(engine), now=NOW) == DailyResult()
     assert rows(engine) == {}
 
 
@@ -188,7 +190,7 @@ def test_weight_training_is_stored_as_load_that_does_not_count_toward_fitness(
     add(engine, athlete, 22, theirs=80)
     add(engine, athlete, 22, theirs=30, sport="other", type="WeightTraining")
 
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     day = rows(engine)[november(22)]
     assert (day.load, day.fitness_load) == (110, 80)
@@ -200,7 +202,7 @@ def test_today_is_the_day_on_the_athletes_calendar(engine: Engine, athlete: Athl
     add(engine, athlete, 21)
 
     # 01:30 UTC on the 23rd is still 22:30 on the 22nd in São Paulo.
-    rebuild_daily_load(engine, now=datetime(2026, 11, 23, 1, 30, tzinfo=UTC))
+    rebuild_daily_load(engine, whose(engine), now=datetime(2026, 11, 23, 1, 30, tzinfo=UTC))
 
     assert list(rows(engine)) == [november(21), november(22)]
 
@@ -212,7 +214,12 @@ def test_each_athlete_has_their_own_series(engine: Engine, athlete: Athlete) -> 
     add(engine, athlete, 22, theirs=100)
     add(engine, other, 21, theirs=40)
 
-    result = rebuild_daily_load(engine, now=NOW)
+    first = rebuild_daily_load(engine, athlete.id, now=NOW)
+
+    # One athlete's rebuild leaves the other's series alone.
+    assert list(rows(engine)) == [november(22)]
+
+    second = rebuild_daily_load(engine, other.id, now=NOW)
 
     with Session(engine) as session:
         loads = {
@@ -224,7 +231,7 @@ def test_each_athlete_has_their_own_series(engine: Engine, athlete: Athlete) -> 
         (other.id, november(21)): 40,
         (other.id, november(22)): 0,
     }
-    assert result.days == 3
+    assert (first.days, second.days) == (1, 2)
 
 
 # --- rebuilt again and again --------------------------------------------------------------------
@@ -232,10 +239,10 @@ def test_each_athlete_has_their_own_series(engine: Engine, athlete: Athlete) -> 
 
 def test_a_second_rebuild_writes_nothing(engine: Engine, athlete: Athlete) -> None:
     add(engine, athlete, 20)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     before = {day: row.updated_at for day, row in rows(engine).items()}
 
-    result = rebuild_daily_load(engine, now=NOW + timedelta(hours=3))
+    result = rebuild_daily_load(engine, whose(engine), now=NOW + timedelta(hours=3))
 
     assert result == DailyResult(days=3, written=0)
     assert {day: row.updated_at for day, row in rows(engine).items()} == before
@@ -245,10 +252,10 @@ def test_a_new_day_is_added_without_touching_the_days_before(
     engine: Engine, athlete: Athlete
 ) -> None:
     add(engine, athlete, 20)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     before = {day: row.updated_at for day, row in rows(engine).items()}
 
-    result = rebuild_daily_load(engine, now=NOW + timedelta(days=1))
+    result = rebuild_daily_load(engine, whose(engine), now=NOW + timedelta(days=1))
 
     assert result == DailyResult(days=4, written=2)  # the 23rd, combined and bike
     after = rows(engine)
@@ -261,14 +268,14 @@ def test_a_changed_load_rewrites_its_day_and_the_days_after_it_only(
 ) -> None:
     add(engine, athlete, 18)
     changed = add(engine, athlete, 20)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     before = {day: row.updated_at for day, row in rows(engine).items()}
 
     with engine.begin() as connection:
         connection.execute(
             update(Activity).where(Activity.intervals_id == changed).values(intervals_load=140)
         )
-    result = rebuild_daily_load(engine, now=NOW)
+    result = rebuild_daily_load(engine, whose(engine), now=NOW)
 
     after = rows(engine)
     assert after[november(20)].load == 140
@@ -282,14 +289,14 @@ def test_a_sport_whose_last_activity_is_gone_loses_its_series(
 ) -> None:
     add(engine, athlete, 21)
     swim = add(engine, athlete, 22, theirs=30, sport="swim", type="Swim")
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     assert len(rows(engine, "swim")) == 2
 
     with engine.begin() as connection:
         connection.execute(
             update(Activity).where(Activity.intervals_id == swim).values(deleted_at=NOW)
         )
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert rows(engine, "swim") == {}
     assert rows(engine)[november(22)].load == 0
@@ -297,11 +304,11 @@ def test_a_sport_whose_last_activity_is_gone_loses_its_series(
 
 def test_with_no_activity_left_the_series_is_removed(engine: Engine, athlete: Athlete) -> None:
     add(engine, athlete, 21)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
 
     with engine.begin() as connection:
         connection.execute(update(Activity).values(deleted_at=NOW))
-    result = rebuild_daily_load(engine, now=NOW)
+    result = rebuild_daily_load(engine, whose(engine), now=NOW)
 
     assert result == DailyResult(days=0, written=4)
     assert rows(engine) == {}
@@ -312,9 +319,9 @@ def test_a_rebuild_already_running_elsewhere_is_left_to_finish(
 ) -> None:
     add(engine, athlete, 21)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-daily'))"))
+        wait_for_lock(other, "athlete-daily", whose(engine))
 
-        result = rebuild_daily_load(engine, now=NOW)
+        result = rebuild_daily_load(engine, whose(engine), now=NOW)
 
     # It does the same work from the same activities: nothing to add here.
     assert result == DailyResult()
@@ -329,12 +336,12 @@ def test_a_rebuild_told_to_wait_waits_for_one_running_and_then_reads_what_it_lef
     changed = add(engine, athlete, 21, theirs=100)
     answers: list[DailyResult] = []
     waiting = threading.Thread(
-        target=lambda: answers.append(rebuild_daily_load(engine, now=NOW, wait=True))
+        target=lambda: answers.append(rebuild_daily_load(engine, whose(engine), now=NOW, wait=True))
     )
 
     with engine.connect() as other:
         with other.begin():
-            other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-daily'))"))
+            wait_for_lock(other, "athlete-daily", whose(engine))
             waiting.start()
             waiting.join(timeout=1.0)
             assert waiting.is_alive()

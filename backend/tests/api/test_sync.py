@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from app.athlete.heart import WEIGHTINGS
+from app.db.locks import wait_for_lock
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
+from tests.accounts import whose
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import API_KEY, FakeIntervals
@@ -657,7 +659,7 @@ def test_second_streams_batch_while_one_runs_is_refused(
     server.requests.clear()
     engine = create_engine(migrated_database)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-streams'))"))
+        wait_for_lock(other, "intervals-streams", whose(engine))
 
         response = api.post(STREAMS)
 
@@ -864,7 +866,7 @@ def test_the_loads_are_rebuilt_while_another_batch_computes(
     confirm_an_ftp(migrated_database, 200, "2026-11-21")
     engine = create_engine(migrated_database)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-model'))"))
+        wait_for_lock(other, "athlete-model", whose(engine))
 
         serve_a_sync_with_power(server)
         response = api.post(RUN)
@@ -1309,7 +1311,7 @@ def test_second_sync_while_one_runs_is_refused(
 ) -> None:
     engine = create_engine(migrated_database)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+        wait_for_lock(other, "intervals-sync", whose(engine))
 
         response = api.post(RUN)
 
@@ -1324,7 +1326,7 @@ def test_backfill_while_a_sync_runs_is_refused(
 ) -> None:
     engine = create_engine(migrated_database)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+        wait_for_lock(other, "intervals-sync", whose(engine))
 
         response = api.post(BACKFILL)
 
@@ -1451,7 +1453,7 @@ def test_a_batch_says_nothing_of_the_laps_while_another_fetches_them(
     serve_the_swims_streams(server)
     engine = create_engine(migrated_database)
     with engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-laps'))"))
+        wait_for_lock(other, "intervals-laps", whose(engine))
 
         streams = api.post(STREAMS)
         serve_a_backfill(server, SWIMS)

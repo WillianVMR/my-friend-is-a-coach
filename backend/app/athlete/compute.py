@@ -21,10 +21,11 @@ have every activity computed again with new formulas.
 """
 
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Engine, func, select, text
+from sqlalchemy import ColumnElement, Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
@@ -32,6 +33,7 @@ from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
 from app.athlete.run_curve import RunEfforts, run_efforts
+from app.db.locks import try_lock
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples, encode_hr_time
 
@@ -81,17 +83,19 @@ class ModelResult:
 
 
 class ModelAlreadyRunning(Exception):
-    """Another batch is computing."""
+    """Another batch is computing for the same athlete."""
 
 
 def compute_missing(
     engine: Engine,
+    athlete_id: uuid.UUID | None,
     *,
     max_activities: int = BATCH_ACTIVITIES,
     max_seconds: float = BATCH_SECONDS,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> ModelResult:
-    """Compute, newest activity first, until the batch is full or none is left."""
+    """Compute one athlete's numbers, newest activity first, until the batch is full or none is
+    left. None, before the first sync made an athlete, has nothing to compute."""
     started = monotonic()
     computed = 0
     while computed < max_activities:
@@ -99,14 +103,11 @@ def compute_missing(
         if computed > 0 and monotonic() - started >= max_seconds:
             break
         with Session(engine) as session, session.begin():
-            locked = session.execute(
-                text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-            ).scalar_one()
-            if not locked:
+            if not try_lock(session, _LOCK_NAME, athlete_id):
                 raise ModelAlreadyRunning
             activity = session.scalars(
                 select(Activity)
-                .where(*to_compute())
+                .where(Activity.athlete_id == athlete_id, *to_compute())
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
@@ -117,16 +118,22 @@ def compute_missing(
             computed += 1
 
     with Session(engine) as session:
-        return ModelResult(computed=computed, pending=count_to_compute(session))
+        return ModelResult(computed=computed, pending=count_to_compute(session, athlete_id))
 
 
-def count_to_compute(session: Session) -> int:
-    """How many activities have streams and no numbers from the current formulas."""
-    return session.scalars(select(func.count()).select_from(Activity).where(*to_compute())).one()
+def count_to_compute(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's activities have streams and no numbers from the current
+    formulas."""
+    return session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        .where(Activity.athlete_id == athlete_id, *to_compute())
+    ).one()
 
 
 def to_compute() -> tuple[ColumnElement[bool], ...]:
-    """Still to compute: streams read, and no numbers from the current formulas."""
+    """Still to compute, of whichever athlete: streams read, and no numbers from the
+    current formulas."""
     return (
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_not(None),

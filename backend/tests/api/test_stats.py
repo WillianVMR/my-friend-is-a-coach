@@ -24,6 +24,7 @@ from app.db.models import (
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
+from tests.accounts import whose
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion.fake import API_KEY, FakeIntervals
 
@@ -438,7 +439,9 @@ def store_series(engine: Engine, last: int) -> None:
     """Store the daily series as the rebuild leaves it, from the stored loads, up to day `last`."""
     day = FIRST_DAY + timedelta(days=last)
     # Three in the afternoon in UTC is noon of that day where the athlete lives.
-    rebuild_daily_load(engine, now=datetime(day.year, day.month, day.day, 15, 0, tzinfo=UTC))
+    rebuild_daily_load(
+        engine, whose(engine), now=datetime(day.year, day.month, day.day, 15, 0, tzinfo=UTC)
+    )
 
 
 # What one day adds: 1 - e^(-1/42) of the gap to fitness, 1 - e^(-1/7) to fatigue (spec 8.6).

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.api.matched import ActivityPlanned, activity_planned
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
+from app.athlete.inputs import the_athlete
 from app.athlete.load import PACED, Source, load_brought, run_paces
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
 from app.athlete.thresholds import today_of
@@ -180,7 +181,9 @@ def get_activity(
     An activity that is gone from Intervals.icu is not found, like one that was
     never stored: it is kept, but shown nowhere. Today is the route's clock.
     """
-    detail = read_activity(session, activity_id, now=request.app.state.clock())
+    detail = read_activity(
+        session, the_athlete(session), activity_id, now=request.app.state.clock()
+    )
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
@@ -213,41 +216,47 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
     with Session(engine) as session, session.begin():
+        # Whose it is never changes, so it is read before the lock, which is theirs.
+        athlete_id = session.scalar(select(Activity.athlete_id).where(Activity.id == activity_id))
+        if athlete_id is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         # A reconciliation that finishes at the same moment would mark the
         # copies from what it read before this choice, and write over it.
-        if not hold_the_sync_lock(session):
+        if not hold_the_sync_lock(session, athlete_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running")
-        athlete_id = session.scalar(
-            select(Activity.athlete_id).where(
-                Activity.id == activity_id, Activity.deleted_at.is_(None)
-            )
-        )
-        if athlete_id is None:
+        there = select(Activity.id).where(Activity.id == activity_id, Activity.deleted_at.is_(None))
+        if session.scalar(there) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         say(session, activity_id, None if said.choice == "rules" else said.choice, now=now)
         session.flush()
         mark_duplicates(session, athlete_id)
     # Which recording counts decides whose load a day holds (spec 8.9).
-    rebuild_daily_load(engine, now=now)
+    rebuild_daily_load(engine, athlete_id, now=now)
 
     with Session(engine) as session:
-        detail = read_activity(session, activity_id, now=now)
+        detail = read_activity(session, the_athlete(session), activity_id, now=now)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
 
 
 def read_activity(
-    session: Session, activity_id: uuid.UUID, *, now: datetime | None = None
+    session: Session,
+    athlete: Athlete | None,
+    activity_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
 ) -> ActivityDetail | None:
-    """The detail of an activity that is still at Intervals.icu, as `GET /activities/{id}`
-    answers it; None for any other. The coach's tools read it too.
+    """The detail of an activity of the athlete's that is still at Intervals.icu, as
+    `GET /activities/{id}` answers it; None for any other. The coach's tools read it too.
 
     `now`, the route's clock, says what planned session it carried out (`planned`) and
     whether it is unplanned, from the matching of its day and the days beside it
     (`app.api.matched.activity_planned`); without it `planned` is null and `unplanned`
     false (step 2 of stage 4). Since step 10 of stage 4 the coach's tool `get_activity`
     passes its clock and copies both."""
+    if athlete is None:
+        return None
     found = session.execute(
         select(
             Athlete,
@@ -290,7 +299,11 @@ def read_activity(
         )
         .join(Athlete, Athlete.id == Activity.athlete_id)
         .outerjoin(DedupChoice, DedupChoice.activity_id == Activity.id)
-        .where(Activity.id == activity_id, Activity.deleted_at.is_(None))
+        .where(
+            Activity.id == activity_id,
+            Activity.athlete_id == athlete.id,
+            Activity.deleted_at.is_(None),
+        )
     ).one_or_none()
     if found is None:
         return None

@@ -26,8 +26,10 @@ from app.athlete.heart import WEIGHTINGS
 from app.athlete.load import Source, load_brought
 from app.athlete.power import load
 from app.athlete.thresholds import Kind
+from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, Threshold, WellnessDay
 from app.ingestion.encoding import encode_hr_time
+from tests.accounts import whose
 
 pytestmark = pytest.mark.db
 
@@ -127,7 +129,7 @@ def test_without_a_confirmed_ftp_a_ride_goes_by_intervals_icus(
 ) -> None:
     ride = add(engine, athlete, 20)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     # 1 h x (200 / 250)^2 x 100 = 64.
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
@@ -141,7 +143,7 @@ def test_a_confirmed_ftp_reaches_the_rides_from_its_first_day_on(
     on_the_day = add(engine, athlete, 20)
     after = add(engine, athlete, 21, normalized_watts=240.0, moving_seconds=1800)
 
-    assert rebuild_activity_loads(engine) == 3
+    assert rebuild_activity_loads(engine, whose(engine)) == 3
 
     # 1 h x (200 / 250)^2 x 100 = 64, with Intervals.icu's FTP: none of the
     # athlete's held yet.
@@ -158,7 +160,7 @@ def test_the_athletes_ftp_is_used_where_intervals_icu_recorded_none(
     confirm(engine, athlete, 200, november(20))
     ride = add(engine, athlete, 20, intervals_ftp=None)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     # 1 h x (200 / 200)^2 x 100 = 100.
     assert stored(engine, ride) == (pytest.approx(100.0), 200, "ours")
@@ -169,7 +171,7 @@ def test_the_formulas_version_plays_no_part(engine: Engine, athlete: Athlete) ->
     # the rebuild: it keeps every stored load what its numbers give.
     ride = add(engine, athlete, 20, model_version=None)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
 
@@ -181,10 +183,10 @@ def test_a_second_run_writes_nothing(engine: Engine, athlete: Athlete) -> None:
     confirm(engine, athlete, 200, november(20))
     add(engine, athlete, 19)
     add(engine, athlete, 20)
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     before = updated(engine)
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     assert updated(engine) == before
 
@@ -206,7 +208,7 @@ def test_a_load_that_is_already_what_its_numbers_give_is_not_written(
     )
     before = updated(engine)
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     assert updated(engine) == before
     assert stored(engine, ride) == (load(3725, 203.7, 250), 250, "intervals")
@@ -219,13 +221,13 @@ def test_an_ftp_confirmed_for_an_earlier_first_day_rewrites_the_rides_it_reaches
     earlier = add(engine, athlete, 10)
     reached = [add(engine, athlete, 15), add(engine, athlete, 17)]
     later = [add(engine, athlete, 20), add(engine, athlete, 21)]
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     before = updated(engine)
 
     # Confirmed afterwards, to hold from the 15th: until the 20th, when the
     # value confirmed first takes over again.
     confirm(engine, athlete, 225, november(15), now=NOW + timedelta(hours=1))
-    written = rebuild_activity_loads(engine)
+    written = rebuild_activity_loads(engine, whose(engine))
 
     assert written == 2
     after = updated(engine)
@@ -253,7 +255,7 @@ def test_an_activity_without_normalized_power_has_no_load_of_ours(
         load_ftp_source="intervals",
     )
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert stored(engine, never) == (None, None, None)
     assert stored(engine, lost) == (None, None, None)
@@ -274,7 +276,7 @@ def test_without_an_ftp_or_a_moving_time_there_is_no_load_of_ours(
     # A value left from before, so that clearing it shows.
     ride = add(engine, athlete, 20, load=64.0, load_ftp=250, load_ftp_source="intervals", **numbers)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert stored(engine, ride) == (None, None, None)
 
@@ -287,7 +289,7 @@ def test_a_copy_set_aside_and_a_deleted_activity_are_kept_right_too(
     copy = add(engine, athlete, 20, is_canonical=False, dedup_group_id=uuid.uuid7())
     deleted = add(engine, athlete, 21, deleted_at=NOW)
 
-    assert rebuild_activity_loads(engine) == 2
+    assert rebuild_activity_loads(engine, whose(engine)) == 2
 
     # 1 h x (200 / 200)^2 x 100 = 100.
     assert stored(engine, copy) == (pytest.approx(100.0), 200, "ours")
@@ -303,7 +305,8 @@ def test_each_athlete_goes_by_their_own_ftps(engine: Engine, athlete: Athlete) -
     mine = add(engine, athlete, 19)
     theirs = add(engine, other, 19)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, athlete.id)
+    rebuild_activity_loads(engine, other.id)
 
     # Mine on the 19th: none of my FTPs held, 1 h x (200 / 250)^2 x 100 = 64.
     assert stored(engine, mine) == (pytest.approx(64.0), 250, "intervals")
@@ -315,13 +318,13 @@ def test_a_confirmed_heart_rate_changes_no_load_from_power(
     engine: Engine, athlete: Athlete
 ) -> None:
     ride = add(engine, athlete, 20)
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     before = updated(engine)
 
     confirm(engine, athlete, 172, november(1), kind="lthr")
     confirm(engine, athlete, 190, november(1), kind="max_hr")
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
     assert updated(engine) == before
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
 
@@ -330,7 +333,7 @@ def test_the_runs_and_the_swims_thresholds_change_no_rides_load(
     engine: Engine, athlete: Athlete
 ) -> None:
     ride = add(engine, athlete, 20)
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     before = updated(engine)
 
     confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
@@ -339,7 +342,7 @@ def test_the_runs_and_the_swims_thresholds_change_no_rides_load(
     confirm(engine, athlete, 150, november(1), sport="swim", kind="lthr")
     confirm(engine, athlete, 180, november(1), sport="swim", kind="max_hr")
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
     assert updated(engine) == before
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
 
@@ -365,7 +368,7 @@ def test_a_rides_load_reads_the_bikes_ftp_and_no_other_sports(
     before = add(engine, athlete, 19)
     on_the_day = add(engine, athlete, 20)
 
-    assert rebuild_activity_loads(engine) == 2
+    assert rebuild_activity_loads(engine, whose(engine)) == 2
 
     # Before the bike's FTP, Intervals.icu's: 1 h x (200 / 250)^2 x 100 = 64.
     assert stored(engine, before) == (pytest.approx(64.0), 250, "intervals")
@@ -428,7 +431,7 @@ def test_a_swim_with_only_intervals_icus_threshold_goes_by_it(
     # 4,050 m is 1.125 m/s: 1 x (1.125 / 1.25)^3 x 100 = 0.9^3 x 100 = 72.9.
     swim = add_paced(engine, athlete, 20, "swim", distance_m=4050.0, intervals_threshold_pace=1.25)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert paced(engine, swim) == (pytest.approx(72.9), None, None, 80.0, "intervals")
 
@@ -449,7 +452,7 @@ def test_a_run_goes_by_the_athletes_threshold_pace_over_intervals_icus(
         intervals_threshold_pace=3.0,
     )
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert paced(engine, run) == (pytest.approx(60.75), None, None, 250.0, "ours")
 
@@ -470,12 +473,12 @@ def test_a_hilly_runs_load_is_worked_out_on_its_distance_on_the_flat(
         engine, athlete, 21, "run", **{**HILLY, "grade_factor": 1.0}, model_version=MODEL_VERSION
     )
 
-    assert rebuild_activity_loads(engine) == 2
+    assert rebuild_activity_loads(engine, whose(engine)) == 2
 
     assert paced(engine, hilly) == (pytest.approx(73.5075), None, None, 250.0, "ours")
     assert paced(engine, flat) == (pytest.approx(60.75), None, None, 250.0, "ours")
     # Nothing changed, nothing written.
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
 
 @pytest.mark.parametrize(
@@ -493,7 +496,7 @@ def test_a_run_whose_factor_does_not_hold_keeps_its_recorded_distance(
     confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
     run = add_paced(engine, athlete, 20, "run", **{**HILLY, **values})
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert paced(engine, run) == (pytest.approx(60.75), None, None, 250.0, "ours")
 
@@ -503,11 +506,11 @@ def test_a_factor_computed_again_reaches_the_load_at_the_next_rebuild(
 ) -> None:
     confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
     run = add_paced(engine, athlete, 20, "run", **HILLY, model_version=MODEL_VERSION - 1)
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(model_version=MODEL_VERSION))
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert paced(engine, run)[0] == pytest.approx(73.5075)
 
@@ -525,7 +528,7 @@ def test_a_swims_load_reads_no_grade_factor(engine: Engine, athlete: Athlete) ->
         model_version=MODEL_VERSION,
     )
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert paced(engine, swim)[0] == pytest.approx(72.9)
 
@@ -535,7 +538,7 @@ def test_a_swim_goes_by_the_athletes_css(engine: Engine, athlete: Athlete) -> No
     # 1,800 m in 1,809 s is exactly 100.5 s per 100 m: 1809 / 3600 x 1^3 x 100.
     swim = add_paced(engine, athlete, 20, "swim", moving_seconds=1809, distance_m=1800.0)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert paced(engine, swim) == (pytest.approx(1809 / 36), None, None, 100.5, "ours")
 
@@ -552,7 +555,7 @@ def test_a_run_without_a_threshold_from_either_side_has_no_load_of_ours(
     never = add_paced(engine, athlete, 20, "run", distance_m=10_000.0)
     zero = add_paced(engine, athlete, 21, "run", distance_m=10_000.0, intervals_threshold_pace=0.0)
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     assert paced(engine, never) == (None, None, None, None, None)
     assert paced(engine, zero) == (None, None, None, None, None)
@@ -583,7 +586,7 @@ def test_a_swim_without_a_distance_or_a_moving_time_has_no_load_of_ours(
         **numbers,
     )
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert paced(engine, swim) == (None, None, None, None, None)
 
@@ -597,7 +600,7 @@ def test_a_threshold_pace_confirmed_later_for_an_earlier_day_reaches_the_runs_fr
         add_paced(engine, athlete, day, "run", distance_m=14_400.0, intervals_threshold_pace=4.0)
         for day in (10, 21)
     ]
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     confirm(engine, athlete, 240, november(15), sport="run", kind="threshold_pace", now=NOW)
     # Confirmed after the one above, for an earlier first day.
     confirm(
@@ -610,7 +613,7 @@ def test_a_threshold_pace_confirmed_later_for_an_earlier_day_reaches_the_runs_fr
         now=NOW + timedelta(minutes=1),
     )
 
-    assert rebuild_activity_loads(engine) == 2
+    assert rebuild_activity_loads(engine, whose(engine)) == 2
 
     assert paced(engine, before) == (pytest.approx(100.0), None, None, 250.0, "intervals")
     # From the 10th, 200 s/km is 5 m/s: 1 x (4 / 5)^2 x 100 = 64.
@@ -626,7 +629,7 @@ def test_a_ride_is_unchanged_beside_runs_and_swims(engine: Engine, athlete: Athl
     add_paced(engine, athlete, 20, "run", distance_m=14_400.0)
     add_paced(engine, athlete, 21, "swim", distance_m=3600.0)
 
-    assert rebuild_activity_loads(engine) == 3
+    assert rebuild_activity_loads(engine, whose(engine)) == 3
 
     # 1 h x (200 / 250)^2 x 100 = 64, with no pace beside it.
     assert paced(engine, ride) == (pytest.approx(64.0), 250, "intervals", None, None)
@@ -647,10 +650,10 @@ def test_a_second_rebuild_of_runs_and_swims_writes_nothing(
         intervals_threshold_pace=1.17,
     )
     add_paced(engine, athlete, 22, "swim", distance_m=None, intervals_threshold_pace=1.17)
-    assert rebuild_activity_loads(engine) == 2
+    assert rebuild_activity_loads(engine, whose(engine)) == 2
     before = updated(engine)
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     assert updated(engine) == before
 
@@ -659,7 +662,7 @@ def test_another_sport_has_no_load_of_ours(engine: Engine, athlete: Athlete) -> 
     confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
     other = add_paced(engine, athlete, 20, "other", distance_m=5000.0, intervals_threshold_pace=2.0)
 
-    assert rebuild_activity_loads(engine) == 0
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     assert paced(engine, other) == (None, None, None, None, None)
 
@@ -674,11 +677,13 @@ def test_a_rebuild_waits_for_one_running_and_then_reads_what_it_left(
     # before an FTP was confirmed, and this one is what brings it in.
     ride = add(engine, athlete, 20)
     answers: list[int] = []
-    waiting = threading.Thread(target=lambda: answers.append(rebuild_activity_loads(engine)))
+    waiting = threading.Thread(
+        target=lambda: answers.append(rebuild_activity_loads(engine, whose(engine)))
+    )
 
     with engine.connect() as other:
         with other.begin():
-            other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-activity-load'))"))
+            wait_for_lock(other, "athlete-activity-load", whose(engine))
             waiting.start()
             waiting.join(timeout=1.0)
             assert waiting.is_alive()
@@ -708,7 +713,7 @@ def test_it_writes_nothing_but_the_load_columns(engine: Engine, athlete: Athlete
     with engine.begin() as connection:
         connection.execute(update(Activity).values(model_version=None))
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     with Session(engine) as session:
         activity = session.scalars(select(Activity).where(Activity.intervals_id == ride)).one()
@@ -858,7 +863,7 @@ def test_an_outdoor_ride_and_another_activity_bring_ours_on_the_bikes_own_heart_
     weighting(engine, athlete, k)
     activity = make(engine, athlete)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     # An hour at LTHR scores 100, whatever the weighting.
     assert heart(engine, activity) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
@@ -874,7 +879,7 @@ def test_on_intervals_icus_heart_rates_ours_is_stored_and_intervals_icus_brought
     weighting(engine, athlete, k)
     activity = make(engine, athlete)
 
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
 
     assert heart(engine, activity) == (
         pytest.approx(on_intervals_rates(k)),
@@ -900,7 +905,7 @@ def test_a_run_with_its_own_heart_rates_and_no_own_threshold_pace_brings_the_hea
         engine, athlete, 20, "run", type="Run", distance_m=12000.0, intervals_threshold_pace=4.0
     )
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, run) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
     assert brought(engine, run) == (pytest.approx(100.0), "ours")
@@ -919,7 +924,7 @@ def test_a_swim_with_its_own_css_keeps_the_load_from_pace_beside_its_own_heart_r
     # the load from pace is told apart from the heart-rate load of 100.
     faster = add_heart(engine, athlete, 20, "swim", type="Swim", distance_m=4500.0)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, swim) == (pytest.approx(100.0), 100.0, "ours", None, None, None, None)
     assert heart(engine, faster) == (
@@ -946,7 +951,7 @@ def test_a_swim_on_intervals_icus_css_and_its_own_heart_rates_brings_the_heart_r
         engine, athlete, 20, "swim", type="Swim", distance_m=4050.0, intervals_threshold_pace=1.25
     )
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, swim) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
     assert brought(engine, swim) == (pytest.approx(100.0), "ours")
@@ -965,7 +970,7 @@ def test_without_a_weighting_no_heart_rate_load_is_worked_out(
         engine, athlete, 20, "run", type="Run", distance_m=12000.0, intervals_threshold_pace=4.0
     )
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (None,) * 7
     assert heart(engine, run) == (
@@ -991,7 +996,7 @@ def test_without_a_resting_heart_rate_that_day_no_heart_rate_load_is_worked_out(
     resting(engine, athlete, 20, None)
     ride = outdoor_ride(engine, athlete)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (None,) * 7
     assert brought(engine, ride) == (70.0, "intervals")
@@ -1006,7 +1011,7 @@ def test_a_time_at_heart_rate_of_older_formulas_gives_no_heart_rate_load(
     weighting(engine, athlete, WEIGHTINGS[1])
     ride = outdoor_ride(engine, athlete, model_version=version)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (None,) * 7
     assert brought(engine, ride) == (70.0, "intervals")
@@ -1020,7 +1025,7 @@ def test_only_the_athletes_lthr_holding_takes_intervals_icus_pair_whole(
     weighting(engine, athlete, WEIGHTINGS[0])
     ride = outdoor_ride(engine, athlete)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (
         pytest.approx(on_intervals_rates(WEIGHTINGS[0])),
@@ -1045,11 +1050,11 @@ def test_the_athletes_pair_is_used_where_intervals_icu_recorded_only_one_heart_r
     alone = pilates(engine, athlete, intervals_max_hr=None)
     with engine.begin() as connection:
         connection.execute(text("delete from threshold where sport = 'bike' and kind = 'max_hr'"))
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
     assert heart(engine, alone) == (None,) * 7
 
     own_heart_rates(engine, athlete, "bike")
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
 
@@ -1063,7 +1068,7 @@ def test_a_ride_with_measured_power_has_no_heart_rate_load(
     # Measured, but no normalized power of ours: recorded at uneven steps.
     ride = add_heart(engine, athlete, 20, "bike", type="Ride", measured_power=True)
 
-    rebuild_activity_loads(engine)
+    rebuild_activity_loads(engine, whose(engine))
 
     assert heart(engine, ride) == (None,) * 7
     assert brought(engine, ride) == (70.0, "intervals")
@@ -1079,8 +1084,8 @@ def test_a_new_resting_heart_rate_or_weighting_moves_the_heart_rate_load(
     seconds = [0.0] * 176
     seconds[175] = 1800.0
     ride = outdoor_ride(engine, athlete, hr_time=encode_hr_time(seconds))
-    rebuild_activity_loads(engine)
-    assert rebuild_activity_loads(engine) == 0
+    rebuild_activity_loads(engine, whose(engine))
+    assert rebuild_activity_loads(engine, whose(engine)) == 0
 
     def expected(k: float, rest: int) -> float:
         span = 190 - rest
@@ -1090,10 +1095,10 @@ def test_a_new_resting_heart_rate_or_weighting_moves_the_heart_rate_load(
     assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[0], 50))
 
     resting(engine, athlete, 20, 60)
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
     assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[0], 60))
     assert heart(engine, ride)[5] == 60
 
     weighting(engine, athlete, WEIGHTINGS[1])
-    assert rebuild_activity_loads(engine) == 1
+    assert rebuild_activity_loads(engine, whose(engine)) == 1
     assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[1], 60))

@@ -17,6 +17,7 @@ from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.main import create_app
 from app.methodology.loader import Installed
 from app.planner.model import PlannedStep, Snapshot
+from tests.accounts import whose
 from tests.api.made_up_plans import ANOTHER_HASH, Made, edited, ftp_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -560,7 +561,7 @@ def test_a_week_adds_up_to_the_days_behind_its_fitness(
     add(engine, athlete, WEDNESDAY, sport="swim", type="Swim", intervals_load=38)
     add(engine, athlete, WEDNESDAY, sport="other", type="WeightTraining", intervals_load=12)
     add(engine, athlete, SUNDAY, load=80.0, model_version=MODEL_VERSION - 1, intervals_load=77)
-    rebuild_daily_load(engine, now=NOW)
+    rebuild_daily_load(engine, whose(engine), now=NOW)
     with Session(engine) as session:
         stored = {
             row.local_date: row

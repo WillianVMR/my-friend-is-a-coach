@@ -174,7 +174,7 @@ def test_the_sync_that_makes_the_athlete_binds_the_owner(engine: Engine) -> None
     )
 
     with Session(engine) as session, session.begin():
-        reconcile(session, client, now=datetime(2026, 11, 22, 15, 0, tzinfo=UTC))
+        reconcile(session, client, None, now=datetime(2026, 11, 22, 15, 0, tzinfo=UTC))
 
     with Session(engine) as session:
         athlete = session.scalars(select(Athlete)).one()

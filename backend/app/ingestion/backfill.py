@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing
 from app.athlete.daily import rebuild_daily_load
+from app.auth.accounts import owner_athlete_id
 from app.db.session import create_db_engine
 from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -42,6 +43,7 @@ from app.ingestion.laps import LapsAlreadyRunning, fetch_missing_laps
 from app.ingestion.streams import BATCH_ACTIVITIES, StreamsAlreadyRunning, fetch_missing_streams
 from app.ingestion.sync import (
     BACKFILL_MONTHS,
+    AnotherAthletesKey,
     SyncAlreadyRunning,
     TooManyDeletions,
     run_backfill,
@@ -59,9 +61,13 @@ def backfill_to_the_end(
     accept_deletions: int = 0,
     batch_activities: int = BATCH_ACTIVITIES,
 ) -> None:
-    result = run_backfill(
-        engine, client, now=clock(), months=months, accept_deletions=accept_deletions
+    """The whole of it for the owner's athlete, whose key the environment's is."""
+    with Session(engine) as session:
+        whose = owner_athlete_id(session)
+    done = run_backfill(
+        engine, client, whose, now=clock(), months=months, accept_deletions=accept_deletions
     )
+    athlete_id, result = done.athlete_id, done.result
     print(
         f"Last {months} months: {result.activities_created} activities new, "
         f"{result.activities_updated} changed, {result.activities_unchanged} unchanged, "
@@ -75,10 +81,15 @@ def backfill_to_the_end(
         file=out,
     )
     with Session(engine) as session:
-        print(f"Copies of another activity, set aside: {count_duplicates(session)}", file=out)
+        print(
+            f"Copies of another activity, set aside: {count_duplicates(session, athlete_id)}",
+            file=out,
+        )
 
     while True:
-        batch = fetch_missing_streams(engine, client, now=clock(), max_activities=batch_activities)
+        batch = fetch_missing_streams(
+            engine, client, athlete_id, now=clock(), max_activities=batch_activities
+        )
         print(
             f"Streams: {batch.fetched} activities read, {batch.failed} refused, "
             f"{batch.pending} waiting",
@@ -91,7 +102,9 @@ def backfill_to_the_end(
 
     # The laps of pool swims (spec 7.2), as the streams.
     while True:
-        laps = fetch_missing_laps(engine, client, now=clock(), max_activities=batch_activities)
+        laps = fetch_missing_laps(
+            engine, client, athlete_id, now=clock(), max_activities=batch_activities
+        )
         print(
             f"Laps: {laps.fetched} pool swims read, {laps.failed} refused, {laps.pending} waiting",
             file=out,
@@ -101,7 +114,7 @@ def backfill_to_the_end(
 
     # Our own numbers, for every activity that has streams (spec 8).
     while True:
-        numbers = compute_missing(engine)
+        numbers = compute_missing(engine, athlete_id)
         print(
             f"Numbers: {numbers.computed} activities computed, {numbers.pending} waiting", file=out
         )
@@ -109,11 +122,11 @@ def backfill_to_the_end(
             break
 
     # Each activity's load, from the numbers above and the FTP of its day.
-    loads = rebuild_activity_loads(engine)
+    loads = rebuild_activity_loads(engine, athlete_id)
     print(f"Loads: {loads} activities written", file=out)
 
     # Load, fitness, fatigue and form per day, which follow from all of the above.
-    daily = rebuild_daily_load(engine, now=clock())
+    daily = rebuild_daily_load(engine, athlete_id, now=clock())
     print(f"Daily load: {daily.days} days, {daily.written} rows written", file=out)
 
 
@@ -160,6 +173,9 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             f"run it again with --accept-deletions {refusal.gone}.",
             file=sys.stderr,
         )
+        return 1
+    except AnotherAthletesKey as refusal:
+        print(f"Backfill stopped: {refusal}. Nothing was changed.", file=sys.stderr)
         return 1
     except SyncAlreadyRunning, StreamsAlreadyRunning, LapsAlreadyRunning, ModelAlreadyRunning:
         print("Backfill stopped: the same work is already running elsewhere", file=sys.stderr)

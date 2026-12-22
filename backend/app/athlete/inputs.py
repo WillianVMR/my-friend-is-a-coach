@@ -43,10 +43,12 @@ class Refused(Exception):
 
 
 def the_athlete(session: Session) -> Athlete | None:
-    """The athlete, or None before the first sync made one.
+    """The oldest athlete, or None before the first sync made one.
 
-    Version 1 has one athlete (decision D5). Ordered so a test with a second
-    one knows which is asked: ids follow the clock.
+    For the routes alone, until each reads its session's athlete
+    (`app.auth.accounts.session_athlete`, step D1 of stage 5). Nothing below the routes
+    finds an athlete by itself: it is handed one. What has no session, a job or a
+    command, works for `app.auth.accounts.owner_athlete`.
     """
     return session.scalars(select(Athlete).order_by(Athlete.id).limit(1)).first()
 

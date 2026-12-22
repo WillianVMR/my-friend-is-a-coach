@@ -154,9 +154,10 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
     session = context.session
     athlete = the_athlete(context)
     profile = read_profile(athlete)
-    thresholds = read_thresholds(session, context.now)
-    every = read_load(session, "all", None, None)
-    series = [every, *(read_load(session, one, None, None) for one in every.sports if one != "all")]
+    thresholds = read_thresholds(session, athlete, context.now)
+    every = read_load(session, athlete, "all", None, None)
+    others = [one for one in every.sports if one != "all"]
+    series = [every, *(read_load(session, athlete, one, None, None) for one in others)]
     chosen = read_methodologies(session, athlete, context.methodologies)
     names = {one.id: one.name for one in chosen.installed}
     goals = read_goals(session, athlete, context.now)

@@ -5,24 +5,27 @@ rests, on most swims the device's own laps, never its lengths (the probe of step
 A3 of stage 5, 2026-12-18). They are stored as given, one row per interval in the
 swim's order (`ActivityLap`). The CSS proposed from laps reads them (`app.athlete.css_laps`).
 
-Built as the streams' pass (`app.ingestion.streams`): one swim at a time, each in
-its own transaction; a batch bounded in swims and in time; no cursor, what is left
-to do is read from the activity rows. Still to fetch is a pool swim that counts
-whose laps were neither read nor refused. A refusal is remembered by its status
-alone and the swim is not asked again, until the sync finds its record changed.
+Built as the streams' pass (`app.ingestion.streams`): one athlete's swims, one
+at a time, each in its own transaction; a batch bounded in swims and in time; no
+cursor, what is left to do is read from the activity rows. Still to fetch is a
+pool swim that counts whose laps were neither read nor refused. A refusal is
+remembered by its status alone and the swim is not asked again, until the sync
+finds its record changed.
 
 Only pool swims (the athlete's pick 1a): the type `sport.py` names `POOL_SWIM`, the
 rule the probe (`check --laps`) reads too.
 """
 
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Engine, delete, func, select, text
+from sqlalchemy import ColumnElement, Engine, delete, func, select
 from sqlalchemy.orm import Session
 
+from app.db.locks import try_lock
 from app.db.models import Activity, ActivityLap
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient, IntervalsRequestError
@@ -49,7 +52,7 @@ class LapsResult:
 
 
 class LapsAlreadyRunning(Exception):
-    """Another batch is fetching laps."""
+    """Another batch is fetching the same athlete's laps."""
 
 
 # One lap as stored, in the order of the columns: what two reads are compared by.
@@ -59,13 +62,15 @@ type _Lap = tuple[str, float | None, float | None, float | None, int | None, int
 def fetch_missing_laps(
     engine: Engine,
     client: IntervalsClient,
+    athlete_id: uuid.UUID | None,
     *,
     now: datetime,
     max_activities: int = BATCH_ACTIVITIES,
     max_seconds: float = BATCH_SECONDS,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> LapsResult:
-    """Fetch laps, newest swim first, until the batch is full, its time is up or none is left.
+    """Fetch one athlete's laps, newest swim first, until the batch is full, its time is up or
+    none is left.
 
     Unlike the streams' batch, no swim is asked when `max_seconds` is not above
     zero: the batch route gives the laps what the streams left of its time. A
@@ -81,14 +86,11 @@ def fetch_missing_laps(
         with Session(engine) as session, session.begin():
             # Held for this one swim, and released by PostgreSQL itself if the
             # process dies. Two batches never work on the same swim.
-            locked = session.execute(
-                text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-            ).scalar_one()
-            if not locked:
+            if not try_lock(session, _LOCK_NAME, athlete_id):
                 raise LapsAlreadyRunning
             activity = session.scalars(
                 select(Activity)
-                .where(*to_fetch())
+                .where(Activity.athlete_id == athlete_id, *to_fetch())
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
@@ -107,26 +109,31 @@ def fetch_missing_laps(
             fetched += 1
 
     with Session(engine) as session:
-        return LapsResult(fetched=fetched, failed=failed, pending=count_pending(session))
+        return LapsResult(
+            fetched=fetched, failed=failed, pending=count_pending(session, athlete_id)
+        )
 
 
-def count_pending(session: Session) -> int:
-    """How many pool swims are still waiting for their laps."""
-    return session.scalars(select(func.count()).select_from(Activity).where(*to_fetch())).one()
-
-
-def count_refused(session: Session) -> int:
-    """How many pool swims that count had their laps refused by Intervals.icu."""
+def count_pending(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's pool swims are still waiting for their laps."""
     return session.scalars(
         select(func.count())
         .select_from(Activity)
-        .where(*_pool_swims(), Activity.laps_error.is_not(None))
+        .where(Activity.athlete_id == athlete_id, *to_fetch())
+    ).one()
+
+
+def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
+    """How many of the athlete's pool swims that count had their laps refused by Intervals.icu."""
+    return session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        .where(Activity.athlete_id == athlete_id, *_pool_swims(), Activity.laps_error.is_not(None))
     ).one()
 
 
 def to_fetch() -> tuple[ColumnElement[bool], ...]:
-    """Still to fetch: a pool swim that counts, laps not read yet and not refused."""
-    # Version 1 has one athlete (decision D5), the one the API key belongs to.
+    """Still to fetch, of whichever athlete: a pool swim that counts, laps not read nor refused."""
     return (
         *_pool_swims(),
         Activity.laps_fetched_at.is_(None),

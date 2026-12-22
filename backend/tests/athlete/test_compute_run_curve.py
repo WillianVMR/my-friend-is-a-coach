@@ -18,6 +18,7 @@ from app.athlete.compute import (
 from app.db.models import Activity, ActivityCurve
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.streams import fetch_missing_streams
+from tests.accounts import whose
 from tests.athlete.test_compute import NOW, OUTDOOR_RIDE, STEADY, TRAINER_RIDE, store
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
@@ -54,7 +55,7 @@ def test_a_run_outdoors_gets_its_best_efforts_as_recorded_and_flat_equivalent(
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, climb())
 
-    assert compute_missing(engine) == ModelResult(computed=1)
+    assert compute_missing(engine, whose(engine)) == ModelResult(computed=1)
 
     stored = curves(engine, EASY_RUN)
     assert set(stored) == {RUN_CURVE, RUN_FLAT_CURVE}
@@ -68,7 +69,7 @@ def test_a_run_whose_place_is_not_known_counts_as_outdoors(
 ) -> None:
     store(engine, client, server, {**payloads.EASY_RUN, "trainer": None}, climb())
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert set(curves(engine, EASY_RUN)) == {RUN_CURVE, RUN_FLAT_CURVE}
 
@@ -78,7 +79,7 @@ def test_a_run_indoors_gets_no_best_efforts(
 ) -> None:
     store(engine, client, server, {**payloads.EASY_RUN, "trainer": True}, climb())
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert curves(engine, EASY_RUN) == {}
 
@@ -88,7 +89,7 @@ def test_a_run_without_altitude_gets_its_recorded_efforts_only(
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, climb(altitude=False))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert set(curves(engine, EASY_RUN)) == {RUN_CURVE}
 
@@ -99,14 +100,14 @@ def test_a_refused_recording_and_a_run_under_three_minutes_get_none(
     fallen = climb()
     fallen[1]["data"][300] = 0.0
     store(engine, client, server, payloads.EASY_RUN, fallen)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     assert curves(engine, EASY_RUN) == {}
 
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply(climb(170))
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
-    compute_missing(engine)
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
+    compute_missing(engine, whose(engine))
     assert curves(engine, EASY_RUN) == {}
 
 
@@ -114,7 +115,7 @@ def test_a_ride_gets_no_run_efforts(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     assert set(curves(engine, TRAINER_RIDE)) == {POWER_CURVE}
 
 
@@ -122,7 +123,7 @@ def test_an_outdoor_ride_with_a_distance_gets_none_either(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.OUTDOOR_RIDE, climb())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     assert curves(engine, OUTDOOR_RIDE) == {}
 
 
@@ -133,7 +134,7 @@ def test_a_run_computed_again_writes_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, climb())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     def rows() -> list[tuple[object, ...]]:
         with Session(engine) as session:
@@ -143,9 +144,9 @@ def test_a_run_computed_again_writes_nothing(
             ]
 
     before = rows()
-    assert compute_missing(engine) == ModelResult()
+    assert compute_missing(engine, whose(engine)) == ModelResult()
     monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
-    assert compute_missing(engine) == ModelResult(computed=1)
+    assert compute_missing(engine, whose(engine)) == ModelResult(computed=1)
 
     assert rows() == before
 
@@ -154,12 +155,12 @@ def test_a_run_that_lost_its_altitude_loses_its_flat_equivalent_efforts(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.EASY_RUN, climb())
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
     with engine.begin() as connection:
         connection.execute(update(Activity).values(streams_fetched_at=None))
     server.reply(climb(altitude=False))
-    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+    fetch_missing_streams(engine, client, whose(engine), now=NOW + timedelta(hours=1))
 
-    compute_missing(engine)
+    compute_missing(engine, whose(engine))
 
     assert set(curves(engine, EASY_RUN)) == {RUN_CURVE}

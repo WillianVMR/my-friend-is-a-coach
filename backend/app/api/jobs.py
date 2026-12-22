@@ -43,8 +43,9 @@ _ANSWERS: dict[int | str, dict[str, Any]] = {
     401: {"description": "The job secret is missing or wrong"},
     403: {"description": "No job secret is set on the service"},
     409: {
-        "description": "The service cannot sync as things stand: no API key is set, or much "
-        "of what is stored is missing from Intervals.icu. The Settings screen says which"
+        "description": "The service cannot sync as things stand: no API key is set, it "
+        "is another athlete's, or much of what is stored is missing "
+        "from Intervals.icu. The Settings screen says which"
     },
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
@@ -60,7 +61,7 @@ _ANSWERS: dict[int | str, dict[str, Any]] = {
 def sync(request: Request) -> Response:
     """Sync, as the first call of Sync now does (spec 7.2). Safe to repeat."""
     try:
-        sync_once(request)
+        sync_once(request, _owners(request))
     except AlreadyRunning:
         # Someone pressed Sync now at this moment. The work is being done.
         pass

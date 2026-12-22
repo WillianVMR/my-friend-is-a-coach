@@ -1158,6 +1158,7 @@ def get_planned_session(
     try:
         return read_planned_session(
             session,
+            the_athlete(session),
             session_id,
             request.app.state.methodologies,
             now=request.app.state.clock(),
@@ -1175,14 +1176,15 @@ class NoSuchSession(Exception):
 
 def read_planned_session(
     session: Session,
+    athlete: Athlete | None,
     session_id: uuid.UUID,
     installed: Mapping[str, LoadedMethodology] | None = None,
     *,
     now: datetime | None = None,
     tests: LoadedThresholdTests | None = None,
 ) -> PlannedSessionDetail:
-    """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
-    it too. Raises NoSuchSession when it is not found.
+    """One planned session of the athlete's as `GET /plan/sessions/{id}` answers it; the
+    coach's tools read it too. Raises NoSuchSession when it is not found.
 
     `installed`, the application's methodologies, says whether the plan's file is
     installed as it was, for the session's place in a double threshold day
@@ -1201,7 +1203,6 @@ def read_planned_session(
     the matching of its day and the days beside it (`app.api.matched.session_done`);
     without it `done` is null and `missed` false (step 2 of stage 4). Since step 10 of
     stage 4 the coach's tool `get_planned_session` passes its clock and copies both."""
-    athlete = the_athlete(session)
     if athlete is None:
         raise NoSuchSession
     found = session.execute(

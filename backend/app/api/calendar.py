@@ -59,6 +59,7 @@ from app.api.planned import (
 )
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.goals import EVENT, Discipline, Priority, state_of
+from app.athlete.inputs import the_athlete
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
 from app.athlete.recovery import (
@@ -307,6 +308,7 @@ def get_calendar(
     try:
         return read_calendar(
             session,
+            the_athlete(session),
             start,
             end,
             now=request.app.state.clock(),
@@ -326,13 +328,14 @@ class PeriodRefused(Exception):
 
 def read_calendar(
     session: Session,
+    athlete: Athlete | None,
     start: date,
     end: date,
     *,
     now: datetime,
     installed: Mapping[str, LoadedMethodology],
 ) -> Calendar:
-    """The period as `GET /calendar` answers it; the coach's tools read it too.
+    """The athlete's period as `GET /calendar` answers it; the coach's tools read it too.
 
     Raises PeriodRefused, with its sentence, for a period that ends before it
     starts or is `MAX_PERIOD_DAYS` days or more from `start` to `end`.
@@ -341,8 +344,6 @@ def read_calendar(
         raise PeriodRefused(PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
         raise PeriodRefused(PERIOD_TOO_LONG)
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
         return Calendar(
             timezone=None,
