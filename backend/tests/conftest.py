@@ -1,6 +1,7 @@
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
@@ -15,6 +16,9 @@ from sqlalchemy.engine import make_url
 
 from app.main import create_app
 from app.settings import Settings
+
+if TYPE_CHECKING:
+    from tests.accounts import TwoAccounts
 
 # The one Hypothesis profile, loaded for every run. Derandomized, so that the
 # same examples are drawn on every run and CI cannot fail by chance; no
@@ -211,6 +215,34 @@ def engine(migrated_database: str) -> Iterator[Engine]:
     engine = create_engine(migrated_database)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def make_two(migrated_database: str, engine: Engine) -> Iterator[Callable[..., TwoAccounts]]:
+    """Makes the application with two accounts, its keywords settings; see `tests/accounts.py`."""
+    # Imported here: it takes the owner's password from this module.
+    from tests.accounts import SECOND_ACCOUNT, two_accounts
+
+    made: list[TwoAccounts] = []
+
+    def make(**settings: object) -> TwoAccounts:
+        app = create_app(
+            make_settings(database_url=migrated_database, accounts=SECOND_ACCOUNT, **settings)
+        )
+        made.append(two_accounts(app, engine))
+        return made[-1]
+
+    yield make
+    for two in made:
+        two.owner.close()
+        two.second.close()
+        two.app.state.engine.dispose()
+
+
+@pytest.fixture
+def two(make_two: Callable[..., TwoAccounts]) -> TwoAccounts:
+    """The application with two accounts, each with its athlete; see `tests/accounts.py`."""
+    return make_two()
 
 
 def _reset_schema(database_url: str) -> None:
