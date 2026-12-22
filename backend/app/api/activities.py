@@ -21,13 +21,14 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.api.intervals import athlete_id_of
 from app.api.matched import ActivityPlanned, activity_planned
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
-from app.athlete.inputs import the_athlete
 from app.athlete.load import PACED, Source, load_brought, run_paces
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
 from app.athlete.thresholds import today_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
@@ -174,6 +175,7 @@ def get_activity(
     activity_id: uuid.UUID,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> ActivityDetail:
     """One activity with its numbers, the other recordings of the same workout and the
     planned session it carried out.
@@ -181,9 +183,7 @@ def get_activity(
     An activity that is gone from Intervals.icu is not found, like one that was
     never stored: it is kept, but shown nowhere. Today is the route's clock.
     """
-    detail = read_activity(
-        session, the_athlete(session), activity_id, now=request.app.state.clock()
-    )
+    detail = read_activity(session, athlete, activity_id, now=request.app.state.clock())
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
@@ -215,16 +215,20 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
+    if athlete_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    # The athlete's own; another athlete's is like one never stored.
+    theirs = (Activity.id == activity_id, Activity.athlete_id == athlete_id)
     with Session(engine) as session, session.begin():
         # Whose it is never changes, so it is read before the lock, which is theirs.
-        athlete_id = session.scalar(select(Activity.athlete_id).where(Activity.id == activity_id))
-        if athlete_id is None:
+        if session.scalar(select(Activity.id).where(*theirs)) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         # A reconciliation that finishes at the same moment would mark the
         # copies from what it read before this choice, and write over it.
         if not hold_the_sync_lock(session, athlete_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running")
-        there = select(Activity.id).where(Activity.id == activity_id, Activity.deleted_at.is_(None))
+        there = select(Activity.id).where(*theirs, Activity.deleted_at.is_(None))
         if session.scalar(there) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         say(session, activity_id, None if said.choice == "rules" else said.choice, now=now)
@@ -234,7 +238,7 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     rebuild_daily_load(engine, athlete_id, now=now)
 
     with Session(engine) as session:
-        detail = read_activity(session, the_athlete(session), activity_id, now=now)
+        detail = read_activity(session, session.get(Athlete, athlete_id), activity_id, now=now)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
