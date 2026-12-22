@@ -2935,7 +2935,9 @@ thresholds.
       day, then whether it is past or set aside, with Take back where the server
       says it can be. Since 2026-12-22 the list is closed until its heading is
       pressed, as the values that held before under a threshold are; with no
-      earlier goal nothing is drawn, as before.
+      earlier goal nothing is drawn, as before. Setting a goal aside opens the list
+      once, so that the goal and its Take back are in view; the athlete can close it
+      again.
     - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
       `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
       `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
