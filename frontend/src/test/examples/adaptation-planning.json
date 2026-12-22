@@ -135,7 +135,7 @@
       {
         "part": "template",
         "rule": "holds",
-        "sentence": "The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
+        "sentence": "The level stays the same until enough sessions count.",
         "template_id": "bike_long_intervals",
         "name": "Long intervals",
         "level": 0,
@@ -195,6 +195,7 @@
         "in_force": 104.5
       }
     ],
+    "what_counts": "A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
     "levels": {
       "bike_short_intervals": 2
     }

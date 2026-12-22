@@ -3700,6 +3700,11 @@ export interface AdaptationReport {
   unplanned: ReportUnplanned[]
   /** The basis, each key template's level, each threshold proposal that stands. */
   changes: ReportChange[]
+  /**
+   * The server's sentence of what makes a session count towards a template's
+   * level; null with no template's change, and in a report stored before it.
+   */
+  what_counts: string | null
   /** The levels Generate would take, by template id. */
   levels: Record<string, number>
 }

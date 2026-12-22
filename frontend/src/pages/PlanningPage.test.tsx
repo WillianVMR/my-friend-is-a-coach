@@ -308,7 +308,7 @@ describe('the week', () => {
       ['Phase', 'Base'],
       ['Kind', 'Build'],
       ['Target load', '380.0'],
-      ['Target load set by', "the plan's progression"],
+      ['Target load set by', "The plan's progression"],
       ['Planned load', '274.0'],
       ['Time', '5 h 0 min'],
     ])
@@ -957,7 +957,7 @@ describe('the outline', () => {
         'Build',
         '7',
         '380.0',
-        "the plan's progression",
+        "The plan's progression",
         'Yes',
       ],
       [
@@ -966,7 +966,7 @@ describe('the outline', () => {
         'Build',
         '7',
         '400.5',
-        "the plan's progression",
+        "The plan's progression",
         'No',
       ],
       [
@@ -975,7 +975,7 @@ describe('the outline', () => {
         'Taper',
         '7',
         '0.0',
-        'the most your availability holds',
+        'The most your availability holds',
         'No',
       ],
       [
@@ -984,7 +984,7 @@ describe('the outline', () => {
         'Taper',
         '6',
         '0.0',
-        'the most your availability holds',
+        'The most your availability holds',
         'No',
       ],
     ])

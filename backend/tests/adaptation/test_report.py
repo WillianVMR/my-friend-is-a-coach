@@ -8,6 +8,7 @@ today.
 
 import json
 import uuid
+from dataclasses import replace
 from datetime import date, time, timedelta
 
 import pytest
@@ -27,6 +28,7 @@ from app.adaptation.report import (
 )
 from app.adaptation.weekly import (
     BASIS_SENTENCES,
+    COUNTS_SENTENCE,
     LEVEL_SENTENCES,
     PROPOSAL_SENTENCES,
     Adaptation,
@@ -258,6 +260,20 @@ def test_the_changes_in_their_order_with_the_rules_own_sentences() -> None:
     # The levels Generate would take: the long intervals as last planned, the short at
     # their level after.
     assert stored["levels"] == {"bike_long_intervals": 1, SHORT: 2}
+
+
+def test_what_counts_is_stored_once_and_only_with_a_template() -> None:
+    found = report()
+    assert report_to_json(found)["what_counts"] == COUNTS_SENTENCE
+    assert "what_counts" not in report_to_json(replace(found, templates=()))
+
+
+def test_a_report_stored_without_what_counts_reads_back_and_differs() -> None:
+    found = report()
+    stored = report_to_json(found)
+    del stored["what_counts"]
+    assert report_from_json(stored) == found
+    assert not same_report(stored, found)
 
 
 def test_a_week_above_its_target() -> None:

@@ -147,6 +147,10 @@ function Report({ report }: { report: AdaptationReport }) {
           <ChangeLine key={changeKey(one)} change={one} />
         ))}
       </ul>
+      {/* Said once for every template's line; an older report has none. */}
+      {report.what_counts !== null && (
+        <p className={own.counts}>{report.what_counts}</p>
+      )}
     </>
   )
 }
@@ -243,8 +247,9 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            Next week’s load starts from {formatNumber(change.reference_load)},
-            the load of the week of {formatDay(change.reference_monday)}.
+            Next week&apos;s load starts from{' '}
+            {formatNumber(change.reference_load)}, the load of the week of{' '}
+            {formatDay(change.reference_monday)}.
           </span>{' '}
           {change.sentence}
         </li>

@@ -8,6 +8,7 @@ import {
   PHASE_NAMES,
   SET_BY_LABEL,
   SET_BY_NAMES,
+  standingAlone,
   phaseInWords,
   planEventInWords,
   planMarkerBesideEventSentence,
@@ -102,7 +103,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
                 <td>{KIND_NAMES[week.kind]}</td>
                 <td>{week.planned_days}</td>
                 <td>{formatNumber(week.target_load)}</td>
-                <td>{SET_BY_NAMES[week.set_by]}</td>
+                <td>{standingAlone(SET_BY_NAMES[week.set_by])}</td>
                 <td>{week.generated ? 'Yes' : 'No'}</td>
               </tr>
             ))}

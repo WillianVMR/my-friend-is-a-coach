@@ -16106,8 +16106,9 @@ const RAISE_HELD =
   'The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.'
 const ADVANCES =
   'Enough sessions at this level count, so the level goes up by one.'
-const HOLDS =
-  'The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.'
+const HOLDS = 'The level stays the same until enough sessions count.'
+const WHAT_COUNTS =
+  'A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.'
 
 /** A made-up id of the report part, numbered. */
 const reportId = (serial: number) =>
@@ -16350,6 +16351,7 @@ function inventedReport(
       },
       ...(paces ? PACE_PROPOSALS : []),
     ],
+    what_counts: WHAT_COUNTS,
     levels: { bike_short_intervals: 2 },
   }
 }

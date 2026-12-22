@@ -1375,7 +1375,7 @@ describe('a generated week made with a brief', () => {
     ).getByRole('group', { name: 'The week in numbers' })
     expect(
       within(numbers).getByText('Target load set by').nextElementSibling,
-    ).toHaveTextContent("this week's brief")
+    ).toHaveTextContent("This week's brief")
   })
 
   it('says the split it set, by sport', async () => {

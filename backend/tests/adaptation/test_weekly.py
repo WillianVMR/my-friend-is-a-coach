@@ -17,6 +17,7 @@ from app.adaptation.weekly import (
     BASIS_SENTENCES,
     BELOW,
     BELOW_RANGE_HOLDS,
+    COUNTS_SENTENCE,
     LEVEL_SENTENCES,
     LOAD_UNJUDGED,
     OUTCOME_COUNTS,
@@ -611,6 +612,7 @@ def test_a_sentence_holds_no_number_but_the_constants() -> None:
     sentences = [
         *BASIS_SENTENCES.values(),
         *LEVEL_SENTENCES.values(),
+        COUNTS_SENTENCE,
         *PROPOSAL_SENTENCES.values(),
         *LOAD_UNJUDGED.values(),
         *OUTCOME_SENTENCES.values(),

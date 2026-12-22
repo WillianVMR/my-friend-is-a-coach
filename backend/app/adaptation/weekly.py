@@ -230,13 +230,16 @@ LevelRule = Literal["advances", "holds", "at_top"]
 # The words are of the plain-words pass of 2026-12-22. What counts is `OUTCOME_COUNTS`.
 LEVEL_SENTENCES: Mapping[LevelRule, str] = {
     "advances": "Enough sessions at this level count, so the level goes up by one.",
-    "holds": (
-        "The level stays the same until enough sessions count. A session counts when it was done "
-        "as planned or exceeded, unless most of its work was below target or it went over its "
-        "heart rate ceiling."
-    ),
+    "holds": "The level stays the same until enough sessions count.",
     "at_top": "This is the top level, so the level stays the same.",
 }
+
+# What makes a session count towards a level, as `outcome_of` and `OUTCOME_COUNTS` decide
+# it: said once in a report that holds a template's level, not in each level's sentence.
+COUNTS_SENTENCE = (
+    "A session counts when it was done as planned or exceeded, unless most of its work was "
+    "below target or it went over its heart rate ceiling."
+)
 
 
 @dataclass(frozen=True)
