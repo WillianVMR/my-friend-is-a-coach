@@ -472,7 +472,7 @@ describe('removing the key', () => {
     const question = section.getByRole('group', { name: QUESTION })
     expect(question).toHaveFocus()
     expect(question).toHaveAccessibleDescription(
-      'What has already come in stays. Without a key, nothing more comes in from Intervals.icu and nothing is published to it.',
+      'What has already come in stays. If the server has a key for this account, that one is used from then on; otherwise nothing more comes in from Intervals.icu and nothing is published to it.',
     )
     expect(times(REMOVE)).toBe(0)
   })

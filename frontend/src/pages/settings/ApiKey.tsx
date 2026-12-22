@@ -324,7 +324,8 @@ function RemoveQuestion({
     >
       <p id={questionId}>Remove the API key saved here?</p>
       <p id={meansId}>
-        What has already come in stays. Without a key, nothing more comes in
+        What has already come in stays. If the server has a key for this
+        account, that one is used from then on; otherwise nothing more comes in
         from Intervals.icu and nothing is published to it.
       </p>
       <div className={styles.confirmingButtons}>
