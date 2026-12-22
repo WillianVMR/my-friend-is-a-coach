@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type {
   Calendar,
+  CalendarDay,
   CalendarWeek,
   FlagKind,
   PlannedIntensity,
@@ -16,7 +17,7 @@ import {
   planSessionExample,
 } from '../test/examples'
 import { emptyWeek } from '../test/payloads'
-import { figures } from '../test/read'
+import { comesBefore, figures, listed, shown, todayBlock } from '../test/read'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -228,7 +229,7 @@ describe('the month, on a wide screen', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Our loads': '1 of 3',
+      'Loads worked out here': '1 of 3 activities',
       Fitness: '43.2',
       Fatigue: '51.0',
       Form: '−7.8',
@@ -288,7 +289,7 @@ describe('the month, on a wide screen', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Our loads': '1 of 3',
+      'Loads worked out here': '1 of 3 activities',
       Fitness: '\u2013',
       Fatigue: '\u2013',
       Form: '\u2013',
@@ -346,7 +347,7 @@ describe('the month, on a wide screen', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'Sync on the Settings screen' }),
-    ).toHaveAttribute('href', '/settings')
+    ).toHaveAttribute('href', '/settings#intervals')
   })
 
   it('explains nothing that is not on the screen', async () => {
@@ -466,14 +467,160 @@ describe('moving between months', () => {
   })
 })
 
-describe('one week, on a phone', () => {
+/** The first week of the example alone, every day of it past or to come. */
+const allAre = (when: 'past' | 'to_come'): Calendar => ({
+  ...ONE_WEEK,
+  weeks: [{ ...WEEK, days: WEEK.days.map((one) => ({ ...one, when })) }],
+})
+
+/** The first week of the example alone, with some of one day changed. */
+const withDay = (
+  day: string,
+  changes: Partial<CalendarDay>,
+  week: CalendarWeek = WEEK,
+): Calendar => ({
+  ...ONE_WEEK,
+  weeks: [
+    {
+      ...week,
+      days: week.days.map((one) =>
+        one.day === day ? { ...one, ...changes } : one,
+      ),
+    },
+  ],
+})
+
+describe('today first, on a phone', () => {
   const ONE_DAY = 'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24'
 
-  /** The place of one day in the list, found by its heading. */
-  async function listed(heading: string) {
-    const name = await screen.findByRole('heading', { level: 3, name: heading })
-    return name.closest<HTMLElement>('[data-day]')!
+  /** Opens the week on a phone, answered with this calendar. */
+  async function open(calendar: Calendar) {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendar) })
+    renderApp('/calendar?day=2026-11-24')
+    await listed('Mon 23 Nov')
   }
+
+  it('shows what today holds above the days: events, what is planned, then what was done', async () => {
+    const event = calendarExample.weeks[1]!.days[5]!.events[0]!
+    const swim = WEEK.days[0]!.activities[0]!
+    await open(
+      withDay('2026-11-26', {
+        events: [event],
+        activities: [{ ...swim, name: 'Swim of today' }],
+      }),
+    )
+
+    const block = todayBlock()!
+    expect(
+      within(block)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      event.name,
+      ...WEEK.days[3]!.planned.map((session) => session.title),
+      'Swim of today',
+    ])
+    expect(block).not.toHaveTextContent('Nothing planned')
+    expect(comesBefore(block, await listed('Mon 23 Nov'))).toBe(true)
+  })
+
+  it("says of today's entry in the list that it is shown above, and leads there", async () => {
+    await open(ONE_WEEK)
+
+    const entry = await listed('Thu 26 Nov')
+    expect(entry).toHaveAttribute('aria-current', 'date')
+    expect(within(entry).getByText('Today')).toBeInTheDocument()
+    expect(within(entry).queryAllByRole('listitem')).toEqual([])
+    expect(
+      within(entry).getByRole('link', { name: 'Shown above.' }),
+    ).toHaveAttribute('href', `#${todayBlock()!.id}`)
+  })
+
+  it.each(['past', 'to_come'] as const)(
+    'has no block of today in a week that is all %s',
+    async (when) => {
+      await open(allAre(when))
+
+      expect(todayBlock()).toBeNull()
+      expect(screen.queryByText('Shown above.')).toBeNull()
+      expect(await listed('Thu 26 Nov')).not.toHaveAttribute('aria-current')
+      const week = await screen.findByRole('group', {
+        name: 'Week of 23 Nov 2026',
+      })
+      expect(comesBefore(await listed('Sun 29 Nov'), week)).toBe(true)
+    },
+  )
+
+  it('says No activity on a day that is over, and not of today nor of a day to come', async () => {
+    await open(withDay('2026-11-23', { activities: [] }))
+
+    expect(await listed('Mon 23 Nov')).toHaveTextContent('No activity')
+    expect(await listed('Mon 23 Nov')).not.toHaveTextContent('Nothing planned')
+    // Planned and not done yet: only what is planned.
+    expect(todayBlock()).not.toHaveTextContent('No activity')
+    const saturday = await listed('Sat 28 Nov')
+    expect(within(saturday).getAllByRole('listitem')).toHaveLength(1)
+    expect(saturday).not.toHaveTextContent('No activity')
+    expect(saturday).not.toHaveTextContent('Nothing planned')
+  })
+
+  it('says No activity on a day that is over with something planned and nothing done', async () => {
+    await open(withDay('2026-11-24', { activities: [] }))
+
+    const tuesday = await listed('Tue 24 Nov')
+    expect(within(tuesday).getAllByRole('listitem')).toHaveLength(1)
+    expect(tuesday).toHaveTextContent('No activity')
+  })
+
+  it('says Nothing planned of today and of a day to come, in a week a plan generated', async () => {
+    await open(withDay('2026-11-26', { planned: [] }))
+
+    expect(within(todayBlock()!).getByText('Nothing planned')).toBeVisible()
+    expect(todayBlock()).not.toHaveTextContent('recorded yet')
+    expect((await listed('Fri 27 Nov')).textContent).toBe(
+      'Fri 27 NovNothing planned',
+    )
+  })
+
+  it('does not say Nothing planned on a day that holds an event', async () => {
+    const events = calendarExample.weeks[1]!.days[5]!.events
+    await open(withDay('2026-11-27', { events }))
+
+    expect(await listed('Fri 27 Nov')).not.toHaveTextContent('Nothing planned')
+  })
+
+  it('says only the date of a day to come, in a week nobody generated', async () => {
+    await open(withDay('2026-11-26', {}, UNPLANNED))
+
+    expect((await listed('Fri 27 Nov')).textContent).toBe('Fri 27 Nov')
+    expect(
+      within(todayBlock()!).getByText('Nothing planned or recorded yet.'),
+    ).toBeVisible()
+  })
+
+  it('says nothing more of today than what was done, in a week nobody generated', async () => {
+    const activities = WEEK.days[0]!.activities
+    await open(withDay('2026-11-26', { activities }, UNPLANNED))
+
+    expect(within(todayBlock()!).getAllByRole('listitem')).toHaveLength(1)
+    expect(todayBlock()).not.toHaveTextContent('Nothing planned')
+  })
+
+  it('leaves the month as it was: no block, and nothing said of an empty day', async () => {
+    backend({ [NOVEMBER]: json(withDay('2026-11-26', { planned: [] })) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(todayBlock()).toBeNull()
+    expect(screen.queryByText('Shown above.')).toBeNull()
+    expect(screen.queryByText('Nothing planned')).toBeNull()
+  })
+})
+
+describe('one week, on a phone', () => {
+  const ONE_DAY = 'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24'
 
   it('asks for the day in the address, and names the week it is answered with', async () => {
     onAPhone()
@@ -510,18 +657,19 @@ describe('one week, on a phone', () => {
     ).toBeInTheDocument()
   })
 
-  it('lists the seven days of the week, and says so on a day with no activity', async () => {
+  it('puts today first, then lists the seven days of the week', async () => {
     onAPhone()
     backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
-    const friday = await listed('Fri 27 Nov')
+    await listed('Fri 27 Nov')
     expect(
       screen
         .getAllByRole('heading', { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual([
+      'Today Thu 26 Nov',
       'Mon 23 Nov',
       'Tue 24 Nov',
       'Wed 25 Nov',
@@ -530,8 +678,6 @@ describe('one week, on a phone', () => {
       'Sat 28 Nov',
       'Sun 29 Nov',
     ])
-    expect(friday).toHaveTextContent('No activity')
-    expect(await listed('Mon 23 Nov')).not.toHaveTextContent('No activity')
   })
 
   it('writes when an activity started where the athlete lives, and how far it went', async () => {
@@ -566,7 +712,7 @@ describe('one week, on a phone', () => {
     expect(screen.queryByText(/\* Load from Intervals.icu/)).toBeNull()
   })
 
-  it('puts what the week adds up to above its days', async () => {
+  it('puts what the week adds up to after its days', async () => {
     onAPhone()
     backend({ [ONE_DAY]: json({ ...calendarExample, weeks: [UNPLANNED] }) })
 
@@ -579,15 +725,12 @@ describe('one week, on a phone', () => {
       Activities: '4',
       Time: '3 h 5 min',
       Load: '141.5',
-      'Our loads': '1 of 3',
+      'Loads worked out here': '1 of 3 activities',
       Fitness: '43.2',
       Fatigue: '51.0',
       Form: '\u22127.8',
     })
-    const monday = await listed('Mon 23 Nov')
-    expect(
-      week.compareDocumentPosition(monday) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(comesBefore(await listed('Sun 29 Nov'), week)).toBe(true)
   })
 
   it('marks today, in words too', async () => {
@@ -657,7 +800,8 @@ describe('one week, on a phone', () => {
         name: '30 Nov \u2013 6 Dec 2026',
       }),
     ).toBeInTheDocument()
-    expect(await listed('Mon 30 Nov')).toHaveTextContent('No activity')
+    // Nobody generated that week: a day to come is its date and no more.
+    expect((await listed('Mon 30 Nov')).textContent).toBe('Mon 30 Nov')
   })
 })
 
@@ -758,7 +902,11 @@ describe('what is planned', () => {
     const group = within(week).getByRole('group', { name: 'Planned intensity' })
     return within(group)
       .getAllByRole('listitem')
-      .map((zone) => zone.textContent)
+      .map((zone) => {
+        // What is seen; a screen reader hears the sentence beside it.
+        const seen = zone.querySelector('[aria-hidden="true"]') ?? zone
+        return seen.textContent
+      })
   }
 
   /** The week of 23 November, as a group. */
@@ -1211,7 +1359,7 @@ describe('what is planned', () => {
         Activities: '4',
         Time: '3 h 5 min',
         Load: '141.5',
-        'Our loads': '1 of 3',
+        'Loads worked out here': '1 of 3 activities',
       })
       // Fitness, fatigue and form stay as they are.
       const all = figures(week)
@@ -1258,20 +1406,20 @@ describe('what is planned', () => {
       expect(week).not.toHaveTextContent('Fitness')
     })
 
-    it("sets the week's planned share of each zone beside its phase's target, as within", async () => {
+    it("sets the week's planned share of each zone beside its phase's target, as in the range", async () => {
       backend({ [NOVEMBER]: json(calendarExample) })
 
       renderApp('/calendar?day=2026-11-24')
 
       // 0.9497 is 95%, 0.0503 is 5%; the bounds as the server sent them.
       expect(zones(await firstWeek())).toEqual([
-        'Low 95%, aim 93%, 85% to 97%, within',
-        'Moderate 0%, aim 0%, 0% to 5%, within',
-        'High 5%, aim 7%, 3% to 15%, within',
+        'Low 95% · aim 93%, range 85% to 97% · in the range',
+        'Moderate 0% · aim 0%, range 0% to 5% · in the range',
+        'High 5% · aim 7%, range 3% to 15% · in the range',
       ])
     })
 
-    it('says in words a zone under its least and a zone over its most', async () => {
+    it('says in words a zone below its range and a zone above it, and in a sentence to a screen reader', async () => {
       // Made up: 18,000 s planned, 14,400 low (0.8), none moderate, 3,600 high
       // (0.2); 14,400 + 3,600 = 18,000. Low under 0.85 and high over 0.15, as
       // the server judges them and says in its verdict.
@@ -1312,10 +1460,15 @@ describe('what is planned', () => {
       renderApp('/calendar?day=2026-11-24')
 
       expect(zones(await firstWeek())).toEqual([
-        'Low 80%, aim 93%, 85% to 97%, under its least',
-        'Moderate 0%, aim 0%, 0% to 5%, within',
-        'High 20%, aim 7%, 3% to 15%, over its most',
+        'Low 80% · aim 93%, range 85% to 97% · below the range',
+        'Moderate 0% · aim 0%, range 0% to 5% · in the range',
+        'High 20% · aim 7%, range 3% to 15% · above the range',
       ])
+      expect(
+        screen.getByText(
+          'Low 80%, aim 93%, range 85% to 97%, below the range.',
+        ),
+      ).not.toHaveAttribute('aria-hidden')
     })
 
     it('shows the shares alone, and the reason, when the target is not shown', async () => {
@@ -1362,15 +1515,6 @@ describe('what is planned', () => {
   })
 
   describe('in the week, on a phone', () => {
-    /** The place of one day in the list, found by its heading. */
-    async function listed(heading: string) {
-      const name = await screen.findByRole('heading', {
-        level: 3,
-        name: heading,
-      })
-      return name.closest<HTMLElement>('[data-day]')!
-    }
-
     it('lists a planned session first, with its start, Planned and Key session, leading to its page', async () => {
       onAPhone()
       backend({ [ONE_DAY]: json(ONE_WEEK) })
@@ -1401,7 +1545,7 @@ describe('what is planned', () => {
       expect(
         within(card(tuesday, 'Short intervals')).getByText('ride'),
       ).toBeInTheDocument()
-      const thursday = await listed('Thu 26 Nov')
+      const thursday = await shown('Thu 26 Nov')
       expect(
         within(card(thursday, 'Endurance run on the treadmill')).getByText(
           'run',
@@ -1418,7 +1562,7 @@ describe('what is planned', () => {
 
       renderApp('/calendar?day=2026-11-24')
 
-      const thursday = await listed('Thu 26 Nov')
+      const thursday = await shown('Thu 26 Nov')
       expect(
         within(card(thursday, 'Endurance ride on the trainer')).getByText(
           'Brick 1 of 2',
@@ -1440,7 +1584,7 @@ describe('what is planned', () => {
 
       renderApp('/calendar?day=2026-11-24')
 
-      const thursday = await listed('Thu 26 Nov')
+      const thursday = await shown('Thu 26 Nov')
       expect(
         within(card(thursday, 'Endurance ride on the trainer')).getByText(
           'Double threshold 1 of 2',
@@ -1468,7 +1612,7 @@ describe('what is planned', () => {
         'Locked',
         'Breaks a rule',
       ])
-      const thursday = await listed('Thu 26 Nov')
+      const thursday = await shown('Thu 26 Nov')
       const [skipped] = within(thursday)
         .getAllByRole('link')
         .map((link) => link.closest('li')!)
@@ -1478,37 +1622,43 @@ describe('what is planned', () => {
       ).toBe('S')
     })
 
-    it('says above the days that the week breaks a rule, with the way to Planning', async () => {
+    it('says above the days that the week breaks a rule, once, with the way to Planning', async () => {
       onAPhone()
       backend({ [ONE_DAY]: json(withEdits(ONE_WEEK)) })
 
       renderApp('/calendar?day=2026-11-24')
 
       const week = await firstWeek()
-      expect(week).toHaveTextContent('This week breaks a rule.')
-      expect(
-        within(week).getByRole('link', { name: 'See it on Planning' }),
-      ).toHaveAttribute('href', '/planning')
+      expect(week).not.toHaveTextContent('This week breaks a rule.')
+      // One line, once, and before the block of today.
+      const link = screen.getByRole('link', { name: 'See it on Planning' })
+      expect(link).toHaveAttribute('href', '/planning')
+      expect(link.closest('p')).toHaveTextContent('This week breaks a rule.')
+      expect(comesBefore(link, todayBlock()!)).toBe(true)
     })
 
-    it('still says No activity on a day with something planned and nothing done', async () => {
+    it('says the broken rule above the days in a week without today too', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withEdits(allAre('past'))) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const monday = await listed('Mon 23 Nov')
+      const link = screen.getByRole('link', { name: 'See it on Planning' })
+      expect(comesBefore(link, monday)).toBe(true)
+    })
+
+    it('says nothing of a rule in a week that breaks none', async () => {
       onAPhone()
       backend({ [ONE_DAY]: json(ONE_WEEK) })
 
       renderApp('/calendar?day=2026-11-24')
 
-      const thursday = await listed('Thu 26 Nov')
-      expect(within(thursday).getAllByRole('listitem')).toHaveLength(2)
-      expect(thursday).toHaveTextContent('06:30')
-      expect(thursday).toHaveTextContent('18:00')
-      expect(thursday).toHaveTextContent('No activity')
-      // A day with nothing planned shows what it showed before.
-      const friday = await listed('Fri 27 Nov')
-      expect(friday).toHaveTextContent('No activity')
-      expect(within(friday).queryAllByRole('listitem')).toEqual([])
+      await firstWeek()
+      expect(screen.queryByText(/breaks a rule/)).toBeNull()
     })
 
-    it('shows the planned figures beside the done ones, and the intensity, above the days', async () => {
+    it('shows the planned figures beside the done ones, and the intensity, after the days', async () => {
       onAPhone()
       backend({ [ONE_DAY]: json(ONE_WEEK) })
 
@@ -1524,17 +1674,14 @@ describe('what is planned', () => {
         Activities: '4',
         Time: '3 h 5 min',
         Load: '141.5',
-        'Our loads': '1 of 3',
+        'Loads worked out here': '1 of 3 activities',
       })
       expect(zones(week)).toEqual([
-        'Low 95%, aim 93%, 85% to 97%, within',
-        'Moderate 0%, aim 0%, 0% to 5%, within',
-        'High 5%, aim 7%, 3% to 15%, within',
+        'Low 95% · aim 93%, range 85% to 97% · in the range',
+        'Moderate 0% · aim 0%, range 0% to 5% · in the range',
+        'High 5% · aim 7%, range 3% to 15% · in the range',
       ])
-      const monday = await listed('Mon 23 Nov')
-      expect(
-        week.compareDocumentPosition(monday) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
+      expect(comesBefore(await listed('Sun 29 Nov'), week)).toBe(true)
     })
 
     it('shows the shares and the reason when the target is not shown', async () => {

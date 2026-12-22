@@ -18,6 +18,7 @@ import {
   planSessionExample,
 } from '../test/examples'
 import { figures } from '../test/read'
+import { shown } from '../test/read'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 import { MATCH_WORDS, MISSED, UNPLANNED, matchWords } from './calendar/match'
@@ -134,12 +135,6 @@ async function day(written: string) {
   return name.closest<HTMLElement>('[data-day]')!
 }
 
-/** The place of one day of the week on a phone, found by its heading. */
-async function listed(heading: string) {
-  const name = await screen.findByRole('heading', { level: 3, name: heading })
-  return name.closest<HTMLElement>('[data-day]')!
-}
-
 /** The card whose title leads somewhere. */
 function card(place: HTMLElement, title: string) {
   return within(place).getByRole('link', { name: title }).closest('li')!
@@ -163,7 +158,7 @@ const WIDTHS = [
     phone: true,
     route: ONE_DAY,
     answer: aWeek,
-    place: (written: { full: string; short: string }) => listed(written.short),
+    place: (written: { full: string; short: string }) => shown(written.short),
   },
 ] as const
 
@@ -313,7 +308,7 @@ describe('the Calendar on a phone, with no day in the address', () => {
 
     renderApp('/calendar')
 
-    const tuesday = await listed('Tue 24 Nov')
+    const tuesday = await shown('Tue 24 Nov')
     expect(
       within(card(tuesday, 'Short intervals')).getByText('Done as planned'),
     ).toBeInTheDocument()
