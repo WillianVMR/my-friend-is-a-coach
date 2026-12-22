@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Goal, Goals } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   coachExample,
@@ -119,6 +120,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     'GET /api/v1/auth/me': loggedIn,
     'GET /api/v1/sync/status': json(syncStatusExample),
+    'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     'GET /api/v1/athlete': json(profileExample),
     'GET /api/v1/athlete/thresholds': json(thresholdsExample),
     'GET /api/v1/athlete/threshold-proposals': json(thresholdProposalsExample),

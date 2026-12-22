@@ -5,6 +5,7 @@ import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
+import { ApiKey } from './ApiKey'
 import { ImportHistory } from './ImportHistory'
 import { MissingDays } from './MissingDays'
 import type { SectionId } from './sections'
@@ -84,11 +85,7 @@ function Connection({ status }: { status: SyncStatus }) {
         ]}
       />
 
-      {!status.configured && (
-        <p className={styles.note}>
-          Set INTERVALS_API_KEY on the server to connect.
-        </p>
-      )}
+      <ApiKey />
 
       {status.configured &&
         status.last_succeeded_at === null &&

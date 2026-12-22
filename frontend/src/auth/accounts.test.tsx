@@ -11,6 +11,7 @@ import {
 } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
@@ -209,6 +210,7 @@ describe('one account after another', () => {
     })
     server('owner', (name) => ({
       'GET /api/v1/sync/status': json(syncStatusExample),
+      'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
       [PROFILE]: json(profileOf(name === 'owner' ? ['bike'] : ['swim'])),
       [SAVE_PROFILE]: () => write.promise,
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),

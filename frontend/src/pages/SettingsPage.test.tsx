@@ -6,6 +6,7 @@ import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
+  intervalsConnectionExample,
   activityExample,
   availabilityExample,
   availabilityOverridesExample,
@@ -56,6 +57,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
+    'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
@@ -470,18 +472,13 @@ describe('the Intervals.icu connection', () => {
     expect(within(section).queryByText(/^The last sync asked/)).toBeNull()
   })
 
-  it('says that no key is set, and offers no sync', async () => {
+  it('says that there is no connection, and offers no sync', async () => {
     const { section } = await open({ [STATUS]: status({ configured: false }) })
 
     expect(
       figures(within(section).getByRole('group', { name: 'Connection' }))
         .Connection,
     ).toBe('Not connected')
-    expect(
-      within(section).getByText(
-        'Set INTERVALS_API_KEY on the server to connect.',
-      ),
-    ).toBeInTheDocument()
     expect(
       within(section).getByRole('button', { name: 'Sync now' }),
     ).toBeDisabled()
@@ -493,7 +490,6 @@ describe('the Intervals.icu connection', () => {
     expect(
       within(section).getByRole('button', { name: 'Sync now' }),
     ).toBeEnabled()
-    expect(within(section).queryByText(/INTERVALS_API_KEY/)).toBeNull()
   })
 
   it('warns about activities that came through Strava', async () => {

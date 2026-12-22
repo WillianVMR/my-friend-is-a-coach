@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
 import { itIs } from './test/clock'
 import {
+  intervalsConnectionExample,
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
@@ -44,6 +45,8 @@ beforeEach(() => {
 /** What the Settings screen reads as soon as it opens. */
 const SETTINGS = {
   'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
+  'GET /api/v1/intervals/connection': () =>
+    Response.json(intervalsConnectionExample),
   'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>
