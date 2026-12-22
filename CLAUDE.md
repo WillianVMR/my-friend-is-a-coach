@@ -1775,22 +1775,32 @@ both sides on every push.
 - `GET /health` must never touch the database (spec 16).
 - A route behind the login works for its session's athlete (spec 5.6): it depends on
   `app.auth.accounts.session_athlete`, or, where it opens its own database sessions or
-  holds none while it works, asks `app.api.intervals.athlete_id_of(request)`. Its
+  holds none while it works, asks `app.api.intervals.athlete_id_of(request)`, or
+  `work_of_the_session(request)` when it needs the account's Intervals.icu key too. Its
   router depends on `app.auth.session.require_session` too. Never look for "the only
   athlete" or the oldest. `tests/api/test_whose_athlete.py` walks every route and fails
-  by name for one that does neither; a route that needs no athlete is an exception on
+  by name for one that does none of these; a route that needs no athlete is an exception on
   its list, with its guard and the reason.
 - A read or a write by an id from the caller is held to the session's athlete, and
   another athlete's row answers "not found", as one never stored does. Test it with
   two accounts: `tests/accounts.py` (the fixtures `two` and `make_two`).
-- What has no session, a job or a command, works for
-  `app.auth.accounts.owner_athlete`. A route behind the login never uses it. Below the
-  routes nothing finds an athlete: it is handed one.
+- What has no session: a job walks the accounts (`app/api/jobs.py`), and a command works
+  for the owner's athlete (`app.auth.accounts.owner_athlete_id`), which no route uses.
+  Below the routes nothing finds an athlete: it is handed one.
 - Locks are an athlete's own: take them through `app/db/locks.py`, with the work's
   name and the athlete's id, never by an advisory lock of your own.
-- Until step D2 of stage 5 the one Intervals.icu key is the owner's: a route that asks
-  Intervals.icu calls `only_the_owner(request)` before it does. A sync whose key answers
-  with another athlete's profile writes no training data (`AnotherAthletesKey`).
+- Each account has its own Intervals.icu key (spec 5.6). It is a `SecretStr` from the
+  body to the seal (`app/auth/seal.py`) and appears in no log, error or answer, a 422
+  included. Keys are stored, removed and read only through `app/auth/credentials.py`,
+  which decides the one an account uses (`key_in_use`). The environment's
+  `INTERVALS_API_KEY` is the owner's: no other account uses it, and it is never copied to
+  the table. Commands and probes use it and never a stored key.
+- The application's client is made in one place, `intervals_client(request, key)`, with
+  the key of the account the work is for: the session's (`work_of_the_session`) or the
+  one a job walks (`Work`).
+- A sync is told its account. The first one makes the athlete, binds it to that account in
+  the same transaction and locks by the account's id. A sync whose key answers with
+  another athlete's profile writes no training data (`AnotherAthletesKey`).
 - Accounts (spec 5.6) are declared in the environment: `PASSWORD_HASH` and
   `OWNER_NAME` for the owner, `ACCOUNTS` for the others. The login and the session
   check them in memory and touch no database; the session holds the account's name
@@ -1799,7 +1809,11 @@ both sides on every push.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
-  status and no body, on failure too: its caller's log is public. The sync job and
+  status and no body, on failure too: its caller's log is public. It walks the declared
+  accounts one after the other, the one synced longest ago first, and starts no further
+  one after `WALK_SECONDS`; one account's failure does not stop the next, and the answer
+  is the first failure's status, 204 without one. Keep `WALK_SECONDS` well under
+  `JOB_SECONDS` of `call-job.sh`. The sync job and
   `POST /sync/run` share `sync_once`, so change what a sync does there. The
   publish job and `POST /publish/run` share `publish_once`, so change what a
   publish does there; the job answers 204 when a publish was already running, as
@@ -1826,8 +1840,8 @@ both sides on every push.
 - Writes to Intervals.icu (spec 14.2) stop at a wall in the client: a client not
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
-  `ALLOW_INTERVALS_WRITES` (`IntervalsClient.from_settings`), which is off unless
-  set to true. Only production may have it on: `render.yaml` sets it once, to
+  `ALLOW_INTERVALS_WRITES` (`IntervalsClient.with_key`, whatever the account), which is
+  off unless set to true. Only production may have it on: `render.yaml` sets it once, to
   `"true"`, for the Render service (the existing service took it from there,
   confirmed in spec 5.6; a service that does not gets it typed into Render's
   Environment page, outside the repository), and
