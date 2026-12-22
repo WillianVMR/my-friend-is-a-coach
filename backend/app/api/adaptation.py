@@ -52,7 +52,7 @@ from app.athlete.inputs import the_athlete
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
-from app.db.models import AdaptationReport
+from app.db.models import AdaptationReport, Athlete
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
 from app.planner.plan import template_name
@@ -303,14 +303,17 @@ class AdaptationRun(BaseModel):
     report: AdaptationReportAnswer
 
 
-def adapt_once(request: Request) -> Written | Nothing:
-    """One run of the weekly adaptation, in one transaction of its own.
+def adapt_once(request: Request, athlete_id: uuid.UUID | None) -> Written | Nothing:
+    """One run of the weekly adaptation for one athlete, in one transaction of its own.
 
     What `POST /adaptation/run` does, and what the scheduled job does (`app.api.jobs`),
     so that the two cannot drift apart. It asks nothing of Intervals.icu.
     """
     with Session(request.app.state.engine, expire_on_commit=False) as session, session.begin():
-        return write_report(session, request.app.state.methodologies, request.app.state.clock())
+        athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
+        return write_report(
+            session, athlete, request.app.state.methodologies, request.app.state.clock()
+        )
 
 
 _NOT_THERE: dict[int | str, dict[str, Any]] = {
@@ -355,7 +358,10 @@ _NOTHING_TO_WRITE: dict[int | str, dict[str, Any]] = {
 def run(request: Request) -> AdaptationRun:
     """Run the weekly adaptation now, as the scheduled job does, and answer the week's
     newest report. Safe to repeat: a report the same as the newest is not stored again."""
-    done = adapt_once(request)
+    with Session(request.app.state.engine) as session:
+        athlete = the_athlete(session)
+        athlete_id = athlete.id if athlete is not None else None
+    done = adapt_once(request, athlete_id)
     if isinstance(done, Nothing):
         raise HTTPException(status.HTTP_409_CONFLICT, NOTHING[done.case])
     return AdaptationRun(

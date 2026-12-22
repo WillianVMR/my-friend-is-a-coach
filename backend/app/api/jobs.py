@@ -9,20 +9,34 @@ A job answers with a status and no body, whether it worked or not. Its caller
 is a workflow in a public repository, whose log is public, and even a count of
 new activities would say when the athlete trained. What a job found, and why
 one failed, is on the Settings screen, behind the login.
+
+A job has no session. It works for the owner's athlete, whose Intervals.icu key the
+environment's is (`app.auth.accounts.owner_athlete`).
 """
 
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy.orm import Session
 
 from app.api.adaptation import adapt_once
 from app.api.publish import publish_once
 from app.api.sync import AlreadyRunning, sync_once
+from app.auth.accounts import owner_athlete_id
 from app.auth.job import require_job_secret
 
 router = APIRouter(
     prefix="/api/internal/jobs", tags=["jobs"], dependencies=[Depends(require_job_secret)]
 )
+
+
+def _owners(request: Request) -> uuid.UUID | None:
+    """The id of the owner's athlete, in a short session closed before the work. None
+    before the first sync."""
+    with Session(request.app.state.engine) as session:
+        return owner_athlete_id(session)
+
 
 _ANSWERS: dict[int | str, dict[str, Any]] = {
     204: {"description": "The sync ran, or one was already running"},
@@ -128,5 +142,5 @@ def adapt(request: Request) -> Response:
     hand judges the same week, and a report the same as the week's newest is not stored
     again. It generates no week and changes none.
     """
-    adapt_once(request)
+    adapt_once(request, _owners(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
