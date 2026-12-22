@@ -89,8 +89,9 @@ class Account(Base):
     """A login, declared in the host's environment and brought into this table (spec 5.6).
 
     The owner's is PASSWORD_HASH under OWNER_NAME; the others come from ACCOUNTS.
-    `app.auth.accounts` makes, updates and binds the rows; nothing else writes
-    them. A login is checked against the environment, not against this table, so a
+    `app.auth.accounts` makes, updates and binds the rows, and
+    `app.auth.credentials` writes the Intervals.icu key; nothing else writes them.
+    A login is checked against the environment, not against this table, so a
     row no longer declared opens nothing; it is kept, and so is its athlete's data.
     """
 
@@ -100,6 +101,11 @@ class Account(Base):
         CheckConstraint("name ~ '^[a-z][a-z0-9_-]{1,31}$'", name="name"),
         # One owner at most: the account a login without a name opens.
         Index("uq_account_owner", "owner", unique=True, postgresql_where=text("owner")),
+        # A stored key and when it was saved: both, or neither.
+        CheckConstraint(
+            "(intervals_key_sealed is null) = (intervals_key_set_at is null)",
+            name="intervals_key_with_time",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -113,6 +119,10 @@ class Account(Base):
     athlete_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("athlete.id", ondelete="SET NULL"), unique=True
     )
+    # The Intervals.icu key typed for this account, encrypted by `app.auth.seal`, and
+    # when it was saved. The key set in the server's environment is never copied here.
+    intervals_key_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
+    intervals_key_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

@@ -2216,3 +2216,51 @@ def test_a_race_leg_sent_outlives_its_goal_and_holds_its_place_once(engine: Engi
         assert connection.execute(text("select count(*) from race_leg_published")).scalar_one() == 1
         connection.execute(text("delete from athlete"))
         assert connection.execute(text("select count(*) from race_leg_published")).scalar_one() == 0
+
+
+def test_migration_0041_adds_an_empty_key_to_each_account_and_downgrade_removes_it(
+    migrated_database: str, engine: Engine
+) -> None:
+    def columns() -> set[str]:
+        return {column["name"] for column in inspect(engine).get_columns("account")}
+
+    added = {"intervals_key_sealed", "intervals_key_set_at"}
+    command.downgrade(alembic_config(migrated_database), "0040")
+    before = columns()
+    assert not added & before
+    # As the version of the code before this one writes a row.
+    insert = text("insert into account (id, name, password_hash) values (:id, :name, 'made-up')")
+    with engine.begin() as connection:
+        connection.execute(insert, {"id": uuid.uuid7(), "name": "alice"})
+
+    command.upgrade(alembic_config(migrated_database), "0041")
+
+    assert columns() == before | added
+    with engine.begin() as connection:
+        connection.execute(insert, {"id": uuid.uuid7(), "name": "bruno"})
+        rows = connection.execute(
+            text("select intervals_key_sealed, intervals_key_set_at from account")
+        ).all()
+    assert [tuple(row) for row in rows] == [(None, None), (None, None)]
+
+    command.downgrade(alembic_config(migrated_database), "0040")
+    assert columns() == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from account")).scalar_one() == 2
+
+
+@pytest.mark.parametrize(
+    "half", ["intervals_key_sealed = '\\x01'::bytea", "intervals_key_set_at = now()"]
+)
+def test_a_stored_key_and_its_time_are_both_there_or_neither(engine: Engine, half: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into account (id, name, password_hash) values (:id, 'alice', 'made-up')"),
+            {"id": uuid.uuid7()},
+        )
+
+    with (
+        pytest.raises(IntegrityError, match="ck_account_intervals_key_with_time"),
+        engine.begin() as connection,
+    ):
+        connection.execute(text(f"update account set {half}"))  # noqa: S608
