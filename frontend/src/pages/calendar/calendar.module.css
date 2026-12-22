@@ -485,6 +485,11 @@
   font-weight: 600;
 }
 
+/* "5 of 10" stays on one line in the month's narrow cell; its name may wrap. */
+.sumAside dd {
+  white-space: nowrap;
+}
+
 .asOf {
   margin: 0.25rem 0 0;
   color: var(--ink-soft);
