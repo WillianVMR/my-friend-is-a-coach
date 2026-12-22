@@ -146,18 +146,27 @@ def to_fetch() -> tuple[ColumnElement[bool], ...]:
 
 
 def _store(session: Session, activity: Activity, streams: list[schemas.ActivityStream]) -> None:
-    """Make the stored channels of one activity agree with what was fetched."""
+    """Make the stored channels of one activity agree with what was fetched.
+
+    A reply with no channel worth storing says nothing about the recording: what is
+    stored stays (spec 7.2). One channel missing among others is an edit, and goes.
+    """
+    fetched = {
+        CHANNELS[stream.type]: stream.data
+        for stream in streams
+        if stream.type in CHANNELS
+        and stream.data
+        and any(sample is not None for sample in stream.data)
+    }
+    if not fetched:
+        return
     stored = {
         row.channel: row
         for row in session.scalars(
             select(ActivityStream).where(ActivityStream.activity_id == activity.id)
         )
     }
-    for stream in streams:
-        channel = CHANNELS.get(stream.type)
-        samples = stream.data
-        if channel is None or not samples or all(sample is None for sample in samples):
-            continue
+    for channel, samples in fetched.items():
         data = encode_samples(samples)
         row = stored.pop(channel, None)
         if row is None:

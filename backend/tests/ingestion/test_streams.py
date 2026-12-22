@@ -389,3 +389,37 @@ def test_streams_read_again_follow_what_intervals_has_now(
     assert after["power"].id == before["power"].id
     # A channel that did not change is not written again.
     assert after["time"].updated_at == before["time"].updated_at
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        [],
+        [{"type": "time", "data": []}, {"type": "watts", "data": [None, None]}],
+        [{"type": "torque", "data": [0, 14, 20]}],
+    ],
+    ids=["no streams", "no samples", "nothing that is kept"],
+)
+def test_an_empty_reply_keeps_the_stored_channels(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, reply: list[dict[str, Any]]
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+    fetch(engine, client)
+    before = {
+        name: (row.data, row.updated_at) for name, row in stream_rows(engine, TRAINER_RIDE).items()
+    }
+    assert len(before) == 7
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+
+    server.reply(reply)
+    result = fetch(engine, client)
+
+    assert result == StreamsResult(fetched=1)
+    after = {
+        name: (row.data, row.updated_at) for name, row in stream_rows(engine, TRAINER_RIDE).items()
+    }
+    assert after == before
+    # Read, so it is not asked about again.
+    assert activity(engine, TRAINER_RIDE).streams_fetched_at == LATER

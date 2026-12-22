@@ -5028,6 +5028,9 @@ Fitness needs at least 120 days of load to be meaningful.
 - **Keeping streams current.** When a stored field that describes the recording
   changes (start, durations, distance, average or normalized power, average heart
   rate), the activity's streams are read again. A rename does not.
+  A channel missing from the new reply is an edit, and is removed. A reply with no
+  channel worth storing is no edit: the stored recording stays, and the activity
+  counts as read (2026-12-22, R20).
 - **Refusals.** When Intervals.icu refuses the streams of one activity, the status
   is recorded on it and it is left alone until it changes. A failure that is not
   about one activity (network, key, rate limit) ends the batch.
