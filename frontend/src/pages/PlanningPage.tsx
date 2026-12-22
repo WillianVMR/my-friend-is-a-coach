@@ -138,7 +138,7 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
   if (weeksFirst === null) return <Pending />
   return (
     <>
-      <OnThisPage sections={sections} focuses />
+      <OnThisPage sections={sections} className={styles.onThisPage} focuses />
       {parts.map(({ key, drawn }) => (
         <Fragment key={key}>{drawn}</Fragment>
       ))}
