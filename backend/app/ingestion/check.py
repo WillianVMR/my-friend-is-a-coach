@@ -72,7 +72,7 @@ def run_check(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     with_data = [activity for activity in activities if not activity.is_stub]
     print(
         f"Activities since {oldest}: {len(activities)}, of which "
-        f"{len(activities) - len(with_data)} without data (Strava import)",
+        f"{len(activities) - len(with_data)} without data",
         file=out,
     )
     if with_data:

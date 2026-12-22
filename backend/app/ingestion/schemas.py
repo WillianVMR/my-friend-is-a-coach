@@ -142,8 +142,18 @@ class Activity(_ApiModel):
 
     @property
     def is_stub(self) -> bool:
-        """True for the empty record the API returns for a Strava import."""
-        return self.type is None
+        """True for a record without usable data, whatever its source (spec 7.4).
+
+        It has no type, no local start, or neither a moving nor an elapsed time. A
+        Strava import has no type; what an emptied Garmin activity looks like is a
+        guess (a Verify there). One of the two times is enough, as in an activity
+        typed in by hand.
+        """
+        return (
+            self.type is None
+            or self.start_date_local is None
+            or (self.moving_time is None and self.elapsed_time is None)
+        )
 
 
 class WellnessDay(_ApiModel):
