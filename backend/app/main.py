@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI
+from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import (
@@ -50,6 +51,9 @@ from app.methodology.threshold_tests import (
     load_threshold_tests,
 )
 from app.settings import Settings, get_settings
+from app.words.catalog import CATALOGS_DIR, load_catalogs
+from app.words.door import LanguageMiddleware, refusal_in_words
+from app.words.wording import own_catalogs
 
 
 def create_app(
@@ -57,6 +61,7 @@ def create_app(
     *,
     methodologies_dir: Path = INSTALLED_DIR,
     threshold_tests_file: Path = THRESHOLD_TESTS_FILE,
+    catalogs_dir: Path = CATALOGS_DIR,
 ) -> FastAPI:
     """The application, with the methodologies of `methodologies_dir` loaded.
 
@@ -64,8 +69,8 @@ def create_app(
     start with the file and the field at fault (spec 9.1); so do coach notes
     that fail, their form or their numbers, and so does the file of the
     threshold tests (step 16 of stage 3), and a test whose id is a template's
-    (part 2). Only tests name another directory
-    or another file.
+    (part 2). A catalog of words that fails raises CatalogError and stops it
+    too. Only tests name another directory or another file.
     """
     settings = settings or get_settings()
     # Read once, before anything else, so a file that fails stops the start.
@@ -77,6 +82,8 @@ def create_app(
     # test's id may be a template's (step 16 of stage 3, part 2).
     threshold_tests = load_threshold_tests(threshold_tests_file)
     apart_from_templates(threshold_tests, methodologies)
+    # What the application says in Portuguese and Spanish, read once too.
+    catalogs = own_catalogs() if catalogs_dir == CATALOGS_DIR else load_catalogs(catalogs_dir)
     # Creating the engine opens no connection, so start-up and /health work
     # while the database is still waking up (spec 5.4).
     engine = create_db_engine(settings)
@@ -121,6 +128,9 @@ def create_app(
 
     app.add_middleware(NoStoreMiddleware)
 
+    # The language of a request, for what is worded as it leaves (`app.words.door`).
+    app.add_middleware(LanguageMiddleware, catalogs=catalogs)
+
     # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time. The
     # client is made with the key it is handed: the one of the account it works for.
     app.state.intervals_client_factory = lambda key: IntervalsClient.with_key(settings, key)
@@ -134,6 +144,8 @@ def create_app(
     app.state.coach_monotonic = time.monotonic
     app.state.coach_keep_alive_seconds = KEEP_ALIVE_SECONDS
 
+    # Every other refusal is FastAPI's own, its sentence in the request's language.
+    app.add_exception_handler(HTTPException, refusal_in_words)
     # A refusal over deletions answers with its counts, not only its sentence.
     app.add_exception_handler(sync.RefusedOverDeletions, sync.deletions_refused)
 
