@@ -16,6 +16,7 @@ from app.api.goals import read_goals
 from app.db.base import Base
 from app.db.models import Athlete, Goal
 from app.main import create_app
+from tests.accounts import second_athlete
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -793,12 +794,10 @@ def test_an_unknown_goal_is_not_found(api: TestClient, athlete: Athlete) -> None
 def test_another_athletes_goal_is_not_found(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
+    other_id = second_athlete(engine, athlete.id)
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        other = Athlete(name="Other Test Athlete", intervals_athlete_id="i0002")
-        session.add(other)
-        session.flush()
         theirs = Goal(
-            athlete_id=other.id,
+            athlete_id=other_id,
             type="event",
             name="Their made-up race",
             discipline="cycling",

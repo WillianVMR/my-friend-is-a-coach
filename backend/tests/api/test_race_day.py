@@ -416,6 +416,8 @@ def test_a_read_writes_nothing_and_is_not_to_be_stored(
 ) -> None:
     every_threshold(engine, athlete)
     goal_id = add_event(engine, athlete, distance_m=10_000)
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(f"/api/v1/goals/{goal_id}/race-day")
     before = every_table(engine)
 
     response = api.get(f"/api/v1/goals/{goal_id}/race-day")

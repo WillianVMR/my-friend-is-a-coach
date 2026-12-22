@@ -15,13 +15,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.intervals import athlete_id_of
 from app.athlete import preferences as rules
 from app.athlete.availability import Sport, Weekday
 from app.athlete.bricks import BrickKind
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.profile import sports_of
 from app.athlete.split import LEAST_PERCENT, STEP_PERCENT, names_exactly
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -113,11 +115,12 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 def get_preferences(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Preferences:
     """The athlete's preferences, or the defaults before any were saved, with whether the
     stored split is read, the split's rules, what its form starts from and whether the
     methodology chosen plans double threshold days. Writes nothing."""
-    return _preferences(session, the_athlete(session), request.app.state.methodologies)
+    return _preferences(session, athlete, request.app.state.methodologies)
 
 
 @router.put("/preferences", responses=_REFUSALS)
@@ -129,9 +132,10 @@ def save_preferences(said: PreferencesSent, request: Request) -> Preferences:
     the rule's sentence; the sports it names are not held against the profile's,
     and the double threshold days are not held against the methodology chosen.
     """
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:

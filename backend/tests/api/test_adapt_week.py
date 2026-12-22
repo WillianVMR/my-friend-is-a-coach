@@ -39,6 +39,7 @@ from app.editing.commands import SENTENCES
 from app.editing.store import NOT_AS_PREVIEWED, NOT_GENERATED, read_week
 from app.main import create_app
 from app.methodology.loader import Installed
+from tests.accounts import second_athlete
 from tests.athlete.test_recovery import Values, history, ln
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import (
@@ -236,6 +237,8 @@ def test_red_readiness_moves_tomorrows_key_session(api: TestClient, red: StoredW
 
 
 def test_the_preview_writes_nothing(api: TestClient, red: StoredWeek, engine: Engine) -> None:
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    api.get(OPTIONS, params={"week_start": MONDAY.isoformat()})
     with every_statement() as heard:
         preview(api)
 
@@ -411,11 +414,7 @@ def test_no_athlete_is_refused(api: TestClient) -> None:
 def test_another_athletes_wellness_is_not_read(
     api: TestClient, week: StoredWeek, engine: Engine
 ) -> None:
-    with Session(engine) as session, session.begin():
-        other = Athlete(name="Another Made-up Athlete", timezone="America/Sao_Paulo")
-        session.add(other)
-        session.flush()
-        other_id = other.id
+    other_id = second_athlete(engine, week.athlete_id)
     wellness(engine, other_id, WEDNESDAY, red=True)
 
     answer = preview(api)

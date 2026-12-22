@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
+from app.api.intervals import athlete_id_of
 from app.api.matched import SessionDone, session_done
 from app.api.planned import (
     EditViolation,
@@ -44,7 +45,7 @@ from app.api.planned import (
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.bricks import BrickKind
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.markers import Marker
 from app.athlete.thresholds import today_of
 from app.athlete.week import Week, week_of, weeks_touching
@@ -922,11 +923,12 @@ WHY_MOST = 500
 def get_plan(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
     return _plan(
         session,
-        the_athlete(session),
+        athlete,
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
@@ -954,12 +956,9 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         brief, why = brief_of(said.brief)
     except BriefShapeRefused as refused:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
-    with Session(request.app.state.engine) as session:
-        athlete = session_athlete(request, session)
-        athlete_id = athlete.id if athlete is not None else None
     return generate_week(
         request.app.state.engine,
-        athlete_id,
+        athlete_id_of(request),
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
@@ -1035,6 +1034,7 @@ def get_plan_brief(
     week_start: date,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> WeekBriefOptions:
     """What a brief of the week from `week_start` may hold, and what the methodology fills
     with none (the week brief, stage 3). Writes nothing and asks Intervals.icu nothing.
@@ -1046,7 +1046,6 @@ def get_plan_brief(
     limits or its phase, or a constant or a rule of `app.planner.brief` or
     `app.planner.week` (`_brief_options`).
     """
-    athlete = the_athlete(session)
     if athlete is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
@@ -1120,6 +1119,7 @@ def get_plan_weeks(
     end: Annotated[date, Query(alias="to")],
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PlanWeeks:
     """The generated weeks of a period, oldest first, each from the newest plan that
     generated it (decided). Writes nothing.
@@ -1133,7 +1133,6 @@ def get_plan_weeks(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
-    athlete = the_athlete(session)
     if athlete is None:
         return PlanWeeks(weeks=[])
     weeks = weeks_touching(start, end)
@@ -1153,6 +1152,7 @@ def get_planned_session(
     session_id: uuid.UUID,
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> PlannedSessionDetail:
     """One planned session with its steps, their targets and its workout text. Writes nothing.
 
@@ -1164,7 +1164,7 @@ def get_planned_session(
     try:
         return read_planned_session(
             session,
-            the_athlete(session),
+            athlete,
             session_id,
             request.app.state.methodologies,
             now=request.app.state.clock(),

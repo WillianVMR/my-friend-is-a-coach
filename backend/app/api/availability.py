@@ -19,9 +19,11 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.goals import Range
+from app.api.intervals import athlete_id_of
 from app.athlete import availability as rules
-from app.athlete.inputs import Refused, the_athlete
+from app.athlete.inputs import Refused
 from app.athlete.thresholds import today_of
+from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -133,9 +135,12 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 
 
 @router.get("/availability")
-def get_availability(session: Session = Depends(get_session)) -> Availability:  # noqa: B008
+def get_availability(
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Availability:
     """The weekly template and the limits. Writes nothing."""
-    return _availability(session, the_athlete(session))
+    return _availability(session, athlete)
 
 
 @router.put("/availability", responses=_REFUSALS)
@@ -144,9 +149,10 @@ def save_availability(said: AvailabilitySent, request: Request) -> Availability:
 
     Only what differs is written, so the same week twice writes nothing.
     """
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -171,9 +177,13 @@ _OVERRIDE_REFUSALS: dict[int | str, dict[str, object]] = {
 
 
 @router.get("/availability/overrides")
-def get_overrides(request: Request, session: Session = Depends(get_session)) -> Overrides:  # noqa: B008
+def get_overrides(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Overrides:
     """The single days set from today on. Writes nothing."""
-    return _overrides(session, the_athlete(session), request.app.state.clock())
+    return _overrides(session, athlete, request.app.state.clock())
 
 
 @router.put("/availability/overrides/{date}", responses=_OVERRIDE_REFUSALS)
@@ -183,9 +193,10 @@ def set_override(date: dt.date, said: OverrideSent, request: Request) -> Overrid
     The same windows twice write nothing.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -210,9 +221,10 @@ def clear_override(date: dt.date, request: Request) -> Overrides:
     A day without an override changes nothing, so this is safe to send twice.
     """
     now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = the_athlete(session)
+            athlete = None if athlete_id is None else session.get(Athlete, athlete_id)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
