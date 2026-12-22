@@ -1,4 +1,5 @@
 import type {
+  AccountLanguage,
   ActivityDetail,
   AdaptationPlanning,
   AdaptationReport,
@@ -83,6 +84,7 @@ import commandsOptions from './examples/commands-options.json'
 import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
 import intervalsConnection from './examples/intervals-connection.json'
+import language from './examples/language.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
 import planBrief from './examples/plan-brief.json'
@@ -202,6 +204,7 @@ const checkedAdaptationRun: AsJson<AdaptationRun> = adaptationRun
 const checkedAdaptationPlanning: AsJson<AdaptationPlanning> = adaptationPlanning
 const checkedRaceDayHalf: AsJson<RaceDay> = raceDayHalf
 const checkedRaceDay10k: AsJson<RaceDay> = raceDay10k
+const checkedLanguage: AsJson<AccountLanguage> = language
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -295,3 +298,5 @@ export const adaptationPlanningExample =
 export const raceDayHalfExample = checkedRaceDayHalf as RaceDay
 /** An event's race day: a 10K run, a single sport. */
 export const raceDay10kExample = checkedRaceDay10k as RaceDay
+/** An account that chose Portuguese. */
+export const accountLanguageExample = checkedLanguage as AccountLanguage
