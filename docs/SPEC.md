@@ -25031,6 +25031,16 @@ clean; the frontend's 1,608 tests passed, and its lint, format, type check and b
 clean; the key section of Settings looked at in the mock at phone and desktop width. No
 real call to Intervals.icu or to a model was made.
 
+CI on `main` at `fc0078a` passed on 2026-12-22 at 16:55 UTC. Render's automatic deploy
+began then and was a success at 16:57 UTC, by its deployment record on GitHub; it ran
+migrations 0040 and 0041 in one start. Seen by the checker at 17:26 UTC, through public
+reads only: the public schema holds `GET /api/v1/intervals/connection` and `PUT` and
+`DELETE /api/v1/intervals/key`, and a route behind the login answers `401` without a
+session, with `Cache-Control: no-store`. Not seen: the health route's own answer. `GET
+/health` answered `204` with no body in under a tenth of a second, and so did `/healthz`,
+a path the application does not have, so that answer came from in front of the
+application and says nothing of it; why is not known.
+
 Automatic threshold detection is about the thresholds the athlete enters by hand
 until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
 of it: it is stage 2.
@@ -25289,6 +25299,9 @@ What stays open:
 - The athlete's looks still owed: what a watch shows for a race leg (14.5); the laps
   fetched and the first real run and CSS proposals in production (R393, R414).
 - Why two automatic starts hung on 2026-12-21 is unknown (R426).
+- `/health` was answered from in front of the application on 2026-12-22, unexplained
+  (above). To be looked at: it is what the frontend asks to know that the server is awake
+  (5.4).
 - Proposed and not accepted: the run's limits on holes and falls in a recording, 30 s and
   1 m, and the band 0.98 to 1.02 of the way not chosen (8.3). Named by no acceptance: the
   swim's lap tolerances, a quarter of a metre and a hundredth of a length, which are the
