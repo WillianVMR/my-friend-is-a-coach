@@ -10,6 +10,7 @@ import { MethodologySection } from './settings/MethodologySection'
 import { PreferencesSection } from './settings/PreferencesSection'
 import { ProfileSection } from './settings/ProfileSection'
 import { SECTIONS } from './settings/sections'
+import styles from './settings/settings.module.css'
 import { StillMissing } from './settings/StillMissing'
 import { ThresholdsSection } from './settings/ThresholdsSection'
 
@@ -28,7 +29,7 @@ export function SettingsPage() {
   return (
     <>
       <h1 className={titles.title}>Settings</h1>
-      <OnThisPage sections={SECTIONS} />
+      <OnThisPage sections={SECTIONS} className={styles.onThisPage} />
       <StillMissing />
       <IntervalsSection />
       <ProfileSection />

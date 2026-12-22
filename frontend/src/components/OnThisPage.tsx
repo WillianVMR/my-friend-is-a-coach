@@ -10,18 +10,24 @@ export type PageSection = { id: string; name: string }
  * "On this page": links to the sections of a long page, under its title, in
  * the order given. Settings and Planning share it. With `focuses` a link also
  * puts the focus on the section's heading (`SectionLink`); without it, it is
- * the browser's own link, which is how Settings has it (R45).
+ * the browser's own link, which is how Settings has it (R45). `className` is the
+ * page's: it makes the row as wide as the page's sections.
  */
 export function OnThisPage({
   sections,
+  className,
   focuses = false,
 }: {
   sections: readonly PageSection[]
+  className: string | undefined
   focuses?: boolean
 }) {
   const nameId = useId()
   return (
-    <nav aria-labelledby={nameId} className={styles.onThisPage}>
+    <nav
+      aria-labelledby={nameId}
+      className={`${styles.onThisPage} ${className}`}
+    >
       <p id={nameId} className={styles.name}>
         On this page
       </p>

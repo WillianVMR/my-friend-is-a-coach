@@ -1,5 +1,10 @@
-.section {
+/* The sections, and the links to them, are of one width. */
+.section,
+.onThisPage {
   max-width: 44rem;
+}
+
+.section {
   margin-top: 2rem;
   padding: 1.25rem;
   border: 1px solid var(--line);
