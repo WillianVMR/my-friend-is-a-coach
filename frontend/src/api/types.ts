@@ -3873,3 +3873,8 @@ export interface RaceDay {
   /** What the numbers rest on: the server's fixed sentence. */
   basis: string
 }
+
+/** The language an account chose (GET and PUT /language); null when it never did. */
+export interface AccountLanguage {
+  language: 'en' | 'pt' | 'es' | null
+}

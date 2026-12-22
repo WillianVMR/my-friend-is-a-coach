@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.words.languages import LANGUAGES
 from tests.conftest import alembic_config
 from tests.db.test_plan import a_change, a_stored_plan
 
@@ -2264,3 +2265,51 @@ def test_a_stored_key_and_its_time_are_both_there_or_neither(engine: Engine, hal
         engine.begin() as connection,
     ):
         connection.execute(text(f"update account set {half}"))  # noqa: S608
+
+
+def test_migration_0042_adds_an_empty_language_to_each_account_and_downgrade_removes_it(
+    migrated_database: str, engine: Engine
+) -> None:
+    def columns() -> set[str]:
+        return {column["name"] for column in inspect(engine).get_columns("account")}
+
+    command.downgrade(alembic_config(migrated_database), "0041")
+    before = columns()
+    assert "language" not in before
+    # As the version of the code before this one writes a row.
+    insert = text("insert into account (id, name, password_hash) values (:id, :name, 'made-up')")
+    with engine.begin() as connection:
+        connection.execute(insert, {"id": uuid.uuid7(), "name": "alice"})
+
+    command.upgrade(alembic_config(migrated_database), "0042")
+
+    assert columns() == before | {"language"}
+    with engine.begin() as connection:
+        connection.execute(insert, {"id": uuid.uuid7(), "name": "bruno"})
+        assert connection.execute(text("select language from account")).scalars().all() == [
+            None,
+            None,
+        ]
+        connection.execute(text("update account set language = 'pt'"))
+
+    command.downgrade(alembic_config(migrated_database), "0041")
+    assert columns() == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from account")).scalar_one() == 2
+
+
+def test_an_accounts_language_is_one_of_the_three(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into account (id, name, password_hash) values (:id, 'alice', 'made-up')"),
+            {"id": uuid.uuid7()},
+        )
+        for language in LANGUAGES:
+            connection.execute(text("update account set language = :one"), {"one": language})
+
+    for refused in ("fr", "PT", ""):
+        with (
+            pytest.raises(IntegrityError, match="ck_account_language"),
+            engine.begin() as connection,
+        ):
+            connection.execute(text("update account set language = :one"), {"one": refused})
