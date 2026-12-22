@@ -197,12 +197,13 @@ pace or CSS: it counts only from the first day of yours on (spec 8.5). So does a
 activity whose load from heart rate is not worked out with your own LTHR and maximum
 heart rate. The command says how many activities bring ours.
 
-The **Statistics** screen shows the same comparison, on whatever database the
+The **Statistics** screen shows the same comparison at its end, under **Data checks**,
+closed until you open it, on whatever database the
 application runs on, the deployed one included: how many days and rides agree, how
 far apart the two sides are, and the days, rides, runs, swims and loads from heart
 rate outside a tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
-the login. Its part on the power curve asks Intervals.icu when you open the screen,
+the login. Its part on the power curve asks Intervals.icu when you open the checks,
 so it needs your API key and says so when Intervals.icu cannot be reached.
 
 ## Profile

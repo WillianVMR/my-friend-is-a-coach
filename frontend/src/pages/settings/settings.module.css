@@ -1019,17 +1019,24 @@
   font-size: 0.9375rem;
 }
 
-.methodologyHolds {
+/* A part of a section that is closed until it is asked for. */
+.fold {
   margin-top: 1rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--line);
 }
 
-.methodologyHolds summary {
+.fold summary {
   /* Tall enough for a thumb. */
   padding: 0.375rem 0;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* A heading that is the summary: beside its marker, not under it. */
+.fold summary > h3 {
+  display: inline;
+  margin: 0;
 }
 
 .methodologyDetail {
