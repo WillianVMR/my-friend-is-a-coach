@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { usePlan } from '../../api/plan'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import type { PlanningSectionId } from '../planning/sections'
 import { WHERE } from './sections'
 import styles from './settings.module.css'
 
@@ -47,7 +48,9 @@ export function StillMissing() {
       ) : (
         <p className={styles.ready}>
           Everything a week needs is here.{' '}
-          <Link to="/planning">Generate it on the Planning screen</Link>
+          <Link to={`/planning#${'generate' satisfies PlanningSectionId}`}>
+            Generate it on the Planning screen
+          </Link>
         </p>
       )}
     </section>

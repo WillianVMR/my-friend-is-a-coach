@@ -343,6 +343,12 @@ put right: a sync of today or yesterday, an FTP, an LTHR when a session needs on
 a window that allows the bike, and a methodology. A goal is not needed: without an
 event the plan is eight weeks of base.
 
+The page opens on the week: this week and next, each when it was generated, then
+**Publish**, the weekly report, **Generate**, the outline and what the plan was made
+from. While neither week is generated it opens on the weekly report and **Generate**
+instead. **On this page**, under the title, links to each section, and an address may
+name one, such as `/planning#publish`.
+
 - **Generate** makes the week from the coming Monday, or this week on a Monday when
   it is not planned yet, with its outline to your event or eight weeks of base.
   It follows the weekly rules ([below](#the-weekly-report)): what the week's load
@@ -399,7 +405,7 @@ a session of the week and is not published.
 
 ## Publishing
 
-**Publish**, on Planning under the week, sends the planned sessions to your
+**Publish**, on Planning directly under the week, sends the planned sessions to your
 Intervals.icu calendar as workouts (spec 14.2). Intervals.icu then passes them on
 to Zwift, the watch and Google Calendar, once the setup listed at the end of
 Settings, under **Destinations**, is done: connect Garmin Connect and Zwift to
@@ -598,7 +604,8 @@ writes it at 00:27 UTC on Monday and again at 09:37 UTC on Monday and Tuesday, s
 that a ride synced late is in it ([Deploy](deploy.md#the-scheduled-adaptation)); it
 changes no week and generates none. A week that was never generated has no report.
 
-**Weekly report** is the first block on **Planning**, above Generate. It says:
+**Weekly report** stands on **Planning** directly above Generate: under Publish, or
+first while no week is generated for this week or the next. It says:
 
 - the week judged, and its load done of its target: below it under 85%, above it
   over 115%, within it between, or why it is not judged;

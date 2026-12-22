@@ -429,7 +429,7 @@ describe("whether a race day's legs are sent to Intervals.icu", () => {
         'link',
         { name: 'Publish to Intervals.icu from Planning' },
       ),
-    ).toHaveAttribute('href', '/planning')
+    ).toHaveAttribute('href', '/planning#publish')
   })
 
   it('says the same on a phone', async () => {

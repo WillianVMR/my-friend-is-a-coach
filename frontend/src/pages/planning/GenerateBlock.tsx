@@ -15,6 +15,7 @@ import { type SectionId, WHERE } from '../settings/sections'
 import { type BriefDraft, briefOf, held } from './briefDraft'
 import { BriefPart } from './BriefPart'
 import styles from './planning.module.css'
+import { SECTIONS } from './sections'
 import { ReplaceQuestion } from './ReplaceQuestion'
 
 /** What Generate says when the report written again at the press is a newer one. */
@@ -144,9 +145,13 @@ export function GenerateBlock({
   }
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
-        Generate
+    <section
+      id={SECTIONS.generate.id}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        {SECTIONS.generate.name}
       </h2>
       <p className={styles.says}>Generate makes {week}.</p>
       {/* The server's warning; Generate is not held by it. Set apart with room
