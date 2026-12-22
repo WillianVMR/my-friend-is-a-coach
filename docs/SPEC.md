@@ -1882,11 +1882,12 @@ history as built", below).
     adjacent, its time and load "of" the planned ones with the server's ratio), then
     "Not planned", the activities nothing planned; "Changes for next week", each
     change with its numbers and its rule's sentence as the server sent it: the basis
-    as "Next week’s load starts from" the reference load ", the load of the week of"
+    as "Next week's load starts from" the reference load ", the load of the week of"
     its Monday; a template as its name, its level and the level after ("Short
     intervals: level 2 to level 3.", one level when it stays; levels shown counted
     from 1), and "Sessions that count towards the next level: N of M." except at the
-    top (these words and the rules' sentences of the basis and the levels,
+    top, and once under the list the server's sentence of what makes a session count,
+    `what_counts`, when the report holds one (these words and the rules' sentences of the basis and the levels,
     `BASIS_SENTENCES` and `LEVEL_SENTENCES`, are of the owner's plain-words pass of
     2026-12-22; a report stored before keeps its old sentences); a proposal as "FTP proposed:" the value ", in force"
     the FTP in force, with "Look at it in Settings". A template is named by the
@@ -2109,7 +2110,7 @@ history as built", below).
   - A generated week shows "Target load set by" after "Target load", what set the
     target in the Outline's words: "the plan's progression", "the limit on fitness
     gain", "the most your availability holds", or "this week's brief" when its brief
-    set it (`SET_BY_LABEL` and `SET_BY_NAMES` in `words.ts`; the words are of the
+    set it, with a capital where the words stand alone (`SET_BY_LABEL` and `SET_BY_NAMES` in `words.ts`; the words are of the
     owner's plain-words pass of 2026-12-22). A week made
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
@@ -14408,7 +14409,10 @@ no job changes a week under way.
   swim's CSS proposal (`swim_proposal`, rule `css_proposal_stands`, `value` and
   `in_force` in seconds per 100 m, whole or half), each only when it stands (13.2).
   The shape stays 1: a report stored before holds neither and reads back with none,
-  and a part or a rule not known is refused as the bike's is; and `levels`, the levels Generate would take
+  and a part or a rule not known is refused as the bike's is; `what_counts`, the one
+  sentence of what makes a session count towards a level (`COUNTS_SENTENCE`), only
+  with a template's change (since 2026-12-22; a report stored before holds none and is
+  answered with null); and `levels`, the levels Generate would take
   (`Adaptation.levels()`). `report_from_json` reads it back; a report written and
   read back from PostgreSQL equals the one built (a test on the database holds it).
 - **The comparison** (`same_report`) is of the JSON, sentences included, so a report
@@ -18935,7 +18939,9 @@ clock), `unplanned`, `changes` (each with its `part`, `basis`, `template` or
 `value` and `in_force` as Settings gives the same paces, in that order after the
 bike's and only when it stands; its `rule` and its `sentence`; since step 7 a template's change also
 carries `name`, the template's name in the file the report names, or null; 13.3, "On
-Planning") and `levels`. No readiness. With no report,
+Planning"), `what_counts` (what makes a session count towards a level, a fixed
+sentence; null with no template's change and in a report stored before 2026-12-22)
+and `levels`. No readiness. With no report,
 before the first sync included, it answers 404 "There is no adaptation report for
 that week"; a `week` that is a day but not a Monday is 422 "A week is named by its
 Monday", and one that is not a day the framework's own 422.

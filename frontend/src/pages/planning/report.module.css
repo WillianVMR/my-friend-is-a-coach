@@ -81,6 +81,13 @@
   margin-top: 0.5rem;
 }
 
+/* What makes a session count, once under the changes. */
+.counts {
+  margin: 0.5rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
 .what {
   font-weight: 600;
 }

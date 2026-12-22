@@ -65,6 +65,10 @@ export const SET_BY_NAMES: Record<SetBy, string> = {
   brief: "this week's brief",
 }
 
+/** Words that stand alone, in a figure or a cell: with a capital. */
+export const standingAlone = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1)
+
 /**
  * The sport of a planned session, as a word beside its title, so that it is
  * read without the colour of its card: Ride, Run, Swim. "Planned ride" on the

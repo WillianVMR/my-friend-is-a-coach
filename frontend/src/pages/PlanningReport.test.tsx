@@ -198,14 +198,21 @@ describe('the weekly report above Generate', () => {
         .getAllByRole('listitem')
         .map((one) => one.textContent),
     ).toEqual([
-      'Next week’s load starts from 450.0, the load of the week of 30 Nov 2026. The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.',
-      'Long intervals: level 1. Sessions that count towards the next level: 0 of 2. The level stays the same until enough sessions count. A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.',
+      "Next week's load starts from 450.0, the load of the week of 30 Nov 2026. The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.",
+      'Long intervals: level 1. Sessions that count towards the next level: 0 of 2. The level stays the same until enough sessions count.',
       'Short intervals: level 2 to level 3. Sessions that count towards the next level: 2 of 2. Enough sessions at this level count, so the level goes up by one.',
       'FTP proposed: 262 W, in force 250 W. An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold. Look at it in Settings.',
     ])
     expect(
       within(changes).getByRole('link', { name: 'Look at it in Settings' }),
     ).toHaveAttribute('href', '/settings#thresholds')
+
+    // What makes a session count is said once, under the list.
+    const counts = within(block).getAllByText(/A session counts when/)
+    expect(counts.map((one) => one.textContent)).toEqual([
+      'A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.',
+    ])
+    expect(changes).not.toContainElement(counts[0]!)
 
     // For `generates` nothing stands under the changes: Generate says it.
     expect(
