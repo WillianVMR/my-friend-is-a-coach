@@ -1806,6 +1806,8 @@ def test_reading_a_planned_session_writes_nothing(
     api: TestClient, engine: Engine, athlete_id: uuid.UUID
 ) -> None:
     (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    a_planned_session(api, str(one))
     stored = every_table(engine)
 
     a_planned_session(api, str(one))
@@ -3018,9 +3020,11 @@ def test_a_week_whose_default_is_refused_still_answers_its_limits(
 def test_the_brief_reading_writes_nothing_and_needs_a_login(
     anonymous: TestClient, engine: Engine, brick_triathlete: uuid.UUID
 ) -> None:
-    before = every_table(engine)
     assert anonymous.get(BRIEF, params={"week_start": "2027-01-18"}).status_code == 401
     assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    the_plan(anonymous)
+    before = every_table(engine)
 
     response = anonymous.get(BRIEF, params={"week_start": "2027-01-18"})
 
@@ -3054,6 +3058,8 @@ def options_read_refused(engine: Engine, api: TestClient, athlete_id: uuid.UUID 
 def test_the_read_behind_the_brief_answers_what_the_route_answers_for_the_next_week(
     api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
 ) -> None:
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    the_plan(api)
     before = every_table(engine)
     next_week = date.fromisoformat(the_plan(api)["next"]["week_start"])
     assert next_week == MONDAY

@@ -17,6 +17,7 @@ from app.api.athlete import NO_ATHLETE
 from app.db.base import Base
 from app.db.models import Athlete, AvailabilityWindow, PlanningSetting
 from app.main import create_app
+from tests.accounts import second_athlete
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -424,13 +425,11 @@ def test_an_empty_week_removes_every_window_and_keeps_the_limits(
 def test_another_athletes_windows_are_left_alone(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
+    other_id = second_athlete(engine, athlete.id)
     with Session(engine) as session, session.begin():
-        other = Athlete(name="Other Test Athlete", intervals_athlete_id="i0002")
-        session.add(other)
-        session.flush()
         session.add(
             AvailabilityWindow(
-                athlete_id=other.id,
+                athlete_id=other_id,
                 weekday="mon",
                 start_time=time(6, 0),
                 end_time=time(7, 0),

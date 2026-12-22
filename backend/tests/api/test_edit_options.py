@@ -253,6 +253,8 @@ def test_the_options_follow_the_week_as_edited_and_the_day(
 
 
 def test_the_options_write_nothing(api: TestClient, week: StoredWeek, engine: Engine) -> None:
+    # The first request brings the accounts into their table (spec 5.6); here it has been.
+    options(api)
     before = every_table(engine)
 
     options(api)
