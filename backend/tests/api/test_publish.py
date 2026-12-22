@@ -19,15 +19,17 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
+from app.db.locks import wait_for_lock
 from app.db.models import Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from app.planner import store
 from app.publishing.events import event_for, sent_hash
+from tests.accounts import whose
 from tests.api.made_up_plans import Made, ftp_step, lthr_step, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.ingestion.fake import API_KEY
@@ -785,7 +787,7 @@ def test_a_run_while_another_holds_the_lock_is_refused(
 ) -> None:
     other_engine = create_engine(migrated_database)
     with other_engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-publish'))"))
+        wait_for_lock(other, "intervals-publish", whose(other_engine))
 
         response = api.post(RUN)
 

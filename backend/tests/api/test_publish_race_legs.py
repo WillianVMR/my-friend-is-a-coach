@@ -16,15 +16,17 @@ from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, delete, select, text
+from sqlalchemy import Engine, create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.athlete.goals import SPORTS, Discipline
+from app.db.locks import wait_for_lock
 from app.db.models import Goal, PlannedSessionDrift, RaceLegPublished, Threshold
 from app.planner.model import Snapshot
 from app.planner.stored import snapshot_to_json
 from app.publishing.decide_race import CANNOT_LEG, PUBLISHED_SENTENCES
 from app.publishing.race import leg_external_id
+from tests.accounts import whose
 from tests.api import test_publish as publishing
 from tests.api.made_up_plans import store_plan
 from tests.api.test_publish import (
@@ -487,7 +489,7 @@ def test_a_run_while_another_holds_the_lock_sends_no_leg(
 ) -> None:
     other_engine = create_engine(migrated_database)
     with other_engine.connect() as other:
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-publish'))"))
+        wait_for_lock(other, "intervals-publish", whose(engine))
 
         response = api.post(RUN)
 

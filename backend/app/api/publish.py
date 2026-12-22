@@ -290,16 +290,24 @@ def run(request: Request) -> PublishRun:
     then sends what is new or changed; then the same for race legs. Safe to
     repeat: what was sent and has not changed is not sent again.
     """
-    return publish_once(request)
+    return publish_once(request, _whose(request))
 
 
-def publish_once(request: Request) -> PublishRun:
-    """One publish, with every way it can fail as an HTTP error.
+def _whose(request: Request) -> uuid.UUID | None:
+    """The id of the athlete a route works for, in a short session closed before the work.
+    None before the first sync."""
+    with Session(request.app.state.engine) as session:
+        athlete = the_athlete(session)
+        return athlete.id if athlete is not None else None
+
+
+def publish_once(request: Request, athlete_id: uuid.UUID | None) -> PublishRun:
+    """One publish of one athlete's sessions, with every way it can fail as an HTTP error.
 
     What `POST /publish/run` does, and what the scheduled publish job does
     (`app.api.jobs`, step 14), so that the two cannot drift apart. Where writes
-    are off it refuses before anything else: no client is built and nothing is
-    read.
+    are off it refuses before anything else: no client is built and nothing of
+    the athlete's sessions is read.
 
     After the publish, the check for outside edits, each under the publisher's
     lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
@@ -315,11 +323,15 @@ def publish_once(request: Request) -> PublishRun:
         raise HTTPException(status.HTTP_409_CONFLICT, WRITES_OFF)
     now = request.app.state.clock()
     try:
-        done = publish(request.app.state.engine, lambda: intervals_client(request), now=now)
+        done = publish(
+            request.app.state.engine, lambda: intervals_client(request), athlete_id, now=now
+        )
     except PublishAlreadyRunning:
         raise AlreadyRunning(ALREADY_RUNNING) from None
     try:
-        looked = check(request.app.state.engine, lambda: intervals_client(request), now=now).looked
+        looked = check(
+            request.app.state.engine, lambda: intervals_client(request), athlete_id, now=now
+        ).looked
     except PublishAlreadyRunning, HTTPException:
         return PublishRun(**asdict(done), looked=False, look_failed=True)
     except Exception as error:
@@ -354,6 +366,7 @@ def run_check(request: Request) -> PublishChecked:
         done = check(
             request.app.state.engine,
             lambda: intervals_client(request),
+            _whose(request),
             now=request.app.state.clock(),
         )
     except PublishAlreadyRunning:

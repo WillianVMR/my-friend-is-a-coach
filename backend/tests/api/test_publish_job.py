@@ -17,8 +17,10 @@ from datetime import date, datetime, time, timedelta
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine
 
+from app.db.locks import wait_for_lock
+from tests.accounts import whose
 from tests.api import test_publish as publishing
 from tests.api.made_up_plans import store_plan
 from tests.api.test_jobs import JOB_SECRET, WITH_THE_SECRET
@@ -173,7 +175,7 @@ def test_a_publish_that_is_already_running_is_not_a_failure(
     other_engine = create_engine(migrated_database)
     with other_engine.connect() as other:
         # Someone pressed Publish at this moment: the work is being done.
-        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-publish'))"))
+        wait_for_lock(other, "intervals-publish", whose(other_engine))
 
         response = call(job)
 

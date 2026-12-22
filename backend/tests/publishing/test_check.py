@@ -29,6 +29,7 @@ from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.publishing.check import Checked, check
 from app.publishing.publish import publish
 from app.publishing.runs import PublishAlreadyRunning, one_at_a_time
+from tests.accounts import whose
 from tests.api.made_up_plans import store_plan
 from tests.api.test_publish import MADE_AT, MONDAY, NEXT_MONDAY, NOW, SAO_PAULO, THIS_MONDAY, easy
 from tests.ingestion.fake_calendar import FIRST_EVENT_ID, FakeCalendar, Fault
@@ -134,7 +135,7 @@ def sessions(engine: Engine, athlete_id: uuid.UUID) -> Sessions:
 @pytest.fixture
 def published(engine: Engine, calendar: FakeCalendar, sessions: Sessions) -> Sessions:
     """The sessions published: events 5001 (the 14th), 5002 (the 19th) and 5003 (the 21st)."""
-    done = publish(engine, writer(calendar), now=NOW)
+    done = publish(engine, writer(calendar), whose(engine), now=NOW)
     assert (done.created, done.unchanged) == (3, 0)
     return sessions
 
@@ -199,7 +200,7 @@ def event_hash(session_id: uuid.UUID, *, description: str, name: str, start: str
 
 
 def run_check(engine: Engine, reader: Reader, now: datetime = NOW) -> Checked:
-    return check(engine, reader, now=now)
+    return check(engine, reader, whose(engine), now=now)
 
 
 # --- nothing changed -------------------------------------------------------------------------
@@ -457,11 +458,15 @@ def test_a_read_that_fails_writes_nothing(
 
 
 def test_a_publish_holding_the_lock_refuses_the_check(
-    engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
+    engine: Engine,
+    calendar: FakeCalendar,
+    reader: Reader,
+    published: Sessions,
+    athlete_id: uuid.UUID,
 ) -> None:
     requests = len(calendar.requests)
 
-    with one_at_a_time(engine), pytest.raises(PublishAlreadyRunning):
+    with one_at_a_time(engine, athlete_id), pytest.raises(PublishAlreadyRunning):
         run_check(engine, reader)
 
     assert len(calendar.requests) == requests
@@ -478,7 +483,7 @@ def test_the_check_takes_the_publishers_lock(
 
     def handle_while_reading(request: Any) -> Any:
         try:
-            publish(engine, writer(calendar), now=NOW)
+            publish(engine, writer(calendar), whose(engine), now=NOW)
         except PublishAlreadyRunning:
             refused.append(True)
         return handle(request)

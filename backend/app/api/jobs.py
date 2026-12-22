@@ -105,7 +105,7 @@ def publish(request: Request) -> Response:
     repeated run sends nothing more.
     """
     try:
-        publish_once(request)
+        publish_once(request, _owners(request))
     except AlreadyRunning:
         # Someone pressed Publish at this moment. The work is being done.
         pass
