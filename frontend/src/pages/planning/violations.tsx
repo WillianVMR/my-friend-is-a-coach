@@ -1,18 +1,24 @@
 import { useId } from 'react'
 import type { EditViolation } from '../../api/types'
-import { formatWeekdayAndDay } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './planning.module.css'
+import { violationWords } from './violationWords'
+
+type WordsOfViolations = (typeof violationWords)['en']
 
 /**
- * Where a rule is broken, in words before its sentence: the day and the
- * start, the day alone when it has no start, nothing for one of the whole
- * week.
+ * A rule broken, in one line: where, then the server's sentence. The day and
+ * the start, the day alone when it has no start, nothing before the sentence
+ * of one of the whole week.
  */
-function whereOf({ day, start }: EditViolation): string {
-  if (day === null) return ''
+function lineOf(
+  { day, start, sentence }: EditViolation,
+  words: WordsOfViolations,
+): string {
+  if (day === null) return sentence
   return start === null
-    ? `${formatWeekdayAndDay(day)}: `
-    : `${formatWeekdayAndDay(day)}, ${start}: `
+    ? words.onDay(day, sentence)
+    : words.onDayAt(day, start, sentence)
 }
 
 /**
@@ -37,6 +43,7 @@ export function ViolationList({
   marksNew?: boolean
 }) {
   const headingId = useId()
+  const words = useWords(violationWords)
   const Heading = level === 3 ? 'h3' : 'h4'
   return (
     <>
@@ -44,7 +51,7 @@ export function ViolationList({
         {heading}
       </Heading>
       {violations.length === 0 ? (
-        <p className={styles.says}>None.</p>
+        <p className={styles.says}>{words.none}</p>
       ) : (
         <ul aria-labelledby={headingId} className={styles.warningsList}>
           {violations.map((one, index) => (
@@ -53,11 +60,10 @@ export function ViolationList({
             >
               {marksNew && one.new && (
                 <>
-                  <span className={styles.mark}>New</span>{' '}
+                  <span className={styles.mark}>{words.new}</span>{' '}
                 </>
               )}
-              {whereOf(one)}
-              {one.sentence}
+              {lineOf(one, words)}
             </li>
           ))}
         </ul>

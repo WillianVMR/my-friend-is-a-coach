@@ -51,6 +51,7 @@ import { SECTIONS, sectionName, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
 import { sessionSportWords } from './sessionWords'
 import { ViolationList } from './violations'
+import { violationWords } from './violationWords'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
 import { weekFigureWords, weekWords } from './weekWords'
 import {
@@ -500,16 +501,15 @@ function NoSession({ generatesIt }: { generatesIt: boolean }) {
  * never blocks (decided in step 11 of stage 3), and the screen says so.
  */
 function Warnings({ warnings }: { warnings: EditViolation[] }) {
+  const words = useWords(violationWords)
   return (
     <div className={styles.warnings}>
       <ViolationList
-        heading="Rules this week breaks"
+        heading={words.weekBreaks}
         level={3}
         violations={warnings}
       />
-      <p className={styles.says}>
-        A broken rule is a warning: the week stays as you made it.
-      </p>
+      <p className={styles.says}>{words.weekStays}</p>
     </div>
   )
 }

@@ -10,9 +10,11 @@ import type {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDateTime } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { SessionLine } from './impactParts'
 import styles from './planning.module.css'
 import { ViolationList } from './violations'
+import { violationWords } from './violationWords'
 import { useEditor } from './weekEditor'
 import { CHANGE_KINDS, DRAFTED_BY, PLAN_BRIEF_BY } from './words'
 
@@ -167,6 +169,7 @@ function Why({ why }: { why: string }) {
  * Undo or Revert.
  */
 function Entry({ entry }: { entry: ChangeEntry }) {
+  const words = useWords(violationWords)
   const editor = useEditor()
   const laterId = useId()
   const when = formatDateTime(entry.made_at)
@@ -208,7 +211,7 @@ function Entry({ entry }: { entry: ChangeEntry }) {
       {entry.violations.length > 0 && (
         <div className={styles.warnings}>
           <ViolationList
-            heading="Rules broken after this change"
+            heading={words.afterThisChange}
             level={4}
             violations={entry.violations}
           />
