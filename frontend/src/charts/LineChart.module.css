@@ -47,6 +47,14 @@
   stroke-linecap: round;
 }
 
+/* The second value of a series, under its line. */
+.edge {
+  fill: none;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
 .crosshair {
   stroke: var(--line-strong);
   stroke-width: 1;

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -482,4 +482,91 @@ it('reads boxes and stretches only over the seconds of a recording', () => {
 
   expect(chart.querySelectorAll('rect, pattern')).toHaveLength(0)
   expect(ticks()[0]).toBe('250')
+})
+
+describe('the edge of a series', () => {
+  it('is drawn under the line in its color, broken where it has no value, and widens the axis', () => {
+    const { chart, ticks } = record([0, 10, 20, 30], [], {
+      series: [
+        {
+          name: 'Effort',
+          color: 'var(--series-1)',
+          values: [100, 110, 120, 110],
+          edge: [150, null, 480, 130],
+        },
+        { name: 'Other', color: 'var(--series-2)', values: [90, 90, 90, 90] },
+      ],
+    })
+
+    const edges = chart.querySelectorAll('path[data-edge]')
+    expect(edges).toHaveLength(1)
+    const [edge] = edges
+    expect(edge!.getAttribute('data-edge')).toBe('Effort')
+    expect(edge!.getAttribute('stroke')).toBe('var(--series-1)')
+    expect(edge!.getAttribute('d')!.match(/M/g)).toHaveLength(2)
+    expect(ticks()[0]).toBe(500)
+    // Before every series in the picture, so under them.
+    const paths = [...chart.querySelectorAll('path')]
+    expect(paths.map((path) => path.hasAttribute('data-edge'))).toEqual([
+      true,
+      false,
+      false,
+    ])
+    // The point shown has the dots of the two series, and none for the edge.
+    expect(chart.querySelectorAll('circle')).toHaveLength(2)
+  })
+
+  it("stays on the edge of the plot past the axis' end", () => {
+    const { chart } = record([0, 10], [], {
+      highEnd: 300,
+      series: [
+        { name: 'Effort', color: 'red', values: [200, 210], edge: [900, 900] },
+      ],
+    })
+
+    const d = chart.querySelector('path[data-edge]')!.getAttribute('d')!
+    expect(d).toBe(`M${PLOT.left},${PLOT.top}L${PLOT.right},${PLOT.top}`)
+  })
+})
+
+describe('a chart that is drawn only', () => {
+  it('is no slider and is hidden from a screen reader, but a pointer still chooses', () => {
+    const onChoose = vi.fn()
+    const { chart } = record([0, 100, 200], [1, 2, 3], {
+      drawnOnly: true,
+      onChoose,
+    })
+
+    expect(screen.queryByRole('slider', { hidden: true })).toBeNull()
+    expect(
+      chart
+        .getAttributeNames()
+        .filter((name) => /^(aria-|role$|tabindex$)/.test(name)),
+    ).toEqual(['aria-hidden'])
+    expect(chart.getAttribute('aria-hidden')).toBe('true')
+
+    fireEvent.pointerMove(chart, { pointerType: 'mouse', clientX: 330 })
+    expect(onChoose).toHaveBeenLastCalledWith(1, 'mouse')
+    fireEvent.pointerLeave(chart, { pointerType: 'mouse' })
+    expect(onChoose).toHaveBeenLastCalledWith(null, 'mouse')
+    fireEvent.pointerDown(chart, { pointerType: 'touch', clientX: 628 })
+    expect(onChoose).toHaveBeenLastCalledWith(2, 'touch')
+
+    onChoose.mockClear()
+    fireEvent.keyDown(chart, { key: 'ArrowRight' })
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+})
+
+it('draws nothing new, at the same height, when no new option is given', () => {
+  const { chart } = draw([240, 250, 250])
+
+  expect(chart.getAttribute('height')).toBe('280')
+  expect(chart.getAttribute('tabindex')).toBe('0')
+  expect(chart.hasAttribute('aria-hidden')).toBe(false)
+  expect(
+    chart.querySelectorAll(
+      'rect, defs, pattern, [data-box], [data-stretch], [data-edge]',
+    ),
+  ).toHaveLength(0)
 })

@@ -48,6 +48,11 @@ export interface ChartSeries {
   color: string
   /** One value per point of the axis; null where the series has none. */
   values: (number | null)[]
+  /**
+   * A second value per point, drawn thinner and fainter under the line, such
+   * as the highest of the seconds a point stands for.
+   */
+  edge?: (number | null)[]
 }
 
 interface LineChartProps {
@@ -108,6 +113,12 @@ interface LineChartProps {
    * its seconds. Read on a clock axis only; ignored on the others.
    */
   stretches?: { from: number; to: number }[]
+  /**
+   * A picture for the pointer alone: no slider, and hidden from a screen
+   * reader. For the further charts of a stack, whose first one is the slider
+   * that the keyboard and a screen reader use.
+   */
+  drawnOnly?: boolean
 }
 
 // Until the page has told us how wide the chart is. Also its width in tests.
@@ -268,6 +279,7 @@ export function LineChart({
   highEnd,
   boxes,
   stretches,
+  drawnOnly = false,
 }: LineChartProps) {
   const hatch = useId()
   const frame = useRef<HTMLDivElement>(null)
@@ -282,6 +294,7 @@ export function LineChart({
     positions,
     ticks,
     paths,
+    edges,
     boxesDrawn,
     stretchesDrawn,
   } = useMemo(() => {
@@ -299,7 +312,7 @@ export function LineChart({
           )
         : []
     const values = series.flatMap((one) =>
-      one.values.filter((value) => value !== null),
+      [...one.values, ...(one.edge ?? [])].filter((value) => value !== null),
     )
     const boxed = boxesHere.flatMap((box) => [box.low, box.high])
     const zero = fromZero ? [0] : []
@@ -367,6 +380,7 @@ export function LineChart({
       .y((value) => y(value ?? 0))
     if (steps) draw.curve(curveStepAfter)
     const paths = series.map((one) => draw(one.values) ?? '')
+    const edges = series.map((one) => one.edge && (draw(one.edge) ?? ''))
     return {
       y,
       yTicks,
@@ -375,6 +389,7 @@ export function LineChart({
       positions,
       ticks,
       paths,
+      edges,
       boxesDrawn,
       stretchesDrawn,
     }
@@ -426,15 +441,19 @@ export function LineChart({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="slider"
-        tabIndex={0}
-        aria-label={label}
-        aria-orientation="horizontal"
-        aria-valuemin={0}
-        aria-valuemax={last}
-        aria-valuenow={shown}
-        aria-valuetext={describe(shown)}
-        onKeyDown={onKeyDown}
+        {...(drawnOnly
+          ? { 'aria-hidden': true }
+          : {
+              role: 'slider',
+              tabIndex: 0,
+              'aria-label': label,
+              'aria-orientation': 'horizontal',
+              'aria-valuemin': 0,
+              'aria-valuemax': last,
+              'aria-valuenow': shown,
+              'aria-valuetext': describe(shown),
+              onKeyDown,
+            })}
         onPointerDown={(event) => onChoose(pointAt(event), pointer(event))}
         onPointerMove={(event) => onChoose(pointAt(event), pointer(event))}
         onPointerLeave={(event) => {
@@ -502,6 +521,17 @@ export function LineChart({
             {tick.name}
           </text>
         ))}
+        {series.map((one, index) =>
+          edges[index] === undefined ? null : (
+            <path
+              key={one.name}
+              data-edge={one.name}
+              className={styles.edge}
+              stroke={one.color}
+              d={edges[index]}
+            />
+          ),
+        )}
         {series.map((one, index) => (
           <path
             key={one.name}
