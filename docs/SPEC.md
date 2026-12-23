@@ -1492,10 +1492,13 @@ panel over the month, and the Calendar stays marked in the navigation.
   - **A point** stands for a whole number of seconds, so that a recording is never more
     than 600 points: one second up to ten minutes, 30 seconds for five hours. The line
     is the average of those seconds. Where a point stands for more than one second, a
-    fainter line under it is the highest of them, or for a pace the fastest. Altitude
-    has no fainter line. A sentence says it: "Each point of the charts stands for 6
-    seconds: its average, and the highest as the fainter line.", or "the fastest" for a
-    run.
+    fainter line is the highest of them, or for a pace the fastest. Altitude has no
+    fainter line. A sentence says it, by the charts there are. With no pace: "Each point
+    of the charts stands for 6 seconds: its average, and the highest as the fainter
+    line." With a pace and no heart rate: "Each point of the charts stands for 6 seconds:
+    its average, and the fastest as the fainter line." With both: "Each point of the
+    charts stands for 6 seconds: its average, and as the fainter line the fastest pace
+    and the highest heart rate."
   - **A break** in a line is where a point has no reading: "A break in a line is a pause
     or a stretch with no reading." A missing heart rate, or one under 30, is no reading.
     A pace also has none where the run stood still.

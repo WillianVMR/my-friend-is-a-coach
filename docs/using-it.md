@@ -171,11 +171,11 @@ far. **Show as table** lists every point.
 
 **How to read the lines.** A long workout has more seconds than fit on a chart, so each
 point stands for several, and the page says how many. The line is their average, and the
-fainter line their highest, or for a run their fastest: that is where a short sprint shows.
-A break in a line is a pause, or a stretch where nothing was read. A hatched stretch is one
-the checks [below](#what-a-recording-cannot-be-trusted-on) do not trust. A stop, or a false
-peak of power, may lie flat along the edge of its chart: the numbers above still say what
-was recorded.
+fainter line their highest, or for a run's pace their fastest: that is where a short
+sprint shows. A break in a line is a pause, or a stretch where nothing was read. A hatched
+stretch is one the checks [below](#what-a-recording-cannot-be-trusted-on) do not trust. A
+stop, or a false peak of power, may lie flat along the edge of its chart: the numbers
+above still say what was recorded.
 
 With nothing to draw, one sentence says why. If the recording is not fetched yet, press
 **Sync now** in **Settings**.
