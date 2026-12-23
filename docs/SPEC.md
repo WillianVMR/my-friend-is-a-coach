@@ -26621,8 +26621,13 @@ the last commit that changed a file under `frontend/`: the frontend's 2,162 test
 format, type check and build. The checker looked at both sections in the mock, at desktop and
 phone width, Volume in Portuguese and Sessions done as planned in English, before the last two
 fixes (the note under the second chart, and Volume's period kept when it holds nothing), which
-tests hold and nobody has looked at. Not run: any command against real training, and the
-real-call check of the coach, since no tool, schema or prompt changed.
+tests hold and nobody has looked at. `main` was then merged in, with step 4 of the languages
+(pull request 117), and on that head (`9610af3e`) the checker ran the tests of the backend
+files this change touches and `tests/words`, 890 passed, the same with no database reachable,
+ruff, format and mypy, and the frontend's 2,340 tests, lint, format, type check and build; the
+whole backend suite was not run again on it. The risks were renumbered then, R470 to R479 being
+that step's. Not run: any command against real training, and the real-call check of the coach,
+since no tool, schema or prompt changed.
 
 ---
 
