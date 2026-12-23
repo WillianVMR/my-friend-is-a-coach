@@ -466,6 +466,23 @@ both sides on every push.
   (`intervals_hr_load`) only beside it; `pace_load` is given only when the load of
   ours is from pace.
   An activity gone from Intervals.icu is not found, like one never stored.
+- An activity's recording (`GET /activities/{id}/recording`, `app/api/recording.py`, spec
+  4.1 and 16) is read for the charts of its page, stored nowhere, and read by no tool of
+  the coach.
+  - Thinning lives in `app/adaptation/thinned.py` and nowhere else: pure, at most `POINTS`
+    (600) points, each with its mean, its highest and its last reading. It lays the samples
+    on seconds with `measured.py`'s own functions.
+  - There is one clock, the time channel's own seconds, pauses included (`moments`), which
+    the flags count on too. Do not draw anything on moving time.
+  - `drawn` is all the arithmetic after the thinning, pure: which channel is drawn for which
+    sport, the rounding, the paces and where two axes end (`axis_highest`, `axis_slowest`).
+    A flag changes no number there.
+  - Of the four states, `refused` and `none` have their sentences there (`REFUSED`,
+    `NO_RECORDING`, listed in `tests/words/recording.py`), and `not_fetched` has
+    `matched.py`'s (`WORK_UNMEASURED`). A changed activity's old recording is not drawn.
+  - `flagged_stretches` (`app/api/activities.py`) gives the flags to the detail and to it.
+  - Its example is `activity-recording.json`. On the frontend it is kept under its
+    activity's key, so `forgetUpload` drops both.
 - The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
   one value the athlete confirmed, and rows are only ever added. Which value holds
   on a day is worked out from the rows, so do not add code that edits or removes
@@ -2049,7 +2066,8 @@ both sides on every push.
   (D21). Do not add CORS.
 - Frontend tests render the whole app with a stubbed `fetch`
   (`src/test/backend.ts`, `src/test/render.tsx`). A request the test gave no route
-  for fails that test.
+  for fails that test. A test that opens the page of an activity answers its
+  recording's read with `recordingRoute` (`src/test/recording.ts`).
 - The frontend formats numbers and computes none (decisions D1 and D2). A verdict,
   such as whether a day is within tolerance, comes from the API too. So does
   whether a typed value can be: a form checks nothing itself, and shows the
@@ -2648,7 +2666,13 @@ both sides on every push.
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
   hold a value until the next point and step there, mark every point (or those a
   test passes), leave 0 out of the values' axis, and turn that axis upside down with
-  ticks the caller formats. A chart shows the numbers of one point
+  ticks the caller formats. For a recording it can also run over a `clock` axis, take
+  its `height`, its `left` edge, the `highEnd` of its values and the `tickSteps` they
+  count in, draw `boxes` behind the lines (no screen asks for them yet), hatch
+  `stretches`, give a series a fainter `edge`, and be `drawnOnly`, a picture with no
+  slider. In a stack of charts, as an activity's Recording section
+  (`src/pages/calendar/Recording.tsx`), the first is the slider of them all and the
+  others are drawn only. A chart shows the numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
@@ -2667,7 +2691,10 @@ both sides on every push.
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The tries at
   Garmin's door go by `/settings?garmin=waiting|tries|wrong-key`, which combines with the
-  others (the list is above `GARMIN_SCENES`). The goal, the availability and the preferences go
+  others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
+  `?recording=not-fetched|refused|none` on the page of an activity, as in
+  `/calendar/activity/<id>?recording=refused` (the list is above `RECORDING_SCENES`).
+  The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
   force, a custom one set aside and a past run, and `earlier` with `sports=all`
