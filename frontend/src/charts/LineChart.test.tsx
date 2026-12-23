@@ -334,6 +334,70 @@ describe("an end for the values' axis", () => {
   })
 })
 
+describe("steps for the values' axis", () => {
+  // As for a pace: 15 s, 30 s, 1, 2, 5 and 10 minutes.
+  const tickSteps = [15, 30, 60, 120, 300, 600]
+
+  it('rounds the ends outward and counts in the smallest step that gives few ticks', () => {
+    const { ticks, corners } = record([0, 60], [318, 352], {
+      fromZero: false,
+      tickSteps,
+    })
+
+    // 34 / 15 = 2.3 steps. Down from 318 to 315 = 21 x 15, up from 352 to 360 = 24 x 15.
+    expect(ticks()).toEqual([360, 345, 330, 315])
+    // 3 and 37 of the axis' 45 seconds above its foot, 240 pixels high.
+    expect(corners()[0]!.y).toBeCloseTo(252 - (240 * 3) / 45, 1)
+    expect(corners()[1]!.y).toBeCloseTo(252 - (240 * 37) / 45, 1)
+  })
+
+  it('is cut at the end given, upside down too', () => {
+    const { ticks, corners } = record([0, 60, 120], [290, 1500, 360], {
+      fromZero: false,
+      upsideDown: true,
+      highEnd: 495,
+      tickSteps,
+    })
+
+    // 290 to 495 is 205: 205 / 30 = 6.8 steps are too many, 205 / 60 = 3.4 are not.
+    // Down to 240 = 4 x 60; up to 540, which is cut at 495.
+    expect(ticks()).toEqual([480, 420, 360, 300, 240])
+    expect(corners()[1]!.y).toBeCloseTo(PLOT.bottom)
+    // 50 of the 255 seconds from 240 to 495, down from the top.
+    expect(corners()[0]!.y).toBeCloseTo(12 + (240 * 50) / 255, 1)
+  })
+
+  it('counts in whole multiples of the largest step beyond it', () => {
+    const { ticks } = record([0, 60], [0, 6100], {
+      tickSteps,
+      formatTick: String,
+    })
+
+    // 6,100 / 5 = 1,220 is more than two times 600 and less than three: 1,800.
+    expect(ticks()).toEqual([7200, 5400, 3600, 1800, 0])
+  })
+
+  it('still draws an axis when every value is the same, or beyond the end', () => {
+    const same = record([0, 60], [300, 300], { fromZero: false, tickSteps })
+    expect(same.ticks()).toEqual([315, 300, 285])
+
+    // All on the end, 430: from 420 = 28 x 15 to 430.
+    const beyond = record([0, 60], [700, 800], {
+      fromZero: false,
+      highEnd: 430,
+      tickSteps,
+    })
+    expect(beyond.ticks()).toEqual([420])
+    expect(beyond.corners()[0]!.y).toBeCloseTo(PLOT.top)
+  })
+
+  it('are round decimal numbers without them', () => {
+    const { ticks } = record([0, 60], [318, 352], { fromZero: false })
+
+    expect(ticks()).toEqual([360, 350, 340, 330, 320, 310])
+  })
+})
+
 describe('boxes behind the lines', () => {
   const seconds = [0, 100, 200, 300, 400]
   const values = [100, 200, 200, 200, 100]

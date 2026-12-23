@@ -80,7 +80,7 @@ interface Part {
 /** One chart of the stack: its caption, and what is its own among the chart's properties. */
 interface Drawing extends Pick<
   ComponentProps<typeof LineChart>,
-  'series' | 'fromZero' | 'upsideDown' | 'highEnd' | 'formatTick'
+  'series' | 'fromZero' | 'upsideDown' | 'highEnd' | 'formatTick' | 'tickSteps'
 > {
   caption: string
 }
@@ -91,8 +91,9 @@ const writePace = (seconds: number) => `${formatPace(seconds)}/km`
 // axis only a few units high, keeps its line and goes without a number.
 const wholeTick = (value: number) =>
   Number.isInteger(value) ? formatWhole(value) : ''
-const paceTick = (value: number) =>
-  Number.isInteger(value) ? formatPace(value) : ''
+
+/** What a pace axis counts in: 15 s to 10 min, so every tick is a pace a person would say. */
+const PACE_STEPS = [15, 30, 60, 120, 300, 600]
 
 /** Room for the longest tick of any of the charts, so that they line up. */
 const LEFT = 48
@@ -204,7 +205,8 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
       upsideDown: true,
       fromZero: false,
       highEnd: pace.axis_slowest,
-      formatTick: paceTick,
+      formatTick: formatPace,
+      tickSteps: PACE_STEPS,
     })
   }
   if (heartRate !== null) {

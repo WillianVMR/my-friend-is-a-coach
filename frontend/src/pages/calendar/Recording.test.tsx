@@ -198,6 +198,42 @@ describe('a recording that is drawn', () => {
     ).toBeInTheDocument()
   })
 
+  it('writes a pace axis in steps of a clock, not flattened by a stop', async () => {
+    openWith(
+      {
+        ...RUN,
+        pace: {
+          mean: [300, 1500, 360],
+          fastest: [290, 600, 340],
+          axis_slowest: 495,
+        },
+      },
+      activityRunExample,
+    )
+
+    await slider()
+    const [pace] = pictures(await section())
+    // From 290 to the end, 495: 205 seconds, so whole minutes, from 240 up.
+    expect(
+      [...pace!.querySelectorAll('text:not([data-axis])')].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(['4:00', '5:00', '6:00', '7:00', '8:00'])
+  })
+
+  it('writes the pace axis of an even run every 15 seconds', async () => {
+    openWith(RUN, activityRunExample)
+
+    await slider()
+    const [pace] = pictures(await section())
+    // From 281 to 305 is 24 seconds: from 270 = 18 x 15 to 315 = 21 x 15.
+    expect(
+      [...pace!.querySelectorAll('text:not([data-axis])')].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(['4:30', '4:45', '5:00', '5:15'])
+  })
+
   it('draws the heart rate alone of a swim', async () => {
     openWith(
       { ...RUN, pace: null, distance_m: null },

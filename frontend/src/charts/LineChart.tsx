@@ -89,6 +89,12 @@ interface LineChartProps {
   upsideDown?: boolean
   /** A tick of the values' axis as text; without it, the number as it is. */
   formatTick?: (value: number) => string
+  /**
+   * Steps the values' axis may count in, smallest first and in the values'
+   * units, such as 15, 30 and 60 seconds for a pace; without it, round
+   * decimal numbers.
+   */
+  tickSteps?: number[]
   /** How high the chart is, in pixels; without it, what its width calls for. */
   height?: number
   /**
@@ -133,6 +139,9 @@ const TICK_CHARACTER = 7
 
 /** How far Page Up and Page Down step: a week of days, a handful of durations, ten moments. */
 const PAGE = { days: 7, durations: 5, clock: 10 }
+
+/** Roughly how many ticks the values' axis has. */
+const VALUE_TICKS = 5
 
 /** Lengths of time worth a label along the bottom, where they fit. */
 const LANDMARKS = [5, 15, 60, 300, 1200, 3600, 7200, 10800, 14400]
@@ -254,11 +263,24 @@ function stretchOf(
 /** The smallest step of a clock whose labels fit, for a span of seconds. */
 function clockStep(span: number, room: number): number {
   const least = (span * LABEL_ROOM) / Math.max(1, room)
-  const longest = CLOCK_STEPS.at(-1)!
+  return stepOf(CLOCK_STEPS, least)
+}
+
+/** The smallest of the steps from `least` up; beyond the longest, whole multiples of it. */
+function stepOf(steps: number[], least: number): number {
+  const longest = steps.at(-1)!
   return (
-    CLOCK_STEPS.find((step) => step >= least) ??
-    Math.ceil(least / longest) * longest
+    steps.find((step) => step >= least) ?? Math.ceil(least / longest) * longest
   )
+}
+
+/** The whole multiples of a step from one value to another, both included. */
+function multiplesOf(step: number, [from = 0, to = 0]: number[]): number[] {
+  const multiples: number[] = []
+  for (let at = Math.ceil(from / step); at * step <= to; at += 1) {
+    multiples.push(at * step)
+  }
+  return multiples
 }
 
 export function LineChart({
@@ -274,6 +296,7 @@ export function LineChart({
   fromZero = true,
   upsideDown = false,
   formatTick,
+  tickSteps,
   height: givenHeight,
   left: givenLeft,
   highEnd,
@@ -332,15 +355,22 @@ export function LineChart({
       .domain(
         lowest === highest ? [lowest - 1, highest + 1] : [lowest, highest],
       )
-      .nice(5)
       .range(upsideDown ? [top, bottom] : [bottom, top])
+    const [from = 0, to = 0] = y.domain()
+    const step =
+      tickSteps === undefined
+        ? null
+        : stepOf(tickSteps, (to - from) / VALUE_TICKS)
+    if (step === null) y.nice(VALUE_TICKS)
+    else y.domain([Math.floor(from / step) * step, Math.ceil(to / step) * step])
     if (highEnd !== undefined) {
       const [low = 0, high = 0] = y.domain()
       // Rounding the axis to whole ticks may have taken it past its end.
       y.domain([low, Math.min(high, highEnd)]).clamp(true)
     }
-    const yTicks = y.ticks(5)
-    const tickNames = yTicks.map(formatTick ?? y.tickFormat(5))
+    const yTicks =
+      step === null ? y.ticks(VALUE_TICKS) : multiplesOf(step, y.domain())
+    const tickNames = yTicks.map(formatTick ?? y.tickFormat(VALUE_TICKS))
     // Ticks the caller writes, such as a pace and its unit, get the room they need.
     const left =
       givenLeft ??
@@ -403,6 +433,7 @@ export function LineChart({
     fromZero,
     upsideDown,
     formatTick,
+    tickSteps,
     givenLeft,
     highEnd,
     boxes,
