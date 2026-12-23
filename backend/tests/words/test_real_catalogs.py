@@ -7,10 +7,11 @@ and adds its list to `LISTED`.
 import pytest
 
 from app.words.catalog import Catalogs, Entry
+from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import frame
+from tests.words import calendar, frame
 
-LISTED: tuple[str, ...] = (*frame.SENTENCES,)
+LISTED: tuple[str, ...] = (*frame.SENTENCES, *calendar.SENTENCES)
 
 ENTRIES = own_catalogs().entries
 
@@ -18,6 +19,21 @@ ENTRIES = own_catalogs().entries
 def test_no_sentence_is_listed_twice() -> None:
     assert len(frame.SENTENCES) == 18
     assert len(set(LISTED)) == len(LISTED)
+
+
+def test_the_calendars_pages_say_56_sentences_none_from_a_template() -> None:
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(calendar.SENTENCES) == 56
+    assert set(calendar.SENTENCES) <= fixed
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_joined_readiness_sentence_is_its_parts_joined_by_a_space(language: Language) -> None:
+    assert len(calendar.JOINED) == 4
+    for parts, joined in calendar.JOINED.items():
+        worded = [in_language(part, language) for part in parts]
+        assert in_language(joined, language) == " ".join(worded)
 
 
 @pytest.mark.parametrize("sentence", LISTED)
