@@ -1450,3 +1450,31 @@ class SyncState(Base):
     # asked about, and its counts. What it left to fetch is not kept here: an
     # activity without streams says so itself (Activity.streams_fetched_at).
     last_backfill: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class GarminTry(Base):
+    """One try at Garmin's door: whether it gave this server a token (spec 6 and 7.5).
+
+    Written by `app.ingestion.garmin_tries` alone: the row before Garmin is asked, its
+    outcome once the answer is in. It holds nothing of the key, the token or the reply.
+    """
+
+    __tablename__ = "garmin_try"
+    __table_args__ = (
+        # The outcomes of `app.ingestion.garmin.Outcome`, as a check.
+        CheckConstraint(
+            "outcome in ('granted', 'wrong_key', 'refused', 'rate_limited', 'unreachable', "
+            "'other')",
+            name="outcome",
+        ),
+        CheckConstraint("status_code between 100 and 599", name="status_code"),
+        Index("ix_garmin_try_account_id_tried_at", "account_id", "tried_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Null until the answer is in, for good when the server stopped before it.
+    outcome: Mapped[str | None] = mapped_column(Text)
+    # Null when nothing was answered.
+    status_code: Mapped[int | None]

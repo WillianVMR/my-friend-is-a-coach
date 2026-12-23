@@ -24,7 +24,7 @@ services:
         sync: false
       - key: PASSWORD_HASH
         sync: false
-      # Optional, the three of them: the service runs without. Render asks for a
+      # Optional, the four of them: the service runs without. Render asks for a
       # `sync: false` value only when it first creates a service. On a service
       # that already exists, type them into its Environment page.
       #
@@ -42,6 +42,11 @@ services:
       # the JOB_SECRET secret of the repository's Actions. Without it no job can
       # be called.
       - key: JOB_SECRET
+        sync: false
+      # The owner's Garmin Personal API key (spec 7.5). With it the scheduled sync
+      # asks Garmin once a day whether it lets this server in, and Settings says so.
+      # Set for this service and nowhere else (backend/tests/test_settings.py).
+      - key: GARMIN_API_KEY
         sync: false
       # Render generates a random 256-bit value once and keeps it.
       - key: SESSION_SECRET

@@ -1,4 +1,5 @@
 import uuid
+from typing import get_args
 
 import pytest
 from alembic import command
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.ingestion.garmin import Outcome
 from app.words.languages import LANGUAGES
 from tests.conftest import alembic_config
 from tests.db.test_plan import a_change, a_stored_plan
@@ -2313,3 +2315,79 @@ def test_an_accounts_language_is_one_of_the_three(engine: Engine) -> None:
             engine.begin() as connection,
         ):
             connection.execute(text("update account set language = :one"), {"one": refused})
+
+
+def test_migration_0043_adds_an_empty_garmin_try_and_downgrade_removes_it(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0042")
+    before = set(inspect(engine).get_table_names())
+    assert "garmin_try" not in before
+
+    command.upgrade(alembic_config(migrated_database), "0043")
+
+    assert set(inspect(engine).get_table_names()) == before | {"garmin_try"}
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("garmin_try")
+    }
+    assert columns == {
+        "id": ("UUID", False),
+        "account_id": ("UUID", False),
+        "tried_at": ("TIMESTAMP WITH TIME ZONE", False),
+        "outcome": ("TEXT", True),
+        "status_code": ("INTEGER", True),
+    }
+    assert [index["column_names"] for index in inspect(engine).get_indexes("garmin_try")] == [
+        ["account_id", "tried_at"]
+    ]
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from garmin_try")).scalar_one() == 0
+
+    command.downgrade(alembic_config(migrated_database), "0042")
+    assert set(inspect(engine).get_table_names()) == before
+
+
+def test_a_garmin_try_holds_a_known_outcome_and_a_real_status_and_goes_with_its_account(
+    engine: Engine,
+) -> None:
+    account_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into account (id, name, password_hash) values (:id, 'alice', 'made-up')"),
+            {"id": account_id},
+        )
+
+    def add(outcome: str | None, status_code: int | None) -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "insert into garmin_try (id, account_id, tried_at, outcome, status_code) "
+                    "values (:id, :account, now(), :outcome, :status)"
+                ),
+                {
+                    "id": uuid.uuid7(),
+                    "account": account_id,
+                    "outcome": outcome,
+                    "status": status_code,
+                },
+            )
+
+    outcomes = get_args(Outcome.__value__)
+    assert len(outcomes) == 6
+    for outcome in (None, *outcomes):
+        add(outcome, None)
+    for status_code in (100, 599):
+        add("other", status_code)
+
+    for refused in ("let in", ""):
+        with pytest.raises(IntegrityError, match="ck_garmin_try_outcome"):
+            add(refused, 200)
+    for refused_status in (99, 600):
+        with pytest.raises(IntegrityError, match="ck_garmin_try_status_code"):
+            add("other", refused_status)
+
+    with engine.begin() as connection:
+        assert connection.execute(text("select count(*) from garmin_try")).scalar_one() == 9
+        connection.execute(text("delete from account"))
+        assert connection.execute(text("select count(*) from garmin_try")).scalar_one() == 0
