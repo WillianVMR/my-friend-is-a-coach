@@ -206,8 +206,44 @@ after that on how many tries Garmin let the service in and what came of each. If
 "key not accepted", check that the key was pasted whole, or make a new one.
 
 Garmin allows one key at a time. If you delete it, everything that uses it stops, and a
-new one has to be pasted into Render. To stop the test, take `GARMIN_API_KEY` out of the
+new one has to be pasted into Render, and into your Mac's keychain if you use the check below. To stop the test, take `GARMIN_API_KEY` out of the
 Environment page: the block leaves Settings, and the tries stay stored.
+
+### The check of Garmin's data
+
+A command that holds what Garmin gives against what Intervals.icu gives: the workouts, their
+files, and the daily sleep, HRV and resting heart rate (spec 7.8). It is not part of the
+service. The owner of the key runs it, on their own Mac. No test, CI run or assistant does,
+since it reads real training.
+
+1. Put the Garmin key in the Mac's keychain, once. The command asks for the key without
+   showing it, so the key is in no file and not in the shell's history:
+
+   ```bash
+   security add-generic-password -a "$USER" -s garmin-personal-api-key -w
+   ```
+
+2. Run the check from `backend/`. `PATH` is a file that sets `INTERVALS_API_KEY`; nothing else
+   in it is used. macOS may ask you to allow the read of the keychain.
+
+   ```bash
+   uv run python -m app.ingestion.garmin_check --env-file PATH
+   ```
+
+   It covers the last 90 days and the files of the newest 40 workouts. `--days` and `--files`
+   say other numbers.
+
+3. If it counts workouts of Garmin's with no pair, look closer at those:
+
+   ```bash
+   uv run python -m app.ingestion.garmin_check --env-file PATH --unpaired
+   ```
+
+Run it at most twice a day, the two commands together. Each run asks Garmin for one token,
+Garmin may limit those requests, and the service needs one a day for its own test (spec R486).
+
+It prints counts, names of fields and types, and yes or no: never a value, a date, an id or a
+key. It only reads, opens no database and stores nothing.
 
 ### The scheduled publish
 
