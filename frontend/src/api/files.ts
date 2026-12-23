@@ -1,12 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { activityKey } from './activities'
 import { askLoadsAgain } from './athlete'
-import { postFile } from './http'
+import { ApiError, postFile, request } from './http'
 import { syncStatusKey } from './sync'
 import { thresholdProposalsKey } from './thresholds'
 import type { FileStored } from './types'
 import { whenAwake } from './wake'
 
-/** Adding a workout from its own FIT file (spec 7.7 and 16). */
+/** Adding a workout from its own FIT file, and removing it (spec 7.7 and 16). */
 
 export type { FileStored, StoredFromFile } from './types'
 
@@ -34,4 +35,29 @@ export function askAgainAfterFiles(client: QueryClient): void {
   askLoadsAgain(client)
   void client.invalidateQueries({ queryKey: syncStatusKey })
   void client.invalidateQueries({ queryKey: thresholdProposalsKey })
+}
+
+/**
+ * Remove an activity that came from a file, for good. Sent once: a server that
+ * is asleep is not waited for, and only the athlete sends it again. One that is
+ * not there is removed, whatever removed it: an earlier request may have, with
+ * its answer lost.
+ */
+export async function removeUpload(id: string): Promise<void> {
+  try {
+    await request('DELETE', `/api/v1/activities/${encodeURIComponent(id)}`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return
+    throw error
+  }
+}
+
+/**
+ * After an upload was removed, or may have been: drop what was read of it, and
+ * have asked again what a recording changes. Call it once the upload's page is
+ * left, or that page asks for it again and says that it is not there.
+ */
+export function forgetUpload(client: QueryClient, id: string): void {
+  client.removeQueries({ queryKey: activityKey(id), exact: true })
+  askAgainAfterFiles(client)
 }
