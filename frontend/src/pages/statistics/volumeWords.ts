@@ -19,6 +19,7 @@ export const volumeWords = catalog({
     loadCaption: 'Load by week and sport',
     nothingYet:
       'Nothing to show yet. Import your history from Intervals.icu first.',
+    nothingInPeriod: 'No activity in this period.',
   },
   pt: {
     heading: 'Volume',
@@ -35,6 +36,7 @@ export const volumeWords = catalog({
     loadCaption: 'Carga por semana e esporte',
     nothingYet:
       'Ainda não há nada para mostrar. Importe primeiro seu histórico do Intervals.icu.',
+    nothingInPeriod: 'Nenhuma atividade neste período.',
   },
   es: {
     heading: 'Volumen',
@@ -51,5 +53,6 @@ export const volumeWords = catalog({
     loadCaption: 'Carga por semana y deporte',
     nothingYet:
       'Aún no hay nada que mostrar. Importa primero tu historial de Intervals.icu.',
+    nothingInPeriod: 'Ninguna actividad en este periodo.',
   },
 })

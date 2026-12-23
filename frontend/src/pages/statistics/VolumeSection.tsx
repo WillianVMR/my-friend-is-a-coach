@@ -94,7 +94,7 @@ export function VolumeSection() {
           retrying={volume.isFetching}
           onRetry={() => void volume.refetch()}
         />
-      ) : volume.data.weeks.length === 0 || volume.data.sports.length === 0 ? (
+      ) : volume.data.weeks.length === 0 ? (
         <p className={styles.empty}>{words.nothingYet}</p>
       ) : (
         <Weeks
@@ -121,14 +121,85 @@ function Weeks({
 }) {
   const words = useWords(volumeWords)
   const shared = useWords(weeksWords)
-  const { weekOf } = useWords(summaryWords)
   const [measure, setMeasure] = useState<Measure>('hours')
   const [bars, setBars] = useState<Bars>('week')
+
+  const shownWeek = useShown(volume.weeks.length)
+  const trained = volume.sports.length > 0
+
+  return (
+    <div className={waiting ? styles.waiting : undefined}>
+      <div className={styles.controls}>
+        {trained && (
+          <Choice
+            label={words.show}
+            value={measure}
+            onChange={setMeasure}
+            options={[
+              { value: 'hours', label: words.hours },
+              { value: 'load', label: words.load },
+            ]}
+          />
+        )}
+        {/* Kept with no activity in the period too: a longer one may hold some. */}
+        <Choice
+          label={shared.period}
+          value={period}
+          onChange={(value) => {
+            onPeriod(value)
+            shownWeek.goHome()
+          }}
+          options={[
+            { value: '12', label: shared.weeks(12) },
+            { value: '26', label: shared.weeks(26) },
+            { value: '52', label: shared.years(1) },
+          ]}
+        />
+        {trained && (
+          <Choice
+            label={shared.bars}
+            value={bars}
+            onChange={setBars}
+            options={[
+              { value: 'week', label: shared.eachWeek },
+              { value: 'fourWeeks', label: shared.fourWeeks },
+            ]}
+          />
+        )}
+      </div>
+      {trained ? (
+        <WeekBars
+          volume={volume}
+          measure={measure}
+          bars={bars}
+          shownWeek={shownWeek}
+        />
+      ) : (
+        <p className={styles.empty}>{words.nothingInPeriod}</p>
+      )}
+    </div>
+  )
+}
+
+/** The week shown in words, the chart of every week, and the same as a table. */
+function WeekBars({
+  volume,
+  measure,
+  bars,
+  shownWeek: { shown, canGoBack, choose, goHome },
+}: {
+  volume: Volume
+  measure: Measure
+  bars: Bars
+  shownWeek: ReturnType<typeof useShown>
+}) {
+  const words = useWords(volumeWords)
+  const shared = useWords(weeksWords)
+  const { weekOf } = useWords(summaryWords)
   const [tableOpen, setTableOpen] = useState(false)
   const tableId = useId()
 
   const { weeks } = volume
-  const { shown, canGoBack, choose, goHome } = useShown(weeks.length)
   const { of, tick, tickValues } = MEASURES[measure]
   const stack = STACK.filter((one) => volume.sports.includes(one.sport))
 
@@ -141,41 +212,7 @@ function Weeks({
     amountsOf(week, volume.sports, measure, bars)
 
   return (
-    <div className={waiting ? styles.waiting : undefined}>
-      <div className={styles.controls}>
-        <Choice
-          label={words.show}
-          value={measure}
-          onChange={setMeasure}
-          options={[
-            { value: 'hours', label: words.hours },
-            { value: 'load', label: words.load },
-          ]}
-        />
-        <Choice
-          label={shared.period}
-          value={period}
-          onChange={(value) => {
-            onPeriod(value)
-            goHome()
-          }}
-          options={[
-            { value: '12', label: shared.weeks(12) },
-            { value: '26', label: shared.weeks(26) },
-            { value: '52', label: shared.years(1) },
-          ]}
-        />
-        <Choice
-          label={shared.bars}
-          value={bars}
-          onChange={setBars}
-          options={[
-            { value: 'week', label: shared.eachWeek },
-            { value: 'fourWeeks', label: shared.fourWeeks },
-          ]}
-        />
-      </div>
-
+    <>
       <div className={styles.readout}>
         <Figures
           label={shared.weekShown}
@@ -237,7 +274,7 @@ function Weeks({
           />
         )}
       </div>
-    </div>
+    </>
   )
 }
 

@@ -6,6 +6,7 @@ import {
   loadExample,
   powerCurveExample,
   thresholdsExample,
+  volumeExample,
 } from '../../test/examples'
 import { accountLanguageRoutes, speaking } from '../../test/language'
 import { figures } from '../../test/read'
@@ -35,6 +36,7 @@ describe.each([
     },
     showTable: 'Mostrar como tabela',
     caption: 'Carga por semana e esporte',
+    noActivity: 'Nenhuma atividade neste período.',
   },
   {
     language: 'es',
@@ -56,6 +58,7 @@ describe.each([
     },
     showTable: 'Mostrar como tabla',
     caption: 'Carga por semana y deporte',
+    noActivity: 'Ninguna actividad en este periodo.',
   },
 ] as const)('the volume in $language', (said) => {
   it('names its controls, the week shown and the table', async () => {
@@ -68,6 +71,8 @@ describe.each([
       'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
       'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
       ...weekBarsRoutes,
+      'GET /api/v1/stats/volume?weeks=52': () =>
+        Response.json({ ...volumeExample, sports: [] }),
     })
     renderApp('/statistics')
     const section = await screen.findByRole('region', { name: said.heading })
@@ -92,5 +97,10 @@ describe.each([
       within(section).getByRole('radio', { name: said.fourWeeks }),
     )
     expect(within(section).getByText(said.average)).toBeInTheDocument()
+
+    await user.click(
+      within(section).getByRole('radio', { name: said.periods[2] }),
+    )
+    expect(await within(section).findByText(said.noActivity)).toBeVisible()
   })
 })

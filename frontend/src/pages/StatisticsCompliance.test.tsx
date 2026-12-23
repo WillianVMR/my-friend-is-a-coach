@@ -229,8 +229,8 @@ describe('the sessions done as planned, by week', () => {
     expect(
       within(section).getByText(
         'These are the classes the Calendar shows on each session. A session ' +
-          'is not judged yet while its day is not over, or when its activity ' +
-          'has neither a time nor a load to judge it by.',
+          'with no activity is not judged until the day after its day is over, ' +
+          'and one whose activity has neither a time nor a load cannot be judged.',
       ),
     ).toBeInTheDocument()
   })

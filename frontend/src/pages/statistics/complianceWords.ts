@@ -24,7 +24,7 @@ export const complianceWords = catalog({
     fourWeekSum:
       'Each bar adds up the sessions of that week and the three before it.',
     classes:
-      'These are the classes the Calendar shows on each session. A session is not judged yet while its day is not over, or when its activity has neither a time nor a load to judge it by.',
+      'These are the classes the Calendar shows on each session. A session with no activity is not judged until the day after its day is over, and one whose activity has neither a time nor a load cannot be judged.',
     /** How many sessions were planned. */
     planned: 'Planned',
     share: 'Share',
@@ -48,7 +48,7 @@ export const complianceWords = catalog({
     fourWeekSum:
       'Cada barra soma os treinos dessa semana e das três anteriores.',
     classes:
-      'Estas são as classes que o Calendário mostra em cada treino. Um treino ainda não é avaliado enquanto o dia dele não termina, ou quando a atividade dele não tem nem tempo nem carga para avaliar.',
+      'Estas são as classes que o Calendário mostra em cada treino. Um treino sem atividade só é avaliado depois que termina o dia seguinte ao dele, e um cuja atividade não tem nem tempo nem carga não pode ser avaliado.',
     planned: 'Planejado',
     share: 'Percentual',
     caption: 'Treinos por semana e classe',
@@ -71,7 +71,7 @@ export const complianceWords = catalog({
     fourWeekSum:
       'Cada barra suma las sesiones de esa semana y de las tres anteriores.',
     classes:
-      'Estas son las clases que el Calendario muestra en cada sesión. Una sesión aún no se evalúa mientras su día no termina, o cuando su actividad no tiene ni tiempo ni carga con que evaluarla.',
+      'Estas son las clases que el Calendario muestra en cada sesión. Una sesión sin actividad no se evalúa hasta que termina el día siguiente al suyo, y una cuya actividad no tiene ni tiempo ni carga no se puede evaluar.',
     planned: 'Planificada',
     share: 'Porcentaje',
     caption: 'Sesiones por semana y clase',

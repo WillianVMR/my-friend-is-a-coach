@@ -16,6 +16,7 @@ import { VOLUME, weekBarsRoutes } from '../test/statistics'
 const json = (body: unknown) => () => Response.json(body)
 
 const HALF_A_YEAR = 'GET /api/v1/stats/volume?weeks=26'
+const A_YEAR = 'GET /api/v1/stats/volume?weeks=52'
 
 const [FIRST, SECOND, LAST] = volumeExample.weeks as [
   Volume['weeks'][number],
@@ -336,11 +337,23 @@ describe('the volume by week', () => {
     expect(within(section).queryByRole('table')).toBeNull()
   })
 
-  it.each([
-    ['no week', { today: null, sports: [], weeks: [] }],
-    [
-      'weeks and no sport',
-      {
+  it('says there is nothing to show yet, alone, with no week', async () => {
+    const { section } = await open({
+      [VOLUME]: json({ today: null, sports: [], weeks: [] }),
+    })
+
+    expect(
+      await within(section).findByText(
+        'Nothing to show yet. Import your history from Intervals.icu first.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('group')).toBeNull()
+    expect(within(section).queryByRole('slider')).toBeNull()
+  })
+
+  it('keeps the period with no activity in it, so a longer one can be asked', async () => {
+    const { calls, section } = await open({
+      [VOLUME]: json({
         ...volumeExample,
         sports: [],
         weeks: [
@@ -350,17 +363,28 @@ describe('the volume by week', () => {
             four_weeks: { ...LAST.four_weeks, by_sport: [] },
           },
         ],
-      },
-    ],
-  ])('says there is nothing to show with %s', async (_, answer) => {
-    const { section } = await open({ [VOLUME]: json(answer) })
+      }),
+      [A_YEAR]: json(volumeExample),
+    })
 
-    expect(
-      await within(section).findByText(
-        'Nothing to show yet. Import your history from Intervals.icu first.',
-      ),
-    ).toBeInTheDocument()
+    const said = 'No activity in this period.'
+    expect(await within(section).findByText(said)).toBeInTheDocument()
+    expect(within(section).queryByText(/Nothing to show yet/)).toBeNull()
+    // The period alone: no other choice, no week shown, no chart, no table.
+    expect(within(section).getAllByRole('group')).toEqual([
+      within(section).getByRole('group', { name: 'Period' }),
+    ])
     expect(within(section).queryByRole('slider')).toBeNull()
+    expect(within(section).queryByRole('button')).toBeNull()
+
+    await choose('1 year', section)
+
+    expect(await chartOf(section)).toHaveAttribute('aria-valuemax', '2')
+    expect(calls.map((call) => call.path)).toContain(
+      '/api/v1/stats/volume?weeks=52',
+    )
+    expect(within(section).queryByText(said)).toBeNull()
+    expect(within(section).getByRole('radio', { name: '1 year' })).toBeChecked()
   })
 
   it('says what went wrong, alone, and tries again when asked', async () => {
