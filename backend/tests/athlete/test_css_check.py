@@ -6,14 +6,16 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InternalError
 from sqlalchemy.orm import Session
 
 from app.athlete import css_check
 from app.athlete.css_check import CssReport, main, run_check
+from app.athlete.thresholds import css_assessed
 from app.db.models import Activity, ActivityLap, Athlete, Threshold
+from app.ingestion.origin import FILE
 from tests.conftest import make_settings
 
 pytestmark = pytest.mark.db
@@ -30,9 +32,9 @@ def add_swim(
     laps: list[tuple[str, float, float]],
     **values: object,
 ) -> None:
+    values.setdefault("intervals_id", f"i{next(NUMBERS)}")
     activity = Activity(
         athlete_id=athlete.id,
-        intervals_id=f"i{next(NUMBERS)}",
         start_time=datetime(day.year, day.month, day.day, 7, 0, tzinfo=UTC),
         local_date=day,
         raw={},
@@ -130,6 +132,35 @@ def test_it_prints_counts_and_aggregates_only(engine: Engine) -> None:
     run_check(engine, out=out)
 
     assert out.getvalue() == EXPECTED
+
+
+# An upload that counts, with laps no swim of `store_swims` beats: a CSS of 85, 15% faster.
+UPLOAD = {"intervals_id": None, "origin": FILE, "origin_id": "made-up:1"}
+UPLOADS_LAPS = [("work", 400.0, 320.0), ("work", 200.0, 150.0)]
+
+
+def test_an_upload_changes_no_count(engine: Engine) -> None:
+    """Its laps wait on R457: a file's times are not Intervals.icu's."""
+    store_swims(engine)
+    with Session(engine) as session, session.begin():
+        add_swim(session, session.scalars(select(Athlete)).one(), LAST, UPLOADS_LAPS, **UPLOAD)
+    out = io.StringIO()
+
+    run_check(engine, out=out)
+
+    assert out.getvalue() == EXPECTED
+
+
+def test_an_upload_changes_nothing_of_the_css_assessed(engine: Engine) -> None:
+    store_swims(engine)
+    with Session(engine) as session, session.begin():
+        athlete = session.scalars(select(Athlete)).one()
+        before = css_assessed(session, athlete.id, LAST)
+        assert before.assessment.css == 94.5
+
+        add_swim(session, athlete, LAST, UPLOADS_LAPS, **UPLOAD)
+
+        assert css_assessed(session, athlete.id, LAST) == before
 
 
 def test_without_pool_swims_it_assesses_no_day(engine: Engine) -> None:

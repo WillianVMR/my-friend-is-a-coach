@@ -2168,6 +2168,7 @@ function activity(
     }))
   return {
     id,
+    origin: 'intervals',
     intervals_id: listed.intervals_id,
     timezone: 'America/Sao_Paulo',
     start_time: listed.start_time,

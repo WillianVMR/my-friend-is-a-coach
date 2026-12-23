@@ -34,6 +34,7 @@ from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
 from app.ingestion.dedup import mark_duplicates, say
+from app.ingestion.origin import Origin
 from app.ingestion.sport import Sport
 from app.ingestion.sync import hold_the_sync_lock
 
@@ -73,8 +74,10 @@ class ActivityDetail(BaseModel):
     """One completed activity, as its own page shows it."""
 
     id: uuid.UUID
-    # The activity's id at Intervals.icu, to find it there.
-    intervals_id: str
+    # Where it came from: Intervals.icu, or a file the athlete uploaded.
+    origin: Origin
+    # The activity's id at Intervals.icu, to find it there. Null for an upload.
+    intervals_id: str | None
     # The athlete's time zone, to write the start in.
     timezone: str
     start_time: datetime
@@ -268,6 +271,7 @@ def read_activity(
             Athlete.timezone,
             Activity.athlete_id,
             Activity.id,
+            Activity.origin,
             Activity.intervals_id,
             Activity.start_time,
             Activity.local_date,
@@ -364,6 +368,8 @@ def read_activity(
     )
     return ActivityDetail(
         id=stored["id"],
+        # The table takes only the two.
+        origin=cast(Origin, stored["origin"]),
         intervals_id=stored["intervals_id"],
         timezone=stored["timezone"],
         # The same instant whatever time zone the database session answers in.

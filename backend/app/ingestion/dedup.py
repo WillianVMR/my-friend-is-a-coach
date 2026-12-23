@@ -24,6 +24,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, DedupChoice
+from app.ingestion.origin import INTERVALS
 
 # Two recordings are the same workout when they share this much of the longer
 # one. Measured against the longer, not the shorter: a short file inside a long
@@ -53,8 +54,10 @@ class Recording:
     # Power measured by a trainer, the one source of power there is (decision D3).
     trainer_power: bool
     heart_rate: bool
-    # When the activity reached Intervals.icu, if known.
+    # When the activity reached Intervals.icu, or the application for an upload, if known.
     arrived: datetime | None
+    # Whether it came from Intervals.icu, and not from a file the athlete uploaded.
+    intervals: bool
     # The athlete's own word (spec 7.3), which the rules give way to.
     # This recording is no copy of anything, whatever it shares with others.
     alone: bool = False
@@ -137,8 +140,12 @@ def _family(recording: Recording) -> str:
 
 def _preference(
     recording: Recording,
-) -> tuple[bool, float, bool, bool, int, datetime, uuid.UUID]:
-    """Sorts the copy to keep first: trainer power, heart rate, longer, arrived earlier.
+) -> tuple[bool, float, bool, bool, bool, int, datetime, uuid.UUID]:
+    """Sorts the copy to keep first: trainer power, heart rate, Intervals.icu's before an
+    upload, longer, arrived earlier.
+
+    Intervals.icu's copy comes before the length, so that a file that ends a second later
+    moves no total; what a recording holds still comes before where it is from.
 
     Before all of that, the copy the athlete chose; between two chosen ones,
     the one chosen last. An unknown arrival counts as the latest. With nothing
@@ -150,6 +157,7 @@ def _preference(
         -chosen.timestamp() if chosen is not None else 0.0,
         not recording.trainer_power,
         not recording.heart_rate,
+        not recording.intervals,
         -(recording.seconds or 0),
         recording.arrived or _UNKNOWN_ARRIVAL,
         recording.id,
@@ -202,6 +210,7 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             Activity.indoor,
             Activity.measured_power,
             Activity.average_heartrate,
+            Activity.origin,
             # When the activity reached Intervals.icu, from the stored payload.
             func.jsonb_extract_path_text(Activity.raw, "created").label("created"),
             Activity.deleted_at,
@@ -220,6 +229,7 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             trainer_power=bool(row.indoor and row.measured_power),
             heart_rate=row.average_heartrate is not None,
             arrived=_arrival(row.created),
+            intervals=row.origin == INTERVALS,
             alone=said.get(row.id, _NOTHING)[0] == ALONE,
             preferred_at=_preferred(said.get(row.id, _NOTHING)),
         )

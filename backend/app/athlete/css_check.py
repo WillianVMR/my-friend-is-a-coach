@@ -88,11 +88,15 @@ class CssReport:
 
 
 def measure(session: Session, athlete_id: uuid.UUID | None) -> CssReport:
-    """Count, over the athlete's pool swims that count, what the report prints."""
+    """Count, over the athlete's pool swims of Intervals.icu's that count, what the report prints:
+    an upload's laps are never read for the CSS (`app.athlete.css_laps`)."""
     report = CssReport()
     swims = session.execute(
         select(Activity.local_date, Activity.laps_fetched_at, Activity.laps_error).where(
-            Activity.athlete_id == athlete_id, Activity.counts, Activity.type == POOL_SWIM
+            Activity.athlete_id == athlete_id,
+            Activity.intervals_id.is_not(None),
+            Activity.counts,
+            Activity.type == POOL_SWIM,
         )
     ).all()
     if not swims:
@@ -115,6 +119,7 @@ def measure(session: Session, athlete_id: uuid.UUID | None) -> CssReport:
             .join(ActivityLap, ActivityLap.activity_id == Activity.id)
             .where(
                 Activity.athlete_id == athlete_id,
+                Activity.intervals_id.is_not(None),
                 Activity.counts,
                 Activity.type == POOL_SWIM,
                 ActivityLap.kind == WORK,

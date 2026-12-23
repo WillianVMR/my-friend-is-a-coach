@@ -50,6 +50,7 @@ import type {
   WeekBriefOptions,
   WeekHistory,
 } from '../api/types'
+import activityFile from './examples/activity-file.json'
 import activityRun from './examples/activity-run.json'
 import activity from './examples/activity.json'
 import adaptationPlanning from './examples/adaptation-planning.json'
@@ -148,6 +149,7 @@ const checkedSyncRefused: AsJson<DeletionsRefused> = syncRefused
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
+const checkedActivityFile: AsJson<ActivityDetail> = activityFile
 const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
 const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
@@ -222,6 +224,8 @@ export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
 /** A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5). */
 export const activityRunExample = checkedActivityRun as ActivityDetail
+/** An outdoor ride read from a file the athlete uploaded, which Intervals.icu has not. */
+export const activityFileExample = checkedActivityFile as ActivityDetail
 export const profileExample = checkedProfile as Profile
 export const thresholdsExample = checkedThresholds as Thresholds
 export const thresholdsConfirmedExample =

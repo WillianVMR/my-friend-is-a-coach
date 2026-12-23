@@ -138,6 +138,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity.json": activities.ActivityDetail,
     # A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5).
     "activity-run.json": activities.ActivityDetail,
+    # A ride read from a file the athlete uploaded, which Intervals.icu has not.
+    "activity-file.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,

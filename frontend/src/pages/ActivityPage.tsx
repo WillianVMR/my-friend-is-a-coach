@@ -226,15 +226,17 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       <WhichCounts activity={activity} />
 
-      <p className={styles.out}>
-        <a
-          href={`https://intervals.icu/activities/${encodeURIComponent(activity.intervals_id)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open at Intervals.icu
-        </a>
-      </p>
+      {activity.intervals_id !== null && (
+        <p className={styles.out}>
+          <a
+            href={`https://intervals.icu/activities/${encodeURIComponent(activity.intervals_id)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open at Intervals.icu
+          </a>
+        </p>
+      )}
     </>
   )
 }
