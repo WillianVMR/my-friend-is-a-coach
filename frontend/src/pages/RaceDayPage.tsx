@@ -4,7 +4,6 @@ import {
   useRaceDay,
   type RaceDay,
   type RaceLeg,
-  type RaceThreshold,
   type RaceWarmup,
 } from '../api/raceDay'
 import { Pending } from '../components/Pending'
@@ -18,13 +17,21 @@ import {
   formatHeartRate,
   formatShare,
 } from '../format'
+import { frameWords } from '../layout/frameWords'
+import { listOf } from '../words/intl'
+import { useWords } from '../words/useLanguage'
 import styles from './calendar/activity.module.css'
 import own from './calendar/race.module.css'
+import {
+  missingThresholdWords,
+  raceDayWords,
+  raceSportWords,
+} from './calendar/raceDayWords'
 import { RaceSteps } from './calendar/RaceSteps'
 import { powerOf, rangeOf, shareOf } from './calendar/raceWords'
+import { sharedCalendarWords } from './calendar/sharedCalendarWords'
 import type { PlanningSectionId } from './planning/sections'
-import { SESSION_SPORTS } from './planning/words'
-import { DISCIPLINE_NAMES, FORMAT_NAMES } from './settings/goalWords'
+import { disciplineWords, triathlonFormatWords } from './settings/eventWords'
 import titles from './Screen.module.css'
 
 /**
@@ -47,6 +54,8 @@ import titles from './Screen.module.css'
 export function RaceDayPage() {
   const { id = '' } = useParams()
   const asked = useRaceDay(id)
+  const words = useWords(raceDayWords)
+  const shared = useWords(sharedCalendarWords)
 
   return (
     <>
@@ -59,17 +68,17 @@ export function RaceDayPage() {
           }
         >
           <span aria-hidden="true">{'‹'} </span>
-          Back to the calendar
+          {shared.backToCalendar}
         </Link>
       </p>
       {asked.isPending ? (
         <>
-          <h1 className={titles.title}>Race day</h1>
+          <h1 className={titles.title}>{words.raceDay}</h1>
           <Pending />
         </>
       ) : asked.isError ? (
         <>
-          <h1 className={titles.title}>Race day</h1>
+          <h1 className={titles.title}>{words.raceDay}</h1>
           <Problem
             error={asked.error}
             retrying={asked.isFetching}
@@ -84,26 +93,31 @@ export function RaceDayPage() {
 }
 
 function Detail({ race }: { race: RaceDay }) {
+  const words = useWords(raceDayWords)
+  const shared = useWords(sharedCalendarWords)
+  const discipline = useWords(disciplineWords)[race.discipline]
+  const formats = useWords(triathlonFormatWords)
+  const { planning } = useWords(frameWords)
   const legsId = useId()
   const warmupsId = useId()
   const what = [
     formatDayInFull(race.date),
     race.format === null
-      ? DISCIPLINE_NAMES[race.discipline]
-      : `${DISCIPLINE_NAMES[race.discipline]}, ${FORMAT_NAMES[race.format]}`,
-    `Priority ${race.priority}`,
+      ? discipline
+      : `${discipline}, ${formats[race.format]}`,
+    shared.priority(race.priority),
   ].join(' · ')
 
   return (
     <>
       <h1 className={titles.title}>{race.name}</h1>
       <p className={styles.what}>
-        <span className={own.raceDay}>Race day</span> · {what}
+        <span className={own.raceDay}>{words.raceDay}</span> · {what}
       </p>
 
       <section aria-labelledby={legsId} className={styles.section}>
         <h2 id={legsId} className={styles.heading}>
-          {race.legs.length === 1 ? 'The race' : 'The legs'}
+          {words.legs(race.legs.length)}
         </h2>
         <ol className={own.legs}>
           {race.legs.map((leg, index) => (
@@ -112,7 +126,7 @@ function Detail({ race }: { race: RaceDay }) {
         </ol>
         <p className={own.settings}>
           <Link to={`/planning#${'publish' satisfies PlanningSectionId}`}>
-            Publish to Intervals.icu from Planning
+            {words.publishFrom(planning)}
           </Link>
         </p>
       </section>
@@ -120,7 +134,7 @@ function Detail({ race }: { race: RaceDay }) {
       {race.warmups.length > 0 && (
         <section aria-labelledby={warmupsId} className={styles.section}>
           <h2 id={warmupsId} className={styles.heading}>
-            {race.warmups.length === 1 ? 'Warm-up' : 'Warm-ups'}
+            {words.warmups(race.warmups.length)}
           </h2>
           <div className={own.warmups}>
             {race.warmups.map((warmup, index) => (
@@ -136,8 +150,7 @@ function Detail({ race }: { race: RaceDay }) {
 }
 
 /** A leg's heading: its sport, and its length where the event gives one. */
-function legTitle(leg: RaceLeg): string {
-  const sport = SESSION_SPORTS[leg.sport]
+function legTitle(leg: RaceLeg, sport: string): string {
   if (leg.distance_m !== null) {
     return `${sport} · ${formatDistance(leg.distance_m, leg.sport)}`
   }
@@ -147,29 +160,14 @@ function legTitle(leg: RaceLeg): string {
   return sport
 }
 
-/** A threshold that is not set, as a sentence names it. */
-const THRESHOLD_NAMES: Record<RaceThreshold, string> = {
-  ftp: 'the FTP',
-  lthr: "the bike's LTHR",
-  threshold_pace: "the run's threshold pace",
-  run_lthr: "the run's LTHR",
-  css: 'the CSS',
-}
-
-/** "the FTP", "the FTP and the bike's LTHR", "a, b and c". */
-function inWords(names: string[]): string {
-  if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-}
-
 /**
  * What stays on one line inside a figure: a range of numbers with its unit
- * ("185–199 W", "(77–83%"), a number with its unit ("153 bpm"), and each end
- * of a range of times. A narrow column breaks between them, never inside one,
- * as a browser otherwise may after an en dash.
+ * ("185–199 W", "(77–83%", in Spanish "(77–83 %"), a number with its unit
+ * ("153 bpm"), and each end of a range of times. A narrow column breaks
+ * between them, never inside one, as a browser otherwise may after an en dash.
  */
 const WHOLE =
-  /(\S*–\S*(?: W| bpm| m)?|\d+ (?:h|min|s)(?: \d+ (?:h|min|s))*|\d+ (?:W|bpm))/
+  /(\S*–\S*(?: W| bpm| m|\u00a0%)?|\d+ (?:h|min|s)(?: \d+ (?:h|min|s))*|\d+ (?:W|bpm))/
 
 function unbroken(value: string) {
   return value.split(WHOLE).map((part, index) =>
@@ -189,21 +187,29 @@ function unbroken(value: string) {
  * sentences, and where a threshold that is missing is set.
  */
 function Leg({ leg }: { leg: RaceLeg }) {
+  const words = useWords(raceDayWords)
+  const shared = useWords(sharedCalendarWords)
+  const sports = useWords(raceSportWords)
+  const thresholds = useWords(missingThresholdWords)
+  const { settings } = useWords(frameWords)
   const nameId = useId()
   const figures: { name: string; value: string }[] = []
   if (leg.target !== null) {
     figures.push({
-      name: 'Range',
-      value: rangeOf(leg.target) ?? 'Not worked out',
+      name: words.range,
+      value: rangeOf(leg.target) ?? words.notWorkedOut,
     })
-    figures.push({ name: 'From', value: shareOf(leg.target) })
+    figures.push({ name: words.from, value: shareOf(leg.target) })
     const power = powerOf(leg.target)
-    if (power !== null) figures.push({ name: 'Power equivalent', value: power })
+    if (power !== null)
+      figures.push({ name: words.powerEquivalent, value: power })
   }
   if (leg.hr_ceiling !== null) {
-    const share = `${formatShare(leg.hr_ceiling.share_of_run_lthr)} of the run's LTHR`
+    const share = words.shareOfRunLthr(
+      formatShare(leg.hr_ceiling.share_of_run_lthr),
+    )
     figures.push({
-      name: 'Heart rate ceiling',
+      name: shared.heartRateCeiling,
       value:
         leg.hr_ceiling.ceiling_bpm === null
           ? share
@@ -213,18 +219,21 @@ function Leg({ leg }: { leg: RaceLeg }) {
   if (leg.time_seconds !== null) {
     const [fast, slow] = leg.time_seconds
     figures.push({
-      name: 'Time',
+      name: words.time,
       value:
         fast === slow
           ? formatDurationToTheSecond(fast)
-          : `${formatDurationToTheSecond(fast)} to ${formatDurationToTheSecond(slow)}`,
+          : words.timeRange(
+              formatDurationToTheSecond(fast),
+              formatDurationToTheSecond(slow),
+            ),
     })
   }
 
   return (
     <li aria-labelledby={nameId} className={own.leg}>
       <h3 id={nameId} className={own.legName}>
-        {legTitle(leg)}
+        {legTitle(leg, sports[leg.sport])}
       </h3>
       {figures.length > 0 && (
         <dl className={styles.numbers}>
@@ -244,14 +253,16 @@ function Leg({ leg }: { leg: RaceLeg }) {
       <p className={own.said}>{leg.published_sentence}</p>
       {leg.published_at !== null && (
         <p className={own.said}>
-          Last sent on {formatDateTime(leg.published_at)}.
+          {words.lastSent(formatDateTime(leg.published_at))}
         </p>
       )}
       {leg.missing.length > 0 && (
         <p className={own.settings}>
           <Link to="/settings#thresholds">
-            Set {inWords(leg.missing.map((one) => THRESHOLD_NAMES[one]))} in
-            Settings
+            {words.setIn(
+              listOf(leg.missing.map((one) => thresholds[one])),
+              settings,
+            )}
           </Link>
         </p>
       )}
@@ -261,11 +272,12 @@ function Leg({ leg }: { leg: RaceLeg }) {
 
 /** The warm-up in one sport: its length, its steps, and the server's sentences. */
 function Warmup({ warmup }: { warmup: RaceWarmup }) {
+  const sports = useWords(raceSportWords)
   const nameId = useId()
   return (
     <div role="group" aria-labelledby={nameId} className={own.warmup}>
       <h3 id={nameId} className={own.legName}>
-        {SESSION_SPORTS[warmup.sport]} · {formatDuration(warmup.seconds)}
+        {sports[warmup.sport]} · {formatDuration(warmup.seconds)}
       </h3>
       <RaceSteps steps={warmup.steps} />
       {warmup.sentences.map((sentence) => (
