@@ -8,6 +8,10 @@ channel of an activity stays as long as its `time` channel.
 Uncompressed, the bytes are what NumPy reads with
 `np.frombuffer(raw, dtype="<f8")`. On real data seven channels take about ten
 bytes per sample after compression.
+
+The times an activity keeps are packed the same way: the seconds at each heart rate
+(`encode_hr_time`), and those at each power and at each speed (`activity.power_time`,
+`activity.speed_time`), by `encode_samples` as they are.
 """
 
 import math
