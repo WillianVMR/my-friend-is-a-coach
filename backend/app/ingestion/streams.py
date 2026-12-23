@@ -12,7 +12,7 @@ request (spec 5.4). The caller repeats it until nothing is pending.
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -152,19 +152,33 @@ def to_fetch() -> tuple[ColumnElement[bool], ...]:
 
 
 def _store(session: Session, activity: Activity, streams: list[schemas.ActivityStream]) -> None:
-    """Make the stored channels of one activity agree with what was fetched.
+    """Make the stored channels of one activity agree with what was fetched."""
+    store_channels(
+        session,
+        activity,
+        {
+            CHANNELS[stream.type]: stream.data
+            for stream in streams
+            if stream.type in CHANNELS and stream.data
+        },
+    )
 
-    A reply with no channel worth storing says nothing about the recording: what is
-    stored stays (spec 7.2). One channel missing among others is an edit, and goes.
+
+def store_channels(
+    session: Session, activity: Activity, channels: Mapping[str, Sequence[float | None]]
+) -> None:
+    """Make the stored channels of one activity these, by our names of `CHANNELS`.
+
+    A channel without a single sample is not stored. When none is worth storing, what was
+    given says nothing about the recording: what is stored stays (spec 7.2). One channel
+    missing among others is an edit, and goes.
     """
-    fetched = {
-        CHANNELS[stream.type]: stream.data
-        for stream in streams
-        if stream.type in CHANNELS
-        and stream.data
-        and any(sample is not None for sample in stream.data)
+    given = {
+        channel: samples
+        for channel, samples in channels.items()
+        if any(sample is not None for sample in samples)
     }
-    if not fetched:
+    if not given:
         return
     stored = {
         row.channel: row
@@ -172,7 +186,7 @@ def _store(session: Session, activity: Activity, streams: list[schemas.ActivityS
             select(ActivityStream).where(ActivityStream.activity_id == activity.id)
         )
     }
-    for channel, samples in fetched.items():
+    for channel, samples in given.items():
         data = encode_samples(samples)
         row = stored.pop(channel, None)
         if row is None:

@@ -1146,6 +1146,7 @@ class Activity(Base):
     device_name: Mapped[str | None] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(Text)
     # The record as the API sent it, as of the last time a stored field changed.
+    # An upload has none: this is only when it was stored, as `created`.
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # Set when the activity is no longer in Intervals.icu. Kept, but not counted.
     # Never set on an upload, which Intervals.icu knows nothing about.
@@ -1294,10 +1295,11 @@ class ActivityStream(Base):
 
 
 class ActivityLap(Base):
-    """One interval of a pool swim, as Intervals.icu draws it: a set or a rest (spec 6, 7.1).
+    """One lap of a pool swim, a set or a rest (spec 6, 7.1): an interval as Intervals.icu
+    draws it, or a lap of an uploaded file.
 
-    Stored as given by `app.ingestion.laps`, in the swim's order, and replaced
-    whole when what Intervals.icu gives differs. The CSS proposed from laps reads them. The
+    Stored by `app.ingestion.laps`, in the swim's order, and replaced whole when
+    what is given differs. The CSS proposed from laps reads them. The
     athlete is reached through the activity.
     """
 
@@ -1312,13 +1314,14 @@ class ActivityLap(Base):
     activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
     # Its place in the swim, from 0.
     position: Mapped[int]
-    # work or recovery, from Intervals.icu's WORK and RECOVERY; anything else is other.
+    # work or recovery, from Intervals.icu's WORK and RECOVERY, where anything else is
+    # other; a file has the first two alone.
     kind: Mapped[str] = mapped_column(Text)
-    # Each empty where Intervals.icu gave none: a distance may be missing.
+    # Each empty where none was given: a distance may be missing.
     distance_m: Mapped[float | None]
     moving_seconds: Mapped[float | None]
     elapsed_seconds: Mapped[float | None]
-    # The interval's first and last sample in the activity's streams.
+    # The lap's first and last sample in the activity's streams.
     first_sample: Mapped[int | None]
     last_sample: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

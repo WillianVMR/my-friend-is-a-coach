@@ -155,13 +155,17 @@ def lap_kind(kind: str | None) -> str:
 
 
 def store_laps(session: Session, activity: Activity, answer: schemas.ActivityIntervals) -> bool:
-    """Make the stored laps of one swim what was read. True when anything was written.
+    """Make the stored laps of one swim what was read. True when anything was written."""
+    return replace_laps(session, activity, [_lap_of(interval) for interval in answer.icu_intervals])
+
+
+def replace_laps(session: Session, activity: Activity, given: list[_Lap]) -> bool:
+    """Make the stored laps of one swim these, in this order. True when anything was written.
 
     The same laps write nothing. Laps that differ in anything replace the swim's
-    rows whole, inside the caller's transaction. An answer with no interval says
-    nothing about the swim: the laps stored stay (spec 7.2).
+    rows whole, inside the caller's transaction. None given says nothing about
+    the swim: the laps stored stay (spec 7.2).
     """
-    given = [_lap_of(interval) for interval in answer.icu_intervals]
     if not given:
         return False
     stored = [
