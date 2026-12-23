@@ -47,6 +47,14 @@ def weeks_touching(first_day: date, last_day: date) -> list[Week]:
     return weeks
 
 
+def weeks_ending(day: date, count: int) -> list[Week]:
+    """The `count` weeks that end with the week of `day`, oldest first."""
+    if count < 1:
+        raise ValueError("at least one week has to be asked for")
+    first_day = week_of(day).first_day - timedelta(weeks=count - 1)
+    return weeks_touching(first_day, day)
+
+
 def duration(*, moving_seconds: int | None, elapsed_seconds: int | None) -> int | None:
     """How long an activity took: its moving time, as the load counts it (spec 8.5).
 
