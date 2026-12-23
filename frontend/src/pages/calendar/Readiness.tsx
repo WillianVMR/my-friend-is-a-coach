@@ -1,15 +1,8 @@
-import type { Readiness, ReadinessState } from '../../api/types'
+import type { Readiness } from '../../api/types'
 import { formatDayOfWeek } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
-
-/** How each state of the server's begins the line: the state is a word. */
-const STATE_WORDS: Record<ReadinessState, string> = {
-  green: 'Readiness: green.',
-  amber: 'Readiness: amber.',
-  red: 'Readiness: red.',
-  not_enough_data: 'Readiness: not enough data.',
-  no_recent_data: 'Readiness: no recent data.',
-}
+import { readinessStateWords, readinessWords } from './readinessWords'
 
 /**
  * The athlete's readiness for today as one line above the Calendar (stage 4,
@@ -19,18 +12,20 @@ const STATE_WORDS: Record<ReadinessState, string> = {
  * state is a color that goes with the word and never stands for it.
  */
 export function ReadinessLine({ readiness }: { readiness: Readiness }) {
+  const words = useWords(readinessWords)
+  const states = useWords(readinessStateWords)
   const { state, day, of_today, sentence, label } = readiness
   return (
-    <section aria-label="Readiness" className={styles.readiness}>
+    <section aria-label={words.readiness} className={styles.readiness}>
       <p>
         <span
           aria-hidden="true"
           className={styles.readinessMark}
           data-state={state}
         />
-        <strong>{STATE_WORDS[state]}</strong>
+        <strong>{states[state]}</strong>
         {!of_today && day !== null && (
-          <> From yesterday, {formatDayOfWeek(day)}.</>
+          <> {words.fromYesterday(formatDayOfWeek(day))}</>
         )}{' '}
         {sentence} <span className={styles.readinessLabel}>{label}</span>
       </p>
