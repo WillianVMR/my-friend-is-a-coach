@@ -1,10 +1,10 @@
 """What the Statistics screen reads by week (spec 4.3 and 16).
 
 Reads only, and stores nothing: a week's sums follow at once from stored numbers
-(spec 8.9). The answer is whole weeks, the ones that end with the week holding the
-athlete's today, oldest first; the frontend never works out a week. Each week also
-says its four weeks, itself and the three before it, so three weeks more than those
-answered are read.
+(spec 8.9), and so does what the matching of planned and done gives (spec 13.1). An
+answer is whole weeks, the ones that end with the week holding the athlete's today,
+oldest first; the frontend never works out a week. Each week also says its four weeks,
+itself and the three before it, so three weeks more than those answered are read.
 """
 
 from datetime import date, datetime
@@ -16,6 +16,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.adaptation import compliance
+from app.adaptation.reads import matches
+from app.api.matched import ratio
 from app.athlete.load import Source, load_brought
 from app.athlete.volume import FOUR, Done, Sport, by_week, four_weeks, sports_present
 from app.athlete.week import duration, weeks_ending
@@ -23,7 +26,7 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, Athlete
 from app.db.session import get_session
-from app.planner.store import planned_totals
+from app.planner.store import newest_plans, planned_totals
 
 router = APIRouter(
     prefix="/api/v1/stats", tags=["statistics"], dependencies=[Depends(require_session)]
@@ -94,6 +97,54 @@ class Volume(BaseModel):
     weeks: list[VolumeWeek]
 
 
+class SessionCounts(BaseModel):
+    """The planned sessions that stand, by the class the matching gives each."""
+
+    planned: int
+    done_as_planned: int
+    partial: int
+    exceeded: int
+    missed: int
+    # Those with no class yet.
+    open: int
+    # Those that have a class.
+    judged: int
+    # Done as planned over those judged, rounded as a ratio of the match is; null when
+    # none is.
+    share: float | None
+
+
+class FourWeekCompliance(BaseModel):
+    """A week and the three before it, added up."""
+
+    # Of the generated weeks among the four; null when none is.
+    sessions: SessionCounts | None
+    key: SessionCounts | None
+    unplanned: int
+
+
+class ComplianceWeek(BaseModel):
+    first_day: date
+    last_day: date
+    # The week that holds today.
+    under_way: bool
+    # Null for a week no plan generated.
+    sessions: SessionCounts | None
+    # The key sessions among them.
+    key: SessionCounts | None
+    # The activities of a generated week that carried no session out, as the Calendar
+    # marks them.
+    unplanned: int
+    four_weeks: FourWeekCompliance
+
+
+class Compliance(BaseModel):
+    # Today on the athlete's calendar. Null before the first sync.
+    today: date | None
+    # Oldest first.
+    weeks: list[ComplianceWeek]
+
+
 @router.get("/volume")
 def get_volume(
     request: Request,
@@ -157,6 +208,69 @@ def read_volume(session: Session, athlete: Athlete | None, weeks: int, *, now: d
             )
         )
     return Volume(today=today, sports=sports, weeks=answered)
+
+
+@router.get("/compliance")
+def get_compliance(
+    request: Request,
+    weeks: Weeks = DEFAULT_WEEKS,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Compliance:
+    """How many of each week's planned sessions were done as planned."""
+    return read_compliance(session, athlete, weeks, now=request.app.state.clock())
+
+
+def read_compliance(
+    session: Session, athlete: Athlete | None, weeks: int, *, now: datetime
+) -> Compliance:
+    """The weeks `read_volume` answers, as `GET /stats/compliance` answers them."""
+    if athlete is None:
+        return Compliance(today=None, weeks=[])
+
+    today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+    read = weeks_ending(today, weeks + FOUR - 1)
+    found = compliance.by_week(
+        read,
+        matches(session, athlete, read[0].first_day, read[-1].last_day, today=today),
+        newest_plans(session, athlete.id, read[0].first_day, read[-1].first_day).keys(),
+    )
+
+    answered = []
+    for index in range(FOUR - 1, len(found)):
+        one = found[index]
+        four = compliance.four_weeks(found, index)
+        answered.append(
+            ComplianceWeek(
+                first_day=one.week.first_day,
+                last_day=one.week.last_day,
+                under_way=one.week.first_day <= today <= one.week.last_day,
+                sessions=_counts(one.sessions),
+                key=_counts(one.key),
+                unplanned=one.unplanned,
+                four_weeks=FourWeekCompliance(
+                    sessions=_counts(four.sessions),
+                    key=_counts(four.key),
+                    unplanned=four.unplanned,
+                ),
+            )
+        )
+    return Compliance(today=today, weeks=answered)
+
+
+def _counts(counts: compliance.Counts | None) -> SessionCounts | None:
+    if counts is None:
+        return None
+    return SessionCounts(
+        planned=counts.planned,
+        done_as_planned=counts.done_as_planned,
+        partial=counts.partial,
+        exceeded=counts.exceeded,
+        missed=counts.missed,
+        open=counts.open,
+        judged=counts.judged,
+        share=ratio(counts.share),
+    )
 
 
 def _done(session: Session, athlete: Athlete, first_day: date, last_day: date) -> list[Done]:

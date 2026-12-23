@@ -2,6 +2,7 @@
 Every number here is made up."""
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from tests.api.test_stats import (
     add_day,
     serve_curves,
 )
+from tests.api.test_stats_compliance import COMPLIANCE
 from tests.api.test_stats_volume import VOLUME, easy
 from tests.api.unbound import NO_KEY, connect, unbind
 from tests.ingestion.fake import API_KEY
@@ -82,6 +84,25 @@ def test_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [week["planned"] for week in theirs["weeks"]] == [None] * 12
     unbind(two)
     assert two.second.get(VOLUME).json() == {"today": None, "sports": [], "weeks": []}
+
+
+def test_the_compliance_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    # The week before the one that holds today was planned, for the owner alone: the ride
+    # she did on its Saturday, and one on its Monday.
+    monday = NOW.date() - timedelta(days=7)
+    rides = [easy(NOW.date() - timedelta(days=ago), 2160, 60.0) for ago in (7, 2)]
+    store_plan(two.engine, two.owner_id, monday, rides, made_at=NOW)
+
+    mine = two.owner.get(COMPLIANCE).json()
+    counted = mine["weeks"][-2]["sessions"]
+    assert (counted["planned"], counted["done_as_planned"], counted["missed"]) == (2, 1, 1)
+
+    theirs = two.second.get(COMPLIANCE).json()
+    assert theirs["today"] == mine["today"]
+    assert [week["sessions"] for week in theirs["weeks"]] == [None] * 12
+    unbind(two)
+    assert two.second.get(COMPLIANCE).json() == {"today": None, "weeks": []}
 
 
 def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:
