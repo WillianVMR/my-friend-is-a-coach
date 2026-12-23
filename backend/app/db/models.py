@@ -1395,6 +1395,10 @@ class WellnessDay(Base):
     __tablename__ = "wellness_day"
     __table_args__ = (
         UniqueConstraint("athlete_id", "local_date", name="uq_wellness_day_athlete_id_local_date"),
+        CheckConstraint(
+            "from_garmin <@ array['resting_hr', 'hrv', 'sleep_seconds', 'sleep_score']::text[]",
+            name="from_garmin",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -1404,6 +1408,9 @@ class WellnessDay(Base):
     hrv: Mapped[float | None]
     sleep_seconds: Mapped[int | None]
     sleep_score: Mapped[float | None]
+    # Which of the four above Garmin filled, Intervals.icu having given none
+    # (`app.ingestion.garmin_days`). A sync that brings a value takes its name out.
+    from_garmin: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     # Intervals.icu's own fitness and fatigue for the day, for the data check (spec 8.8).
     intervals_fitness: Mapped[float | None]
     intervals_fatigue: Mapped[float | None]

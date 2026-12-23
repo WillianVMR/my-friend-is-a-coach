@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from typing import get_args
 
 import pytest
@@ -2557,6 +2558,76 @@ def test_garmin_unread_holds_a_workout_once_for_an_athlete_and_goes_with_the_ath
         connection.execute(text("delete from athlete where id = :id"), {"id": first})
         left = connection.execute(text("select athlete_id from garmin_unread")).scalars().all()
     assert left == [second]
+
+
+def _add_a_wellness_day(engine: Engine, athlete_id: uuid.UUID, day: str) -> uuid.UUID:
+    """A day as a version that knows nothing of `from_garmin` writes it."""
+    day_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into wellness_day (id, athlete_id, local_date, resting_hr) "
+                "values (:id, :athlete, cast(:day as date), 51)"
+            ),
+            {"id": day_id, "athlete": athlete_id, "day": day},
+        )
+    return day_id
+
+
+def test_migration_0045_marks_no_wellness_day_as_garmins_and_downgrade_keeps_the_values(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0044")
+    athlete_id = _store_an_athlete(engine)
+    _add_a_wellness_day(engine, athlete_id, "2026-03-01")
+    before = [column["name"] for column in inspect(engine).get_columns("wellness_day")]
+    assert "from_garmin" not in before
+    read = text("select local_date, resting_hr, updated_at from wellness_day order by local_date")
+    with engine.connect() as connection:
+        stored = connection.execute(read).all()
+
+    command.upgrade(alembic_config(migrated_database), "0045")
+
+    # The version before writes on, naming no mark.
+    _add_a_wellness_day(engine, athlete_id, "2026-03-02")
+    [added] = [
+        column
+        for column in inspect(engine).get_columns("wellness_day")
+        if column["name"] not in before
+    ]
+    assert (added["name"], added["type"].compile(dialect=engine.dialect), added["nullable"]) == (
+        "from_garmin",
+        "TEXT[]",
+        False,
+    )
+    with engine.connect() as connection:
+        assert connection.execute(read).all()[:1] == stored
+        marks = connection.execute(text("select from_garmin from wellness_day")).scalars().all()
+    assert marks == [[], []]
+    with engine.begin() as connection:
+        connection.execute(text("update wellness_day set from_garmin = '{resting_hr}'"))
+
+    command.downgrade(alembic_config(migrated_database), "0044")
+
+    assert [column["name"] for column in inspect(engine).get_columns("wellness_day")] == before
+    with engine.connect() as connection:
+        assert [row.resting_hr for row in connection.execute(read)] == [51, 51]
+
+
+def test_only_the_four_daily_values_can_be_marked_as_garmins(engine: Engine) -> None:
+    day_id = _add_a_wellness_day(engine, _store_an_athlete(engine), "2026-03-01")
+
+    def mark(names: Sequence[str | None]) -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text("update wellness_day set from_garmin = :names where id = :id"),
+                {"names": list(names), "id": day_id},
+            )
+
+    mark(["resting_hr", "hrv", "sleep_seconds", "sleep_score"])
+    for refused in (["intervals_fitness"], ["hrv", "weight"], [None]):
+        with pytest.raises(IntegrityError, match="ck_wellness_day_from_garmin"):
+            mark(refused)
 
 
 def _store_an_athlete(engine: Engine) -> uuid.UUID:

@@ -1,13 +1,16 @@
-"""An activity may come from Garmin, and a workout whose file cannot be read is remembered.
+"""An activity and a daily value may come from Garmin; an unreadable workout is remembered.
 
 Step G5 of the Garmin connection (spec 6). The check on `activity.origin` takes `garmin`
 beside `intervals` and `file`. `garmin_unread` holds one row for a workout whose file cannot
 become an activity: its number at Garmin, why and when, so that it is not downloaded again at
-every fetch. It starts empty. The version of the code before this one stores no activity of
-Garmin's and ignores the table, so it still runs on the new schema (spec 5.4).
+every fetch. It starts empty. `wellness_day.from_garmin` names the daily values Garmin filled,
+none on every day stored so far. The version of the code before this one stores nothing of
+Garmin's and names neither the table nor the column, so it still runs on the new schema
+(spec 5.4).
 
 The downgrade is refused by the database while an activity of Garmin's is stored, hidden or
-not: the check of before does not take it, so none is erased to make room. It drops the table.
+not: the check of before does not take it, so none is erased to make room. It drops the table, and
+the column: a value Garmin filled stays, and nothing says any more that it was Garmin's.
 
 Revision ID: 0045
 Revises: 0044
@@ -18,6 +21,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0045"
 down_revision: str | Sequence[str] | None = "0044"
@@ -53,9 +57,24 @@ def upgrade() -> None:
             "athlete_id", "garmin_id", name="uq_garmin_unread_athlete_id_garmin_id"
         ),
     )
+    op.add_column(
+        "wellness_day",
+        sa.Column(
+            "from_garmin",
+            postgresql.ARRAY(sa.Text()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+    )
+    op.create_check_constraint(
+        op.f("ck_wellness_day_from_garmin"),
+        "wellness_day",
+        "from_garmin <@ array['resting_hr', 'hrv', 'sleep_seconds', 'sleep_score']::text[]",
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("wellness_day", "from_garmin")
     op.drop_table("garmin_unread")
     op.drop_constraint(op.f("ck_activity_origin"), "activity", type_="check")
     op.create_check_constraint(

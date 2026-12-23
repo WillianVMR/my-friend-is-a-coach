@@ -563,6 +563,8 @@ def _store_wellness(
             for name, value in values.items()
             if value is not None or name not in _KEPT_WHEN_EMPTY
         }
+        # A value given here is Intervals.icu's from now on, the one Garmin filled included.
+        told["from_garmin"] = [kind for kind in row.from_garmin if kind not in told]
         if _apply(row, told):
             counts["wellness_updated"] += 1
         else:
