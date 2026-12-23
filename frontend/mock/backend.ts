@@ -154,6 +154,9 @@ import type {
   Weekday,
   WeekPlanned,
   SportAmount,
+  Compliance,
+  ComplianceWeek,
+  SessionCounts,
   Volume,
   VolumeWeek,
   WindowSport,
@@ -735,6 +738,96 @@ function volume(weeks: number): Volume {
     sports: VOLUME_SPORTS.map((one) => one.sport),
     weeks: Array.from({ length: weeks }, (_, index) =>
       volumeWeek(weeks - 1 - index),
+    ),
+  }
+}
+
+// --- the sessions done as planned (Statistics) ------------------------------------------------
+
+/** How many sessions of a week have each class, those done as planned first. */
+type Classes = Pick<
+  SessionCounts,
+  'done_as_planned' | 'partial' | 'exceeded' | 'missed' | 'open'
+>
+
+const classes = (
+  done_as_planned: number,
+  others: Partial<Omit<Classes, 'done_as_planned'>> = {},
+): Classes => ({
+  done_as_planned,
+  partial: 0,
+  exceeded: 0,
+  missed: 0,
+  open: 0,
+  ...others,
+})
+
+/**
+ * The generated weeks, the one under way first, one for each of `PLANNED_WEEKS`:
+ * the classes of their eight sessions, those of the three key ones among them,
+ * and the activities of no session.
+ */
+const COMPLIANCE_WEEKS: [all: Classes, key: Classes, unplanned: number][] = [
+  [classes(3, { open: 5 }), classes(1, { open: 2 }), 0],
+  [classes(7, { partial: 1 }), classes(3), 1],
+  [classes(6, { exceeded: 1, missed: 1 }), classes(2, { exceeded: 1 }), 0],
+  [classes(8), classes(3), 0],
+  [classes(5, { partial: 1, missed: 2 }), classes(2, { missed: 1 }), 2],
+  // One done with nothing to judge it by, so still open in a week gone by.
+  [classes(6, { partial: 1, open: 1 }), classes(3), 0],
+  [classes(7, { exceeded: 1 }), classes(2, { exceeded: 1 }), 1],
+  [classes(6, { partial: 2 }), classes(2, { partial: 1 }), 0],
+  [classes(7, { missed: 1 }), classes(3), 0],
+  [
+    classes(4, { partial: 1, exceeded: 1, missed: 2 }),
+    classes(1, { partial: 1, missed: 1 }),
+    1,
+  ],
+]
+
+/** The counts of one week or of several, added up; null with none. */
+function sessionCounts(weeks: Classes[]): SessionCounts | null {
+  if (weeks.length === 0) return null
+  const sum = (one: keyof Classes) =>
+    weeks.reduce((total, week) => total + week[one], 0)
+  const added = classes(sum('done_as_planned'), {
+    partial: sum('partial'),
+    exceeded: sum('exceeded'),
+    missed: sum('missed'),
+    open: sum('open'),
+  })
+  const judged =
+    added.done_as_planned + added.partial + added.exceeded + added.missed
+  return {
+    planned: judged + added.open,
+    ...added,
+    judged,
+    share: judged === 0 ? null : added.done_as_planned / judged,
+  }
+}
+
+/** The invented week `back` weeks before the one under way. */
+function complianceWeek(back: number): ComplianceWeek {
+  const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
+  const counted = (weeks: typeof COMPLIANCE_WEEKS) => ({
+    sessions: sessionCounts(weeks.map(([all]) => all)),
+    key: sessionCounts(weeks.map(([, key]) => key)),
+    unplanned: weeks.reduce((sum, [, , unplanned]) => sum + unplanned, 0),
+  })
+  return {
+    first_day: monday,
+    last_day: daysAfter(monday, 6),
+    under_way: back === 0,
+    ...counted(COMPLIANCE_WEEKS.slice(back, back + 1)),
+    four_weeks: counted(COMPLIANCE_WEEKS.slice(back, back + 4)),
+  }
+}
+
+function compliance(weeks: number): Compliance {
+  return {
+    today: dayBefore(0),
+    weeks: Array.from({ length: weeks }, (_, index) =>
+      complianceWeek(weeks - 1 - index),
     ),
   }
 }
@@ -17233,6 +17326,12 @@ function answer(
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
         ? { status: 200, body: volume(weeks) }
+        : { status: 422, body: { detail: 'Not a number of weeks' } }
+    }
+    case 'GET /api/v1/stats/compliance': {
+      const weeks = Number(url.searchParams.get('weeks') ?? 12)
+      return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
+        ? { status: 200, body: compliance(weeks) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/power-curve':
