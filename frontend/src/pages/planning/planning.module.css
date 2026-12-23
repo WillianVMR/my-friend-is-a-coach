@@ -1027,3 +1027,15 @@
 .raceLegsDone {
   display: block;
 }
+
+/* --- a week in Portuguese and Spanish, whose words are longer ------------- */
+
+/* A figure as wide as "condicionamento", the longest word of what set the target. */
+.figures:not(:lang(en)) {
+  grid-template-columns: repeat(auto-fill, minmax(8.625rem, 1fr));
+}
+
+/* As wide as "Natación", so that the times of the sports still line up. */
+.bySportRow:not(:lang(en)) dt {
+  min-width: 4rem;
+}
