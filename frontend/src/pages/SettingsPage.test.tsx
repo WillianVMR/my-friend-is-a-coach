@@ -31,6 +31,7 @@ import {
 import { figures } from '../test/read'
 import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
+import { weekBarsRoutes } from '../test/statistics'
 
 const ME = 'GET /api/v1/auth/me'
 const STATUS = 'GET /api/v1/sync/status'
@@ -911,6 +912,7 @@ describe('Sync now', () => {
     const calls = backend({
       [RUN]: () => Response.json(syncRunExample),
       'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+      ...weekBarsRoutes,
       'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
       'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
       'GET /api/v1/stats/data-check/power-curve': () =>

@@ -5,18 +5,20 @@ every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md))
 read the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a
 term changed here is changed in every catalog in the same commit. The athlete read the
 Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each as written. A
-row marked **?** (61 of them) is one the drafter was least sure of, and the first to look at again.
+row marked **?** (64 of them) is one the drafter was least sure of, and the first to look at again.
 The translations come from a model's knowledge of the two languages, with no outside source,
 and Spanish has had no reader (R443): remarks on what is said in one country or another are for
 a speaker to judge.
 
-It holds 270 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 290 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2, 3 and 4 of the languages were true on 2026-12-23. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
-The nine rows whose path is `P/calendar/recordingWords.ts` were added the same day with the
+The eight rows whose path is `P/calendar/recordingWords.ts` were added the same day with the
 section Recording of that page (spec 4.1); the athlete has not read their Portuguese yet.
+The rows under Statistics were added that day with its two sections of a bar a week (spec 4.3),
+and nobody has read them yet.
 
 ## 1. How the app speaks
 
@@ -402,8 +404,33 @@ Rules for every translator.
 | Screens (the navigation's name, for a screen reader) | "Screens" `S/layout/frameWords.ts:7` | Telas | Pantallas |  |
 | On this page | "On this page" `S/components/sharedWords.ts:11` | Nesta página | En esta página |  |
 | Chart | "Moment shown in the charts" `P/calendar/recordingWords.ts:21` | Gráfico | Gráfico |  |
-| Show as table / Hide the table | "Show as table" `P/calendar/recordingWords.ts:29` | Mostrar como tabela / Ocultar a tabela | Mostrar como tabla / Ocultar la tabla | Statistics has the same buttons, still in English. |
 | Untitled | "Untitled" `P/calendar/sharedCalendarWords.ts:11` | Sem título | Sin título | On the page only: the coach is given the English. |
+
+### Statistics
+
+| English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
+|---|---|---|---|---|
+| Volume | "Volume" `P/statistics/volumeWords.ts:6` | Volume | Volumen | The heading: the hours and the load of each week. |
+| Show (hours or load) | "Show" `P/statistics/volumeWords.ts:8` | Mostrar | Mostrar | Before the choice between the two. |
+| Hours | "Hours" `P/statistics/volumeWords.ts:9` | Horas | Horas |  |
+| Other (any other sport) | "Other" `P/statistics/volumeWords.ts:15` | Outros | Otros | Agrees with "esportes" / "deportes". |
+| Total | "Total" `P/statistics/volumeWords.ts:16` | Total | Total |  |
+| Period | "Period" `P/statistics/weeksWords.ts:7` | Período | Periodo | ES: "período" is also correct. |
+| Bars | "Bars" `P/statistics/weeksWords.ts:13` | Barras | Barras | Before the choice of what a bar stands for. |
+| Each week | "Each week" `P/statistics/weeksWords.ts:14` | Cada semana | Cada semana |  |
+| Four weeks | "Four weeks" `P/statistics/weeksWords.ts:15` | Quatro semanas | Cuatro semanas | A week together with the three before it. |
+| (under way) | "(under way)" `P/statistics/weeksWords.ts:20` | (em andamento) | (en curso) | After the name of the week that holds today. |
+| Week shown | "Week shown" `P/statistics/weeksWords.ts:21` | Semana mostrada | Semana mostrada |  |
+| Back to this week | "Back to this week" `P/statistics/weeksWords.ts:23` | Voltar a esta semana | Volver a esta semana |  |
+| Show as table | "Show as table" `P/statistics/weeksWords.ts:24` | Mostrar como tabela | Mostrar como tabla |  |
+| Hide the table | "Hide the table" `P/statistics/weeksWords.ts:25` | Ocultar a tabela | Ocultar la tabla |  |
+| Sessions done as planned | "Sessions done as planned" `P/statistics/complianceWords.ts:10` | Treinos feitos como planejado | Sesiones hechas según lo planificado | The heading. Follows Done as planned. |
+| Not judged yet | "Not judged yet" `P/statistics/complianceWords.ts:20` | Ainda não avaliado | Aún sin evaluar | A session the matching gives no class yet. |
+| Judged (sessions) | "judged" `P/statistics/complianceWords.ts:17` | Avaliado / Avaliados | Evaluada / Evaluadas | **?** A session that has a class. Agrees with "treino" (m) in PT and "sesión" (f) in ES. It could read as a judgment of the athlete. |
+| All (sessions) | "All" `P/statistics/complianceWords.ts:13` | Todos | Todas | Agrees with "treinos" / "sesiones". |
+| Share | "Share" `P/statistics/complianceWords.ts:30` | Percentual | Porcentaje | **?** The sessions done as planned out of those judged, as a percent. |
+| Class (of a session) | "Sessions by week and class" `P/statistics/complianceWords.ts:31` | Classe | Clase | **?** Done as planned, Partial, Exceeded or Missed. ES: "clase" is also a lesson. |
+| Unplanned activities | "Unplanned activities" `P/statistics/complianceWords.ts:21` | Atividades fora do plano | Actividades fuera del plan | Follows Unplanned. |
 
 ## 3. The methodology and template names
 
@@ -516,3 +543,9 @@ in the catalogs stands until one is changed.
 29. Spanish: "competición" beside "prueba", in "sesión específica de competición".
 30. Spanish: "Hecho el" as the name of a row, for the day a plan was made. And "afinamiento" for
     the taper is now on Planning too (question 9).
+
+The rows under Statistics were written by the builders of Volume and Sessions done as planned
+(spec 4.3) on 2026-12-23, and the athlete has not read them yet. The Spanish has no reader, as
+everywhere (R443). The three marked **?** there are the first to look at: "Percentual" /
+"Porcentaje" for Share, "avaliado" / "evaluada" for a session judged, and "classe" / "clase" for
+its class.

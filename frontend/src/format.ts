@@ -85,7 +85,7 @@ const whole = inEachLanguage(
   (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
 )
 
-/** A whole number with no unit, for a chart whose caption names it: 250, 1,500, \u221210. */
+/** A whole number: 600, 1,200. For a count of things, or a tick of an axis. */
 export function formatWhole(value: number): string {
   return withMinus(whole().format(value))
 }

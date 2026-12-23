@@ -1,0 +1,40 @@
+.frame {
+  /* The chart is drawn as wide as this box, in real pixels, so its text never shrinks. */
+  width: 100%;
+  overflow: hidden;
+}
+
+.chart {
+  display: block;
+  /* A finger moving sideways chooses a week; up and down still scrolls the page. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  border-radius: 6px;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.zero {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+/* Behind the bar shown, over the full height. */
+.column {
+  fill: var(--ink);
+  opacity: 0.07;
+}
+
+.tick {
+  fill: var(--ink-soft);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The top of a bar. A rect rounds all four corners by itself, so it is cut instead. */
+.segment[data-rounded] {
+  clip-path: inset(0 round 4px 4px 0 0);
+}

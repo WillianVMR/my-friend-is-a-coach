@@ -61,6 +61,7 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_weeks,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
@@ -125,6 +126,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
+    "stats-volume.json": stats_weeks.Volume,
+    "stats-compliance.json": stats_weeks.Compliance,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
@@ -257,6 +260,7 @@ def test_the_recordings_example_is_one_of_12_points() -> None:
     "screen",
     [
         stats,
+        stats_weeks,
         calendar,
         activities,
         activity_files,

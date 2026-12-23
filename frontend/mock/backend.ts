@@ -155,6 +155,12 @@ import type {
   TurnEnded,
   Weekday,
   WeekPlanned,
+  SportAmount,
+  Compliance,
+  ComplianceWeek,
+  SessionCounts,
+  Volume,
+  VolumeWeek,
   WindowSport,
   Zone,
 } from '../src/api/types.ts'
@@ -651,6 +657,180 @@ function powerCurve(): PowerCurve {
         points: curvePoints(1.08, 10800, 200),
       },
     ],
+  }
+}
+
+// --- the volume by week (Statistics) ----------------------------------------------------------
+
+/** Of each sport, in the server's order: its minutes and activities a week, and its load an hour. */
+const VOLUME_SPORTS = [
+  { sport: 'bike', minutes: 280, each: 3, anHour: 52 },
+  { sport: 'run', minutes: 135, each: 3, anHour: 61 },
+  { sport: 'swim', minutes: 90, each: 2, anHour: 44 },
+  { sport: 'other', minutes: 45, each: 1, anHour: 24 },
+] as const
+
+/** How many weeks a plan generated, the one under way included. */
+const PLANNED_WEEKS = 10
+/** A holiday: nothing trained, so a week of zeros is seen too. */
+const NOTHING_TRAINED = 19
+
+/** What each sport adds up to in the invented week `back` weeks before the one under way. */
+function volumeOf(back: number): SportAmount[] {
+  // A year that grows, a lighter week every fourth, and the first half of this one.
+  const size =
+    (1.1 - back * 0.008) *
+    (back % 4 === 1 ? 0.65 : 1) *
+    (back === 0 ? 0.5 : back === NOTHING_TRAINED ? 0 : 1)
+  return VOLUME_SPORTS.map(({ sport, minutes, each, anHour }, index) => {
+    const wave = 1 + 0.18 * Math.sin(back * 1.7 + index * 2.1)
+    // A little of another sport, and only now and then.
+    const now = sport === 'other' && back % 3 !== 0 ? 0 : 1
+    const whole = Math.round(minutes * size * wave * now)
+    return {
+      sport,
+      activities: whole === 0 ? 0 : back === 0 ? 1 : each,
+      seconds: whole * 60,
+      load: round((whole / 60) * anHour),
+    }
+  })
+}
+
+const addedUp = (amounts: { seconds: number; load: number }[]) => ({
+  seconds: amounts.reduce((sum, one) => sum + one.seconds, 0),
+  load: round(amounts.reduce((sum, one) => sum + one.load, 0)),
+})
+
+/** The invented week `back` weeks before the one under way. */
+function volumeWeek(back: number): VolumeWeek {
+  const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
+  const bySport = volumeOf(back)
+  const four = [0, 1, 2, 3].map((before) => volumeOf(back + before))
+  const averages = VOLUME_SPORTS.map(({ sport }, index) => {
+    const sums = addedUp(four.map((week) => week[index]!))
+    return {
+      sport,
+      seconds: Math.round(sums.seconds / 4),
+      load: round(sums.load / 4),
+    }
+  })
+  const plannedMinutes = back % 4 === 1 ? 390 : 570 - back * 5
+  return {
+    first_day: monday,
+    last_day: daysAfter(monday, 6),
+    under_way: back === 0,
+    activities: bySport.reduce((sum, one) => sum + one.activities, 0),
+    ...addedUp(bySport),
+    by_sport: bySport,
+    planned:
+      back < PLANNED_WEEKS
+        ? {
+            sessions: 8,
+            seconds: plannedMinutes * 60,
+            load: round((plannedMinutes / 60) * 51),
+          }
+        : null,
+    four_weeks: { ...addedUp(averages), by_sport: averages },
+  }
+}
+
+function volume(weeks: number): Volume {
+  return {
+    today: dayBefore(0),
+    sports: VOLUME_SPORTS.map((one) => one.sport),
+    weeks: Array.from({ length: weeks }, (_, index) =>
+      volumeWeek(weeks - 1 - index),
+    ),
+  }
+}
+
+// --- the sessions done as planned (Statistics) ------------------------------------------------
+
+/** How many sessions of a week have each class, those done as planned first. */
+type Classes = Pick<
+  SessionCounts,
+  'done_as_planned' | 'partial' | 'exceeded' | 'missed' | 'open'
+>
+
+const classes = (
+  done_as_planned: number,
+  others: Partial<Omit<Classes, 'done_as_planned'>> = {},
+): Classes => ({
+  done_as_planned,
+  partial: 0,
+  exceeded: 0,
+  missed: 0,
+  open: 0,
+  ...others,
+})
+
+/**
+ * The generated weeks, the one under way first, one for each of `PLANNED_WEEKS`:
+ * the classes of their eight sessions, those of the three key ones among them,
+ * and the activities of no session.
+ */
+const COMPLIANCE_WEEKS: [all: Classes, key: Classes, unplanned: number][] = [
+  [classes(3, { open: 5 }), classes(1, { open: 2 }), 0],
+  [classes(7, { partial: 1 }), classes(3), 1],
+  [classes(6, { exceeded: 1, missed: 1 }), classes(2, { exceeded: 1 }), 0],
+  [classes(8), classes(3), 0],
+  [classes(5, { partial: 1, missed: 2 }), classes(2, { missed: 1 }), 2],
+  // One done with nothing to judge it by, so still open in a week gone by.
+  [classes(6, { partial: 1, open: 1 }), classes(3), 0],
+  [classes(7, { exceeded: 1 }), classes(2, { exceeded: 1 }), 1],
+  [classes(6, { partial: 2 }), classes(2, { partial: 1 }), 0],
+  [classes(7, { missed: 1 }), classes(3), 0],
+  [
+    classes(4, { partial: 1, exceeded: 1, missed: 2 }),
+    classes(1, { partial: 1, missed: 1 }),
+    1,
+  ],
+]
+
+/** The counts of one week or of several, added up; null with none. */
+function sessionCounts(weeks: Classes[]): SessionCounts | null {
+  if (weeks.length === 0) return null
+  const sum = (one: keyof Classes) =>
+    weeks.reduce((total, week) => total + week[one], 0)
+  const added = classes(sum('done_as_planned'), {
+    partial: sum('partial'),
+    exceeded: sum('exceeded'),
+    missed: sum('missed'),
+    open: sum('open'),
+  })
+  const judged =
+    added.done_as_planned + added.partial + added.exceeded + added.missed
+  return {
+    planned: judged + added.open,
+    ...added,
+    judged,
+    share: judged === 0 ? null : added.done_as_planned / judged,
+  }
+}
+
+/** The invented week `back` weeks before the one under way. */
+function complianceWeek(back: number): ComplianceWeek {
+  const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
+  const counted = (weeks: typeof COMPLIANCE_WEEKS) => ({
+    sessions: sessionCounts(weeks.map(([all]) => all)),
+    key: sessionCounts(weeks.map(([, key]) => key)),
+    unplanned: weeks.reduce((sum, [, , unplanned]) => sum + unplanned, 0),
+  })
+  return {
+    first_day: monday,
+    last_day: daysAfter(monday, 6),
+    under_way: back === 0,
+    ...counted(COMPLIANCE_WEEKS.slice(back, back + 1)),
+    four_weeks: counted(COMPLIANCE_WEEKS.slice(back, back + 4)),
+  }
+}
+
+function compliance(weeks: number): Compliance {
+  return {
+    today: dayBefore(0),
+    weeks: Array.from({ length: weeks }, (_, index) =>
+      complianceWeek(weeks - 1 - index),
+    ),
   }
 }
 
@@ -17440,6 +17620,18 @@ function answer(
     }
     case 'POST /api/v1/sync/streams':
       return syncStreams(history)
+    case 'GET /api/v1/stats/volume': {
+      const weeks = Number(url.searchParams.get('weeks') ?? 12)
+      return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
+        ? { status: 200, body: volume(weeks) }
+        : { status: 422, body: { detail: 'Not a number of weeks' } }
+    }
+    case 'GET /api/v1/stats/compliance': {
+      const weeks = Number(url.searchParams.get('weeks') ?? 12)
+      return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
+        ? { status: 200, body: compliance(weeks) }
+        : { status: 422, body: { detail: 'Not a number of weeks' } }
+    }
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
