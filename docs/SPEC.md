@@ -5474,7 +5474,7 @@ it is given, the key's. It prints counts, names of types, sports, channels and s
 reasons: never a value, a date, a name, a device or an id. A transition is set aside and
 counted. It answers 0 when it ran through, 1 when it stopped early and 2 without a key.
 
-**What it said on 2026-12-23**, two runs over the same 90 days, 97 activities:
+**What it said on 2026-12-23**, three runs over the same 90 days, 97 activities:
 
 - **The first:** every file was given and read. Rides agreed on 31 or 32 of 32. The heart-rate load agreed on
   23 of 42 swims and 3 of 18 activities of other sports, and the load from pace, on the
@@ -5494,8 +5494,12 @@ counted. It answers 0 when it ran through, 1 when it stopped early and 2 without
   were shorter in the file, 6 of them by more than 5%. Five ways to time a lap gave the same.
   The cause is not known (R457).
 
-The rules of the times and the two types moved into the reader after the second run. The
-check has not been run on real files since.
+**The third**, the same day and over the same 97 activities, with the rules of the times and
+the two types in the reader: the type agreed on all 95 compared, the elapsed time on all, and
+the moving time on 32 of 32 rides, 4 of 5 runs, 42 of 42 swims and 15 of 16 of other sports.
+Every load that could be compared agreed. The laps were as in the second run. It confirms that
+the reader does what the second run settled, and is no new evidence for the rules: the
+activities are the same.
 
 ---
 
@@ -25909,8 +25913,8 @@ the verdict is written in 7.5.
 that day on `garmin/fit-reader`, with a second round on what the check's first run showed: the
 reader (`app/ingestion/fit.py`), the call for an original file (7.1), and the check a person
 runs (`app/ingestion/fit_check.py`, `app/ingestion/fit_compare.py`), all in 7.6. No migration,
-no route and no screen. The times by sport and two types were settled by the athlete's two
-runs. Risks R454 to R457. No test reaches Intervals.icu, and every file of a test is invented.
+no route and no screen. The times by sport and two types were settled by the athlete's first
+two runs, and a third confirmed them. Risks R454 to R457. No test reaches Intervals.icu, and every file of a test is invented.
 
 ---
 
