@@ -26256,10 +26256,12 @@ storing a recording (`app/ingestion/recordings.py`), the two routes
 (`app/api/activity_files.py`, `app/api/activities.py`, 16), an upload beside Intervals.icu's
 copy (7.3, 8.4) and the section Files (4.4), all under 7.7. D4 is rewritten (2). Risks R466 to
 R469; R455 and R457 stay open. Every file of a test is invented.
+The page of an uploaded activity (4.1) followed once the languages had worded that page, in
+the three languages; the checker looked at it and at Files in the mock, at both widths.
+Checked on 2026-12-23: the whole backend suite, 12,034 tests, its database-free part run with
+no database; ruff, format and mypy; and the frontend's checks with 2,086 tests.
 
-**TO BE RECORDED, step G4 is not closed:** the page of an uploaded activity (4.1) once it is
-built; the checker's runs, the whole backend suite with its database-free part and the
-frontend's checks; and, after the merge, the athlete's upload of one file from Garmin Connect
+**Still to do in step G4:** after the merge, the athlete uploads one file from Garmin Connect
 whose workout is already here, which should say "Added, not counted".
 
 ---
