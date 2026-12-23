@@ -1558,6 +1558,9 @@ same places. None is stored yet, so it has been seen on invented workouts only.
 - **Hide this workout** asks first: "Hide this workout? It will not come back from Garmin."
   **Hide** or **Keep it**. Then the Calendar opens on the activity's day. Nothing on a screen
   brings a hidden workout back.
+- Its recording is drawn in the same way. It is read from its file as the workout is stored,
+  so it is never "not fetched yet". A hidden workout has no page, so its recording, still
+  stored, is not shown.
 
 **Which recording counts** (7.3) is said on that page.
 
@@ -26976,10 +26979,13 @@ publishing or to what the coach sends. Risks R513 to R519.
   upload's page with one key, the recording and "Remove this upload"; the recording now has a
   key of its own, held by a test.
 
-**Checks**, by the checker on 2026-12-23, on the branch with `main` merged in: the whole
-backend suite, 12,124 tests; its part that needs no database, 8,394 tests, run with no
-database to reach; ruff, format and mypy; and the frontend's tests, 2,149, with its type
-check, lint, format check and build. All passed.
+**Checks**, by the checker on 2026-12-23. `main` moved three times while the step was checked
+(pull requests 117, 118 and 119), and was merged in each time. The whole backend suite passed
+on the branch before those three merges, 12,124 tests. On the head that was pushed: the
+backend's part that needs no database, 8,803 tests, run with no database to reach; the tests
+of the API, the adaptation and the words with a database, 3,101; ruff, format and mypy; and
+the frontend's tests, 2,408, with its type check, lint, format check and build. All passed.
+The whole backend suite on that head is CI's.
 
 **Step P2, not built:** the work of the planned key session drawn behind the charts as boxes,
 and a table with one row a repeat: its target, what was held, the heart rate at its end, and
