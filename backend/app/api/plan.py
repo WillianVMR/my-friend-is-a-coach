@@ -379,7 +379,7 @@ class Plan(BaseModel):
     # of the week Generate makes now (`store.not_meant_for_goal`, which Settings'
     # Methodology asks too); null when there is nothing to say. It refuses nothing
     # (long distance, stage 3).
-    not_meant_for_goal: str | None
+    not_meant_for_goal: Sentence | None
     # Null while no plan has been generated.
     plan: StoredPlan | None
 
@@ -445,7 +445,7 @@ class WeekLimitedBy(BaseModel):
     the plan's sports."""
 
     case: LimitedBy
-    sentence: str
+    sentence: Sentence
 
 
 class SportShare(BaseModel):
@@ -464,7 +464,7 @@ class LeftOut(BaseModel):
 
     day: date
     kind: BrickKind
-    sentence: str
+    sentence: Sentence
 
 
 class DoubleLeftOut(BaseModel):
@@ -472,7 +472,7 @@ class DoubleLeftOut(BaseModel):
     sentence (double-threshold days, stage 3)."""
 
     day: Weekday
-    sentence: str
+    sentence: Sentence
 
 
 class BriefSetBrick(BaseModel):
@@ -529,7 +529,7 @@ class WeekTest(BaseModel):
     # for an edited week or a plan's file not installed as it was.
     # `focus.TEST_IN_LAST_WEEKS` when the test was not asked, its week being in the
     # last weeks before the plan's A event, edited or not (step 17 of stage 3, part 2).
-    sentence: str | None
+    sentence: Sentence | None
 
 
 class WeekEvent(BaseModel):

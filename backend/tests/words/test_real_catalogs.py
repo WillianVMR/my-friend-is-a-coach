@@ -10,9 +10,13 @@ from app.planner import race
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame
+from tests.words import calendar, frame, planning_week
 
-LISTED: tuple[str, ...] = (*frame.SENTENCES, *calendar.SENTENCES)
+LISTED: tuple[str, ...] = (
+    *frame.SENTENCES,
+    *calendar.SENTENCES,
+    *planning_week.SENTENCES,
+)
 
 ENTRIES = own_catalogs().entries
 
@@ -27,6 +31,15 @@ def test_the_calendars_pages_say_56_sentences_none_from_a_template() -> None:
 
     assert len(calendar.SENTENCES) == 56
     assert set(calendar.SENTENCES) <= fixed
+
+
+def test_plannings_week_says_30_sentences_each_an_entry_of_its_own() -> None:
+    """Each is an entry to the letter, its last stop included, and none from a template."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(set(planning_week.LIMITS)) == 20
+    assert len(planning_week.SENTENCES) == 30
+    assert set(planning_week.SENTENCES) <= fixed
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
