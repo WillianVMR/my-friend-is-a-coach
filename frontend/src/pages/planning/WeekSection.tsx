@@ -22,40 +22,46 @@ import {
   formatDuration,
   formatHours,
   formatNumber,
+  formatPercent,
   formatShare,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { shiftDays } from '../calendar/days'
+import { plannedSessionWords } from '../calendar/plannedSessionWords'
+import { sharedCalendarWords } from '../calendar/sharedCalendarWords'
 import { AdaptPanel, AdaptWeek } from './AdaptWeek'
 import { AddSession } from './AddSession'
-import { briefLines } from './briefLines'
-import { sessionName } from './editDraft'
+import { briefLinesNow, splitInWordsNow } from './briefLines'
+import { sessionNameNow } from './editDraft'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
 import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
+import {
+  briefByWords,
+  brickInLineWords,
+  phaseWords,
+  planSportWords,
+  planWords,
+  setByWords,
+  weekKindWords,
+} from './planWords'
 import { SECTIONS, sectionName, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
+import { sessionSportWords } from './sessionWords'
 import { ViolationList } from './violations'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
+import { weekFigureWords, weekWords } from './weekWords'
 import {
-  BRICK_NAMES,
-  BRIEF_BY,
-  DOUBLE_DAY_NAME,
-  doublePlace,
-  doublesLeftOutSentence,
-  KIND_NAMES,
-  leftOutSentence,
-  PHASE_NAMES,
-  SESSION_SPORTS,
-  SET_BY_LABEL,
-  SET_BY_NAMES,
+  doublePlaceNow,
+  doublesLeftOutSentenceNow,
+  leftOutSentenceNow,
+  sessionMarksNow,
   standingAlone,
-  SPORT_NAMES,
-  sessionMarks,
-  testWeekLine,
-  weekEventSentence,
-  weekFocusSentence,
+  testWeekLineNow,
+  weekEventSentenceNow,
+  weekFocusSentenceNow,
 } from './words'
 
 /**
@@ -85,9 +91,7 @@ export function WeekSections({
   onFocused: () => void
 }) {
   // With no plan stored no week has been generated: nothing was asked.
-  if (plan.plan === null) {
-    return <Holder>{NONE}</Holder>
-  }
+  if (plan.plan === null) return <NoWeek />
   if (asked.isPending) {
     return (
       <Holder>
@@ -106,7 +110,7 @@ export function WeekSections({
       </Holder>
     )
   }
-  if (asked.data.weeks.length === 0) return <Holder>{NONE}</Holder>
+  if (asked.data.weeks.length === 0) return <NoWeek />
   const newest = plan.plan
   return (
     <>
@@ -126,12 +130,17 @@ export function WeekSections({
 }
 
 /** What is said while no week of this week or the next has been generated. */
-const NONE = (
-  <p className={styles.empty}>
-    No week has been generated for this week or the next yet.{' '}
-    <SectionLink id={SECTIONS.generate.id}>Generate one</SectionLink>
-  </p>
-)
+function NoWeek() {
+  const words = useWords(weekWords)
+  return (
+    <Holder>
+      <p className={styles.empty}>
+        {words.noWeek}{' '}
+        <SectionLink id={SECTIONS.generate.id}>{words.generateOne}</SectionLink>
+      </p>
+    </Holder>
+  )
+}
 
 /**
  * Where the weeks stand while they are on their way, cannot be read, or none
@@ -262,22 +271,37 @@ function Week({
   /** The week is the one Generate makes: comparing two Mondays the server gave. */
   generatesIt: boolean
 }) {
+  const words = useWords(weekWords)
+  const names = useWords(weekFigureWords)
+  const phases = useWords(phaseWords)
+  const kinds = useWords(weekKindWords)
+  const setBy = useWords(setByWords)
+  const { setBy: setByName } = useWords(planWords)
+  const { plannedLoad } = useWords(plannedSessionWords)
   const figures = [
-    { name: 'Phase', value: PHASE_NAMES[week.phase] },
-    { name: 'Kind', value: KIND_NAMES[week.kind] },
-    { name: 'Target load', value: formatNumber(week.target_load) },
+    { key: 'phase', name: names.phase, value: phases[week.phase] },
+    { key: 'kind', name: names.kind, value: kinds[week.kind] },
+    {
+      key: 'target_load',
+      name: names.targetLoad,
+      value: formatNumber(week.target_load),
+    },
     // What set the target, in the Outline's words (the week brief, stage 3).
-    { name: SET_BY_LABEL, value: standingAlone(SET_BY_NAMES[week.set_by]) },
-    { name: 'Planned load', value: formatNumber(week.load) },
-    { name: 'Time', value: formatHours(week.seconds) },
+    {
+      key: 'set_by',
+      name: setByName,
+      value: standingAlone(setBy[week.set_by]),
+    },
+    { key: 'load', name: plannedLoad, value: formatNumber(week.load) },
+    { key: 'seconds', name: names.time, value: formatHours(week.seconds) },
   ]
 
   return (
     <>
-      <div role="group" aria-label="The week in numbers">
+      <div role="group" aria-label={words.inNumbers}>
         <dl className={styles.figures}>
-          {figures.map(({ name, value }) => (
-            <div key={name} className={styles.figure}>
+          {figures.map(({ key, name, value }) => (
+            <div key={key} className={styles.figure}>
               <dt>{name}</dt>
               <dd>{value}</dd>
             </div>
@@ -285,22 +309,23 @@ function Week({
         </dl>
       </div>
       <BySport week={week} />
-      {week.edited && (
-        <p className={styles.says}>This week was changed by hand.</p>
-      )}
+      {week.edited && <p className={styles.says}>{words.editedByHand}</p>}
       {week.brief !== null && <BriefSet brief={week.brief} />}
       {week.own_split !== null && (
         <p className={styles.says}>
-          Planned with your own split:{' '}
-          {week.own_split
-            .map((one) => `${SPORT_NAMES[one.sport]} ${one.percent}%`)
-            .join(', ')}
-          .
+          {words.ownSplit(
+            splitInWordsNow(
+              week.own_split.map((one) => ({
+                sport: one.sport,
+                percent: formatPercent(one.percent),
+              })),
+            ),
+          )}
         </p>
       )}
       {week.events.map((one) => (
         <p key={`${one.day}-${one.priority}`} className={styles.says}>
-          {weekEventSentence(one)}
+          {weekEventSentenceNow(one)}
         </p>
       ))}
       {/*
@@ -309,10 +334,10 @@ function Week({
        * the server's sentence, where a brick left out is.
        */}
       {week.focus !== null && (
-        <p className={styles.says}>{weekFocusSentence(week.focus)}</p>
+        <p className={styles.says}>{weekFocusSentenceNow(week.focus)}</p>
       )}
       {week.test !== null && week.test.planned && (
-        <p className={styles.says}>{testWeekLine(week.test.marker)}</p>
+        <p className={styles.says}>{testWeekLineNow(week.test.marker)}</p>
       )}
       {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
@@ -322,9 +347,7 @@ function Week({
        * contradiction.
        */}
       {week.above_target ? (
-        <p className={styles.warning}>
-          Above its target: the planned load is more than the target load.
-        </p>
+        <p className={styles.warning}>{words.aboveTarget}</p>
       ) : (
         <p className={styles.says}>{week.limited_by.sentence}</p>
       )}
@@ -362,7 +385,7 @@ function Week({
         )}
       {week.left_out.map((one) => (
         <p key={one.day} className={styles.says}>
-          {leftOutSentence(one)}
+          {leftOutSentenceNow(one)}
         </p>
       ))}
       {week.test !== null && week.test.sentence !== null && (
@@ -370,7 +393,7 @@ function Week({
       )}
       {week.doubles_left_out.map((one) => (
         <p key={one.day} className={styles.says}>
-          {doublesLeftOutSentence(one)}
+          {doublesLeftOutSentenceNow(one)}
         </p>
       ))}
       {week.warnings.length > 0 && <Warnings warnings={week.warnings} />}
@@ -389,13 +412,8 @@ function Week({
  * force when the week is the one Generate makes.
  */
 function EventChanged({ isNext }: { isNext: boolean }) {
-  return (
-    <>
-      The event changed since this week was generated. The week stays as it was
-      made.
-      {isNext && ' Generate again to plan it for the event now in force.'}
-    </>
-  )
+  const words = useWords(weekWords)
+  return isNext ? words.eventChangedGenerateAgain : words.eventChanged
 }
 
 /**
@@ -404,13 +422,8 @@ function EventChanged({ isNext }: { isNext: boolean }) {
  * sentence, after it when both stand.
  */
 function GoalChanged({ isNext }: { isNext: boolean }) {
-  return (
-    <>
-      The marker goal changed since this week was generated. The week stays as
-      it was made.
-      {isNext && ' Generate again to plan it for the marker goal now in force.'}
-    </>
-  )
+  const words = useWords(weekWords)
+  return isNext ? words.goalChangedGenerateAgain : words.goalChanged
 }
 
 /**
@@ -426,6 +439,7 @@ function GoalChanged({ isNext }: { isNext: boolean }) {
  * does the marker goal's after it (step 16 of stage 3, part 2).
  */
 function ThresholdsNotice({ event }: { event: ReactNode }) {
+  const words = useWords(weekWords)
   const editor = useEditor()
   const offered = editor?.options?.applies_thresholds === true
   const isThis = editor?.opened?.kind === 'thresholds'
@@ -434,10 +448,7 @@ function ThresholdsNotice({ event }: { event: ReactNode }) {
   const waits = editor?.oneAtATime === true
   return (
     <div className={`${styles.warning} ${styles.thresholdsNotice}`}>
-      <p>
-        This week was made with thresholds that no longer hold. Its targets stay
-        as they were made.
-      </p>
+      <p>{words.thresholdsChanged}</p>
       {event}
       {editor !== null && offered && (
         <button
@@ -470,13 +481,12 @@ function ThresholdsNotice({ event }: { event: ReactNode }) {
  * Generate makes (`next.week_start`), and nothing the screen works out.
  */
 function NoSession({ generatesIt }: { generatesIt: boolean }) {
+  const words = useWords(weekWords)
   return (
     <div className={styles.noSession}>
-      <p className={styles.says}>No session is planned in this week.</p>
+      <p className={styles.says}>{words.nothingPlanned}</p>
       <p className={styles.says}>
-        {generatesIt
-          ? 'To plan it again, generate this week again.'
-          : 'This week has begun, so it cannot be generated again. Add sessions by hand.'}
+        {generatesIt ? words.generateItAgain : words.hasBegun}
       </p>
     </div>
   )
@@ -511,28 +521,27 @@ function Warnings({ warnings }: { warnings: EditViolation[] }) {
  */
 function BriefSet({ brief }: { brief: WeekBriefSet }) {
   const headingId = useId()
-  const lines = briefLines(brief)
-  if (brief.why !== null) lines.push({ name: 'Why', value: brief.why })
+  const words = useWords(weekWords)
+  const by = useWords(briefByWords)
+  const lines = briefLinesNow(brief)
+  if (brief.why !== null) lines.push({ name: words.why, value: brief.why })
 
   return (
     <div className={styles.briefSet}>
       <h3 id={headingId} className={styles.briefSetHeading}>
-        {BRIEF_BY[brief.by]}
+        {by[brief.by]}
       </h3>
       <ul aria-labelledby={headingId} className={styles.briefSetList}>
         {lines.map(({ name, value }) => (
           <li key={name}>
-            <span className={styles.briefSetName}>{name}:</span> {value}
+            <span className={styles.briefSetName}>{words.briefLine(name)}</span>{' '}
+            {value}
           </li>
         ))}
       </ul>
     </div>
   )
 }
-
-/** A brick's legs in words: "Brick: bike, then run". */
-const brickName = (brick: SessionBrick) =>
-  `Brick: ${BRICK_NAMES[brick.kind].toLowerCase()}`
 
 /** The legs of one brick, in the order the server gives them, and the brick they make. */
 interface BrickLegs {
@@ -583,17 +592,20 @@ function grouped(
  * Planning stays as it was.
  */
 function BySport({ week }: { week: PlannedWeek }) {
+  const words = useWords(weekWords)
+  const shared = useWords(sharedCalendarWords)
+  const sports = useWords(planSportWords)
   if (week.by_sport.length < 2) return null
   return (
-    <div role="group" aria-label="The week by sport">
+    <div role="group" aria-label={words.bySport}>
       <dl className={styles.bySport}>
         {week.by_sport.map((one) => (
           <div key={one.sport} className={styles.bySportRow}>
-            <dt>{SPORT_NAMES[one.sport]}</dt>
+            <dt>{sports[one.sport]}</dt>
             <dd>
               <span>{formatHours(one.seconds)}</span>
-              <span>Load {formatNumber(one.load)}</span>
-              <span>{formatShare(one.share)} of the time</span>
+              <span>{shared.load(formatNumber(one.load))}</span>
+              <span>{words.ofTheTime(formatShare(one.share))}</span>
             </dd>
           </div>
         ))}
@@ -609,6 +621,7 @@ function BySport({ week }: { week: PlannedWeek }) {
  */
 function Days({ week }: { week: PlannedWeek }) {
   const ids = useId()
+  const words = useWords(weekWords)
   // A week of the bike alone says no sport beside its sessions, as before
   // runs and swims were planned; any other week names each session's.
   const sayTheSport = week.by_sport.some((one) => one.sport !== 'bike')
@@ -622,7 +635,7 @@ function Days({ week }: { week: PlannedWeek }) {
   }
 
   return (
-    <ol aria-label="Days of the week" className={styles.weekDays}>
+    <ol aria-label={words.days} className={styles.weekDays}>
       {days.map((day) => {
         const sessions = week.sessions.filter((one) => one.day === day)
         const dayId = `${ids}-${day}`
@@ -632,7 +645,7 @@ function Days({ week }: { week: PlannedWeek }) {
               {formatDayOfWeek(day)}
             </h3>
             {sessions.length === 0 ? (
-              <p className={styles.none}>No session</p>
+              <p className={styles.none}>{words.noSession}</p>
             ) : (
               <ul className={styles.sessions}>
                 {grouped(sessions).map((item) =>
@@ -666,8 +679,8 @@ function Days({ week }: { week: PlannedWeek }) {
 }
 
 /**
- * The legs of a brick as one thing: a line naming the brick, and the legs
- * under it in the order the server gives them.
+ * The legs of a brick as one thing: a line naming the brick, "Brick: bike,
+ * then run", and the legs under it in the order the server gives them.
  */
 function Brick({
   brick: { brick, legs },
@@ -677,10 +690,12 @@ function Brick({
   sayTheSport: boolean
 }) {
   const nameId = useId()
+  const words = useWords(weekWords)
+  const bricks = useWords(brickInLineWords)
   return (
     <li className={styles.brick}>
       <p id={nameId} className={styles.brickName}>
-        {brickName(brick)}
+        {words.brick(bricks[brick.kind])}
       </p>
       <ul aria-labelledby={nameId} className={styles.sessions}>
         {legs.map((one) => (
@@ -704,10 +719,11 @@ function DoubleDay({
   sayTheSport: boolean
 }) {
   const nameId = useId()
+  const { doubleDay } = useWords(planWords)
   return (
     <li className={styles.brick}>
       <p id={nameId} className={styles.brickName}>
-        {DOUBLE_DAY_NAME}
+        {doubleDay}
       </p>
       <ul aria-labelledby={nameId} className={styles.sessions}>
         {sessions.map((one) => (
@@ -734,7 +750,10 @@ function Session({
   session: PlanSession
   sayTheSport: boolean
 }) {
-  const marks = sessionMarks(session)
+  const words = useWords(weekWords)
+  const shared = useWords(sharedCalendarWords)
+  const sports = useWords(sessionSportWords)
+  const marks = sessionMarksNow(session)
   return (
     <li className={session.key ? styles.keySession : styles.session}>
       <p className={styles.sessionTitle}>
@@ -754,21 +773,21 @@ function Session({
       )}
       <p className={styles.sessionNumbers}>
         {sayTheSport && (
-          <span className={styles.sport}>{SESSION_SPORTS[session.sport]}</span>
+          <span className={styles.sport}>{sports[session.sport]}</span>
         )}
         {session.brick !== null && (
           <span className={styles.leg}>
-            Brick, leg {session.brick.leg} of {session.brick.legs}
+            {words.brickLeg(session.brick.leg, session.brick.legs)}
           </span>
         )}
         {session.double !== null && (
-          <span className={styles.leg}>{doublePlace(session.double)}</span>
+          <span className={styles.leg}>{doublePlaceNow(session.double)}</span>
         )}
         <span>{session.start}</span>
         <span>{formatDuration(session.seconds)}</span>
-        <span>Load {formatNumber(session.load)}</span>
+        <span>{shared.load(formatNumber(session.load))}</span>
       </p>
-      {session.key && <p className={styles.keyWord}>Key session</p>}
+      {session.key && <p className={styles.keyWord}>{shared.keySession}</p>}
       <p className={styles.reason}>{session.reason.sentence}</p>
       <div className={styles.sessionButtons}>
         <ChangeButton session={session} />
@@ -779,7 +798,7 @@ function Session({
             day: session.day,
             title: session.title,
           }}
-          name={`Ask the coach about this: ${sessionName(session)}`}
+          name={words.askAbout(sessionNameNow(session))}
         />
       </div>
       <SessionActions session={session} />
