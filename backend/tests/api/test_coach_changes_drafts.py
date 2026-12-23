@@ -720,3 +720,114 @@ def test_a_chat_request_to_move_a_session_is_the_editors_preview_and_changes_not
         )
     (change,) = changes(engine)
     assert (change.drafted_by, change.why) == (COACH, WHY)
+
+
+# --- in another language (decision D23; step 3 of the languages) ----------------------------------
+
+# A key session's reason and an easy one's, as the week of `fuller` holds them.
+REASONS_SAID = {
+    "en": {"One of the week's key sessions.", "Easy riding that brings the week to its load."},
+    "pt": {"Um dos treinos-chave da semana.", "Pedal leve que completa a carga da semana."},
+    "es": {
+        "Una de las sesiones clave de la semana.",
+        "Pedaleo suave que completa la carga de la semana.",
+    },
+}
+
+
+def reasons_of(side: dict[str, Any]) -> set[str]:
+    return {one["reason"]["sentence"] for one in side["sessions"]}
+
+
+def stored_results(
+    engine: Engine, athlete: uuid.UUID, conversation: uuid.UUID
+) -> list[dict[str, Any]]:
+    """The tools' results of a conversation, as their rows hold them."""
+    with Session(engine) as session:
+        messages = store.read_conversation(session, athlete, conversation).messages
+    return [json.loads(one.content) for message in messages for one in message.message.tool_results]
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_draft_read_in_another_language_is_there_with_its_reasons_worded(
+    api: TestClient, drafting: Drafting, engine: Engine, language: str
+) -> None:
+    """What is stored is English, and is compared in English when it is read."""
+    generated(api)
+    fuller(api, 2)
+    conversation = drafting.conversation()
+    replaced = draft_of(drafting, conversation, changes_draft([a_move(api)]))
+    row = draft_of(drafting, conversation, changes_draft([a_skip(api)], why=OTHER_WHY))
+    in_english = changes_shown(api, conversation)
+
+    api.headers["Accept-Language"] = language
+    drafts = changes_shown(api, conversation)
+
+    assert [(one["id"], one["standing"]) for one in drafts] == [
+        (str(replaced), "replaced"),
+        (str(row), "offered"),
+    ]
+    for one, english in zip(drafts, in_english, strict=True):
+        for side in ("before", "after"):
+            assert reasons_of(one[side]) == REASONS_SAID[language]
+            assert reasons_of(english[side]) == REASONS_SAID["en"]
+        # The commands and the coach's own words are nobody's to translate.
+        assert (one["commands"], one["why"]) == (english["commands"], english["why"])
+    for stored in stored_results(engine, drafting.athlete_id, conversation):
+        assert reasons_of(stored["draft"]["before"]) == REASONS_SAID["en"]
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_draft_used_in_another_language_is_written_as_in_english(
+    api: TestClient, drafting: Drafting, engine: Engine, language: str
+) -> None:
+    generated(api)
+    conversation = drafting.conversation()
+    older = draft_of(drafting, conversation, changes_draft([a_move(api)], why=OTHER_WHY))
+    row = draft_of(drafting, conversation, changes_draft([a_skip(api)]))
+    api.headers["Accept-Language"] = language
+
+    # Which draft is the newest is known in any language.
+    assert refused(use(api, conversation, older)) == (409, NEWER_DRAFT)
+    response = use(api, conversation, row)
+
+    assert response.status_code == 200, response.text
+    (change,) = changes(engine)
+    assert (change.drafted_by, change.why) == (COACH, WHY)
+    assert standing_of(api, conversation, row) == "used"
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_turn_asked_in_another_language_stores_english(
+    connected: TestClient, drafting: Drafting, engine: Engine, language: str
+) -> None:
+    api = connected
+    generated(api)
+    commands = [a_move(api)]
+    conversation = drafting.conversation()
+    standin = provide(
+        api.app,  # type: ignore[arg-type]
+        [
+            [
+                ToolCallReady(ToolCall("call-1", PROPOSE_CHANGES.name, changes_draft(commands))),
+                end("tool_use"),
+            ],
+            [TextPiece("Here is the move."), end()],
+        ],
+    )
+    api.headers["Accept-Language"] = language
+
+    asked = api.post(
+        messages_url(conversation),
+        json={"text": "Move my ride, please.", "client_id": str(uuid.uuid4())},
+    )
+
+    assert asked.status_code == 200, asked.text
+    (stored,) = stored_results(engine, drafting.athlete_id, conversation)
+    assert reasons_of(stored["draft"]["before"]) <= REASONS_SAID["en"]
+    # What the model was shown is what is stored.
+    (shown_to_it,) = [one for message in standin.calls[-1].messages for one in message.tool_results]
+    assert json.loads(shown_to_it.content) == stored
+    # And the athlete reads the draft in the language asked for.
+    (draft,) = changes_shown(api, conversation)
+    assert reasons_of(draft["before"]) <= REASONS_SAID[language]

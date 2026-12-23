@@ -7,15 +7,17 @@ import {
   type DriftAnswer,
   type SessionOutside,
 } from '../../api/publish'
+import { useWords } from '../../words/useLanguage'
 import type { ReturnFocus } from './answerFocus'
+import { outsideAnswerWords } from './outsideAnswerWords'
 import { outsideSentence } from './words'
 import styles from './planning.module.css'
 
-/** What the athlete answered so far, in words. */
-const ANSWERED: Record<DriftAnswer, string> = {
-  acknowledged: 'You acknowledged this.',
-  overwrite: 'Our version is sent at the next publish.',
-}
+/** What the athlete answered so far: the entry of its words. */
+const ANSWERED = {
+  acknowledged: 'acknowledgedGiven',
+  overwrite: 'overwriteGiven',
+} as const satisfies Record<DriftAnswer, string>
 
 type State =
   { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; error: unknown }
@@ -50,6 +52,7 @@ export function OutsideAnswers({
   takesAnswer: boolean
   returnFocus: ReturnFocus
 }) {
+  const words = useWords(outsideAnswerWords)
   const client = useQueryClient()
   const sentenceId = useId()
   const [state, setState] = useState<State>({ phase: 'idle' })
@@ -86,7 +89,7 @@ export function OutsideAnswers({
         {outsideSentence(outside)}
       </p>
       {outside.answer !== null && (
-        <p className={styles.says}>{ANSWERED[outside.answer]}</p>
+        <p className={styles.says}>{words[ANSWERED[outside.answer]]}</p>
       )}
       {takesAnswer && (
         <div className={styles.actionButtons}>
@@ -98,7 +101,7 @@ export function OutsideAnswers({
               disabled={sending}
               onClick={() => void answer('overwrite')}
             >
-              Overwrite at the next publish
+              {words.overwrite}
             </button>
           )}
           {outside.answer !== 'acknowledged' && (
@@ -109,7 +112,7 @@ export function OutsideAnswers({
               disabled={sending}
               onClick={() => void answer('acknowledged')}
             >
-              Acknowledge
+              {words.acknowledge}
             </button>
           )}
         </div>

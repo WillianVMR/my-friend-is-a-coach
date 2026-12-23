@@ -1,14 +1,9 @@
 import { useId } from 'react'
 import type { PlannedIntensity, PlannedZone } from '../../api/calendar'
-import type { Zone, ZoneVerdict } from '../../api/types'
 import { formatShare } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
-
-const ZONE_NAMES: Record<Zone, string> = {
-  low: 'Low',
-  moderate: 'Moderate',
-  high: 'High',
-}
+import { intensityWords, zoneVerdictWords, zoneWords } from './intensityWords'
 
 /**
  * A generated week's planned time in the three zones, as shares, each beside
@@ -27,16 +22,17 @@ const ZONE_NAMES: Record<Zone, string> = {
  */
 export function Intensity({
   intensity,
-  name = 'Planned intensity',
+  name,
 }: {
   intensity: PlannedIntensity
   name?: string
 }) {
   const id = useId()
+  const words = useWords(intensityWords)
   return (
     <div role="group" aria-labelledby={id} className={styles.intensity}>
       <p id={id} className={styles.sideName}>
-        {name}
+        {name ?? words.plannedIntensity}
       </p>
       <ul className={styles.zones}>
         {intensity.zones.map((zone) => (
@@ -51,8 +47,11 @@ export function Intensity({
 }
 
 function ZoneLine({ zone }: { zone: PlannedZone }) {
+  const words = useWords(intensityWords)
+  const names = useWords(zoneWords)
+  const verdicts = useWords(zoneVerdictWords)
   const { target, min, max, verdict } = zone
-  const name = ZONE_NAMES[zone.zone]
+  const name = names[zone.zone]
   const share = formatShare(zone.share)
   const seen = (
     <>
@@ -62,11 +61,14 @@ function ZoneLine({ zone }: { zone: PlannedZone }) {
   if (target === null || min === null || max === null || verdict === null) {
     return <li>{seen}</li>
   }
-  const aim = `aim ${formatShare(target)}, range ${formatShare(min)} to ${formatShare(max)}`
+  const aim = words.aim(formatShare(target), formatShare(min), formatShare(max))
+  // The verdict is the server's alone, in the range or which bound the zone
+  // misses by W-DIST's rule; the screen compares no number.
+  const judged = verdicts[verdict]
   return (
     <li className={styles.zoneLine}>
       <span className={styles.unseen}>
-        {`${name} ${share}, ${aim}, ${VERDICT_WORDS[verdict]}.`}
+        {words.heard(name, share, aim, judged)}
       </span>
       <span aria-hidden="true" className={styles.zone}>
         <span className={styles.zonePart}>{seen}</span>{' '}
@@ -78,7 +80,7 @@ function ZoneLine({ zone }: { zone: PlannedZone }) {
           className={`${styles.zonePart} ${styles.zoneAim} ${verdict === 'within' ? '' : styles.outside}`}
         >
           <Dot />
-          {VERDICT_WORDS[verdict]}
+          {judged}
         </span>
       </span>
     </li>
@@ -87,14 +89,3 @@ function ZoneLine({ zone }: { zone: PlannedZone }) {
 
 /** Between two parts of a line; out of sight where its part starts a line. */
 const Dot = () => <span className={styles.zoneDot}>· </span>
-
-/**
- * The server's verdict in the screen's words. The verdict is the server's
- * alone, in the range or which bound the zone misses by W-DIST's rule; the
- * screen compares no number.
- */
-const VERDICT_WORDS: Record<ZoneVerdict, string> = {
-  within: 'in the range',
-  below_min: 'below the range',
-  above_max: 'above the range',
-}

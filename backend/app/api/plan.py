@@ -128,6 +128,7 @@ from app.planner.stored import (
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
 from app.validation.week import long_key_ids
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
 
@@ -846,7 +847,7 @@ class SessionTest(BaseModel):
 
     marker: Marker
     # What to do once the test is done (`focus.AFTER_TEST`): nothing confirms itself.
-    after: str
+    after: Sentence
 
 
 class PlannedSessionDetail(PlanSession):

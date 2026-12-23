@@ -1,0 +1,58 @@
+# The Calendar: readiness, a target not shown, and the refusals of the period and of an
+# activity's page.
+
+# app/athlete/recovery.py: one for each flag, joined by one space when there are several.
+# A joined sentence is an entry of its own, and its wording is that of its parts, joined
+# the same way.
+- en: "HRV below your usual range."
+  pt: "HRV abaixo da sua faixa habitual."
+  es: "HRV por debajo de tu rango habitual."
+- en: "Resting heart rate above your usual range."
+  pt: "Frequência cardíaca em repouso acima da sua faixa habitual."
+  es: "Frecuencia cardíaca en reposo por encima de tu rango habitual."
+- en: "Last night's sleep more than 90 minutes below your usual."
+  pt: "Sono da última noite mais de 90 minutos abaixo do seu habitual."
+  es: "Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+- en: "HRV below your usual range. Resting heart rate above your usual range."
+  pt: "HRV abaixo da sua faixa habitual. Frequência cardíaca em repouso acima da sua faixa habitual."
+  es: "HRV por debajo de tu rango habitual. Frecuencia cardíaca en reposo por encima de tu rango habitual."
+- en: "HRV below your usual range. Last night's sleep more than 90 minutes below your usual."
+  pt: "HRV abaixo da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual."
+  es: "HRV por debajo de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+- en: "Resting heart rate above your usual range. Last night's sleep more than 90 minutes below your usual."
+  pt: "Frequência cardíaca em repouso acima da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual."
+  es: "Frecuencia cardíaca en reposo por encima de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+- en: "HRV below your usual range. Resting heart rate above your usual range. Last night's sleep more than 90 minutes below your usual."
+  pt: "HRV abaixo da sua faixa habitual. Frequência cardíaca em repouso acima da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual."
+  es: "HRV por debajo de tu rango habitual. Frecuencia cardíaca en reposo por encima de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+- en: "No signal outside your usual range."
+  pt: "Nenhum sinal fora da sua faixa habitual."
+  es: "Ninguna señal fuera de tu rango habitual."
+- en: "Not enough data yet: a signal needs 21 days."
+  pt: "Ainda não há dados suficientes: um sinal precisa de 21 dias."
+  es: "Aún no hay datos suficientes: una señal necesita 21 días."
+- en: "No wellness data for today or yesterday."
+  pt: "Sem dados de bem-estar de hoje nem de ontem."
+  es: "Sin datos de bienestar de hoy ni de ayer."
+- en: "Decision support, not a medical judgment."
+  pt: "Apoio à decisão, não avaliação médica."
+  es: "Apoyo a la decisión, no una valoración médica."
+
+# app/api/calendar.py; the first refusal is app/api/stats.py's too
+- en: "The methodology file has changed since this week was planned, so its target is not shown."
+  pt: "O arquivo da metodologia mudou desde que esta semana foi planejada, por isso o alvo da semana não é mostrado."
+  es: "El archivo de la metodología ha cambiado desde que se planificó esta semana, por eso no se muestra el objetivo de la semana."
+- en: "The methodology this week was planned with is no longer installed, so its target is not shown."
+  pt: "A metodologia com que esta semana foi planejada não está mais instalada, por isso o alvo da semana não é mostrado."
+  es: "La metodología con la que se planificó esta semana ya no está instalada, por eso no se muestra el objetivo de la semana."
+- en: "The period ends before it starts"
+  pt: "O período termina antes de começar"
+  es: "El periodo termina antes de empezar"
+- en: "The period is longer than 92 days"
+  pt: "O período tem mais de 92 dias"
+  es: "El periodo tiene más de 92 días"
+
+# app/api/activities.py
+- en: "No such activity. It may be gone from Intervals.icu"
+  pt: "Atividade não encontrada. Talvez não esteja mais no Intervals.icu"
+  es: "Actividad no encontrada. Puede que ya no esté en Intervals.icu"

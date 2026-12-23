@@ -11,7 +11,6 @@ import { Problem } from '../components/Problem'
 import {
   formatActivityType,
   formatClock,
-  formatDay,
   formatDistance,
   formatDuration,
   formatHeartRate,
@@ -19,13 +18,22 @@ import {
   formatPace,
   formatTimeOfDay,
   formatWatts,
-  formatWeekday,
+  formatWeekdayAndDate,
 } from '../format'
 import { AskAboutThis } from '../layout/coach/AskAboutThis'
+import { frameWords } from '../layout/frameWords'
+import { wordsNow } from '../words/catalog'
+import { useWords } from '../words/useLanguage'
 import styles from './calendar/activity.module.css'
-import { UNPLANNED } from './calendar/match'
+import {
+  activityNumberWords,
+  activityPageWords,
+  flaggedStretchWords,
+} from './calendar/activityPageWords'
 import { PlannedAs } from './calendar/Matched'
+import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
+import { sharedCalendarWords } from './calendar/sharedCalendarWords'
 import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
 
@@ -42,6 +50,8 @@ import titles from './Screen.module.css'
  * say.
  */
 export function ActivityPage() {
+  const words = useWords(activityPageWords)
+  const shared = useWords(sharedCalendarWords)
   const { id = '' } = useParams()
   const asked = useActivity(id)
 
@@ -56,17 +66,17 @@ export function ActivityPage() {
           }
         >
           <span aria-hidden="true">{'‹'} </span>
-          Back to the calendar
+          {shared.backToCalendar}
         </Link>
       </p>
       {asked.isPending ? (
         <>
-          <h1 className={titles.title}>Activity</h1>
+          <h1 className={titles.title}>{words.activity}</h1>
           <Pending />
         </>
       ) : asked.isError ? (
         <>
-          <h1 className={titles.title}>Activity</h1>
+          <h1 className={titles.title}>{words.activity}</h1>
           <Problem
             error={asked.error}
             retrying={asked.isFetching}
@@ -80,38 +90,47 @@ export function ActivityPage() {
   )
 }
 
-/** The words that stand in for a title the device did not give. */
-const UNTITLED = 'Untitled'
-
 /** A stretch a stream check flagged (spec 7.4): what was wrong, and when. */
 function whatWasFlagged({
   kind,
   start_seconds: start,
   end_seconds: end,
 }: FlaggedStretch): string {
-  const when =
-    start === end
-      ? `at ${formatClock(start)}`
-      : `from ${formatClock(start)} to ${formatClock(end)}`
-  if (kind === 'power_spike') return `Power too high to be real ${when}.`
-  if (kind === 'hr_dropout') return `No heart rate was read ${when}.`
-  return `Nothing was recorded ${when}, while the distance went on.`
+  const words = wordsNow(flaggedStretchWords)
+  const [at, from] =
+    kind === 'power_spike'
+      ? [words.powerAt, words.powerFrom]
+      : kind === 'hr_dropout'
+        ? [words.heartRateAt, words.heartRateFrom]
+        : [words.gapAt, words.gapFrom]
+  return start === end
+    ? at(formatClock(start))
+    : from(formatClock(start), formatClock(end))
 }
 
 /** What a flagged stretch is left out of, as the server says. */
 function whatFollows({ left_out_of: leftOutOf }: FlaggedStretch): string {
+  const words = wordsNow(flaggedStretchWords)
   return leftOutOf.includes('power_curve')
-    ? 'Left out of the power curve, where it counts as no power.'
-    : 'Only marked: no number of ours depends on it yet.'
+    ? words.leftOutOfPowerCurve
+    : words.onlyMarked
 }
 
 function Detail({ activity }: { activity: ActivityDetail }) {
+  const words = useWords(activityPageWords)
+  const shared = useWords(sharedCalendarWords)
+  const { unplanned } = useWords(unpairedWords)
+  const { settings } = useWords(frameWords)
   const othersId = useId()
   const flaggedId = useId()
   const what = [
     formatActivityType(activity.type),
-    `${formatWeekday(activity.day)} ${formatDay(activity.day)}, ${formatTimeOfDay(activity.start_time, activity.timezone)}`,
-    activity.indoor === null ? null : activity.indoor ? 'Indoor' : 'Outdoor',
+    `${formatWeekdayAndDate(activity.day)}, ${formatTimeOfDay(activity.start_time, activity.timezone)}`,
+    activity.indoor === null
+      ? null
+      : activity.indoor
+        ? words.indoor
+        : words.outdoor,
     activity.device,
   ]
     .filter((part) => part !== null)
@@ -119,32 +138,33 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
   return (
     <>
-      <h1 className={titles.title}>{activity.name ?? UNTITLED}</h1>
+      <h1 className={titles.title}>{activity.name ?? shared.untitled}</h1>
       <p className={styles.what}>{what}</p>
       <AskAboutThis
         workout={{
           kind: 'activity',
           id: activity.id,
           day: activity.day,
-          title: activity.name ?? UNTITLED,
+          // English in every language, as the server's own word for it is.
+          title: activity.name ?? sharedCalendarWords.en.untitled,
         }}
         paragraph={styles.ask}
       />
       {/* No planned session it carried out, as the server says (spec 13.1). */}
       {activity.unplanned && (
         <p className={own.marks}>
-          <span>{UNPLANNED}</span>
+          <span>{unplanned}</span>
         </p>
       )}
       {!activity.counts && (
         <p role="note" className={styles.setAside}>
-          Not counted: another recording of this workout is.
+          {words.setAside}
         </p>
       )}
 
-      <div role="group" aria-label="Numbers" className={styles.section}>
+      <div role="group" aria-label={shared.numbers} className={styles.section}>
         <dl className={styles.numbers}>
-          {numbersOf(activity).map(({ name, value, theirs, theirsAs }) => (
+          {numbersOf(activity).map(({ name, value, theirs }) => (
             <div key={name} className={styles.number}>
               <dt>{name}</dt>
               <dd>
@@ -152,9 +172,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
                 {theirs !== undefined && (
                   <>
                     {' '}
-                    <span className={styles.theirs}>
-                      ({theirsAs ?? 'Intervals.icu'} {theirs})
-                    </span>
+                    <span className={styles.theirs}>{theirs}</span>
                   </>
                 )}
               </dd>
@@ -162,29 +180,21 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           ))}
         </dl>
         {loadsOnTwoFtps(activity) && (
-          <p className={styles.note}>
-            Intervals.icu worked its load out with its own FTP, so the two loads
-            differ where the FTPs do.
-          </p>
+          <p className={styles.note}>{words.twoFtps}</p>
         )}
         {paceLoadNotCounted(activity) && (
           <p className={styles.note}>
             {activity.sport === 'swim'
-              ? 'Our load from pace is not counted until your own CSS holds on this day. Set it under Settings.'
-              : 'Our load from pace is not counted until your own threshold pace holds on this day. Set it under Settings.'}
+              ? words.needsCss(settings)
+              : words.needsThresholdPace(settings)}
           </p>
         )}
         {activity.hr_load_counts === false && (
-          <p className={styles.note}>
-            Our load from heart rate is not counted until your own LTHR and
-            maximum heart rate hold on this day. Set them under Settings.
-          </p>
+          <p className={styles.note}>{words.needsHeartRates(settings)}</p>
         )}
         {loadsOnTwoPaces(activity) && (
           <p className={styles.note}>
-            {activity.sport === 'swim'
-              ? 'Intervals.icu worked its load from pace out with its own CSS, so the two loads differ where the two CSS values do.'
-              : 'Intervals.icu worked its load from pace out with its own threshold pace, so the two loads differ where the threshold paces do.'}
+            {activity.sport === 'swim' ? words.twoCss : words.twoThresholdPaces}
           </p>
         )}
       </div>
@@ -195,12 +205,9 @@ function Detail({ activity }: { activity: ActivityDetail }) {
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>
           <h2 id={flaggedId} className={styles.heading}>
-            Flagged in the recording
+            {words.flaggedHeading}
           </h2>
-          <p className={styles.said}>
-            A check does not trust what was recorded here. Times are counted
-            from the start of the recording.
-          </p>
+          <p className={styles.said}>{words.flaggedNote}</p>
           <ul className={styles.flags}>
             {activity.flags.map((flag) => (
               <li key={`${flag.kind} ${flag.start_seconds}`}>
@@ -214,7 +221,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
       {activity.copies.length > 0 && (
         <section aria-labelledby={othersId} className={styles.section}>
           <h2 id={othersId} className={styles.heading}>
-            Other recordings of this workout
+            {words.otherRecordings}
           </h2>
           <ul className={styles.others}>
             {activity.copies.map((copy) => (
@@ -233,7 +240,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
             target="_blank"
             rel="noreferrer"
           >
-            Open at Intervals.icu
+            {words.openAtIntervals}
           </a>
         </p>
       )}
@@ -245,10 +252,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 interface NumberRow {
   name: string
   value: string
-  /** Intervals.icu's own for the same thing, set beside ours. */
+  /** Intervals.icu's own for the same thing, in the words that stand beside ours. */
   theirs?: string
-  /** What `theirs` is called beside ours, when it is not just Intervals.icu's. */
-  theirsAs?: string
 }
 
 /**
@@ -265,152 +270,154 @@ const isPaced = (activity: ActivityDetail) =>
  * server leaves those out (decision D3).
  */
 function numbersOf(activity: ActivityDetail): NumberRow[] {
+  const words = wordsNow(activityNumberWords)
+  const { fromIntervals } = wordsNow(sharedCalendarWords)
   const rows: NumberRow[] = []
   if (activity.moving_seconds !== null) {
     rows.push({
-      name: 'Moving time',
+      name: words.movingTime,
       value: formatDuration(activity.moving_seconds),
     })
   }
   if (activity.elapsed_seconds !== null) {
     rows.push({
-      name: 'Start to finish',
+      name: words.startToFinish,
       value: formatDuration(activity.elapsed_seconds),
     })
   }
   if (activity.distance_m !== null && activity.distance_m > 0) {
     rows.push({
-      name: 'Distance',
+      name: words.distance,
       value: formatDistance(activity.distance_m, activity.sport),
     })
   }
   // A run's pace and grade-adjusted pace, both the server's; a null shows nothing.
   if (activity.pace !== null) {
-    rows.push({ name: 'Pace', value: `${formatPace(activity.pace)}/km` })
+    rows.push({ name: words.pace, value: `${formatPace(activity.pace)}/km` })
   }
   if (activity.grade_adjusted_pace !== null) {
     rows.push({
-      name: 'Grade-adjusted pace',
+      name: words.gradeAdjustedPace,
       value: `${formatPace(activity.grade_adjusted_pace)}/km`,
     })
   }
   if (activity.average_heartrate !== null) {
     rows.push({
-      name: 'Average heart rate',
+      name: words.averageHeartRate,
       value: `${activity.average_heartrate} bpm`,
     })
   }
   if (activity.average_watts !== null) {
     rows.push({
-      name: 'Average power',
+      name: words.averagePower,
       value: formatWatts(activity.average_watts),
     })
   }
   if (activity.normalized_watts !== null) {
     rows.push({
-      name: 'Normalized power',
+      name: words.normalizedPower,
       value: formatWatts(activity.normalized_watts),
       theirs:
         activity.intervals_normalized_watts === null
           ? undefined
-          : formatWatts(activity.intervals_normalized_watts),
+          : words.beside(formatWatts(activity.intervals_normalized_watts)),
     })
   }
   if (activity.load !== null) {
     rows.push(
       activity.load_source === 'intervals'
         ? {
-            name: 'Load',
-            value: `${formatNumber(activity.load)}, from Intervals.icu`,
+            name: words.load,
+            value: `${formatNumber(activity.load)}${fromIntervals}`,
           }
         : activity.hr_load !== null
           ? {
               // Ours from heart rate, counted: Intervals.icu's load from heart
               // rate stands beside it, as its load from pace beside ours from pace.
-              name: 'Load',
+              name: words.load,
               value: formatNumber(activity.load),
               theirs:
                 activity.intervals_hr_load === null
                   ? undefined
-                  : formatNumber(activity.intervals_hr_load),
-              theirsAs: 'Intervals.icu’s load from heart rate',
+                  : words.besideFromHeartRate(
+                      formatNumber(activity.intervals_hr_load),
+                    ),
             }
           : isPaced(activity)
             ? {
                 // Never Intervals.icu's heart-rate load beside our load from pace.
-                name: 'Load',
+                name: words.load,
                 value: formatNumber(activity.load),
                 theirs:
                   activity.intervals_pace_load === null
                     ? undefined
-                    : formatNumber(activity.intervals_pace_load),
-                theirsAs: 'Intervals.icu’s load from pace',
+                    : words.besideFromPace(
+                        formatNumber(activity.intervals_pace_load),
+                      ),
               }
             : {
-                name: 'Load',
+                name: words.load,
                 value: formatNumber(activity.load),
                 theirs:
                   activity.intervals_load === null
                     ? undefined
-                    : formatNumber(activity.intervals_load),
+                    : words.beside(formatNumber(activity.intervals_load)),
               },
     )
   }
   if (paceLoadNotCounted(activity) && activity.pace_load !== null) {
     // Worked out with Intervals.icu's threshold: shown, not counted.
     rows.push({
-      name: 'Our load from pace',
+      name: words.ourLoadFromPace,
       value: formatNumber(activity.pace_load),
       theirs:
         activity.intervals_pace_load === null
           ? undefined
-          : formatNumber(activity.intervals_pace_load),
-      theirsAs: 'Intervals.icu’s load from pace',
+          : words.besideFromPace(formatNumber(activity.intervals_pace_load)),
     })
   }
   if (activity.hr_load !== null && activity.hr_load_counts === false) {
     // Worked out on Intervals.icu's heart rates: shown, not counted. When it
     // counts, it is the load above and has no row of its own.
     rows.push({
-      name: 'Our load from heart rate',
+      name: words.ourLoadFromHeartRate,
       value: formatNumber(activity.hr_load),
       theirs:
         activity.intervals_hr_load === null
           ? undefined
-          : formatNumber(activity.intervals_hr_load),
-      theirsAs: 'Intervals.icu’s load from heart rate',
+          : words.besideFromHeartRate(formatNumber(activity.intervals_hr_load)),
     })
   }
   if (activity.ftp !== null) {
     rows.push({
-      name: 'FTP used',
-      value: `${formatWatts(activity.ftp)}${WHOSE[activity.ftp_source ?? 'none']}`,
+      name: words.ftpUsed,
+      value: `${formatWatts(activity.ftp)}${whose(activity.ftp_source, words.yours)}`,
     })
   }
   if (activity.threshold_pace !== null) {
     const swim = activity.sport === 'swim'
     rows.push({
-      name: swim ? 'CSS used' : 'Threshold pace used',
-      value: `${formatPace(activity.threshold_pace)}${swim ? '/100 m' : '/km'}${WHOSE[activity.threshold_pace_source ?? 'none']}`,
+      name: swim ? words.cssUsed : words.thresholdPaceUsed,
+      value: `${formatPace(activity.threshold_pace)}${swim ? '/100 m' : '/km'}${whose(activity.threshold_pace_source, words.yours)}`,
     })
   }
   if (activity.load_lthr !== null) {
     rows.push({
-      name: 'LTHR used',
-      value: `${formatHeartRate(activity.load_lthr)}${WHOSE[activity.hr_source ?? 'none']}`,
+      name: words.lthrUsed,
+      value: `${formatHeartRate(activity.load_lthr)}${whose(activity.hr_source, words.yours)}`,
     })
   }
   if (activity.load_max_hr !== null) {
     rows.push({
-      name: 'Maximum heart rate used',
-      value: `${formatHeartRate(activity.load_max_hr)}${WHOSE[activity.hr_source ?? 'none']}`,
+      name: words.maximumHeartRateUsed,
+      value: `${formatHeartRate(activity.load_max_hr)}${whose(activity.hr_source, words.yoursHeartRate)}`,
     })
   }
   if (activity.load_rest_hr !== null) {
     // Always the day's wellness record's, never a setting of anyone's.
     rows.push({
-      name: 'Resting heart rate used',
-      value: `${formatHeartRate(activity.load_rest_hr)}, from the day’s wellness`,
+      name: words.restingHeartRateUsed,
+      value: `${formatHeartRate(activity.load_rest_hr)}${words.fromWellness}`,
     })
   }
   return rows
@@ -418,13 +425,13 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
 
 /**
  * Whose the FTP, the threshold pace or the LTHR and maximum heart rate behind
- * a load was, as the server says.
+ * a load was, as the server says. `yours` is the row's own word for the
+ * athlete's, which agrees with what the row is about.
  */
-const WHOSE = {
-  ours: ', yours',
-  intervals: ', from Intervals.icu',
-  none: '',
-} as const
+function whose(source: 'ours' | 'intervals' | null, yours: string): string {
+  if (source === null) return ''
+  return source === 'ours' ? yours : wordsNow(sharedCalendarWords).fromIntervals
+}
 
 /**
  * Whether the page sets Intervals.icu's load beside ours while ours was
@@ -469,17 +476,19 @@ function loadsOnTwoPaces(activity: ActivityDetail): boolean {
 
 /** Another recording of the workout: what it is, and whether it is the one counted. */
 function Other({ copy, timeZone }: { copy: ActivityCopy; timeZone: string }) {
+  const words = useWords(activityPageWords)
+  const { untitled } = useWords(sharedCalendarWords)
   const what = [
     formatActivityType(copy.type),
     formatTimeOfDay(copy.start_time, timeZone),
     copy.device,
-    copy.counts ? 'Counted' : 'Not counted',
+    copy.counts ? words.counted : words.notCounted,
   ]
     .filter((part) => part !== null)
     .join(' · ')
   return (
     <li className={styles.other}>
-      <Link to={`/calendar/activity/${copy.id}`}>{copy.name ?? UNTITLED}</Link>{' '}
+      <Link to={`/calendar/activity/${copy.id}`}>{copy.name ?? untitled}</Link>{' '}
       <span>{what}</span>
     </li>
   )

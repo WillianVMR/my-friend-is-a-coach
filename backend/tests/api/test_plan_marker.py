@@ -233,3 +233,31 @@ def test_a_goal_whose_test_week_ends_today_has_not_passed() -> None:
     # The test week of Wednesday 6 January ends on Sunday the 10th.
     assert goal_changed(goal(date(2027, 1, 6)), None, date(2027, 1, 10)) is True
     assert goal_changed(goal(date(2027, 1, 6)), None, date(2027, 1, 11)) is False
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("language", "after"),
+    [
+        (
+            "pt",
+            "Depois do teste, sincronize e veja O que os pedais mostram, em Configurações:"
+            " só você confirma um limiar.",
+        ),
+        (
+            "es",
+            "Después del test, sincroniza y mira Lo que muestran las salidas en bici, en"
+            " Configuración: solo tú confirmas un umbral.",
+        ),
+    ],
+)
+def test_the_page_of_a_test_says_it_in_the_language_asked_for(
+    api: TestClient, engine: Engine, language: str, after: str
+) -> None:
+    week = a_test_week(engine)
+    api.headers["Accept-Language"] = language
+
+    test = the_session(api, week.short_intervals)
+
+    assert test["test"] == {"marker": "ftp", "after": after}
+    assert test["title"] == "FTP test, 20 minutes"

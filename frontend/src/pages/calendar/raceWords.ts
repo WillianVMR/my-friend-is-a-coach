@@ -5,6 +5,9 @@ import {
   formatSecondsChangeRange,
   formatShareRange,
 } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { raceDayWords } from './raceDayWords'
+import { thresholdShareWords } from './stepWords'
 
 /**
  * How a race day's targets are said (step B2 of stage 5), on its legs and in
@@ -46,12 +49,13 @@ export function rangeOf(target: RaceTarget): string | null {
 export function shareOf(target: RaceTarget): string {
   if (target.css_offset_s_per_100m !== null) {
     const [low, high] = target.css_offset_s_per_100m
-    return `CSS ${formatSecondsChangeRange(low, high)} per 100 m`
+    return wordsNow(raceDayWords).cssOffset(formatSecondsChangeRange(low, high))
   }
   if (target.share_of_anchor === null) return ''
   const [low, high] = target.share_of_anchor
-  const of = target.anchor === 'lthr' ? 'LTHR' : 'threshold speed'
-  return `${formatShareRange(low, high)} of ${of}`
+  return wordsNow(thresholdShareWords)[target.anchor](
+    formatShareRange(low, high),
+  )
 }
 
 /**
@@ -60,7 +64,9 @@ export function shareOf(target: RaceTarget): string {
  */
 export function powerOf(target: RaceTarget): string | null {
   if (target.power_share_of_ftp === null) return null
-  const share = `${formatShareRange(...target.power_share_of_ftp)} of FTP`
+  const share = wordsNow(thresholdShareWords).ftp(
+    formatShareRange(...target.power_share_of_ftp),
+  )
   return target.power_watts === null
     ? share
     : `${formatRange(target.power_watts[0], target.power_watts[1], ' W')} (${share})`

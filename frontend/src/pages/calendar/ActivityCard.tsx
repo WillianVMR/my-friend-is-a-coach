@@ -6,10 +6,13 @@ import {
   formatDuration,
   formatNumber,
   formatTimeOfDay,
-  formatWeekday,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
-import { matchWords, UNPLANNED } from './match'
+import { cardWords } from './cardWords'
+import { matchWords } from './match'
+import { unpairedWords } from './matchingWords'
+import { sharedCalendarWords } from './sharedCalendarWords'
 
 /**
  * One completed activity: what it was, its title, how long it took and its load.
@@ -48,8 +51,11 @@ export function ActivityCard({
   /** Whether the Calendar's answer names it unplanned. */
   unplanned: boolean
 }) {
+  const words = useWords(cardWords)
+  const shared = useWords(sharedCalendarWords)
+  const unpaired = useWords(unpairedWords)
   const plannedAs =
-    match === undefined ? null : `Planned as ${match.session_title}`
+    match === undefined ? null : words.plannedAs(match.session_title)
   const flagged = activity.flags.length > 0
   return (
     <li
@@ -68,7 +74,7 @@ export function ActivityCard({
             <span aria-hidden="true" className={styles.flagMark}>
               !
             </span>{' '}
-            <span className={styles.unseen}>{FLAGGED}</span>
+            <span className={styles.unseen}>{words.flagged}</span>
           </span>
         )}
       </span>
@@ -77,7 +83,7 @@ export function ActivityCard({
         to={`/calendar/activity/${activity.id}`}
         title={activity.name ?? undefined}
       >
-        {activity.name ?? 'Untitled'}
+        {activity.name ?? shared.untitled}
       </Link>
       <span className={styles.numbers}>
         {activity.seconds !== null && (
@@ -90,28 +96,30 @@ export function ActivityCard({
           )}
         {activity.load !== null && (
           <span>
-            Load {formatNumber(activity.load)}
+            {shared.load(formatNumber(activity.load))}
             {activity.load_source === 'intervals' &&
               (compact ? (
                 <>
                   <span aria-hidden="true">*</span>
-                  <span className={styles.unseen}>, from Intervals.icu</span>
+                  <span className={styles.unseen}>{shared.fromIntervals}</span>
                 </>
               ) : (
-                ', from Intervals.icu'
+                shared.fromIntervals
               ))}
           </span>
         )}
       </span>
       {!compact && flagged && (
-        <span className={styles.flaggedWords}>{FLAGGED}</span>
+        <span className={styles.flaggedWords}>{words.flagged}</span>
       )}
       {match !== undefined && (
         <span className={styles.matched}>
-          <span className={styles.matchMark}>{matchWords(match.kind)}</span>
+          <span className={styles.matchMark}>
+            {matchWords(match.kind, compact)}
+          </span>
           {match.adjacent && (
             <span className={styles.matchMark}>
-              Planned for {formatWeekday(match.session_day)}
+              {words.plannedFor(match.session_day)}
             </span>
           )}
           <span className={styles.plannedAs} title={plannedAs ?? undefined}>
@@ -121,15 +129,12 @@ export function ActivityCard({
       )}
       {unplanned && (
         <span className={styles.matched}>
-          <span className={styles.matchMark}>{UNPLANNED}</span>
+          <span className={styles.matchMark}>{unpaired.unplanned}</span>
         </span>
       )}
       {!activity.counts && (
-        <span className={styles.setAside}>Copy, not counted</span>
+        <span className={styles.setAside}>{words.copy}</span>
       )}
     </li>
   )
 }
-
-/** What a card says of a recording a stream check flagged part of (spec 7.4). */
-const FLAGGED = 'Part of the recording is flagged'

@@ -48,6 +48,8 @@ from starlette.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 from app.chat.loop import Done, Failed, Stopped, TurnEvent
+from app.words.languages import DEFAULT
+from app.words.wording import speaking
 
 logger = logging.getLogger("app.chat")
 
@@ -166,6 +168,13 @@ class TurnStream:
     # --- the worker thread ---
 
     def _work(self) -> None:
+        # The coach reads English and its turn is stored in English, whatever language the
+        # request asks for: said here, and not left to whether a thread takes the context
+        # of the one that starts it.
+        with speaking(DEFAULT):
+            self._run_to_its_end()
+
+    def _run_to_its_end(self) -> None:
         ended = False
         try:
             for event in self.run(self.stop.is_set):

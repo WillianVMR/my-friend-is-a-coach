@@ -10,6 +10,7 @@
  * and its day, and a range of days. Units are the same in every language.
  */
 
+import { activityTypeWords } from './activityTypeWords'
 import { wordsNow } from './words/catalog'
 import { formatWords } from './words/formatWords'
 import { inEachLanguage } from './words/intl'
@@ -326,6 +327,17 @@ const weekdayShortAndDay = inEachLanguage(
     }),
 )
 
+const weekdayShortAndDayInFull = inEachLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+)
+
 const monthFormat = inEachLanguage(
   (locale) =>
     new Intl.DateTimeFormat(locale, {
@@ -343,6 +355,14 @@ export function formatWeekday(day: string): string {
 /** The weekday of "2026-11-23" in full: Monday. */
 export function formatWeekdayInFull(day: string): string {
   return weekdayLong().format(dayToDate(day))
+}
+
+/**
+ * The weekday of "2026-11-23" as it is said inside a phrase: Monday, and in
+ * Portuguese "segunda", without the "-feira" of the full name.
+ */
+export function formatWeekdayAsSaid(day: string): string {
+  return formatWeekdayInFull(day).replace(/-feira$/, '')
 }
 
 /** "2026-11-23" in full: Monday 23 November 2026. */
@@ -364,6 +384,13 @@ export function formatDayOfWeek(day: string): string {
   const date = dayToDate(day)
   if (!inEnglish()) return weekdayShortAndDay().format(date)
   return `${weekdayShort().format(date)} ${dayAndMonth().format(date)}`
+}
+
+/** "2026-11-24" with its weekday, short, and its year: Tue 24 Nov 2026. */
+export function formatWeekdayAndDate(day: string): string {
+  const date = dayToDate(day)
+  if (!inEnglish()) return weekdayShortAndDayInFull().format(date)
+  return `${weekdayShort().format(date)} ${dayFormat().format(date)}`
 }
 
 /** The day of the month alone: 23. */
@@ -476,8 +503,14 @@ export function formatKilometres(km: number): string {
   return `${kilometresAsSent().format(km)} km`
 }
 
-/** Intervals.icu's name for a kind of activity, in words: VirtualRide as Virtual ride. */
+/**
+ * Intervals.icu's name for a kind of activity, in words: VirtualRide as
+ * Virtual ride. A kind `activityTypeWords` does not hold is said in English,
+ * from its code, in every language.
+ */
 export function formatActivityType(type: string): string {
+  const known = wordsNow(activityTypeWords)
+  if (Object.hasOwn(known, type)) return known[type as keyof typeof known]
   const words = type.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

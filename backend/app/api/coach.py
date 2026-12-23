@@ -79,6 +79,8 @@ from app.planner.brief import WeekBrief
 from app.planner.reads import next_week
 from app.planner.stored import brief_planned
 from app.settings import Settings
+from app.words.languages import DEFAULT
+from app.words.wording import speaking
 
 router = APIRouter(prefix="/api/v1", tags=["coach"], dependencies=[Depends(require_session)])
 
@@ -945,6 +947,21 @@ def _read(
         raise _not_found() from None
 
 
+def _found[Draft](
+    reader: Callable[[Sequence[store.StoredMessage]], tuple[Draft, ...]],
+    messages: Sequence[store.StoredMessage],
+) -> tuple[Draft, ...]:
+    """The drafts a reader of `app.chat.drafts` finds, read in English whatever language the
+    request asks for. Call the three readers through here alone.
+
+    A tool's result is stored in English, and a reader takes one for a draft only when it
+    is exactly what its model writes. A `Sentence` in it would be written in the request's
+    language, and the draft lost. What is found is worded when the answer is written.
+    """
+    with speaking(DEFAULT):
+        return reader(messages)
+
+
 def _detail(
     session: Session,
     athlete: Athlete,
@@ -957,9 +974,9 @@ def _detail(
     messages = conversation.messages
     standings = _standing_of(
         _Weeks(session, athlete, state.methodologies, state.threshold_tests, state.clock()),
-        drafts_of(messages),
-        sessions_drafts_of(messages),
-        changes_drafts_of(messages),
+        _found(drafts_of, messages),
+        _found(sessions_drafts_of, messages),
+        _found(changes_drafts_of, messages),
         {one.id: at for at, one in enumerate(messages)},
     )
     return ConversationDetail(
@@ -1112,7 +1129,7 @@ def generate_from_draft(
     with Session(state.engine) as session:
         athlete, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
-    found = drafts_of(messages)
+    found = _found(drafts_of, messages)
     place = next((at for at, one in enumerate(found) if one.id == draft_id), None)
     if place is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
@@ -1138,7 +1155,10 @@ def _the_newest(messages: Sequence[store.StoredMessage], draft_id: uuid.UUID) ->
     of any of the three kinds stands, by the one ordering the standings read (`_newest`)."""
     order = {one.id: at for at, one in enumerate(messages)}
     newest = _newest(
-        order, drafts_of(messages), sessions_drafts_of(messages), changes_drafts_of(messages)
+        order,
+        _found(drafts_of, messages),
+        _found(sessions_drafts_of, messages),
+        _found(changes_drafts_of, messages),
     )
     if newest != draft_id:
         raise HTTPException(status.HTTP_409_CONFLICT, NEWER_DRAFT)
@@ -1182,7 +1202,7 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
     with Session(state.engine) as session:
         theirs, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
-    found = sessions_drafts_of(messages)
+    found = _found(sessions_drafts_of, messages)
     draft = next((one for one in found if one.id == draft_id), None)
     if draft is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
@@ -1290,7 +1310,8 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
     with Session(state.engine) as session:
         theirs, conversation = _read(request, session, conversation_id)
     messages = conversation.messages
-    draft = next((one for one in changes_drafts_of(messages) if one.id == draft_id), None)
+    found = _found(changes_drafts_of, messages)
+    draft = next((one for one in found if one.id == draft_id), None)
     if draft is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
     _the_newest(messages, draft_id)

@@ -6,7 +6,6 @@ import type {
   SessionHrCeiling,
   SessionRepeat,
   SessionStep,
-  StepKind,
 } from '../../api/types'
 import {
   formatDistance,
@@ -15,7 +14,11 @@ import {
   formatPace,
   formatRange,
 } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import { useWords } from '../../words/useLanguage'
 import own from './planned.module.css'
+import { sharedCalendarWords, stepKindWords } from './sharedCalendarWords'
+import { confirmLthrWords, stepWords, thresholdShareWords } from './stepWords'
 
 /**
  * A planned session's steps with their targets, as the page of a planned
@@ -36,8 +39,9 @@ export function StepList({
   steps: (SessionStep | SessionRepeat)[]
   sport: PlannedSport
 }) {
+  const shared = useWords(sharedCalendarWords)
   return (
-    <ol aria-label="Steps" className={own.steps}>
+    <ol aria-label={shared.steps} className={own.steps}>
       {steps.map((item, index) =>
         'count' in item ? (
           <Repeat key={index} repeat={item} sport={sport} />
@@ -49,36 +53,16 @@ export function StepList({
   )
 }
 
-/** What a step is for, in words: the screen's, not the server's. */
-const KIND_WORDS: Record<StepKind, string> = {
-  warmup: 'Warm-up',
-  work: 'Work',
-  recovery: 'Recovery',
-  cooldown: 'Cool-down',
-}
-
 /**
- * The unit of a target, the threshold its percentage is of, and whether it is
- * a pace (seconds written as minutes and seconds), by its anchor. A step
- * against CSS has no percentage.
+ * The unit of a target and whether it is a pace (seconds written as minutes
+ * and seconds), by its anchor. A step against CSS has no percentage.
  */
-const ANCHORS: Record<Anchor, { unit: string; of: string; pace: boolean }> = {
-  ftp: { unit: ' W', of: 'FTP', pace: false },
-  lthr: { unit: ' bpm', of: 'LTHR', pace: false },
-  threshold_pace: { unit: '/km', of: 'threshold speed', pace: true },
-  css: { unit: '/100 m', of: 'CSS', pace: true },
+const ANCHORS: Record<Anchor, { unit: string; pace: boolean }> = {
+  ftp: { unit: ' W', pace: false },
+  lthr: { unit: ' bpm', pace: false },
+  threshold_pace: { unit: '/km', pace: true },
+  css: { unit: '/100 m', pace: true },
 }
-
-/** Whose LTHR a heart rate ceiling is below, by the session's sport, inside a sentence. */
-const WHOSE_LTHR: Record<PlannedSport, string> = {
-  bike: "the bike's",
-  run: "the run's",
-  swim: "the swim's",
-}
-
-/** "5 beats", or "1 beat". */
-const beatsInWords = (beats: number) =>
-  `${beats} ${beats === 1 ? 'beat' : 'beats'}`
 
 /**
  * A heart rate ceiling in words (the Norwegian step of stage 3): its beats
@@ -92,19 +76,17 @@ function HrCeilingLine({
   ceiling: SessionHrCeiling
   sport: PlannedSport
 }) {
-  const below = beatsInWords(ceiling.below_lthr)
-  return ceiling.beats === null ? (
+  const words = useWords(stepWords)
+  const confirm = useWords(confirmLthrWords)[sport]
+  const { settings } = useWords(frameWords)
+  return (
     <p className={own.ceiling}>
-      Heart rate at least {below} below your LTHR.{' '}
-      <Link to="/settings#thresholds">
-        Confirm {WHOSE_LTHR[sport]} LTHR in Settings
-      </Link>{' '}
-      to see it in beats.
-    </p>
-  ) : (
-    <p className={own.ceiling}>
-      Heart rate at or below {formatHeartRate(ceiling.beats)} ({below} below
-      LTHR).
+      {ceiling.beats === null
+        ? words.ceilingBelow(
+            ceiling.below_lthr,
+            <Link to="/settings#thresholds">{confirm(settings)}</Link>,
+          )
+        : words.ceilingAt(formatHeartRate(ceiling.beats), ceiling.below_lthr)}
     </p>
   )
 }
@@ -126,7 +108,9 @@ function Step({
   sport: PlannedSport
   ceiling?: boolean
 }) {
-  const { unit, of, pace } = ANCHORS[step.anchor]
+  const kinds = useWords(stepKindWords)
+  const shareOf = useWords(thresholdShareWords)[step.anchor]
+  const { unit, pace } = ANCHORS[step.anchor]
   const [low, high] = step.target
   // A pace's ends come from the server, the faster first.
   const target = pace
@@ -136,7 +120,7 @@ function Step({
     : formatRange(low, high, unit)
   return (
     <li className={own.step}>
-      <span className={own.kind}>{KIND_WORDS[step.kind]}</span>
+      <span className={own.kind}>{kinds[step.kind]}</span>
       {' · '}
       {step.metres === null
         ? formatDuration(step.seconds)
@@ -148,7 +132,7 @@ function Step({
         <>
           {' · '}
           <span className={own.share}>
-            {formatRange(step.percent[0], step.percent[1], '%')} of {of}
+            {shareOf(formatRange(step.percent[0], step.percent[1], '%'))}
           </span>
         </>
       )}

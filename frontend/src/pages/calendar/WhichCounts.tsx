@@ -9,7 +9,10 @@ import {
 import { explain } from '../../api/explain'
 import { syncStatusKey } from '../../api/sync'
 import { thresholdProposalsKey } from '../../api/thresholds'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
+import { whichCountsWords } from './whichCountsWords'
 
 /**
  * The athlete's word on a recording and its copies (spec 7.3).
@@ -28,6 +31,7 @@ import styles from './activity.module.css'
  * read the recordings that count.
  */
 export function WhichCounts({ activity }: { activity: ActivityDetail }) {
+  const words = useWords(whichCountsWords)
   const headingId = useId()
   const client = useQueryClient()
   const [sending, setSending] = useState(false)
@@ -60,7 +64,7 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Which recording counts
+        {words.whichCounts}
       </h2>
       <p className={styles.said}>{whatWasSaid(activity)}</p>
       <div className={styles.choices}>
@@ -72,7 +76,7 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
               disabled={sending}
               onClick={() => void say('counts')}
             >
-              Count this one instead
+              {words.countThis}
             </button>
             <button
               type="button"
@@ -80,7 +84,7 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
               disabled={sending}
               onClick={() => void say('alone')}
             >
-              It is not a copy
+              {words.notACopy}
             </button>
           </>
         )}
@@ -91,7 +95,7 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
             disabled={sending}
             onClick={() => void say('rules')}
           >
-            Let the rules decide
+            {words.letTheRules}
           </button>
         )}
       </div>
@@ -106,13 +110,8 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
 
 /** Where things stand, in the athlete's own terms. */
 function whatWasSaid({ counts, choice }: ActivityDetail): string {
-  if (choice === 'alone') {
-    return 'You said this recording is no copy of anything, so it counts on its own.'
-  }
-  if (choice === 'counts') {
-    return counts
-      ? 'You chose this recording as the one that counts.'
-      : 'You chose this recording, and after it another one, which counts.'
-  }
-  return 'The rules count another recording of this workout. You can overrule them.'
+  const words = wordsNow(whichCountsWords)
+  if (choice === 'alone') return words.alone
+  if (choice === 'counts') return counts ? words.chosen : words.chosenBefore
+  return words.byTheRules
 }

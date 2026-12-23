@@ -43,6 +43,7 @@ from app.methodology.schema import Sport
 from app.planner import race
 from app.publishing.decide_race import LegPublished, Published, race_day_published
 from app.publishing.legs import stored_legs
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1", tags=["goals"], dependencies=[Depends(require_session)])
 
@@ -125,7 +126,7 @@ class RaceLeg(BaseModel):
     # lthr (the bike's), threshold_pace, run_lthr, css as they apply.
     missing: list[race.Threshold]
     # The fixed sentences that apply, in plain English with no number.
-    sentences: list[str]
+    sentences: list[Sentence]
     # Whether it is sent to Intervals.icu (step B2 of stage 5, part 2): `sent` as shown,
     # `changed` since it was sent, `not_sent` yet, `cannot` be sent, or `too_far`: the race
     # is not inside the window a publish sends.
@@ -133,7 +134,7 @@ class RaceLeg(BaseModel):
     # When it was last sent; null when never.
     published_at: datetime | None
     # The fixed sentence of the state, with no number.
-    published_sentence: str
+    published_sentence: Sentence
 
 
 class RaceStep(BaseModel):
@@ -160,7 +161,7 @@ class RaceWarmup(BaseModel):
     # In the order they are done, a repeat once with its count.
     steps: list[RaceStep | RaceRepeat]
     # The fixed sentences that apply.
-    sentences: list[str]
+    sentences: list[Sentence]
 
 
 class RaceDay(BaseModel):
@@ -180,7 +181,7 @@ class RaceDay(BaseModel):
     # In the order done, a triathlon's run before its swim; none for a leg with no row.
     warmups: list[RaceWarmup]
     # What the numbers rest on (`BASIS`).
-    basis: str
+    basis: Sentence
 
 
 class RaceGoal(race.RaceEvent, Protocol):
