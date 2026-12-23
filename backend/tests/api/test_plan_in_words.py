@@ -71,12 +71,12 @@ def test_what_stopped_a_week_and_a_brick_left_out_of_it(
             ),
             "pt": (
                 "Este brick ficou de fora: nenhuma janela do dia permite todos os esportes do"
-                " brick com espaço para eles, um treino-chave ocupou o dia ou a semana não tinha"
+                " brick com espaço para eles, um treino-chave ocupou o dia, ou a semana não tinha"
                 " espaço para o brick."
             ),
             "es": (
                 "Este brick quedó fuera: ninguna franja de su día permite todos sus deportes con"
-                " espacio para ellos, una sesión clave ocupó el día o la semana no tenía espacio"
+                " espacio para ellos, una sesión clave ocupó el día, o la semana no tenía espacio"
                 " para el brick."
             ),
         }[language]
@@ -176,7 +176,7 @@ def test_what_is_missing(
                 " dela. Sincronize primeiro."
             ),
             "no_ftp": "Não é possível planejar uma semana sem um FTP.",
-            "no_window": "Nenhuma janela do modelo semanal permite a bike.",
+            "no_window": "Nenhuma janela do modelo semanal permite bike.",
             "no_methodology": "Nenhuma metodologia foi escolhida.",
         },
         "es": {
@@ -261,14 +261,15 @@ def test_what_the_weekly_rules_changed(
             ],
             "pt": [
                 "A semana anterior ficou acima de 115% do alvo, por isso uma semana de construção"
-                " logo depois dela mira a carga já feita, sem aumento nessa única semana.",
-                "Há treinos suficientes que contam neste nível, por isso o nível sobe um.",
+                " logo depois dela tem como alvo a carga já feita, e só nessa semana não há"
+                " aumento.",
+                "Há treinos suficientes que contam neste nível, por isso você sobe um nível.",
             ],
             "es": [
                 "La semana anterior quedó por encima del 115\u00a0% de su objetivo, por eso una"
-                " semana de construcción justo después apunta a la carga ya hecha, sin aumento en"
-                " esa única semana.",
-                "Hay suficientes sesiones que cuentan en este nivel, por eso el nivel sube uno.",
+                " semana de construcción justo después toma como objetivo la carga ya hecha, y"
+                " solo en esa semana no hay aumento.",
+                "Hay suficientes sesiones que cuentan en este nivel, por eso subes un nivel.",
             ],
         }[language]
     # The plan keeps the English, whatever was asked.
@@ -349,8 +350,8 @@ def test_generate_refuses_a_week_already_planned(
         409,
         {
             "en": "That week is already planned. Generating it again replaces it",
-            "pt": "Essa semana já está planejada. Gerar de novo substitui a semana",
-            "es": "Esa semana ya está planificada. Generar de nuevo reemplaza la semana",
+            "pt": "Essa semana já está planejada. “Gerar de novo” substitui a semana",
+            "es": "Esa semana ya está planificada. «Generar de nuevo» reemplaza la semana",
         }[language],
     )
 
@@ -418,8 +419,8 @@ def test_generate_refuses_a_week_that_cannot_be_built(
             {"days": {"tue": []}},
             {
                 "en": "A day of the brief names at least one sport",
-                "pt": "Cada dia das orientações inclui pelo menos um esporte",
-                "es": "Cada día de las indicaciones incluye al menos un deporte",
+                "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
+                "es": "Cada día de las indicaciones debe incluir al menos un deporte",
             },
         ),
         (

@@ -2,8 +2,8 @@
 
 # app/api/plan.py: its shape
 - en: "A day of the brief names at least one sport"
-  pt: "Cada dia das orientações inclui pelo menos um esporte"
-  es: "Cada día de las indicaciones incluye al menos un deporte"
+  pt: "Cada dia das orientações precisa incluir pelo menos um esporte"
+  es: "Cada día de las indicaciones debe incluir al menos un deporte"
 - en: "That is not a brief a week can take"
   pt: "Uma semana não pode receber essas orientações"
   es: "Una semana no puede recibir esas indicaciones"
@@ -14,21 +14,21 @@
 # app/planner/brief.py: its check
 - en: "The load asked is more than this week may carry"
   pt: "A carga pedida é maior do que esta semana comporta"
-  es: "La carga pedida es mayor de la que esta semana admite"
+  es: "La carga pedida supera la que admite esta semana"
 - en: "The split names every sport of this week's plan, and no other"
-  pt: "A divisão por esporte inclui todos os esportes do plano desta semana, e nenhum outro"
-  es: "El reparto por deporte incluye todos los deportes del plan de esta semana, y ningún otro"
+  pt: "A divisão por esporte precisa incluir todos os esportes do plano desta semana, e nenhum outro"
+  es: "El reparto por deporte debe incluir todos los deportes del plan de esta semana, y ningún otro"
 
 # app/athlete/split.py, which Settings' refusals say too
 - en: "A sport's share is not on the split's steps"
-  pt: "A proporção de um esporte não segue os incrementos da divisão por esporte"
-  es: "La proporción de un deporte no sigue los incrementos del reparto por deporte"
+  pt: "O percentual de um esporte não é um múltiplo do passo da divisão por esporte"
+  es: "El porcentaje de un deporte no es múltiplo del paso del reparto por deporte"
 - en: "A sport's share is below the least a sport keeps"
-  pt: "A proporção de um esporte está abaixo do mínimo que um esporte mantém"
-  es: "La proporción de un deporte está por debajo del mínimo que un deporte conserva"
+  pt: "O percentual de um esporte está abaixo do mínimo para um esporte"
+  es: "El porcentaje de un deporte está por debajo del mínimo para un deporte"
 - en: "The shares of the split do not add up to the whole week"
-  pt: "As proporções da divisão por esporte não somam a semana inteira"
-  es: "Las proporciones del reparto por deporte no suman la semana entera"
+  pt: "Os percentuais da divisão por esporte não somam a semana inteira"
+  es: "Los porcentajes del reparto por deporte no suman la semana entera"
 
 # app/planner/brief.py
 - en: "A brick goes only on a brick day of this week"
@@ -84,8 +84,8 @@
   pt: "Esse esporte não tem treino longo nesta semana"
   es: "Ese deporte no tiene sesión larga esta semana"
 - en: "A long session's length is in steps, within what an easy session may last"
-  pt: "A duração de um treino longo segue incrementos, dentro do que um treino leve pode durar"
-  es: "La duración de una sesión larga sigue incrementos, dentro de lo que puede durar una sesión suave"
+  pt: "A duração de um treino longo vai em passos fixos, dentro do que um treino leve pode durar"
+  es: "La duración de una sesión larga va en pasos fijos, dentro de lo que puede durar una sesión suave"
 - en: "A long key session and a long session's length cannot both be set for one sport"
   pt: "Não é possível definir ao mesmo tempo, para um esporte, um treino-chave longo e a duração de um treino longo"
   es: "No se pueden definir a la vez, para un deporte, una sesión clave larga y la duración de una sesión larga"

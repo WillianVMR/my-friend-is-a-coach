@@ -1,8 +1,8 @@
 [
   {
     "en": "A day of the brief names at least one sport",
-    "pt": "Cada dia das orientações inclui pelo menos um esporte",
-    "es": "Cada día de las indicaciones incluye al menos un deporte"
+    "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
+    "es": "Cada día de las indicaciones debe incluir al menos un deporte"
   },
   {
     "en": "That is not a brief a week can take",
@@ -17,27 +17,27 @@
   {
     "en": "The load asked is more than this week may carry",
     "pt": "A carga pedida é maior do que esta semana comporta",
-    "es": "La carga pedida es mayor de la que esta semana admite"
+    "es": "La carga pedida supera la que admite esta semana"
   },
   {
     "en": "The split names every sport of this week's plan, and no other",
-    "pt": "A divisão por esporte inclui todos os esportes do plano desta semana, e nenhum outro",
-    "es": "El reparto por deporte incluye todos los deportes del plan de esta semana, y ningún otro"
+    "pt": "A divisão por esporte precisa incluir todos os esportes do plano desta semana, e nenhum outro",
+    "es": "El reparto por deporte debe incluir todos los deportes del plan de esta semana, y ningún otro"
   },
   {
     "en": "A sport's share is not on the split's steps",
-    "pt": "A proporção de um esporte não segue os incrementos da divisão por esporte",
-    "es": "La proporción de un deporte no sigue los incrementos del reparto por deporte"
+    "pt": "O percentual de um esporte não é um múltiplo do passo da divisão por esporte",
+    "es": "El porcentaje de un deporte no es múltiplo del paso del reparto por deporte"
   },
   {
     "en": "A sport's share is below the least a sport keeps",
-    "pt": "A proporção de um esporte está abaixo do mínimo que um esporte mantém",
-    "es": "La proporción de un deporte está por debajo del mínimo que un deporte conserva"
+    "pt": "O percentual de um esporte está abaixo do mínimo para um esporte",
+    "es": "El porcentaje de un deporte está por debajo del mínimo para un deporte"
   },
   {
     "en": "The shares of the split do not add up to the whole week",
-    "pt": "As proporções da divisão por esporte não somam a semana inteira",
-    "es": "Las proporciones del reparto por deporte no suman la semana entera"
+    "pt": "Os percentuais da divisão por esporte não somam a semana inteira",
+    "es": "Los porcentajes del reparto por deporte no suman la semana entera"
   },
   {
     "en": "A brick goes only on a brick day of this week",
@@ -121,8 +121,8 @@
   },
   {
     "en": "A long session's length is in steps, within what an easy session may last",
-    "pt": "A duração de um treino longo segue incrementos, dentro do que um treino leve pode durar",
-    "es": "La duración de una sesión larga sigue incrementos, dentro de lo que puede durar una sesión suave"
+    "pt": "A duração de um treino longo vai em passos fixos, dentro do que um treino leve pode durar",
+    "es": "La duración de una sesión larga va en pasos fijos, dentro de lo que puede durar una sesión suave"
   },
   {
     "en": "A long key session and a long session's length cannot both be set for one sport",
@@ -236,17 +236,17 @@
   },
   {
     "en": "No window of the weekly template allows the bike.",
-    "pt": "Nenhuma janela do modelo semanal permite a bike.",
+    "pt": "Nenhuma janela do modelo semanal permite bike.",
     "es": "Ninguna franja de la plantilla semanal permite la bici."
   },
   {
     "en": "No window of the weekly template allows the run.",
-    "pt": "Nenhuma janela do modelo semanal permite a corrida.",
-    "es": "Ninguna franja de la plantilla semanal permite la carrera."
+    "pt": "Nenhuma janela do modelo semanal permite corrida.",
+    "es": "Ninguna franja de la plantilla semanal permite la carrera a pie."
   },
   {
     "en": "No window of the weekly template allows the swim.",
-    "pt": "Nenhuma janela do modelo semanal permite a natação.",
+    "pt": "Nenhuma janela do modelo semanal permite natação.",
     "es": "Ninguna franja de la plantilla semanal permite la natación."
   },
   {
@@ -261,8 +261,8 @@
   },
   {
     "en": "The week's windows cannot hold the key sessions the methodology asks for and keep its rules between them.",
-    "pt": "As janelas da semana não conseguem acomodar os treinos-chave que a metodologia pede e manter as regras dela entre eles.",
-    "es": "Las franjas de la semana no pueden acoger las sesiones clave que pide la metodología y mantener sus reglas entre ellas."
+    "pt": "Nas janelas da semana não cabem os treinos-chave que a metodologia pede, respeitando as regras dela entre um e outro.",
+    "es": "En las franjas de la semana no caben las sesiones clave que pide la metodología respetando sus reglas entre una y otra."
   },
   {
     "en": "The long session asked does not fit this week.",
@@ -276,8 +276,8 @@
   },
   {
     "en": "That week is already planned. Generating it again replaces it.",
-    "pt": "Essa semana já está planejada. Gerar de novo substitui a semana.",
-    "es": "Esa semana ya está planificada. Generar de nuevo reemplaza la semana."
+    "pt": "Essa semana já está planejada. “Gerar de novo” substitui a semana.",
+    "es": "Esa semana ya está planificada. «Generar de nuevo» reemplaza la semana."
   },
   {
     "en": "Generate does not make that week now.",
@@ -291,8 +291,8 @@
   },
   {
     "en": "That week has begun. It is not generated again.",
-    "pt": "Essa semana já começou. Ela não é gerada de novo.",
-    "es": "Esa semana ya ha empezado. No se genera de nuevo."
+    "pt": "Essa semana já começou. Ela não pode mais ser gerada de novo.",
+    "es": "Esa semana ya empezó. Ya no se puede generar de nuevo."
   },
   {
     "en": "That week holds a locked session. Make it again around what is locked, or unlock it first.",
@@ -301,13 +301,13 @@
   },
   {
     "en": "The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week.",
-    "pt": "A semana anterior ficou acima de 115% do alvo, por isso uma semana de construção logo depois dela mira a carga já feita, sem aumento nessa única semana.",
-    "es": "La semana anterior quedó por encima del 115 % de su objetivo, por eso una semana de construcción justo después apunta a la carga ya hecha, sin aumento en esa única semana."
+    "pt": "A semana anterior ficou acima de 115% do alvo, por isso uma semana de construção logo depois dela tem como alvo a carga já feita, e só nessa semana não há aumento.",
+    "es": "La semana anterior quedó por encima del 115 % de su objetivo, por eso una semana de construcción justo después toma como objetivo la carga ya hecha, y solo en esa semana no hay aumento."
   },
   {
     "en": "Enough sessions at this level count, so the level goes up by one.",
-    "pt": "Há treinos suficientes que contam neste nível, por isso o nível sobe um.",
-    "es": "Hay suficientes sesiones que cuentan en este nivel, por eso el nivel sube uno."
+    "pt": "Há treinos suficientes que contam neste nível, por isso você sobe um nível.",
+    "es": "Hay suficientes sesiones que cuentan en este nivel, por eso subes un nivel."
   },
   {
     "en": "Intervals.icu is not connected: no API key is set for this account.",
@@ -636,8 +636,8 @@
   },
   {
     "en": "More easy riding would break the methodology's shares of time in each zone.",
-    "pt": "Mais pedal leve quebraria as proporções da metodologia para o tempo em cada zona.",
-    "es": "Más pedaleo suave incumpliría las proporciones de la metodología para el tiempo en cada zona."
+    "pt": "Mais pedal leve sairia das proporções da metodologia para o tempo em cada zona.",
+    "es": "Más pedaleo suave no respetaría las proporciones de la metodología para el tiempo en cada zona."
   },
   {
     "en": "More easy riding would raise fitness faster than the methodology allows.",
@@ -661,8 +661,8 @@
   },
   {
     "en": "More easy running would break the methodology's shares of time in each zone.",
-    "pt": "Mais corrida leve quebraria as proporções da metodologia para o tempo em cada zona.",
-    "es": "Más carrera suave incumpliría las proporciones de la metodología para el tiempo en cada zona."
+    "pt": "Mais corrida leve sairia das proporções da metodologia para o tempo em cada zona.",
+    "es": "Más carrera suave no respetaría las proporciones de la metodología para el tiempo en cada zona."
   },
   {
     "en": "More easy running would raise fitness faster than the methodology allows.",
@@ -686,8 +686,8 @@
   },
   {
     "en": "More easy swimming would break the methodology's shares of time in each zone.",
-    "pt": "Mais natação leve quebraria as proporções da metodologia para o tempo em cada zona.",
-    "es": "Más natación suave incumpliría las proporciones de la metodología para el tiempo en cada zona."
+    "pt": "Mais natação leve sairia das proporções da metodologia para o tempo em cada zona.",
+    "es": "Más natación suave no respetaría las proporciones de la metodología para el tiempo en cada zona."
   },
   {
     "en": "More easy swimming would raise fitness faster than the methodology allows.",
@@ -711,8 +711,8 @@
   },
   {
     "en": "More easy training would break the methodology's shares of time in each zone.",
-    "pt": "Mais treino leve quebraria as proporções da metodologia para o tempo em cada zona.",
-    "es": "Más entrenamiento suave incumpliría las proporciones de la metodología para el tiempo en cada zona."
+    "pt": "Mais treino leve sairia das proporções da metodologia para o tempo em cada zona.",
+    "es": "Más entrenamiento suave no respetaría las proporciones de la metodología para el tiempo en cada zona."
   },
   {
     "en": "More easy training would raise fitness faster than the methodology allows.",
@@ -721,8 +721,8 @@
   },
   {
     "en": "This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it.",
-    "pt": "Este brick ficou de fora: nenhuma janela do dia permite todos os esportes do brick com espaço para eles, um treino-chave ocupou o dia ou a semana não tinha espaço para o brick.",
-    "es": "Este brick quedó fuera: ninguna franja de su día permite todos sus deportes con espacio para ellos, una sesión clave ocupó el día o la semana no tenía espacio para el brick."
+    "pt": "Este brick ficou de fora: nenhuma janela do dia permite todos os esportes do brick com espaço para eles, um treino-chave ocupou o dia, ou a semana não tinha espaço para o brick.",
+    "es": "Este brick quedó fuera: ninguna franja de su día permite todos sus deportes con espacio para ellos, una sesión clave ocupó el día, o la semana no tenía espacio para el brick."
   },
   {
     "en": "This brick was left out: its day is an event's day or one of the lighter days before a B event.",
@@ -731,8 +731,8 @@
   },
   {
     "en": "This double threshold day was left out: the week had no room for two threshold sessions on that day, so it holds single sessions instead.",
-    "pt": "Este dia de limiar duplo ficou de fora: a semana não tinha espaço para dois treinos de limiar nesse dia, por isso tem treinos únicos em vez de duplos.",
-    "es": "Este día de doble umbral quedó fuera: la semana no tenía espacio para dos sesiones de umbral ese día, por eso tiene sesiones únicas en lugar de dobles."
+    "pt": "Este dia de limiar duplo ficou de fora: a semana não tinha espaço para dois treinos de limiar nesse dia, por isso tem treinos simples em vez de duplos.",
+    "es": "Este día de doble umbral quedó fuera: la semana no tenía espacio para dos sesiones de umbral ese día, por eso tiene sesiones simples en lugar de dobles."
   },
   {
     "en": "The test was left out: no window of the week has room for it, or it could not be planned within the week's rules.",

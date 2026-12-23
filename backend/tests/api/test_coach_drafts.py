@@ -914,7 +914,7 @@ FROM_THE_COACH = {
         "hours": "Mais pedal leve faria a semana passar das suas horas semanais.",
         "windows": "Não cabe mais pedal leve nas suas janelas de disponibilidade.",
         "distribution": (
-            "Mais pedal leve quebraria as proporções da metodologia para o tempo em cada zona."
+            "Mais pedal leve sairia das proporções da metodologia para o tempo em cada zona."
         ),
         "ramp": (
             "Mais pedal leve aumentaria o condicionamento mais rápido do que a metodologia permite."
@@ -925,7 +925,7 @@ FROM_THE_COACH = {
         "hours": "Más pedaleo suave haría que la semana superara tus horas semanales.",
         "windows": "No cabe más pedaleo suave en tus franjas de disponibilidad.",
         "distribution": (
-            "Más pedaleo suave incumpliría las proporciones de la metodología para el tiempo en"
+            "Más pedaleo suave no respetaría las proporciones de la metodología para el tiempo en"
             " cada zona."
         ),
         "ramp": (
@@ -964,8 +964,8 @@ def test_a_draft_generated_in_another_language_is_stored_as_in_english(
 @pytest.mark.parametrize(
     ("language", "said"),
     [
-        ("pt", "Essa semana já está planejada. Gerar de novo substitui a semana"),
-        ("es", "Esa semana ya está planificada. Generar de nuevo reemplaza la semana"),
+        ("pt", "Essa semana já está planejada. “Gerar de novo” substitui a semana"),
+        ("es", "Esa semana ya está planificada. «Generar de nuevo» reemplaza la semana"),
     ],
 )
 def test_a_draft_of_a_planned_week_is_refused_in_the_language_asked_for(
