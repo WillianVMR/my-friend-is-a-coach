@@ -90,9 +90,12 @@ IDS = tuple(one.id for one in planning_rules.OF_A_WEEK)
 CHECK = {one.id: one.check for one in planning_rules.OF_A_WEEK}
 LEAD: dict[Language, str] = {
     "en": f"{planning_week.NO_ENTRY} In the way: ",
-    "pt": ("Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: "),
+    "pt": (
+        "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: "
+    ),
     "es": (
-        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: "
+        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología."
+        " Lo que lo impide: "
     ),
 }
 

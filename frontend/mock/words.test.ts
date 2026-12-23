@@ -265,11 +265,11 @@ describe('the words of the server', () => {
     ],
     [
       'pt',
-      'Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: Pelo menos o mínimo de horas entre treinos-chave; Dias fortes seguidos dentro do máximo',
+      'Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: Pelo menos o mínimo de horas entre treinos-chave; Dias fortes seguidos dentro do máximo',
     ],
     [
       'es',
-      'Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: Al menos el mínimo de horas entre sesiones clave; Días fuertes seguidos dentro del máximo',
+      'Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo que lo impide: Al menos el mínimo de horas entre sesiones clave; Días fuertes seguidos dentro del máximo',
     ],
   ])('says what is in the way of a week the mock refuses, in %s', (...one) => {
     const [language, sentence] = one

@@ -221,9 +221,10 @@ def test_a_phase_that_holds_no_week(
 # Followed by the rules in the way.
 IN_THE_WAY = {
     "en": "No week that the windows can hold passes the methodology's rules. In the way: ",
-    "pt": "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: ",
+    "pt": "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: ",
     "es": (
-        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: "
+        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología."
+        " Lo que lo impide: "
     ),
 }
 

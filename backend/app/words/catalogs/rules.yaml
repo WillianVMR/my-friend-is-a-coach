@@ -6,8 +6,8 @@
 # app/planner/week.py and app/planner/plan.py: a week refused, or a phase that holds none, and
 # the checks in the way, joined by "; ". Its first sentence never stands alone.
 - en: "No week that the windows can hold passes the methodology's rules. In the way: {rules}."
-  pt: "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: {rules}."
-  es: "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: {rules}."
+  pt: "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: {rules}."
+  es: "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo que lo impide: {rules}."
 
 # W-DIST
 - en: "The week's share of low intensity time is below the methodology's minimum."
@@ -62,8 +62,8 @@
 
 # W-DOUBLE
 - en: "This day has more than two key sessions, and a double threshold day holds two."
-  pt: "Este dia tem mais de dois treinos-chave, e um dia de limiar duplo tem dois."
-  es: "Este día tiene más de dos sesiones clave, y un día de doble umbral tiene dos."
+  pt: "Este dia tem mais de dois treinos-chave, e um dia de limiar duplo só pode ter dois."
+  es: "Este día tiene más de dos sesiones clave, y un día de doble umbral solo puede tener dos."
 - en: "This key session shares its day with another key session, and only two threshold sessions may share a day."
   pt: "Este treino-chave divide o dia com outro treino-chave, e só dois treinos de limiar podem dividir um dia."
   es: "Esta sesión clave comparte el día con otra sesión clave, y solo dos sesiones de umbral pueden compartir un día."
@@ -77,8 +77,8 @@
   pt: "A semana tem mais dias de limiar duplo do que a metodologia permite."
   es: "La semana tiene más días de doble umbral de los que permite la metodología."
 - en: "Double threshold days hold two threshold sessions at their first level, far enough apart, and no more of them than the methodology allows"
-  pt: "Dias de limiar duplo com dois treinos de limiar no primeiro nível, com tempo suficiente entre eles, e não mais dias desses do que a metodologia permite"
-  es: "Días de doble umbral con dos sesiones de umbral en su primer nivel, con tiempo suficiente entre ellas, y no más días de ese tipo de los que permite la metodología"
+  pt: "Dias de limiar duplo têm dois treinos de limiar no primeiro nível deles, com tempo suficiente entre eles, e não há mais dias desse tipo do que a metodologia permite"
+  es: "Los días de doble umbral tienen dos sesiones de umbral en su primer nivel, con tiempo suficiente entre ellas, y no hay más días de ese tipo de los que permite la metodología"
 
 # W-HARDROW
 - en: "Too many hard days in a row: this day is one more than the methodology allows."
@@ -129,8 +129,8 @@
   pt: "Este treino ocupa uma proporção maior do tempo planejado da semana do que a metodologia permite para um treino longo."
   es: "Esta sesión ocupa una proporción mayor del tiempo planificado de la semana de la que permite la metodología para una sesión larga."
 - en: "No session that is not a key session is more than the methodology's share of the week's planned time"
-  pt: "Nenhum treino que não seja treino-chave acima da proporção da metodologia para o tempo planejado da semana"
-  es: "Ninguna sesión que no sea sesión clave por encima de la proporción de la metodología para el tiempo planificado de la semana"
+  pt: "Nenhum treino que não seja treino-chave ocupa mais do que a proporção do tempo planejado da semana que a metodologia permite"
+  es: "Ninguna sesión que no sea sesión clave ocupa más que la proporción del tiempo planificado de la semana que permite la metodología"
 
 # W-EVENT
 - en: "A key session on a lighter day before a B event: the days before the event hold no key session."
@@ -146,8 +146,8 @@
   pt: "Um treino-chave na semana seguinte a uma prova A: essa semana não pode ter treino-chave."
   es: "Una sesión clave en la semana siguiente a una prueba A: esa semana no puede tener ninguna sesión clave."
 - en: "The lighter days before a B event hold no key session, no brick and no session longer than its easy template's least, and the week after an A event holds no key session"
-  pt: "Dias mais leves antes de uma prova B sem treino-chave, sem brick e sem treino mais longo do que o mínimo do modelo de treino leve dele, e semana seguinte a uma prova A sem treino-chave"
-  es: "Días más suaves antes de una prueba B sin sesión clave, sin brick y sin sesión más larga que el mínimo de su plantilla de sesión suave, y semana siguiente a una prueba A sin sesión clave"
+  pt: "Os dias mais leves antes de uma prova B não têm treino-chave, brick nem treino mais longo do que o mínimo do modelo de treino leve dele, e a semana seguinte a uma prova A não tem treino-chave"
+  es: "Los días más suaves antes de una prueba B no tienen ninguna sesión clave, ningún brick ni ninguna sesión más larga que el mínimo de su plantilla de sesión suave, y la semana siguiente a una prueba A no tiene ninguna sesión clave"
 
 # S-WINDOW
 - en: "The athlete has no window on this session's day."
@@ -174,8 +174,8 @@
   pt: "Os trechos do brick deste dia não estão numerados a partir do primeiro, cada posição uma só vez, e um brick tem pelo menos dois."
   es: "Los segmentos del brick de este día no están numerados desde el primero, cada posición una sola vez, y un brick tiene al menos dos."
 - en: "The legs of this day's brick are not one of the kinds of brick, in race order."
-  pt: "Os trechos do brick deste dia não formam nenhum dos tipos de brick, na ordem de prova."
-  es: "Los segmentos del brick de este día no forman ninguno de los tipos de brick, en el orden de competición."
+  pt: "Os trechos do brick deste dia não formam nenhum dos tipos de brick, na ordem da prova."
+  es: "Los segmentos del brick de este día no forman ninguno de los tipos de brick, en el orden de la prueba."
 - en: "This leg of a brick does not start when the leg before it ends."
   pt: "Este trecho de um brick não começa quando o anterior termina."
   es: "Este segmento de un brick no empieza cuando termina el anterior."
@@ -189,8 +189,8 @@
   pt: "Este dia tem outro treino além do brick, e um dia de brick só pode ter o brick."
   es: "Este día tiene otra sesión además del brick, y un día de brick solo puede tener el brick."
 - en: "A brick's legs back to back in one window, in race order"
-  pt: "Trechos de um brick um logo depois do outro, dentro de uma mesma janela, na ordem de prova"
-  es: "Segmentos de un brick uno justo después del otro, dentro de una misma franja, en el orden de competición"
+  pt: "Trechos de um brick um logo depois do outro, dentro de uma mesma janela, na ordem da prova"
+  es: "Segmentos de un brick uno justo después del otro, dentro de una misma franja, en el orden de la prueba"
 
 # S-DAYMAX
 - en: "The day has more sessions than the lowest of its limits allows."
@@ -211,8 +211,8 @@
   pt: "Um pedal ao ar livre só pode ter alvos de frequência cardíaca."
   es: "Una salida en bici al aire libre solo puede tener objetivos de frecuencia cardíaca."
 - en: "Key bike power sessions on the trainer; outdoor rides use HR targets"
-  pt: "Treinos-chave de bike por potência no rolo; pedais ao ar livre com alvos de frequência cardíaca"
-  es: "Sesiones clave de bici por potencia en rodillo; salidas en bici al aire libre con objetivos de frecuencia cardíaca"
+  pt: "Treinos-chave de bike por potência no rolo; pedais ao ar livre usam alvos de frequência cardíaca"
+  es: "Sesiones clave de bici por potencia en rodillo; las salidas en bici al aire libre usan objetivos de frecuencia cardíaca"
 
 # S-LENGTH
 - en: "This session is shorter than its template allows."
@@ -222,8 +222,8 @@
   pt: "Este treino é mais longo do que o modelo dele permite."
   es: "Esta sesión es más larga de lo que permite su plantilla."
 - en: "A session of a fill template lasts within the template's least and most"
-  pt: "Duração entre o mínimo e o máximo do modelo em um treino que completa a semana"
-  es: "Duración entre el mínimo y el máximo de la plantilla en una sesión que completa la semana"
+  pt: "Um treino que completa a carga da semana dura entre o mínimo e o máximo do modelo dele"
+  es: "Una sesión que completa la carga de la semana dura entre el mínimo y el máximo de su plantilla"
 
 # S-TARGET. The snapshot is "os limiares guardados" / "los umbrales guardados"; a step's anchor,
 # its "limiar de referência" / "umbral de referencia".
@@ -261,8 +261,8 @@
   pt: "O alvo de ritmo desta etapa é mais lento do que o ritmo mais lento que um alvo pode ter."
   es: "El objetivo de ritmo de este paso es más lento que el ritmo más lento que puede tener un objetivo."
 - en: "The time of this step by distance is not what its distance takes at its pace."
-  pt: "O tempo desta etapa por distância não é o que a distância dela leva no ritmo dela."
-  es: "El tiempo de este paso por distancia no es el que lleva su distancia a su ritmo."
+  pt: "O tempo desta etapa, definida por distância, não é o que essa distância leva no ritmo da etapa."
+  es: "El tiempo de este paso, definido por distancia, no es el que lleva recorrer esa distancia al ritmo del paso."
 - en: "This step's heart rate ceiling is not what its snapshot gives."
   pt: "O teto de frequência cardíaca desta etapa não é o que resulta dos limiares guardados com o treino."
   es: "El techo de frecuencia cardíaca de este paso no es el que resulta de los umbrales guardados con la sesión."
