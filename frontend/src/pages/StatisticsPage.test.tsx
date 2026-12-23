@@ -640,6 +640,7 @@ describe('the group of the data checks', () => {
 
   const CHARTS = [
     '/api/v1/athlete/thresholds',
+    '/api/v1/stats/compliance?weeks=12',
     '/api/v1/stats/load?sport=all',
     '/api/v1/stats/power-curve',
     '/api/v1/stats/volume?weeks=12',
@@ -655,6 +656,7 @@ describe('the group of the data checks', () => {
       'Thresholds over time',
       'Fitness, fatigue and form',
       'Volume',
+      'Sessions done as planned',
       'Power curve',
     ]) {
       const section = await screen.findByRole('region', { name })
@@ -688,6 +690,7 @@ describe('the group of the data checks', () => {
       'Thresholds over time',
       'Fitness, fatigue and form',
       'Volume',
+      'Sessions done as planned',
       'Power curve',
       'Data checks',
     ])

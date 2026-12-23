@@ -3,6 +3,7 @@ import { getJson } from './http'
 import { whenAwake } from './wake'
 
 import type {
+  Compliance,
   DataCheck,
   LoadSeries,
   PowerCurve,
@@ -20,6 +21,8 @@ import type {
 
 export type {
   Agreement,
+  Compliance,
+  ComplianceWeek,
   Count,
   CurveDuration,
   CurvePoint,
@@ -42,6 +45,7 @@ export type {
   RidesCheck,
   RunsAndSwimsCheck,
   SeriesName,
+  SessionCounts,
   Volume,
   VolumeSport,
   VolumeWeek,
@@ -73,6 +77,22 @@ export function useVolume(
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<Volume>(`/api/v1/stats/volume?weeks=${weeks}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** How many planned sessions of the last `weeks` weeks were done as planned, of the same weeks. */
+export function useCompliance(
+  weeks: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'compliance', weeks],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<Compliance>(`/api/v1/stats/compliance?weeks=${weeks}`),
         signal,
       ),
     ...options,
