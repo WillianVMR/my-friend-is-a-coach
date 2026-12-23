@@ -7,35 +7,31 @@ import type {
   SessionDone,
   SessionWork,
   SessionWorkUnmeasured,
-  WorkChannel,
 } from '../../api/types'
 import {
-  formatDay,
   formatDuration,
   formatDurationToTheSecond,
   formatHeartRate,
   formatNumber,
   formatShare,
-  formatWeekday,
+  formatWeekdayAndDate,
   formatWeekdayAndDay,
 } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
 import { matchWords, ratioWords } from './match'
+import { matchedWords, workChannelWords } from './matchedWords'
 import own from './planned.module.css'
-
-/** The words that stand in for a title the device did not give. */
-const UNTITLED = 'Untitled'
+import { sharedCalendarWords } from './sharedCalendarWords'
 
 /** "of 1 h 3 min planned, 95.2%": the planned number, and the server's ratio when it gave one. */
 function ofPlanned(planned: string, ratio: number | null): string {
+  const words = wordsNow(matchedWords)
   const percent = ratioWords(ratio)
-  return `of ${planned} planned${percent === null ? '' : `, ${percent}`}`
-}
-
-/** "95.2% done", or nothing when the server gave no ratio. */
-function doneShare(ratio: number | null): string | null {
-  const percent = ratioWords(ratio)
-  return percent === null ? null : `${percent} done`
+  return percent === null
+    ? words.ofPlanned(planned)
+    : words.ofPlannedWithShare(planned, percent)
 }
 
 /**
@@ -57,19 +53,20 @@ export function WhatWasDone({
   seconds: number
   load: number
 }) {
+  const words = useWords(matchedWords)
+  const shared = useWords(sharedCalendarWords)
   const headingId = useId()
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        What was done
+        {words.whatWasDone}
       </h2>
       <p className={own.done}>
         <Link to={`/calendar/activity/${done.activity_id}`}>
-          {done.activity_name ?? UNTITLED}
+          {done.activity_name ?? shared.untitled}
         </Link>{' '}
         <span className={styles.theirs}>
-          {formatWeekday(done.activity_day)} {formatDay(done.activity_day)},{' '}
-          {done.start}
+          {formatWeekdayAndDate(done.activity_day)}, {done.start}
         </span>
       </p>
       <p className={own.marks}>
@@ -77,16 +74,15 @@ export function WhatWasDone({
       </p>
       {done.adjacent && (
         <p className={styles.said}>
-          Done on {formatWeekdayAndDay(done.activity_day)}, not on the day it
-          was planned for.
+          {words.doneOn(formatWeekdayAndDay(done.activity_day))}
         </p>
       )}
       <dl className={styles.numbers}>
         <div className={styles.number}>
-          <dt>Time done</dt>
+          <dt>{words.timeDone}</dt>
           <dd>
             {done.seconds === null
-              ? 'Not recorded'
+              ? words.timeNotRecorded
               : formatDuration(done.seconds)}{' '}
             <span className={`${styles.theirs} ${own.ofPlanned}`}>
               {ofPlanned(formatDuration(seconds), done.time_ratio)}
@@ -94,35 +90,35 @@ export function WhatWasDone({
           </dd>
         </div>
         <div className={styles.number}>
-          <dt>Load done</dt>
+          <dt>{words.loadDone}</dt>
           <dd>
             {done.load === null
-              ? 'None'
-              : `${formatNumber(done.load)}${done.load_source === 'intervals' ? ', from Intervals.icu' : ''}`}{' '}
+              ? words.noLoad
+              : `${formatNumber(done.load)}${done.load_source === 'intervals' ? shared.fromIntervals : ''}`}{' '}
             <span className={`${styles.theirs} ${own.ofPlanned}`}>
               {ofPlanned(formatNumber(load), done.load_ratio)}
             </span>
           </dd>
         </div>
         {done.work !== null ? (
-          <Row name="Work in range" wide>
+          <Row name={words.workInRange} wide>
             <WorkInRange work={done.work} />
           </Row>
         ) : (
           done.work_unmeasured !== null && (
-            <Row name="Work in range" wide>
-              <Unsaid verdict="Not measured." why={done.work_unmeasured} />
+            <Row name={words.workInRange} wide>
+              <Unsaid verdict={words.notMeasured} why={done.work_unmeasured} />
             </Row>
           )
         )}
         {done.ceiling !== null ? (
-          <Row name="Heart rate ceiling">
+          <Row name={shared.heartRateCeiling}>
             <CeilingChecked ceiling={done.ceiling} />
           </Row>
         ) : (
           done.ceiling_unchecked !== null && (
-            <Row name="Heart rate ceiling">
-              <Unsaid verdict="Not checked." why={done.ceiling_unchecked} />
+            <Row name={shared.heartRateCeiling}>
+              <Unsaid verdict={words.notChecked} why={done.ceiling_unchecked} />
             </Row>
           )
         )}
@@ -157,13 +153,6 @@ const time = (seconds: number) => (
   <span className={own.whole}>{formatDurationToTheSecond(seconds)}</span>
 )
 
-/** What the work's target was read against, said once beside the row. */
-const CHANNEL_WORDS: Record<WorkChannel, string> = {
-  power: 'by power, as a 30-second mean',
-  pace: 'by pace',
-  heart_rate: 'by heart rate',
-}
-
 /**
  * The planned work time against its target range (stage 4 step 3): the time
  * in range of the planned work time with the server's share, what it was read
@@ -171,29 +160,31 @@ const CHANNEL_WORDS: Record<WorkChannel, string> = {
  * when it is not zero. Every number is the server's, the rest included.
  */
 function WorkInRange({ work }: { work: SessionWork }) {
+  const words = useWords(matchedWords)
+  const channels = useWords(workChannelWords)
   const parts: [string, number][] = [
-    ['Below the range', work.below],
-    ['Above the range', work.above],
-    ['Not done or not read', work.rest],
+    [words.belowRange, work.below],
+    [words.aboveRange, work.above],
+    [words.notDone, work.rest],
   ]
   return (
     <>
       {time(work.in_range)}{' '}
       <span className={`${styles.theirs} ${own.ofPlanned}`}>
-        of {time(work.seconds)}, {formatShare(work.in_share)}
+        {words.ofWork(time(work.seconds), formatShare(work.in_share))}
       </span>{' '}
       <span className={`${styles.theirs} ${own.ofPlanned}`}>
         {/* By which pace a run's work was read: the server's sentence as sent. */}
         {work.pace_read === null
-          ? CHANNEL_WORDS[work.channel]
+          ? channels[work.channel]
           : work.pace_read.sentence}
       </span>
       {parts
         .filter(([, seconds]) => seconds !== 0)
-        .map(([words, seconds]) => (
-          <span key={words} className={own.part}>
+        .map(([name, seconds]) => (
+          <span key={name} className={own.part}>
             {' '}
-            {words} {time(seconds)}
+            {name} {time(seconds)}
           </span>
         ))}
     </>
@@ -206,16 +197,20 @@ function WorkInRange({ work }: { work: SessionWork }) {
  * share of the work. "Over." is said, never shown by color alone.
  */
 function CeilingChecked({ ceiling }: { ceiling: SessionCeiling }) {
-  const above =
-    ceiling.beats === null
-      ? 'above the ceiling'
-      : `above ${formatHeartRate(ceiling.beats)}`
+  const words = useWords(matchedWords)
+  const above = time(ceiling.above)
+  const share = formatShare(ceiling.share_above)
   return (
     <>
-      {ceiling.over ? <strong className={own.over}>Over.</strong> : 'Held.'}{' '}
+      {ceiling.over ? (
+        <strong className={own.over}>{words.over}</strong>
+      ) : (
+        words.held
+      )}{' '}
       <span className={`${styles.theirs} ${own.ofPlanned}`}>
-        {time(ceiling.above)} {above}, {formatShare(ceiling.share_above)} of the
-        work
+        {ceiling.beats === null
+          ? words.aboveCeiling(above, share)
+          : words.aboveBeats(above, formatHeartRate(ceiling.beats), share)}
       </span>
     </>
   )
@@ -247,21 +242,21 @@ function Unsaid({
  * for the day before or after says that day plainly.
  */
 export function PlannedAs({ planned }: { planned: ActivityPlanned }) {
+  const words = useWords(matchedWords)
   const headingId = useId()
-  const timeDone = doneShare(planned.time_ratio)
-  const loadDone = doneShare(planned.load_ratio)
+  const timeDone = ratioWords(planned.time_ratio)
+  const loadDone = ratioWords(planned.load_ratio)
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Planned as
+        {words.plannedAs}
       </h2>
       <p className={own.done}>
         <Link to={`/calendar/planned/${planned.session_id}`}>
           {planned.session_title}
         </Link>{' '}
         <span className={styles.theirs}>
-          {formatWeekday(planned.session_day)} {formatDay(planned.session_day)},{' '}
-          {planned.start}
+          {formatWeekdayAndDate(planned.session_day)}, {planned.start}
         </span>
       </p>
       <p className={own.marks}>
@@ -269,34 +264,33 @@ export function PlannedAs({ planned }: { planned: ActivityPlanned }) {
       </p>
       {planned.adjacent && (
         <p className={styles.said}>
-          Planned for {formatWeekdayAndDay(planned.session_day)}, not for the
-          day it was done.
+          {words.plannedFor(formatWeekdayAndDay(planned.session_day))}
         </p>
       )}
       <dl className={styles.numbers}>
         <div className={styles.number}>
-          <dt>Time planned</dt>
+          <dt>{words.timePlanned}</dt>
           <dd>
             {formatDuration(planned.seconds)}
             {timeDone !== null && (
               <>
                 {' '}
                 <span className={`${styles.theirs} ${own.ofPlanned}`}>
-                  {timeDone}
+                  {words.shareOfTimeDone(timeDone)}
                 </span>
               </>
             )}
           </dd>
         </div>
         <div className={styles.number}>
-          <dt>Load planned</dt>
+          <dt>{words.loadPlanned}</dt>
           <dd>
             {formatNumber(planned.load)}
             {loadDone !== null && (
               <>
                 {' '}
                 <span className={`${styles.theirs} ${own.ofPlanned}`}>
-                  {loadDone}
+                  {words.shareOfLoadDone(loadDone)}
                 </span>
               </>
             )}
