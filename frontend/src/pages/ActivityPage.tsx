@@ -211,7 +211,12 @@ function Detail({ activity }: { activity: ActivityDetail }) {
       {/* The planned session it carried out (spec 13.1); nothing when none. */}
       {activity.planned !== null && <PlannedAs planned={activity.planned} />}
 
-      <Recording key={activity.id} id={activity.id} sport={activity.sport} />
+      {/* A key of its own: Remove this upload, beside it, has the id alone. */}
+      <Recording
+        key={`recording ${activity.id}`}
+        id={activity.id}
+        sport={activity.sport}
+      />
 
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>

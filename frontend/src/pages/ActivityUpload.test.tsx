@@ -117,6 +117,19 @@ describe('the page of an uploaded activity', () => {
     expect(said.previousElementSibling).toHaveTextContent(/^Ride · Sat 28 Nov/)
   })
 
+  it('gives no two of its parts the same key', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    backend()
+
+    renderApp(PAGE)
+
+    await screen.findByRole('region', { name: 'Recording' })
+    await opener()
+    const said = logged.mock.calls.map(([first]) => String(first))
+    logged.mockRestore()
+    expect(said.filter((one) => one.includes('the same key'))).toEqual([])
+  })
+
   it('says with no load what a load needs, among the numbers', async () => {
     backend({
       load: null,
