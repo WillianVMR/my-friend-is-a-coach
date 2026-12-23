@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { formatClock } from '../format'
 import { LineChart } from './LineChart'
 
 /*
@@ -141,5 +143,130 @@ describe('the options of a line chart', () => {
 
     const tick = chart.querySelector('text:not([data-axis])')!
     expect(Number(tick.getAttribute('x'))).toBeGreaterThan(40)
+  })
+})
+
+/** Where the plot lies in the tests: 640 wide and 280 high, less its margins. */
+const PLOT = { left: 40, right: 628, top: 12, bottom: 252 }
+
+/** One recording, drawn over its seconds. */
+function record(
+  seconds: number[],
+  values: (number | null)[],
+  options: Partial<ComponentProps<typeof LineChart>> = {},
+) {
+  const { container } = render(
+    <LineChart
+      label="Moment shown in the chart"
+      axis={{ kind: 'clock', seconds }}
+      series={[{ name: 'Value', color: 'var(--series-1)', values }]}
+      shown={0}
+      onChoose={() => {}}
+      describe={(index) => formatClock(seconds[index]!)}
+      {...options}
+    />,
+  )
+  const chart = container.querySelector('svg')!
+  const number = (element: Element, name: string) =>
+    Number(element.getAttribute(name))
+  return {
+    chart,
+    /** The points the line of the values goes through, in order. */
+    corners: () =>
+      [
+        ...(
+          chart.querySelector('path[data-series]')!.getAttribute('d') ?? ''
+        ).matchAll(/(-?[\d.]+),(-?[\d.]+)/g),
+      ].map(([, x, y]) => ({ x: Number(x), y: Number(y) })),
+    bottom: () =>
+      [...chart.querySelectorAll('[data-axis="bottom"]')].map((tick) => ({
+        name: tick.textContent,
+        x: number(tick, 'x'),
+      })),
+    /** The numbers of the values' axis, the highest first. */
+    ticks: () =>
+      [...chart.querySelectorAll('text:not([data-axis])')]
+        .map((tick) => Number(tick.textContent))
+        .sort((a, b) => b - a),
+    /** The drawn rectangles that carry a mark, by their edges. */
+    rects: (mark: 'data-box' | 'data-stretch') =>
+      [...chart.querySelectorAll(`rect[${mark}]`)].map((rect) => ({
+        left: number(rect, 'x'),
+        right: number(rect, 'x') + number(rect, 'width'),
+        top: number(rect, 'y'),
+        bottom: number(rect, 'y') + number(rect, 'height'),
+        fill: rect.getAttribute('fill'),
+      })),
+  }
+}
+
+describe('a chart over the seconds of a recording', () => {
+  it('gives every second the same room, so a gap takes its own', () => {
+    const { corners } = record([0, 10, 110, 210], [1, 2, 3, 4])
+
+    const [start, ten, next, end] = corners()
+    expect(start!.x).toBeCloseTo(PLOT.left)
+    expect(end!.x).toBeCloseTo(PLOT.right)
+    expect(next!.x - ten!.x).toBeCloseTo(end!.x - next!.x, 1)
+    expect(next!.x - ten!.x).toBeCloseTo((ten!.x - start!.x) * 10, 1)
+  })
+
+  it.each([
+    [3600, 600],
+    [18000, 3600],
+    // Longer than the longest step fits: whole multiples of it.
+    [30 * 3600, 8 * 3600],
+  ])('labels %i seconds every %i, as on a clock', (length, step) => {
+    const { bottom } = record([0, length], [1, 2])
+
+    const expected = []
+    for (let at = 0; at <= length; at += step) expected.push(formatClock(at))
+    expect(bottom().map((tick) => tick.name)).toEqual(expected)
+    expect(expected.length).toBeLessThan(640 / 90 + 1)
+  })
+
+  it('labels only what lies between a start and an end that are no round moment', () => {
+    const { bottom } = record([65, 200, 361], [1, 2, 3])
+
+    expect(bottom().map((tick) => tick.name)).toEqual([
+      '0:02:00',
+      '0:03:00',
+      '0:04:00',
+      '0:05:00',
+      '0:06:00',
+    ])
+  })
+
+  it('keeps the last label inside the picture', () => {
+    const { bottom } = record([0, 3600], [1, 2])
+
+    // Seven characters, centered on x.
+    expect(bottom().at(-1)!.x + 20).toBeLessThanOrEqual(640)
+  })
+
+  it('draws a recording of one moment, or of none', () => {
+    const one = record([30], [200])
+    expect(one.corners()).toHaveLength(1)
+    expect(one.bottom().map((tick) => tick.name)).toEqual(['0:00:30'])
+
+    const none = record([], [], { describe: () => '' })
+    expect(none.chart.outerHTML).not.toContain('NaN')
+  })
+
+  it('steps one moment with the arrows, ten with Page Up and Page Down, and goes to the ends', async () => {
+    const user = userEvent.setup()
+    const onChoose = vi.fn()
+    const seconds = Array.from({ length: 50 }, (_, index) => index * 5)
+    const { chart } = record(
+      seconds,
+      seconds.map(() => 200),
+      { shown: 20, onChoose },
+    )
+
+    chart.focus()
+    await user.keyboard('{ArrowLeft}{ArrowRight}{PageUp}{PageDown}{Home}{End}')
+    expect(onChoose.mock.calls).toEqual(
+      [19, 21, 30, 10, 0, 49].map((index) => [index, 'keys']),
+    )
   })
 })

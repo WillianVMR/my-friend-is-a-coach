@@ -9,13 +9,14 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { dayToDate, formatDuration } from '../format'
+import { dayToDate, formatClock, formatDuration } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
 import styles from './LineChart.module.css'
 
 /**
- * Lines drawn as our own SVG (spec 5.2), over days or over lengths of time.
+ * Lines drawn as our own SVG (spec 5.2), over days, over lengths of
+ * time or over the seconds of a recording.
  *
  * The chart only draws. Which point is shown is the caller's to keep, and the
  * caller shows that point's numbers as text beside the chart, so nothing can
@@ -34,6 +35,11 @@ export type ChartAxis =
    * an hour, which is how a power curve bends.
    */
   | { kind: 'durations'; seconds: number[] }
+  /**
+   * Seconds from the start of a recording, smallest first, spaced as on a
+   * clock: a gap between two of them takes its own room.
+   */
+  | { kind: 'clock'; seconds: number[] }
 
 export interface ChartSeries {
   name: string
@@ -89,12 +95,19 @@ const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 }
 /** Roughly how wide a character of a tick is, to make room for ticks the caller writes. */
 const TICK_CHARACTER = 7
 
-/** How far Page Up and Page Down step: a week of days, a handful of durations. */
-const PAGE = { days: 7, durations: 5 }
+/** How far Page Up and Page Down step: a week of days, a handful of durations, ten moments. */
+const PAGE = { days: 7, durations: 5, clock: 10 }
 
 /** Lengths of time worth a label along the bottom, where they fit. */
 const LANDMARKS = [5, 15, 60, 300, 1200, 3600, 7200, 10800, 14400]
 const LANDMARK_GAP = 48
+
+/** Steps of a clock worth labels along the bottom, in seconds: 10 s to 4 h. */
+const CLOCK_STEPS = [
+  10, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 14400,
+]
+/** The room a day's or a moment's label is given. */
+const LABEL_ROOM = 90
 
 const dayAndMonth = inEachLanguage(
   (locale) =>
@@ -129,11 +142,25 @@ function layOut(
     return {
       positions: dates.map((date) => x(date)),
       ticks: x
-        .ticks(Math.max(2, Math.floor((right - left) / 90)))
+        .ticks(Math.max(2, Math.floor((right - left) / LABEL_ROOM)))
         .map((tick) => ({ at: x(tick), name: dayName(tick, span) })),
     }
   }
   const { seconds } = axis
+  if (axis.kind === 'clock') {
+    const start = seconds[0] ?? 0
+    const end = seconds.at(-1) ?? 0
+    const x = scaleLinear().domain([start, end]).range([left, right])
+    const step = clockStep(end - start, right - left)
+    const ticks: Tick[] = []
+    for (let at = Math.ceil(start / step) * step; at <= end; at += step) {
+      const name = formatClock(at)
+      // A label at the very end is moved in, so the picture does not cut it.
+      const half = (name.length * TICK_CHARACTER) / 2
+      ticks.push({ at: Math.min(x(at), right + MARGIN.right - half), name })
+    }
+    return { positions: seconds.map((one) => x(one)), ticks }
+  }
   const x = scaleLog()
     .domain([seconds[0] ?? 1, seconds.at(-1) ?? 1])
     .range([left, right])
@@ -151,6 +178,16 @@ function layOut(
   }
   ticks.reverse()
   return { positions: seconds.map((one) => x(one)), ticks }
+}
+
+/** The smallest step of a clock whose labels fit, for a span of seconds. */
+function clockStep(span: number, room: number): number {
+  const least = (span * LABEL_ROOM) / Math.max(1, room)
+  const longest = CLOCK_STEPS.at(-1)!
+  return (
+    CLOCK_STEPS.find((step) => step >= least) ??
+    Math.ceil(least / longest) * longest
+  )
 }
 
 export function LineChart({
