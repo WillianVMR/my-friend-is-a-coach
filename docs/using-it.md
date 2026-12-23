@@ -155,6 +155,31 @@ is no copy of anything, and either can be taken back. A choice holds through eve
 later sync. Two recordings the rules did not link cannot be joined by hand: delete
 the extra one at Intervals.icu, and the next sync stops counting it.
 
+## What an activity's recording shows
+
+Open a workout from the **Calendar**. Under its numbers, **Recording** draws what your
+devices recorded, from the start to the end, pauses included:
+
+- **Power**, for a ride with a power meter or a smart trainer;
+- **Pace**, for a run, as recorded: hills are not taken out. Faster is higher;
+- **Heart rate**, for any workout. A swim shows this alone;
+- **Altitude**, for a workout outdoors, but not for a swim.
+
+Move the mouse or a finger along a chart, or use the arrow keys on the first one. The line
+moves on all of them, and the numbers of that moment stand above, with the distance so
+far. **Show as table** lists every point.
+
+**How to read the lines.** A long workout has more seconds than fit on a chart, so each
+point stands for several, and the page says how many. The line is their average, and the
+fainter line their highest, or for a run their fastest: that is where a short sprint shows.
+A break in a line is a pause, or a stretch where nothing was read. A hatched stretch is one
+the checks [below](#what-a-recording-cannot-be-trusted-on) do not trust. A stop, or a false
+peak of power, may lie flat along the edge of its chart: the numbers above still say what
+was recorded.
+
+With nothing to draw, one sentence says why. If the recording is not fetched yet, press
+**Sync now** in **Settings**.
+
 ## What a recording cannot be trusted on
 
 A device can record what did not happen. After a sync, three checks run on the
