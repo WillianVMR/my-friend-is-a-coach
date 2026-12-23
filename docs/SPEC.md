@@ -25916,11 +25916,16 @@ Spanish and at 375 px in Portuguese; the page of an activity at 375 px in both a
 in Spanish; the page of a planned session at 375 px in Portuguese; and the page of a race
 day at 375 px in both. Nothing was wider than the screen and no word was cut. Left as found,
 in English too: at 375 px a race's swim range is a little wider than its column and runs
-into the gap between the columns, never outside the screen.
+into the gap between the columns, never outside the screen. After the changes that followed
+the reading back, the checker looked again: the month at 960 px in Spanish and at 1280 px in
+Portuguese, the week at 375 px in Portuguese, the page of an activity at 375 px in
+Portuguese, and a race day with legs sent at 375 px in Portuguese. The longer marks of a
+weekday go onto a second line in the month's narrow cell, and none is cut.
 
-The checker's runs, each passing, on the head that is pushed: the backend's lint, format
-check and type check, the whole suite once and the run with no database; the frontend's
-lint, format check, type check, tests and build. No test that runs in English was edited.
+The checker's runs, each passing, on the step's code (`3c1fdacf`), before the documents were
+written: the backend's lint, format check and type check and the whole suite once; the
+frontend's lint, format check, type check, tests and build. On the head that is pushed, after
+the documents: the backend's run with no database. No test that runs in English was edited.
 The frontend's tests went from 1,890 in 64 files to 2,049 in 78. The counts of the
 backend's suite are in the pull request.
 
@@ -25930,7 +25935,12 @@ What it leaves:
   Spanish, but for the pieces they share with these pages (R456).
 - The titles of sessions wait for the step of the methodologies (step 9), and what the coach
   names waits for step 12 (R455). What the coach reads and writes stays English.
-- Spanish still has no reader (R443, R460).
+- Spanish still has no reader (R443, R460). The Portuguese has been read: on 2026-12-23 the
+  athlete was given every Portuguese text of the step beside its English, 342 lines, 28 of
+  them marked as the checker's doubts, and seven screens of the mock, and answered "Accept as
+  written". It is taken as the Portuguese of the step accepted as it stands, the marked
+  choices kept, among them "O que os pedais mostram", "contrarrelógio", "Triathlon", "Bike"
+  beside "Pedal", "Feito na quinta" and "aos 0:31:07".
 
 ### Garmin as a second source
 

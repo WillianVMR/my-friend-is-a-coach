@@ -1,14 +1,14 @@
 # Glossary of the languages
 
-The terms of the application in English, Brazilian Portuguese and Spanish: every translator
-and every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The
-athlete read the draft on 2026-12-23 and said to go on, so its choices stand until one is
-changed; a term changed here is changed in every catalog in the same commit. The athlete read
-the Portuguese of step 2 of the languages the same day and accepted it as written. A row marked
-**?** (49 of them) is one the drafter was least sure of, and the first to look at again. The
-translations come from a model's knowledge of the two languages, with no outside source, and
-Spanish has had no reader (R443): remarks on what is said in one country or another are for a
-speaker to judge.
+The terms of the application in English, Brazilian Portuguese and Spanish: every translator and
+every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The athlete
+read the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a
+term changed here is changed in every catalog in the same commit. The athlete read the
+Portuguese of steps 2 and 3 of the languages the same day and accepted each as written. A row
+marked **?** (49 of them) is one the drafter was least sure of, and the first to look at again.
+The translations come from a model's knowledge of the two languages, with no outside source,
+and Spanish has had no reader (R443): remarks on what is said in one country or another are for
+a speaker to judge.
 
 It holds 220 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
@@ -414,16 +414,18 @@ draft's own choice, the one in the tables above, stands.
 9. Taper in Spanish: "afinamiento", "puesta a punto" or "taper"? A Spanish-speaking athlete should decide.
 10. Titles on the watch: is the sport at the end ("Intervalos curtos, corrida") right, or not needed at all?
 
-Step 3 of the languages, the Calendar and its pages, left these open. For each, the wording in
-the catalogs stands until one is changed.
+Step 3 of the languages, the Calendar and its pages, added these. The first four are answered:
+the athlete read the Portuguese on 2026-12-23, these words marked, and accepted it as written.
+The others are open, and for each the wording in the catalogs stands until one is changed.
 
-11. Portuguese: "O que os pedais mostram" for the section What the rides show? "Pedais" is first
-    the bike's pedals, and "pedaladas" was weighed. Settings' own heading says "What your rides
-    show": the step of Settings must make the two agree.
-12. Portuguese: "contrarrelógio" for a run's time trial? It is a cycling word.
-13. Portuguese: "Triathlon" or "triatlo" as the name of the discipline?
-14. Portuguese: "Calculadas aqui" (which loads), "Do início ao fim" (a time) and "A partir de"
-    (the name of a figure) are as short as their English: do they say enough?
+11. Portuguese, answered: "O que os pedais mostram" is kept for the section What the rides show.
+    "Pedais" is first the bike's pedals, and "pedaladas" was weighed. Still to do: Settings' own
+    heading says "What your rides show", and the step of Settings (step 7) must make the two
+    agree.
+12. Portuguese, answered: "contrarrelógio", a cycling word, is kept for a run's time trial.
+13. Portuguese, answered: "Triathlon", and not "triatlo", is kept as the name of the discipline.
+14. Portuguese, answered: "Calculadas aqui" (which loads), "Do início ao fim" (a time) and "A
+    partir de" (the name of a figure) are kept, as short as their English.
 15. Spanish: "carrera" is the run and a race. It is kept as the sport's name, with "carrera a
     pie" where the run owns a number. Is that enough?
 16. Spanish: "prueba" is the race and also a test. And "Disposición" for Readiness?
