@@ -27,6 +27,10 @@ from app.ingestion.origin import GARMIN
 from app.ingestion.recordings import store_recording
 from app.ingestion.sync import hold_the_sync_lock
 
+# What Garmin's name for the change from one sport to the next holds. Its names for these legs
+# are not confirmed (**Verify**): `app.ingestion.garmin_check` counts the legs by type.
+_TRANSITION = "transition"
+
 # Why a workout cannot become an activity: the reader's reasons, and two of the fetch's own.
 type Unread = Literal[
     "no_file",
@@ -65,7 +69,12 @@ def wanted(
         return []
     legs: dict[int, list[ListedActivity]] = {}
     for one in listed:
-        if one.parent_id is not None and one.elapsed_seconds:
+        # Our reader drops transitions and Intervals.icu holds none: no use waiting for one.
+        if (
+            one.parent_id is not None
+            and one.elapsed_seconds
+            and _TRANSITION not in one.type_key.lower()
+        ):
             legs.setdefault(one.parent_id, []).append(one)
     # A leg covers less than the whole: with every leg here so is the workout, while a long
     # ride alone would cover most of a workout whose short run is missing.

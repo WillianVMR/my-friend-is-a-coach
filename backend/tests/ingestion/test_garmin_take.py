@@ -109,8 +109,9 @@ def listed(
     *,
     manual: bool = False,
     leg_of: int | None = None,
+    type_key: str = "road_biking",
 ) -> ListedActivity:
-    return ListedActivity(garmin_id, start, seconds, "road_biking", manual, leg_of)
+    return ListedActivity(garmin_id, start, seconds, type_key, manual, leg_of)
 
 
 def ask(engine: Engine, athlete_id: uuid.UUID, *workouts: ListedActivity) -> list[int]:
@@ -387,6 +388,42 @@ def test_a_leg_with_no_length_is_not_asked_about(engine: Engine, athlete_id: uui
     # None of its legs says how long it was: the whole is judged.
     assert ask(engine, athlete_id, whole, unknown) == []
     assert ask(engine, an_athlete(engine), whole, unknown) == [10]
+
+
+# A triathlon's sports, and what its two transitions could be called: after how many minutes
+# each starts, and how many it lasts.
+SPORTS = [(0, 30), (33, 60), (95, 40)]
+TRANSITIONS = [(30, 3, "transition_v2"), (93, 2, "Swim_Transition")]
+
+
+@pytest.mark.parametrize(("here", "answer"), [(3, []), (2, [10])])
+def test_a_transition_is_no_leg_to_wait_for(
+    engine: Engine, athlete_id: uuid.UUID, here: int, answer: list[int]
+) -> None:
+    def at(minutes: int) -> datetime:
+        return START + timedelta(minutes=minutes)
+
+    for starts, lasts in SPORTS[:here]:
+        add(engine, athlete_id, at(starts), lasts * MINUTE)
+    legs = [(starts, lasts, "a_sport") for starts, lasts in SPORTS] + TRANSITIONS
+    triathlon = [listed(10, seconds=135 * MINUTE)] + [
+        listed(number, at(starts), lasts * MINUTE, leg_of=10, type_key=type_key)
+        for number, (starts, lasts, type_key) in enumerate(legs, start=11)
+    ]
+
+    assert ask(engine, athlete_id, *triathlon) == answer
+
+
+def test_a_workout_whose_only_legs_are_transitions_is_judged_by_its_own_time(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    whole = listed(10)
+    between = listed(11, START, 3 * MINUTE, leg_of=10, type_key="transition_v2")
+    assert ask(engine, athlete_id, whole, between) == [10]
+
+    add(engine, athlete_id)
+
+    assert ask(engine, athlete_id, whole, between) == []
 
 
 def test_a_leg_is_never_wanted_by_itself(engine: Engine, athlete_id: uuid.UUID) -> None:
