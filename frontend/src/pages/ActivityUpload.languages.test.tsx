@@ -5,6 +5,7 @@ import { loggedIn, stubBackend } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
 import { activityFileExample } from '../test/examples'
 import { accountLanguageRoutes, speaking } from '../test/language'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /** The page of an uploaded activity in Portuguese and Spanish: what only an upload says. */
@@ -42,6 +43,7 @@ it.each(SAID)(
       'GET /api/v1/auth/me': loggedIn,
       ...accountLanguageRoutes(said.language),
       ...coachOffRoutes,
+      ...recordingRoute(activityFileExample.id),
       [`GET /api/v1/activities/${activityFileExample.id}`]: () =>
         Response.json({
           ...activityFileExample,

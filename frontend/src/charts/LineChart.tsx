@@ -2,6 +2,7 @@ import { bisectCenter, max, min } from 'd3-array'
 import { scaleLinear, scaleLog, scaleUtc } from 'd3-scale'
 import { curveStepAfter, line } from 'd3-shape'
 import {
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,13 +10,14 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { dayToDate, formatDuration } from '../format'
+import { dayToDate, formatClock, formatDuration } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
 import styles from './LineChart.module.css'
 
 /**
- * Lines drawn as our own SVG (spec 5.2), over days or over lengths of time.
+ * Lines drawn as our own SVG (spec 5.2), over days, over lengths of
+ * time or over the seconds of a recording.
  *
  * The chart only draws. Which point is shown is the caller's to keep, and the
  * caller shows that point's numbers as text beside the chart, so nothing can
@@ -34,6 +36,11 @@ export type ChartAxis =
    * an hour, which is how a power curve bends.
    */
   | { kind: 'durations'; seconds: number[] }
+  /**
+   * Seconds from the start of a recording, smallest first, spaced as on a
+   * clock: a gap between two of them takes its own room.
+   */
+  | { kind: 'clock'; seconds: number[] }
 
 export interface ChartSeries {
   name: string
@@ -41,6 +48,11 @@ export interface ChartSeries {
   color: string
   /** One value per point of the axis; null where the series has none. */
   values: (number | null)[]
+  /**
+   * A second value per point, drawn thinner and fainter under the line, such
+   * as the highest of the seconds a point stands for.
+   */
+  edge?: (number | null)[]
 }
 
 interface LineChartProps {
@@ -77,6 +89,42 @@ interface LineChartProps {
   upsideDown?: boolean
   /** A tick of the values' axis as text; without it, the number as it is. */
   formatTick?: (value: number) => string
+  /**
+   * Steps the values' axis may count in, smallest first and in the values'
+   * units, such as 15, 30 and 60 seconds for a pace; without it, round
+   * decimal numbers.
+   */
+  tickSteps?: number[]
+  /** How high the chart is, in pixels; without it, what its width calls for. */
+  height?: number
+  /**
+   * The plot's left edge in pixels, for charts that stand one above another
+   * and must line up; without it, the room the chart's own ticks need.
+   */
+  left?: number
+  /**
+   * The values' axis reaches no further than this where its numbers are
+   * highest: at the top, or at the bottom when upside down. What lies beyond
+   * is drawn on that edge.
+   */
+  highEnd?: number
+  /**
+   * Boxes behind the lines, such as planned steps: `from` and `to` in the
+   * seconds of a clock axis, `low` and `high` in the values' units, which the
+   * values' axis takes in. Read on a clock axis only; ignored on the others.
+   */
+  boxes?: { from: number; to: number; low: number; high: number }[]
+  /**
+   * Stretches of a clock axis to mark with a hatch over the plot's height, in
+   * its seconds. Read on a clock axis only; ignored on the others.
+   */
+  stretches?: { from: number; to: number }[]
+  /**
+   * A picture for the pointer alone: no slider, and hidden from a screen
+   * reader. For the further charts of a stack, whose first one is the slider
+   * that the keyboard and a screen reader use.
+   */
+  drawnOnly?: boolean
 }
 
 // Until the page has told us how wide the chart is. Also its width in tests.
@@ -89,12 +137,22 @@ const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 }
 /** Roughly how wide a character of a tick is, to make room for ticks the caller writes. */
 const TICK_CHARACTER = 7
 
-/** How far Page Up and Page Down step: a week of days, a handful of durations. */
-const PAGE = { days: 7, durations: 5 }
+/** How far Page Up and Page Down step: a week of days, a handful of durations, ten moments. */
+const PAGE = { days: 7, durations: 5, clock: 10 }
+
+/** Roughly how many ticks the values' axis has. */
+const VALUE_TICKS = 5
 
 /** Lengths of time worth a label along the bottom, where they fit. */
 const LANDMARKS = [5, 15, 60, 300, 1200, 3600, 7200, 10800, 14400]
 const LANDMARK_GAP = 48
+
+/** Steps of a clock worth labels along the bottom, in seconds: 10 s to 4 h. */
+const CLOCK_STEPS = [
+  10, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 14400,
+]
+/** The room a day's or a moment's label is given. */
+const LABEL_ROOM = 90
 
 const dayAndMonth = inEachLanguage(
   (locale) =>
@@ -109,6 +167,16 @@ const month = inEachLanguage(
     new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }),
 )
 
+/** The least a box or a stretch measures, in pixels, so it is always seen. */
+const LEAST_SEEN = 2
+
+interface Rectangle {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 interface Tick {
   at: number
   name: string
@@ -119,7 +187,12 @@ function layOut(
   axis: ChartAxis,
   left: number,
   right: number,
-): { positions: number[]; ticks: Tick[] } {
+): {
+  positions: number[]
+  ticks: Tick[]
+  /** Where a second of a clock axis sits; one outside it, on its nearer end. */
+  moment?: (second: number) => number
+} {
   if (axis.kind === 'days') {
     const dates = axis.days.map(dayToDate)
     const x = scaleUtc()
@@ -129,11 +202,32 @@ function layOut(
     return {
       positions: dates.map((date) => x(date)),
       ticks: x
-        .ticks(Math.max(2, Math.floor((right - left) / 90)))
+        .ticks(Math.max(2, Math.floor((right - left) / LABEL_ROOM)))
         .map((tick) => ({ at: x(tick), name: dayName(tick, span) })),
     }
   }
   const { seconds } = axis
+  if (axis.kind === 'clock') {
+    const start = seconds[0] ?? 0
+    const end = seconds.at(-1) ?? 0
+    const x = scaleLinear()
+      .domain([start, end])
+      .range([left, right])
+      .clamp(true)
+    const step = clockStep(end - start, right - left)
+    const ticks: Tick[] = []
+    for (let at = Math.ceil(start / step) * step; at <= end; at += step) {
+      const name = formatClock(at)
+      // A label at the very end is moved in, so the picture does not cut it.
+      const half = (name.length * TICK_CHARACTER) / 2
+      ticks.push({ at: Math.min(x(at), right + MARGIN.right - half), name })
+    }
+    return {
+      positions: seconds.map((one) => x(one)),
+      ticks,
+      moment: (second) => x(second),
+    }
+  }
   const x = scaleLog()
     .domain([seconds[0] ?? 1, seconds.at(-1) ?? 1])
     .range([left, right])
@@ -153,6 +247,42 @@ function layOut(
   return { positions: seconds.map((one) => x(one)), ticks }
 }
 
+/**
+ * From one pixel to another, in either order, no shorter than `LEAST_SEEN`
+ * and moved in where that would take it past `end`.
+ */
+function stretchOf(
+  one: number,
+  other: number,
+  end: number,
+): { start: number; length: number } {
+  const length = Math.max(LEAST_SEEN, Math.abs(one - other))
+  return { start: Math.min(one, other, end - length), length }
+}
+
+/** The smallest step of a clock whose labels fit, for a span of seconds. */
+function clockStep(span: number, room: number): number {
+  const least = (span * LABEL_ROOM) / Math.max(1, room)
+  return stepOf(CLOCK_STEPS, least)
+}
+
+/** The smallest of the steps from `least` up; beyond the longest, whole multiples of it. */
+function stepOf(steps: number[], least: number): number {
+  const longest = steps.at(-1)!
+  return (
+    steps.find((step) => step >= least) ?? Math.ceil(least / longest) * longest
+  )
+}
+
+/** The whole multiples of a step from one value to another, both included. */
+function multiplesOf(step: number, [from = 0, to = 0]: number[]): number[] {
+  const multiples: number[] = []
+  for (let at = Math.ceil(from / step); at * step <= to; at += 1) {
+    multiples.push(at * step)
+  }
+  return multiples
+}
+
 export function LineChart({
   label,
   axis,
@@ -166,62 +296,149 @@ export function LineChart({
   fromZero = true,
   upsideDown = false,
   formatTick,
+  tickSteps,
+  height: givenHeight,
+  left: givenLeft,
+  highEnd,
+  boxes,
+  stretches,
+  drawnOnly = false,
 }: LineChartProps) {
+  const hatch = useId()
   const frame = useRef<HTMLDivElement>(null)
   const width = useWidth(frame)
-  const height = width < NARROW ? 220 : 280
+  const height = givenHeight ?? (width < NARROW ? 220 : 280)
 
-  const { y, yTicks, tickNames, left, positions, ticks, paths } =
-    useMemo(() => {
-      const values = series.flatMap((one) =>
-        one.values.filter((value) => value !== null),
+  const {
+    y,
+    yTicks,
+    tickNames,
+    left,
+    positions,
+    ticks,
+    paths,
+    edges,
+    boxesDrawn,
+    stretchesDrawn,
+  } = useMemo(() => {
+    const start = axis.kind === 'clock' ? (axis.seconds[0] ?? 0) : 0
+    const finish = axis.kind === 'clock' ? (axis.seconds.at(-1) ?? 0) : 0
+    // Those the axis reaches; what lies beyond it is neither drawn nor counted.
+    const boxesHere =
+      axis.kind === 'clock'
+        ? (boxes ?? []).filter((box) => box.to > start && box.from < finish)
+        : []
+    const stretchesHere =
+      axis.kind === 'clock'
+        ? (stretches ?? []).filter(
+            (one) => one.to >= start && one.from <= finish,
+          )
+        : []
+    const values = series.flatMap((one) =>
+      [...one.values, ...(one.edge ?? [])].filter((value) => value !== null),
+    )
+    const boxed = boxesHere.flatMap((box) => [box.low, box.high])
+    const zero = fromZero ? [0] : []
+    const end = highEnd ?? Infinity
+    const lowest = Math.min(
+      end,
+      min([...values, ...boxed, ...(band ? [band.low] : zero), ...zero]) ?? 0,
+    )
+    const highest = Math.min(
+      end,
+      max([...values, ...boxed, ...(band ? [band.high] : zero), ...zero]) ?? 0,
+    )
+    const top = MARGIN.top
+    const bottom = height - MARGIN.bottom
+    const y = scaleLinear()
+      // One step of room when every value is the same, so the line is not on an edge.
+      .domain(
+        lowest === highest ? [lowest - 1, highest + 1] : [lowest, highest],
       )
-      const zero = fromZero ? [0] : []
-      const lowest =
-        min([...values, ...(band ? [band.low] : zero), ...zero]) ?? 0
-      const highest =
-        max([...values, ...(band ? [band.high] : zero), ...zero]) ?? 0
-      const top = MARGIN.top
-      const bottom = height - MARGIN.bottom
-      const y = scaleLinear()
-        // One step of room when every value is the same, so the line is not on an edge.
-        .domain(
-          lowest === highest ? [lowest - 1, highest + 1] : [lowest, highest],
-        )
-        .nice(5)
-        .range(upsideDown ? [top, bottom] : [bottom, top])
-      const yTicks = y.ticks(5)
-      const tickNames = yTicks.map(formatTick ?? y.tickFormat(5))
-      // Ticks the caller writes, such as a pace and its unit, get the room they need.
-      const left =
-        formatTick === undefined
-          ? MARGIN.left
-          : Math.max(
-              MARGIN.left,
-              Math.max(0, ...tickNames.map((name) => name.length)) *
-                TICK_CHARACTER +
-                12,
-            )
-      const { positions, ticks } = layOut(axis, left, width - MARGIN.right)
-      const draw = line<number | null>()
-        // A series stops where it has no value, and is not joined across a gap.
-        .defined((value) => value !== null)
-        .x((_, index) => positions[index] ?? 0)
-        .y((value) => y(value ?? 0))
-      if (steps) draw.curve(curveStepAfter)
-      const paths = series.map((one) => draw(one.values) ?? '')
-      return { y, yTicks, tickNames, left, positions, ticks, paths }
-    }, [
-      axis,
-      series,
-      band,
-      width,
-      height,
-      steps,
-      fromZero,
-      upsideDown,
-      formatTick,
-    ])
+      .range(upsideDown ? [top, bottom] : [bottom, top])
+    const [from = 0, to = 0] = y.domain()
+    const step =
+      tickSteps === undefined
+        ? null
+        : stepOf(tickSteps, (to - from) / VALUE_TICKS)
+    if (step === null) y.nice(VALUE_TICKS)
+    else y.domain([Math.floor(from / step) * step, Math.ceil(to / step) * step])
+    if (highEnd !== undefined) {
+      const [low = 0, high = 0] = y.domain()
+      // Rounding the axis to whole ticks may have taken it past its end.
+      y.domain([low, Math.min(high, highEnd)]).clamp(true)
+    }
+    const yTicks =
+      step === null ? y.ticks(VALUE_TICKS) : multiplesOf(step, y.domain())
+    const tickNames = yTicks.map(formatTick ?? y.tickFormat(VALUE_TICKS))
+    // Ticks the caller writes, such as a pace and its unit, get the room they need.
+    const left =
+      givenLeft ??
+      (formatTick === undefined
+        ? MARGIN.left
+        : Math.max(
+            MARGIN.left,
+            Math.max(0, ...tickNames.map((name) => name.length)) *
+              TICK_CHARACTER +
+              12,
+          ))
+    const right = width - MARGIN.right
+    const { positions, ticks, moment = () => left } = layOut(axis, left, right)
+    const boxesDrawn = boxesHere.map((box): Rectangle => {
+      const across = stretchOf(moment(box.from), moment(box.to), right)
+      const down = stretchOf(y(box.low), y(box.high), bottom)
+      return {
+        x: across.start,
+        y: down.start,
+        width: across.length,
+        height: down.length,
+      }
+    })
+    const stretchesDrawn = stretchesHere.map((one): Rectangle => {
+      const across = stretchOf(moment(one.from), moment(one.to), right)
+      return {
+        x: across.start,
+        y: top,
+        width: across.length,
+        height: bottom - top,
+      }
+    })
+    const draw = line<number | null>()
+      // A series stops where it has no value, and is not joined across a gap.
+      .defined((value) => value !== null)
+      .x((_, index) => positions[index] ?? 0)
+      .y((value) => y(value ?? 0))
+    if (steps) draw.curve(curveStepAfter)
+    const paths = series.map((one) => draw(one.values) ?? '')
+    const edges = series.map((one) => one.edge && (draw(one.edge) ?? ''))
+    return {
+      y,
+      yTicks,
+      tickNames,
+      left,
+      positions,
+      ticks,
+      paths,
+      edges,
+      boxesDrawn,
+      stretchesDrawn,
+    }
+  }, [
+    axis,
+    series,
+    band,
+    width,
+    height,
+    steps,
+    fromZero,
+    upsideDown,
+    formatTick,
+    tickSteps,
+    givenLeft,
+    highEnd,
+    boxes,
+    stretches,
+  ])
 
   const last = positions.length - 1
   const plotWidth = width - left - MARGIN.right
@@ -255,15 +472,19 @@ export function LineChart({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        role="slider"
-        tabIndex={0}
-        aria-label={label}
-        aria-orientation="horizontal"
-        aria-valuemin={0}
-        aria-valuemax={last}
-        aria-valuenow={shown}
-        aria-valuetext={describe(shown)}
-        onKeyDown={onKeyDown}
+        {...(drawnOnly
+          ? { 'aria-hidden': true }
+          : {
+              role: 'slider',
+              tabIndex: 0,
+              'aria-label': label,
+              'aria-orientation': 'horizontal',
+              'aria-valuemin': 0,
+              'aria-valuemax': last,
+              'aria-valuenow': shown,
+              'aria-valuetext': describe(shown),
+              onKeyDown,
+            })}
         onPointerDown={(event) => onChoose(pointAt(event), pointer(event))}
         onPointerMove={(event) => onChoose(pointAt(event), pointer(event))}
         onPointerLeave={(event) => {
@@ -280,6 +501,25 @@ export function LineChart({
             height={Math.abs(y(band.low) - y(band.high))}
           />
         )}
+        {boxesDrawn.map((box, index) => (
+          <rect key={index} data-box="" className={styles.band} {...box} />
+        ))}
+        {stretchesDrawn.length > 0 && (
+          <defs>
+            <pattern
+              id={hatch}
+              width={5}
+              height={5}
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line className={styles.hatch} x1={2.5} x2={2.5} y1={0} y2={5} />
+            </pattern>
+          </defs>
+        )}
+        {stretchesDrawn.map((one, index) => (
+          <rect key={index} data-stretch="" fill={`url(#${hatch})`} {...one} />
+        ))}
         {yTicks.map((tick, index) => (
           <g key={tick}>
             <line
@@ -312,6 +552,17 @@ export function LineChart({
             {tick.name}
           </text>
         ))}
+        {series.map((one, index) =>
+          edges[index] === undefined ? null : (
+            <path
+              key={one.name}
+              data-edge={one.name}
+              className={styles.edge}
+              stroke={one.color}
+              d={edges[index]}
+            />
+          ),
+        )}
         {series.map((one, index) => (
           <path
             key={one.name}

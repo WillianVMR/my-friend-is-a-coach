@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { formatClock } from '../format'
 import { LineChart } from './LineChart'
 
 /*
@@ -142,4 +144,493 @@ describe('the options of a line chart', () => {
     const tick = chart.querySelector('text:not([data-axis])')!
     expect(Number(tick.getAttribute('x'))).toBeGreaterThan(40)
   })
+})
+
+/** Where the plot lies in the tests: 640 wide and 280 high, less its margins. */
+const PLOT = { left: 40, right: 628, top: 12, bottom: 252 }
+
+/** One recording, drawn over its seconds. */
+function record(
+  seconds: number[],
+  values: (number | null)[],
+  options: Partial<ComponentProps<typeof LineChart>> = {},
+) {
+  const { container } = render(
+    <LineChart
+      label="Moment shown in the chart"
+      axis={{ kind: 'clock', seconds }}
+      series={[{ name: 'Value', color: 'var(--series-1)', values }]}
+      shown={0}
+      onChoose={() => {}}
+      describe={(index) => formatClock(seconds[index]!)}
+      {...options}
+    />,
+  )
+  const chart = container.querySelector('svg')!
+  const number = (element: Element, name: string) =>
+    Number(element.getAttribute(name))
+  return {
+    chart,
+    /** The points the line of the values goes through, in order. */
+    corners: () =>
+      [
+        ...(
+          chart.querySelector('path[data-series]')!.getAttribute('d') ?? ''
+        ).matchAll(/(-?[\d.]+),(-?[\d.]+)/g),
+      ].map(([, x, y]) => ({ x: Number(x), y: Number(y) })),
+    bottom: () =>
+      [...chart.querySelectorAll('[data-axis="bottom"]')].map((tick) => ({
+        name: tick.textContent,
+        x: number(tick, 'x'),
+      })),
+    /** The numbers of the values' axis, the highest first. */
+    ticks: () =>
+      [...chart.querySelectorAll('text:not([data-axis])')]
+        .map((tick) => Number(tick.textContent))
+        .sort((a, b) => b - a),
+    /** The drawn rectangles that carry a mark, by their edges. */
+    rects: (mark: 'data-box' | 'data-stretch') =>
+      [...chart.querySelectorAll(`rect[${mark}]`)].map((rect) => ({
+        left: number(rect, 'x'),
+        right: number(rect, 'x') + number(rect, 'width'),
+        top: number(rect, 'y'),
+        bottom: number(rect, 'y') + number(rect, 'height'),
+        fill: rect.getAttribute('fill'),
+      })),
+  }
+}
+
+describe('a chart over the seconds of a recording', () => {
+  it('gives every second the same room, so a gap takes its own', () => {
+    const { corners } = record([0, 10, 110, 210], [1, 2, 3, 4])
+
+    const [start, ten, next, end] = corners()
+    expect(start!.x).toBeCloseTo(PLOT.left)
+    expect(end!.x).toBeCloseTo(PLOT.right)
+    expect(next!.x - ten!.x).toBeCloseTo(end!.x - next!.x, 1)
+    expect(next!.x - ten!.x).toBeCloseTo((ten!.x - start!.x) * 10, 1)
+  })
+
+  it.each([
+    [3600, 600],
+    [18000, 3600],
+    // Longer than the longest step fits: whole multiples of it.
+    [30 * 3600, 8 * 3600],
+  ])('labels %i seconds every %i, as on a clock', (length, step) => {
+    const { bottom } = record([0, length], [1, 2])
+
+    const expected = []
+    for (let at = 0; at <= length; at += step) expected.push(formatClock(at))
+    expect(bottom().map((tick) => tick.name)).toEqual(expected)
+    expect(expected.length).toBeLessThan(640 / 90 + 1)
+  })
+
+  it('labels only what lies between a start and an end that are no round moment', () => {
+    const { bottom } = record([65, 200, 361], [1, 2, 3])
+
+    expect(bottom().map((tick) => tick.name)).toEqual([
+      '0:02:00',
+      '0:03:00',
+      '0:04:00',
+      '0:05:00',
+      '0:06:00',
+    ])
+  })
+
+  it('keeps the last label inside the picture', () => {
+    const { bottom } = record([0, 3600], [1, 2])
+
+    // Seven characters, centered on x.
+    expect(bottom().at(-1)!.x + 20).toBeLessThanOrEqual(640)
+  })
+
+  it('draws a recording of one moment, or of none', () => {
+    const one = record([30], [200])
+    expect(one.corners()).toHaveLength(1)
+    expect(one.bottom().map((tick) => tick.name)).toEqual(['0:00:30'])
+
+    const none = record([], [], { describe: () => '' })
+    expect(none.chart.outerHTML).not.toContain('NaN')
+  })
+
+  it('steps one moment with the arrows, ten with Page Up and Page Down, and goes to the ends', async () => {
+    const user = userEvent.setup()
+    const onChoose = vi.fn()
+    const seconds = Array.from({ length: 50 }, (_, index) => index * 5)
+    const { chart } = record(
+      seconds,
+      seconds.map(() => 200),
+      { shown: 20, onChoose },
+    )
+
+    chart.focus()
+    await user.keyboard('{ArrowLeft}{ArrowRight}{PageUp}{PageDown}{Home}{End}')
+    expect(onChoose.mock.calls).toEqual(
+      [19, 21, 30, 10, 0, 49].map((index) => [index, 'keys']),
+    )
+  })
+})
+
+describe('the room a caller gives a chart', () => {
+  it('is as high as told, its line on the lower edge of the new plot', () => {
+    const { chart, corners } = record([0, 60], [0, 100], { height: 120 })
+
+    expect(chart.getAttribute('height')).toBe('120')
+    expect(chart.getAttribute('viewBox')).toBe('0 0 640 120')
+    expect(corners()[0]!.y).toBeCloseTo(120 - 28)
+  })
+
+  it('starts its plot where told, whatever its ticks need', () => {
+    const { corners } = record([0, 60], [0, 100], {
+      left: 72,
+      formatTick: (value) => `${value} a much longer unit`,
+    })
+
+    expect(corners()[0]!.x).toBeCloseTo(72)
+    expect(corners()[1]!.x).toBeCloseTo(PLOT.right)
+  })
+})
+
+describe("an end for the values' axis", () => {
+  it('draws what lies beyond it on the edge, and reaches no further', () => {
+    const { corners, ticks } = record([0, 60, 120], [100, 1900, 420], {
+      highEnd: 430,
+    })
+
+    const [low, beyond, near] = corners()
+    expect(beyond!.y).toBeCloseTo(PLOT.top)
+    expect(near!.y).toBeGreaterThan(PLOT.top)
+    expect(low!.y).toBeGreaterThan(near!.y)
+    expect(Math.max(...ticks())).toBeLessThanOrEqual(430)
+  })
+
+  it('is at the bottom when the axis is upside down', () => {
+    const { corners } = record([0, 60, 120], [240, 1500, 300], {
+      fromZero: false,
+      upsideDown: true,
+      highEnd: 420,
+    })
+
+    const [fast, stopped, slow] = corners()
+    expect(stopped!.y).toBeCloseTo(PLOT.bottom)
+    expect(slow!.y).toBeLessThan(PLOT.bottom)
+    expect(fast!.y).toBeLessThan(slow!.y)
+  })
+
+  it('changes nothing when every value is below it', () => {
+    const { ticks } = record([0, 60], [100, 200], { highEnd: 900 })
+
+    expect(Math.max(...ticks())).toBe(200)
+  })
+
+  it('still draws an axis when every value is beyond it', () => {
+    const { corners, chart } = record([0, 60], [700, 800], {
+      fromZero: false,
+      highEnd: 430,
+    })
+
+    for (const corner of corners()) expect(corner.y).toBeCloseTo(PLOT.top)
+    expect(chart.outerHTML).not.toContain('NaN')
+  })
+})
+
+describe("steps for the values' axis", () => {
+  // As for a pace: 15 s, 30 s, 1, 2, 5 and 10 minutes.
+  const tickSteps = [15, 30, 60, 120, 300, 600]
+
+  it('rounds the ends outward and counts in the smallest step that gives few ticks', () => {
+    const { ticks, corners } = record([0, 60], [318, 352], {
+      fromZero: false,
+      tickSteps,
+    })
+
+    // 34 / 15 = 2.3 steps. Down from 318 to 315 = 21 x 15, up from 352 to 360 = 24 x 15.
+    expect(ticks()).toEqual([360, 345, 330, 315])
+    // 3 and 37 of the axis' 45 seconds above its foot, 240 pixels high.
+    expect(corners()[0]!.y).toBeCloseTo(252 - (240 * 3) / 45, 1)
+    expect(corners()[1]!.y).toBeCloseTo(252 - (240 * 37) / 45, 1)
+  })
+
+  it('is cut at the end given, upside down too', () => {
+    const { ticks, corners } = record([0, 60, 120], [290, 1500, 360], {
+      fromZero: false,
+      upsideDown: true,
+      highEnd: 495,
+      tickSteps,
+    })
+
+    // 290 to 495 is 205: 205 / 30 = 6.8 steps are too many, 205 / 60 = 3.4 are not.
+    // Down to 240 = 4 x 60; up to 540, which is cut at 495.
+    expect(ticks()).toEqual([480, 420, 360, 300, 240])
+    expect(corners()[1]!.y).toBeCloseTo(PLOT.bottom)
+    // 50 of the 255 seconds from 240 to 495, down from the top.
+    expect(corners()[0]!.y).toBeCloseTo(12 + (240 * 50) / 255, 1)
+  })
+
+  it('counts in whole multiples of the largest step beyond it', () => {
+    const { ticks } = record([0, 60], [0, 6100], {
+      tickSteps,
+      formatTick: String,
+    })
+
+    // 6,100 / 5 = 1,220 is more than two times 600 and less than three: 1,800.
+    expect(ticks()).toEqual([7200, 5400, 3600, 1800, 0])
+  })
+
+  it('still draws an axis when every value is the same, or beyond the end', () => {
+    const same = record([0, 60], [300, 300], { fromZero: false, tickSteps })
+    expect(same.ticks()).toEqual([315, 300, 285])
+
+    // All on the end, 430: from 420 = 28 x 15 to 430.
+    const beyond = record([0, 60], [700, 800], {
+      fromZero: false,
+      highEnd: 430,
+      tickSteps,
+    })
+    expect(beyond.ticks()).toEqual([420])
+    expect(beyond.corners()[0]!.y).toBeCloseTo(PLOT.top)
+  })
+
+  it('are round decimal numbers without them', () => {
+    const { ticks } = record([0, 60], [318, 352], { fromZero: false })
+
+    expect(ticks()).toEqual([360, 350, 340, 330, 320, 310])
+  })
+})
+
+describe('boxes behind the lines', () => {
+  const seconds = [0, 100, 200, 300, 400]
+  const values = [100, 200, 200, 200, 100]
+
+  it('are drawn between their seconds, inside the plot, and the axis takes them in', () => {
+    const { rects, corners, ticks, chart } = record(seconds, values, {
+      boxes: [
+        { from: 100, to: 200, low: 180, high: 220 },
+        { from: 200, to: 300, low: 480, high: 500 },
+      ],
+    })
+
+    const [first, second] = rects('data-box')
+    const points = corners()
+    expect(rects('data-box')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(points[1]!.x)
+    expect(first!.right).toBeCloseTo(points[2]!.x)
+    expect(second!.right).toBeCloseTo(points[3]!.x)
+    // Around the line where the values are inside the box.
+    expect(first!.top).toBeLessThan(points[1]!.y)
+    expect(first!.bottom).toBeGreaterThan(points[1]!.y)
+    expect(second!.top).toBeCloseTo(PLOT.top)
+    expect(second!.bottom).toBeLessThan(first!.top)
+    expect(ticks()[0]).toBe(500)
+    // Behind the line: before it in the picture.
+    const drawn = [...chart.querySelectorAll('rect, path')]
+    expect(drawn.at(-1)!.hasAttribute('data-series')).toBe(true)
+  })
+
+  it('are cut where the recording starts and ends, and left out beyond it', () => {
+    const { rects, ticks } = record(seconds, values, {
+      boxes: [
+        { from: -50, to: 100, low: 100, high: 150 },
+        { from: 300, to: 900, low: 100, high: 150 },
+        { from: 900, to: 1000, low: 100, high: 5000 },
+      ],
+    })
+
+    const [first, second] = rects('data-box')
+    expect(rects('data-box')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(PLOT.left)
+    expect(second!.right).toBeCloseTo(PLOT.right)
+    expect(ticks()[0]).toBe(200)
+  })
+
+  it("stay on the edge when they reach past the axis' end", () => {
+    const { rects } = record(seconds, values, {
+      highEnd: 250,
+      boxes: [
+        { from: 0, to: 100, low: 200, high: 400 },
+        { from: 100, to: 200, low: 300, high: 400 },
+      ],
+    })
+
+    expect(rects('data-box')).toHaveLength(2)
+    for (const box of rects('data-box')) {
+      expect(box.top).toBeCloseTo(PLOT.top)
+      expect(box.bottom).toBeGreaterThan(box.top)
+      expect(box.bottom).toBeLessThanOrEqual(PLOT.bottom)
+    }
+  })
+
+  it('can be seen when their two values are the same, also at the foot', () => {
+    const { rects } = record(seconds, values, {
+      boxes: [
+        { from: 0, to: 100, low: 200, high: 200 },
+        { from: 100, to: 200, low: 0, high: 0 },
+      ],
+    })
+
+    expect(rects('data-box')).toHaveLength(2)
+    for (const box of rects('data-box')) {
+      expect(box.bottom - box.top).toBeCloseTo(2)
+      expect(box.top).toBeGreaterThanOrEqual(PLOT.top)
+      expect(box.bottom).toBeLessThanOrEqual(PLOT.bottom)
+    }
+  })
+
+  it('are drawn the right way up on an axis upside down', () => {
+    const { rects, corners } = record(seconds, values, {
+      upsideDown: true,
+      boxes: [{ from: 100, to: 200, low: 180, high: 220 }],
+    })
+
+    const [box] = rects('data-box')
+    expect(box!.top).toBeLessThan(corners()[1]!.y)
+    expect(box!.bottom).toBeGreaterThan(corners()[1]!.y)
+  })
+})
+
+describe('marked stretches', () => {
+  it('fill the height of the plot with a hatch of the same picture', () => {
+    const { chart, rects, corners } = record([0, 100, 200], [1, 2, 3], {
+      stretches: [
+        { from: 0, to: 100 },
+        { from: 150, to: 900 },
+      ],
+    })
+
+    const [first, second] = rects('data-stretch')
+    expect(rects('data-stretch')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(PLOT.left)
+    expect(first!.right).toBeCloseTo(corners()[1]!.x)
+    expect(first!.top).toBeCloseTo(PLOT.top)
+    expect(first!.bottom).toBeCloseTo(PLOT.bottom)
+    expect(second!.right).toBeCloseTo(PLOT.right)
+    const pattern = chart.querySelector('pattern')!
+    expect(pattern.id).not.toBe('')
+    expect(first!.fill).toBe(`url(#${pattern.id})`)
+  })
+
+  it('are at least two pixels wide and inside the plot, wherever they are', () => {
+    const { rects } = record([0, 18000], [1, 2], {
+      stretches: [
+        { from: 0, to: 1 },
+        { from: 9000, to: 9001 },
+        { from: 17999, to: 18000 },
+        { from: 20000, to: 20001 },
+      ],
+    })
+
+    expect(rects('data-stretch')).toHaveLength(3)
+    for (const stretch of rects('data-stretch')) {
+      expect(stretch.right - stretch.left).toBeCloseTo(2)
+      expect(stretch.left).toBeGreaterThanOrEqual(PLOT.left)
+      expect(stretch.right).toBeLessThanOrEqual(PLOT.right)
+    }
+  })
+
+  it('have a pattern of their own on each chart of a page', () => {
+    const stretches = [{ from: 0, to: 10 }]
+    const one = record([0, 100], [1, 2], { stretches })
+    const other = record([0, 100], [1, 2], { stretches })
+
+    expect(one.chart.querySelector('pattern')!.id).not.toBe(
+      other.chart.querySelector('pattern')!.id,
+    )
+  })
+})
+
+it('reads boxes and stretches only over the seconds of a recording', () => {
+  const { chart, ticks } = draw([240, 250, 250], {
+    boxes: [{ from: 0, to: 9e12, low: 0, high: 900 }],
+    stretches: [{ from: 0, to: 9e12 }],
+  })
+
+  expect(chart.querySelectorAll('rect, pattern')).toHaveLength(0)
+  expect(ticks()[0]).toBe('250')
+})
+
+describe('the edge of a series', () => {
+  it('is drawn under the line in its color, broken where it has no value, and widens the axis', () => {
+    const { chart, ticks } = record([0, 10, 20, 30], [], {
+      series: [
+        {
+          name: 'Effort',
+          color: 'var(--series-1)',
+          values: [100, 110, 120, 110],
+          edge: [150, null, 480, 130],
+        },
+        { name: 'Other', color: 'var(--series-2)', values: [90, 90, 90, 90] },
+      ],
+    })
+
+    const edges = chart.querySelectorAll('path[data-edge]')
+    expect(edges).toHaveLength(1)
+    const [edge] = edges
+    expect(edge!.getAttribute('data-edge')).toBe('Effort')
+    expect(edge!.getAttribute('stroke')).toBe('var(--series-1)')
+    expect(edge!.getAttribute('d')!.match(/M/g)).toHaveLength(2)
+    expect(ticks()[0]).toBe(500)
+    // Before every series in the picture, so under them.
+    const paths = [...chart.querySelectorAll('path')]
+    expect(paths.map((path) => path.hasAttribute('data-edge'))).toEqual([
+      true,
+      false,
+      false,
+    ])
+    // The point shown has the dots of the two series, and none for the edge.
+    expect(chart.querySelectorAll('circle')).toHaveLength(2)
+  })
+
+  it("stays on the edge of the plot past the axis' end", () => {
+    const { chart } = record([0, 10], [], {
+      highEnd: 300,
+      series: [
+        { name: 'Effort', color: 'red', values: [200, 210], edge: [900, 900] },
+      ],
+    })
+
+    const d = chart.querySelector('path[data-edge]')!.getAttribute('d')!
+    expect(d).toBe(`M${PLOT.left},${PLOT.top}L${PLOT.right},${PLOT.top}`)
+  })
+})
+
+describe('a chart that is drawn only', () => {
+  it('is no slider and is hidden from a screen reader, but a pointer still chooses', () => {
+    const onChoose = vi.fn()
+    const { chart } = record([0, 100, 200], [1, 2, 3], {
+      drawnOnly: true,
+      onChoose,
+    })
+
+    expect(screen.queryByRole('slider', { hidden: true })).toBeNull()
+    expect(
+      chart
+        .getAttributeNames()
+        .filter((name) => /^(aria-|role$|tabindex$)/.test(name)),
+    ).toEqual(['aria-hidden'])
+    expect(chart.getAttribute('aria-hidden')).toBe('true')
+
+    fireEvent.pointerMove(chart, { pointerType: 'mouse', clientX: 330 })
+    expect(onChoose).toHaveBeenLastCalledWith(1, 'mouse')
+    fireEvent.pointerLeave(chart, { pointerType: 'mouse' })
+    expect(onChoose).toHaveBeenLastCalledWith(null, 'mouse')
+    fireEvent.pointerDown(chart, { pointerType: 'touch', clientX: 628 })
+    expect(onChoose).toHaveBeenLastCalledWith(2, 'touch')
+
+    onChoose.mockClear()
+    fireEvent.keyDown(chart, { key: 'ArrowRight' })
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+})
+
+it('draws nothing new, at the same height, when no new option is given', () => {
+  const { chart } = draw([240, 250, 250])
+
+  expect(chart.getAttribute('height')).toBe('280')
+  expect(chart.getAttribute('tabindex')).toBe('0')
+  expect(chart.hasAttribute('aria-hidden')).toBe(false)
+  expect(
+    chart.querySelectorAll(
+      'rect, defs, pattern, [data-box], [data-stretch], [data-edge]',
+    ),
+  ).toHaveLength(0)
 })

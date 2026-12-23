@@ -25,6 +25,7 @@ import {
   thresholdProposalsExample,
   thresholdsExample,
 } from '../test/examples'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { LanguageProvider } from '../words/LanguageProvider'
 
@@ -54,6 +55,7 @@ const backend = (changes: Partial<ActivityDetail> = {}, routes: Routes = {}) =>
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [READ]: json({ ...activityFileExample, ...changes }),
+    ...recordingRoute(ID),
     [MONTH]: json(calendarExample),
     ...routes,
   })
@@ -113,6 +115,19 @@ describe('the page of an uploaded activity', () => {
 
     const said = await screen.findByText(FROM_A_FILE)
     expect(said.previousElementSibling).toHaveTextContent(/^Ride · Sat 28 Nov/)
+  })
+
+  it('gives no two of its parts the same key', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    backend()
+
+    renderApp(PAGE)
+
+    await screen.findByRole('region', { name: 'Recording' })
+    await opener()
+    const said = logged.mock.calls.map(([first]) => String(first))
+    logged.mockRestore()
+    expect(said.filter((one) => one.includes('the same key'))).toEqual([])
   })
 
   it('says with no load what a load needs, among the numbers', async () => {
@@ -263,6 +278,7 @@ describe('removing an upload', () => {
           ...activityFileExample,
           id: activityExample.id,
         }),
+        ...recordingRoute(activityExample.id),
         [`DELETE ${listed}`]: noContent,
       },
     )

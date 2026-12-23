@@ -10,6 +10,7 @@ import {
   activityGarminExample,
   calendarExample,
 } from '../test/examples'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /**
@@ -49,6 +50,7 @@ const backend = (changes: Partial<ActivityDetail> = {}, routes: Routes = {}) =>
   stubBackend({
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
+    ...recordingRoute(ID),
     [READ]: json({ ...activityGarminExample, ...changes }),
     [MONTH]: json(calendarExample),
     ...routes,

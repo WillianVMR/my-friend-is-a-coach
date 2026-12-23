@@ -18,6 +18,7 @@ import {
 } from '../test/examples'
 import { emptyWeek } from '../test/payloads'
 import { comesBefore, figures, listed, shown, todayBlock } from '../test/read'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -148,6 +149,7 @@ describe('the month, on a wide screen', () => {
       [NOVEMBER]: json(calendarExample),
       'GET /api/v1/activities/019ab2c0-0000-7000-8000-000000000002':
         json(activityExample),
+      ...recordingRoute(activityExample.id),
     })
     renderApp('/calendar?day=2026-11-24')
     const tuesday = await day('Tuesday 24 November 2026')

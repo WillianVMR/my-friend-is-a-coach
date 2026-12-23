@@ -29,6 +29,7 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { weekBarsRoutes } from '../test/statistics'
 
@@ -972,6 +973,7 @@ describe('Sync now', () => {
     const calls = backend({
       [RUN]: () => Response.json(syncRunExample),
       [`GET ${ride}`]: () => Response.json(activityExample),
+      ...recordingRoute(activityExample.id),
       'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30': () =>
         Response.json(calendarExample),
     })
