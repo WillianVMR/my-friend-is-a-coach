@@ -240,7 +240,7 @@ since it reads real training.
    ```
 
 Run it at most twice a day, the two commands together. Each run asks Garmin for one token,
-Garmin may limit those requests, and the service needs one a day for its own test (spec R486).
+Garmin may limit those requests, and the service needs one a day for its own test (spec R499).
 
 It prints counts, names of fields and types, and yes or no: never a value, a date, an id or a
 key. It only reads, opens no database and stores nothing.

@@ -5728,7 +5728,7 @@ leaves out:
 
 The second half of that rule is the athlete's decision of 2026-12-23, on what the check showed:
 the length in Garmin's list is not always the file's. Its cost is accepted: a short recording
-that starts together with a longer one already here is not fetched (R483). A warm-up that
+that starts together with a longer one already here is not fetched (R496). A warm-up that
 starts further inside a long ride is fetched.
 
 **A workout of several sports** is covered when every one of its legs is, and its legs are
@@ -5756,7 +5756,7 @@ run: the reader's six reasons (7.6), and two more.
 | `in_the_future` | A recording starts more than 24 hours from now, as for an upload |
 
 A fault of our own reader is not remembered, so such a file would be asked for at every run.
-That is for Part B to settle (R489).
+That is for Part B to settle (R502).
 
 **Beside the other copies** a workout from Garmin goes by the rules an upload does: which one
 counts (7.3), its load (8.5), its laps, which the CSS does not read, and the comparisons with
@@ -5785,7 +5785,7 @@ only where the stored one is empty or is one Garmin filled before, and marks it 
 **The check.** `python -m app.ingestion.garmin_check --env-file PATH [--days 90] [--files 40]`,
 and the same with `--unpaired` for a closer look at the workouts with no pair. A person runs
 it on their own Mac, never a test, CI or an assistant, and at most twice a day, since each run
-asks Garmin for one token (R486). It reads Garmin's key from the Mac's keychain (5.6) and
+asks Garmin for one token (R499). It reads Garmin's key from the Mac's keychain (5.6) and
 `INTERVALS_API_KEY` from the environment or the file named, opens no database and writes
 nothing. It prints counts, names of fields, types and sources, and yes or no: never a value, a
 date, a name or an id. It answers 0 when it ran through, 1 when it stopped early and 2 without
@@ -5840,7 +5840,7 @@ Sleep's other scores, and HRV's highest five minutes and weekly average, did not
   database, and the time and requests a run may take.
 
 **Left out:** history further back than the fetch looks, workouts typed by hand, deletions at
-Garmin, a workout's name, files kept as GPX or TCX (R488), and every account but the owner's,
+Garmin, a workout's name, files kept as GPX or TCX (R501), and every account but the owner's,
 since the key is personal by Garmin's terms.
 
 ---
@@ -26672,7 +26672,7 @@ every scheduled sync with one token a day.
 check a person runs (`app/ingestion/garmin_check.py`, `app/ingestion/keychain.py`), a third
 origin and what is wanted (`app/ingestion/garmin_take.py`), the daily values
 (`app/ingestion/garmin_days.py`), migration 0045 (6), hiding a workout (16) and its page (4.1),
-all under 7.8. D4 is rewritten (2). Risks R480 to R489. No test reaches Garmin, and every
+all under 7.8. D4 is rewritten (2). Risks R493 to R502. No test reaches Garmin, and every
 answer and file of a test is invented.
 
 - **Changed on the way.** After the athlete's two runs of the check, the athlete decided that a
@@ -26682,8 +26682,8 @@ answer and file of a test is invented.
   its own time; a ZIP with no FIT inside is `not_one_file`; and `fill_days` also answers
   whether a resting heart rate changed.
 - **Still open.** Nothing in production calls the storing. No real file of Garmin's has ever
-  been stored (R485). From the server nothing was tried against Garmin but the token of G2. A
-  fault of our own reader is not remembered (R489). The Portuguese and the Spanish of the page
+  been stored (R498). From the server nothing was tried against Garmin but the token of G2. A
+  fault of our own reader is not remembered (R502). The Portuguese and the Spanish of the page
   were written by the builder, and the athlete has not read them.
 
 **Part B**, the fetch by itself, is not built.
@@ -27108,13 +27108,13 @@ answer and file of a test is invented.
 | R477 | Zero takes the singular in Portuguese, "0 evento removido", by the browser's own plural rule (`plural`, step 4 of the languages) | Grammars allow it, but many Brazilians write the plural, and it may read as a mistake | Left as the rule gives it. Accepted by the athlete on 2026-12-23 with the reading of the Portuguese, where it was marked |
 | R478 | Step 4 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Carrera suave" may be read as a race, and "competición" stands beside "prueba" | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
 | R479 | "Draft the brief for the week Generate makes now." goes to the coach in English from a worded page (4.2, step 4 of the languages) | The athlete finds an English message in the box, and it is shown in the conversation in English | Accepted until step 11 of the languages, the coach's panel. Nothing an athlete sees: only English is offered until the last step |
-| R480 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file | Open. **Verify**: nobody knows what Intervals.icu sends once Garmin's data stops (R20). If such workouts appear, the rule of `wanted` changes before the fetch goes live |
-| R481 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
-| R482 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
-| R483 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |
-| R484 | A workout of several sports is judged by the legs Garmin lists for it (7.8, step G5 of the Garmin connection) | Were the legs not listed, it would be judged by its own time: a long ride here could hide a short run that is missing | The check of 2026-12-23 saw the legs listed, on the one such workout of 90 days. Open for other combinations of sports |
-| R485 | No real file from Garmin has ever been stored (7.8, step G5 of the Garmin connection). The check read 40 and stored none | A fault in the storing is first seen when Intervals.icu misses a workout and the fetch runs | **Verify** with the first one. Until then it rests on the check, on tests with invented files, and on the uploads that share the code (7.7) |
-| R486 | Garmin's limit on requests for a token is one user's report, and each run of the check spends one (7.5, 7.8, step G5 of the Garmin connection) | A check run on the day of the server's try could cost that try, and with it a day of the verdict | **Verify**. At most two runs a day (`docs/deploy.md`). Look at the day's try on Settings after a run |
-| R487 | Garmin's daily values were compared only on days when Intervals.icu had one too, for one athlete over 90 days (7.8, step G5 of the Garmin connection). Garmin says that its summaries give the day's lowest heart rate where there is no resting one, and marks neither | A value filled on a day Intervals.icu has none could be another measure, and a resting heart rate moves the heart-rate loads | Open. Garmin corrects a value it filled, and Intervals.icu's replaces it when it comes. Garmin names no unit for HRV: that it is the same measure rests on the 87 equal days |
-| R488 | A workout Garmin keeps as GPX or TCX is not read (7.6, 7.8, step G5 of the Garmin connection) | It would be remembered as unread and never arrive | Accepted with the plan. All 40 files of the check were FIT |
-| R489 | A fault of our own reader on a file from Garmin is not remembered (7.8, step G5 of the Garmin connection) | The same file would be asked for at every run, spending requests and one of the run's few files | Open: Part B is to settle it before the fetch runs. The check met no such fault in 40 files |
+| R493 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file | Open. **Verify**: nobody knows what Intervals.icu sends once Garmin's data stops (R20). If such workouts appear, the rule of `wanted` changes before the fetch goes live |
+| R494 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
+| R495 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
+| R496 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |
+| R497 | A workout of several sports is judged by the legs Garmin lists for it (7.8, step G5 of the Garmin connection) | Were the legs not listed, it would be judged by its own time: a long ride here could hide a short run that is missing | The check of 2026-12-23 saw the legs listed, on the one such workout of 90 days. Open for other combinations of sports |
+| R498 | No real file from Garmin has ever been stored (7.8, step G5 of the Garmin connection). The check read 40 and stored none | A fault in the storing is first seen when Intervals.icu misses a workout and the fetch runs | **Verify** with the first one. Until then it rests on the check, on tests with invented files, and on the uploads that share the code (7.7) |
+| R499 | Garmin's limit on requests for a token is one user's report, and each run of the check spends one (7.5, 7.8, step G5 of the Garmin connection) | A check run on the day of the server's try could cost that try, and with it a day of the verdict | **Verify**. At most two runs a day (`docs/deploy.md`). Look at the day's try on Settings after a run |
+| R500 | Garmin's daily values were compared only on days when Intervals.icu had one too, for one athlete over 90 days (7.8, step G5 of the Garmin connection). Garmin says that its summaries give the day's lowest heart rate where there is no resting one, and marks neither | A value filled on a day Intervals.icu has none could be another measure, and a resting heart rate moves the heart-rate loads | Open. Garmin corrects a value it filled, and Intervals.icu's replaces it when it comes. Garmin names no unit for HRV: that it is the same measure rests on the 87 equal days |
+| R501 | A workout Garmin keeps as GPX or TCX is not read (7.6, 7.8, step G5 of the Garmin connection) | It would be remembered as unread and never arrive | Accepted with the plan. All 40 files of the check were FIT |
+| R502 | A fault of our own reader on a file from Garmin is not remembered (7.8, step G5 of the Garmin connection) | The same file would be asked for at every run, spending requests and one of the run's few files | Open: Part B is to settle it before the fetch runs. The check met no such fault in 40 files |
