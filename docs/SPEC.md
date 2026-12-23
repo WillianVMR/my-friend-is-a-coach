@@ -26042,7 +26042,10 @@ weekday go onto a second line in the month's narrow cell, and none is cut.
 The checker's runs, each passing, on the step's code (`3c1fdacf`), before the documents were
 written: the backend's lint, format check and type check and the whole suite once; the
 frontend's lint, format check, type check, tests and build. On the head that is pushed, after
-the documents: the backend's run with no database. No test that runs in English was edited.
+the documents and after `main` with the FIT reader's step was merged in: the backend's lint,
+format check and type check, the run with no database, and the tests of the words, of the
+Calendar's routes and of the ingestion with a database. The whole suite was not run a second
+time there; CI runs it on the pull request. No test that runs in English was edited.
 The frontend's tests went from 1,890 in 64 files to 2,049 in 78. The counts of the
 backend's suite are in the pull request.
 
