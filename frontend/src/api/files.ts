@@ -53,11 +53,12 @@ export async function removeUpload(id: string): Promise<void> {
 }
 
 /**
- * After an upload was removed, or may have been: drop what was read of it, and
- * have asked again what a recording changes. Call it once the upload's page is
- * left, or that page asks for it again and says that it is not there.
+ * After an upload was removed, or may have been: drop what was read of it and
+ * of its recording, and have asked again what a recording changes. Call it once
+ * the upload's page is left, or that page asks for both again and says that it
+ * is not there.
  */
 export function forgetUpload(client: QueryClient, id: string): void {
-  client.removeQueries({ queryKey: activityKey(id), exact: true })
+  client.removeQueries({ queryKey: activityKey(id) })
   askAgainAfterFiles(client)
 }

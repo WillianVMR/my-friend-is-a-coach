@@ -85,6 +85,11 @@ const whole = inEachLanguage(
   (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
 )
 
+/** A whole number with no unit, for a chart whose caption names it: 250, 1,500, \u221210. */
+export function formatWhole(value: number): string {
+  return withMinus(whole().format(value))
+}
+
 /** Power in whole watts: 262 W. */
 export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`
