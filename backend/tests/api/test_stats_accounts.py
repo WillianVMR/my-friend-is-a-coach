@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Athlete
 from tests.accounts import TwoAccounts
+from tests.api.made_up_plans import store_plan
 from tests.api.test_stats import (
     CURVE_CHECK,
     DATA_CHECK,
@@ -20,6 +21,7 @@ from tests.api.test_stats import (
     add_day,
     serve_curves,
 )
+from tests.api.test_stats_volume import VOLUME, easy
 from tests.api.unbound import NO_KEY, connect, unbind
 from tests.ingestion.fake import API_KEY
 
@@ -61,6 +63,25 @@ def test_the_power_curve_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [(one["rides"], one["points"]) for one in theirs["curves"]] == [(0, [])] * 3
     unbind(two)
     assert two.second.get(POWER_CURVE).json() == {"today": None, "curves": []}
+
+
+def test_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    # The week that holds today is planned, for the owner alone.
+    ride = easy(NOW.date(), 3600, 40.0)
+    store_plan(two.engine, two.owner_id, NOW.date(), [ride], made_at=NOW)
+
+    mine = two.owner.get(VOLUME).json()
+    assert mine["sports"] == ["bike"]
+    assert sum(week["activities"] for week in mine["weeks"]) == 1
+    assert mine["weeks"][-1]["planned"] == {"sessions": 1, "seconds": 3600, "load": 40.0}
+
+    theirs = two.second.get(VOLUME).json()
+    assert (theirs["today"], theirs["sports"]) == (mine["today"], [])
+    assert [week["activities"] for week in theirs["weeks"]] == [0] * 12
+    assert [week["planned"] for week in theirs["weeks"]] == [None] * 12
+    unbind(two)
+    assert two.second.get(VOLUME).json() == {"today": None, "sports": [], "weeks": []}
 
 
 def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:
