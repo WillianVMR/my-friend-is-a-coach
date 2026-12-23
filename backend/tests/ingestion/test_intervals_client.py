@@ -1,5 +1,6 @@
 import base64
-from collections.abc import Callable
+import gzip
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -611,6 +612,182 @@ def test_api_key_is_never_in_an_error_or_the_client_repr(
 
     assert API_KEY not in describe(error.value)
     assert API_KEY not in repr(client)
+
+
+# --- an original file -------------------------------------
+
+# Not a FIT, and not text either: the client says nothing of what a file holds.
+FILE = bytes(range(256)) * 40
+ENOUGH = 1_000_000
+
+
+class Pieces(httpx2.SyncByteStream):
+    """A reply that comes in pieces, and remembers how much was taken and that it was closed."""
+
+    def __init__(self, *pieces: bytes, then: Exception | None = None) -> None:
+        self._pieces = pieces
+        self._then = then
+        self.taken = 0
+        self.closed = False
+
+    def __iter__(self) -> Iterator[bytes]:
+        for piece in self._pieces:
+            self.taken += 1
+            yield piece
+        if self._then is not None:
+            raise self._then
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_an_original_file_comes_back_as_it_was_sent(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    pieces = Pieces(FILE[:1000], FILE[1000:])
+    server.reply(
+        stream=pieces,
+        headers={"X-RateLimit-Limit": "2500,5000", "X-RateLimit-Remaining": "2493,4871"},
+    )
+
+    assert client.get_activity_file("i100001", max_bytes=ENOUGH) == FILE
+
+    request = server.last_request
+    assert request.method == "GET"
+    assert str(request.url) == "https://intervals.icu/api/v1/activity/i100001/file"
+    # The client's own header asks for JSON, which a file is not.
+    assert request.headers.get_list("accept") == ["*/*"]
+    assert pieces.closed
+    assert client.rate_limit == RateLimitStatus(2500, 2493, 5000, 4871)
+
+
+def test_a_file_may_be_as_long_as_the_limit_and_no_longer(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(stream=Pieces(FILE[:6000], FILE[6000:]))
+
+    assert client.get_activity_file("i100001", max_bytes=len(FILE)) == FILE
+
+    pieces = Pieces(FILE, FILE, FILE)
+    server.reply(stream=pieces)
+    with pytest.raises(IntervalsUnexpectedResponse) as error:
+        client.get_activity_file("i100001", max_bytes=len(FILE) + 1)
+
+    # Stopped at the second piece, the third never asked for.
+    assert (pieces.taken, pieces.closed) == (2, True)
+    assert str(error.value) == (f"/activity/i100001/file: the file is over {len(FILE) + 1} bytes")
+    assert error.value.__context__ is None
+
+
+def test_the_limit_of_a_file_is_on_what_it_becomes(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Packed for the way here: the bytes counted are the ones after unpacking.
+    packed = gzip.compress(b"0" * 100_000)
+    assert len(packed) < 1000
+    for limit, fits in ((100_000, True), (99_999, False)):
+        pieces = Pieces(packed)
+        server.reply(stream=pieces, headers={"Content-Encoding": "gzip"})
+        if fits:
+            assert client.get_activity_file("i1", max_bytes=limit) == b"0" * 100_000
+        else:
+            with pytest.raises(IntervalsUnexpectedResponse):
+                client.get_activity_file("i1", max_bytes=limit)
+        assert pieces.closed
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (401, IntervalsAuthError),
+        (403, IntervalsAuthError),
+        (404, IntervalsRequestError),
+        (422, IntervalsRequestError),
+        (500, IntervalsUnavailable),
+        (503, IntervalsUnavailable),
+        # Only a 200 is a file.
+        (204, IntervalsUnexpectedResponse),
+        (206, IntervalsUnexpectedResponse),
+        (302, IntervalsUnexpectedResponse),
+    ],
+)
+def test_a_reply_that_is_not_a_file_is_closed_and_says_nothing_of_itself(
+    client: IntervalsClient, server: FakeIntervals, status: int, error: type[IntervalsError]
+) -> None:
+    pieces = Pieces(b"resting HR 47 for Test Athlete")
+    server.reply(stream=pieces, status=status, headers={"Location": "https://example.test/47"})
+
+    with pytest.raises(error) as raised:
+        client.get_activity_file("i100001", max_bytes=ENOUGH)
+
+    assert str(raised.value).startswith(f"/activity/i100001/file: HTTP {status}")
+    assert "47" not in describe(raised.value)
+    assert "Athlete" not in describe(raised.value)
+    # Not even read.
+    assert (pieces.taken, pieces.closed) == (0, True)
+    assert len(server.requests) == 1
+
+
+def test_a_file_waits_for_a_429_as_the_other_reads_do(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    refused = Pieces(b"slow down")
+    server.reply(stream=refused, status=429, headers={"Retry-After": "7"})
+    server.reply(stream=Pieces(FILE))
+
+    assert client.get_activity_file("i100001", max_bytes=ENOUGH) == FILE
+
+    assert refused.closed
+    assert server.sleeps == [7]
+    assert [request.headers["accept"] for request in server.requests] == ["*/*", "*/*"]
+
+
+@pytest.mark.parametrize(("waits", "sleeps"), [(["370"], []), (["5", "5"], [5])])
+def test_a_file_over_the_rate_limit_is_handed_to_the_caller(
+    client: IntervalsClient, server: FakeIntervals, waits: list[str], sleeps: list[float]
+) -> None:
+    replies = [Pieces(b"slow down") for _ in waits]
+    for pieces, wait in zip(replies, waits, strict=True):
+        server.reply(stream=pieces, status=429, headers={"Retry-After": wait})
+
+    with pytest.raises(IntervalsRateLimited) as error:
+        client.get_activity_file("i100001", max_bytes=ENOUGH)
+
+    assert error.value.retry_after_seconds == int(waits[-1])
+    assert server.sleeps == sleeps
+    assert all(pieces.closed for pieces in replies)
+
+
+@pytest.mark.parametrize(
+    "failure", [httpx2.ReadError("resting HR 47"), httpx2.ReadTimeout("resting HR 47")]
+)
+def test_a_file_cut_on_its_way_is_unavailable(
+    client: IntervalsClient, server: FakeIntervals, failure: Exception
+) -> None:
+    pieces = Pieces(FILE, then=failure)
+    server.reply(stream=pieces)
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        client.get_activity_file("i100001", max_bytes=ENOUGH)
+
+    assert describe(error.value).count(type(failure).__name__) == 2
+    assert "47" not in describe(error.value)
+    assert error.value.__context__ is None
+    assert pieces.closed
+
+
+def test_a_file_that_cannot_be_unpacked_is_unavailable(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    pieces = Pieces(b"resting HR 47")
+    server.reply(stream=pieces, headers={"Content-Encoding": "gzip"})
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        client.get_activity_file("i100001", max_bytes=ENOUGH)
+
+    assert str(error.value) == "/activity/i100001/file: DecodingError"
+    assert error.value.__context__ is None
+    assert pieces.closed
 
 
 # --- construction ---------------------------------------------------------------------------
