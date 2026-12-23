@@ -2,7 +2,11 @@ import { expect, it } from 'vitest'
 import { formatNumber } from '../../format'
 import { speaking } from '../../test/language'
 import { wordsNow } from '../../words/catalog'
-import { sharedCalendarWords, stepKindWords } from './sharedCalendarWords'
+import {
+  plannedSportWords,
+  sharedCalendarWords,
+  stepKindWords,
+} from './sharedCalendarWords'
 
 it('keeps the English of the pages as it is', () => {
   const { load, priority, ...words } = wordsNow(sharedCalendarWords)
@@ -55,5 +59,17 @@ it.each([
     expect(words.keySession).toBe(keySession)
     expect(words.heartRateCeiling).toBe(ceiling)
     expect(Object.values(wordsNow(stepKindWords))).toEqual(kinds)
+  },
+)
+
+it.each([
+  ['en', ['Planned ride', 'Planned run', 'Planned swim']],
+  ['pt', ['Pedal planejado', 'Corrida planejada', 'Natação planejada']],
+  ['es', ['Bici planificada', 'Carrera planificada', 'Natación planificada']],
+] as const)(
+  'a planned session agrees with its sport in %s',
+  (language, phrases) => {
+    speaking(language)
+    expect(Object.values(wordsNow(plannedSportWords))).toEqual(phrases)
   },
 )

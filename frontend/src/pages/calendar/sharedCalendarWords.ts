@@ -77,3 +77,22 @@ export const stepKindWords = catalog({
     cooldown: 'Enfriamiento',
   },
 })
+
+/**
+ * A planned session by its sport, as one phrase: on the Calendar's card and
+ * on the session's page. In English the card sets its two words apart
+ * (`PlannedCard`).
+ */
+export const plannedSportWords = catalog({
+  en: { bike: 'Planned ride', run: 'Planned run', swim: 'Planned swim' },
+  pt: {
+    bike: 'Pedal planejado',
+    run: 'Corrida planejada',
+    swim: 'Natação planejada',
+  },
+  es: {
+    bike: 'Bici planificada',
+    run: 'Carrera planificada',
+    swim: 'Natación planificada',
+  },
+})
