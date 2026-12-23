@@ -1,6 +1,7 @@
 """Check Garmin's data against Intervals.icu's, with real calls (step G5).
 
     uv run python -m app.ingestion.garmin_check --env-file PATH [--days 90] [--files 40]
+    uv run python -m app.ingestion.garmin_check --env-file PATH --unpaired [--days 90]
 
 For the days of the period, today on the athlete's calendar the last of them, it asks
 Intervals.icu for the athlete, the activities and the wellness days. Only with all three does it
@@ -14,6 +15,12 @@ ask Garmin for one token and, with it, at most one request a second:
   could be the one Intervals.icu shows, each is held against it. A number meets the limit when it
   is within it on 95% of the days both have, 30 days at the least. The limits are ours: no source
   gives them.
+
+With --unpaired it looks closer at the recorded workouts Intervals.icu seems not to hold, since one
+it does hold would be stored a second time. It asks for no wellness day, no daily value and no file
+of the newest workouts. After the list and the pairs it says how each such workout lies beside
+the activity of Intervals.icu's that shares the most time with it, whether other lengths would
+pair the two, and what the files of the newest 10 of them say.
 
 A read of Garmin's that fails is said and the run goes on. The resting heart rate asked for day
 by day is given up after five failed days in a row. A rate limit or a refused token ends the run
@@ -51,6 +58,7 @@ from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TextIO
+from zoneinfo import ZoneInfo
 
 import httpx2
 from pydantic import SecretStr
@@ -80,6 +88,8 @@ from app.publishing import probe
 
 DAYS = 90
 FILES = 40
+# Of the workouts looked at closer.
+UNPAIRED_FILES = 10
 
 ELAPSED_WITHIN = 2  # seconds
 DISTANCE_WITHIN = 0.01
@@ -447,6 +457,235 @@ def _agreement(ours: Recording, theirs: Recording) -> dict[str, bool]:
     return agrees
 
 
+# --- a closer look at what has no pair ---------------------------------------------------------
+
+
+def _shared_seconds(
+    first_start: datetime, first_seconds: int, second_start: datetime, second_seconds: int
+) -> float:
+    """How long two recordings share, 0 or less when they do not."""
+    first_end = first_start + timedelta(seconds=first_seconds)
+    second_end = second_start + timedelta(seconds=second_seconds)
+    return (min(first_end, second_end) - max(first_start, second_start)).total_seconds()
+
+
+@dataclass(frozen=True)
+class _Held:
+    """An activity of Intervals.icu's that can be compared."""
+
+    activity: Activity
+    start: datetime
+    elapsed: int
+
+    def shared_with(self, workout: ListedActivity) -> float:
+        if workout.elapsed_seconds is None:
+            return 0.0
+        return _shared_seconds(workout.start, workout.elapsed_seconds, self.start, self.elapsed)
+
+    @property
+    def name(self) -> str:
+        return f"{plain_value(self.activity.type)} {plain_value(self.activity.source)}"
+
+
+def _held(activities: Sequence[Activity]) -> list[_Held]:
+    return [
+        _Held(activity, start, activity.elapsed_time)
+        for activity in activities
+        if (start := _start(activity)) is not None and activity.elapsed_time is not None
+    ]
+
+
+def _with_no_pair(listed: Sequence[ListedActivity], pairs: _Pairs) -> list[ListedActivity]:
+    """The recorded workouts to look at, newest first."""
+    named = {one.parent_id for one in listed}
+    found = [
+        one
+        for one in listed
+        if one.parent_id is None
+        and not one.manual
+        and one.elapsed_seconds is not None
+        and one.garmin_id not in pairs.of_garmin
+        and one.garmin_id not in named
+    ]
+    return sorted(found, key=lambda one: one.start, reverse=True)
+
+
+# How far apart, in seconds or as a share of the longer: the most each name takes, in order.
+_STARTS = ((300, "within 5 minutes"), (1800, "5 to 30 minutes"), (float("inf"), "further"))
+_LENGTHS = ((0.05, "within 5%"), (0.2, "5 to 20%"), (0.5, "20 to 50%"), (1.0, "more"))
+# The least each name takes.
+_SHARED = ((0.8, "80% or more"), (0.5, "50 to 80%"), (0.0, "less"))
+_LONGER = ("Garmin's", "Intervals.icu's", "neither")
+_LENGTHS_TRIED = (
+    "Intervals.icu's moving time",
+    "Garmin's timer time",
+    "Garmin's moving time",
+    "both moving times",
+)
+
+
+def _closer_lines(
+    workouts: Sequence[ListedActivity], activities: Sequence[Activity], zone: ZoneInfo
+) -> list[str]:
+    held = _held(activities)
+    names: Counter[str] = Counter()
+    facts: Counter[str] = Counter()
+    # Of no workout but those that share no time with any activity.
+    apart: Counter[str] = Counter()
+    begun = [start for activity in activities if (start := _start(activity)) is not None]
+    for workout in workouts:
+        best = max(held, key=lambda one: one.shared_with(workout), default=None)
+        if best is not None and best.shared_with(workout) > 0:
+            names[f"{plain_value(workout.type_key or None)} with {best.name}"] += 1
+            facts.update(_beside(workout, best))
+        elif any(abs(start - workout.start) <= timedelta(hours=1) for start in begun):
+            apart["hour"] += 1
+        elif any(_day(start, zone) == _day(workout.start, zone) for start in begun):
+            apart["day"] += 1
+        else:
+            apart["none"] += 1
+
+    def each(bands: Sequence[str]) -> str:
+        return ", ".join(f"{band} {facts[band]}" for band in bands)
+
+    return [
+        f"A closer look at Garmin's recorded workouts with no pair: {len(workouts)}",
+        f"  an Intervals.icu activity shares some time with it: {names.total()}",
+        "  those, by Garmin's type and Intervals.icu's type and source: "
+        f"{counted(names) or 'none'}",
+        f"  those, the starts: {each([name for _, name in _STARTS])}",
+        f"  those, the lengths apart: {each([name for _, name in _LENGTHS])}",
+        f"  those, the longer one: {each(_LONGER)}",
+        f"  those, the shared time of the longer: {each([name for _, name in _SHARED])}",
+        *(f"  those that would pair with {name}: {facts[name]}" for name in _LENGTHS_TRIED),
+        f"  none shares time, but one starts within an hour: {apart['hour']}",
+        f"  none shares time, but one starts the same day: {apart['day']}",
+        f"  none that day: {apart['none']}",
+    ]
+
+
+def _day(moment: datetime, zone: ZoneInfo) -> date:
+    return moment.astimezone(zone).date()
+
+
+def _beside(workout: ListedActivity, held: _Held) -> list[str]:
+    """What is true of a workout and the activity that shares the most time with it."""
+    ours, theirs = workout.elapsed_seconds or 0, held.elapsed
+    longer = max(ours, theirs)
+    started = abs(held.start - workout.start).total_seconds()
+    length = abs(ours - theirs) / longer
+    shared = held.shared_with(workout) / longer
+    moving = held.activity.moving_time
+    tried = (
+        (ours, moving),
+        (workout.timer_seconds, theirs),
+        (workout.moving_seconds, theirs),
+        (workout.moving_seconds, moving),
+    )
+    return [
+        next(name for most, name in _STARTS if started <= most),
+        next(name for most, name in _LENGTHS if length <= most),
+        _LONGER[2] if ours == theirs else _LONGER[0] if ours > theirs else _LONGER[1],
+        next(name for least, name in _SHARED if shared >= least),
+        *(
+            name
+            for name, (first, second) in zip(_LENGTHS_TRIED, tried, strict=True)
+            if first is not None
+            and second is not None
+            and share_enough(workout.start, first, held.start, second)
+        ),
+    ]
+
+
+def _their_lines(listed: Sequence[ListedActivity], activities: Sequence[Activity]) -> list[str]:
+    """Intervals.icu's activities that no workout and no leg of Garmin's is a pair of."""
+    paired = _pairs(listed, activities).of_intervals
+    alone = [one for one in _held(activities) if one.activity.id not in paired]
+    beside = sum(any(one.shared_with(workout) > 0 for workout in listed) for one in alone)
+    return [
+        f"Intervals.icu's activities with no pair among Garmin's workouts and legs: {len(alone)}",
+        f"  by type and source: {counted(Counter(one.name for one in alone)) or 'none'}",
+        f"  a workout or a leg of Garmin's shares some time with it: {beside}",
+    ]
+
+
+class _UnpairedFiles:
+    """The files of the workouts looked at, held against Garmin's list and Intervals.icu."""
+
+    def __init__(self, reads: GarminReads, activities: Sequence[Activity], timezone: str) -> None:
+        self._reads = reads
+        self._held = _held(activities)
+        self._timezone = timezone
+        self._asked = self._read = 0
+        self._failed: Counter[str] = Counter()
+        self._start = self._timed = self._elapsed = self._pairs = 0
+
+    def one(self, workout: ListedActivity) -> None:
+        body = _read(partial(self._reads.activity_file, workout.garmin_id))
+        self._asked += 1
+        if body is None or isinstance(body, GarminError):
+            self._failed["no file" if body is None else _kind_in_a_count(body)] += 1
+            return
+        try:
+            data = unpacked(body, max_unpacked=reading.LARGEST_FILE_BYTES)
+            recording = read_fit(data, self._timezone)[0]
+        except NotAnActivityFile as error:
+            self._failed[error.reason] += 1
+            return
+        except Exception as error:
+            # A fault of ours. Its text could hold something of the file, so only its kind is kept.
+            self._failed[type(error).__name__] += 1
+            return
+        self._read += 1
+        # A file knows whole seconds.
+        self._start += recording.start == workout.start.replace(microsecond=0)
+        elapsed = recording.elapsed_seconds
+        if elapsed is None or workout.elapsed_seconds is None:
+            return
+        self._timed += 1
+        self._elapsed += abs(elapsed - workout.elapsed_seconds) <= ELAPSED_WITHIN
+        self._pairs += any(
+            share_enough(recording.start, elapsed, one.start, one.elapsed) for one in self._held
+        )
+
+    def lines(self) -> list[str]:
+        return [
+            "Their files:",
+            f"  asked for: {self._asked}; read by our reader: {self._read}; "
+            f"refused or failed: {self._failed.total()}",
+            f"  refused or failed, by kind: {counted(self._failed) or 'none'}",
+            f"  the file's start equal to the list's: {self._start} of {self._read}",
+            "  the file's elapsed time within 2 seconds of the list's: "
+            f"{self._elapsed} of {self._timed}",
+            "  the file's recording shares enough time with an Intervals.icu activity: "
+            f"{self._pairs} of {self._timed}",
+        ]
+
+
+def _look_closer(
+    theirs: _Theirs,
+    reads: GarminReads,
+    listed: Sequence[ListedActivity],
+    pairs: _Pairs,
+    say: Say,
+    progress: TextIO,
+) -> None:
+    workouts = _with_no_pair(listed, pairs)
+    for line in _closer_lines(workouts, theirs.activities, ZoneInfo(theirs.timezone)):
+        say(line)
+    files = _UnpairedFiles(reads, theirs.activities, theirs.timezone)
+    asked = workouts[:UNPAIRED_FILES]
+    try:
+        for done, workout in enumerate(asked, start=1):
+            files.one(workout)
+            _show(progress, "files", done, len(asked))
+    finally:
+        # Also when the run ends here: the rest needs no more of Garmin.
+        print(file=progress)
+        for line in (*files.lines(), *_their_lines(listed, theirs.activities)):
+            say(line)
+
+
 # --- the daily values ------------------------------------------------------------------------
 
 
@@ -593,6 +832,7 @@ def run(
     now: probe.Clock,
     days: int,
     files: int,
+    unpaired: bool,
     say: Say,
     progress: TextIO,
 ) -> int:
@@ -616,7 +856,8 @@ def run(
         say(f"Could not read the list of activities: {error_kind(error, ACTIVITIES_PATH)}")
         return 1
     try:
-        wellness = client.list_wellness(oldest=period[0], newest=today)
+        # The closer look compares no daily value.
+        wellness = [] if unpaired else client.list_wellness(oldest=period[0], newest=today)
     except IntervalsError as error:
         say(f"Could not read the wellness days: {error_kind(error, WELLNESS_PATH)}")
         return 1
@@ -628,7 +869,9 @@ def run(
         return 1
     with reads:
         theirs = _Theirs(client, athlete.timezone, activities, wellness)
-        return _compare(theirs, reads, period, files=files, say=say, progress=progress)
+        return _compare(
+            theirs, reads, period, files=files, unpaired=unpaired, say=say, progress=progress
+        )
 
 
 @dataclass(frozen=True)
@@ -647,6 +890,7 @@ def _compare(
     period: Sequence[date],
     *,
     files: int,
+    unpaired: bool,
     say: Say,
     progress: TextIO,
 ) -> int:
@@ -665,17 +909,23 @@ def _compare(
             say("Pairs, by the time they share:")
             for line in _pair_lines(listed, theirs.activities, pairs):
                 say(line)
-            recorded = sorted(
-                (one for one in workouts if not one.manual), key=lambda one: one.start, reverse=True
-            )
-            _walk_files(
-                _FileWalk(theirs.client, reads, pairs, theirs.timezone),
-                recorded[:files],
-                say,
-                progress,
-            )
-        say("Daily values, in days:")
-        _daily_values(reads, theirs.wellness, period, say, progress)
+            if unpaired:
+                _look_closer(theirs, reads, listed, pairs, say, progress)
+            else:
+                recorded = sorted(
+                    (one for one in workouts if not one.manual),
+                    key=lambda one: one.start,
+                    reverse=True,
+                )
+                _walk_files(
+                    _FileWalk(theirs.client, reads, pairs, theirs.timezone),
+                    recorded[:files],
+                    say,
+                    progress,
+                )
+        if not unpaired:
+            say("Daily values, in days:")
+            _daily_values(reads, theirs.wellness, period, say, progress)
     except _Stopped as why:
         stopped = str(why)
     say(f"Requests sent to Garmin after the one for the token: {reads.requests}")
@@ -725,10 +975,19 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--files",
         type=_one_or_more,
-        default=FILES,
         help=f"the files of how many workouts, {FILES} unless said",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--unpaired",
+        action="store_true",
+        help="look closer at the workouts Intervals.icu seems not to hold, instead",
+    )
+    args = parser.parse_args(argv)
+    if args.unpaired and args.files is not None:
+        parser.error("--files cannot be given with --unpaired")
+    if args.files is None:
+        args.files = FILES
+    return args
 
 
 def main(
@@ -763,6 +1022,7 @@ def main(
             now=clock,
             days=args.days,
             files=args.files,
+            unpaired=args.unpaired,
             say=say,
             progress=err if err is not None else sys.stderr,
         )

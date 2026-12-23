@@ -143,16 +143,17 @@ class Check:
         transport = httpx2.MockTransport(self.garmin.handle)
         return open_the_stand_in(key, transport=transport, wait=lambda _: None)
 
-    def intervals_answers(self) -> None:
+    def intervals_answers(self, *, wellness: bool) -> None:
         self.server.reply(ATHLETE)
         self.server.reply(self.activities)
-        self.server.reply(self.wellness)
+        if wellness:
+            self.server.reply(self.wellness)
 
     def run(self, *argv: str, answers: bool = True) -> Outcome:
         if answers:
             # Before the replies of the files, which the test may have queued.
             files, self.server._replies = self.server._replies, []
-            self.intervals_answers()
+            self.intervals_answers(wellness="--unpaired" not in argv)
             self.server._replies += files
         out, err = io.StringIO(), io.StringIO()
         code = garmin_check.main(
@@ -800,6 +801,214 @@ def test_without_a_token_the_run_does_not_begin(
 
     assert (outcome.code, outcome.out) == (1, f"Garmin gave no token: {said}\n")
     assert len(check.garmin.sent) == 1
+
+
+# --- a closer look at what has no pair ----------------------------------------------------------
+
+
+def fill_unpaired(check: Check) -> None:
+    """The counts in `CLOSER` are worked out from here by hand. Starts are 06:30 unless said."""
+
+    def starting(day: int, clock: str) -> dict[str, str]:
+        return {"start_date": f"2026-05-{day:02}T{clock}:00Z"}
+
+    lengths = {"elapsedDuration": 3600.0, "duration": 2000.0, "movingDuration": 1800.0}
+    unknown: dict[str, Any] = {"duration": None, "movingDuration": None}
+    check.garmin.workouts = [
+        # Nothing that day; one that ends 7 hours before, on the same day in Lisbon; one that
+        # starts 10 minutes after the end.
+        workout(900018, 18, "running", **unknown),
+        workout(900016, 16, "running", **unknown),
+        workout(900015, 15, "running", **unknown),
+        # Runs of 20 minutes earlier, one a little shorter than Intervals.icu's.
+        workout(900014, 14, "running", **unknown),
+        workout(900012, 12, "running", **unknown),
+        # Intervals.icu's lies in the middle of it.
+        workout(900013, 13, elapsedDuration=9000.0, **unknown),
+        # Half of Intervals.icu's, whose moving time would pair.
+        workout(900011, 11, "lap_swimming", **unknown),
+        # Twice Intervals.icu's, and either shorter time of its own would pair.
+        workout(900010, 10, "lap_swimming", **lengths),
+        # Not looked at: one with a pair, one of no known length, one typed, a triathlon.
+        workout(900008, 8),
+        workout(900009, 9, elapsedDuration=None),
+        workout(900007, 7, manualActivity=True),
+        workout(900006, 6, "multi_sport", elapsedDuration=9000.0),
+        workout(900061, 6, parentId=900006),
+    ]
+    check.garmin.files = {
+        # Of a triathlon's file the first recording is held: ten seconds.
+        900015: fit_zip(fit_files.triathlon()),
+        900014: zipped(("900014.gpx", b"Invented")),
+        900013: 500,
+        # Every invented file starts on the 10th, at 06:30, and the ride's lasts half an hour.
+        900011: fit_zip(both_sides.ride().file),
+        900010: fit_zip(both_sides.ride().file),
+    }
+    check.activities = [
+        activity(1, 10, type="Swim", moving_time=1700),
+        activity(2, 11, **starting(11, "06:28"), type="Swim", elapsed_time=3600, moving_time=1800),
+        # It shares five minutes with the swim, less than the one above.
+        activity(3, 11, **starting(11, "06:55"), type="Run"),
+        activity(4, 12, **starting(12, "06:50"), type="Run"),
+        activity(5, 13, **starting(13, "08:00"), elapsed_time=3000),
+        activity(6, 14, **starting(14, "06:50"), type="Run", elapsed_time=2000),
+        activity(7, 15, **starting(15, "07:10"), type="Run"),
+        activity(8, 16, **starting(15, "23:30")),
+        activity(9, 8),
+        # The triathlon's leg, and one of no length.
+        activity(10, 6),
+        activity(11, 9, elapsed_time=None),
+        activity(12, 19, "ZWIFT", type="VirtualRide"),
+    ]
+
+
+CLOSER = """\
+A closer look at Garmin's recorded workouts with no pair: 8
+  an Intervals.icu activity shares some time with it: 5
+  those, by Garmin's type and Intervals.icu's type and source: \
+lap_swimming with Swim GARMIN_CONNECT 2, road_biking with Ride GARMIN_CONNECT 1, \
+running with Run GARMIN_CONNECT 2
+  those, the starts: within 5 minutes 2, 5 to 30 minutes 2, further 1
+  those, the lengths apart: within 5% 1, 5 to 20% 1, 20 to 50% 2, more 1
+  those, the longer one: Garmin's 2, Intervals.icu's 2, neither 1
+  those, the shared time of the longer: 80% or more 0, 50 to 80% 2, less 3
+  those that would pair with Intervals.icu's moving time: 1
+  those that would pair with Garmin's timer time: 1
+  those that would pair with Garmin's moving time: 1
+  those that would pair with both moving times: 1
+  none shares time, but one starts within an hour: 1
+  none shares time, but one starts the same day: 1
+  none that day: 1
+Their files:
+  asked for: 8; read by our reader: 3; refused or failed: 5
+  refused or failed, by kind: no file 3, not_one_file 1, other HTTP 500 1
+  the file's start equal to the list's: 1 of 3
+  the file's elapsed time within 2 seconds of the list's: 1 of 3
+  the file's recording shares enough time with an Intervals.icu activity: 2 of 3
+Intervals.icu's activities with no pair among Garmin's workouts and legs: 9
+  by type and source: Ride GARMIN_CONNECT 2, Run GARMIN_CONNECT 4, Swim GARMIN_CONNECT 2, \
+VirtualRide ZWIFT 1
+  a workout or a leg of Garmin's shares some time with it: 6
+"""
+
+
+def test_a_closer_look_at_what_has_no_pair(check: Check) -> None:
+    fill_unpaired(check)
+
+    outcome = check.run("--unpaired")
+
+    assert outcome.code == 0
+    before, closer = outcome.out.split("A closer look", 1)
+    assert "A closer look" + closer == CLOSER + (
+        "Requests sent to Garmin after the one for the token: 10\n"
+        "A rate limit came: no\n"
+        "Ran through\n"
+    )
+    # The list's and the pairs' lines, as in the usual mode.
+    assert before == check_again(check).split("Files of the newest")[0]
+    assert "workouts: 12" in before
+    assert "files 8 of 8" in outcome.err
+
+
+def check_again(check: Check) -> str:
+    """The usual mode over the same history."""
+    fake = FakeIntervals()
+    transport = httpx2.MockTransport(fake.handle)
+    with IntervalsClient(INTERVALS_KEY, transport=transport, sleep=fake.sleep) as client:
+        again = Check(fake, client)
+        again.garmin.workouts, again.activities = check.garmin.workouts, check.activities
+        return again.run("--files", "1").out
+
+
+def test_the_closer_look_asks_for_no_more_than_it_needs(check: Check) -> None:
+    fill_unpaired(check)
+
+    check.run("--unpaired")
+
+    assert [request.url.path.removeprefix("/api/v1") for request in check.server.requests] == [
+        "/athlete/0",
+        "/athlete/0/activities",
+    ]
+    files = [path.removeprefix(FILE) for path in check.garmin.paths if path.startswith(FILE)]
+    # Newest first, and only of the workouts looked at.
+    looked_at = ("18", "16", "15", "14", "13", "12", "11", "10")
+    assert files == [f"9000{number}" for number in looked_at]
+    assert {path for path in check.garmin.paths[1:] if not path.startswith(FILE)} == {LIST}
+
+
+def test_the_closer_look_asks_for_ten_files_at_the_most(check: Check) -> None:
+    check.garmin.workouts = [workout(900000 + day, day) for day in range(1, 13)]
+
+    outcome = check.run("--unpaired")
+
+    assert outcome.after("A closer look at Garmin's recorded workouts with no pair") == "12"
+    assert outcome.after("asked for") == "10; read by our reader: 0; refused or failed: 10"
+
+
+def test_the_closer_look_with_nothing_to_look_at(check: Check) -> None:
+    outcome = check.run("--unpaired")
+
+    assert outcome.code == 0
+    assert outcome.after("asked for") == "0; read by our reader: 0; refused or failed: 0"
+    assert outcome.after("by type and source") == "none"
+
+
+@pytest.mark.parametrize(
+    ("status", "said"), [(429, "rate_limited, HTTP 429"), (401, "unauthorized, HTTP 401")]
+)
+def test_a_rate_limit_in_the_closer_look_says_what_was_counted(
+    check: Check, status: int, said: str
+) -> None:
+    fill_unpaired(check)
+    check.garmin.instead = {f"{FILE}900014": lambda: httpx2.Response(status)}
+
+    outcome = check.run("--unpaired")
+
+    assert outcome.code == 1
+    assert outcome.after("asked for") == "3; read by our reader: 1; refused or failed: 2"
+    # Nothing more had to be asked for this.
+    assert CLOSER[CLOSER.index("Intervals.icu's activities with no pair among") :] in outcome.out
+    assert outcome.lines[-1] == f"Stopped early: {said}"
+
+
+def test_the_closer_look_goes_on_after_a_fault_of_our_reader(
+    check: Check, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(data: bytes, timezone: str) -> None:
+        raise RuntimeError("made up, heart rate 147")
+
+    monkeypatch.setattr(garmin_check, "read_fit", fails)
+    fill_unpaired(check)
+
+    outcome = check.run("--unpaired")
+
+    assert outcome.code == 0
+    assert outcome.after("asked for") == "8; read by our reader: 0; refused or failed: 8"
+    assert "RuntimeError 3" in outcome.after("refused or failed, by kind")
+    assert "147" not in outcome.out
+
+
+def test_the_closer_look_prints_nothing_personal(check: Check) -> None:
+    fill_unpaired(check)
+
+    outcome = check.run("--unpaired")
+
+    # The labels' percents and a status are the only numbers over the days asked about.
+    text = re.sub(r"80%|50%|50 to|HTTP 500", "", outcome.out)
+    for told in (text, outcome.err):
+        assert all(int(number) <= DAYS for number in re.findall(r"\d+", told))
+        for never in (GARMIN_KEY, INTERVALS_KEY, *TOKEN.split("."), "Invented", "Madeup", "Nobody"):
+            assert never not in told
+
+
+def test_the_closer_look_takes_no_number_of_files(capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ("--unpaired", "--files", "3")
+
+    code = garmin_check.main(argv, connect=nothing_is_opened, read_key=lambda: nothing_is_opened(0))
+
+    assert code == 2
+    assert "--files cannot be given with --unpaired" in capsys.readouterr().err
 
 
 # --- the keys and the command line ---------------------------------------------------------------

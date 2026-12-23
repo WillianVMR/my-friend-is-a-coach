@@ -159,6 +159,9 @@ class ListedActivity:
     manual: bool
     # The workout this one is a leg of.
     parent_id: int | None
+    # The watch's running time, and the time spent moving.
+    timer_seconds: int | None = None
+    moving_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,8 @@ class _Listed(_Read):
     beginTimestamp: Annotated[int, Field(ge=0, lt=253_402_300_800_000)] | None = None
     startTimeGMT: datetime | None = None
     elapsedDuration: float | None = None
+    duration: float | None = None
+    movingDuration: float | None = None
     activityType: _ActivityType | None = None
     manualActivity: bool | None = None
     isManualActivity: bool | None = None
@@ -487,11 +492,17 @@ def _listed(item: _Listed) -> ListedActivity | None:
     return ListedActivity(
         garmin_id=item.activityId,
         start=start,
-        elapsed_seconds=None if item.elapsedDuration is None else round(item.elapsedDuration),
+        elapsed_seconds=_whole(item.elapsedDuration),
         type_key=(item.activityType and item.activityType.typeKey) or "",
         manual=bool(item.manualActivity or item.isManualActivity),
         parent_id=item.parentId,
+        timer_seconds=_whole(item.duration),
+        moving_seconds=_whole(item.movingDuration),
     )
+
+
+def _whole(seconds: float | None) -> int | None:
+    return None if seconds is None else round(seconds)
 
 
 def _scores(scores: Mapping[str, Any] | None) -> dict[str, int]:

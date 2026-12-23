@@ -415,6 +415,8 @@ def test_a_listed_workout_keeps_only_what_we_name() -> None:
         type_key="running",
         manual=False,
         parent_id=None,
+        timer_seconds=1800,
+        moving_seconds=1712,
     )
     for never in NEVER_KEPT:
         assert never not in repr(found)
@@ -437,6 +439,8 @@ def test_what_a_listed_workout_lacks_is_said_as_lacking() -> None:
 
     assert (found.elapsed_seconds, found.type_key, found.manual) == (None, "", False)
     assert one_listed(activityType={"typeId": 1}).type_key == ""
+    found = one_listed(duration=None, movingDuration=None)
+    assert (found.timer_seconds, found.moving_seconds) == (None, None)
 
 
 @pytest.mark.parametrize("field", ["manualActivity", "isManualActivity"])

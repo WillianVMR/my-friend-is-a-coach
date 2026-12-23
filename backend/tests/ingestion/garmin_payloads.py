@@ -48,6 +48,7 @@ def listed(number: int = 1, **changes: Any) -> dict[str, Any]:
         "activityType": {"typeId": 1, "typeKey": "running", "parentTypeId": 17},
         "duration": 1800.0,
         "elapsedDuration": 1830.6,
+        "movingDuration": 1711.7,
         "distance": 5000.0,
         "averageHR": 111.0,
         "manualActivity": False,
