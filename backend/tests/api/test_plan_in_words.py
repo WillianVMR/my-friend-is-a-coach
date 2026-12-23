@@ -218,22 +218,65 @@ def test_a_phase_that_holds_no_week(
     )
 
 
-IN_THE_WAY = "No week that the windows can hold passes the methodology's rules. In the way: "
+# Followed by the rules in the way.
+IN_THE_WAY = {
+    "en": "No week that the windows can hold passes the methodology's rules. In the way: ",
+    "pt": "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: ",
+    "es": (
+        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: "
+    ),
+}
 
 
 @in_each_language
-def test_a_phase_says_what_is_in_the_way_in_english(
-    api: TestClient, engine: Engine, with_an_event: uuid.UUID, header: str | None, language: str
+@pytest.mark.parametrize(
+    ("broken", "said"),
+    [
+        (
+            ["W-RAMP"],
+            {
+                "en": "Projected weekly fitness gain at most the maximum.",
+                "pt": "Ganho semanal previsto de condicionamento dentro do máximo.",
+                "es": "Aumento semanal previsto de la condición física dentro del máximo.",
+            },
+        ),
+        # The second holds the "; " that parts the rules.
+        (
+            ["W-HOURS", "S-WINDOW"],
+            {
+                "en": (
+                    "Planned time within the weekly hours limit;"
+                    " Inside an availability window that allows its sport; no overlap."
+                ),
+                "pt": (
+                    "Tempo planejado dentro do limite de horas semanais;"
+                    " Treino dentro de uma janela de disponibilidade que permite o esporte dele;"
+                    " sem sobreposição."
+                ),
+                "es": (
+                    "Tiempo planificado dentro del límite de horas semanales;"
+                    " Sesión dentro de una franja de disponibilidad que permite su deporte;"
+                    " sin superposición."
+                ),
+            },
+        ),
+    ],
+    ids=["one rule", "two rules"],
+)
+def test_a_phase_says_what_is_in_the_way(
+    api: TestClient,
+    engine: Engine,
+    with_an_event: uuid.UUID,
+    header: str | None,
+    language: str,
+    broken: list[str],
+    said: dict[str, str],
 ) -> None:
-    """Whole, until the rules it lists have words of their own (ruling 29 of the languages)."""
-    a_phase_with_no_week(api, engine, "no_week_passes", ["W-RAMP", "W-HOURS"])
+    a_phase_with_no_week(api, engine, "no_week_passes", broken)
 
     phase = answer(api, header, "plan")["plan"]["phases"][0]
 
-    assert phase["no_week"] == (
-        f"{IN_THE_WAY}Projected weekly fitness gain at most the maximum;"
-        " Planned time within the weekly hours limit."
-    )
+    assert phase["no_week"] == IN_THE_WAY[language] + said[language]
 
 
 @in_each_language
@@ -295,22 +338,67 @@ def test_a_week_with_no_brief_refused_says_why_without_its_stop(
     assert options["refused"] == NO_WINDOW_FOR_A_KEY[language]
 
 
-@in_each_language
-def test_a_week_refused_for_what_is_in_the_way_is_said_in_english(
-    api: TestClient, engine: Engine, ready: uuid.UUID, header: str | None, language: str
-) -> None:
-    """As a field and as a refusal, whole (ruling 29 of the languages)."""
+HOURS_IN_THE_WAY = {
+    "en": "Planned time within the weekly hours limit",
+    "pt": "Tempo planejado dentro do limite de horas semanais",
+    "es": "Tiempo planificado dentro del límite de horas semanales",
+}
+
+
+def an_hour_a_week(engine: Engine) -> None:
+    """Less than any week of the methodology takes."""
     with Session(engine) as session, session.begin():
         session.execute(update(PlanningSetting).values(weekly_minutes_max=60))
 
-    options = answer(api, header, "plan/brief?week_start=2027-01-18")
-    status, detail = generate(api, header)
 
-    assert status == 409
-    assert options["refused"] == detail
-    assert detail.startswith(IN_THE_WAY)
-    assert "Planned time within the weekly hours limit" in detail
-    assert not detail.endswith(".")
+@in_each_language
+def test_a_week_refused_for_a_rule_in_the_way(
+    api: TestClient, engine: Engine, ready: uuid.UUID, header: str | None, language: str
+) -> None:
+    """As a field and as a refusal, neither with its last stop."""
+    an_hour_a_week(engine)
+
+    options = answer(api, header, "plan/brief?week_start=2027-01-18")
+
+    assert options["refused"] == IN_THE_WAY[language] + HOURS_IN_THE_WAY[language]
+    assert generate(api, header) == (409, options["refused"])
+
+
+@in_each_language
+def test_a_week_refused_for_two_rules_in_the_way(
+    api: TestClient, engine: Engine, ready: uuid.UUID, header: str | None, language: str
+) -> None:
+    an_hour_a_week(engine)
+    ramp = {
+        "en": "Projected weekly fitness gain at most the maximum",
+        "pt": "Ganho semanal previsto de condicionamento dentro do máximo",
+        "es": "Aumento semanal previsto de la condición física dentro del máximo",
+    }[language]
+
+    # A long ride of four hours is past the hour, and past what the ramp allows.
+    assert generate(api, header, brief={"long": {"bike": 14_400}}) == (
+        409,
+        f"{IN_THE_WAY[language]}{ramp}; {HOURS_IN_THE_WAY[language]}",
+    )
+
+
+@in_each_language
+def test_a_week_made_again_and_refused_for_a_rule_in_the_way(
+    api: TestClient, engine: Engine, ready: uuid.UUID, header: str | None, language: str
+) -> None:
+    plans.generate(api)
+    an_hour_a_week(engine)
+
+    response = api.post(
+        plans.PREVIEW,
+        json={"week_start": "2027-01-18", "commands": [{"type": "regenerate_week"}]},
+        headers={} if header is None else {"Accept-Language": header},
+    )
+
+    assert (response.status_code, response.json()["detail"]) == (
+        422,
+        IN_THE_WAY[language] + HOURS_IN_THE_WAY[language],
+    )
 
 
 # --- Generate -------------------------------------------------------------------------------------

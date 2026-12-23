@@ -4,24 +4,32 @@ A step that translates more sentences lists them in a module like `tests/words/f
 and adds its list to `LISTED`.
 """
 
+from collections import Counter
+from itertools import combinations
+from pathlib import Path
+
 import pytest
 
+import app
 from app.planner import race
 from app.planner.plan import refusal_text
 from app.planner.ready import MISSING
 from app.planner.week import Refusal
+from app.validation.violation import InvariantId
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_week
+from tests.words import calendar, frame, planning_rules, planning_week
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
     *planning_week.SENTENCES,
+    *planning_rules.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries
+APP = Path(app.__file__).parent
 
 
 def test_no_sentence_is_listed_twice() -> None:
@@ -45,14 +53,101 @@ def test_plannings_week_says_76_sentences_each_an_entry_of_its_own() -> None:
     assert set(planning_week.SENTENCES) <= fixed
 
 
-def test_a_week_refused_for_what_is_in_the_way_has_no_words() -> None:
-    """Neither alone nor with what follows it: half a sentence would be worded otherwise."""
-    said = refusal_text(Refusal("no_week_passes", planning_week.NO_ENTRY, ("W-RAMP", "S-WINDOW")))
+def test_the_rules_of_a_week_are_62_sentences_16_checks_and_one_template() -> None:
+    """A new case, or a new invariant of a week, fails here and below until it has words."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
 
-    assert said.startswith(f"{planning_week.NO_ENTRY} In the way: ")
-    for sentence in (planning_week.NO_ENTRY, said):
-        assert not is_known(sentence)
-        assert not is_known(sentence.removesuffix("."))
+    assert (len(planning_rules.RULES), len(planning_rules.CHECKS)) == (62, 16)
+    assert len(planning_rules.SENTENCES) == 79
+    assert set(planning_rules.RULES) | set(planning_rules.CHECKS) <= fixed
+    assert planning_rules.EVERY_CHECK_IN_THE_WAY not in fixed
+
+
+def test_the_rules_of_the_outline_have_no_words_and_nothing_says_them() -> None:
+    """On purpose (ruling 46 of the languages). The day a module asks for them, they need
+    their entries first."""
+    assert {one[0] for one in planning_rules.OUTLINE_IDS} == {"B", "P"}
+    assert len(planning_rules.OF_THE_OUTLINE) == 12 + 4
+    assert [one for one in planning_rules.OF_THE_OUTLINE if is_known(one)] == []
+
+    its_own = APP / "validation" / "outline.py"
+    asks = [
+        str(file.relative_to(APP))
+        for file in APP.rglob("*.py")
+        if file != its_own and "validate_outline" in file.read_text(encoding="utf-8")
+    ]
+    assert asks == []
+
+
+# --- what is in the way -----------------------------------------------------------------------
+
+
+def in_the_way(*ids: InvariantId) -> str:
+    return refusal_text(Refusal("no_week_passes", planning_week.NO_ENTRY, ids))
+
+
+IDS = tuple(one.id for one in planning_rules.OF_A_WEEK)
+CHECK = {one.id: one.check for one in planning_rules.OF_A_WEEK}
+LEAD: dict[Language, str] = {
+    "en": f"{planning_week.NO_ENTRY} In the way: ",
+    "pt": ("Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: "),
+    "es": (
+        "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: "
+    ),
+}
+
+
+def test_the_first_sentence_of_what_is_in_the_way_has_no_words_alone() -> None:
+    assert not is_known(planning_week.NO_ENTRY)
+    assert not is_known(planning_week.NO_ENTRY.removesuffix("."))
+
+
+def test_a_list_of_the_checks_splits_back_one_way() -> None:
+    """For every list of them, by what the checks are, with no list tried.
+
+    A part is what stands between two "; ". Each part of a check stands in one entry of all
+    the catalogs, at one place. So whoever reads a list part by part knows, at each part,
+    the only entry it can be of: there is one way to split, and it gives back the checks.
+    """
+    parts_of = [one.en.split("; ") for one in ENTRIES if not one.is_template]
+    times = Counter(part for parts in parts_of for part in parts)
+    of_the_checks = [part for check in planning_rules.CHECKS for part in check.split("; ")]
+
+    # Two of the sixteen hold the separator: the argument is about something.
+    assert len(of_the_checks) == 16 + 2
+    assert {part: times[part] for part in of_the_checks} == dict.fromkeys(of_the_checks, 1)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_what_is_in_the_way_is_its_checks_worded_one_by_one(language: Language) -> None:
+    """One, every two, and all sixteen, with the last stop and without it."""
+    lists = [*combinations(IDS, 1), *combinations(IDS, 2), IDS]
+    assert len(lists) == 16 + 120 + 1
+
+    for ids in lists:
+        checks = "; ".join(in_language(CHECK[one], language) for one in ids)
+        said = in_the_way(*ids)
+        assert in_language(said, language) == f"{LEAD[language]}{checks}."
+        assert in_language(said.removesuffix("."), language) == f"{LEAD[language]}{checks}"
+
+
+@pytest.mark.parametrize(
+    ("language", "said"),
+    [
+        (
+            "pt",
+            "Pelo menos o mínimo de horas entre treinos-chave; Treino dentro de uma janela de"
+            " disponibilidade que permite o esporte dele; sem sobreposição.",
+        ),
+        (
+            "es",
+            "Al menos el mínimo de horas entre sesiones clave; Sesión dentro de una franja de"
+            " disponibilidad que permite su deporte; sin superposición.",
+        ),
+    ],
+)
+def test_two_checks_one_of_which_holds_the_separator(language: Language, said: str) -> None:
+    assert in_language(in_the_way("W-SPACING", "S-WINDOW"), language) == f"{LEAD[language]}{said}"
 
 
 @pytest.mark.parametrize("language", ["pt", "es"])

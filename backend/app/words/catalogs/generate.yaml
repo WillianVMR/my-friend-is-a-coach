@@ -32,7 +32,7 @@
   es: "No se ha elegido ninguna metodología."
 
 # app/planner/week.py and app/planner/plan.py: a week refused, a phase that holds no week.
-# The sentence with "In the way" has no entry: it stays English, whole.
+# The sentence with "In the way" is in rules.yaml, with the checks it lists.
 - en: "No window of the week is long enough for a key session."
   pt: "Nenhuma janela da semana é longa o suficiente para um treino-chave."
   es: "Ninguna franja de la semana es lo bastante larga para una sesión clave."
