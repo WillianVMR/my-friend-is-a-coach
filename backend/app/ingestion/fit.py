@@ -15,16 +15,18 @@ import math
 import struct
 import zipfile
 import zlib
-from collections.abc import Collection, Iterator, Sequence
+from bisect import bisect_left
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from typing import IO, Any, Literal
 from zoneinfo import ZoneInfo
 
 import fitdecode
 
 from app.athlete.heart import MAX_STEP_SECONDS
-from app.ingestion.sport import clean_text, sport_of
+from app.ingestion.sport import clean_text, is_pool_swim, sport_of
 
 # What may be given, and what it may become once unpacked.
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -55,7 +57,6 @@ _BROKEN = (
     ValueError,
     NotImplementedError,
 )
-
 
 # What the library raises for a damaged body. Its own errors come first; the others escape it
 # when a changed byte gives a field a size or a type that cannot be.
@@ -107,6 +108,15 @@ _FIELDS = {
             "pool_length",
         }
     ),
+    "lap": frozenset(
+        {
+            "start_time",
+            "total_elapsed_time",
+            "total_timer_time",
+            "total_distance",
+            "num_active_lengths",
+        }
+    ),
     "activity": frozenset({"timestamp", "local_timestamp"}),
 }
 
@@ -155,6 +165,21 @@ class NotAnActivityFile(Exception):
 
 
 @dataclass(frozen=True, repr=False)
+class Lap:
+    """One lap of a pool swim, a set or a rest, as `ActivityLap` stores one. No repr either."""
+
+    # As `laps.lap_kind` names them; a watch knows no other.
+    kind: Literal["work", "recovery"]
+    distance_m: float | None
+    # The watch's running time.
+    moving_seconds: float | None
+    elapsed_seconds: float | None
+    # Its first and last sample in the recording's channels. None when it has none.
+    first_sample: int | None
+    last_sample: int | None
+
+
+@dataclass(frozen=True, repr=False)
 class Recording:
     """One sport of a file, as it was recorded. Its values are health data, so it has no repr."""
 
@@ -179,8 +204,8 @@ class Recording:
     measured_power: bool
     device: str | None
     pool_length_m: float | None
-    # Not read yet.
-    laps: tuple[()]
+    # A pool swim's; no other sport's are read, and a pool swim's lengths never are.
+    laps: tuple[Lap, ...]
     # The channels of `streams.CHANNELS`, each as long as `time`, None where a sample is missing.
     channels: dict[str, list[float | None]]
 
@@ -276,12 +301,17 @@ def read_fit(data: bytes, timezone: str) -> tuple[Recording, ...]:
     ahead: int | None = None
     is_an_activity = True
     sessions: list[_Values] = []
+    laps: list[_Values] = []
     samples: list[_Sample] = []
     for name, values in _messages(data):
         if name == "record":
             _add_sample(samples, values)
         elif name == "session":
             sessions.append(values)
+        elif name == "lap":
+            # One that does not say when it started cannot be placed.
+            if _date_of(values, "start_time") is not None:
+                laps.append(values)
         elif name == "activity":
             ahead = _watch_ahead(values)
         else:
@@ -293,9 +323,16 @@ def read_fit(data: bytes, timezone: str) -> tuple[Recording, ...]:
     if any(_date_of(session, "start_time") is None for session in sessions):
         raise NotAnActivityFile("no_recording")
     sessions.sort(key=_start)
+    laps.sort(key=_start)
+    starts = [_start(session) for session in sessions]
     recordings = tuple(
-        _recording(session, its_samples, ahead=ahead, home=home, device=device)
-        for session, its_samples in zip(sessions, _by_session(sessions, samples), strict=True)
+        _recording(session, its_samples, its_laps, ahead=ahead, home=home, device=device)
+        for session, its_samples, its_laps in zip(
+            sessions,
+            _by_session(starts, samples, lambda sample: sample.at),
+            _by_session(starts, laps, _start),
+            strict=True,
+        )
         if session.get("sport") != _TRANSITION
     )
     if not recordings:
@@ -390,22 +427,27 @@ def _add_sample(samples: list[_Sample], values: _Values) -> None:
         ]
 
 
-def _by_session(sessions: Sequence[_Values], samples: Sequence[_Sample]) -> list[list[_Sample]]:
-    """Each session's samples: a sample is of the last session that started at or before it."""
-    shared: list[list[_Sample]] = [[] for _ in sessions]
-    starts = [_start(session) for session in sessions]
+def _by_session[T](
+    starts: Sequence[int], things: Sequence[T], at: Callable[[T], int]
+) -> list[list[T]]:
+    """Each session's samples or laps, both in order of time.
+
+    Each is of the last session that started at or before it, and of none before the first.
+    """
+    shared: list[list[T]] = [[] for _ in starts]
     current = -1
-    for sample in samples:
-        while current + 1 < len(starts) and starts[current + 1] <= sample.at:
+    for thing in things:
+        while current + 1 < len(starts) and starts[current + 1] <= at(thing):
             current += 1
         if current >= 0:
-            shared[current].append(sample)
+            shared[current].append(thing)
     return shared
 
 
 def _recording(
     session: _Values,
     samples: Sequence[_Sample],
+    laps: Sequence[_Values],
     *,
     ahead: int | None,
     home: ZoneInfo,
@@ -433,7 +475,7 @@ def _recording(
         measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
         device=device,
         pool_length_m=_first_number(session, ("pool_length",)),
-        laps=(),
+        laps=_laps(laps, samples) if is_pool_swim(type_) else (),
         channels=channels,
     )
 
@@ -465,6 +507,31 @@ def _advancing_seconds(channels: dict[str, list[float | None]]) -> int | None:
             total += min(at - before[0], MAX_STEP_SECONDS)
         before = (at, distance)
     return round(total)
+
+
+def _laps(laps: Sequence[_Values], samples: Sequence[_Sample]) -> tuple[Lap, ...]:
+    """A pool swim's laps in order. A sample is of the last lap that started at or before it."""
+    times = [sample.at for sample in samples]
+    # Where each lap's samples begin, and where the last one's end.
+    bounds = [*(bisect_left(times, _start(lap)) for lap in laps), len(times)]
+    read = []
+    for lap, (first, following) in zip(laps, pairwise(bounds), strict=True):
+        has_samples = first < following
+        distance = _first_number(lap, ("total_distance",))
+        lengths = _first_number(lap, ("num_active_lengths",))
+        # A watch that counts lengths says how many were swum; another only how far.
+        swum = distance if lengths is None else lengths
+        read.append(
+            Lap(
+                kind="work" if swum else "recovery",
+                distance_m=distance,
+                moving_seconds=_first_number(lap, ("total_timer_time",)),
+                elapsed_seconds=_first_number(lap, ("total_elapsed_time",)),
+                first_sample=first if has_samples else None,
+                last_sample=following - 1 if has_samples else None,
+            )
+        )
+    return tuple(read)
 
 
 def _type_of(sport: object, sub_sport: object) -> tuple[str, bool]:

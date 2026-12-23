@@ -12,11 +12,13 @@ import zipfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import get_args, get_type_hints
 
 import pytest
 
 from app.ingestion import fit
-from app.ingestion.fit import NotAnActivityFile, Reason, Recording, read_fit, unpacked
+from app.ingestion.fit import Lap, NotAnActivityFile, Reason, Recording, read_fit, unpacked
+from app.ingestion.laps import lap_kind
 from app.ingestion.sport import sport_of
 from app.ingestion.streams import CHANNELS
 from tests.ingestion.fit_files import (
@@ -33,6 +35,7 @@ from tests.ingestion.fit_files import (
     developer_fields_file,
     file_id,
     fit_file,
+    lap,
     pool_swim,
     record,
     ride,
@@ -370,7 +373,7 @@ def test_a_damaged_file_is_refused() -> None:
     assert file_refused(RIDE + b"more than a file") == "damaged"
 
 
-@pytest.mark.parametrize("data", [RIDE, pool_swim()[:1500], developer_fields_file()])
+@pytest.mark.parametrize("data", [RIDE, pool_swim(), developer_fields_file()])
 def test_no_damage_raises_anything_else(data: bytes) -> None:
     # Seeded, so the same few hundred cases every run. pytest makes a warning an error. The
     # last checksum is put right half of the time: without it no damage could be read past.
@@ -643,6 +646,117 @@ def test_a_pool_has_a_length() -> None:
     assert recording.distance_m == 800.0
 
 
+# --- a pool swim's laps -------------------------------------------------------------------------
+
+
+def laps_of(recording: Recording) -> list[tuple[str, float | None, float | None, float | None]]:
+    return [
+        (each.kind, each.distance_m, each.moving_seconds, each.elapsed_seconds)
+        for each in recording.laps
+    ]
+
+
+@pytest.mark.parametrize("counts_lengths", [True, False])
+def test_a_pool_swims_rests_are_recovery_laps(counts_lengths: bool) -> None:
+    (recording,) = read_fit(pool_swim(counts_lengths=counts_lengths), HOME)
+
+    assert laps_of(recording) == [
+        ("work", 400.0, 400.0, 400.0),
+        ("recovery", 0.0, 30.0, 30.0),
+        ("work", 200.0, 180.0, 180.0),
+        ("recovery", 0.0, 20.0, 20.0),
+        ("work", 200.0, 185.0, 185.0),
+    ]
+    # A sample every five seconds: 80 in the first lap, 6 in the first rest.
+    assert [(each.first_sample, each.last_sample) for each in recording.laps] == [
+        (0, 79),
+        (80, 85),
+        (86, 121),
+        (122, 125),
+        (126, 162),
+    ]
+    assert len(recording.channels["time"]) == 163
+
+
+def test_a_lap_is_a_rest_by_its_lengths_before_its_distance() -> None:
+    recording = read_one(
+        lap(0, 60, num_active_lengths=0, total_distance=25.0),
+        lap(60, 60, num_active_lengths=2, total_distance=None),
+        lap(120, 60, num_active_lengths=None, total_distance=50.0),
+        lap(180, 60, num_active_lengths=None, total_distance=None),
+        session("swimming", "lap_swimming"),
+    )
+
+    assert [(each.kind, each.distance_m) for each in recording.laps] == [
+        ("recovery", 25.0),
+        ("work", None),
+        ("work", 50.0),
+        ("recovery", None),
+    ]
+
+
+def test_a_lap_keeps_its_two_times_as_written() -> None:
+    recording = read_one(
+        lap(0, 61.25, total_timer_time=58.5, total_distance=50.0), session("swimming")
+    )
+
+    assert laps_of(recording) == [("work", 50.0, 58.5, 61.25)]
+
+
+def test_a_lap_with_no_sample_of_its_own_names_none() -> None:
+    recording = read_one(
+        *(record(second, heart_rate=120) for second in (0, 1, 40, 41)),
+        lap(0, 10, total_distance=25.0),
+        lap(10, 20, total_distance=0.0),
+        lap(30, 15, total_distance=25.0),
+        session("swimming"),
+    )
+
+    assert [(each.first_sample, each.last_sample) for each in recording.laps] == [
+        (0, 1),
+        (None, None),
+        (2, 3),
+    ]
+
+
+def test_a_swim_among_others_has_its_own_laps() -> None:
+    recordings = read(
+        lap(0, 20, total_distance=50.0),
+        lap(20, 30, total_distance=300.0),
+        lap(50, 20, total_distance=100.0),
+        *(record(second, heart_rate=120) for second in range(0, 70, 10)),
+        session("swimming"),
+        session("cycling", start_time=after(20)),
+        session("swimming", start_time=after(50)),
+    )
+
+    assert [laps_of(each) for each in recordings] == [
+        [("work", 50.0, 20.0, 20.0)],
+        [],
+        [("work", 100.0, 20.0, 20.0)],
+    ]
+    (last,) = recordings[2].laps
+    assert (last.first_sample, last.last_sample) == (0, 1)
+
+
+def test_other_sports_have_no_laps() -> None:
+    (a_run,) = read_fit(run(), HOME)
+    in_the_sea = read_one(lap(0, 600, total_distance=500.0), session("swimming", "open_water"))
+
+    assert a_run.laps == ()
+    assert in_the_sea.type == "OpenWaterSwim"
+    assert in_the_sea.laps == ()
+
+
+def test_the_kinds_of_a_lap_are_the_ones_we_store() -> None:
+    kinds = get_args(get_type_hints(Lap)["kind"])
+
+    assert kinds == (lap_kind("WORK"), lap_kind("RECOVERY"))
+
+
+# --- nothing personal ---------------------------------------------------------------------------
+
+
 def test_nothing_personal_can_be_printed(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
 
@@ -654,6 +768,8 @@ def test_nothing_personal_can_be_printed(caplog: pytest.LogCaptureFixture) -> No
     for never in (LATITUDE, LONGITUDE, SERIAL_NUMBER):
         assert str(never).lstrip("-") not in values
     assert repr(recording).startswith("<app.ingestion.fit.Recording object at 0x")
+    (swim,) = read_fit(pool_swim(), HOME)
+    assert repr(swim.laps[0]).startswith("<app.ingestion.fit.Lap object at 0x")
     assert reason == "damaged"
     assert caplog.text == ""
 
