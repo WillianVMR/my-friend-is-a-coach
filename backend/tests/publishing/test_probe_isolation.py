@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from app.ingestion import fit_check
+from app.ingestion import fit_check, garmin_check
 from app.main import create_app
 from app.publishing import look, probe
 from tests.conftest import make_settings
@@ -205,3 +205,15 @@ def test_no_test_of_the_probe_can_build_a_real_client(monkeypatch: pytest.Monkey
         fit_check.connect_to_intervals(KEY)
     with pytest.raises(pytest.fail.Exception):
         fit_check.main([], out=io.StringIO(), err=io.StringIO())
+    # So has the check of Garmin's data, to both services and to the keychain.
+    key = SecretStr(KEY)
+    with pytest.raises(pytest.fail.Exception):
+        garmin_check.connect_to_intervals(KEY)
+    with pytest.raises(pytest.fail.Exception):
+        garmin_check.open_garmin(key)
+    with pytest.raises(pytest.fail.Exception):
+        garmin_check.garmin_key()
+    with pytest.raises(pytest.fail.Exception):
+        garmin_check.main([], out=io.StringIO(), err=io.StringIO())
+    with pytest.raises(pytest.fail.Exception):
+        garmin_check.main([], read_key=lambda: key, out=io.StringIO(), err=io.StringIO())

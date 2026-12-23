@@ -618,7 +618,7 @@ export type LoadSource = 'ours' | 'intervals'
 export interface CalendarActivity {
   /** Ours. A later choice about copies names an activity by it. */
   id: string
-  /** The activity's id at Intervals.icu, to find it there. Null for an upload. */
+  /** The activity's id at Intervals.icu, to find it there. Null for any other origin. */
   intervals_id: string | null
   /** An instant, as ISO 8601 with a time zone. */
   start_time: string
@@ -887,15 +887,15 @@ export interface FileStored {
   numbers_pending: number
 }
 
-/** Where an activity came from: Intervals.icu, or a file the athlete uploaded. */
-export type ActivityOrigin = 'intervals' | 'file'
+/** Where an activity came from: Intervals.icu, a file the athlete uploaded, or Garmin. */
+export type ActivityOrigin = 'intervals' | 'file' | 'garmin'
 
 /** One completed activity, as its own page shows it. */
 export interface ActivityDetail {
   id: string
-  /** Where it came from: Intervals.icu, or a file the athlete uploaded. */
+  /** Where it came from: Intervals.icu, a file the athlete uploaded, or Garmin. */
   origin: ActivityOrigin
-  /** The activity's id at Intervals.icu, to find it there. Null for an upload. */
+  /** The activity's id at Intervals.icu, to find it there. Null for any other origin. */
   intervals_id: string | null
   /** The athlete's time zone, to write the start in. */
   timezone: string

@@ -1,5 +1,5 @@
 """One completed activity: its detail, the athlete's word on its copies, and the removal of
-an upload (spec 4.1, 7.3, 7.7, 16).
+one that is not Intervals.icu's (spec 4.1, 7.3, 7.7, 7.8, 16).
 
 The detail reads only stored columns: never the payload, which is large and
 holds more than a page shows. Every number is one the passes after a sync
@@ -9,8 +9,9 @@ them (step 2 of stage 4).
 
 The athlete's choice about a recording and its copies is small on purpose: one
 row says what the athlete said, and the same passes that follow a sync work out
-what follows from it. Removing is for an activity the athlete uploaded
-(`app.api.activity_files`) and never for one of Intervals.icu's.
+what follows from it. Removing erases an activity the athlete uploaded
+(`app.api.activity_files`), hides one that came from Garmin
+(`app.ingestion.garmin_take`), and is never for one of Intervals.icu's.
 """
 
 import uuid
@@ -19,7 +20,7 @@ from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from app.api.intervals import athlete_id_of
@@ -36,7 +37,7 @@ from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
 from app.ingestion.dedup import mark_duplicates, say
-from app.ingestion.origin import FILE, Origin
+from app.ingestion.origin import FILE, INTERVALS, Origin
 from app.ingestion.sport import Sport
 from app.ingestion.sync import hold_the_sync_lock
 
@@ -77,9 +78,9 @@ class ActivityDetail(BaseModel):
     """One completed activity, as its own page shows it."""
 
     id: uuid.UUID
-    # Where it came from: Intervals.icu, or a file the athlete uploaded.
+    # Where it came from: Intervals.icu, a file the athlete uploaded, or Garmin.
     origin: Origin
-    # The activity's id at Intervals.icu, to find it there. Null for an upload.
+    # The activity's id at Intervals.icu, to find it there. Null for any other's.
     intervals_id: str | None
     # The athlete's time zone, to write the start in.
     timezone: str
@@ -256,15 +257,19 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
         404: {"description": "No such activity is stored"},
-        409: {"description": "It comes from Intervals.icu, or a sync is running"},
+        409: {
+            "description": "It comes from Intervals.icu and is deleted there, or a sync is running"
+        },
     },
 )
 def remove(activity_id: uuid.UUID, request: Request) -> None:
-    """Remove an activity the athlete uploaded, with its samples, laps and numbers.
+    """Remove an activity the athlete uploaded, or hide one that came from Garmin.
 
-    For good: the file can be uploaded again. The copies are marked again and the daily
-    series is rebuilt before the answer. An activity of Intervals.icu's is only deleted
-    there, and the next sync says so here.
+    An upload is erased with its samples, laps and numbers, and can be uploaded again. One
+    from Garmin is kept, marked as deleted, so that the next fetch does not bring it back;
+    it is shown and counted nowhere. The copies are marked again and the daily series is
+    rebuilt before the answer. An activity of Intervals.icu's is only deleted there, and the
+    next sync says so here.
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
@@ -281,15 +286,22 @@ def remove(activity_id: uuid.UUID, request: Request) -> None:
         origin = session.scalar(there)
         if origin is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
-        if origin != FILE:
+        if origin == INTERVALS:
             raise HTTPException(status.HTTP_409_CONFLICT, FROM_INTERVALS)
         # As for a choice: a reconciliation would mark the copies from what it read before.
         if not hold_the_sync_lock(session, athlete_id):
             raise HTTPException(status.HTTP_409_CONFLICT, SYNC_RUNNING)
-        wait_for_the_numbers(session, athlete_id)
-        wait_for_the_loads(session, athlete_id)
-        # The database removes with it whatever hangs on it.
-        session.execute(delete(Activity).where(Activity.id == activity_id))
+        if origin == FILE:
+            wait_for_the_numbers(session, athlete_id)
+            wait_for_the_loads(session, athlete_id)
+            # The database removes with it whatever hangs on it.
+            session.execute(delete(Activity).where(Activity.id == activity_id))
+        else:
+            session.execute(
+                update(Activity)
+                .where(Activity.id == activity_id, Activity.deleted_at.is_(None))
+                .values(deleted_at=now)
+            )
         mark_duplicates(session, athlete_id)
     rebuild_daily_load(engine, athlete_id, now=now, wait=True)
 
@@ -301,7 +313,7 @@ def read_activity(
     *,
     now: datetime | None = None,
 ) -> ActivityDetail | None:
-    """The detail of an activity of the athlete's that is still at Intervals.icu, as
+    """The detail of an activity of the athlete's that is not marked as deleted, as
     `GET /activities/{id}` answers it; None for any other. The coach's tools read it too.
 
     `now`, the route's clock, says what planned session it carried out (`planned`) and
@@ -414,7 +426,7 @@ def read_activity(
     )
     return ActivityDetail(
         id=stored["id"],
-        # The table takes only the two.
+        # The table takes only the three.
         origin=cast(Origin, stored["origin"]),
         intervals_id=stored["intervals_id"],
         timezone=stored["timezone"],
@@ -479,7 +491,7 @@ def _flags(session: Session, activity_id: uuid.UUID) -> list[FlaggedStretch]:
 
 
 def _copies(session: Session, stored: dict[str, Any]) -> list[ActivityCopy]:
-    """The other recordings in the activity's group that are still at Intervals.icu."""
+    """The other recordings in the activity's group that are not marked as deleted."""
     if stored["dedup_group_id"] is None:
         return []
     return [
