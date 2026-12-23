@@ -7,8 +7,8 @@ import { listOf } from '../../words/intl'
  * edited outside. A catalog whose words are chosen by a code of the server's
  * is keyed by that code.
  *
- * The rest of Planning's words are still English, in `words.ts`, which also
- * keeps the English of these under the names Planning and the coach read.
+ * The rest of what Planning's parts share is in `planWords.ts`. `words.ts`
+ * keeps the English of both under the names pages not worded yet read.
  */
 
 /** The sport of a session, standing alone. In small letters beside other words. */
