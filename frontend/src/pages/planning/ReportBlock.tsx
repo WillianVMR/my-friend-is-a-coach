@@ -32,7 +32,7 @@ import { useWide } from '../calendar/useWide'
 import { type SectionId } from '../settings/sections'
 import { written } from '../settings/thresholdWords'
 import styles from './planning.module.css'
-import { SECTIONS } from './sections'
+import { SECTIONS, sectionName } from './sections'
 import own from './report.module.css'
 import {
   classWords,
@@ -73,7 +73,7 @@ export function ReportBlock() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        {SECTIONS.report.name}
+        {sectionName('report')}
       </h2>
       {asked.isPending ? (
         <Pending />

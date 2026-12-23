@@ -8,19 +8,21 @@ import type {
   Plan,
   PlannedSport,
   WeekBriefOptions,
+  Weekday,
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
-  countOf,
   formatDuration,
   formatNumber,
+  formatPercent,
   formatShare,
 } from '../../format'
 import { type AskCoach, useAskCoach } from '../../layout/coach/askCoach'
+import { frameWords } from '../../layout/frameWords'
+import { useWords } from '../../words/useLanguage'
 import { useReturnFocus } from '../settings/returnFocus'
 import type { SectionId } from '../settings/sections'
-import { WEEKDAY_NAMES } from '../settings/weekdays'
 import {
   type BriefDraft,
   anyOn,
@@ -29,14 +31,29 @@ import {
   newKeyRow,
   startingDraft,
 } from './briefDraft'
-import styles from './planning.module.css'
+import { splitInWordsNow } from './briefLines'
+import { briefPartWords } from './briefLineWords'
 import {
-  BRICK_NAMES,
-  LONG_NAMES,
-  SET_BY_NAMES,
-  SPORT_NAMES,
-  keyTemplateName,
-  levelName,
+  briefWords,
+  noLongWords,
+  setLongWords,
+  setPartWords,
+  sportInPercentWords,
+} from './briefWords'
+import {
+  brickInLineWords,
+  longWords,
+  planSportWords,
+  setBySentenceWords,
+} from './planWords'
+import styles from './planning.module.css'
+import { brickWords } from './sessionWords'
+import {
+  keyTemplateNameNow,
+  levelInLineNow,
+  levelNameNow,
+  standingAlone,
+  weekdayNow,
 } from './words'
 
 /**
@@ -67,6 +84,7 @@ export function BriefPart({
   onClose: () => void
   onDraft: (draft: BriefDraft) => void
 }) {
+  const words = useWords(briefWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
@@ -88,7 +106,7 @@ export function BriefPart({
         className={styles.briefHeading}
         tabIndex={-1}
       >
-        This week&rsquo;s brief
+        {words.heading}
       </h3>
       {open ? (
         <Opened
@@ -100,10 +118,7 @@ export function BriefPart({
         />
       ) : (
         <>
-          <p className={styles.says}>
-            Generate fills the week as the methodology does, unless the brief
-            says otherwise.
-          </p>
+          <p className={styles.says}>{words.closed}</p>
           <div className={styles.briefButtons}>
             <button
               ref={openButton}
@@ -111,7 +126,7 @@ export function BriefPart({
               className={styles.quiet}
               onClick={onOpen}
             >
-              Fill in this week&rsquo;s brief
+              {words.fillIn}
             </button>
             <AskTheCoach />
           </div>
@@ -121,7 +136,11 @@ export function BriefPart({
   )
 }
 
-/** What the coach's message box is given by "Ask the coach to draft it". */
+/**
+ * What the coach's message box is given by "Ask the coach to draft it". It is
+ * a message to the coach and not a word of the screen: English in every
+ * language, until the coach's panel is worded.
+ */
 const DRAFT_IT = 'Draft the brief for the week Generate makes now.'
 
 /**
@@ -136,6 +155,7 @@ function AskTheCoach() {
 }
 
 function AskButton({ askCoach }: { askCoach: AskCoach }) {
+  const words = useWords(briefWords)
   const status = useCoachStatus()
   if (status.data?.connected !== true) return null
   return (
@@ -144,7 +164,7 @@ function AskButton({ askCoach }: { askCoach: AskCoach }) {
       className={styles.quiet}
       onClick={() => askCoach.ask(DRAFT_IT)}
     >
-      Ask the coach to draft it
+      {words.askTheCoach}
     </button>
   )
 }
@@ -166,6 +186,7 @@ function Opened({
   onDraft: (draft: BriefDraft) => void
   onClose: () => void
 }) {
+  const words = useWords(briefWords)
   const asked = useWeekBrief(next.week_start)
   // The week already planned is the plan's own week, which the page holds:
   // its brief, when it has one, is where the groups start. It is read
@@ -187,7 +208,7 @@ function Opened({
 
   const closeButton = (
     <button type="button" className={styles.quiet} onClick={onClose}>
-      Close the brief
+      {words.close}
     </button>
   )
 
@@ -206,13 +227,9 @@ function Opened({
   if (draft === null) return <Pending />
   return (
     <>
-      <p className={styles.says}>
-        A part left off is filled by the methodology, as with no brief.
-      </p>
+      <p className={styles.says}>{words.partLeftOff}</p>
       {draft.options.refused !== null && (
-        <p className={styles.warning}>
-          With no brief, this week is refused: {draft.options.refused}.
-        </p>
+        <p className={styles.warning}>{words.refused(draft.options.refused)}</p>
       )}
       <Groups draft={draft} onDraft={onDraft} />
       {closeButton}
@@ -228,6 +245,7 @@ function Groups({
   draft: BriefDraft
   onDraft: (draft: BriefDraft) => void
 }) {
+  const words = useWords(briefWords)
   const { options } = draft
   const whyId = useId()
   const change = (changes: Partial<BriefDraft>) =>
@@ -254,7 +272,7 @@ function Groups({
       ))}
       {anyOn(draft) && (
         <div className={styles.briefField}>
-          <label htmlFor={whyId}>Why (optional)</label>
+          <label htmlFor={whyId}>{words.why}</label>
           <input
             id={whyId}
             className={styles.briefInput}
@@ -269,6 +287,9 @@ function Groups({
 }
 
 type Change = (changes: Partial<BriefDraft>) => void
+
+/** A weekday as a label, or at the start of a line, in the language spoken. */
+const dayName = (weekday: Weekday) => standingAlone(weekdayNow(weekday))
 
 /**
  * One thing a brief may set: its legend, the box that turns it on, and either
@@ -306,23 +327,27 @@ function Group({
 }
 
 function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
+  const words = useWords(briefWords)
+  const { load } = useWords(briefPartWords)
+  const setPart = useWords(setPartWords)
+  const setBySentence = useWords(setBySentenceWords)
   const id = useId()
   const hintId = useId()
   const { methodology, set_by, most, above_most } = draft.options.load
   return (
     <Group
-      legend="Load"
-      turnOn="Set the load"
+      legend={load}
+      turnOn={setPart.load}
       on={draft.load.on}
       onTurn={(on) => change({ load: { ...draft.load, on } })}
       off={
         <p className={styles.briefOff}>
-          {formatNumber(methodology)}, set by {SET_BY_NAMES[set_by]}.
+          {setBySentence[set_by](formatNumber(methodology))}
         </p>
       }
     >
       <div className={styles.briefField}>
-        <label htmlFor={id}>Load</label>
+        <label htmlFor={id}>{load}</label>
         <input
           id={id}
           className={styles.briefInput}
@@ -340,8 +365,8 @@ function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                 the athlete on 2026-12-11): taken as typed and warned, or refused
                 in a week that aims at nothing. */}
             {above_most === 'warned'
-              ? `The methodology would ask at most ${formatNumber(most)}. A higher load is planned as typed, and the week is marked with a warning.`
-              : `At most ${formatNumber(most)}.`}
+              ? words.mostWarned(formatNumber(most))
+              : words.mostRefused(formatNumber(most))}
           </p>
         )}
       </div>
@@ -350,49 +375,58 @@ function LoadGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
 }
 
 function SplitGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
+  const words = useWords(briefWords)
+  const part = useWords(briefPartWords)
+  const setPart = useWords(setPartWords)
+  const inPercent = useWords(sportInPercentWords)
+  const screens = useWords(frameWords)
   const ids = useId()
   const hintId = useId()
   const { sports, split } = draft.options
-  const shares = split.methodology
-    .map((one) => `${SPORT_NAMES[one.sport]} ${formatShare(one.share)}`)
-    .join(', ')
+  const shares = splitInWordsNow(
+    split.methodology.map((one) => ({
+      sport: one.sport,
+      percent: formatShare(one.share),
+    })),
+  )
   // Where the athlete's own split is set: the Preferences section of Settings.
   const settings = (
-    <Link to={`/settings#${'preferences' satisfies SectionId}`}>Settings</Link>
+    <Link to={`/settings#${'preferences' satisfies SectionId}`}>
+      {screens.settings}
+    </Link>
   )
   return (
     <Group
-      legend="Split"
-      turnOn="Set the split"
+      legend={part.split}
+      turnOn={setPart.split}
       on={draft.split.on}
       onTurn={(on) => change({ split: { ...draft.split, on } })}
       off={
         // With no brief the week aims at the athlete's own split when the
         // plan reads one, else at the default's: the server says whose.
         split.source === 'athlete' ? (
-          <p className={styles.briefOff}>
-            Your own split, set on {settings}: {shares}.
-          </p>
+          <p className={styles.briefOff}>{words.ownSplit(settings, shares)}</p>
         ) : (
-          <p className={styles.briefOff}>{shares}.</p>
+          <p className={styles.briefOff}>{standingAlone(shares)}.</p>
         )
       }
     >
       {split.source === 'athlete' && (
-        <p className={styles.briefHint}>
-          The shares start from your own split, set on {settings}.
-        </p>
+        <p className={styles.briefHint}>{words.startsFromOwnSplit(settings)}</p>
       )}
       <p id={hintId} className={styles.briefHint}>
-        Each share in steps of {split.step}%, at least {split.least}%, all
-        adding up to 100%.
+        {words.splitRule(
+          formatPercent(split.step),
+          formatPercent(split.least),
+          formatPercent(100),
+        )}
       </p>
       <div className={styles.briefRow}>
         {sports.map((sport) => {
           const id = `${ids}-${sport}`
           return (
             <div key={sport} className={styles.briefField}>
-              <label htmlFor={id}>{SPORT_NAMES[sport]}, in %</label>
+              <label htmlFor={id}>{inPercent[sport]}</label>
               <input
                 id={id}
                 className={styles.briefInput}
@@ -422,22 +456,26 @@ function SplitGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
 }
 
 function BricksGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
+  const words = useWords(briefWords)
+  const part = useWords(briefPartWords)
+  const setPart = useWords(setPartWords)
+  const brick = useWords(brickWords)
+  const brickInLine = useWords(brickInLineWords)
   const ids = useId()
   const { bricks } = draft.options
   return (
     <Group
-      legend="Bricks"
-      turnOn="Set the bricks"
+      legend={part.bricks}
+      turnOn={setPart.bricks}
       on={draft.bricks.on}
       onTurn={(on) => change({ bricks: { ...draft.bricks, on } })}
       off={
         <ul className={styles.briefList}>
           {bricks.map((one) => (
             <li key={one.day}>
-              {WEEKDAY_NAMES[one.day]}:{' '}
               {one.methodology === null
-                ? 'no brick this week'
-                : BRICK_NAMES[one.methodology].toLowerCase()}
+                ? words.noBrickOn(dayName(one.day))
+                : words.brickOn(dayName(one.day), brickInLine[one.methodology])}
             </li>
           ))}
         </ul>
@@ -448,7 +486,7 @@ function BricksGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
           const id = `${ids}-${one.day}`
           return (
             <div key={one.day} className={styles.briefField}>
-              <label htmlFor={id}>{WEEKDAY_NAMES[one.day]}</label>
+              <label htmlFor={id}>{dayName(one.day)}</label>
               <select
                 id={id}
                 className={styles.briefInput}
@@ -465,10 +503,10 @@ function BricksGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                   })
                 }
               >
-                <option value="">No brick</option>
+                <option value="">{words.noBrick}</option>
                 {one.kinds.map((kind) => (
                   <option key={kind} value={kind}>
-                    {BRICK_NAMES[kind]}
+                    {brick[kind]}
                   </option>
                 ))}
               </select>
@@ -481,7 +519,10 @@ function BricksGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
 }
 
 function DaysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
-  const tick = (day: keyof typeof WEEKDAY_NAMES, sport: PlannedSport) => {
+  const part = useWords(briefPartWords)
+  const setPart = useWords(setPartWords)
+  const sportName = useWords(planSportWords)
+  const tick = (day: Weekday, sport: PlannedSport) => {
     const ticked = draft.days.ticked[day] ?? []
     change({
       days: {
@@ -497,8 +538,8 @@ function DaysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   }
   return (
     <Group
-      legend="Sports by day"
-      turnOn="Set the sports by day"
+      legend={part.days}
+      turnOn={setPart.days}
       on={draft.days.on}
       onTurn={(on) => change({ days: { ...draft.days, on } })}
       off={null}
@@ -506,7 +547,7 @@ function DaysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
       <div className={styles.briefDays}>
         {daysWithSports(draft.options).map((one) => (
           <fieldset key={one.day} className={styles.briefDay}>
-            <legend>{WEEKDAY_NAMES[one.day]}</legend>
+            <legend>{dayName(one.day)}</legend>
             <div className={styles.briefChoices}>
               {one.allowed.map((sport) => (
                 <label key={sport} className={styles.briefChoice}>
@@ -515,7 +556,7 @@ function DaysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                     checked={(draft.days.ticked[one.day] ?? []).includes(sport)}
                     onChange={() => tick(one.day, sport)}
                   />
-                  {SPORT_NAMES[sport]}
+                  {sportName[sport]}
                 </label>
               ))}
             </div>
@@ -526,31 +567,25 @@ function DaysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   )
 }
 
-/** "1 key session", "2 key sessions", "1 to 2 key sessions". */
-const keysBounds = ({ least, most }: WeekBriefOptions['keys']) =>
-  least === most
-    ? countOf(most, 'key session', 'key sessions')
-    : `${least} to ${most} key sessions`
-
-/** A key session by its template's name and level, as the server lists the templates. */
+/** A key session by its template's name and level, as the server lists the templates, in the language spoken. */
 const keyInWords = (
   options: WeekBriefOptions,
   template: string,
   level: number | null,
 ) => {
   const found = options.keys.templates.find((one) => one.id === template)
-  const name = found === undefined ? template : keyTemplateName(found)
-  return level === null ? name : `${name}, ${levelName(level).toLowerCase()}`
+  const name = found === undefined ? template : keyTemplateNameNow(found)
+  return level === null ? name : `${name}, ${levelInLineNow(level)}`
 }
 
-/** What the key sessions' group says in a week that takes none from a brief. */
-const NO_KEYS_TO_SET = 'A brief sets no key session in this week.'
-
 function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
+  const words = useWords(briefWords)
+  const part = useWords(briefPartWords)
+  const setPart = useWords(setPartWords)
   const ids = useId()
   const hintId = useId()
   const { options } = draft
-  const { templates } = options.keys
+  const { templates, least, most } = options.keys
   const rows = draft.keys.rows
   const setRows = (next: typeof rows, counter = draft.keys.next) =>
     change({ keys: { on: true, rows: next, next: counter } })
@@ -559,24 +594,24 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
   // marker goal's test week, whose one key session is the test, or a week
   // whose events give up every key session (step 16 of stage 3, part 2). The
   // group offers nothing then, and lists none: the test is no template.
-  if (options.keys.most === 0) {
+  if (most === 0) {
     return (
       <fieldset className={styles.briefGroup}>
-        <legend>Key sessions</legend>
-        <p className={styles.briefOff}>{NO_KEYS_TO_SET}</p>
+        <legend>{part.keys}</legend>
+        <p className={styles.briefOff}>{words.noKeyToSet}</p>
       </fieldset>
     )
   }
 
   return (
     <Group
-      legend="Key sessions"
-      turnOn="Set the key sessions"
+      legend={part.keys}
+      turnOn={setPart.keys}
       on={draft.keys.on}
       onTurn={(on) => change({ keys: { ...draft.keys, on } })}
       off={
         options.keys.methodology.length === 0 ? (
-          <p className={styles.briefOff}>No key session this week.</p>
+          <p className={styles.briefOff}>{words.noKeyThisWeek}</p>
         ) : (
           <ul className={styles.briefList}>
             {options.keys.methodology.map((one, index) => (
@@ -589,14 +624,16 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
       }
     >
       <p id={hintId} className={styles.briefHint}>
-        This week takes {keysBounds(options.keys)}.
+        {least === most
+          ? words.takesKeys(most)
+          : words.takesKeysBetween(least, most)}
       </p>
       <ol className={styles.briefKeys} aria-describedby={hintId}>
         {rows.map((one, index) => {
           const template = templates.find((each) => each.id === one.template)
           const templateId = `${ids}-${one.row}-template`
           const levelId = `${ids}-${one.row}-level`
-          const name = `Key session ${index + 1}`
+          const name = words.keySession(index + 1)
           return (
             <li key={one.row} className={styles.briefKey}>
               <div role="group" aria-label={name} className={styles.briefRow}>
@@ -625,14 +662,14 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                   >
                     {templates.map((each) => (
                       <option key={each.id} value={each.id}>
-                        {keyTemplateName(each)}
+                        {keyTemplateNameNow(each)}
                       </option>
                     ))}
                   </select>
                 </div>
                 {template?.levels != null && (
                   <div className={styles.briefField}>
-                    <label htmlFor={levelId}>Level</label>
+                    <label htmlFor={levelId}>{words.level}</label>
                     <select
                       id={levelId}
                       className={styles.briefInput}
@@ -649,7 +686,7 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                     >
                       {Array.from({ length: template.levels }, (_, level) => (
                         <option key={level} value={level}>
-                          {levelName(level)}
+                          {levelNameNow(level)}
                         </option>
                       ))}
                     </select>
@@ -658,12 +695,12 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
                 <button
                   type="button"
                   className={styles.quiet}
-                  aria-label={`Remove key session ${index + 1}`}
+                  aria-label={words.removeKeySession(index + 1)}
                   onClick={() =>
                     setRows(rows.filter((each) => each.row !== one.row))
                   }
                 >
-                  Remove
+                  {words.remove}
                 </button>
               </div>
             </li>
@@ -681,7 +718,7 @@ function KeysGroup({ draft, change }: { draft: BriefDraft; change: Change }) {
             )
           }
         >
-          Add a key session
+          {words.addKeySession}
         </button>
       )}
     </Group>
@@ -703,11 +740,13 @@ function LongGroup({
     on: false,
     seconds: found.methodology ?? found.least,
   }
-  const name = LONG_NAMES[sport]
+  const name = useWords(longWords)[sport]
+  const setLong = useWords(setLongWords)
+  const noLong = useWords(noLongWords)
   return (
     <Group
       legend={name}
-      turnOn={`Set the ${name.toLowerCase()}`}
+      turnOn={setLong[sport]}
       on={set.on}
       onTurn={(on) =>
         change({ long: { ...draft.long, [sport]: { ...set, on } } })
@@ -715,7 +754,7 @@ function LongGroup({
       off={
         <p className={styles.briefOff}>
           {found.methodology === null
-            ? `This week has no ${name.toLowerCase()}.`
+            ? noLong[sport]
             : `${formatDuration(found.methodology)}.`}
         </p>
       }

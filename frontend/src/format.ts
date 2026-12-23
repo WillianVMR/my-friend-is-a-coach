@@ -186,6 +186,14 @@ const percentSign = () =>
     .map((part) => part.value)
     .join('')
 
+/**
+ * A whole number of percent as the server gives it or takes it: 35 as 35%,
+ * with the sign as `formatShare` writes it in the same language.
+ */
+export function formatPercent(percentage: number): string {
+  return `${whole().format(percentage)}${percentSign()}`
+}
+
 /** A share as a percentage without its sign: 0.97 as 97. */
 const percentNumber = (share: number) =>
   percent()

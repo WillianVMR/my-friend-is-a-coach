@@ -26,7 +26,7 @@ export const readinessStateWords = catalog({
 })
 
 /** A sentence whose last word is a date: a Portuguese month brings its own full stop. */
-const closed = (sentence: string) =>
+export const closed = (sentence: string) =>
   sentence.endsWith('.') ? sentence : `${sentence}.`
 
 /** The rest of what the line adds round the server's sentence. */
