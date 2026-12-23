@@ -5364,7 +5364,7 @@ Garmin as a second source on 2026-12-22, for the day Intervals.icu stops passing
 data (R20). But some servers are reported to be refused whatever the key, and whether ours
 is can only be learned by asking from it. So step G2 (2026-12-23) asks for an access token
 once a day, writes down what came back and throws the token away. **No data of Garmin's is
-read**, and D4 stands as it is.
+read**, and it leaves D4 as it was.
 
 **The request.** One, made in `app/ingestion/garmin.py`, the only code that reaches Garmin:
 
