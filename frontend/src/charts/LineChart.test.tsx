@@ -333,3 +333,153 @@ describe("an end for the values' axis", () => {
     expect(chart.outerHTML).not.toContain('NaN')
   })
 })
+
+describe('boxes behind the lines', () => {
+  const seconds = [0, 100, 200, 300, 400]
+  const values = [100, 200, 200, 200, 100]
+
+  it('are drawn between their seconds, inside the plot, and the axis takes them in', () => {
+    const { rects, corners, ticks, chart } = record(seconds, values, {
+      boxes: [
+        { from: 100, to: 200, low: 180, high: 220 },
+        { from: 200, to: 300, low: 480, high: 500 },
+      ],
+    })
+
+    const [first, second] = rects('data-box')
+    const points = corners()
+    expect(rects('data-box')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(points[1]!.x)
+    expect(first!.right).toBeCloseTo(points[2]!.x)
+    expect(second!.right).toBeCloseTo(points[3]!.x)
+    // Around the line where the values are inside the box.
+    expect(first!.top).toBeLessThan(points[1]!.y)
+    expect(first!.bottom).toBeGreaterThan(points[1]!.y)
+    expect(second!.top).toBeCloseTo(PLOT.top)
+    expect(second!.bottom).toBeLessThan(first!.top)
+    expect(ticks()[0]).toBe(500)
+    // Behind the line: before it in the picture.
+    const drawn = [...chart.querySelectorAll('rect, path')]
+    expect(drawn.at(-1)!.hasAttribute('data-series')).toBe(true)
+  })
+
+  it('are cut where the recording starts and ends, and left out beyond it', () => {
+    const { rects, ticks } = record(seconds, values, {
+      boxes: [
+        { from: -50, to: 100, low: 100, high: 150 },
+        { from: 300, to: 900, low: 100, high: 150 },
+        { from: 900, to: 1000, low: 100, high: 5000 },
+      ],
+    })
+
+    const [first, second] = rects('data-box')
+    expect(rects('data-box')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(PLOT.left)
+    expect(second!.right).toBeCloseTo(PLOT.right)
+    expect(ticks()[0]).toBe(200)
+  })
+
+  it("stay on the edge when they reach past the axis' end", () => {
+    const { rects } = record(seconds, values, {
+      highEnd: 250,
+      boxes: [
+        { from: 0, to: 100, low: 200, high: 400 },
+        { from: 100, to: 200, low: 300, high: 400 },
+      ],
+    })
+
+    expect(rects('data-box')).toHaveLength(2)
+    for (const box of rects('data-box')) {
+      expect(box.top).toBeCloseTo(PLOT.top)
+      expect(box.bottom).toBeGreaterThan(box.top)
+      expect(box.bottom).toBeLessThanOrEqual(PLOT.bottom)
+    }
+  })
+
+  it('can be seen when their two values are the same, also at the foot', () => {
+    const { rects } = record(seconds, values, {
+      boxes: [
+        { from: 0, to: 100, low: 200, high: 200 },
+        { from: 100, to: 200, low: 0, high: 0 },
+      ],
+    })
+
+    expect(rects('data-box')).toHaveLength(2)
+    for (const box of rects('data-box')) {
+      expect(box.bottom - box.top).toBeCloseTo(2)
+      expect(box.top).toBeGreaterThanOrEqual(PLOT.top)
+      expect(box.bottom).toBeLessThanOrEqual(PLOT.bottom)
+    }
+  })
+
+  it('are drawn the right way up on an axis upside down', () => {
+    const { rects, corners } = record(seconds, values, {
+      upsideDown: true,
+      boxes: [{ from: 100, to: 200, low: 180, high: 220 }],
+    })
+
+    const [box] = rects('data-box')
+    expect(box!.top).toBeLessThan(corners()[1]!.y)
+    expect(box!.bottom).toBeGreaterThan(corners()[1]!.y)
+  })
+})
+
+describe('marked stretches', () => {
+  it('fill the height of the plot with a hatch of the same picture', () => {
+    const { chart, rects, corners } = record([0, 100, 200], [1, 2, 3], {
+      stretches: [
+        { from: 0, to: 100 },
+        { from: 150, to: 900 },
+      ],
+    })
+
+    const [first, second] = rects('data-stretch')
+    expect(rects('data-stretch')).toHaveLength(2)
+    expect(first!.left).toBeCloseTo(PLOT.left)
+    expect(first!.right).toBeCloseTo(corners()[1]!.x)
+    expect(first!.top).toBeCloseTo(PLOT.top)
+    expect(first!.bottom).toBeCloseTo(PLOT.bottom)
+    expect(second!.right).toBeCloseTo(PLOT.right)
+    const pattern = chart.querySelector('pattern')!
+    expect(pattern.id).not.toBe('')
+    expect(first!.fill).toBe(`url(#${pattern.id})`)
+  })
+
+  it('are at least two pixels wide and inside the plot, wherever they are', () => {
+    const { rects } = record([0, 18000], [1, 2], {
+      stretches: [
+        { from: 0, to: 1 },
+        { from: 9000, to: 9001 },
+        { from: 17999, to: 18000 },
+        { from: 20000, to: 20001 },
+      ],
+    })
+
+    expect(rects('data-stretch')).toHaveLength(3)
+    for (const stretch of rects('data-stretch')) {
+      expect(stretch.right - stretch.left).toBeCloseTo(2)
+      expect(stretch.left).toBeGreaterThanOrEqual(PLOT.left)
+      expect(stretch.right).toBeLessThanOrEqual(PLOT.right)
+    }
+  })
+
+  it('have a pattern of their own on each chart of a page', () => {
+    const stretches = [{ from: 0, to: 10 }]
+    const one = record([0, 100], [1, 2], { stretches })
+    const other = record([0, 100], [1, 2], { stretches })
+
+    expect(one.chart.querySelector('pattern')!.id).not.toBe(
+      other.chart.querySelector('pattern')!.id,
+    )
+  })
+})
+
+it('reads boxes and stretches only over the seconds of a recording', () => {
+  const { chart, ticks } = draw([240, 250, 250], {
+    boxes: [{ from: 0, to: 9e12, low: 0, high: 900 }],
+    stretches: [{ from: 0, to: 9e12 }],
+  })
+
+  expect(chart.querySelectorAll('rect, pattern')).toHaveLength(0)
+  expect(ticks()[0]).toBe('250')
+})
