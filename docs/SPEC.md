@@ -26345,8 +26345,11 @@ the three languages; the checker looked at it and at Files in the mock, at both 
 Checked on 2026-12-23: the whole backend suite, 12,034 tests, its database-free part run with
 no database; ruff, format and mypy; and the frontend's checks with 2,086 tests.
 
-**Still to do in step G4:** after the merge, the athlete uploads one file from Garmin Connect
-whose workout is already here, which should say "Added, not counted".
+**Step G4 is closed**, by the athlete on 2026-12-23. It was merged that day; the checks on
+`main` passed, and the two routes were seen on the production service. The athlete closed the
+step without reporting an upload of a real file from Garmin Connect whose workout is already
+here. So "Added, not counted" has been seen on invented files only, in the tests and in the
+mock, and a real file's answer is seen the first time the athlete uploads one.
 
 ### The page of an activity
 
