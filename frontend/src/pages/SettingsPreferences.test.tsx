@@ -137,6 +137,7 @@ describe('the preferences', () => {
       // What a week still needs stands above the sections.
       'Before a week can be generated',
       'Intervals.icu',
+      'Files',
       'Profile',
       'Thresholds',
       'Goal',
