@@ -383,19 +383,17 @@ def test_permission_to_write_to_intervals_comes_from_the_environment(
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
-def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
-    # Decided by the athlete on 2026-12-04 (step 13 of stage 2): writes are on in
-    # production and off everywhere else (spec 14.2). render.yaml sets the switch
-    # once, to "true", for the production service; nothing else in the repository
-    # names it, so no image, Compose file or workflow can turn it on elsewhere.
-    name = "ALLOW_INTERVALS_WRITES"
+def assert_only_render_sets(name: str, says: str) -> None:
+    """render.yaml names the variable once, followed by `says`, and nothing else in the
+    repository sets it: no image, Compose file or workflow, and no line of .env.example
+    that is not a comment."""
     render = (REPOSITORY / "render.yaml").read_text().splitlines()
     named = [index for index, line in enumerate(render) if name in line]
     assert len(named) == 1, f"render.yaml names {name} {len(named)} times, not once"
     assert render[named[0]].strip() == f"- key: {name}"
-    # The value is the next line that is not a comment.
+    # What it says of the variable is the next line that is not a comment.
     after = [line.strip() for line in render[named[0] + 1 :] if not line.lstrip().startswith("#")]
-    assert after[0] == 'value: "true"'
+    assert after[0] == says
 
     elsewhere = [
         REPOSITORY / "Dockerfile",
@@ -409,6 +407,20 @@ def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
     example = (REPOSITORY / ".env.example").read_text().splitlines()
     uncommented = [line for line in example if not line.lstrip().startswith("#")]
     assert not [line for line in uncommented if name in line], f"{name} is set in .env.example"
+
+
+def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
+    # Decided by the athlete on 2026-12-04 (step 13 of stage 2): writes are on in
+    # production and off everywhere else (spec 14.2). render.yaml sets the switch
+    # once, to "true", for the production service; nothing else in the repository
+    # names it, so no image, Compose file or workflow can turn it on elsewhere.
+    assert_only_render_sets("ALLOW_INTERVALS_WRITES", 'value: "true"')
+
+
+def test_only_the_production_service_has_a_garmin_key() -> None:
+    # Garmin limits how often a key may ask, and only the answer production gets says
+    # whether it is let in (spec 7.5). render.yaml names the key and never holds it.
+    assert_only_render_sets("GARMIN_API_KEY", "sync: false")
 
 
 # --- the coach (spec 15; step C1 of the coach) --------------------------------------------------
