@@ -7,6 +7,7 @@ from app.athlete.quality import (
     flags_of,
     gaps,
     heart_rate_dropouts,
+    is_spike,
     jumps,
     power_spikes,
     without_spikes,
@@ -232,6 +233,15 @@ def test_without_a_distance_on_both_sides_a_jump_cannot_be_called_a_gap() -> Non
 
     assert gaps(time, lost_before) == []
     assert gaps(time, lost_after) == []
+
+
+def test_a_spike_is_a_power_above_the_ceiling_and_never_a_missing_sample() -> None:
+    assert [is_spike(sample) for sample in (0.0, 2000.0, 2001.0, NAN)] == [
+        False,
+        False,
+        True,
+        False,
+    ]
 
 
 # --- all of them ------------------------------------------------------------------------------
