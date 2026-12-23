@@ -1,19 +1,19 @@
 import { useId } from 'react'
 import type { StoredPlan } from '../../api/types'
 import { formatDay, formatDays, formatNumber } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { outlineWords } from './outlineWords'
+import { phaseWords, planWords, setByWords, weekKindWords } from './planWords'
 import styles from './planning.module.css'
 import { SECTIONS, sectionName } from './sections'
+import { weekFigureWords } from './weekWords'
 import {
-  KIND_NAMES,
-  laterEventInWords,
-  PHASE_NAMES,
-  SET_BY_LABEL,
-  SET_BY_NAMES,
+  laterEventInWordsNow,
+  phaseInWordsNow,
+  planEventInWordsNow,
+  planMarkerBesideEventSentenceNow,
+  planMarkerSentenceNow,
   standingAlone,
-  phaseInWords,
-  planEventInWords,
-  planMarkerBesideEventSentence,
-  planMarkerSentence,
 } from './words'
 
 /**
@@ -25,6 +25,12 @@ import {
 export function OutlineSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
   const phasesId = useId()
+  const words = useWords(outlineWords)
+  const figures = useWords(weekFigureWords)
+  const { setBy } = useWords(planWords)
+  const phases = useWords(phaseWords)
+  const kinds = useWords(weekKindWords)
+  const setters = useWords(setByWords)
 
   return (
     <section
@@ -37,47 +43,47 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
       </h2>
       <p className={styles.says}>
         {plan.event !== null
-          ? `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`
+          ? words.goal(plan.event.name, plan.event.day)
           : // A marker goal the plan read with no A event of its own stands in
             // place of an event (step 16 of stage 3, part 2).
             plan.marker !== null
-            ? planMarkerSentence(plan.marker)
+            ? planMarkerSentenceNow(plan.marker)
             : // Never "No event" beside a B or a C event the plan read.
               plan.events.length === 0
-              ? 'No event: the plan is eight weeks of base.'
-              : 'No A event: the plan is eight weeks of base.'}
+              ? words.noEvent
+              : words.noAEvent}
       </p>
       {/* Since part 2 of step 17 of stage 3 a plan with an A event may read a
           marker goal too: the server then gives both, and the goal has a line
           of its own after the event's. */}
       {plan.event !== null && plan.marker !== null && (
         <p className={styles.says}>
-          {planMarkerBesideEventSentence(plan.marker)}
+          {planMarkerBesideEventSentenceNow(plan.marker)}
         </p>
       )}
       {plan.events.length > 0 && (
         <p className={styles.says}>
-          Also read: {plan.events.map(planEventInWords).join(', ')}.
+          {words.alsoRead(plan.events.map(planEventInWordsNow))}
         </p>
       )}
       {plan.later_events.map((later) => (
         <p key={later.day} className={styles.says}>
-          {laterEventInWords(later)}
+          {laterEventInWordsNow(later)}
         </p>
       ))}
 
       <h3 id={phasesId} className={styles.subheading}>
-        Phases
+        {words.phases}
       </h3>
       <ul aria-labelledby={phasesId} className={styles.phases}>
         {plan.phases.map((phase) => (
           <li key={phase.first_day}>
-            <span className={styles.phaseName}>{phaseInWords(phase)}:</span>{' '}
+            <span className={styles.phaseName}>
+              {words.phase(phaseInWordsNow(phase))}
+            </span>{' '}
             {formatDays(phase.first_day, phase.last_day)}
             {phase.no_week !== null && (
-              <p className={styles.warning}>
-                Warning: no week can be built in this phase. {phase.no_week}
-              </p>
+              <p className={styles.warning}>{words.noWeek(phase.no_week)}</p>
             )}
           </li>
         ))}
@@ -85,16 +91,16 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
 
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>The weeks of the outline</caption>
+          <caption>{words.weeks}</caption>
           <thead>
             <tr>
-              <th scope="col">Week of</th>
-              <th scope="col">Phase</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Days planned</th>
-              <th scope="col">Target load</th>
-              <th scope="col">{SET_BY_LABEL}</th>
-              <th scope="col">Generated</th>
+              <th scope="col">{words.weekOf}</th>
+              <th scope="col">{figures.phase}</th>
+              <th scope="col">{figures.kind}</th>
+              <th scope="col">{words.daysPlanned}</th>
+              <th scope="col">{figures.targetLoad}</th>
+              <th scope="col">{setBy}</th>
+              <th scope="col">{words.generated}</th>
             </tr>
           </thead>
           <tbody>
@@ -104,12 +110,12 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
                 className={week.generated ? styles.generated : undefined}
               >
                 <th scope="row">{formatDay(week.week_start)}</th>
-                <td>{PHASE_NAMES[week.phase]}</td>
-                <td>{KIND_NAMES[week.kind]}</td>
+                <td>{phases[week.phase]}</td>
+                <td>{kinds[week.kind]}</td>
                 <td>{week.planned_days}</td>
                 <td>{formatNumber(week.target_load)}</td>
-                <td>{standingAlone(SET_BY_NAMES[week.set_by])}</td>
-                <td>{week.generated ? 'Yes' : 'No'}</td>
+                <td>{standingAlone(setters[week.set_by])}</td>
+                <td>{week.generated ? words.yes : words.no}</td>
               </tr>
             ))}
           </tbody>
