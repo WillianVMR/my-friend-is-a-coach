@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.words.catalog import CATALOGS_DIR, CatalogError, Catalogs, Entry, load_catalogs
+from app.words.languages import LANGUAGES
 
 KEYS = "an entry has exactly the keys en, pt and es"
 
@@ -209,4 +210,135 @@ def test_every_problem_of_every_file_is_told_at_once(tmp_path: Path) -> None:
         "a.yaml: entry 1: the digits of pt are not those of en",
         "a.yaml: entry 1: pt and en do not both end with a full stop",
         "b.yaml: the file is not a list of entries",
+    )
+
+
+# --- a value that is a list of entries ---------------------------------------------------------
+
+
+def _checks(*more: Entry) -> Catalogs:
+    """Made-up checks and the sentence that lists them."""
+    return Catalogs(
+        [
+            Entry(
+                en="No pot will do. In the way: {rules}.",
+                pt="Nenhum pote serve. No caminho: {rules}.",
+                es="Ninguna olla sirve. Lo impide: {rules}.",
+            ),
+            Entry(en="Lids fit", pt="Tampas servem", es="Las tapas encajan"),
+            Entry(en="Pots are dry", pt="Potes secos", es="Ollas secas"),
+            # An entry that holds the separator itself.
+            Entry(
+                en="Inside a cupboard; no crowding",
+                pt="Dentro de um armário; sem aperto",
+                es="Dentro de un armario; sin apreturas",
+            ),
+            *more,
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("rules", "pt", "es"),
+    [
+        ("Lids fit", "Tampas servem", "Las tapas encajan"),
+        (
+            "Pots are dry; Lids fit",
+            "Potes secos; Tampas servem",
+            "Ollas secas; Las tapas encajan",
+        ),
+        (
+            "Inside a cupboard; no crowding",
+            "Dentro de um armário; sem aperto",
+            "Dentro de un armario; sin apreturas",
+        ),
+        (
+            "Lids fit; Inside a cupboard; no crowding; Pots are dry",
+            "Tampas servem; Dentro de um armário; sem aperto; Potes secos",
+            "Las tapas encajan; Dentro de un armario; sin apreturas; Ollas secas",
+        ),
+        ("Lids fit; Lids fit", "Tampas servem; Tampas servem", "Las tapas encajan; " * 2),
+    ],
+    ids=["one", "two", "one with the separator", "three", "one twice"],
+)
+def test_a_value_that_is_a_list_of_entries_is_worded_piece_by_piece(
+    rules: str, pt: str, es: str
+) -> None:
+    text = f"No pot will do. In the way: {rules}"
+    said = {
+        "en": text,
+        "pt": f"Nenhum pote serve. No caminho: {pt}",
+        "es": f"Ninguna olla sirve. Lo impide: {es.removesuffix('; ')}",
+    }
+    for language in LANGUAGES:
+        assert _checks().worded(f"{text}.", language) == f"{said[language]}."
+        # And without its last stop, which a refusal drops.
+        assert _checks().worded(text, language) == said[language]
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        "Lids fit; Cups are blue",
+        "Cups are blue; Lids fit",
+        "Lids fit; Inside a cupboard",
+        "Lids fit;Pots are dry",
+        "Lids fit; ",
+        "; Lids fit",
+        "Lids fit; ; Pots are dry",
+        "; ",
+        "Lids fit, Pots are dry",
+        "Lids fit.; Pots are dry",
+    ],
+)
+def test_a_list_with_a_piece_no_entry_is_stays_as_it_came_whole(rules: str) -> None:
+    assert _checks().worded(f"No pot will do. In the way: {rules}.", "pt") == (
+        f"Nenhum pote serve. No caminho: {rules}."
+    )
+
+
+def test_an_empty_list_fits_no_template() -> None:
+    text = "No pot will do. In the way: ."
+
+    assert _checks().worded(text, "pt") == text
+    assert not _checks().knows(text)
+
+
+def test_a_list_that_splits_two_ways_stays_as_it_came() -> None:
+    crowding = Entry(en="no crowding", pt="sem aperto", es="sin apreturas")
+    cupboard = Entry(en="Inside a cupboard", pt="Num armário", es="En un armario")
+    rules = "Lids fit; Inside a cupboard; no crowding"
+    frame = "No pot will do. In the way: {}."
+
+    # One of the two parts alone leaves a single way.
+    assert _checks(crowding).worded(frame.format(rules), "pt") == (
+        "Nenhum pote serve. No caminho: Tampas servem; Dentro de um armário; sem aperto."
+    )
+    both = _checks(crowding, cupboard)
+    assert both.worded(frame.format(rules), "pt") == f"Nenhum pote serve. No caminho: {rules}."
+    # The value alone is an entry, and an exact entry always wins.
+    assert both.worded(frame.format("Inside a cupboard; no crowding"), "pt") == (
+        "Nenhum pote serve. No caminho: Dentro de um armário; sem aperto."
+    )
+
+
+def test_a_list_alone_is_no_text_of_a_catalog() -> None:
+    """Only a template's value is read as a list: a joined text that leaves alone does not."""
+    text = "Lids fit; Pots are dry"
+
+    assert _checks().worded(text, "pt") == text
+    assert not _checks().knows(text)
+
+
+@pytest.mark.parametrize("value", ["8; 9", "8; Not logged in", "Not logged in; 8"])
+def test_a_value_of_the_two_lengths_that_holds_the_separator_leaves_as_before(value: str) -> None:
+    """The templates the application has beside the list's: their values are no entries."""
+    own = load_catalogs(CATALOGS_DIR)
+    assert own.knows("Not logged in")
+
+    assert own.worded(f"Password must be 1 to {value} characters long", "pt") == (
+        f"A senha deve ter de 1 a {value} caracteres"
+    )
+    assert own.worded(f"Name must be 1 to {value} characters long", "es") == (
+        f"El nombre debe tener de 1 a {value} caracteres"
     )

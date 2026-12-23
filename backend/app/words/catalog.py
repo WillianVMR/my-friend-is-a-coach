@@ -32,6 +32,8 @@ NOT_THE_KEYS = "an entry has exactly the keys en, pt and es"
 
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _DIGITS = re.compile(r"\d+")
+# What stands between the texts of a list the application puts in a sentence.
+_JOINT = "; "
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,7 @@ class Catalogs:
         """An English text in a language, or as it came when no entry knows it.
 
         A value put in a template is worded too when it is exactly an entry's English,
-        such as a weekday or a sport.
+        such as a weekday or a sport, or else a list of them, joined by "; ".
 
         A text no entry knows and that ends in no full stop is looked for once more with
         one: a sentence is one entry, and the application drops its last stop where the
@@ -112,7 +114,27 @@ class Catalogs:
 
     def _value(self, value: str, language: Language) -> str:
         entry = self._finished.get(value)
-        return value if entry is None else entry.text(language)
+        listed = self._listed(value) if entry is None else (entry,)
+        return value if listed is None else _JOINT.join(one.text(language) for one in listed)
+
+    def _listed(self, value: str) -> tuple[Entry, ...] | None:
+        """The entries whose English, joined by "; ", is the whole of a value. None when
+        there are none, and when there are two such lists, since nothing says which.
+
+        An entry may hold "; " itself, so neighbouring parts are tried as one.
+        """
+        parts = value.split(_JOINT)
+        # The lists that the first parts can be, by how many parts: two are doubt enough.
+        lists: list[list[tuple[Entry, ...]]] = [[()]]
+        for end in range(1, len(parts) + 1):
+            found = [
+                (*before, entry)
+                for start in range(end)
+                if (entry := self._finished.get(_JOINT.join(parts[start:end]))) is not None
+                for before in lists[start]
+            ]
+            lists.append(found[:2])
+        return lists[-1][0] if len(lists[-1]) == 1 else None
 
     def _template_of(self, text: str) -> tuple[Entry, dict[str, str]] | None:
         """The one template a text fits, and its values. None too when it fits several:
