@@ -111,6 +111,29 @@ def find_duplicates(recordings: Iterable[Recording]) -> dict[uuid.UUID, Verdict]
     return verdicts
 
 
+def share_enough(
+    first_start: datetime, first_seconds: int, second_start: datetime, second_seconds: int
+) -> bool:
+    """Whether two recordings cover the same time closely enough to be one workout.
+
+    The time alone: which sport they are, and what the athlete says, is the caller's to ask.
+    """
+    first_end = first_start + timedelta(seconds=first_seconds)
+    second_end = second_start + timedelta(seconds=second_seconds)
+    shared = (min(first_end, second_end) - max(first_start, second_start)).total_seconds()
+    # Two short recordings one after the other would pass the second rule below.
+    if shared <= 0:
+        return False
+    longer = max(first_seconds, second_seconds)
+    shorter = min(first_seconds, second_seconds)
+    if shared >= MIN_SHARED_OF_THE_LONGER * longer:
+        return True
+    return (
+        abs(first_start - second_start) <= MAX_START_GAP
+        and longer - shorter <= MAX_DURATION_DIFFERENCE * longer
+    )
+
+
 def _same_workout(first: Recording, second: Recording) -> bool:
     """Whether two recordings that share some time are copies of one workout."""
     # The athlete's word comes first: what they call no copy is linked to nothing.
@@ -118,19 +141,7 @@ def _same_workout(first: Recording, second: Recording) -> bool:
         return False
     if not first.seconds or not second.seconds or _family(first) != _family(second):
         return False
-    shared = (min(_end(first), _end(second)) - max(first.start, second.start)).total_seconds()
-    longer = max(first.seconds, second.seconds)
-    shorter = min(first.seconds, second.seconds)
-    if shared >= MIN_SHARED_OF_THE_LONGER * longer:
-        return True
-    return (
-        abs(first.start - second.start) <= MAX_START_GAP
-        and longer - shorter <= MAX_DURATION_DIFFERENCE * longer
-    )
-
-
-def _end(recording: Recording) -> datetime:
-    return recording.start + timedelta(seconds=recording.seconds or 0)
+    return share_enough(first.start, first.seconds, second.start, second.seconds)
 
 
 def _family(recording: Recording) -> str:
