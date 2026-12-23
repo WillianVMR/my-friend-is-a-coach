@@ -44,6 +44,7 @@ from app.auth.accounts import AccountsInTable
 from app.auth.rate_limit import LoginRateLimiter
 from app.chat.notes import check_notes
 from app.db.session import create_db_engine
+from app.ingestion.garmin import ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.loader import INSTALLED_DIR, load_installed
 from app.methodology.threshold_tests import (
@@ -132,9 +133,11 @@ def create_app(
     # The language of a request, for what is worded as it leaves (`app.words.door`).
     app.add_middleware(LanguageMiddleware, catalogs=catalogs)
 
-    # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time. The
-    # client is made with the key it is handed: the one of the account it works for.
+    # Replaceable, so tests can supply a fake Intervals.icu and a fixed time. The client is
+    # made with the key it is handed: the one of the account it works for.
     app.state.intervals_client_factory = lambda key: IntervalsClient.with_key(settings, key)
+    # What the scheduled sync asks Garmin for a token with (spec 7.5), replaceable too.
+    app.state.ask_garmin = ask_for_a_token
     app.state.clock = lambda: datetime.now(UTC)
 
     # The coach (spec 15): its provider, built when first asked for, the

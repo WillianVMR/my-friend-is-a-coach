@@ -9,12 +9,14 @@ from datetime import UTC, date, datetime, time, timedelta
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import jobs
 from app.db.locks import wait_for_lock
-from app.db.models import Account, AdaptationReport, Athlete, SyncState
+from app.db.models import Account, AdaptationReport, Athlete, GarminTry, SyncState
+from app.ingestion.garmin import Answer
 from app.main import create_app
 from tests.accounts import TwoAccounts
 from tests.adaptation.test_report_store import NOW as JUDGED_AT
@@ -259,6 +261,30 @@ def test_one_already_running_is_no_failure_and_the_next_is_done(
         assert call(two).status_code == 204
 
     assert there.keys_asked == [SECONDS_KEY]
+
+
+# --- the try at Garmin's door ---------------------------------------------------------------------
+
+
+def test_the_sync_job_tries_garmins_door_for_the_owner_alone(make: Make) -> None:
+    two = make(garmin_api_key="made-up-garmin-key")
+    keys: list[SecretStr] = []
+
+    def ask(key: SecretStr) -> Answer:
+        keys.append(key)
+        return Answer("refused", 500)
+
+    two.app.state.ask_garmin = ask
+
+    assert call(two).status_code == 204
+
+    # It is no part of the publish or the adaptation.
+    call(two, "publish")
+    call(two, "adapt")
+    assert len(keys) == 1
+    with Session(two.engine) as session:
+        owners = session.scalars(select(Account.id).where(Account.owner)).one()
+        assert session.scalars(select(GarminTry.account_id)).all() == [owners]
 
 
 # --- the publish and the adaptation -------------------------------------------------------------
