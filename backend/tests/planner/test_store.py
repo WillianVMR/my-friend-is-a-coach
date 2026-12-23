@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, event, func, insert, select
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import WEEKDAYS, Weekday, Window, to_stored
@@ -70,6 +70,7 @@ from app.planner.store import (
     NOT_THE_WEEK,
     BriefRefused,
     GenerateReading,
+    PlannedTotal,
     fatigue_before,
     fatigue_by_sport,
     fitness_before,
@@ -84,6 +85,7 @@ from app.planner.store import (
     own_split,
     planned_loads,
     planned_mondays,
+    planned_totals,
     series_last_day,
     session_values,
     sessions_to_publish,
@@ -2255,6 +2257,143 @@ def test_planned_loads_sum_only_the_sessions_that_stand(engine: Engine) -> None:
     # holds only a deleted session: no day. Thursday 45. Friday's 35 was changed
     # by hand and stands: it counts.
     assert found == {date(2027, 1, 19): 30.0, date(2027, 1, 21): 45.0, date(2027, 1, 22): 35.0}
+
+
+def test_planned_totals_add_up_what_stands_of_each_generated_week(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        # An earlier plan of the 18th, which the next one replaced.
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 90.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 30.0, time(6, 0)),
+                ride(date(2027, 1, 19), 25.5, time(18, 0)),
+                ride(date(2027, 1, 20), 40.0),
+                ride(date(2027, 1, 21), 45.0),
+                ride(date(2027, 1, 22), 35.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, plan, 40.0, status="skipped")
+        mark(session, plan, 45.0, status="deleted")
+        mark(session, plan, 35.0, origin="manual", locked=True)
+        # Every session of the 25th was deleted.
+        emptied = a_stored_week(
+            session,
+            athlete,
+            NEXT_MONDAY,
+            (ride(date(2027, 1, 26), 60.0),),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, emptied, 60.0, status="deleted")
+        # The week of the 4th is outside the period asked for; no plan made that of the 11th.
+        a_stored_week(
+            session,
+            athlete,
+            JAN_4,
+            (ride(date(2027, 1, 5), 70.0),),
+            made_at=datetime(2027, 1, 3, 9, 0, tzinfo=UTC),
+        )
+
+        found = planned_totals(session, athlete.id, THIS_MONDAY, NEXT_MONDAY)
+
+    # Of the 18th's newest plan: three rides of 600 s, 30 + 25.5 + 35.
+    assert found == {
+        MONDAY: PlannedTotal(sessions=3, seconds=1800, load=90.5),
+        NEXT_MONDAY: PlannedTotal(sessions=0, seconds=0, load=0.0),
+    }
+
+
+def test_planned_totals_take_two_queries_whatever_the_period(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        for monday in (JAN_4, THIS_MONDAY, MONDAY, NEXT_MONDAY):
+            a_stored_week(
+                session,
+                athlete,
+                monday,
+                (ride(monday, 30.0),),
+                made_at=datetime(2027, 1, 3, 9, 0, tzinfo=UTC),
+            )
+        athlete_id = athlete.id
+        asked: list[str] = []
+
+        def counted(_connection: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+            asked.append(statement)
+
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            assert len(planned_totals(session, athlete_id, JAN_4, NEXT_MONDAY)) == 4
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+
+    assert len(asked) == 2
+
+
+def test_planned_totals_count_only_the_week_the_plan_generated(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 30.0),),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        # The outline's next week, which this plan did not generate, holding a session by hand.
+        outlined = PlanWeek(
+            plan_id=plan.id,
+            week_start=NEXT_MONDAY,
+            phase="base",
+            kind="build",
+            planned_days=7,
+            target_load=300.0,
+            set_by="progression",
+            limited_by="target",
+            above_target=False,
+        )
+        session.add(outlined)
+        session.flush()
+        row = session.scalars(select(PlannedSessionRow)).one()
+        session.execute(
+            insert(PlannedSessionRow).values(
+                **{
+                    column.key: getattr(row, column.key)
+                    for column in PlannedSessionRow.__table__.columns
+                    if column.key not in ("id", "plan_week_id", "local_date", "created_at")
+                },
+                id=uuid.uuid4(),
+                plan_week_id=outlined.id,
+                local_date=date(2027, 1, 26),
+            )
+        )
+
+        found = planned_totals(session, athlete.id, MONDAY, NEXT_MONDAY)
+
+    assert {monday: total.sessions for monday, total in found.items()} == {MONDAY: 1}
+
+
+def test_planned_totals_are_the_athletes_own(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete, another = an_athlete(session), an_athlete(session)
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 30.0),),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+
+        assert planned_totals(session, another.id, MONDAY, MONDAY) == {}
 
 
 def test_the_week_before_is_read_with_only_its_sessions_that_stand(engine: Engine) -> None:
