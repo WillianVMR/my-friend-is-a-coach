@@ -6,6 +6,7 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
 import { ApiKey } from './ApiKey'
+import { GarminDoor } from './GarminDoor'
 import { ImportHistory } from './ImportHistory'
 import { MissingDays } from './MissingDays'
 import type { SectionId } from './sections'
@@ -230,6 +231,7 @@ function Connection({ status }: { status: SyncStatus }) {
       {status.configured && (
         <ImportHistory held={syncing} onBusy={setImporting} />
       )}
+      {status.garmin !== null && <GarminDoor door={status.garmin} />}
     </>
   )
 }
