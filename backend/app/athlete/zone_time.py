@@ -79,6 +79,8 @@ def time_at_speed(
     Read as `time_at_power` reads a power. With `ratios`, what the slope costs at each
     sample (`grade.cost_ratios`), each speed is first multiplied by its own, 1 past their
     end. A usable speed is then finite, not below 0 and at most `SPEED_CEILING`.
+    A speed is put at its nearest item. One on a half goes where dividing by `SPEED_STEP`
+    in floating point leaves it, up or one item below that: 0.145 goes to item 14.
     """
     n = min(len(times), len(speed))
     flat = list(speed[:n])
