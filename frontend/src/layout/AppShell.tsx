@@ -1,9 +1,11 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useAccount } from '../auth/account'
+import { useWords } from '../words/useLanguage'
 import styles from './AppShell.module.css'
 import { AskCoachContext, type AskCoach } from './coach/askCoach'
 import { CoachPanel, type AskedOfCoach } from './coach/CoachPanel'
+import { frameWords } from './frameWords'
 import { screens } from './screens'
 
 /**
@@ -20,6 +22,7 @@ import { screens } from './screens'
  */
 export function AppShell() {
   const account = useAccount()
+  const words = useWords(frameWords)
   const panelId = useId()
   const [coachOpen, setCoachOpen] = useState(false)
   // The panel is put on the page the first time it opens, and then kept.
@@ -53,11 +56,11 @@ export function AppShell() {
     <div className={styles.shell}>
       <header className={styles.header}>
         <span className={styles.wordmark}>My Friend Is a Coach</span>
-        <nav aria-label="Screens" className={styles.nav}>
+        <nav aria-label={words.screens} className={styles.nav}>
           {screens.map((screen) => (
             <NavLink key={screen.path} to={screen.path} className={styles.link}>
               <screen.Icon />
-              <span>{screen.label}</span>
+              <span>{words[screen.name]}</span>
             </NavLink>
           ))}
         </nav>
@@ -70,7 +73,7 @@ export function AppShell() {
             aria-controls={coachOpened ? panelId : undefined}
             onClick={toggleCoach}
           >
-            Coach
+            {words.coach}
           </button>
           <div className={styles.account}>
             {account.name && (
@@ -83,7 +86,7 @@ export function AppShell() {
               className={styles.logout}
               onClick={() => void account.logOut()}
             >
-              Log out
+              {words.logOut}
             </button>
           </div>
         </div>
