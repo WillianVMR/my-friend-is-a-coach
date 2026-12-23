@@ -185,8 +185,8 @@ def test_a_run_indoors_is_drawn_by_what_is_stored_of_it(
 ) -> None:
     body = recording(api, recorded(engine, athlete, sport="run", type="Run", indoor=True))
 
-    # 8 m/s, made up: 125 s/km, and an axis to twice that.
-    assert body["pace"] == {"mean": [125] * 4, "fastest": [125] * 4, "axis_slowest": 250}
+    # 8 m/s, made up: 125 s/km, and an axis to one and a half times that, 187.5.
+    assert body["pace"] == {"mean": [125] * 4, "fastest": [125] * 4, "axis_slowest": 188}
     assert (body["power"], body["altitude"]) == (None, None)
 
 

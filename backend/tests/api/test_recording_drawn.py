@@ -159,9 +159,10 @@ def test_a_run() -> None:
 
     assert found is not None
     # 1000/4 = 250; standing has no pace; 1000/3 = 333.3; 1000/2 = 500; no reading. The
-    # readings above 0 are 4, 3 and 2, whose mean is 3 m/s: twice its pace is 666.7.
+    # readings above 0 are 4, 3 and 2, whose mean is 3 m/s: one and a half times its
+    # pace is 1,500 / 3 = 500.
     assert found.pace == PaceDrawn(
-        mean=[250, None, 333, 500, None], fastest=[250, None, 333, 500, None], axis_slowest=667
+        mean=[250, None, 333, 500, None], fastest=[250, None, 333, 500, None], axis_slowest=500
     )
     # A running power is not drawn.
     assert found.power is None
@@ -172,7 +173,7 @@ def test_a_runs_point_has_the_pace_of_its_mean_speed_and_of_its_highest() -> Non
     # paces, 500 and 333, would be 417), and the fastest 3 m/s, 333. The last point is
     # standing for one of its two seconds: 1 m/s and 2 m/s.
     # The readings above 0: 599 pairs of 2 and 3, and one 2: 2,997 / 1,199 = 2.49958 m/s,
-    # and 2,000 / 2.49958 = 800.1.
+    # and 1,500 / 2.49958 = 600.1.
     found = drawn(
         {"time": seconds(1200), "speed": [*([2.0, 3.0] * 599), 0.0, 2.0]},
         sport="run",
@@ -182,20 +183,20 @@ def test_a_runs_point_has_the_pace_of_its_mean_speed_and_of_its_highest() -> Non
 
     assert found is not None
     assert found.pace == PaceDrawn(
-        mean=[*([400] * 599), 1000], fastest=[*([333] * 599), 500], axis_slowest=800
+        mean=[*([400] * 599), 1000], fastest=[*([333] * 599), 500], axis_slowest=600
     )
 
 
 def test_a_samples_seconds_weigh_in_the_slow_end_of_the_axis() -> None:
     # 0 stands for the 4 seconds to the next sample at 2 m/s, the last for one at 4 m/s:
-    # (4 * 2 + 4) / 5 = 2.4 m/s, and 2,000 / 2.4 = 833.3.
+    # (4 * 2 + 4) / 5 = 2.4 m/s, and 1,500 / 2.4 = 625.
     found = drawn(
         {"time": [0.0, 4.0], "speed": [2.0, 4.0]}, sport="run", measured_power=None, indoor=False
     )
 
     assert found is not None
     assert found.pace == PaceDrawn(
-        mean=[500, 500, 500, 500, 250], fastest=[500, 500, 500, 500, 250], axis_slowest=833
+        mean=[500, 500, 500, 500, 250], fastest=[500, 500, 500, 500, 250], axis_slowest=625
     )
 
 

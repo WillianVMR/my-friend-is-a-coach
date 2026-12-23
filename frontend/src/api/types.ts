@@ -908,7 +908,7 @@ export interface PaceDrawn {
   mean: (number | null)[]
   /** From each point's highest speed. */
   fastest: (number | null)[]
-  /** Where the pace axis ends on its slow side: twice the pace of the seconds that moved. */
+  /** Where the pace axis ends on its slow side: one and a half times the pace of the seconds that moved. */
   axis_slowest: number
 }
 

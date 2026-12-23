@@ -2568,7 +2568,7 @@ function recording(
           mean: thinned(ran, (readings) => aPace(mean(readings))),
           fastest: thinned(ran, (readings) => aPace(highest(readings))),
           axis_slowest: Math.round(
-            (2_000 * moving) / (detail.distance_m ?? moving),
+            (1_500 * moving) / (detail.distance_m ?? moving),
           ),
         }
       : null,

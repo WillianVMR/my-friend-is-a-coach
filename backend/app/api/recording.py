@@ -23,7 +23,7 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
 7. **A heart rate** missing or under the floor of the stream checks is no reading.
 8. **A pace** is 1000 over a speed, null for a point with no reading or standing still:
    the mean speed's, and the highest speed's as the fastest. The pace axis ends, on its
-   slow side, at twice the pace of the mean speed of the seconds that moved.
+   slow side, at one and a half times the pace of the mean speed of the seconds that moved.
 9. **The flags** are the detail's own.
 
 `drawn` is all the arithmetic (rules 4 to 8), pure: no database and no clock. It answers
@@ -65,6 +65,12 @@ REFUSED = "Intervals.icu did not give this activity's recording."
 # The stored channels a chart is made of (`app.ingestion.streams.CHANNELS`).
 CHANNELS_DRAWN = ("time", "power", "heart_rate", "speed", "distance", "altitude")
 
+# Where the pace axis ends on its slow side, as a share of the pace of the mean speed of the
+# seconds that moved: a stop or a walk must not flatten the chart. A slower point is drawn on
+# the edge, and the text gives its real number. A default no source gives, chosen by the checker
+# after seeing a run drawn on 2026-12-23.
+SLOW_END = 1.5
+
 
 class PowerDrawn(BaseModel):
     """Measured power, in whole watts, as recorded."""
@@ -91,7 +97,8 @@ class PaceDrawn(BaseModel):
     mean: list[int | None]
     # From each point's highest speed.
     fastest: list[int | None]
-    # Where the pace axis ends on its slow side: twice the pace of the seconds that moved.
+    # Where the pace axis ends on its slow side: one and a half times the pace
+    # of the seconds that moved.
     axis_slowest: int
 
 
@@ -225,7 +232,7 @@ def drawn(
             pace = PaceDrawn(
                 mean=_paces(read["speed"].mean),
                 fastest=_paces(read["speed"].highest),
-                axis_slowest=nearest_whole(2 * 1000 / (sum(moving) / len(moving))),
+                axis_slowest=nearest_whole(SLOW_END * 1000 / (sum(moving) / len(moving))),
             )
     if "altitude" in read and sport != "swim" and indoor is not True:
         altitude = _whole(read["altitude"].mean)
