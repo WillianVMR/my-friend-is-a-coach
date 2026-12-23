@@ -7,12 +7,19 @@ and adds its list to `LISTED`.
 import pytest
 
 from app.planner import race
+from app.planner.plan import refusal_text
+from app.planner.ready import MISSING
+from app.planner.week import Refusal
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame
+from tests.words import calendar, frame, planning_week
 
-LISTED: tuple[str, ...] = (*frame.SENTENCES, *calendar.SENTENCES)
+LISTED: tuple[str, ...] = (
+    *frame.SENTENCES,
+    *calendar.SENTENCES,
+    *planning_week.SENTENCES,
+)
 
 ENTRIES = own_catalogs().entries
 
@@ -27,6 +34,36 @@ def test_the_calendars_pages_say_56_sentences_none_from_a_template() -> None:
 
     assert len(calendar.SENTENCES) == 56
     assert set(calendar.SENTENCES) <= fixed
+
+
+def test_plannings_week_says_76_sentences_each_an_entry_of_its_own() -> None:
+    """Each is an entry to the letter, its last stop included, and none from a template."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(set(planning_week.LIMITS)) == 20
+    assert len(planning_week.SENTENCES) == 76
+    assert set(planning_week.SENTENCES) <= fixed
+
+
+def test_a_week_refused_for_what_is_in_the_way_has_no_words() -> None:
+    """Neither alone nor with what follows it: half a sentence would be worded otherwise."""
+    said = refusal_text(Refusal("no_week_passes", planning_week.NO_ENTRY, ("W-RAMP", "S-WINDOW")))
+
+    assert said.startswith(f"{planning_week.NO_ENTRY} In the way: ")
+    for sentence in (planning_week.NO_ENTRY, said):
+        assert not is_known(sentence)
+        assert not is_known(sentence.removesuffix("."))
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_one_missing_thing_is_worded_and_two_joined_stay_english(language: Language) -> None:
+    """As a refusal of Generate says them: joined by a space, the last stop dropped."""
+    one, other = MISSING["no_ftp"], MISSING["no_window"]
+    joined = f"{one} {other}".removesuffix(".")
+
+    worded = in_language(one.removesuffix("."), language)
+    assert f"{worded}." == in_language(one, language) != one
+    assert in_language(joined, language) == joined
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

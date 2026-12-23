@@ -384,8 +384,9 @@ both sides on every push.
   "Double threshold day", and says each double day left out after the bricks'
   with the server's sentence, and a session's page says its place. Each reads
   the server's `double` and `doubles_left_out` alone, never a category, a start
-  or a sport; the words are `planning/words.ts`'s (`DOUBLE_DAY_NAME`,
-  `doublePlace`, `doubleSentence`, `doublesLeftOutSentence`). The Calendar says
+  or a sport; the words are `planWords.doubleDay` and `doubleDayWords`, said through
+  `planning/words.ts` (`doublePlaceNow`, `doubleSentenceNow`,
+  `doublesLeftOutSentenceNow`). The Calendar says
   no double day left out. `double` is worked out when read by `double_of`
   (`app/api/planned.py`) over the key sessions of its day that stand, by the
   planner's `double_days`, only when the plan's file is installed with its hash
@@ -676,8 +677,9 @@ both sides on every push.
   them: the stored ones when the part is hidden, which it is unless the profile
   names two sports or more. The form offers for each weekday the kinds whose
   sports are all practiced, plus the kind stored for that day; it checks nothing.
-  The kinds in words are `BRICK_NAMES` (`src/pages/planning/words.ts`), read by
-  Settings and the plan's screens.
+  The kinds in words are `brickWords` (`src/pages/planning/sessionWords.ts`), read by
+  the plan's screens; Settings and the coach's panel read its English, `BRICK_NAMES`
+  (`words.ts`), until they are worded.
 - A split by sport has one rule, `app/athlete/split.py` (spec 3.4, 10.2): `fault`
   answers the first of its three faults (off the steps of `STEP_PERCENT`, a share
   not whole or not finite included; below `LEAST_PERCENT`; not adding up to 100)
@@ -1839,10 +1841,16 @@ both sides on every push.
   `HTTPException`'s `detail`, and a field of an answer typed `Sentence`. Give a
   `Sentence` field no default text (R440). An exception with a handler of its own, like
   `RefusedOverDeletions`, is worded only through a `Sentence` field of its body.
+  A field that carries a sentence of the server to a screen is typed `Sentence`, and its
+  sentence has an entry, a fixed one where the mock must show it: the mock fits no
+  template (R450).
 - The server's words live in `app/words/catalogs`, the three languages side by side, and
   are found by their English: change an English sentence and you change its entry in the
   same commit. A catalog that fails stops the start. After changing one, run
   `python -m app.words.export`: a test holds `frontend/mock/words.json` to the catalogs.
+- A sentence is one entry of the catalogs, written as its constant is, and is found with or
+  without its last full stop, since a refusal drops it (spec 16). Two entries never differ
+  only by that stop: the loader refuses them.
 - A translation never changes a number or a verdict, and never carries a number of its
   own. The loader refuses an entry whose digits differ from the English.
 - Translate with the terms of `docs/glossary.md`; a term changed there is changed in
@@ -1857,6 +1865,12 @@ both sides on every push.
   (`create_app(..., catalogs_dir=...)`); it does not lean on the real ones.
 - The language of an answer is the request's `Accept-Language`, never the one stored for
   the account (`app/api/language.py`), which only the frontend reads.
+- The coach's side is English whatever language the request asks for (spec 16, R461). Its
+  turn runs inside a statement of English of its own (`TurnStream._work` in
+  `app/api/coach_stream.py`), and the readers of stored drafts are called only through
+  `_found` in `app/api/coach.py`; `tests/words/test_drafts_in_english.py` says so. What the
+  coach reads, tool results and the request to the provider, stays byte for byte in every
+  language: hold each tool that returns a sentence in `tests/chat/tools/test_language.py`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
@@ -2069,14 +2083,30 @@ both sides on every push.
   - A test is in English with only English offered unless it calls `speaking()` or
     `offerEveryLanguage()` (`src/test/language.ts`). Look at a language in the mock with
     `?language=pt` or `?language=es`.
-  - An area's words are in `<area>Words.ts` beside its code, one `catalog`. A list kept in
-    a constant names an entry by its key (`screens`), never by a word.
-  - A sentence with a count is a function using `plural`, in English too.
+  - An area's words are in `<area>Words.ts` beside its code (`.tsx` when an entry takes a
+    link), in one `catalog` or a few. No text stands in a module's constant: a constant
+    keeps ids or keys (`screens`, Planning's `SECTIONS`), and the words are read when a
+    component renders. A React key is a code, never a word.
+  - A sentence is one entry, never joined from pieces by code. A list in it goes through
+    `listOf` and a count through `plural`, in English too, but for an English entry that an
+    English export reads: it uses neither, since both follow the language spoken. One
+    English word with two uses is two entries.
+  - A page not yet worded stays English. What it shares with a worded page keeps its
+    exported name and its English, taken from the catalog's English (`PHASE_NAMES`,
+    `briefLines`), and a worded page reads the catalog, or the way beside the export whose
+    name ends in `Now` (`briefLinesNow`). A component shown on a worded page reads its words
+    when it renders, so it is worded wherever it stands.
+  - A sentence the frontend says in the server's words is held to `mock/words.json` by a test
+    ("Publishing is turned off on this service."), so export the words after a catalog of the
+    server changes.
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
-  - The frame's rules for longer names are under `:not(:lang(en))`: do not touch an
-    English layout rule for another language.
+  - A rule of the stylesheet for a longer language hangs on `:not(:lang(en))` and never
+    reaches English: do not touch an English layout rule for another language. English keeps
+    its elements too, where another language needs one phrase in place of two.
+  - The month's narrow cell takes short forms of the marks and the classes, catalogs of their
+    own beside the long ones (`sessionMarkShortWords`, `matchClassShortWords`).
   - In the mock, `?server=slow|failing|away` shows a server that is slow, failing or away,
     and the password `wrong` a login refused.
 - The weekly adaptation report (spec 13.3) is built by a pure function
@@ -2443,8 +2473,10 @@ both sides on every push.
     It judges nothing: its standing, and whether its week is planned or changed by
     hand, are the server's at each read. `generateFromDraft` (`src/api/coach.ts`)
     sends only whether to replace and goes through `whenAwake`. The question
-    before a week is replaced is one component (`ReplaceQuestion.tsx`) and a brief
-    in lines one function (`briefLines.ts`), both shared with Planning.
+    before a week is replaced is one component (`ReplaceQuestion.tsx`), which takes the
+    week's two days and is worded here too, and a brief in lines one function
+    (`briefLines.ts`), both shared with Planning; the card reads the English `briefLines`
+    until the panel is worded, Planning `briefLinesNow`.
   - `askBesideThePlanAgain` (`src/api/plan.ts`) also asks every conversation
     again (`['coach', 'conversation']`), so a draft's standing follows Planning's
     Generate and an applied edit.
@@ -2487,7 +2519,8 @@ both sides on every push.
   `look_failed` (never on `looked`), and lists the server's `outside`, those
   acknowledged under a quieter line. Each session's answers are
   `OutsideAnswers.tsx`, shared with the page of a planned session: the sentence of
-  what was found (`outsideSentence` and `DRIFT_FIELDS` in `words.ts`), what was
+  what was found (`outsideSentence` in `words.ts`, over `outsideWords` and
+  `driftFieldWords` of `sessionWords.ts`), what was
   answered, and "Overwrite at the next publish" and "Acknowledge", the given one
   left out, neither when the server's `takes_answer` is false; one request at a
   time. After a check or an answer, answered or failed, `askAgainAfterOutside`
@@ -2521,7 +2554,8 @@ both sides on every push.
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - "On this page" (`src/components/OnThisPage.tsx`) and `useArrival` are shared by
   Settings and Planning; a section they lead to has an `id` and an `h2` with
-  `tabIndex={-1}`. Planning's ids and names are in `src/pages/planning/sections.ts`,
+  `tabIndex={-1}`. Planning's ids are in `src/pages/planning/sections.ts`, their names in
+  `sectionWords.ts`, read through `sectionName` as a component renders,
   and there a link moves the focus too (`SectionLink`). Planning's order depends on
   whether a week is generated for this week or the next (spec 4.2): `PlanningPage`
   draws its sections and their links from one list, by key, so that a change of the
@@ -2539,9 +2573,10 @@ both sides on every push.
   and no distance for a triathlon. `sent` sends a single sport with `format` and
   `legs` null and a triathlon with `distance_km` null and legs only for Custom (a
   leg not a number as 0, an empty one as null); `givenBack` sends an event as the
-  server gave it, to set it aside or take it back. The words of disciplines,
-  formats and legs live in `goalWords.ts` alone (`DISCIPLINE_NAMES`,
-  `FORMAT_NAMES`, `LEG_NAMES`, `legInWords`, `notPracticedSentence`), and a leg is
+  server gave it, to set it aside or take it back. The words of disciplines and
+  formats live in `eventWords.ts`, which the Calendar's pages read; the goal's section
+  and form read their English from `goalWords.ts` (`DISCIPLINE_NAMES`, `FORMAT_NAMES`),
+  with the words of legs (`LEG_NAMES`, `legInWords`) and `notPracticedSentence`, and a leg is
   written through `Legs.tsx`; the sports missing from the profile are the server's
   `not_practiced`, never compared on the screen. A B event offers "Lighter days
   before", from the server's `bounds.light_days`, starting at the event's own or
@@ -2567,7 +2602,7 @@ both sides on every push.
   and "Reached." only on the server's `reached`, never compared on the screen. Its
   words live in `goalWords.ts` (`markerName`, `markerChoice`, `TEST_WEEK_HINT`,
   `testWeekSentence`, `focusBlockSentence`, `targetSentence`, `nowSentence`,
-  `REACHED`; `SPORT_IN_A_SENTENCE` is exported for Planning's words too).
+  `REACHED`); Planning has whole sentences of its own (`planWords.ts`).
   `MARKER_NOT_PLANNED`, part 1's sentence that no plan reads a marker goal, is
   gone since part 2. "Earlier goals" holds both kinds.
 - The athlete's own split on Settings (`PreferencesSection.tsx`) is shown, like
@@ -2588,8 +2623,8 @@ both sides on every push.
   Goal; a goal saved asks the methodologies again (`GoalSection.tsx`). Planning's
   Generate block (`GenerateBlock.tsx`) says `not_meant_for_goal` with "Change the
   goal in Settings" and holds nothing back; Made from says `made_from.distance`
-  (`MADE_FOR_DISTANCE` in `planning/words.ts`); the brief's key choices name a
-  template marked long with `keyTemplateName`, "(long session)". The screens
+  (`madeForDistanceWords` in `planning/planWords.ts`); the brief's key choices name a
+  template marked long with `keyTemplateNameNow`, "(long session)". The screens
   compare no goal with a file.
 - The week brief on Planning (`src/pages/planning/BriefPart.tsx`,
   `briefDraft.ts`) checks nothing and works out nothing: its fields start from
@@ -2611,14 +2646,15 @@ both sides on every push.
   (`phaseInWords`), a generated week its `focus` (`weekFocusSentence`) and, for
   a planned test, its test week (`testWeekLine`, `TEST_NAMES`), and a test left
   out the server's `sentence`, all in `planning/words.ts` from the server's
-  fields alone; the newest plan's week warns from `made_from.goal_changed`
+  fields alone, Planning calling the form of each whose name ends in `Now`; the
+  newest plan's week warns from `made_from.goal_changed`
   (`GoalChanged` in `WeekSection.tsx`). Since part 2 of step 17 a plan with both
   an A event and a marker goal says on its outline the event's line and then the
   goal's (`planMarkerBesideEventSentence`, by the checker's ruling R-b; R222), a
   phase with a focus may be a build ("Build, focus on the bike"), and a test week
   in the last weeks before the event says the server's sentence
   (`TEST_IN_LAST_WEEKS`) as a test left out does. The brief's key group says
-  `NO_KEYS_TO_SET` ("A brief sets no key session in this week.") whenever the
+  `briefWords.noKeyToSet` ("A brief sets no key session in this week.") whenever the
   server's most is 0, and `briefDraft` starts that group off. The page of a test
   session says the server's `test.after` and a link "Thresholds in Settings"
   (`PlannedSessionPage.tsx`); the Calendar says nothing of a goal (R180).
@@ -2636,9 +2672,11 @@ both sides on every push.
   again the plan's key (the plan, the weeks, the sessions, the brief, the options)
   and the Calendar and the publish status (`askBesideThePlanAgain`). "Remove this
   week" is one change of a delete for every session the options say takes one.
-  The marks' words are one list, `SESSION_MARKS` in `src/pages/planning/words.ts`
-  (and `SESSION_MARKS_SHORT` for the month), read by Planning, the Calendar's card
-  and a planned session's page from the server's `origin`, `locked`, `skipped` and
+  The marks' words are one list, `sessionMarkWords` in
+  `src/pages/planning/sessionWords.ts` (and `sessionMarkShortWords` for the month), read
+  through `sessionMarksNow` (`words.ts`) by a generated week, the Calendar's card
+  and a planned session's page, and in English (`sessionMarks`, `SESSION_MARKS`) by the
+  editor's preview and the coach's panel, from the server's `origin`, `locked`, `skipped` and
   `warned`, and since step 21 of stage 3 a fifth, "Edited outside", from
   `edited_outside` not being null, kept whole in the month (it fits at 60rem with
   little to spare; "Edited out" if it ever does not). A violation's sentence keeps its own full stop, and the screens add

@@ -39,6 +39,7 @@ from app.methodology.schema import (
     Zone,
 )
 from app.planner import store
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1", tags=["methodologies"], dependencies=[Depends(require_session)]
@@ -83,7 +84,7 @@ class Methodologies(BaseModel):
     # `store.NOT_MEANT_FOR_GOAL` when the methodology chosen is not meant for the goal
     # of the week Generate makes now (`store.not_meant_for_goal`); null when there is
     # nothing to say, with no athlete or none chosen (long distance, stage 3).
-    not_meant_for_goal: str | None
+    not_meant_for_goal: Sentence | None
 
 
 class MethodologyChoice(BaseModel):

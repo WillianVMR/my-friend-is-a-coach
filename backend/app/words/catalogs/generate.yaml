@@ -1,0 +1,74 @@
+# Generate and the outline on Planning: what is missing, why a week is refused, and what
+# the weekly rules changed. A refusal drops its last full stop and is the same entry.
+
+# app/planner/ready.py and app/planner/week.py: what is missing, said beside Generate and,
+# one alone, as its refusal
+- en: "The last sync with Intervals.icu is too old to plan from. Sync first."
+  pt: "A última sincronização com o Intervals.icu é antiga demais para planejar a partir dela. Sincronize primeiro."
+  es: "La última sincronización con Intervals.icu es demasiado antigua para planificar a partir de ella. Sincroniza primero."
+- en: "A week cannot be planned without an FTP."
+  pt: "Não é possível planejar uma semana sem um FTP."
+  es: "No se puede planificar una semana sin un FTP."
+- en: "Easy rides outdoors and sessions by heart rate cannot be planned without an LTHR."
+  pt: "Não é possível planejar pedais leves ao ar livre nem treinos por frequência cardíaca sem um LTHR."
+  es: "No se pueden planificar salidas suaves en bici al aire libre ni sesiones por frecuencia cardíaca sin un LTHR."
+- en: "A week with runs cannot be planned without a threshold pace."
+  pt: "Não é possível planejar uma semana com corridas sem um ritmo de limiar."
+  es: "No se puede planificar una semana con sesiones de carrera sin un ritmo umbral."
+- en: "A week with swims cannot be planned without a CSS."
+  pt: "Não é possível planejar uma semana com treinos de natação sem um CSS."
+  es: "No se puede planificar una semana con sesiones de natación sin un CSS."
+- en: "No window of the weekly template allows the bike."
+  pt: "Nenhuma janela do modelo semanal permite bike."
+  es: "Ninguna franja de la plantilla semanal permite la bici."
+- en: "No window of the weekly template allows the run."
+  pt: "Nenhuma janela do modelo semanal permite corrida."
+  es: "Ninguna franja de la plantilla semanal permite la carrera a pie."
+- en: "No window of the weekly template allows the swim."
+  pt: "Nenhuma janela do modelo semanal permite natação."
+  es: "Ninguna franja de la plantilla semanal permite la natación."
+- en: "No methodology is chosen."
+  pt: "Nenhuma metodologia foi escolhida."
+  es: "No se ha elegido ninguna metodología."
+
+# app/planner/week.py and app/planner/plan.py: a week refused, a phase that holds no week.
+# The sentence with "In the way" has no entry: it stays English, whole.
+- en: "No window of the week is long enough for a key session."
+  pt: "Nenhuma janela da semana é longa o suficiente para um treino-chave."
+  es: "Ninguna franja de la semana es lo bastante larga para una sesión clave."
+- en: "The week's windows cannot hold the key sessions the methodology asks for and keep its rules between them."
+  pt: "Nas janelas da semana não cabem os treinos-chave que a metodologia pede, respeitando as regras dela entre um e outro."
+  es: "En las franjas de la semana no caben las sesiones clave que pide la metodología respetando sus reglas entre una y otra."
+- en: "The long session asked does not fit this week."
+  pt: "O treino longo pedido não cabe nesta semana."
+  es: "La sesión larga pedida no cabe en esta semana."
+- en: "No session of this phase fits the windows of the weekly template."
+  pt: "Nenhum treino desta fase cabe nas janelas do modelo semanal."
+  es: "Ninguna sesión de esta fase cabe en las franjas de la plantilla semanal."
+
+# app/planner/store.py: Generate's own refusals. They name the buttons Generate, Generate
+# again, Make again and Unlock.
+- en: "That week is already planned. Generating it again replaces it."
+  pt: "Essa semana já está planejada. “Gerar de novo” substitui a semana."
+  es: "Esa semana ya está planificada. «Generar de nuevo» reemplaza la semana."
+- en: "Generate does not make that week now."
+  pt: "Não é possível gerar essa semana agora."
+  es: "No se puede generar esa semana ahora."
+- en: "That report is not the newest for the week Generate makes. Look at it again first."
+  pt: "Esse relatório não é o mais recente para a semana que será gerada. Veja o relatório de novo primeiro."
+  es: "Ese informe no es el más reciente para la semana que se va a generar. Mira el informe de nuevo primero."
+- en: "That week has begun. It is not generated again."
+  pt: "Essa semana já começou. Ela não pode mais ser gerada de novo."
+  es: "Esa semana ya empezó. Ya no se puede generar de nuevo."
+- en: "That week holds a locked session. Make it again around what is locked, or unlock it first."
+  pt: "Essa semana tem um treino travado. Refaça a semana em torno do que está travado ou destrave o treino primeiro."
+  es: "Esa semana tiene una sesión bloqueada. Rehaz la semana en torno a lo que está bloqueado o desbloquea la sesión primero."
+
+# app/adaptation/weekly.py: the two rules "Made from" says. In Spanish a no-break space goes
+# before the sign of a percentage, as the screens write one.
+- en: "The week before was above 115% of its target, so a build week right after it aims at the load already done, with no raise for that one week."
+  pt: "A semana anterior ficou acima de 115% do alvo, por isso uma semana de construção logo depois dela tem como alvo a carga já feita, e só nessa semana não há aumento."
+  es: "La semana anterior quedó por encima del 115\u00A0% de su objetivo, por eso una semana de construcción justo después toma como objetivo la carga ya hecha, y solo en esa semana no hay aumento."
+- en: "Enough sessions at this level count, so the level goes up by one."
+  pt: "Há treinos suficientes que contam neste nível, por isso você sobe um nível."
+  es: "Hay suficientes sesiones que cuentan en este nivel, por eso subes un nivel."

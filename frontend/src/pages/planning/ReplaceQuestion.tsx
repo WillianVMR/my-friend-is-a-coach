@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
+import { useWords } from '../../words/useLanguage'
 import styles from './planning.module.css'
+import { replaceWords } from './replaceWords'
 
 /**
  * Whether to replace the week planned. It takes the keyboard when it appears,
@@ -10,12 +12,15 @@ import styles from './planning.module.css'
  * Planning's, which it brings wherever it is shown.
  */
 export function ReplaceQuestion({
-  week,
+  weekStart,
+  weekEnd,
   edited,
   onReplace,
   onKeep,
 }: {
-  week: string
+  /** The week's first and last day, as the server gives them. */
+  weekStart: string
+  weekEnd: string
   /**
    * The week was changed by hand, as the server says it: `next.edited` of
    * GET /plan, or a coach's draft's `edited`.
@@ -24,6 +29,7 @@ export function ReplaceQuestion({
   onReplace: () => void
   onKeep: () => void
 }) {
+  const words = useWords(replaceWords)
   const questionId = useId()
   const publishedId = useId()
   const editedId = useId()
@@ -39,35 +45,25 @@ export function ReplaceQuestion({
       tabIndex={-1}
       className={styles.question}
     >
-      <p id={questionId}>
-        Replace {week}? The week planned now stays on record and is no longer
-        shown.
-      </p>
+      <p id={questionId}>{words.replaceWeek(weekStart, weekEnd)}</p>
       {/*
        * Decided by the athlete on 2026-12-08 (step 12 of stage 3): the
        * question says when the week holds changes made by hand, and that
        * replacing it drops them. Whether it does is the server's.
        */}
-      {edited && (
-        <p id={editedId}>
-          This week holds changes made by hand. Replacing it drops them.
-        </p>
-      )}
+      {edited && <p id={editedId}>{words.editedByHand}</p>}
       {/*
        * Decided by the athlete on 2026-12-04 (step 13 of stage 2): a replaced
        * week's events are removed at the next Publish, and the question says
        * so. Always said: the screen does not look up whether it was published.
        */}
-      <p id={publishedId}>
-        If this week was published, its events are removed from Intervals.icu at
-        the next Publish.
-      </p>
+      <p id={publishedId}>{words.published}</p>
       <div className={styles.questionButtons}>
         <button type="button" className="button" onClick={onReplace}>
-          Replace it
+          {words.replaceIt}
         </button>
         <button type="button" className={styles.quiet} onClick={onKeep}>
-          Keep it
+          {words.keepIt}
         </button>
       </div>
     </div>
