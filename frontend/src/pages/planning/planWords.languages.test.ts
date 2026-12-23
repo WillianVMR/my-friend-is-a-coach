@@ -351,7 +351,7 @@ describe('what the outline says', () => {
     [
       'es',
       'Base',
-      'Construcción, con foco en la carrera a pie',
+      'Construcción, con enfoque en la carrera a pie',
       'Enfoque: bici.',
     ],
   ] as const)(

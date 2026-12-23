@@ -58,9 +58,9 @@ export const phaseFocusWords = catalog({
     swim: (phase) => `${phase}, com foco na natação`,
   },
   es: {
-    bike: (phase) => `${phase}, con foco en la bici`,
-    run: (phase) => `${phase}, con foco en la carrera a pie`,
-    swim: (phase) => `${phase}, con foco en la natación`,
+    bike: (phase) => `${phase}, con enfoque en la bici`,
+    run: (phase) => `${phase}, con enfoque en la carrera a pie`,
+    swim: (phase) => `${phase}, con enfoque en la natación`,
   },
 })
 
