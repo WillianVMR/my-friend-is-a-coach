@@ -26381,12 +26381,19 @@ publishing or to what the coach sends. Risks R470 to R476.
   of five hours is 19,193 bytes, and thinning 18,000 samples of five channels takes about
   26 ms. Neither was measured on the server (R472).
 - **The checker's look in the mock**, on invented data: every scene at a wide screen and at
-  phone width, in the three languages. One finding went back: the ticks of the pace axis
+  phone width, in the three languages. Three findings went back: the ticks of the pace axis
   stood on odd paces, and a stop squeezed the run into a small part of the chart. The axis
   now counts in steps of a clock, from 15 seconds to 10 minutes, and its slow end came down
-  from twice the run's pace to one and a half times (R473).
+  from twice the run's pace to one and a half times (R473). On a run the sentence under the
+  charts named only the fastest, though the heart rate's fainter line is the highest; it now
+  names both where a run has a heart rate. And the browser's console showed two parts of an
+  upload's page with one key, the recording and "Remove this upload"; the recording now has a
+  key of its own, held by a test.
 
-Checks: to be filled by the checker.
+**Checks**, by the checker on 2026-12-23, on the branch with `main` merged in: the whole
+backend suite, 12,124 tests; its part that needs no database, 8,394 tests, run with no
+database to reach; ruff, format and mypy; and the frontend's tests, 2,149, with its type
+check, lint, format check and build. All passed.
 
 **Step P2, not built:** the work of the planned key session drawn behind the charts as boxes,
 and a table with one row a repeat: its target, what was held, the heart rate at its end, and
