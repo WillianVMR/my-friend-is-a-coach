@@ -170,9 +170,10 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
 
 Step 1, the mechanism, and step 2, the frame, the login and what went wrong, are built
 (17). Nothing an athlete sees in production has changed: the first sentences are
-translated, but only English is offered and Settings offers no language. The rules elsewhere in this
-document that say today's behavior, such as a sentence "in plain English" (10.6, 11.1) or
-a decimal comma that is not read (4.4), hold until the step that changes each rewrites it.
+translated, but only English is offered and Settings offers no language. The rules
+elsewhere in this document that say today's behavior, such as a sentence "in plain
+English" (10.6, 11.1) or a decimal comma that is not read (4.4), hold until the step that
+changes each rewrites it.
 
 ---
 
@@ -17613,7 +17614,7 @@ A sentence whose English starts with "Intervals.icu" starts so in every language
 frontend repeats what a 502 or a 503 says only when it starts with that name, so a
 translation that put the name later would be replaced by "The server answered with an
 error." A test over the application's own catalogs holds it
-(`backend/tests/words/test_real_catalogs.py`, R445).
+(`backend/tests/words/test_real_catalogs.py`, R448).
 
 | Area | Routes |
 |---|---|
@@ -25687,7 +25688,7 @@ On the frontend, `src/words`:
 **Step 2, the frame, the login, what went wrong.** The first step that translates real
 sentences, small on purpose: it goes the whole way once, from the catalogs through the door
 to the screens and the mock. Built on 2026-12-23 on `languages/frame`, the frontend on
-`languages/frame-front` and merged into it. No migration. Risks R445 to R450. In production
+`languages/frame-front` and merged into it. No migration. Risks R448 to R453. In production
 only English is offered, so nothing an athlete sees has changed, and English reads as
 before.
 
@@ -25726,7 +25727,7 @@ The rules it set:
   catalogs cannot drift apart. A later step adds a list of its own. On the frontend the type
   check already refuses a missing entry, and tests show the frame, the login page, the shared
   states and `explain` in both languages.
-- **A sentence about Intervals.icu starts with that name** in every language (16, R445).
+- **A sentence about Intervals.icu starts with that name** in every language (16, R448).
 - **The coach is shown English.** A test holds the refusals of two of its tools to the same
   bytes under each language, and another a refused job to its answer with no body.
 - **No word stands in a module's constant**, where it would keep its language: `screens`
@@ -25736,21 +25737,25 @@ The rules it set:
   (`plural`), never by asking whether the count is one.
 - **English is protected in the tests**: one that runs in English is never edited for a
   translation. Two tests of step 1 were changed, each for a reason that will come back
-  (R450). One opens the login page in Portuguese and now finds the field by "Senha". The
+  (R453). One opens the login page in Portuguese and now finds the field by "Senha". The
   other needs a sentence no catalog knows, used a real one, and now has an empty directory
   of catalogs of its own; what it asserts is unchanged.
 
 The longer names have room in the frame by rules for every language but English
 (`AppShell.module.css`): the application's name may go onto two lines, from 768 to 1023 px
 the four names stand closer and smaller, and from 1024 to 1279 px a long account name is cut
-sooner (R446). The mock refuses the password `wrong`, and `?server=slow`, `?server=failing`
+sooner (R449). The mock refuses the password `wrong`, and `?server=slow`, `?server=failing`
 and `?server=away` show a server that is slow, that fails, or that cannot say who is logged
 in (`docs/development.md`).
 
-The checker's runs, each passing: on the frontend's `2e212626` the lint, the format check,
-the type check, the build and 1,875 tests in 63 files; on the server's `c4f3bb6a` the lint,
-the format check, the type check and, against the database, 392 tests: the step's, those of
-`tests/words`, and those of the login and the examples.
+The checker's runs, each passing, on the merged head `438d500e`, before `main` was merged
+in: the frontend's lint, format check, type check, build and 1,875 tests in 63 files; the
+server's lint, format check, type check and the run with no database, 7,803 tests. The whole
+suite on the head that is pushed is in the pull request. The checker's look in the mock, at
+1280, 768 and 375 px in the three languages, was at the frame, the login page, a refused
+password, a page loading, the waking line, a failed page and the server away: no fault and
+no sideways scroll. In Portuguese and Spanish the application's name goes onto two lines at
+768 px, and in Spanish on a phone too.
 
 What it leaves:
 
@@ -25759,7 +25764,9 @@ What it leaves:
 - The refusal over deletions and the last sync's failure (`last_error`) are not worded.
   They need a field typed `Sentence` and templates, and wait for the step of Settings. A
   planned session or an activity that is not found waits for the step of its page.
-- The athlete's reading of the step's Portuguese is asked for. Spanish has no reader (R443).
+- Spanish still has no reader (R443). The Portuguese has been read: on 2026-12-23 the athlete
+  was shown every Portuguese sentence of the step beside its English, four screenshots of
+  the mock and the choices that had been weighed, and answered "Accept as written".
 
 ### Garmin as a second source
 
@@ -26178,5 +26185,5 @@ the verdict is written in 7.5.
 | R449 | The frame holds the longer names of Portuguese and Spanish by rules under `:not(:lang(en))`, worked out by arithmetic and looked at in the mock at 375, 768 and 1280 px. No test has a layout (step 2 of the languages) | A longer word in a later step, a long account name or a phone's own font may not fit | Open. **Verify** on a real phone, with the dates and numbers of R442, before the other languages are switched on |
 | R450 | The mock words a sentence of the server only when it equals an entry's English, so one built by a template, today the two refusals over a length, stays English there (step 2 of the languages) | A look at the mock does not show those translations, and may take them for missing | Accepted: the tests of the routes show them |
 | R451 | "Streams" and "laps" have no settled word in Portuguese and Spanish. The two sentences that name them say "dados detalhados" / "datos detallados" and "voltas" / "vueltas", marked in `docs/glossary.md` (step 2 of the languages) | Settings names the same things on a screen, and could use other words for them | Open until the step that words Settings: it settles the words and changes these entries with them |
-| R452 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Open: the athlete's reading of the Portuguese decides |
+| R452 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Accepted by the athlete on 2026-12-23 with the reading of the Portuguese ("Accept as written") |
 | R453 | A test may rest on a real sentence being unknown to the catalogs, or on the catalogs being empty, as two of step 1's did (step 2 of the languages) | A later step that words a sentence breaks a test that is about something else | The remedy is ruled: such a test gets catalogs of its own, or reads the translated word when it runs in another language. What a test asserts about English is never changed |

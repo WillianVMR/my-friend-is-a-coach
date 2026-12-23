@@ -3,7 +3,8 @@
 The terms of the application in English, Brazilian Portuguese and Spanish: every translator
 and every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The
 athlete read the draft on 2026-12-23 and said to go on, so its choices stand until one is
-changed; a term changed here is changed in every catalog in the same commit. A row marked
+changed; a term changed here is changed in every catalog in the same commit. The athlete read
+the Portuguese of step 2 of the languages the same day and accepted it as written. A row marked
 **?** (32 of them) is one the drafter was least sure of, and the first to look at again. The
 translations come from a model's knowledge of the two languages, with no outside source, and
 Spanish has had no reader (R443): remarks on what is said in one country or another are for a

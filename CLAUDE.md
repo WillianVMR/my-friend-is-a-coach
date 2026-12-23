@@ -1836,7 +1836,7 @@ both sides on every push.
   fails for a listed sentence no catalog words and for an entry no list holds. A step that
   words more adds its list to `LISTED`.
 - A sentence whose English starts with "Intervals.icu" starts so in every language: the
-  frontend repeats a 502 or a 503 by that start (R445).
+  frontend repeats a 502 or a 503 by that start (R448).
 - A test that needs a sentence no catalog knows gives the application catalogs of its own
   (`create_app(..., catalogs_dir=...)`); it does not lean on the real ones.
 - The language of an answer is the request's `Accept-Language`, never the one stored for
