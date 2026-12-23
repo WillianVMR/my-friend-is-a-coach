@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { frameWords } from './frameWords'
 import {
   CalendarIcon,
   PlanningIcon,
@@ -8,14 +9,15 @@ import {
 
 export interface ScreenLink {
   path: string
-  label: string
+  /** Its name, as an entry of the frame's words: a word here would keep its language. */
+  name: keyof typeof frameWords.en
   Icon: ComponentType
 }
 
 /** The four screens of spec section 4, in the order they appear there. */
 export const screens: ScreenLink[] = [
-  { path: '/calendar', label: 'Calendar', Icon: CalendarIcon },
-  { path: '/planning', label: 'Planning', Icon: PlanningIcon },
-  { path: '/statistics', label: 'Statistics', Icon: StatisticsIcon },
-  { path: '/settings', label: 'Settings', Icon: SettingsIcon },
+  { path: '/calendar', name: 'calendar', Icon: CalendarIcon },
+  { path: '/planning', name: 'planning', Icon: PlanningIcon },
+  { path: '/statistics', name: 'statistics', Icon: StatisticsIcon },
+  { path: '/settings', name: 'settings', Icon: SettingsIcon },
 ]

@@ -16763,6 +16763,38 @@ const SLOW = new Set([
 ])
 const SLOW_MS = 900
 
+/**
+ * How the server itself fares, chosen with `server=` in the address of any
+ * page, as in `/settings?server=slow`:
+ *
+ *   slow      every read takes 8 seconds: a page loads, and after 4 of them
+ *             says that the server is waking up
+ *   failing   every read but who is logged in fails: the page is there, and
+ *             each part of it says so and offers to try again
+ *   away      who is logged in cannot be read either
+ *
+ * Without one it answers at once. It reads the address of the page that asks,
+ * so a link to another screen ends it.
+ */
+const SERVER_SCENES = ['slow', 'failing', 'away'] as const
+const SLOW_SERVER_MS = 8_000
+
+function serverSceneOf(
+  referer: string | undefined,
+): (typeof SERVER_SCENES)[number] | undefined {
+  if (referer === undefined) return undefined
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('server')
+  } catch {
+    // Not an address: a server that answers.
+  }
+  return SERVER_SCENES.find((one) => one === asked)
+}
+
+/** The one password the stand-in refuses. */
+const WRONG_PASSWORD = 'wrong'
+
 const SPORTS = Object.keys(SHARE) as SeriesName[]
 
 /** The name a login without one opens, as the server's own default. */
@@ -16910,6 +16942,12 @@ function answer(
         } satisfies SessionStatus,
       }
     case 'POST /api/v1/auth/login':
+      if (
+        (sent as { password?: unknown } | null | undefined)?.password ===
+        WRONG_PASSWORD
+      ) {
+        return { status: 401, body: { detail: 'Wrong password' } }
+      }
       accountName = nameIn(sent)
       return { status: 204 }
     case 'POST /api/v1/auth/logout':
@@ -17187,7 +17225,18 @@ export function mockBackend(): Plugin {
             )
           }
           const route = `${method} ${url.pathname}`
+          const server = serverSceneOf(request.headers.referer)
+          const read = method === 'GET' && url.pathname.startsWith('/api/')
           if (
+            read &&
+            (server === 'away' ||
+              (server === 'failing' && route !== 'GET /api/v1/auth/me'))
+          ) {
+            response.statusCode = 500
+            response.end()
+          } else if (read && server === 'slow') {
+            setTimeout(send, SLOW_SERVER_MS)
+          } else if (
             SLOW.has(route) ||
             A_DRAFT_GENERATE.test(route) ||
             A_SESSIONS_DRAFT_USE.test(route) ||

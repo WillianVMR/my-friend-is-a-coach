@@ -168,10 +168,12 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
 - **The order.** The work is built in steps, both languages in each. In production only
   English is offered until the last step switches the others on.
 
-Step 1, the mechanism, is built (17). After it nothing an athlete sees has changed: no
-sentence is translated and Settings offers no language. The rules elsewhere in this
-document that say today's behavior, such as a sentence "in plain English" (10.6, 11.1) or
-a decimal comma that is not read (4.4), hold until the step that changes each rewrites it.
+Step 1, the mechanism, and step 2, the frame, the login and what went wrong, are built
+(17). Nothing an athlete sees in production has changed: the first sentences are
+translated, but only English is offered and Settings offers no language. The rules
+elsewhere in this document that say today's behavior, such as a sentence "in plain
+English" (10.6, 11.1) or a decimal comma that is not read (4.4), hold until the step that
+changes each rewrites it.
 
 ---
 
@@ -17612,8 +17614,15 @@ reads the header on requests under `/api`: of the languages it speaks, the one w
 highest weight, the first written among equals. A range counts by its primary subtag, so
 `pt-BR` is `pt`, and a weight of 0 refuses it. With no header, no language spoken here or
 a malformed part, it is English. What an account stored (`GET /language`) words no answer:
-only the header does. The sentences this document quotes are the English ones, and until
-the catalogs hold words every answer is in English whatever the header asks.
+only the header does. The sentences this document quotes are the English ones. The first
+translated ones are in the catalogs since step 2 of the languages (17); one that no catalog
+holds leaves in English whatever the header asks.
+
+A sentence whose English starts with "Intervals.icu" starts so in every language. The
+frontend repeats what a 502 or a 503 says only when it starts with that name, so a
+translation that put the name later would be replaced by "The server answered with an
+error." A test over the application's own catalogs holds it
+(`backend/tests/words/test_real_catalogs.py`, R448).
 
 | Area | Routes |
 |---|---|
@@ -25613,9 +25622,10 @@ Portuguese and Spanish beside English (D23), begun after stage 5 and outside its
 
 **Step 1, the mechanism.** Approved by the athlete on 2026-12-22 with the plan of the
 languages ("Approve as recommended") and built that day on `languages/mechanism`, the
-frontend on `languages/mechanism-front` and merged into it. It touches no page and no
-sentence of the application: the catalogs of the server are empty, and in production only
-English is offered. Migration 0042 (6). Risks R439 to R444.
+frontend on `languages/mechanism-front` and merged into it. Merged as PR 109 (`734d675`) on
+2026-12-22 at 22:17 UTC. It touches no page and no sentence of the application: it left the
+catalogs of the server empty, and in production only English is offered. Migration 0042 (6).
+Risks R439 to R444.
 
 On the server, the package `app/words`:
 
@@ -25682,6 +25692,89 @@ On the frontend, `src/words`:
   address, keeps an account's language, and words an answer's text when the whole of it is
   the English of an entry. It fits no template, so a sentence with values in it stays in
   English there.
+
+**Step 2, the frame, the login, what went wrong.** The first step that translates real
+sentences, small on purpose: it goes the whole way once, from the catalogs through the door
+to the screens and the mock. Built on 2026-12-23 on `languages/frame`, the frontend on
+`languages/frame-front` and merged into it. No migration. Risks R448 to R453. In production
+only English is offered, so nothing an athlete sees has changed, and English reads as
+before.
+
+The words:
+
+- **The glossary** came first, as D23 asks. The athlete read its draft and said on
+  2026-12-23 "Ive read it continue please", taken as the glossary accepted as drafted, its
+  open questions answered by the draft's own choices. It is `docs/glossary.md`, so that
+  every later translator and reader has it. A term may still change, and then changes in
+  every catalog at once.
+- **On the server, eighteen sentences**, in two catalogs. `intervals.yaml` has thirteen:
+  eight about Intervals.icu and an account's key, one for a key that is another athlete's,
+  one for no athlete yet, and three for a sync, streams or laps already being fetched.
+  `login.yaml` has five: no session, a wrong password, too many attempts, and the lengths of
+  a password and of a name, these two being templates. The screens do not show those five,
+  since the login page says its own; they are worded for whoever asks the API.
+- **On the frontend, four catalogs**, one for each area and beside the code it words: the
+  frame (`src/layout/frameWords.ts`: the four screens, the navigation's name, "Coach", "Log
+  out"), the login page (`src/pages/loginWords.ts`), what screens share
+  (`src/components/sharedWords.ts`: loading, waking the server, the check of the session,
+  "Try again", "On this page") and `explain` (`src/api/explainWords.ts`: a request that
+  failed, a turn of the coach cut off, the wait before another try). The application's name
+  is the same in every language.
+- **Read twice before the athlete.** The translations were read against the glossary, and a
+  second model, given the Portuguese and the Spanish and not the English, wrote back in
+  English what each line says. All forty-six lines came back with their meaning. It read the
+  two languages side by side and not one after the other, so its two readings are less
+  independent than planned. Five Portuguese entries were changed: two before that reading
+  and three after it.
+
+The rules it set:
+
+- **Every sentence the server words has a name where it is raised.** The step's are listed
+  in `backend/tests/words/frame.py`. `test_real_catalogs.py` fails for a listed sentence
+  that lacks a translation and for an entry that words no listed one, so the list and the
+  catalogs cannot drift apart. A later step adds a list of its own. On the frontend the type
+  check already refuses a missing entry, and tests show the frame, the login page, the shared
+  states and `explain` in both languages.
+- **A sentence about Intervals.icu starts with that name** in every language (16, R448).
+- **The coach is shown English.** A test holds the refusals of two of its tools to the same
+  bytes under each language, and another a refused job to its answer with no body.
+- **No word stands in a module's constant**, where it would keep its language: `screens`
+  names each screen by an entry's key. `CUT_OFF` stays exported as the English sentence, a
+  name for it; the screen shows the worded one.
+- **A sentence with a count** chooses its form by the plural rules of its language
+  (`plural`), never by asking whether the count is one.
+- **English is protected in the tests**: one that runs in English is never edited for a
+  translation. Two tests of step 1 were changed, each for a reason that will come back
+  (R453). One opens the login page in Portuguese and now finds the field by "Senha". The
+  other needs a sentence no catalog knows, used a real one, and now has an empty directory
+  of catalogs of its own; what it asserts is unchanged.
+
+The longer names have room in the frame by rules for every language but English
+(`AppShell.module.css`): the application's name may go onto two lines, from 768 to 1023 px
+the four names stand closer and smaller, and from 1024 to 1279 px a long account name is cut
+sooner (R449). The mock refuses the password `wrong`, and `?server=slow`, `?server=failing`
+and `?server=away` show a server that is slow, that fails, or that cannot say who is logged
+in (`docs/development.md`).
+
+The checker's runs, each passing, on the merged head `438d500e`, before `main` was merged
+in: the frontend's lint, format check, type check, build and 1,875 tests in 63 files; the
+server's lint, format check, type check and the run with no database, 7,803 tests. The whole
+suite on the head that is pushed is in the pull request. The checker's look in the mock, at
+1280, 768 and 375 px in the three languages, was at the frame, the login page, a refused
+password, a page loading, the waking line, a failed page and the server away: no fault and
+no sideways scroll. In Portuguese and Spanish the application's name goes onto two lines at
+768 px, and in Spanish on a phone too.
+
+What it leaves:
+
+- Every page under the frame, and the coach's panel, is still English in Portuguese and
+  Spanish.
+- The refusal over deletions and the last sync's failure (`last_error`) are not worded.
+  They need a field typed `Sentence` and templates, and wait for the step of Settings. A
+  planned session or an activity that is not found waits for the step of its page.
+- Spanish still has no reader (R443). The Portuguese has been read: on 2026-12-23 the athlete
+  was shown every Portuguese sentence of the step beside its English, four screenshots of
+  the mock and the choices that had been weighed, and answered "Accept as written".
 
 ### Garmin as a second source
 
@@ -26087,7 +26180,7 @@ the verdict is written in 7.5.
 | R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested. On 2026-12-22 the athlete reported that the application opens normally in the browser on that computer, so the risk has shown in command-line reads from it and not in use | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
 | R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words |
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
-| R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until sentences are translated: each step that words an area adds a test that every sentence of that area is known. Until then the catalogs are empty |
+| R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen (17). A sentence no list holds is still not seen |
 | R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No answer has such a field yet |
 | R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Open: both are settled with the step that makes typed numbers follow the language, the one of Settings. Until the other languages are switched on only the mock shows them |
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
@@ -26096,3 +26189,9 @@ the verdict is written in 7.5.
 | R445 | Garmin's refusals of servers come and go: users report that they stopped around 2026-12-08 and were back a week or so later (7.5, step G2 of the Garmin connection) | A yes can stop being true, and fetching from the server would then stop with it | Open: 14 tries that count instead of 7, the last three granted, and the tries go on after the verdict, so a refusal that returns is seen on Settings. On a no, a script on the athlete's Mac (not built) |
 | R446 | That a 401 is a wrong key, an empty 500 a refused server and a 429 a limit of requests is reported by users, not by Garmin (7.5, step G2 of the Garmin connection) | A try is kept under the wrong outcome: a refusal answered another way reads as "no usable answer", or as a wrong key, which is not counted | **Verify**, with the first tries in production. Only a 200 that holds a token is granted, so a wrong reading of a failure never makes one. Look into it when the first tries say `wrong_key` or `rate_limited` |
 | R447 | The owner's Garmin key stays on a rented host. Garmin's terms say that it is for the athlete's own use and must not be disclosed to a third party, and its FAQ neither forbids nor plainly approves keeping it on a server; Garmin's general terms were not read (step G2 of the Garmin connection) | Garmin may object or withdraw the key, and everything that uses it stops: one key exists at a time | Open, told to the athlete with the plan. The key is in the host's environment alone, used for the owner's account alone and sent to Garmin alone (5.6). Stop if Garmin says anything about hosted use |
+| R448 | The frontend repeats a 502 or a 503 only when its sentence starts with "Intervals.icu" (`explain.ts`, step 2 of the languages) | A translation that puts the name later makes every screen say "The server answered with an error." in that language, and not what happened | A test over the real catalogs holds the start of every entry whose English starts so (16). Open for a template whose English starts with something else, such as a value: the test does not see it |
+| R449 | The frame holds the longer names of Portuguese and Spanish by rules under `:not(:lang(en))`, worked out by arithmetic and looked at in the mock at 375, 768 and 1280 px. No test has a layout (step 2 of the languages) | A longer word in a later step, a long account name or a phone's own font may not fit | Open. **Verify** on a real phone, with the dates and numbers of R442, before the other languages are switched on |
+| R450 | The mock words a sentence of the server only when it equals an entry's English, so one built by a template, today the two refusals over a length, stays English there (step 2 of the languages) | A look at the mock does not show those translations, and may take them for missing | Accepted: the tests of the routes show them |
+| R451 | "Streams" and "laps" have no settled word in Portuguese and Spanish. The two sentences that name them say "dados detalhados" / "datos detallados" and "voltas" / "vueltas", marked in `docs/glossary.md` (step 2 of the languages) | Settings names the same things on a screen, and could use other words for them | Open until the step that words Settings: it settles the words and changes these entries with them |
+| R452 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Accepted by the athlete on 2026-12-23 with the reading of the Portuguese ("Accept as written") |
+| R453 | A test may rest on a real sentence being unknown to the catalogs, or on the catalogs being empty, as two of step 1's did (step 2 of the languages) | A later step that words a sentence breaks a test that is about something else | The remedy is ruled: such a test gets catalogs of its own, or reads the translated word when it runs in another language. What a test asserts about English is never changed |

@@ -1,4 +1,6 @@
+import { wordsNow } from '../words/catalog'
 import type { TurnEnding } from './coach'
+import { explainWords } from './explainWords'
 import { ApiError } from './http'
 
 /**
@@ -12,7 +14,7 @@ import { ApiError } from './http'
  */
 export function explain(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "Can't reach the server. It may still be waking up."
+    return wordsNow(explainWords).unreachable
   }
   const { detail } = error
   // 409 is the application saying "not now", 404 "not here" and 422 "not
@@ -28,11 +30,14 @@ export function explain(error: unknown): string {
     return withWait(detail, error.retryAfterSeconds)
   }
   // It is up and it failed: waiting would not help.
-  return 'The server answered with an error.'
+  return wordsNow(explainWords).failed
 }
 
-/** What a turn of the coach that was cut off says, in our own words. */
-export const CUT_OFF = 'The answer was cut off before it finished.'
+/**
+ * What a turn of the coach that was cut off says, in English: a name for that
+ * sentence, whatever language is spoken. The screen shows the worded one.
+ */
+export const CUT_OFF = explainWords.en.cutOff
 
 /**
  * How a turn of the coach ended, when it did not end well (spec 15).
@@ -49,7 +54,7 @@ export function explainTurnEnding(ending: TurnEnding): string | null {
     case 'stopped':
       return ending.data.detail
     case 'cut':
-      return CUT_OFF
+      return wordsNow(explainWords).cutOff
     case 'done':
     case 'aborted':
       return null
@@ -59,10 +64,7 @@ export function explainTurnEnding(ending: TurnEnding): string | null {
 /** A sentence of the server, ended once, and the wait when there is one. */
 function withWait(detail: string, seconds: number | null): string {
   const ended = /[.!?]$/.test(detail) ? detail : `${detail}.`
-  return seconds === null ? ended : `${ended} Try again in ${minutes(seconds)}.`
-}
-
-function minutes(seconds: number): string {
-  const count = Math.ceil(seconds / 60)
-  return `${count} ${count === 1 ? 'minute' : 'minutes'}`
+  if (seconds === null) return ended
+  const wait = wordsNow(explainWords).tryAgainIn(Math.ceil(seconds / 60))
+  return `${ended} ${wait}`
 }

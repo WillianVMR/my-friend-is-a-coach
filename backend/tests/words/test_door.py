@@ -361,8 +361,8 @@ def test_what_was_there_before_is_put_back(made_up: Catalogs, fails: bool) -> No
 # --- the application ----------------------------------------------------------------------------
 
 
-def test_a_refusal_of_the_application_no_catalog_knows_is_the_same_bytes() -> None:
-    with TestClient(create_app(make_settings())) as client:
+def test_a_refusal_of_the_application_no_catalog_knows_is_the_same_bytes(tmp_path: Path) -> None:
+    with TestClient(create_app(make_settings(), catalogs_dir=tmp_path)) as client:
         plain = client.get("/api/v1/auth/me", headers=asking("en"))
         asked = client.get("/api/v1/auth/me", headers=asking("pt"))
 

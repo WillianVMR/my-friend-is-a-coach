@@ -40,6 +40,10 @@ stand-in answers with a year of invented training, so a screen can be looked at,
 phone width too, without a database, a login or anybody's real numbers. Use it for
 screenshots and for anything shown to someone else.
 
+On any page, `?server=slow` makes every read take 8 seconds, `?server=failing` fails every
+read but who is logged in, and `?server=away` fails them all; a link to another screen ends
+it. On the login page every password is accepted but `wrong`.
+
 What the rides show on **Settings** has a scene for each state, chosen in the
 address: <http://localhost:5174/settings?rides=below>. Without one, a new FTP is
 proposed.

@@ -30,6 +30,12 @@ from app.ingestion.intervals import (
 # The fixed sentence for an account with no key to use.
 NOT_CONNECTED = "Intervals.icu is not connected: no API key is set for this account."
 
+# The fixed sentences of a call that failed. Each starts with "Intervals.icu", in every
+# language: the frontend repeats a 502 or a 503 only when its sentence starts so.
+KEY_REFUSED = "Intervals.icu did not accept the API key"
+RATE_LIMITED = "Intervals.icu rate limit reached"
+UNREACHABLE = "Intervals.icu could not be reached"
+
 # For a route's `responses`: what it answers when it cannot ask Intervals.icu.
 CANNOT_ASK: dict[int | str, dict[str, Any]] = {
     409: {"description": "No API key is set for this account"},
@@ -85,17 +91,13 @@ def intervals_client(request: Request, key: SecretStr | None) -> Iterator[Interv
         with request.app.state.intervals_client_factory(key) as client:
             yield client
     except IntervalsAuthError:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Intervals.icu did not accept the API key"
-        ) from None
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, KEY_REFUSED) from None
     except IntervalsRateLimited as error:
         wait = error.retry_after_seconds
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Intervals.icu rate limit reached",
+            RATE_LIMITED,
             headers={"Retry-After": str(wait)} if wait is not None else None,
         ) from None
     except IntervalsError:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Intervals.icu could not be reached"
-        ) from None
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, UNREACHABLE) from None

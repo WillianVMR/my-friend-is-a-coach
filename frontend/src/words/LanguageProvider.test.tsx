@@ -261,7 +261,7 @@ describe('the account’s language', () => {
     stubBackend({ [ME]: loggedOut })
     renderApp('/login')
 
-    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Senha')).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('lang', 'pt-BR')
   })
 })
