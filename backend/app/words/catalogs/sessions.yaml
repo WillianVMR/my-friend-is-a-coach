@@ -1,0 +1,85 @@
+# A planned session: why it is in its week, what was measured of its work, what to do
+# after a test, and the refusals of its page.
+
+# app/planner/model.py
+- en: "One of the week's key sessions."
+  pt: "Um dos treinos-chave da semana."
+  es: "Una de las sesiones clave de la semana."
+- en: "The week's long ride."
+  pt: "O pedal longo da semana."
+  es: "La salida larga en bici de la semana."
+- en: "The week's long run."
+  pt: "A corrida longa da semana."
+  es: "El rodaje largo de la semana."
+- en: "The week's long swim."
+  pt: "O treino longo de natação da semana."
+  es: "La sesión larga de natación de la semana."
+- en: "Easy riding that brings the week to its load."
+  pt: "Pedal leve que completa a carga da semana."
+  es: "Pedaleo suave que completa la carga de la semana."
+- en: "Easy running that brings the week to its load."
+  pt: "Corrida leve que completa a carga da semana."
+  es: "Carrera suave que completa la carga de la semana."
+- en: "Easy swimming that brings the week to its load."
+  pt: "Natação leve que completa a carga da semana."
+  es: "Natación suave que completa la carga de la semana."
+
+# app/api/matched.py: why the work is not measured, or its ceiling not checked
+- en: "A swim's recording gives no pace by the second."
+  pt: "O registro de natação não traz o ritmo segundo a segundo."
+  es: "El registro de natación no da el ritmo segundo a segundo."
+- en: "Work with two kinds of target is not measured."
+  pt: "Esforço com dois tipos de alvo não é medido."
+  es: "El trabajo con dos tipos de objetivo no se mide."
+- en: "The activity's recording is not fetched yet."
+  pt: "O registro da atividade ainda não foi buscado."
+  es: "El registro de la actividad aún no se ha descargado."
+- en: "The activity has no measured power."
+  pt: "A atividade não tem potência medida."
+  es: "La actividad no tiene potencia medida."
+- en: "The activity has no speed recorded."
+  pt: "A atividade não tem velocidade registrada."
+  es: "La actividad no tiene velocidad registrada."
+- en: "The activity has no heart rate recorded."
+  pt: "A atividade não tem frequência cardíaca registrada."
+  es: "La actividad no tiene frecuencia cardíaca registrada."
+- en: "The plan held no LTHR, so the ceiling has no beats."
+  pt: "O plano não tinha LTHR, por isso o teto não tem valor em batimentos."
+  es: "El plan no tenía LTHR, por eso el techo no tiene valor en latidos."
+- en: "The work was not measured."
+  pt: "O esforço não foi medido."
+  es: "El trabajo no se midió."
+
+# app/api/matched.py: by which pace a run was read. "On the flat" is never "no plano" in
+# Portuguese, which is also "in the plan".
+- en: "Read by the pace as recorded."
+  pt: "Leitura pelo ritmo, tal como registrado."
+  es: "Lectura por el ritmo, tal como se registró."
+- en: "Read by grade-adjusted pace: each second's pace as it would be on the flat."
+  pt: "Leitura pelo ritmo ajustado à inclinação: o ritmo de cada segundo como seria em terreno plano."
+  es: "Lectura por el ritmo ajustado a la pendiente: el ritmo de cada segundo como sería en terreno llano."
+
+# app/planner/focus.py. "What the rides show" is a section of Settings, whose heading must
+# say the same words.
+- en: "After the test, sync and look at What the rides show in Settings: a threshold is only ever confirmed by you."
+  pt: "Depois do teste, sincronize e veja O que os pedais mostram, em Configurações: só você confirma um limiar."
+  es: "Después del test, sincroniza y mira Lo que muestran las salidas en bici, en Configuración: solo tú confirmas un umbral."
+- en: "After the test, confirm the pace you held in its time trial as your threshold pace in Settings."
+  pt: "Depois do teste, confirme em Configurações, como seu ritmo de limiar, o ritmo que você manteve no contrarrelógio."
+  es: "Después del test, confirma en Configuración, como tu ritmo umbral, el ritmo que mantuviste en la contrarreloj."
+- en: "After the test, type your two times in Settings to work out your CSS, then confirm it."
+  pt: "Depois do teste, digite seus dois tempos em Configurações para calcular seu CSS e depois confirme-o."
+  es: "Después del test, escribe tus dos tiempos en Configuración para calcular tu CSS y luego confírmalo."
+
+# app/api/plan.py
+- en: "There is no such planned session"
+  pt: "Esse treino planejado não existe"
+  es: "Esa sesión planificada no existe"
+
+# app/publishing/answers.py
+- en: "That session is not marked as edited outside"
+  pt: "Esse treino não está marcado como editado fora"
+  es: "Esa sesión no está marcada como editada fuera"
+- en: "A publish no longer sends that session, so it takes no answer"
+  pt: "Uma publicação não envia mais esse treino, por isso ele não aceita resposta"
+  es: "Una publicación ya no envía esa sesión, por eso no admite respuesta"

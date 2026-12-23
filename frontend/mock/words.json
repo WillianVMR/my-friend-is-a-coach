@@ -1,5 +1,85 @@
 [
   {
+    "en": "HRV below your usual range.",
+    "pt": "HRV abaixo da sua faixa habitual.",
+    "es": "HRV por debajo de tu rango habitual."
+  },
+  {
+    "en": "Resting heart rate above your usual range.",
+    "pt": "Frequência cardíaca em repouso acima da sua faixa habitual.",
+    "es": "Frecuencia cardíaca en reposo por encima de tu rango habitual."
+  },
+  {
+    "en": "Last night's sleep more than 90 minutes below your usual.",
+    "pt": "Sono da última noite mais de 90 minutos abaixo do seu habitual.",
+    "es": "Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+  },
+  {
+    "en": "HRV below your usual range. Resting heart rate above your usual range.",
+    "pt": "HRV abaixo da sua faixa habitual. Frequência cardíaca em repouso acima da sua faixa habitual.",
+    "es": "HRV por debajo de tu rango habitual. Frecuencia cardíaca en reposo por encima de tu rango habitual."
+  },
+  {
+    "en": "HRV below your usual range. Last night's sleep more than 90 minutes below your usual.",
+    "pt": "HRV abaixo da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual.",
+    "es": "HRV por debajo de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+  },
+  {
+    "en": "Resting heart rate above your usual range. Last night's sleep more than 90 minutes below your usual.",
+    "pt": "Frequência cardíaca em repouso acima da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual.",
+    "es": "Frecuencia cardíaca en reposo por encima de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+  },
+  {
+    "en": "HRV below your usual range. Resting heart rate above your usual range. Last night's sleep more than 90 minutes below your usual.",
+    "pt": "HRV abaixo da sua faixa habitual. Frequência cardíaca em repouso acima da sua faixa habitual. Sono da última noite mais de 90 minutos abaixo do seu habitual.",
+    "es": "HRV por debajo de tu rango habitual. Frecuencia cardíaca en reposo por encima de tu rango habitual. Sueño de la última noche más de 90 minutos por debajo de lo habitual en ti."
+  },
+  {
+    "en": "No signal outside your usual range.",
+    "pt": "Nenhum sinal fora da sua faixa habitual.",
+    "es": "Ninguna señal fuera de tu rango habitual."
+  },
+  {
+    "en": "Not enough data yet: a signal needs 21 days.",
+    "pt": "Ainda não há dados suficientes: um sinal precisa de 21 dias.",
+    "es": "Aún no hay datos suficientes: una señal necesita 21 días."
+  },
+  {
+    "en": "No wellness data for today or yesterday.",
+    "pt": "Sem dados de bem-estar de hoje nem de ontem.",
+    "es": "Sin datos de bienestar de hoy ni de ayer."
+  },
+  {
+    "en": "Decision support, not a medical judgment.",
+    "pt": "Apoio à decisão, não avaliação médica.",
+    "es": "Apoyo a la decisión, no una valoración médica."
+  },
+  {
+    "en": "The methodology file has changed since this week was planned, so its target is not shown.",
+    "pt": "O arquivo da metodologia mudou desde que esta semana foi planejada, por isso o alvo da semana não é mostrado.",
+    "es": "El archivo de la metodología ha cambiado desde que se planificó esta semana, por eso no se muestra el objetivo de la semana."
+  },
+  {
+    "en": "The methodology this week was planned with is no longer installed, so its target is not shown.",
+    "pt": "A metodologia com que esta semana foi planejada não está mais instalada, por isso o alvo da semana não é mostrado.",
+    "es": "La metodología con la que se planificó esta semana ya no está instalada, por eso no se muestra el objetivo de la semana."
+  },
+  {
+    "en": "The period ends before it starts",
+    "pt": "O período termina antes de começar",
+    "es": "El periodo termina antes de empezar"
+  },
+  {
+    "en": "The period is longer than 92 days",
+    "pt": "O período tem mais de 92 dias",
+    "es": "El periodo tiene más de 92 días"
+  },
+  {
+    "en": "No such activity. It may be gone from Intervals.icu",
+    "pt": "Atividade não encontrada. Talvez não esteja mais no Intervals.icu",
+    "es": "Actividad no encontrada. Puede que ya no esté en Intervals.icu"
+  },
+  {
     "en": "Intervals.icu is not connected: no API key is set for this account.",
     "pt": "Intervals.icu não está conectado: esta conta não tem chave de API.",
     "es": "Intervals.icu no está conectado: esta cuenta no tiene clave de API."
@@ -88,5 +168,205 @@
     "en": "Name must be 1 to {longest} characters long",
     "pt": "O nome deve ter de 1 a {longest} caracteres",
     "es": "El nombre debe tener de 1 a {longest} caracteres"
+  },
+  {
+    "en": "Heart rate lags in the first minutes of an effort: the range of power says the effort.",
+    "pt": "A frequência cardíaca demora para reagir nos primeiros minutos de um esforço: é a faixa de potência que indica o esforço.",
+    "es": "La frecuencia cardíaca tarda en reaccionar en los primeros minutos de un esfuerzo: es el rango de potencia el que indica el esfuerzo."
+  },
+  {
+    "en": "The ride's range needs the event's duration: no speed is assumed from its distance.",
+    "pt": "A faixa da bike precisa da duração da prova: nenhuma velocidade é presumida a partir da distância.",
+    "es": "El rango de la bici necesita la duración de la prueba: no se supone ninguna velocidad a partir de la distancia."
+  },
+  {
+    "en": "The swim's range needs the event's distance: no speed is assumed from its duration.",
+    "pt": "A faixa da natação precisa da distância da prova: nenhuma velocidade é presumida a partir da duração.",
+    "es": "El rango de la natación necesita la distancia de la prueba: no se supone ninguna velocidad a partir de la duración."
+  },
+  {
+    "en": "The FTP is not set, so the ride's range of power is not worked out.",
+    "pt": "O FTP não está definido, por isso a faixa de potência da bike não é calculada.",
+    "es": "El FTP no está definido, por eso no se calcula el rango de potencia de la bici."
+  },
+  {
+    "en": "The bike's LTHR is not set, so the ride's heart rates are not worked out.",
+    "pt": "O LTHR da bike não está definido, por isso as frequências cardíacas da bike não são calculadas.",
+    "es": "El LTHR de la bici no está definido, por eso no se calculan las frecuencias cardíacas de la bici."
+  },
+  {
+    "en": "The run's threshold pace is not set, so the run's paces are not worked out.",
+    "pt": "O ritmo de limiar da corrida não está definido, por isso os ritmos da corrida não são calculados.",
+    "es": "El ritmo umbral de la carrera a pie no está definido, por eso no se calculan los ritmos de la carrera a pie."
+  },
+  {
+    "en": "The run's LTHR is not set, so the run's heart rate ceiling is not worked out.",
+    "pt": "O LTHR da corrida não está definido, por isso o teto de frequência cardíaca da corrida não é calculado.",
+    "es": "El LTHR de la carrera a pie no está definido, por eso no se calcula el techo de frecuencia cardíaca de la carrera a pie."
+  },
+  {
+    "en": "The CSS is not set, so the swim's paces are not worked out.",
+    "pt": "O CSS não está definido, por isso os ritmos da natação não são calculados.",
+    "es": "El CSS no está definido, por eso no se calculan los ritmos de la natación."
+  },
+  {
+    "en": "Sent to Intervals.icu as this page shows it.",
+    "pt": "Enviado ao Intervals.icu como aparece nesta página.",
+    "es": "Enviado a Intervals.icu tal como lo muestra esta página."
+  },
+  {
+    "en": "Sent to Intervals.icu, and changed since: the next publish sends it again.",
+    "pt": "Enviado ao Intervals.icu e alterado depois: a próxima publicação envia de novo.",
+    "es": "Enviado a Intervals.icu y modificado después: la próxima publicación lo envía de nuevo."
+  },
+  {
+    "en": "Not sent to Intervals.icu yet: the next publish sends it.",
+    "pt": "Ainda não enviado ao Intervals.icu: a próxima publicação envia.",
+    "es": "Aún no enviado a Intervals.icu: la próxima publicación lo envía."
+  },
+  {
+    "en": "A threshold it needs is not set, so it cannot be sent to Intervals.icu.",
+    "pt": "Um limiar de que o trecho precisa não está definido, por isso ele não pode ser enviado ao Intervals.icu.",
+    "es": "Un umbral que el segmento necesita no está definido, por eso no se puede enviar a Intervals.icu."
+  },
+  {
+    "en": "Not sent: the race is not inside the two weeks a publish sends.",
+    "pt": "Não enviado: a prova não está dentro das duas semanas que uma publicação envia.",
+    "es": "No enviado: la prueba no está dentro de las dos semanas que envía una publicación."
+  },
+  {
+    "en": "This leg has no range to race at, so it cannot be sent.",
+    "pt": "Este trecho não tem uma faixa para a prova, por isso não pode ser enviado.",
+    "es": "Este segmento no tiene un rango para la prueba, por eso no se puede enviar."
+  },
+  {
+    "en": "A pace is sent only when it is above zero, so this leg cannot be sent.",
+    "pt": "Um ritmo só é enviado quando é maior que zero, por isso este trecho não pode ser enviado.",
+    "es": "Un ritmo solo se envía cuando es mayor que cero, por eso este segmento no se puede enviar."
+  },
+  {
+    "en": "The ranges are those of the methodology's race-day file, proposed from the sources it names; the numbers are worked out from the thresholds in force today.",
+    "pt": "As faixas são as do arquivo do dia da prova da metodologia, propostas a partir das fontes que ele cita; os números são calculados a partir dos limiares em vigor hoje.",
+    "es": "Los rangos son los del archivo del día de la prueba de la metodología, propuestos a partir de las fuentes que este cita; los números se calculan a partir de los umbrales vigentes hoy."
+  },
+  {
+    "en": "There is no race day for that goal",
+    "pt": "Não há dia da prova para esse objetivo",
+    "es": "No hay día de la prueba para ese objetivo"
+  },
+  {
+    "en": "One of the week's key sessions.",
+    "pt": "Um dos treinos-chave da semana.",
+    "es": "Una de las sesiones clave de la semana."
+  },
+  {
+    "en": "The week's long ride.",
+    "pt": "O pedal longo da semana.",
+    "es": "La salida larga en bici de la semana."
+  },
+  {
+    "en": "The week's long run.",
+    "pt": "A corrida longa da semana.",
+    "es": "El rodaje largo de la semana."
+  },
+  {
+    "en": "The week's long swim.",
+    "pt": "O treino longo de natação da semana.",
+    "es": "La sesión larga de natación de la semana."
+  },
+  {
+    "en": "Easy riding that brings the week to its load.",
+    "pt": "Pedal leve que completa a carga da semana.",
+    "es": "Pedaleo suave que completa la carga de la semana."
+  },
+  {
+    "en": "Easy running that brings the week to its load.",
+    "pt": "Corrida leve que completa a carga da semana.",
+    "es": "Carrera suave que completa la carga de la semana."
+  },
+  {
+    "en": "Easy swimming that brings the week to its load.",
+    "pt": "Natação leve que completa a carga da semana.",
+    "es": "Natación suave que completa la carga de la semana."
+  },
+  {
+    "en": "A swim's recording gives no pace by the second.",
+    "pt": "O registro de natação não traz o ritmo segundo a segundo.",
+    "es": "El registro de natación no da el ritmo segundo a segundo."
+  },
+  {
+    "en": "Work with two kinds of target is not measured.",
+    "pt": "Esforço com dois tipos de alvo não é medido.",
+    "es": "El trabajo con dos tipos de objetivo no se mide."
+  },
+  {
+    "en": "The activity's recording is not fetched yet.",
+    "pt": "O registro da atividade ainda não foi buscado.",
+    "es": "El registro de la actividad aún no se ha descargado."
+  },
+  {
+    "en": "The activity has no measured power.",
+    "pt": "A atividade não tem potência medida.",
+    "es": "La actividad no tiene potencia medida."
+  },
+  {
+    "en": "The activity has no speed recorded.",
+    "pt": "A atividade não tem velocidade registrada.",
+    "es": "La actividad no tiene velocidad registrada."
+  },
+  {
+    "en": "The activity has no heart rate recorded.",
+    "pt": "A atividade não tem frequência cardíaca registrada.",
+    "es": "La actividad no tiene frecuencia cardíaca registrada."
+  },
+  {
+    "en": "The plan held no LTHR, so the ceiling has no beats.",
+    "pt": "O plano não tinha LTHR, por isso o teto não tem valor em batimentos.",
+    "es": "El plan no tenía LTHR, por eso el techo no tiene valor en latidos."
+  },
+  {
+    "en": "The work was not measured.",
+    "pt": "O esforço não foi medido.",
+    "es": "El trabajo no se midió."
+  },
+  {
+    "en": "Read by the pace as recorded.",
+    "pt": "Leitura pelo ritmo, tal como registrado.",
+    "es": "Lectura por el ritmo, tal como se registró."
+  },
+  {
+    "en": "Read by grade-adjusted pace: each second's pace as it would be on the flat.",
+    "pt": "Leitura pelo ritmo ajustado à inclinação: o ritmo de cada segundo como seria em terreno plano.",
+    "es": "Lectura por el ritmo ajustado a la pendiente: el ritmo de cada segundo como sería en terreno llano."
+  },
+  {
+    "en": "After the test, sync and look at What the rides show in Settings: a threshold is only ever confirmed by you.",
+    "pt": "Depois do teste, sincronize e veja O que os pedais mostram, em Configurações: só você confirma um limiar.",
+    "es": "Después del test, sincroniza y mira Lo que muestran las salidas en bici, en Configuración: solo tú confirmas un umbral."
+  },
+  {
+    "en": "After the test, confirm the pace you held in its time trial as your threshold pace in Settings.",
+    "pt": "Depois do teste, confirme em Configurações, como seu ritmo de limiar, o ritmo que você manteve no contrarrelógio.",
+    "es": "Después del test, confirma en Configuración, como tu ritmo umbral, el ritmo que mantuviste en la contrarreloj."
+  },
+  {
+    "en": "After the test, type your two times in Settings to work out your CSS, then confirm it.",
+    "pt": "Depois do teste, digite seus dois tempos em Configurações para calcular seu CSS e depois confirme-o.",
+    "es": "Después del test, escribe tus dos tiempos en Configuración para calcular tu CSS y luego confírmalo."
+  },
+  {
+    "en": "There is no such planned session",
+    "pt": "Esse treino planejado não existe",
+    "es": "Esa sesión planificada no existe"
+  },
+  {
+    "en": "That session is not marked as edited outside",
+    "pt": "Esse treino não está marcado como editado fora",
+    "es": "Esa sesión no está marcada como editada fuera"
+  },
+  {
+    "en": "A publish no longer sends that session, so it takes no answer",
+    "pt": "Uma publicação não envia mais esse treino, por isso ele não aceita resposta",
+    "es": "Una publicación ya no envía esa sesión, por eso no admite respuesta"
   }
 ]

@@ -39,6 +39,7 @@ from app.athlete.load import Source, load_brought
 from app.db.models import Activity, Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.planner.model import Item
+from app.words.door import Sentence
 
 # The digits a ratio is answered with.
 RATIO_DIGITS = 6
@@ -81,7 +82,7 @@ class PaceRead(BaseModel):
     """By which pace a key run's work was read: a case and its fixed sentence."""
 
     case: PaceReadCase
-    sentence: str
+    sentence: Sentence
 
 
 class SessionWork(BaseModel):
@@ -142,14 +143,14 @@ class WorkUnmeasured(BaseModel):
     """Why a key session's work is not measured: a case and its fixed sentence."""
 
     case: WorkUnmeasuredCase
-    sentence: str
+    sentence: Sentence
 
 
 class CeilingUnchecked(BaseModel):
     """Why a key session's heart rate ceiling is not checked: a case and its fixed sentence."""
 
     case: CeilingUncheckedCase
-    sentence: str
+    sentence: Sentence
 
 
 class SessionDone(BaseModel):

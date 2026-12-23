@@ -197,6 +197,8 @@ Then open <http://localhost:5174>.
   it sends.
 - [docs/deploy.md](docs/deploy.md): the production image, Render and Neon, and the
   scheduled sync, publish and adaptation.
+- [docs/glossary.md](docs/glossary.md): the terms of the application in English,
+  Brazilian Portuguese and Spanish.
 - [docs/SPEC.md](docs/SPEC.md): the specification, the source of truth.
 
 ## Licence

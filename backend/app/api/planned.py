@@ -65,13 +65,14 @@ from app.planner.store import StoredDrift, row_values, session_values
 from app.publishing.decide import sent_by_a_publish
 from app.publishing.drift import Answer, Kind
 from app.validation.violation import Where
+from app.words.door import Sentence
 
 
 class SessionReason(BaseModel):
     """Why a session is in its week, with its fixed sentence, said of its sport."""
 
     case: Reason
-    sentence: str
+    sentence: Sentence
 
 
 # Who made a session as it is: Generate, the athlete by a command (spec 12.1), or the

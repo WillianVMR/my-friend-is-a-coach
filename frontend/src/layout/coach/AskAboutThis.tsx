@@ -1,9 +1,8 @@
 import { useCoachStatus } from '../../api/coach'
+import { useWords } from '../../words/useLanguage'
+import { askAboutThisWords } from './askAboutThisWords'
 import { type AskCoach, type AttachedWorkout, useAskCoach } from './askCoach'
 import styles from './coach.module.css'
-
-/** The words of the button. */
-const ASK_ABOUT_THIS = 'Ask the coach about this'
 
 /**
  * "Ask the coach about this": it opens the coach's panel with the workout
@@ -46,6 +45,7 @@ function AskButton({
   name: string | undefined
   paragraph: string | undefined
 }) {
+  const words = useWords(askAboutThisWords)
   const status = useCoachStatus()
   if (status.data?.connected !== true) return null
   const button = (
@@ -55,7 +55,7 @@ function AskButton({
       aria-label={name}
       onClick={() => askCoach.attach(workout)}
     >
-      {ASK_ABOUT_THIS}
+      {words.ask}
     </button>
   )
   return paragraph === undefined ? (

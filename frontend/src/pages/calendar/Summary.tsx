@@ -2,8 +2,13 @@ import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { CalendarWeek, WeekPlanned, WeekSummary } from '../../api/calendar'
 import { formatDay, formatHours, formatNumber } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
 import { Intensity } from './Intensity'
+import { sharedCalendarWords } from './sharedCalendarWords'
+import { summaryWords } from './summaryWords'
 
 /** Shown where the daily series has no day in the week. */
 const OPEN = '–'
@@ -44,18 +49,20 @@ export function Summary({
   /** The phone's week says the broken rule above its days, so not here again. */
   ruleAbove?: boolean
 }) {
+  const words = useWords(summaryWords)
+  const shared = useWords(sharedCalendarWords)
   const { summary, planned } = week
   const nothing = summary.activities === 0 && summary.as_of === null
 
   return (
     <div
       role="group"
-      aria-label={`Week of ${formatDay(week.first_day)}`}
+      aria-label={words.weekOf(formatDay(week.first_day))}
       className={styles.summary}
     >
       {planned === null ? (
         nothing ? (
-          <p className={styles.none}>No activity</p>
+          <p className={styles.none}>{shared.noActivity}</p>
         ) : (
           <>
             <Figures figures={[...done(summary), ...standing(summary)]} />
@@ -65,12 +72,12 @@ export function Summary({
       ) : (
         <>
           <div className={styles.sides}>
-            <Side name="Planned">
+            <Side name={words.plannedSide}>
               <Figures figures={plannedFigures(planned)} />
             </Side>
-            <Side name="Done">
+            <Side name={words.doneSide}>
               {nothing ? (
-                <p className={styles.none}>No activity</p>
+                <p className={styles.none}>{shared.noActivity}</p>
               ) : (
                 <Figures figures={done(summary)} />
               )}
@@ -94,41 +101,50 @@ export function Summary({
 
 /** That a generated week breaks a rule, and the way to where it is listed. */
 export function BreaksARule({ week }: { week: CalendarWeek }) {
+  const words = useWords(summaryWords)
+  const { planning } = useWords(frameWords)
   return week.planned !== null && week.planned.warnings.length > 0 ? (
     <p className={styles.breaks}>
-      This week breaks a rule. <Link to="/planning">See it on Planning</Link>
+      {words.breaksARule} <Link to="/planning">{words.seeIt(planning)}</Link>
     </p>
   ) : null
 }
 
 /** The planned side: how many sessions, their time and their load. */
-const plannedFigures = (planned: WeekPlanned): Figure[] => [
-  { name: 'Sessions', value: String(planned.sessions) },
-  { name: 'Time', value: formatHours(planned.seconds) },
-  { name: 'Load', value: formatNumber(planned.load) },
-]
+function plannedFigures(planned: WeekPlanned): Figure[] {
+  const words = wordsNow(summaryWords)
+  return [
+    { name: words.sessions, value: String(planned.sessions) },
+    { name: words.time, value: formatHours(planned.seconds) },
+    { name: words.load, value: formatNumber(planned.load) },
+  ]
+}
 
 /** What was done: the activities that count, their time and load, and whose loads. */
-const done = ({ load_sources, ...summary }: WeekSummary): Figure[] => [
-  { name: 'Activities', value: String(summary.activities) },
-  { name: 'Time', value: formatHours(summary.seconds) },
-  { name: 'Load', value: formatNumber(summary.load) },
-  {
-    // The loads our own formulas produced; the others are Intervals.icu's.
-    name: 'Worked out here',
-    value: `${load_sources.ours} of ${load_sources.total}`,
-    aside: true,
-  },
-]
+function done({ load_sources, ...summary }: WeekSummary): Figure[] {
+  const words = wordsNow(summaryWords)
+  return [
+    { name: words.activities, value: String(summary.activities) },
+    { name: words.time, value: formatHours(summary.seconds) },
+    { name: words.load, value: formatNumber(summary.load) },
+    {
+      // The loads our own formulas produced; the others are Intervals.icu's.
+      name: words.workedOutHere,
+      value: words.ofAll(load_sources.ours, load_sources.total),
+      aside: true,
+    },
+  ]
+}
 
 /** Where fitness, fatigue and form stood. */
 function standing(summary: WeekSummary): Figure[] {
+  const words = wordsNow(summaryWords)
   const value = (number: number | null) =>
     number === null ? OPEN : formatNumber(number)
   return [
-    { name: 'Fitness', value: value(summary.fitness) },
-    { name: 'Fatigue', value: value(summary.fatigue) },
-    { name: 'Form', value: value(summary.form) },
+    { name: words.fitness, value: value(summary.fitness) },
+    { name: words.fatigue, value: value(summary.fatigue) },
+    { name: words.form, value: value(summary.form) },
   ]
 }
 
@@ -155,13 +171,7 @@ function Figures({
 }
 
 /** One side of a planned week, named so that a screen reader hears which. */
-function Side({
-  name,
-  children,
-}: {
-  name: 'Planned' | 'Done'
-  children: ReactNode
-}) {
+function Side({ name, children }: { name: string; children: ReactNode }) {
   const id = useId()
   return (
     <div role="group" aria-labelledby={id} className={styles.side}>
@@ -175,8 +185,9 @@ function Side({
 
 /** The day fitness, fatigue and form are of, in a week that is not over. */
 function AsOf({ week }: { week: CalendarWeek }) {
+  const words = useWords(summaryWords)
   const { as_of } = week.summary
   return as_of !== null && as_of !== week.last_day ? (
-    <p className={styles.asOf}>On {formatDay(as_of)}</p>
+    <p className={styles.asOf}>{words.asOf(formatDay(as_of))}</p>
   ) : null
 }

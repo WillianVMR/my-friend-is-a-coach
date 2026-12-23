@@ -81,6 +81,7 @@ from app.planner import store
 from app.planner.shares import Verdict, shares_against, shares_alone
 from app.planner.stored import zones_from_json
 from app.planner.zones import ZONES, TimeInZones, Zone
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1/calendar", tags=["calendar"], dependencies=[Depends(require_session)]
@@ -185,7 +186,7 @@ class NoTarget(BaseModel):
     """Why a week's target is not shown, with its fixed sentence."""
 
     case: NoTargetCase
-    sentence: str
+    sentence: Sentence
 
 
 class PlannedIntensity(BaseModel):
@@ -270,9 +271,9 @@ class Readiness(BaseModel):
     # Always the three, HRV, resting heart rate and sleep, in that order.
     signals: list[ReadinessSignal]
     # The server's, fixed by the state and the flags.
-    sentence: str
+    sentence: Sentence
     # Always the same (R16).
-    label: str
+    label: Sentence
 
 
 class Calendar(BaseModel):

@@ -3,7 +3,14 @@ import { useCalendar, type Asked, type Calendar } from '../api/calendar'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import { formatDay, formatDays, formatMonth } from '../format'
+import { frameWords } from '../layout/frameWords'
+import { useWords } from '../words/useLanguage'
 import styles from './calendar/calendar.module.css'
+import {
+  calendarPageWords,
+  otherMonthsWords,
+  otherWeeksWords,
+} from './calendar/calendarPageWords'
 import {
   monthOf,
   readDay,
@@ -13,6 +20,7 @@ import {
 } from './calendar/days'
 import { MonthGrid } from './calendar/MonthGrid'
 import { ReadinessLine } from './calendar/Readiness'
+import { sharedCalendarWords } from './calendar/sharedCalendarWords'
 import { useWide } from './calendar/useWide'
 import { WeekList } from './calendar/WeekList'
 import titles from './Screen.module.css'
@@ -34,45 +42,45 @@ import titles from './Screen.module.css'
  * starts is the backend's to say.
  */
 export function CalendarPage() {
+  const words = useWords(calendarPageWords)
+  const shared = useWords(sharedCalendarWords)
+  const frame = useWords(frameWords)
   const [params] = useSearchParams()
   const wide = useWide()
+  const moves = useWords(wide ? otherMonthsWords : otherWeeksWords)
   const day = readDay(params.get('day')) ?? today()
   const period = wide ? monthOf(day) : { first: day, last: day }
   const asked = useCalendar(period.first, period.last)
   const step = wide
-    ? {
-        name: 'month',
-        before: shiftMonths(day, -1),
-        after: shiftMonths(day, 1),
-      }
-    : { name: 'week', before: shiftDays(day, -7), after: shiftDays(day, 7) }
+    ? { before: shiftMonths(day, -1), after: shiftMonths(day, 1) }
+    : { before: shiftDays(day, -7), after: shiftDays(day, 7) }
   // What is on screen names itself: it stays while another period is on its way.
   const title = asked.data ? titleOf(asked.data, wide) : null
 
   return (
     <>
-      <h1 className={titles.title}>Calendar</h1>
+      <h1 className={titles.title}>{frame.calendar}</h1>
       <section
-        aria-label="Planned and done"
+        aria-label={words.plannedAndDone}
         aria-busy={asked.isPlaceholderData}
         className={styles.calendar}
       >
         <div className={styles.bar}>
           {title !== null && <h2 className={styles.period}>{title}</h2>}
-          <nav aria-label={`Other ${step.name}s`} className={styles.moves}>
+          <nav aria-label={moves.others} className={styles.moves}>
             <Link
               className={styles.move}
-              aria-label={`Previous ${step.name}`}
+              aria-label={moves.before}
               to={address(step.before)}
             >
               <span aria-hidden="true">{'‹'}</span>
             </Link>
             <Link className={styles.move} to="/calendar">
-              Today
+              {shared.today}
             </Link>
             <Link
               className={styles.move}
-              aria-label={`Next ${step.name}`}
+              aria-label={moves.after}
               to={address(step.after)}
             >
               <span aria-hidden="true">{'›'}</span>
@@ -89,9 +97,7 @@ export function CalendarPage() {
             onRetry={() => void asked.refetch()}
           />
         ) : asked.data.calendar.weeks.length === 0 ? (
-          <p className={styles.empty}>
-            Nothing to show yet. Import your history from Intervals.icu first.
-          </p>
+          <p className={styles.empty}>{words.empty}</p>
         ) : (
           <div className={asked.isPlaceholderData ? styles.waiting : undefined}>
             {asked.data.calendar.readiness !== null && (
@@ -145,6 +151,8 @@ function Notes({
   /** Whether a load of Intervals.icu's carries a mark, or says so in words. */
   marked: boolean
 }) {
+  const words = useWords(calendarPageWords)
+  const { settings } = useWords(frameWords)
   const activities = calendar.weeks.flatMap((week) =>
     week.days.flatMap((one) => one.activities),
   )
@@ -152,28 +160,23 @@ function Notes({
     <div className={styles.notes}>
       {marked &&
         activities.some((activity) => activity.load_source === 'intervals') && (
-          <p>* Load from Intervals.icu, until the sport has a model of ours.</p>
+          <p>{words.loadNote}</p>
         )}
       {marked && activities.some((activity) => activity.flags.length > 0) && (
         <p>
           <span aria-hidden="true" className={styles.flagMark}>
             !
           </span>{' '}
-          A check flagged part of the recording. The page of the activity says
-          which part.
+          {words.flagNote}
         </p>
       )}
       {activities.some((activity) => !activity.counts) && (
-        <p>
-          A copy is a second recording of the same workout. Only one of them
-          counts.
-        </p>
+        <p>{words.copyNote}</p>
       )}
       {calendar.series_last_day !== null && (
         <p>
-          Fitness, fatigue and form go up to{' '}
-          {formatDay(calendar.series_last_day)}, the day of the last sync.{' '}
-          <Link to="/settings#intervals">Sync on the Settings screen</Link>
+          {words.seriesNote(formatDay(calendar.series_last_day))}{' '}
+          <Link to="/settings#intervals">{words.syncOn(settings)}</Link>
         </p>
       )}
     </div>

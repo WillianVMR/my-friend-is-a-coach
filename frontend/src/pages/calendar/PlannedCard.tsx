@@ -1,9 +1,13 @@
 import { Link } from 'react-router'
 import type { CalendarMatch, PlanSession } from '../../api/types'
-import { formatDuration, formatNumber, formatWeekday } from '../../format'
-import { doublePlace, SESSION_SPORTS, sessionMarks } from '../planning/words'
+import { formatDuration, formatNumber } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { doublePlaceNow, sessionMarksNow } from '../planning/words'
 import styles from './calendar.module.css'
-import { matchWords, MISSED } from './match'
+import { cardWords } from './cardWords'
+import { matchWords } from './match'
+import { unpairedWords } from './matchingWords'
+import { plannedSportWords, sharedCalendarWords } from './sharedCalendarWords'
 
 /**
  * One planned session of a generated week (spec 4.1, step 12): its title,
@@ -46,31 +50,28 @@ export function PlannedCard({
   /** Whether the Calendar's answer names it missed. */
   missed: boolean
 }) {
+  const words = useWords(cardWords)
+  const shared = useWords(sharedCalendarWords)
+  const plannedSport = useWords(plannedSportWords)
+  const unpaired = useWords(unpairedWords)
   const marks = [
-    ...sessionMarks(session, compact),
-    ...(match === undefined ? [] : [matchWords(match.kind)]),
-    ...(match?.adjacent
-      ? [`Done on ${formatWeekday(match.activity_day)}`]
-      : []),
-    ...(missed ? [MISSED] : []),
+    ...sessionMarksNow(session, compact),
+    ...(match === undefined ? [] : [matchWords(match.kind, compact)]),
+    ...(match?.adjacent ? [words.doneOn(match.activity_day)] : []),
+    ...(missed ? [unpaired.missed] : []),
   ]
   return (
     <li className={styles.planned} data-sport={session.sport}>
       <span className={styles.kind}>
         {!compact && <span className={styles.time}>{session.start}</span>}
-        <span className={styles.plannedWord}>Planned</span>
-        <span className={styles.plannedSport}>
-          {SESSION_SPORTS[session.sport].toLowerCase()}
-        </span>
-        {session.key && <span>Key session</span>}
+        {words.planned(plannedSport[session.sport])}
+        {session.key && <span>{shared.keySession}</span>}
         {session.brick !== null && (
-          <span>
-            Brick {session.brick.leg} of {session.brick.legs}
-          </span>
+          <span>{words.brickLeg(session.brick.leg, session.brick.legs)}</span>
         )}
         {session.double !== null && (
           <span className={styles.doublePlace}>
-            {doublePlace(session.double)}
+            {doublePlaceNow(session.double)}
           </span>
         )}
       </span>
@@ -90,7 +91,7 @@ export function PlannedCard({
       )}
       <span className={styles.numbers}>
         <span>{formatDuration(session.seconds)}</span>
-        <span>Load {formatNumber(session.load)}</span>
+        <span>{shared.load(formatNumber(session.load))}</span>
       </span>
     </li>
   )
