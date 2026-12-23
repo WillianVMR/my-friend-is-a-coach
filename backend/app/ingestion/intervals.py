@@ -232,8 +232,8 @@ class IntervalsClient:
     def get_activity_file(self, activity_id: str, *, max_bytes: int) -> bytes:
         """The file one activity came from, as Intervals.icu gives it back.
 
-        In which form, a FIT, a packed one or another format, is not yet known: the
-        command `app.ingestion.fit_check` asks. A file longer than `max_bytes`, counted
+        A plain FIT each time so far, on 97 activities of Garmin's and Zwift's (spec
+        7.1); another format was not seen and may come. A file longer than `max_bytes`, counted
         after any packing made for the way here, is not read to its end and is
         IntervalsUnexpectedResponse, as is any success but a 200.
         """

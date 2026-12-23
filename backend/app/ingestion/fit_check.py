@@ -53,12 +53,11 @@ from app.ingestion.fit_compare import (
     CANDIDATE_LINES,
     CANDIDATES,
     FIXED_KINDS,
-    LAP_TIMES,
     LINES,
     SIZES,
+    WORK_SECONDS,
     compare,
     format_of,
-    lap_line,
     nearest,
     sport_by_intervals,
     type_by_intervals,
@@ -264,7 +263,6 @@ def _pair(names: tuple[str, str] | None) -> list[str]:
 
 def _agreement(tally: _Tally) -> list[str]:
     """Each line of the comparison, a time's misses under it."""
-    of_laps = {lap_line(way) for way in LAP_TIMES}
     lines = []
     left_out = 0
     for line in LINES:
@@ -288,7 +286,7 @@ def _agreement(tally: _Tally) -> list[str]:
             )
         ]
         if by_sport:
-            said = "lap by lap" if line in of_laps else "misses"
+            said = "lap by lap" if line == WORK_SECONDS else "misses"
             lines.append(f"    {said}: " + "; ".join(by_sport))
     lines.append(
         f"Ways to count a time that nothing could be compared on, their lines left out: {left_out}"

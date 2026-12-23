@@ -110,7 +110,6 @@ def ride() -> BothSides:
             "road",
             total_elapsed_time=float(SECONDS),
             total_timer_time=float(SECONDS),
-            total_moving_time=1799.0,
             total_distance=8.0 * SECONDS,
         ),
     )
@@ -202,8 +201,9 @@ def swim() -> BothSides:
         "start_date": START_UTC,
         "start_date_local": START_LOCAL,
         "type": "Swim",
-        "moving_time": 815,
-        "elapsed_time": 815,
+        # The 50 seconds of its two rests left out, and none after its last sample.
+        "moving_time": 765,
+        "elapsed_time": 810,
         "distance": 800.0,
         "file_type": "fit",
     }

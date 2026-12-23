@@ -8,29 +8,27 @@ prints.
 Only what both sides have is compared. The loads of both sides go through our own formulas,
 on the same thresholds: one side takes the file's samples and times, the other Intervals.icu's.
 
-Which rule Intervals.icu counts a moving, an elapsed or a lap's time by is not known. So every
-rule that may be it is a candidate here, with a line of its own, and none is in the reader.
+Which rule Intervals.icu counts a moving time by is not said anywhere, so every rule that may be
+it has a line of its own here. The one the reader takes for each sport is `fit.MOVING_BY`.
 """
 
 import math
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from itertools import pairwise
-from statistics import median
 from typing import Literal
 
 from app.athlete.check import load_within
 from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
-from app.athlete.heart import MAX_STEP_SECONDS, WEIGHTINGS, hr_load, time_at_heart_rate
+from app.athlete.heart import WEIGHTINGS, hr_load, time_at_heart_rate
 from app.athlete.load import PACED, load_ftp, load_heart_rates, load_pace
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load as power_load
 from app.athlete.power import normalized_power, sampled_once_a_second
 from app.ingestion import fit
 from app.ingestion.check import plain_value
-from app.ingestion.fit import Lap, Length, Recording
+from app.ingestion.fit import Lap, Recording, SpeedRule, seconds_moving
 from app.ingestion.laps import lap_kind
 from app.ingestion.schemas import Activity, ActivityInterval, ActivityIntervals, ActivityStream
 from app.ingestion.sport import clean_text, is_pool_swim, sport_of
@@ -59,70 +57,25 @@ SIZES = (WITHIN, SHORTER, MUCH_SHORTER, LONGER, MUCH_LONGER)
 # A channel's samples, NaN where one is missing, as the formulas take them.
 type _Channels = dict[str, list[float]]
 
-# Moving is this many metres a second or more, says the site's developer on its forum
-# (2023-07-10). What it does with a gap between two samples is not said there.
-MOVING_SPEED = 0.05
-
-
-def _at_most_ten_seconds(step: float, usual: float) -> float:
-    return min(step, MAX_STEP_SECONDS)
-
-
-def _no_long_step(step: float, usual: float) -> float:
-    return 0.0 if step > 2 * usual else step
-
-
-# What a step between two samples counts for, given the recording's median step.
-SPEED_RULES: dict[str, Callable[[float, float], float]] = {
-    "the time at 0.05 m/s or more, a step at most 10 seconds": _at_most_ten_seconds,
-    "the time at 0.05 m/s or more, long steps left out": _no_long_step,
+# The two rules of `fit.seconds_moving`, each in the words it is printed in.
+SPEED_RULES: dict[str, SpeedRule] = {
+    "the time at 0.05 m/s or more, a step at most 10 seconds": "at most ten seconds",
+    "the time at 0.05 m/s or more, long steps left out": "no long step",
 }
 
 
-def _time_by_speed(channels: _Channels, counts_for: Callable[[float, float], float]) -> int | None:
-    """The seconds at a speed that is moving. A sample stands for the time to the next one, as in
-    the heart-rate load; the last, for none."""
+def _time_by_speed(channels: Mapping[str, Sequence[float | None]], rule: SpeedRule) -> int | None:
     if "time" not in channels or "speed" not in channels:
         return None
-    samples = [
-        (at, speed)
-        for at, speed in zip(channels["time"], channels["speed"], strict=False)
-        if math.isfinite(at)
-    ]
-    steps = [(after - at, speed) for (at, speed), (after, _) in pairwise(samples) if after > at]
-    if not steps:
-        return None
-    usual = median(step for step, _ in steps)
-    # Not a number is not fast enough.
-    return round(math.fsum(counts_for(step, usual) for step, v in steps if v >= MOVING_SPEED))
+    return seconds_moving(channels["time"], channels["speed"], rule)
 
 
-def _of_a_recording(
-    counts_for: Callable[[float, float], float],
-) -> Callable[[Recording], int | None]:
-    return lambda recording: _time_by_speed(_of_the_file(recording), counts_for)
-
-
-def _total(parts: Iterable[float | None]) -> float | None:
-    """The parts added up; None when one is missing, or none is there."""
-    known: list[float] = []
-    for part in parts:
-        if part is None:
-            return None
-        known.append(part)
-    return math.fsum(known) if known else None
-
-
-def _whole(seconds: float | None) -> int | None:
-    return None if seconds is None else round(seconds)
+def _of_a_recording(rule: SpeedRule) -> Callable[[Recording], int | None]:
+    return lambda recording: _time_by_speed(recording.channels, rule)
 
 
 def _work(recording: Recording) -> list[Lap]:
     return [lap for lap in recording.laps if lap.kind == "work"]
-
-
-def _swum(recording: Recording) -> list[Length]:
-    return [length for length in recording.lengths if length.swum]
 
 
 # --- what is compared, by the words it is printed in ----------------------------------------
@@ -134,70 +87,14 @@ TYPE = "type"
 INDOORS = "indoors"
 MEASURED_POWER = "measured power"
 DISTANCE = "distance within 1%"
+ELAPSED = "elapsed time within 2 seconds"
 
 # A recording's times that may be Intervals.icu's moving time, in the order they are
 # tried, each in the words it is printed in.
 CANDIDATES: dict[str, Callable[[Recording], int | None]] = {
     "the watch's running time": lambda recording: recording.timer_seconds,
-    "the watch's moving time": lambda recording: recording.device_moving_seconds,
     "the time the distance grew": lambda recording: recording.advancing_seconds,
-    **{rule: _of_a_recording(counts_for) for rule, counts_for in SPEED_RULES.items()},
-    "the lengths swum, their running time": lambda recording: _whole(
-        _total(length.moving_seconds for length in _swum(recording))
-    ),
-    "the lengths swum, their elapsed time": lambda recording: _whole(
-        _total(length.elapsed_seconds for length in _swum(recording))
-    ),
-    "the work laps, their running time": lambda recording: _whole(
-        _total(lap.moving_seconds for lap in _work(recording))
-    ),
-    "the work laps, their elapsed time": lambda recording: _whole(
-        _total(lap.elapsed_seconds for lap in _work(recording))
-    ),
-}
-
-
-def _last_sample(recording: Recording) -> float | None:
-    """When the last sample came, from the first."""
-    times = recording.channels.get("time")
-    return times[-1] if times else None
-
-
-# The same for its elapsed time.
-ELAPSED_TIMES: dict[str, Callable[[Recording], float | None]] = {
-    "the session's": lambda recording: recording.elapsed_seconds,
-    "first to last sample": _last_sample,
-    "session start to last sample": lambda recording: _total(
-        (recording.first_sample_after, _last_sample(recording))
-    ),
-}
-
-# The times of a pool swim's work laps, each in the words it is printed in: ours of a lap and
-# of its lengths swum, and Intervals.icu's.
-LAP_TIMES: dict[
-    str,
-    tuple[Callable[[Lap, list[Length]], float | None], Callable[[ActivityInterval], float | None]],
-] = {
-    "moving times within 1 second, the lap's running time": (
-        lambda lap, lengths: lap.moving_seconds,
-        lambda lap: lap.moving_time,
-    ),
-    "moving times within 1 second, the lap's elapsed time": (
-        lambda lap, lengths: lap.elapsed_seconds,
-        lambda lap: lap.moving_time,
-    ),
-    "moving times within 1 second, its swum lengths' running time": (
-        lambda lap, lengths: _total(length.moving_seconds for length in lengths),
-        lambda lap: lap.moving_time,
-    ),
-    "moving times within 1 second, its swum lengths' elapsed time": (
-        lambda lap, lengths: _total(length.elapsed_seconds for length in lengths),
-        lambda lap: lap.moving_time,
-    ),
-    "elapsed times within 1 second, the lap's elapsed time": (
-        lambda lap, lengths: lap.elapsed_seconds,
-        lambda lap: lap.elapsed_time,
-    ),
+    **{words: _of_a_recording(rule) for words, rule in SPEED_RULES.items()},
 }
 
 SAMPLES = "number of samples within 1%"
@@ -207,7 +104,7 @@ HEART_RATE_LOAD = "load from heart rate, by both weightings"
 LAPS = "a pool swim's number of laps"
 WORK_LAPS = "a pool swim's number of work laps"
 WORK_METRES = "its work laps' distances within 1 m"
-OWN_ELAPSED = "Intervals.icu's elapsed time within 2 seconds, its own last sample"
+WORK_SECONDS = "its work laps' times within 1 second"
 
 # Every channel but the time, whose mean says nothing.
 MEASURED_CHANNELS = tuple(channel for channel in CHANNELS.values() if channel != "time")
@@ -223,14 +120,6 @@ def own_line(rule: str) -> str:
     return f"Intervals.icu's moving time within 2 seconds or 1%, its own samples, {rule}"
 
 
-def elapsed_line(candidate: str) -> str:
-    return f"elapsed time within 2 seconds, {candidate}"
-
-
-def lap_line(candidate: str) -> str:
-    return f"its work laps' {candidate}"
-
-
 def mean_line(channel: str) -> str:
     return f"mean {channel} within 1%"
 
@@ -240,9 +129,7 @@ def load_line(candidate: str) -> str:
 
 
 LINES = (
-    *(START, DAY, SPORT, TYPE, INDOORS, MEASURED_POWER, DISTANCE),
-    *(elapsed_line(candidate) for candidate in ELAPSED_TIMES),
-    OWN_ELAPSED,
+    *(START, DAY, SPORT, TYPE, INDOORS, MEASURED_POWER, DISTANCE, ELAPSED),
     *(moving_line(candidate) for candidate in CANDIDATES),
     *(own_line(rule) for rule in SPEED_RULES),
     SAMPLES,
@@ -250,19 +137,15 @@ LINES = (
     *(CADENCE_DOUBLED, CADENCE_HALVED),
     *(load_line(candidate) for candidate in CANDIDATES),
     HEART_RATE_LOAD,
-    *(LAPS, WORK_LAPS, WORK_METRES),
-    *(lap_line(candidate) for candidate in LAP_TIMES),
+    *(LAPS, WORK_LAPS, WORK_METRES, WORK_SECONDS),
 )
 
 # The lines of one way to count a time among several.
 CANDIDATE_LINES = frozenset(
     {
-        *(elapsed_line(candidate) for candidate in ELAPSED_TIMES),
-        OWN_ELAPSED,
         *(moving_line(candidate) for candidate in CANDIDATES),
         *(own_line(rule) for rule in SPEED_RULES),
         *(load_line(candidate) for candidate in CANDIDATES),
-        *(lap_line(candidate) for candidate in LAP_TIMES),
     }
 )
 
@@ -368,15 +251,11 @@ def compare(
         agrees[DAY] = recording.local_date == record.start_date_local.date()
     if recording.distance_m is not None and record.distance is not None:
         agrees[DISTANCE] = _within_share(recording.distance_m, record.distance)
-    for way, elapsed in ELAPSED_TIMES.items():
-        hold(elapsed_line(way), elapsed(recording), record.elapsed_time, or_a_share=False)
-    last = next((at for at in reversed(theirs.get("time", [])) if math.isfinite(at)), None)
-    hold(OWN_ELAPSED, last, record.elapsed_time, or_a_share=False)
+    hold(ELAPSED, recording.elapsed_seconds, record.elapsed_time, or_a_share=False)
     for candidate, moving in seconds.items():
         hold(moving_line(candidate), moving, record.moving_time, or_a_share=True)
-    for rule, counts_for in SPEED_RULES.items():
-        by_rule = _time_by_speed(theirs, counts_for)
-        hold(own_line(rule), by_rule, record.moving_time, or_a_share=True)
+    for words, rule in SPEED_RULES.items():
+        hold(own_line(words), _time_by_speed(theirs, rule), record.moving_time, or_a_share=True)
 
     agrees |= _channels_agree(ours, theirs)
     loads, a_fixed_threshold = _loads_agree(
@@ -611,7 +490,7 @@ def _laps_agree(
 ) -> tuple[dict[str, bool], dict[str, Counter[str]]]:
     """Nothing to compare when neither side has a lap, or a work lap has no distance or time.
 
-    With what agrees, how many work laps miss by how much, by each way to time them.
+    With what agrees, how many work laps miss by how much.
     """
     ours = recording.laps
     if not ours and not theirs:
@@ -628,22 +507,17 @@ def _laps_agree(
     )
     if metres is not None:
         agrees[WORK_METRES] = metres
-    swum: dict[int | None, list[Length]] = {}
-    for length in _swum(recording):
-        swum.setdefault(length.lap, []).append(length)
-    lengths = [swum.get(place, []) for place, lap in enumerate(ours) if lap.kind == "work"]
-    apart: dict[str, Counter[str]] = {}
-    for way, (time_of, said) in LAP_TIMES.items():
-        times = [time_of(lap, its) for lap, its in zip(our_work, lengths, strict=True)]
-        pairs = _pairs(times, [said(lap) for lap in their_work])
-        if pairs is not None:
-            sizes = Counter(
-                WITHIN if abs(own - their_own) <= LAP_SECONDS_WITHIN else _size(own, their_own)
-                for own, their_own in pairs
-            )
-            apart[lap_line(way)] = sizes
-            agrees[lap_line(way)] = set(sizes) == {WITHIN}
-    return agrees, apart
+    pairs = _pairs(
+        [lap.moving_seconds for lap in our_work], [lap.moving_time for lap in their_work]
+    )
+    if pairs is None:
+        return agrees, {}
+    sizes = Counter(
+        WITHIN if abs(own - their_own) <= LAP_SECONDS_WITHIN else _size(own, their_own)
+        for own, their_own in pairs
+    )
+    agrees[WORK_SECONDS] = set(sizes) == {WITHIN}
+    return agrees, {WORK_SECONDS: sizes}
 
 
 def _all_within(

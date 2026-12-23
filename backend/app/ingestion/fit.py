@@ -16,11 +16,12 @@ import math
 import struct
 import zipfile
 import zlib
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
+from statistics import median
 from typing import IO, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -103,7 +104,6 @@ _FIELDS = {
             "sub_sport",
             "total_elapsed_time",
             "total_timer_time",
-            "total_moving_time",
             "total_distance",
             "avg_heart_rate",
             "avg_power",
@@ -125,7 +125,6 @@ _FIELDS = {
             "total_elapsed_time",
             "total_timer_time",
             "length_type",
-            "total_strokes",
             "avg_swimming_cadence",
         }
     ),
@@ -161,6 +160,7 @@ _TYPES: dict[str, dict[str, tuple[str, bool]]] = {
     },
     "swimming": {"open_water": ("OpenWaterSwim", False)},
     "training": {"strength_training": ("WeightTraining", False)},
+    "fitness_equipment": {"pilates": ("Pilates", False)},
 }
 _OTHERWISE = {
     "cycling": "Ride",
@@ -170,8 +170,64 @@ _OTHERWISE = {
     "walking": "Walk",
     "hiking": "Hike",
     "rowing": "Rowing",
+    "kayaking": "Kayaking",
 }
 _ANY_OTHER = "Workout"
+
+
+# --- the moving time ----------------------------------------------------------------------------
+
+# Moving is this many metres a second or more, says the site's developer on Intervals.icu's
+# forum (2023-07-10). What it does with a gap between two samples is not said there.
+MOVING_SPEED = 0.05
+
+type SpeedRule = Literal["at most ten seconds", "no long step"]
+
+# What a step between two samples counts for, given the recording's median step.
+_STEP_COUNTS: dict[SpeedRule, Callable[[float, float], float]] = {
+    "at most ten seconds": lambda step, usual: min(step, MAX_STEP_SECONDS),
+    "no long step": lambda step, usual: 0.0 if step > 2 * usual else step,
+}
+
+# The rule whose time is Intervals.icu's moving time most often, by sport, held against it on 90
+# days of real recordings on 2026-12-23 (spec 7.6). Within 2 seconds or 1%:
+# - bike: at most ten seconds 32 of 32; no long step 31, the watch's running time 31.
+# - run: no long step 4 of 5; at most ten seconds 2, the watch's running time 1.
+# - swim: no long step 41 of 41; at most ten seconds 40, the watch's running time 6 of 42.
+# Any other sport has the watch's running time, 15 of 16: only one of those had a speed, and
+# neither rule agreed on it.
+MOVING_BY: dict[str, SpeedRule] = {
+    "bike": "at most ten seconds",
+    "run": "no long step",
+    "swim": "no long step",
+}
+
+
+def seconds_moving(
+    times: Sequence[float | None], speeds: Sequence[float | None], rule: SpeedRule
+) -> int | None:
+    """The seconds at `MOVING_SPEED` or more. None without two samples to count between.
+
+    A sample stands for the time to the next one, as in the heart-rate load; the last, for
+    none. A sample with no speed is not known to move.
+    """
+    samples = [
+        (at, speed)
+        for at, speed in zip(times, speeds, strict=False)
+        if at is not None and math.isfinite(at)
+    ]
+    steps = [(after - at, speed) for (at, speed), (after, _) in pairwise(samples) if after > at]
+    if not steps:
+        return None
+    usual = median(step for step, _ in steps)
+    counts_for = _STEP_COUNTS[rule]
+    return round(
+        math.fsum(
+            counts_for(step, usual)
+            for step, speed in steps
+            if speed is not None and speed >= MOVING_SPEED
+        )
+    )
 
 
 class NotAnActivityFile(Exception):
@@ -198,24 +254,6 @@ class Lap:
 
 
 @dataclass(frozen=True, repr=False)
-class Length:
-    """One length of a pool, or a rest between two, as the watch wrote it. No repr either."""
-
-    # In UTC.
-    start: datetime
-    # False at rest, and where the watch does not say.
-    swum: bool
-    # The watch's running time.
-    moving_seconds: float | None
-    elapsed_seconds: float | None
-    strokes: int | None
-    # In strokes a minute.
-    cadence: float | None
-    # The place in the recording's laps of the one it is in. None before the first, or without any.
-    lap: int | None
-
-
-@dataclass(frozen=True, repr=False)
 class Recording:
     """One sport of a file, as it was recorded. Its values are health data, so it has no repr."""
 
@@ -230,11 +268,11 @@ class Recording:
     # The file's own words for them, `unknown` where FIT has no name for what it says.
     file_sport: str
     file_sub_sport: str
+    # From the first sample to the last, as Intervals.icu counts it: on 95 of 95 real recordings
+    # (spec 7.6). The session's own where fewer than two samples say nothing.
     elapsed_seconds: int | None
     # The watch's running time, its pauses left out.
     timer_seconds: int | None
-    # Given by some watches only.
-    device_moving_seconds: int | None
     # The time in which the distance grew. None without a distance.
     advancing_seconds: int | None
     distance_m: float | None
@@ -243,11 +281,8 @@ class Recording:
     measured_power: bool
     device: str | None
     pool_length_m: float | None
-    # How many seconds after the start its first sample came. None without samples.
-    first_sample_after: int | None
     # A pool swim's; no other sport's are read.
     laps: tuple[Lap, ...]
-    lengths: tuple[Length, ...]
     # The channels of `streams.CHANNELS`, each as long as `time`, None where a sample is missing.
     # A pool swim's distance, speed and cadence are made from its lengths when no sample has a
     # distance.
@@ -255,8 +290,12 @@ class Recording:
 
     @property
     def moving_seconds(self) -> int | None:
-        # For now. Which of the three times is the moving time is settled by sport, by the
-        # comparison with Intervals.icu (task 5 of the reader's plan).
+        """By the sport's rule of `MOVING_BY`; the watch's running time without one or a speed."""
+        rule = MOVING_BY.get(self.sport)
+        if rule is not None and "speed" in self.channels:
+            moving = seconds_moving(self.channels["time"], self.channels["speed"], rule)
+            if moving is not None:
+                return moving
         return self.timer_seconds
 
 
@@ -521,9 +560,12 @@ def _recording(
         indoor=indoor,
         file_sport=_name(session.get("sport"), _SPORT_NAMES),
         file_sub_sport=_name(session.get("sub_sport"), _SUB_SPORT_NAMES),
-        elapsed_seconds=_whole(session, "total_elapsed_time"),
+        elapsed_seconds=(
+            samples[-1].at - samples[0].at
+            if len(samples) > 1
+            else _whole(session, "total_elapsed_time")
+        ),
         timer_seconds=_whole(session, "total_timer_time"),
-        device_moving_seconds=_whole(session, "total_moving_time"),
         advancing_seconds=_advancing_seconds(channels),
         distance_m=_first_number(session, ("total_distance",)),
         average_heart_rate=_average(session, "avg_heart_rate", channels.get("heart_rate", [])),
@@ -531,9 +573,7 @@ def _recording(
         measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
         device=device,
         pool_length_m=pool_length,
-        first_sample_after=samples[0].at - _start(session) if samples else None,
         laps=_laps(laps, samples) if in_a_pool else (),
-        lengths=_lengths(lengths, laps) if in_a_pool else (),
         channels=channels,
     )
 
@@ -644,23 +684,6 @@ def _laps(laps: Sequence[_Values], samples: Sequence[_Sample]) -> tuple[Lap, ...
             )
         )
     return tuple(read)
-
-
-def _lengths(lengths: Sequence[_Values], laps: Sequence[_Values]) -> tuple[Length, ...]:
-    """A pool swim's lengths in order, each of the last lap that started at or before it."""
-    starts = [_start(lap) for lap in laps]
-    return tuple(
-        Length(
-            start=_EPOCH + timedelta(seconds=_start(length)),
-            swum=_is_swum(length),
-            moving_seconds=_first_number(length, ("total_timer_time",)),
-            elapsed_seconds=_first_number(length, ("total_elapsed_time",)),
-            strokes=_whole(length, "total_strokes"),
-            cadence=_first_number(length, ("avg_swimming_cadence",)),
-            lap=place - 1 if (place := bisect_right(starts, _start(length))) else None,
-        )
-        for length in lengths
-    )
 
 
 def _is_swum(length: _Values) -> bool:

@@ -87,7 +87,6 @@ _MESSAGES: dict[str, tuple[int, dict[str, _Field]]] = {
             "avg_heart_rate": _Field(16, "uint8"),
             "avg_power": _Field(20, "uint16"),
             "pool_length": _Field(44, "uint16", 100),
-            "total_moving_time": _Field(59, "uint32", 1000),
         },
     ),
     "lap": (
@@ -137,7 +136,6 @@ _MESSAGES: dict[str, tuple[int, dict[str, _Field]]] = {
             "start_time": _Field(2, "uint32"),
             "total_elapsed_time": _Field(3, "uint32", 1000),
             "total_timer_time": _Field(4, "uint32", 1000),
-            "total_strokes": _Field(5, "uint16"),
             "avg_swimming_cadence": _Field(9, "uint8"),
             "length_type": _Field(12, "enum"),
         },
@@ -167,6 +165,7 @@ SPORTS = {
     "rowing": 15,
     "hiking": 17,
     "e_biking": 21,
+    "fitness_equipment": 4,
     "kayaking": 41,
 }
 
@@ -370,7 +369,6 @@ def ride() -> bytes:
                 start_position_long=LONGITUDE,
                 total_elapsed_time=12.0,
                 total_timer_time=7.6,
-                total_moving_time=6.4,
                 total_distance=40.75,
                 avg_heart_rate=124,
                 avg_power=183,
@@ -420,9 +418,7 @@ def pool_swim(*, counts_lengths: bool = True) -> bytes:
     for starts, lasts, metres, count in POOL_LAPS:
         counted: dict[str, Value] = {"num_active_lengths": count} if counts_lengths else {}
         laps.append(lap(starts, lasts, total_distance=metres, **counted))
-        strokes: dict[str, Value] = (
-            {"total_strokes": 11, "avg_swimming_cadence": POOL_CADENCE} if count else {}
-        )
+        strokes: dict[str, Value] = {"avg_swimming_cadence": POOL_CADENCE} if count else {}
         each = lasts / max(count, 1)
         lengths += [
             length(starts + number * each, each, swum=count > 0, **strokes)

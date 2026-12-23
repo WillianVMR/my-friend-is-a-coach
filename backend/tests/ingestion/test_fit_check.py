@@ -163,49 +163,22 @@ Agree, of those compared, by Intervals.icu's sport:
   indoors: bike 1 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   measured power: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   distance within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
-  elapsed time within 2 seconds, the session's: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
-  elapsed time within 2 seconds, first to last sample: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by up to 5%
-  elapsed time within 2 seconds, session start to last sample: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by up to 5%
-  Intervals.icu's elapsed time within 2 seconds, its own last sample: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by up to 5%
+  elapsed time within 2 seconds: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   moving time within 2 seconds or 1%, the watch's running time: \
-bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
-  moving time within 2 seconds or 1%, the watch's moving time: \
-bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
+    misses: swim 1 longer by more than 5%
   moving time within 2 seconds or 1%, the time the distance grew: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   moving time within 2 seconds or 1%, the time at 0.05 m/s or more, a step at most 10 seconds: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   moving time within 2 seconds or 1%, the time at 0.05 m/s or more, long steps left out: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
-  moving time within 2 seconds or 1%, the lengths swum, their running time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
-  moving time within 2 seconds or 1%, the lengths swum, their elapsed time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
-  moving time within 2 seconds or 1%, the work laps, their running time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
-  moving time within 2 seconds or 1%, the work laps, their elapsed time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   Intervals.icu's moving time within 2 seconds or 1%, its own samples, \
 the time at 0.05 m/s or more, a step at most 10 seconds: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   Intervals.icu's moving time within 2 seconds or 1%, its own samples, \
 the time at 0.05 m/s or more, long steps left out: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-    misses: swim 1 shorter by more than 5%
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   number of samples within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   mean power within 1%: bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
   mean heart_rate within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
@@ -216,53 +189,25 @@ bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
   mean cadence within 1%, the file's doubled: bike 0 of 2, run 0 of 0, swim 0 of 1, other 0 of 0
   mean cadence within 1%, the file's halved: bike 0 of 2, run 0 of 0, swim 0 of 1, other 0 of 0
   load from power or pace, the watch's running time: \
-bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
-  load from power or pace, the watch's moving time: \
-bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
   load from power or pace, the time the distance grew: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   load from power or pace, the time at 0.05 m/s or more, a step at most 10 seconds: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   load from power or pace, the time at 0.05 m/s or more, long steps left out: \
-bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
-  load from power or pace, the lengths swum, their running time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-  load from power or pace, the lengths swum, their elapsed time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-  load from power or pace, the work laps, their running time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
-  load from power or pace, the work laps, their elapsed time: \
-bike 0 of 0, run 0 of 0, swim 0 of 1, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   load from heart rate, by both weightings: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   a pool swim's number of laps: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
   a pool swim's number of work laps: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
   its work laps' distances within 1 m: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
-  its work laps' moving times within 1 second, the lap's running time: \
-bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
-    lap by lap: swim 3 within 1 second
-  its work laps' moving times within 1 second, the lap's elapsed time: \
-bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
-    lap by lap: swim 3 within 1 second
-  its work laps' moving times within 1 second, its swum lengths' running time: \
-bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
-    lap by lap: swim 3 within 1 second
-  its work laps' moving times within 1 second, its swum lengths' elapsed time: \
-bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
-    lap by lap: swim 3 within 1 second
-  its work laps' elapsed times within 1 second, the lap's elapsed time: \
-bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
+  its work laps' times within 1 second: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
     lap by lap: swim 3 within 1 second
 Ways to count a time that nothing could be compared on, their lines left out: 0
 Files that have each time, those that no file has left out:
   the watch's running time: bike 2, run 1, swim 1, other 0
-  the watch's moving time: bike 2, run 0, swim 0, other 0
   the time the distance grew: bike 2, run 1, swim 1, other 0
   the time at 0.05 m/s or more, a step at most 10 seconds: bike 2, run 1, swim 1, other 0
   the time at 0.05 m/s or more, long steps left out: bike 2, run 1, swim 1, other 0
-  the lengths swum, their running time: bike 0, run 0, swim 1, other 0
-  the lengths swum, their elapsed time: bike 0, run 0, swim 1, other 0
-  the work laps, their running time: bike 0, run 0, swim 1, other 0
-  the work laps, their elapsed time: bike 0, run 0, swim 1, other 0
 Channels on one side only:
   time, in the streams only: bike 0, run 0, swim 0, other 0
   time, in the file only: bike 0, run 0, swim 0, other 0
@@ -291,7 +236,7 @@ def test_each_line_counts_what_does_not_agree(check: Check) -> None:
     late = ride().saying(start_date="2026-05-10T06:31:00Z", elapsed_time=2000)
     outcome = check.answering(late, ride()).run()
 
-    elapsed = "elapsed time within 2 seconds, the session's"
+    elapsed = "elapsed time within 2 seconds"
 
     assert outcome.counts("start within 2 seconds") == ["1 of 2", "0 of 0", "0 of 0", "0 of 0"]
     assert outcome.counts(elapsed)[0] == "1 of 2"
@@ -326,22 +271,9 @@ def test_a_swims_laps_are_counted_one_by_one(check: Check) -> None:
     laps[4]["moving_time"] = 190
     outcome = check.answering(swim(), replace(made, intervals={"icu_intervals": laps})).run()
 
-    line = "its work laps' moving times within 1 second, the lap's running time"
+    line = "its work laps' times within 1 second"
     assert outcome.counts(line)[2] == "1 of 2"
     assert outcome.under(line) == "lap by lap: swim 5 within 1 second, 1 shorter by up to 5%"
-
-
-def test_a_way_to_count_time_that_nothing_could_be_compared_on_is_left_out(check: Check) -> None:
-    outcome = check.answering(run()).run()
-
-    # No moving time of the watch's own, and nothing of a pool: 5 ways to count the moving time,
-    # as many loads, and the 5 ways to time a lap.
-    left_out = "Ways to count a time that nothing could be compared on, their lines left out"
-    assert outcome.after(left_out) == "15"
-    assert "the watch's moving time" not in outcome.out
-    assert "lengths" not in outcome.out
-    # What is no way to count a time says that there was nothing.
-    assert outcome.counts("a pool swim's number of laps") == ["0 of 0"] * 4
 
 
 def test_a_transition_is_set_aside_and_nothing_is_asked_about_it(
@@ -402,7 +334,7 @@ def test_a_triathlon_is_held_against_the_sport_that_starts_nearest(check: Check)
     assert outcome.after("Files with more than one recording") == "1"
     assert outcome.counts("start within 2 seconds")[0] == "1 of 1"
     assert outcome.counts("sport")[0] == "1 of 1"
-    assert outcome.counts("elapsed time within 2 seconds, the session's")[0] == "1 of 1"
+    assert outcome.counts("elapsed time within 2 seconds")[0] == "1 of 1"
 
 
 # --- what is asked ------------------------------------------------------------------------------
