@@ -12,7 +12,7 @@ import { OutlineSection } from './planning/OutlineSection'
 import styles from './planning/planning.module.css'
 import { PublishBlock } from './planning/PublishBlock'
 import { ReportBlock } from './planning/ReportBlock'
-import { SECTIONS, weekSection } from './planning/sections'
+import { namedSection, weekSection } from './planning/sections'
 import { WeekSections } from './planning/WeekSection'
 import titles from './Screen.module.css'
 
@@ -89,17 +89,17 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
   if (answer !== null && answer !== weeksFirst) setWeeksFirst(answer)
 
   const making: Part[] = [
-    { key: 'report', holds: [SECTIONS.report], drawn: <ReportBlock /> },
+    { key: 'report', holds: [namedSection('report')], drawn: <ReportBlock /> },
     {
       key: 'generate',
-      holds: [SECTIONS.generate],
+      holds: [namedSection('generate')],
       drawn: <GenerateBlock plan={plan} next={next} onGenerated={setFocus} />,
     },
   ]
   const planned: Part[] = [
     {
       key: 'weeks',
-      holds: weeks.length > 0 ? weeks : [SECTIONS.weeks],
+      holds: weeks.length > 0 ? weeks : [namedSection('weeks')],
       drawn: (
         <WeekSections
           plan={plan}
@@ -113,7 +113,7 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
   if (stored !== null) {
     planned.push({
       key: 'publish',
-      holds: [SECTIONS.publish],
+      holds: [namedSection('publish')],
       drawn: <PublishBlock />,
     })
   }
@@ -122,12 +122,12 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
     parts.push(
       {
         key: 'outline',
-        holds: [SECTIONS.outline],
+        holds: [namedSection('outline')],
         drawn: <OutlineSection plan={stored} />,
       },
       {
         key: 'made-from',
-        holds: [SECTIONS['made-from']],
+        holds: [namedSection('made-from')],
         drawn: <MadeFromSection plan={stored} />,
       },
     )
