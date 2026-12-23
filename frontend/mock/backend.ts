@@ -2200,6 +2200,11 @@ function activity(
   const { card: listed, one, paced, heart } = found
   const seconds = listed.seconds
   const watts = one.ours ? 150 + (serial % 60) : null
+  // The Saturday ride has a power meter too, and its numbers of ours are still
+  // to be worked out. With a heart-rate load of ours it has none: a ride with
+  // measured power never has that load.
+  const metered =
+    one.type === 'Ride' && one !== watchCopy && heart === undefined
   // The athlete's FTP from the first day of the one in force, and before it
   // the one Intervals.icu recorded on the ride.
   const held = ftpInForce(scene)
@@ -2250,7 +2255,7 @@ function activity(
           ),
     // Nothing recorded of an entry typed in by hand.
     average_heartrate: seconds === null ? null : 118 + (serial % 30),
-    average_watts: watts,
+    average_watts: metered ? 172 : watts,
     normalized_watts: watts === null ? null : watts + 12.4,
     intervals_normalized_watts: watts === null ? null : watts + 13,
     load: listed.load,
@@ -2431,7 +2436,8 @@ function altitudeAt(one: Invented, second: number, total: number): number {
  *
  *   on the trainer        power in blocks, a heart rate that follows it, a distance
  *   the Saturday ride     power, heart rate, distance and altitude over a climb,
- *                         with a pause in which nothing was recorded
+ *                         with a pause in which nothing was recorded; no power
+ *                         once a weighting gives it a heart-rate load of ours
  *   a gravel ride         the same without power
  *   a run                 pace, heart rate, distance, altitude outdoors, with a stop
  *   anything else         the heart rate alone
@@ -2439,9 +2445,11 @@ function altitudeAt(one: Invented, second: number, total: number): number {
 function recording(
   id: string,
   scene: Scene,
+  sports: SportScene,
+  weighted: boolean,
   recordingScene: RecordingScene,
 ): Recording | undefined {
-  const detail = activity(id, scene)
+  const detail = activity(id, scene, sports, weighted)
   if (detail === undefined) return undefined
   if (recordingScene === 'not-fetched') return NOT_FETCHED
   if (recordingScene === 'refused') return RECORDING_REFUSED
@@ -2490,11 +2498,11 @@ function recording(
   const kept = (read: (second: number) => number): Samples =>
     clock.map((second) => (silent(second) ? null : read(second)))
 
-  const watts = isOnTheTrainer(one)
-    ? detail.average_watts
-    : one.type === 'Ride'
-      ? 172
-      : null
+  // Per unit of effort, so that the moving time averages what the activity says.
+  const watts =
+    detail.average_watts === null
+      ? null
+      : (detail.average_watts * moving) / wayTotal
   const power =
     watts === null
       ? null
@@ -17269,7 +17277,13 @@ function answer(
   }
   const recorded = A_RECORDING.exec(route)
   if (recorded) {
-    const found = recording(recorded[1] ?? '', scene, recordingScene)
+    const found = recording(
+      recorded[1] ?? '',
+      scene,
+      sportScene,
+      weightingSet(inputs, sportScene, history),
+      recordingScene,
+    )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
   const aSession = A_PLANNED_SESSION.exec(route)
