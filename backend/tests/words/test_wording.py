@@ -87,6 +87,82 @@ def test_a_text_that_fits_two_templates_comes_back() -> None:
     assert not two.knows("Blue teapot")
 
 
+# --- a text without its last full stop -------------------------------------------------------
+
+WITH_STOPS = Catalogs(
+    [
+        Entry(
+            en="A cup is full. Drink it first.",
+            pt="Uma xícara está cheia. Beba primeiro.",
+            es="Una taza está llena. Bébela primero.",
+        ),
+        Entry(en="A pot waits for {day}.", pt="Um pote espera {day}.", es="Una olla espera {day}."),
+        Entry(en="Tuesday", pt="terça-feira", es="martes"),
+    ]
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "pt", "es"),
+    [
+        (
+            "A cup is full. Drink it first",
+            "Uma xícara está cheia. Beba primeiro",
+            "Una taza está llena. Bébela primero",
+        ),
+        ("A pot waits for Tuesday", "Um pote espera terça-feira", "Una olla espera martes"),
+    ],
+    ids=["a finished sentence", "a template's"],
+)
+def test_a_text_without_its_last_stop_is_worded_without_it(text: str, pt: str, es: str) -> None:
+    with using(WITH_STOPS):
+        said: dict[Language, str] = {"en": text, "pt": pt, "es": es}
+        for language in LANGUAGES:
+            assert in_language(text, language) == said[language]
+            # With its stop it is worded with it, as before.
+            assert in_language(f"{text}.", language) == f"{said[language]}."
+        assert is_known(text)
+
+
+def test_an_exact_entry_or_template_wins_over_the_text_with_a_stop() -> None:
+    # The loader would refuse the first two together.
+    both = Catalogs(
+        [
+            Entry(en="Tea.", pt="Chá com ponto.", es="Té con punto."),
+            Entry(en="Tea", pt="Chá", es="Té"),
+            Entry(en="Red {thing}", pt="{thing} vermelho", es="{thing} rojo"),
+            Entry(en="Red cup.", pt="Xícara exata.", es="Taza exacta."),
+        ]
+    )
+
+    assert both.worded("Tea", "pt") == "Chá"
+    assert both.worded("Tea.", "pt") == "Chá com ponto."
+    assert both.worded("Red cup", "es") == "cup rojo"
+    assert both.worded("Red cup.", "es") == "Taza exacta."
+
+
+@pytest.mark.parametrize("text", ["Wait..", "Wait.", "A pot sings", "A cup is full", ".", ""])
+def test_a_text_no_stop_makes_known_comes_back(text: str) -> None:
+    """One that ends in a stop is never looked for with two, though an entry has them."""
+    two_stops = Catalogs([*WITH_STOPS.entries, Entry(en="Wait...", pt="Espere...", es="Espera...")])
+
+    assert [two_stops.worded(text, language) for language in LANGUAGES] == [text] * 3
+    assert not two_stops.knows(text)
+
+
+def test_a_stop_is_never_taken_for_a_templates_last_value() -> None:
+    open_ended = Catalogs(
+        [
+            Entry(en="Blue {thing}", pt="{thing} azul", es="{thing} azul"),
+            Entry(en="{color} pot", pt="pote {color}", es="olla {color}"),
+        ]
+    )
+
+    # Fits both, so nothing says which; with a stop it would fit the first alone.
+    assert open_ended.worded("Blue pot", "pt") == "Blue pot"
+    assert not open_ended.knows("Blue pot")
+
+
 @given(st.text())
 def test_english_is_the_text_itself(text: str) -> None:
     with using(MADE_UP):

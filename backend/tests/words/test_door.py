@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Message, Receive, Scope, Send
 
 from app.main import create_app
-from app.words.catalog import CatalogError, Catalogs
+from app.words.catalog import CatalogError, Catalogs, Entry
 from app.words.door import LanguageMiddleware, Sentence, refusal_in_words
 from app.words.wording import current_language, speaking, using
 from tests.conftest import make_settings
@@ -256,6 +256,39 @@ def test_a_refusal_whose_detail_is_no_text_is_left_alone(client: TestClient) -> 
     response = client.get("/api/refused-with-a-list", headers=asking("pt"))
 
     assert (response.status_code, response.json()) == (422, {"detail": [FULL, {"said": FULL}]})
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es"])
+def test_a_refusal_and_a_field_without_their_last_stop_are_worded_without_it(
+    language: str,
+) -> None:
+    """An entry is written with its stop; the application drops it where a screen adds it."""
+    catalogs = Catalogs(
+        [Entry(en="The pot is dry.", pt="O pote está seco.", es="La olla está seca.")]
+    )
+    app = FastAPI()
+    app.add_middleware(LanguageMiddleware, catalogs=catalogs)
+    app.add_exception_handler(StarletteHTTPException, refusal_in_words)
+
+    class Said(BaseModel):
+        whole: Sentence
+        cut: Sentence | None
+
+    @app.get("/api/said")
+    def said() -> Said:
+        return Said(whole="The pot is dry.", cut="The pot is dry")
+
+    @app.get("/api/refused")
+    def refused() -> None:
+        raise HTTPException(409, "The pot is dry")
+
+    dry = {"en": "The pot is dry", "pt": "O pote está seco", "es": "La olla está seca"}[language]
+    with TestClient(app) as client:
+        field = client.get("/api/said", headers=asking(language))
+        detail = client.get("/api/refused", headers=asking(language))
+
+    assert field.json() == {"whole": f"{dry}.", "cut": dry}
+    assert (detail.status_code, detail.json()) == (409, {"detail": dry})
 
 
 ROUTES = [
