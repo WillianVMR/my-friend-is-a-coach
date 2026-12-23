@@ -270,3 +270,66 @@ describe('a chart over the seconds of a recording', () => {
     )
   })
 })
+
+describe('the room a caller gives a chart', () => {
+  it('is as high as told, its line on the lower edge of the new plot', () => {
+    const { chart, corners } = record([0, 60], [0, 100], { height: 120 })
+
+    expect(chart.getAttribute('height')).toBe('120')
+    expect(chart.getAttribute('viewBox')).toBe('0 0 640 120')
+    expect(corners()[0]!.y).toBeCloseTo(120 - 28)
+  })
+
+  it('starts its plot where told, whatever its ticks need', () => {
+    const { corners } = record([0, 60], [0, 100], {
+      left: 72,
+      formatTick: (value) => `${value} a much longer unit`,
+    })
+
+    expect(corners()[0]!.x).toBeCloseTo(72)
+    expect(corners()[1]!.x).toBeCloseTo(PLOT.right)
+  })
+})
+
+describe("an end for the values' axis", () => {
+  it('draws what lies beyond it on the edge, and reaches no further', () => {
+    const { corners, ticks } = record([0, 60, 120], [100, 1900, 420], {
+      highEnd: 430,
+    })
+
+    const [low, beyond, near] = corners()
+    expect(beyond!.y).toBeCloseTo(PLOT.top)
+    expect(near!.y).toBeGreaterThan(PLOT.top)
+    expect(low!.y).toBeGreaterThan(near!.y)
+    expect(Math.max(...ticks())).toBeLessThanOrEqual(430)
+  })
+
+  it('is at the bottom when the axis is upside down', () => {
+    const { corners } = record([0, 60, 120], [240, 1500, 300], {
+      fromZero: false,
+      upsideDown: true,
+      highEnd: 420,
+    })
+
+    const [fast, stopped, slow] = corners()
+    expect(stopped!.y).toBeCloseTo(PLOT.bottom)
+    expect(slow!.y).toBeLessThan(PLOT.bottom)
+    expect(fast!.y).toBeLessThan(slow!.y)
+  })
+
+  it('changes nothing when every value is below it', () => {
+    const { ticks } = record([0, 60], [100, 200], { highEnd: 900 })
+
+    expect(Math.max(...ticks())).toBe(200)
+  })
+
+  it('still draws an axis when every value is beyond it', () => {
+    const { corners, chart } = record([0, 60], [700, 800], {
+      fromZero: false,
+      highEnd: 430,
+    })
+
+    for (const corner of corners()) expect(corner.y).toBeCloseTo(PLOT.top)
+    expect(chart.outerHTML).not.toContain('NaN')
+  })
+})

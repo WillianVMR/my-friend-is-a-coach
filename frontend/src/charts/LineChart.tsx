@@ -83,6 +83,19 @@ interface LineChartProps {
   upsideDown?: boolean
   /** A tick of the values' axis as text; without it, the number as it is. */
   formatTick?: (value: number) => string
+  /** How high the chart is, in pixels; without it, what its width calls for. */
+  height?: number
+  /**
+   * The plot's left edge in pixels, for charts that stand one above another
+   * and must line up; without it, the room the chart's own ticks need.
+   */
+  left?: number
+  /**
+   * The values' axis reaches no further than this where its numbers are
+   * highest: at the top, or at the bottom when upside down. What lies beyond
+   * is drawn on that edge.
+   */
+  highEnd?: number
 }
 
 // Until the page has told us how wide the chart is. Also its width in tests.
@@ -203,10 +216,13 @@ export function LineChart({
   fromZero = true,
   upsideDown = false,
   formatTick,
+  height: givenHeight,
+  left: givenLeft,
+  highEnd,
 }: LineChartProps) {
   const frame = useRef<HTMLDivElement>(null)
   const width = useWidth(frame)
-  const height = width < NARROW ? 220 : 280
+  const height = givenHeight ?? (width < NARROW ? 220 : 280)
 
   const { y, yTicks, tickNames, left, positions, ticks, paths } =
     useMemo(() => {
@@ -214,10 +230,15 @@ export function LineChart({
         one.values.filter((value) => value !== null),
       )
       const zero = fromZero ? [0] : []
-      const lowest =
-        min([...values, ...(band ? [band.low] : zero), ...zero]) ?? 0
-      const highest =
-        max([...values, ...(band ? [band.high] : zero), ...zero]) ?? 0
+      const end = highEnd ?? Infinity
+      const lowest = Math.min(
+        end,
+        min([...values, ...(band ? [band.low] : zero), ...zero]) ?? 0,
+      )
+      const highest = Math.min(
+        end,
+        max([...values, ...(band ? [band.high] : zero), ...zero]) ?? 0,
+      )
       const top = MARGIN.top
       const bottom = height - MARGIN.bottom
       const y = scaleLinear()
@@ -227,18 +248,24 @@ export function LineChart({
         )
         .nice(5)
         .range(upsideDown ? [top, bottom] : [bottom, top])
+      if (highEnd !== undefined) {
+        const [low = 0, high = 0] = y.domain()
+        // Rounding the axis to whole ticks may have taken it past its end.
+        y.domain([low, Math.min(high, highEnd)]).clamp(true)
+      }
       const yTicks = y.ticks(5)
       const tickNames = yTicks.map(formatTick ?? y.tickFormat(5))
       // Ticks the caller writes, such as a pace and its unit, get the room they need.
       const left =
-        formatTick === undefined
+        givenLeft ??
+        (formatTick === undefined
           ? MARGIN.left
           : Math.max(
               MARGIN.left,
               Math.max(0, ...tickNames.map((name) => name.length)) *
                 TICK_CHARACTER +
                 12,
-            )
+            ))
       const { positions, ticks } = layOut(axis, left, width - MARGIN.right)
       const draw = line<number | null>()
         // A series stops where it has no value, and is not joined across a gap.
@@ -258,6 +285,8 @@ export function LineChart({
       fromZero,
       upsideDown,
       formatTick,
+      givenLeft,
+      highEnd,
     ])
 
   const last = positions.length - 1
