@@ -32,6 +32,12 @@ _LOGGED_HEADER_LENGTH = 200
 # Longer than any account's name: a longer one is simply not an account.
 MAX_NAME_LENGTH = 64
 
+# The fixed sentences of a login refused.
+WRONG_LOGIN = "Wrong password"
+TOO_MANY_ATTEMPTS = "Too many login attempts"
+PASSWORD_LENGTH = f"Password must be 1 to {MAX_PASSWORD_LENGTH} characters long"
+NAME_LENGTH = f"Name must be 1 to {MAX_NAME_LENGTH} characters long"
+
 
 class LoginRequest(BaseModel):
     password: SecretStr
@@ -63,12 +69,12 @@ def login(body: LoginRequest, request: Request) -> None:
     if not 1 <= len(password) <= MAX_PASSWORD_LENGTH:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Password must be 1 to {MAX_PASSWORD_LENGTH} characters long",
+            detail=PASSWORD_LENGTH,
         )
     if body.name is not None and not 1 <= len(body.name) <= MAX_NAME_LENGTH:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Name must be 1 to {MAX_NAME_LENGTH} characters long",
+            detail=NAME_LENGTH,
         )
 
     client = client_address(request, settings.trusted_proxy_hops)
@@ -82,7 +88,7 @@ def login(body: LoginRequest, request: Request) -> None:
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many login attempts",
+            detail=TOO_MANY_ATTEMPTS,
             headers={"Retry-After": str(wait_seconds)},
         )
 
@@ -99,7 +105,7 @@ def login(body: LoginRequest, request: Request) -> None:
             client,
             _forwarded_for(request),
         )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong password")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG_LOGIN)
 
     limiter.reset(client)
     open_session(request, name)

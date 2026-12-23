@@ -59,6 +59,11 @@ router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(r
 
 MAX_BACKFILL_MONTHS = 600
 
+# The fixed sentences of work that is being done already.
+SYNC_RUNNING = "A sync is already running"
+STREAMS_RUNNING = "Streams are already being fetched"
+LAPS_RUNNING = "Laps are already being fetched"
+
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
     409: {
         "description": "No API key is set, it is another athlete's, or the same work is "
@@ -470,13 +475,13 @@ def _intervals(
         with intervals_client(request, work.key) as client:
             yield client
     except SyncAlreadyRunning:
-        raise AlreadyRunning("A sync is already running") from None
+        raise AlreadyRunning(SYNC_RUNNING) from None
     except AnotherAthletesKey as refusal:
         raise HTTPException(status.HTTP_409_CONFLICT, refusal.sentence) from None
     except StreamsAlreadyRunning:
-        raise AlreadyRunning("Streams are already being fetched") from None
+        raise AlreadyRunning(STREAMS_RUNNING) from None
     except LapsAlreadyRunning:
-        raise AlreadyRunning("Laps are already being fetched") from None
+        raise AlreadyRunning(LAPS_RUNNING) from None
     except TooManyDeletions as refusal:
         detail = (
             refusal.sentence.removesuffix(".")
