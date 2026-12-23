@@ -102,6 +102,13 @@ const SAID = [
     generateAgain: 'Para replanejar esta semana, gere-a de novo.',
     hasBegun:
       'Esta semana já começou, por isso não pode ser gerada de novo. Adicione treinos à mão.',
+    rules: 'Regras que esta semana quebra',
+    weekStays: 'Uma regra quebrada é um aviso: a semana fica como você a fez.',
+    broken: [
+      'Made-up rule.',
+      'quarta-feira, 16 de dez.: Made-up rule.',
+      'sábado, 19 de dez., 20:30: Made-up rule.',
+    ],
   },
   {
     language: 'es',
@@ -171,6 +178,14 @@ const SAID = [
     generateAgain: 'Para volver a planificar esta semana, genérala de nuevo.',
     hasBegun:
       'Esta semana ya empezó, por eso no se puede generar de nuevo. Añade sesiones a mano.',
+    rules: 'Reglas que incumple esta semana',
+    weekStays:
+      'Una regla incumplida es un aviso: la semana queda como la hiciste.',
+    broken: [
+      'Made-up rule.',
+      'miércoles, 16 dic: Made-up rule.',
+      'sábado, 19 dic, 20:30: Made-up rule.',
+    ],
   },
 ] as const
 
@@ -411,20 +426,33 @@ describe.each(SAID)('Planning in $language', (said) => {
     )
   })
 
-  it('leaves in English the rules a week breaks and the buttons that change it, which have steps of their own', async () => {
+  it('says the rules a week breaks, each with where it is, and that they are a warning', async () => {
+    const rule = {
+      invariant: 'made_up',
+      case: 'made_up',
+      sentence: 'Made-up rule.',
+      new: false,
+    }
     const region = await openWeek({
       week: {
         warnings: [
-          {
-            invariant: 'made_up',
-            case: 'made_up',
-            sentence: 'Made-up rule.',
-            day: null,
-            start: null,
-            new: false,
-          },
+          { ...rule, day: null, start: null },
+          { ...rule, day: '2026-12-16', start: null },
+          { ...rule, day: '2026-12-19', start: '20:30' },
         ],
       },
+    })
+
+    const rules = within(region).getByRole('list', { name: said.rules })
+    expect(Array.from(rules.children).map(text)).toEqual(said.broken)
+    expect(
+      within(region).getByRole('heading', { level: 3, name: said.rules }),
+    ).toBeInTheDocument()
+    expect(paragraph(region, said.weekStays)).toBe(1)
+  })
+
+  it('leaves in English the buttons that change a week, which have a step of their own', async () => {
+    const region = await openWeek({
       plan: planOf({ thresholds_changed: true }),
       routes: {
         [`GET ${editOptionsPath(WEEK.week_start)}`]: json({
@@ -434,15 +462,6 @@ describe.each(SAID)('Planning in $language', (said) => {
       },
     })
 
-    expect(
-      within(region).getByRole('list', { name: 'Rules this week breaks' }),
-    ).toHaveTextContent('Made-up rule.')
-    expect(
-      paragraph(
-        region,
-        'A broken rule is a warning: the week stays as you made it.',
-      ),
-    ).toBe(1)
     expect(
       await within(region).findByRole('button', { name: 'Apply thresholds' }),
     ).toBeInTheDocument()
