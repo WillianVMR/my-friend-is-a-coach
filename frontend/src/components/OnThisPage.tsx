@@ -1,7 +1,9 @@
 import { type ReactNode, useId } from 'react'
 import { useLinkClickHandler } from 'react-router'
+import { useWords } from '../words/useLanguage'
 import { LANDED, land } from './arrival'
 import styles from './OnThisPage.module.css'
+import { sharedWords } from './sharedWords'
 
 /** A section of a page: its `id`, which an address may name, and its heading. */
 export type PageSection = { id: string; name: string }
@@ -23,13 +25,14 @@ export function OnThisPage({
   focuses?: boolean
 }) {
   const nameId = useId()
+  const words = useWords(sharedWords)
   return (
     <nav
       aria-labelledby={nameId}
       className={`${styles.onThisPage} ${className}`}
     >
       <p id={nameId} className={styles.name}>
-        On this page
+        {words.onThisPage}
       </p>
       <ul>
         {sections.map(({ id, name }) => (

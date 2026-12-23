@@ -16,6 +16,9 @@ from pydantic import SecretStr
 
 _ACCOUNT = "account"
 
+# The fixed sentence of a request with no session.
+NOT_LOGGED_IN = "Not logged in"
+
 
 def open_session(request: Request, account: str) -> None:
     request.session.clear()
@@ -31,7 +34,7 @@ def session_account(request: Request) -> str:
     declared: Mapping[str, SecretStr] = request.app.state.accounts
     name = request.session.get(_ACCOUNT)
     if not isinstance(name, str) or name not in declared:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not logged in")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=NOT_LOGGED_IN)
     return name
 
 

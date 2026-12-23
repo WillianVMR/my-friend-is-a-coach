@@ -1,0 +1,20 @@
+# The login and the session.
+
+# app/auth/session.py
+- en: "Not logged in"
+  pt: "Entre na sua conta"
+  es: "Inicia sesión"
+
+# app/api/auth.py
+- en: "Wrong password"
+  pt: "Senha incorreta"
+  es: "Contraseña incorrecta"
+- en: "Too many login attempts"
+  pt: "Muitas tentativas de login"
+  es: "Demasiados intentos de inicio de sesión"
+- en: "Password must be 1 to {longest} characters long"
+  pt: "A senha deve ter de 1 a {longest} caracteres"
+  es: "La contraseña debe tener de 1 a {longest} caracteres"
+- en: "Name must be 1 to {longest} characters long"
+  pt: "O nome deve ter de 1 a {longest} caracteres"
+  es: "El nombre debe tener de 1 a {longest} caracteres"

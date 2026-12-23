@@ -1,4 +1,6 @@
 import { explain } from '../api/explain'
+import { useWords } from '../words/useLanguage'
+import { sharedWords } from './sharedWords'
 import styles from './states.module.css'
 
 /** Shown when an answer did not come, with a way to ask again. */
@@ -11,6 +13,7 @@ export function Problem({
   retrying: boolean
   onRetry: () => void
 }) {
+  const words = useWords(sharedWords)
   return (
     <div className={styles.problem}>
       <p role="alert">{explain(error)}</p>
@@ -20,7 +23,7 @@ export function Problem({
         disabled={retrying}
         onClick={onRetry}
       >
-        Try again
+        {words.tryAgain}
       </button>
     </div>
   )

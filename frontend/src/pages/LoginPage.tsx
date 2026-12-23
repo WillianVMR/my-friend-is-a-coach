@@ -3,30 +3,30 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { fetchSession, login, sessionQueryKey, useSession } from '../api/auth'
 import { ApiError } from '../api/http'
+import { wordsNow } from '../words/catalog'
+import { useWords } from '../words/useLanguage'
 import styles from './LoginPage.module.css'
-
-/** The password was right, and the browser did not hold on to the session's cookie. */
-const NOT_KEPT =
-  'Your browser did not keep the login. Allow cookies for this site and try again.'
+import { loginWords } from './loginWords'
 
 function explain(error: unknown): string {
+  const words = wordsNow(loginWords)
   if (error instanceof ApiError && error.status === 401) {
-    return 'Wrong name or password.'
+    return words.wrong
   }
   if (error instanceof ApiError && error.status === 429) {
     if (error.retryAfterSeconds === null) {
-      return 'Too many attempts. Try again later.'
+      return words.tooMany
     }
-    const minutes = Math.ceil(error.retryAfterSeconds / 60)
-    return `Too many attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+    return words.tooManyFor(Math.ceil(error.retryAfterSeconds / 60))
   }
-  return "Can't reach the server. It may be waking up; try again in a minute."
+  return words.unreachable
 }
 
 /** The longest name the server takes (`MAX_NAME_LENGTH` in `app/api/auth.py`). */
 const LONGEST_NAME = 64
 
 export function LoginPage() {
+  const words = useWords(loginWords)
   const session = useSession()
   const queryClient = useQueryClient()
   const location = useLocation()
@@ -53,7 +53,7 @@ export function LoginPage() {
       // The server says whose account is open: without a name typed, only it knows.
       const opened = await fetchSession()
       if (opened === null) {
-        setProblem(NOT_KEPT)
+        setProblem(wordsNow(loginWords).notKept)
         setBusy(false)
         return
       }
@@ -73,7 +73,7 @@ export function LoginPage() {
         <div className={styles.laneLine} aria-hidden="true" />
 
         <label className={styles.label} htmlFor="name">
-          Name
+          {words.name}
         </label>
         <input
           id="name"
@@ -90,11 +90,11 @@ export function LoginPage() {
           aria-describedby="name-help"
         />
         <p id="name-help" className={styles.help}>
-          The owner can leave this empty.
+          {words.nameHelp}
         </p>
 
         <label className={styles.label} htmlFor="password">
-          Password
+          {words.password}
         </label>
         <input
           ref={passwordField}
@@ -117,7 +117,7 @@ export function LoginPage() {
         )}
 
         <button type="submit" className="button" disabled={busy}>
-          Log in
+          {words.logIn}
         </button>
       </form>
     </main>

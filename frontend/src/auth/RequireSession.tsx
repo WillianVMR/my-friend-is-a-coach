@@ -1,5 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useSession } from '../api/auth'
+import { sharedWords } from '../components/sharedWords'
+import { useWords } from '../words/useLanguage'
 import { AccountSession } from './AccountSession'
 import styles from './RequireSession.module.css'
 
@@ -7,22 +9,23 @@ import styles from './RequireSession.module.css'
 export function RequireSession() {
   const session = useSession()
   const location = useLocation()
+  const words = useWords(sharedWords)
 
   if (session.isPending) {
-    return <p className={styles.notice}>Checking your session…</p>
+    return <p className={styles.notice}>{words.checkingSession}</p>
   }
 
   if (session.isError) {
     return (
       <div className={styles.notice}>
-        <p role="alert">Can't reach the server. It may be waking up.</p>
+        <p role="alert">{words.sessionUnreachable}</p>
         <button
           type="button"
           className="button"
           disabled={session.isFetching}
           onClick={() => void session.refetch()}
         >
-          Try again
+          {words.tryAgain}
         </button>
       </div>
     )

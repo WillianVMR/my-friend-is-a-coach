@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.api.intervals import athlete_id_of
 from app.api.matched import ActivityPlanned, activity_planned
+from app.api.sync import SYNC_RUNNING
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import PACED, Source, load_brought, run_paces
@@ -227,7 +228,7 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
         # A reconciliation that finishes at the same moment would mark the
         # copies from what it read before this choice, and write over it.
         if not hold_the_sync_lock(session, athlete_id):
-            raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running")
+            raise HTTPException(status.HTTP_409_CONFLICT, SYNC_RUNNING)
         there = select(Activity.id).where(*theirs, Activity.deleted_at.is_(None))
         if session.scalar(there) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)

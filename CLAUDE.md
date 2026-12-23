@@ -1829,6 +1829,16 @@ both sides on every push.
   `python -m app.words.export`: a test holds `frontend/mock/words.json` to the catalogs.
 - A translation never changes a number or a verdict, and never carries a number of its
   own. The loader refuses an entry whose digits differ from the English.
+- Translate with the terms of `docs/glossary.md`; a term changed there is changed in
+  every catalog in the same commit.
+- A sentence the server words has a name where it is raised, and is listed in a module
+  under `tests/words` (`frame.py` is the first) that `test_real_catalogs.py` reads: it
+  fails for a listed sentence no catalog words and for an entry no list holds. A step that
+  words more adds its list to `LISTED`.
+- A sentence whose English starts with "Intervals.icu" starts so in every language: the
+  frontend repeats a 502 or a 503 by that start (R448).
+- A test that needs a sentence no catalog knows gives the application catalogs of its own
+  (`create_app(..., catalogs_dir=...)`); it does not lean on the real ones.
 - The language of an answer is the request's `Accept-Language`, never the one stored for
   the account (`app/api/language.py`), which only the frontend reads.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -2043,6 +2053,16 @@ both sides on every push.
   - A test is in English with only English offered unless it calls `speaking()` or
     `offerEveryLanguage()` (`src/test/language.ts`). Look at a language in the mock with
     `?language=pt` or `?language=es`.
+  - An area's words are in `<area>Words.ts` beside its code, one `catalog`. A list kept in
+    a constant names an entry by its key (`screens`), never by a word.
+  - A sentence with a count is a function using `plural`, in English too.
+  - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
+    the switch with a few exact texts. Never edit a test that runs in English for a
+    translation.
+  - The frame's rules for longer names are under `:not(:lang(en))`: do not touch an
+    English layout rule for another language.
+  - In the mock, `?server=slow|failing|away` shows a server that is slow, failing or away,
+    and the password `wrong` a login refused.
 - The weekly adaptation report (spec 13.3) is built by a pure function
   (`app/adaptation/report.py`) from the week's matching and the weekly rules, and
   adds no number or sentence of its own. Reports are kept as plans are: a run adds
