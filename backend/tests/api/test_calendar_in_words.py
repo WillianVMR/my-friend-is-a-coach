@@ -222,7 +222,7 @@ def test_a_race_days_legs_and_what_its_numbers_rest_on(
         ),
         "pt": (
             ["O CSS não está definido, por isso os ritmos da natação não são calculados."],
-            ["O FTP não está definido, por isso a faixa de potência do pedal não é calculada."],
+            ["O FTP não está definido, por isso a faixa de potência da bike não é calculada."],
         ),
         "es": (
             ["El CSS no está definido, por eso no se calculan los ritmos de la natación."],
