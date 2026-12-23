@@ -36,6 +36,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "INTERVALS_API_KEY",
         "JOB_SECRET",
         "CREDENTIALS_KEY",
+        "GARMIN_API_KEY",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
         "OWNER_NAME",
@@ -122,6 +123,27 @@ def test_intervals_api_key_is_optional_and_secret() -> None:
     assert settings.intervals_api_key is not None
     assert settings.intervals_api_key.get_secret_value() == "key-123"
     assert "key-123" not in repr(settings)
+
+
+def test_the_garmin_key_is_read_stripped_and_secret(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    # The application starts without it: no try is then made at Garmin's door (spec 7.5).
+    assert settings_from_env().garmin_api_key is None
+
+    # Pasted with what stood around it.
+    clean_env.setenv("GARMIN_API_KEY", " \tmade-up-garmin-key\n")
+    settings = settings_from_env()
+
+    assert settings.garmin_api_key is not None
+    assert settings.garmin_api_key.get_secret_value() == "made-up-garmin-key"
+    assert "made-up-garmin-key" not in repr(settings)
+    assert "made-up-garmin-key" not in str(settings)
+
+
+@pytest.mark.parametrize("empty", ["", "  \n"])
+def test_an_empty_garmin_key_means_not_set(empty: str) -> None:
+    assert make_settings(garmin_api_key=empty).garmin_api_key is None
 
 
 JOB_SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
