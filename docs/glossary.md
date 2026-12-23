@@ -14,7 +14,7 @@ It holds 224 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`,
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2 and 3 of the languages were true on 2026-12-23. The four rows about an upload
-were added that day with its page (spec 7.7), and the athlete has not read their Portuguese yet.
+were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
 
 ## 1. How the app speaks
 
