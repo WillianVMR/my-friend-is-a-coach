@@ -455,13 +455,13 @@ def read_activity(
         duplicate_group=stored["dedup_group_id"],
         choice=stored["choice"],
         copies=_copies(session, stored),
-        flags=_flags(session, stored["id"]),
+        flags=flagged_stretches(session, stored["id"]),
         planned=planned,
         unplanned=unplanned,
     )
 
 
-def _flags(session: Session, activity_id: uuid.UUID) -> list[FlaggedStretch]:
+def flagged_stretches(session: Session, activity_id: uuid.UUID) -> list[FlaggedStretch]:
     """The stretches the stream checks flagged, in the order of the recording."""
     found = session.execute(
         select(ActivityFlag.kind, ActivityFlag.start_seconds, ActivityFlag.end_seconds).where(

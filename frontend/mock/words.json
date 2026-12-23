@@ -368,5 +368,15 @@
     "en": "A publish no longer sends that session, so it takes no answer",
     "pt": "Uma publicação não envia mais esse treino, por isso ele não aceita resposta",
     "es": "Una publicación ya no envía esa sesión, por eso no admite respuesta"
+  },
+  {
+    "en": "This activity has no recording.",
+    "pt": "Esta atividade não tem registro.",
+    "es": "Esta actividad no tiene registro."
+  },
+  {
+    "en": "Intervals.icu did not give this activity's recording.",
+    "pt": "Intervals.icu não entregou o registro desta atividade.",
+    "es": "Intervals.icu no entregó el registro de esta actividad."
   }
 ]

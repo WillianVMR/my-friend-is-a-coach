@@ -31,18 +31,36 @@ the response's own model, so it stands here rather than beside the thinning.
 """
 
 import math
+import uuid
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.adaptation.measured import laid, on_seconds
+from app.adaptation.reads import channels
 from app.adaptation.thinned import thin
-from app.api.activities import FlaggedStretch
+from app.api.activities import NOT_FOUND, FlaggedStretch, flagged_stretches
+from app.api.matched import WORK_UNMEASURED
 from app.athlete.quality import HEART_RATE_FLOOR, POWER_CEILING_WATTS
+from app.auth.accounts import session_athlete
+from app.auth.session import require_session
+from app.db.models import Activity, Athlete
+from app.db.session import get_session
 from app.ingestion.sport import Sport
 from app.planner.targets import nearest_whole
 from app.words.door import Sentence
+
+router = APIRouter(
+    prefix="/api/v1/activities", tags=["activities"], dependencies=[Depends(require_session)]
+)
+
+# Why nothing is drawn, beside `WORK_UNMEASURED`'s sentence of a recording not fetched yet.
+NO_RECORDING = "This activity has no recording."
+REFUSED = "Intervals.icu did not give this activity's recording."
 
 # The stored channels a chart is made of (`app.ingestion.streams.CHANNELS`).
 CHANNELS_DRAWN = ("time", "power", "heart_rate", "speed", "distance", "altitude")
@@ -99,8 +117,66 @@ class Recording(BaseModel):
     altitude: list[int | None] | None
 
 
+@router.get(
+    "/{activity_id}/recording", responses={404: {"description": "No such activity is stored"}}
+)
+def get_recording(
+    activity_id: uuid.UUID,
+    session: Session = Depends(get_session),  # noqa: B008
+    athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+) -> Recording:
+    """One activity's recording, thinned to at most 600 points for its page to draw, or why
+    there is nothing to draw."""
+    if athlete is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    found = session.execute(
+        select(
+            Activity.sport,
+            Activity.measured_power,
+            Activity.indoor,
+            Activity.streams_error,
+            Activity.streams_fetched_at,
+        ).where(
+            Activity.id == activity_id,
+            Activity.athlete_id == athlete.id,
+            Activity.deleted_at.is_(None),
+        )
+    ).one_or_none()
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    if found.streams_error is not None:
+        return _not_drawn("refused", REFUSED)
+    if found.streams_fetched_at is None:
+        return _not_drawn("not_fetched", WORK_UNMEASURED["not_fetched"])
+    recording = drawn(
+        channels(session, activity_id, CHANNELS_DRAWN),
+        sport=found.sport,
+        measured_power=found.measured_power,
+        indoor=found.indoor,
+    )
+    if recording is None:
+        return _not_drawn("none", NO_RECORDING)
+    recording.flags = flagged_stretches(session, activity_id)
+    return recording
+
+
+def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) -> Recording:
+    return Recording(
+        state=state,
+        sentence=sentence,
+        flags=[],
+        point_seconds=1,
+        seconds=[],
+        distance_m=None,
+        power=None,
+        heart_rate=None,
+        pace=None,
+        altitude=None,
+    )
+
+
 def drawn(
-    channels: Mapping[str, Sequence[float]],
+    stored: Mapping[str, Sequence[float]],
     *,
     sport: Sport,
     measured_power: bool | None,
@@ -108,14 +184,14 @@ def drawn(
 ) -> Recording | None:
     """The recording as drawn, without its flags; None when there is nothing to draw.
 
-    `channels` are the stored ones, decoded (NaN for a missing sample), the time channel
+    `stored` are the stored channels, decoded (NaN for a missing sample), the time channel
     among them."""
-    time = channels.get("time")
+    time = stored.get("time")
     if not time:
         return None
     used = {
         name: samples
-        for name, samples in channels.items()
+        for name, samples in stored.items()
         if name in CHANNELS_DRAWN and name != "time" and len(samples) == len(time)
     }
     if "heart_rate" in used:

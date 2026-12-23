@@ -10,9 +10,9 @@ from app.planner import race
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame
+from tests.words import calendar, frame, recording
 
-LISTED: tuple[str, ...] = (*frame.SENTENCES, *calendar.SENTENCES)
+LISTED: tuple[str, ...] = (*frame.SENTENCES, *calendar.SENTENCES, *recording.SENTENCES)
 
 ENTRIES = own_catalogs().entries
 
