@@ -147,6 +147,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-file.json": activities.ActivityDetail,
     # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
     "activity-recording.json": recording.Recording,
+    # A ride fetched from Garmin, which Intervals.icu has not.
+    "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,

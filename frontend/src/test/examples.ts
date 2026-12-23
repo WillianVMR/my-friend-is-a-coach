@@ -55,6 +55,7 @@ import type {
   WeekHistory,
 } from '../api/types'
 import activityFile from './examples/activity-file.json'
+import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
 import activityRun from './examples/activity-run.json'
 import activity from './examples/activity.json'
@@ -161,6 +162,7 @@ const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
 const checkedActivityRecording: AsJson<Recording> = activityRecording
+const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
 const checkedFileStored: AsJson<FileStored> = fileStored
 const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
@@ -244,6 +246,8 @@ export const activityRunExample = checkedActivityRun as ActivityDetail
 export const activityFileExample = checkedActivityFile as ActivityDetail
 /** The first seconds of a ride outdoors, with a stretch flagged as a power spike. */
 export const activityRecordingExample = checkedActivityRecording as Recording
+/** An outdoor ride fetched from Garmin, which Intervals.icu has not. */
+export const activityGarminExample = checkedActivityGarmin as ActivityDetail
 /** What a file of a ride and a run became, the run being another recording of one here. */
 export const fileStoredExample = checkedFileStored as FileStored
 export const profileExample = checkedProfile as Profile

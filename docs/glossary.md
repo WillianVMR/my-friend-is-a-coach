@@ -10,7 +10,7 @@ The translations come from a model's knowledge of the two languages, with no out
 and Spanish has had no reader (R443): remarks on what is said in one country or another are for
 a speaker to judge.
 
-It holds 290 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 291 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2, 3 and 4 of the languages were true on 2026-12-23. The four rows about an upload
@@ -340,6 +340,7 @@ Rules for every translator.
 | Counted / Not counted | "Not counted" `P/ActivityPage.tsx:474` | Conta / Não conta | Cuenta / No cuenta | The verb avoids agreement. |
 | An upload | "From a file you uploaded" `P/calendar/uploadWords.ts:6` | Envio; "um arquivo que você enviou" | Registro subido; "un archivo que subiste" | An activity that came from a file. PT: "enviar" is also what Publish does with single items, so name the file or the "registro" beside it. |
 | Remove (an upload) | "Remove this upload" `P/calendar/uploadWords.ts:9` | Excluir | Eliminar | As Delete. It is erased for good: "apagado" / "se borrará". |
+| Hide (a workout from Garmin) | "Hide this workout" `P/calendar/garminWords.ts:9` | Ocultar | Ocultar | It leaves the screens and the sums and does not come back; nothing is erased. |
 | Destinations | "Destinations" `P/settings/sections.ts:17` | Destinos | Destinos |  |
 | Streams (of an activity) | "Streams are already being fetched" `B/api/sync.py:64` | Dados detalhados | Datos detallados | **?** The recordings of a ride, second by second. "Streams" kept as it is, or "séries de dados" / "series de datos", were weighed. Settle it when Settings is worded. |
 | Fetched (streams, laps) | "Laps are already being fetched" `B/api/sync.py:65` | Buscados / buscadas | Se están descargando | **?** |

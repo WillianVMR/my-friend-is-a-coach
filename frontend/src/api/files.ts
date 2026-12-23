@@ -38,7 +38,8 @@ export function askAgainAfterFiles(client: QueryClient): void {
 }
 
 /**
- * Remove an activity that came from a file, for good. Sent once: a server that
+ * Remove an activity that came from a file, for good, or hide one that came
+ * from Garmin, which the server tells apart. Sent once: a server that
  * is asleep is not waited for, and only the athlete sends it again. One that is
  * not there is removed, whatever removed it: an earlier request may have, with
  * its answer lost.
@@ -53,10 +54,10 @@ export async function removeUpload(id: string): Promise<void> {
 }
 
 /**
- * After an upload was removed, or may have been: drop what was read of it and
- * of its recording, and have asked again what a recording changes. Call it once
- * the upload's page is left, or that page asks for both again and says that it
- * is not there.
+ * After an upload was removed or a workout from Garmin hidden, or may have been:
+ * drop what was read of it and of its recording, and have asked again what a
+ * recording changes. Call it once the activity's page is left, or that page asks
+ * for both again and says that it is not there.
  */
 export function forgetUpload(client: QueryClient, id: string): void {
   client.removeQueries({ queryKey: activityKey(id) })
