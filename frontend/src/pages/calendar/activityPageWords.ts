@@ -35,13 +35,13 @@ export const activityPageWords = catalog({
     indoor: 'Em ambiente fechado',
     outdoor: 'Ao ar livre',
     setAside: 'Não conta: outro registro deste treino conta.',
-    // "Dele", not "seu", which would read as yours.
+    // "O próprio", not "seu", which would read as yours.
     twoFtps:
-      'Intervals.icu calculou a carga dele com o FTP dele, por isso as duas cargas diferem onde os FTPs diferem.',
+      'Intervals.icu calculou a carga com o próprio FTP, por isso as duas cargas diferem onde os FTPs diferem.',
     twoCss:
-      'Intervals.icu calculou a carga dele por ritmo com o CSS dele, por isso as duas cargas diferem onde os dois valores de CSS diferem.',
+      'Intervals.icu calculou a carga por ritmo com o próprio CSS, por isso as duas cargas diferem onde os dois valores de CSS diferem.',
     twoThresholdPaces:
-      'Intervals.icu calculou a carga dele por ritmo com o ritmo de limiar dele, por isso as duas cargas diferem onde os ritmos de limiar diferem.',
+      'Intervals.icu calculou a carga por ritmo com o próprio ritmo de limiar, por isso as duas cargas diferem onde os ritmos de limiar diferem.',
     needsCss: (settings) =>
       `Nossa carga por ritmo não conta até que seu próprio CSS esteja em vigor neste dia. Defina-o em ${settings}.`,
     needsThresholdPace: (settings) =>
@@ -194,14 +194,14 @@ export const flaggedStretchWords = catalog({
     onlyMarked: 'Only marked: no number of ours depends on it yet.',
   },
   pt: {
-    powerAt: (time) => `Potência alta demais para ser real em ${time}.`,
+    powerAt: (time) => `Potência alta demais para ser real aos ${time}.`,
     powerFrom: (start, end) =>
       `Potência alta demais para ser real de ${start} a ${end}.`,
-    heartRateAt: (time) => `Nenhuma frequência cardíaca foi lida em ${time}.`,
+    heartRateAt: (time) => `Nenhuma frequência cardíaca foi lida aos ${time}.`,
     heartRateFrom: (start, end) =>
       `Nenhuma frequência cardíaca foi lida de ${start} a ${end}.`,
     gapAt: (time) =>
-      `Nada foi registrado em ${time}, enquanto a distância continuava aumentando.`,
+      `Nada foi registrado aos ${time}, enquanto a distância continuava aumentando.`,
     gapFrom: (start, end) =>
       `Nada foi registrado de ${start} a ${end}, enquanto a distância continuava aumentando.`,
     leftOutOfPowerCurve:
@@ -210,14 +210,15 @@ export const flaggedStretchWords = catalog({
       'Apenas sinalizado: nenhum número nosso depende disso por enquanto.',
   },
   es: {
-    powerAt: (time) => `Potencia demasiado alta para ser real en ${time}.`,
+    powerAt: (time) => `Potencia demasiado alta para ser real a los ${time}.`,
     powerFrom: (start, end) =>
       `Potencia demasiado alta para ser real de ${start} a ${end}.`,
-    heartRateAt: (time) => `No se leyó ninguna frecuencia cardíaca en ${time}.`,
+    heartRateAt: (time) =>
+      `No se leyó ninguna frecuencia cardíaca a los ${time}.`,
     heartRateFrom: (start, end) =>
       `No se leyó ninguna frecuencia cardíaca de ${start} a ${end}.`,
     gapAt: (time) =>
-      `No se registró nada en ${time}, mientras la distancia seguía aumentando.`,
+      `No se registró nada a los ${time}, mientras la distancia seguía aumentando.`,
     gapFrom: (start, end) =>
       `No se registró nada de ${start} a ${end}, mientras la distancia seguía aumentando.`,
     leftOutOfPowerCurve:

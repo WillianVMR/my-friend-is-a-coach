@@ -108,10 +108,10 @@ const SAID = [
     oneBelow:
       'Frecuencia cardíaca al menos 1 latido por debajo de tu LTHR. Confirma el LTHR de la bici en Configuración para ver el techo en latidos.',
     fiveBelow:
-      'Frecuencia cardíaca al menos 5 latidos por debajo de tu LTHR. Confirma el LTHR de la carrera en Configuración para ver el techo en latidos.',
+      'Frecuencia cardíaca al menos 5 latidos por debajo de tu LTHR. Confirma el LTHR de la carrera a pie en Configuración para ver el techo en latidos.',
     confirm: {
       bike: 'Confirma el LTHR de la bici en Configuración',
-      run: 'Confirma el LTHR de la carrera en Configuración',
+      run: 'Confirma el LTHR de la carrera a pie en Configuración',
     },
     toBeSent: 'Por enviar',
     notPublished: 'No publicada',

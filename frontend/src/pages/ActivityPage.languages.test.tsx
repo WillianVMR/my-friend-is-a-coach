@@ -42,7 +42,7 @@ const SAID = [
       'FTP usado': '240 W, o seu',
     },
     twoFtps:
-      'Intervals.icu calculou a carga dele com o FTP dele, por isso as duas cargas diferem onde os FTPs diferem.',
+      'Intervals.icu calculou a carga com o próprio FTP, por isso as duas cargas diferem onde os FTPs diferem.',
     byHeartRate: {
       Carga: '72,4 (carga por frequência cardíaca do Intervals.icu: 71,0)',
       'LTHR usado': '162 bpm, o seu',
@@ -70,7 +70,7 @@ const SAID = [
     flags: [
       'Nenhuma frequência cardíaca foi lida de 0:10:15 a 0:11:02. Apenas sinalizado: nenhum número nosso depende disso por enquanto.',
       'Nada foi registrado de 0:20:04 a 0:21:31, enquanto a distância continuava aumentando. Apenas sinalizado: nenhum número nosso depende disso por enquanto.',
-      'Potência alta demais para ser real em 0:31:07. Fica fora da curva de potência, onde conta como ausência de potência.',
+      'Potência alta demais para ser real aos 0:31:07. Fica fora da curva de potência, onde conta como ausência de potência.',
     ],
     others: 'Outros registros deste treino',
     other: 'Indoor Cycling Pedal · 06:04 · Garmin fenix 6 · Não conta',
@@ -134,7 +134,7 @@ const SAID = [
     flags: [
       'No se leyó ninguna frecuencia cardíaca de 0:10:15 a 0:11:02. Solo señalado: ningún número nuestro depende de ello por ahora.',
       'No se registró nada de 0:20:04 a 0:21:31, mientras la distancia seguía aumentando. Solo señalado: ningún número nuestro depende de ello por ahora.',
-      'Potencia demasiado alta para ser real en 0:31:07. Queda fuera de la curva de potencia, donde cuenta como ausencia de potencia.',
+      'Potencia demasiado alta para ser real a los 0:31:07. Queda fuera de la curva de potencia, donde cuenta como ausencia de potencia.',
     ],
     others: 'Otros registros de este entrenamiento',
     other: 'Indoor Cycling Bici · 06:04 · Garmin fenix 6 · No cuenta',

@@ -103,7 +103,8 @@ const SAID = [
       figures: {
         Rango: '5:08–5:26/km',
         'A partir de': '86–91 % de la velocidad umbral',
-        'Techo de frecuencia cardíaca': '153 bpm (92 % del LTHR de la carrera)',
+        'Techo de frecuencia cardíaca':
+          '153 bpm (92 % del LTHR de la carrera a pie)',
         Tiempo: '1 h 48 min 19 s a 1 h 54 min 39 s',
       },
     },
@@ -127,10 +128,10 @@ const SAID = [
       Rango: 'No calculado',
       'A partir de': '97–102 % de la velocidad umbral',
     },
-    setOne: 'Definir el ritmo umbral de la carrera en Configuración',
+    setOne: 'Definir el ritmo umbral de la carrera a pie en Configuración',
     setTwo: 'Definir el FTP y el LTHR de la bici en Configuración',
     setThree:
-      'Definir el ritmo umbral de la carrera, el LTHR de la carrera y el CSS en Configuración',
+      'Definir el ritmo umbral de la carrera a pie, el LTHR de la carrera a pie y el CSS en Configuración',
   },
 ] as const
 

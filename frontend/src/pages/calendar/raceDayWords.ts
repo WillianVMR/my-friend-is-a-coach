@@ -30,8 +30,8 @@ export const missingThresholdWords = catalog({
   es: {
     ftp: 'el FTP',
     lthr: 'el LTHR de la bici',
-    threshold_pace: 'el ritmo umbral de la carrera',
-    run_lthr: 'el LTHR de la carrera',
+    threshold_pace: 'el ritmo umbral de la carrera a pie',
+    run_lthr: 'el LTHR de la carrera a pie',
     css: 'el CSS',
   },
 })
@@ -92,7 +92,7 @@ export const raceDayWords = catalog({
     powerEquivalent: 'Equivalente en potencia',
     power: (power) => `potencia ${power}`,
     cssOffset: (offset) => `CSS ${offset} por 100 m`,
-    shareOfRunLthr: (share) => `${share} del LTHR de la carrera`,
+    shareOfRunLthr: (share) => `${share} del LTHR de la carrera a pie`,
     time: 'Tiempo',
     timeRange: (fast, slow) => `${fast} a ${slow}`,
     lastSent: (when) => `Enviado por última vez el ${when}.`,

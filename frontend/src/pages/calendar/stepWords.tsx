@@ -54,7 +54,7 @@ export const confirmLthrWords = catalog({
   },
   es: {
     bike: (settings) => `Confirma el LTHR de la bici en ${settings}`,
-    run: (settings) => `Confirma el LTHR de la carrera en ${settings}`,
+    run: (settings) => `Confirma el LTHR de la carrera a pie en ${settings}`,
     swim: (settings) => `Confirma el LTHR de la natación en ${settings}`,
   },
 })
