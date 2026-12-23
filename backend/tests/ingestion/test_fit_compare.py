@@ -21,8 +21,10 @@ from app.ingestion.fit_compare import (
     INDOORS,
     LAPS,
     LINES,
+    LOAD,
     LONGER,
     MEASURED_POWER,
+    MOVING,
     MUCH_LONGER,
     MUCH_SHORTER,
     SAMPLES,
@@ -37,7 +39,6 @@ from app.ingestion.fit_compare import (
     WORK_SECONDS,
     Facts,
     compare,
-    load_line,
     mean_line,
     moving_line,
     own_line,
@@ -47,15 +48,14 @@ from tests.ingestion import fit_files
 from tests.ingestion.both_sides import BothSides, ride, run, swim
 
 RUNNING, GREW, CAPPED, LEFT_OUT = CANDIDATES
-EVERY_MOVING = {moving_line(candidate) for candidate in CANDIDATES}
-EVERY_LOAD = {load_line(candidate) for candidate in CANDIDATES}
+EVERY_MOVING = {MOVING, *(moving_line(candidate) for candidate in CANDIDATES)}
 # The rules applied to Intervals.icu's own streams.
 EVERY_OWN = {own_line(rule) for rule in SPEED_RULES}
 OF_LAPS = {LAPS, WORK_LAPS, WORK_METRES, WORK_SECONDS}
 # The cadence of the two sides is the same number, so doubled or halved it is not.
 AT_REST = {CADENCE_DOUBLED, CADENCE_HALVED}
 # The invented swim rests for 50 of its 815 seconds, and only the watch's running time has them.
-IN_A_POOL = {*AT_REST, moving_line(RUNNING), load_line(RUNNING)}
+IN_A_POOL = {*AT_REST, moving_line(RUNNING)}
 
 
 def the_recording(made: BothSides) -> Recording:
@@ -88,7 +88,6 @@ def test_a_ride_agrees_on_every_line_it_has() -> None:
     assert set(found.agrees) == set(LINES) - OF_LAPS
     assert differing(found) == AT_REST
     assert found.apart == {}
-    assert found.candidates == tuple(CANDIDATES)
     assert (found.streams_only, found.file_only) == ((), ())
     assert (found.types, found.places, found.fixed) == (None, None, ())
 
@@ -98,7 +97,7 @@ def test_a_run_agrees_on_every_line_it_has() -> None:
 
     assert differing(found) == set()
     # Its watch gives no power and no cadence.
-    assert set(found.agrees) >= EVERY_MOVING | EVERY_LOAD
+    assert set(found.agrees) >= {*EVERY_MOVING, LOAD}
     assert mean_line("power") not in found.agrees
     assert CADENCE_DOUBLED not in found.agrees
     assert found.fixed == ()
@@ -142,7 +141,7 @@ def plus(more: float) -> Callable[[list[float]], list[float]]:
         ({"distance": 14400 * 1.02}, {DISTANCE}),
         ({"elapsed_time": 1803}, {ELAPSED}),
         # The load is of the moving time.
-        ({"moving_time": 1600}, EVERY_MOVING | EVERY_LOAD | EVERY_OWN),
+        ({"moving_time": 1600}, {*EVERY_MOVING, *EVERY_OWN, LOAD}),
     ],
 )
 def test_a_record_that_differs_changes_its_line_and_no_other(
@@ -154,7 +153,7 @@ def test_a_record_that_differs_changes_its_line_and_no_other(
 @pytest.mark.parametrize(
     ("type_", "change", "lines"),
     [
-        ("watts", times(1.06), {mean_line("power"), *EVERY_LOAD}),
+        ("watts", times(1.06), {mean_line("power"), LOAD}),
         ("heartrate", plus(9), {mean_line("heart_rate"), HEART_RATE_LOAD}),
         ("cadence", times(1.03), {mean_line("cadence")}),
         ("velocity_smooth", times(1.03), {mean_line("speed")}),
@@ -179,14 +178,26 @@ def test_a_stream_that_differs_changes_its_line_and_what_reads_it(
         ({"advancing_seconds": 1600}, GREW),
     ],
 )
-def test_each_candidate_for_the_moving_time_has_lines_of_its_own(
+def test_each_other_way_to_count_the_moving_time_has_a_line_of_its_own(
     values: dict[str, Any], candidate: str
 ) -> None:
     recording = replace(the_recording(ride()), **values)
 
     found = differing(facts(ride(), recording=recording))
 
-    assert found == {moving_line(candidate), load_line(candidate), *AT_REST}
+    assert found == {moving_line(candidate), *AT_REST}
+
+
+def test_the_load_is_worked_out_on_the_moving_time_as_the_reader_counts_it() -> None:
+    # Standing still for the last third, says the file, whose distance and power went on.
+    recording = the_recording(ride())
+    speeds: list[float | None] = [8.0 if second < 1200 else 0.0 for second in range(1800)]
+    recording = replace(recording, channels={**recording.channels, "speed": speeds})
+
+    found = facts(ride(), recording=recording)
+
+    by_speed = {moving_line(CAPPED), moving_line(LEFT_OUT)}
+    assert differing(found) == {MOVING, LOAD, mean_line("speed"), *by_speed, *AT_REST}
 
 
 @pytest.mark.parametrize(
@@ -204,13 +215,13 @@ def test_a_cadence_of_one_leg_or_of_two(factor: float, lines: set[str]) -> None:
 
 def test_a_runs_load_reads_its_distance_and_each_sides_own_hills() -> None:
     further = differing(facts(run().saying(distance=5400 * 1.1)))
-    assert further == {DISTANCE, *EVERY_LOAD}
+    assert further == {DISTANCE, LOAD}
 
     # On the flat for Intervals.icu and uphill in the file: the climb is a third of the cost,
     # while the altitude's mean is made the same.
     mean = sum(run().stream("altitude")) / 1800
     flat = run().with_stream("altitude", [mean] * 1800)
-    assert differing(facts(flat)) == EVERY_LOAD
+    assert differing(facts(flat)) == {LOAD}
 
     # Indoors neither side has hills.
     indoors = replace(the_recording(run()), indoor=True)
@@ -269,8 +280,7 @@ def test_a_swims_load_goes_with_the_cube_of_its_speed() -> None:
     # longer, so the load is 9% smaller: 3.5 points. By the square, as for a run, 1.5.
     found = facts(swim().saying(threshold_pace=0.848, moving_time=796))
 
-    loads = {load_line(GREW), load_line(CAPPED), load_line(LEFT_OUT)}
-    assert differing(found) == {*AT_REST, *EVERY_MOVING, *EVERY_OWN, *loads}
+    assert differing(found) == {*AT_REST, *EVERY_MOVING, *EVERY_OWN, LOAD}
     assert found.apart[moving_line(GREW)] == {SHORTER: 1}
 
 
@@ -328,7 +338,7 @@ def test_a_channel_of_one_side_is_named_and_not_compared() -> None:
     )
 
     assert (found.streams_only, found.file_only) == (("heart_rate",), ("power",))
-    unknown = {mean_line("power"), mean_line("heart_rate"), HEART_RATE_LOAD, *EVERY_LOAD}
+    unknown = {mean_line("power"), mean_line("heart_rate"), HEART_RATE_LOAD, LOAD}
     assert unknown.isdisjoint(found.agrees)
     assert differing(found) == AT_REST
     assert found.fixed == ()
@@ -346,17 +356,17 @@ def test_without_streams_the_record_is_still_compared() -> None:
 
     assert differing(found) == set()
     assert {START, DISTANCE, *EVERY_MOVING} <= set(found.agrees)
-    assert {SAMPLES, HEART_RATE_LOAD, *EVERY_OWN, *EVERY_LOAD}.isdisjoint(found.agrees)
+    assert {SAMPLES, HEART_RATE_LOAD, *EVERY_OWN, LOAD}.isdisjoint(found.agrees)
     assert (found.streams_only, found.file_only) == ((), ())
 
 
 def test_without_streams_a_run_outdoors_has_no_load_to_compare_and_a_swim_has() -> None:
     # The file has the hill, and nothing says what Intervals.icu has.
-    assert load_line(RUNNING) not in facts(run(), streams_read=False).agrees
+    assert LOAD not in facts(run(), streams_read=False).agrees
     # Indoors for Intervals.icu, whose side then has no hills to miss.
     indoors = facts(run().saying(trainer=True), streams_read=False)
-    assert load_line(RUNNING) in indoors.agrees
-    assert facts(swim(), streams_read=False).agrees[load_line(GREW)] is True
+    assert LOAD in indoors.agrees
+    assert facts(swim(), streams_read=False).agrees[LOAD] is True
 
 
 def test_a_record_with_nothing_said_is_not_a_disagreement() -> None:
@@ -370,7 +380,7 @@ def test_a_record_with_nothing_said_is_not_a_disagreement() -> None:
     found = facts(ride().saying(**bare))
 
     times = {ELAPSED, *EVERY_MOVING, *EVERY_OWN}
-    compared = {START, DISTANCE, *times, *EVERY_LOAD}
+    compared = {START, DISTANCE, *times, LOAD}
     assert compared.isdisjoint(found.agrees)
     assert differing(found) == AT_REST
 
@@ -380,7 +390,7 @@ def test_a_ride_not_sampled_once_a_second_has_no_load_from_power() -> None:
 
     found = facts(ride().with_stream("time", every_other))
 
-    assert EVERY_LOAD.isdisjoint(found.agrees)
+    assert LOAD not in found.agrees
 
 
 def test_laps_are_compared_only_for_a_pool_swim_that_has_some() -> None:
@@ -418,7 +428,9 @@ def test_without_a_speed_there_is_no_time_by_it() -> None:
         recording=replace(recording, channels=channels),
     )
 
-    assert found.candidates == (RUNNING, GREW)
+    assert {moving_line(CAPPED), moving_line(LEFT_OUT)}.isdisjoint(found.agrees)
+    # The watch's running time is the moving time then.
+    assert {MOVING, moving_line(RUNNING), moving_line(GREW)} <= set(found.agrees)
     assert EVERY_OWN.isdisjoint(found.agrees)
 
 
@@ -484,7 +496,7 @@ def test_a_fixed_threshold_stands_in_for_one_not_recorded(
 
     assert found.fixed == fixed
     assert found.agrees[HEART_RATE_LOAD] is True
-    assert found.agrees[load_line(GREW)] is True
+    assert found.agrees[LOAD] is True
 
 
 def test_the_threshold_of_the_activity_is_the_one_the_loads_are_worked_out_on() -> None:
@@ -492,8 +504,8 @@ def test_the_threshold_of_the_activity_is_the_one_the_loads_are_worked_out_on() 
     # and not when it is large. At an FTP of 263 the load is about 40, at 100 about 280.
     apart = ride().with_stream("watts", times(1.02)(ride().stream("watts")))
 
-    assert facts(apart).agrees[load_line(RUNNING)] is True
-    assert facts(apart.saying(icu_ftp=100)).agrees[load_line(RUNNING)] is False
+    assert facts(apart).agrees[LOAD] is True
+    assert facts(apart.saying(icu_ftp=100)).agrees[LOAD] is False
 
 
 def test_a_heart_rate_load_agrees_only_by_both_weightings(monkeypatch: pytest.MonkeyPatch) -> None:

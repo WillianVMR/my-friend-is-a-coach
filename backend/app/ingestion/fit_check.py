@@ -12,11 +12,12 @@ answer about, or answers in a way that cannot be read, is counted and the walk g
 refused key, the rate limit, or no answer about three activities in a row ends it, and what was
 counted so far is still printed.
 
-Which rule Intervals.icu counts a moving, an elapsed or a lap's time by is not known, so every
-rule that may be it is a line of its own. Under a line of a time stands how its misses go, ours
-shorter or longer than Intervals.icu's and by how much, or, of a swim's laps, how each of them
-goes. Two rules are tried on Intervals.icu's own samples too, against its own moving time. A
-rule nothing could be compared on has no line; how many there were is said.
+The elapsed time, the moving time and the loads are held as our reader has them. How it counts a
+moving time was chosen for each sport by what agreed with Intervals.icu most often (spec 7.6), so
+the other ways to count one have a line of their own, to be watched as more recordings come. Two
+of the ways are tried on Intervals.icu's own samples too, against its own moving time. Under a
+line of a time stands how its misses go, ours shorter or longer than Intervals.icu's and by how
+much, or, of a swim's laps, how each of them goes.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with --env-file (the
 environment wins); no other line of that file is used, no other setting is read and no database
@@ -50,8 +51,6 @@ from app.ingestion import fit
 from app.ingestion.check import ACTIVITIES_PATH, counted, error_kind, plain_value
 from app.ingestion.fit import NotAnActivityFile, Recording, read_fit, unpacked
 from app.ingestion.fit_compare import (
-    CANDIDATE_LINES,
-    CANDIDATES,
     FIXED_KINDS,
     LINES,
     SIZES,
@@ -113,7 +112,6 @@ class _Tally:
     agreed: _BySport = field(default_factory=Counter)
     # By line and sport, which of `SIZES`.
     apart: Counter[tuple[str, str, str]] = field(default_factory=Counter)
-    candidates: _BySport = field(default_factory=Counter)
     streams_only: _BySport = field(default_factory=Counter)
     file_only: _BySport = field(default_factory=Counter)
     # Of every sport together.
@@ -221,7 +219,6 @@ def _one_activity(client: IntervalsClient, record: Activity, timezone: str) -> _
     for line, sizes in facts.apart.items():
         for size, count in sizes.items():
             tally.apart[line, sport, size] += count
-    tally.candidates.update((candidate, sport) for candidate in facts.candidates)
     tally.streams_only.update((channel, sport) for channel in facts.streams_only)
     tally.file_only.update((channel, sport) for channel in facts.file_only)
     tally.types.update(_pair(facts.types))
@@ -264,11 +261,7 @@ def _pair(names: tuple[str, str] | None) -> list[str]:
 def _agreement(tally: _Tally) -> list[str]:
     """Each line of the comparison, a time's misses under it."""
     lines = []
-    left_out = 0
     for line in LINES:
-        if line in CANDIDATE_LINES and not any(tally.compared[line, sport] for sport in SPORTS):
-            left_out += 1
-            continue
         lines.append(
             f"  {line}: "
             + ", ".join(
@@ -288,9 +281,6 @@ def _agreement(tally: _Tally) -> list[str]:
         if by_sport:
             said = "lap by lap" if line == WORK_SECONDS else "misses"
             lines.append(f"    {said}: " + "; ".join(by_sport))
-    lines.append(
-        f"Ways to count a time that nothing could be compared on, their lines left out: {left_out}"
-    )
     return lines
 
 
@@ -321,12 +311,6 @@ def _report(tally: _Tally) -> list[str]:
         f"Failures of our own, by kind: {counted(tally.failures) or 'none'}",
         "Agree, of those compared, by Intervals.icu's sport:",
         *_agreement(tally),
-        "Files that have each time, those that no file has left out:",
-        *(
-            f"  {candidate}: {_each(tally.candidates, candidate)}"
-            for candidate in CANDIDATES
-            if any(tally.candidates[candidate, sport] for sport in SPORTS)
-        ),
         "Channels on one side only:",
     ]
     for channel in CHANNELS.values():

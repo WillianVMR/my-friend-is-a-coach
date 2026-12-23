@@ -8,8 +8,10 @@ prints.
 Only what both sides have is compared. The loads of both sides go through our own formulas,
 on the same thresholds: one side takes the file's samples and times, the other Intervals.icu's.
 
-Which rule Intervals.icu counts a moving time by is not said anywhere, so every rule that may be
-it has a line of its own here. The one the reader takes for each sport is `fit.MOVING_BY`.
+The two times are held as the reader has them, the elapsed and the moving. Which rule
+Intervals.icu counts a moving time by is not said anywhere: the reader's, by sport, was chosen by
+agreement (`fit.MOVING_BY`). So the other ways to count one keep a line of their own here, and
+more recordings may show that another agrees more often.
 """
 
 import math
@@ -88,9 +90,10 @@ INDOORS = "indoors"
 MEASURED_POWER = "measured power"
 DISTANCE = "distance within 1%"
 ELAPSED = "elapsed time within 2 seconds"
+MOVING = "moving time within 2 seconds or 1%"
 
-# A recording's times that may be Intervals.icu's moving time, in the order they are
-# tried, each in the words it is printed in.
+# A recording's times that may be Intervals.icu's moving time, whatever the sport, in the
+# order they are tried, each in the words it is printed in.
 CANDIDATES: dict[str, Callable[[Recording], int | None]] = {
     "the watch's running time": lambda recording: recording.timer_seconds,
     "the time the distance grew": lambda recording: recording.advancing_seconds,
@@ -100,6 +103,7 @@ CANDIDATES: dict[str, Callable[[Recording], int | None]] = {
 SAMPLES = "number of samples within 1%"
 CADENCE_DOUBLED = "mean cadence within 1%, the file's doubled"
 CADENCE_HALVED = "mean cadence within 1%, the file's halved"
+LOAD = "load from power or pace"
 HEART_RATE_LOAD = "load from heart rate, by both weightings"
 LAPS = "a pool swim's number of laps"
 WORK_LAPS = "a pool swim's number of work laps"
@@ -111,7 +115,7 @@ MEASURED_CHANNELS = tuple(channel for channel in CHANNELS.values() if channel !=
 
 
 def moving_line(candidate: str) -> str:
-    return f"moving time within 2 seconds or 1%, {candidate}"
+    return f"{MOVING}, {candidate}"
 
 
 def own_line(rule: str) -> str:
@@ -124,29 +128,15 @@ def mean_line(channel: str) -> str:
     return f"mean {channel} within 1%"
 
 
-def load_line(candidate: str) -> str:
-    return f"load from power or pace, {candidate}"
-
-
 LINES = (
-    *(START, DAY, SPORT, TYPE, INDOORS, MEASURED_POWER, DISTANCE, ELAPSED),
+    *(START, DAY, SPORT, TYPE, INDOORS, MEASURED_POWER, DISTANCE, ELAPSED, MOVING),
     *(moving_line(candidate) for candidate in CANDIDATES),
     *(own_line(rule) for rule in SPEED_RULES),
     SAMPLES,
     *(mean_line(channel) for channel in MEASURED_CHANNELS),
     *(CADENCE_DOUBLED, CADENCE_HALVED),
-    *(load_line(candidate) for candidate in CANDIDATES),
-    HEART_RATE_LOAD,
+    *(LOAD, HEART_RATE_LOAD),
     *(LAPS, WORK_LAPS, WORK_METRES, WORK_SECONDS),
-)
-
-# The lines of one way to count a time among several.
-CANDIDATE_LINES = frozenset(
-    {
-        *(moving_line(candidate) for candidate in CANDIDATES),
-        *(own_line(rule) for rule in SPEED_RULES),
-        *(load_line(candidate) for candidate in CANDIDATES),
-    }
 )
 
 # --- thresholds for an activity Intervals.icu recorded none on -------------------------------
@@ -174,8 +164,6 @@ class Facts:
     # By a line of a time that does not agree: which of `SIZES` the miss is. By a line of a
     # swim's laps: how many of them are of each, those that agree among them.
     apart: Mapping[str, Counter[str]]
-    # The candidates for the moving time the recording has.
-    candidates: tuple[str, ...]
     # The channels one side has and the other has not; empty when no streams were read.
     streams_only: tuple[str, ...]
     file_only: tuple[str, ...]
@@ -225,7 +213,6 @@ def compare(
     sport = sport_of(type_)
     ours = _of_the_file(recording)
     theirs = {} if streams is None else _of_intervals(streams)
-    seconds = {candidate: read(recording) for candidate, read in CANDIDATES.items()}
 
     apart: dict[str, Counter[str]] = {}
 
@@ -252,17 +239,18 @@ def compare(
     if recording.distance_m is not None and record.distance is not None:
         agrees[DISTANCE] = _within_share(recording.distance_m, record.distance)
     hold(ELAPSED, recording.elapsed_seconds, record.elapsed_time, or_a_share=False)
-    for candidate, moving in seconds.items():
-        hold(moving_line(candidate), moving, record.moving_time, or_a_share=True)
+    hold(MOVING, recording.moving_seconds, record.moving_time, or_a_share=True)
+    for candidate, read in CANDIDATES.items():
+        hold(moving_line(candidate), read(recording), record.moving_time, or_a_share=True)
     for words, rule in SPEED_RULES.items():
         hold(own_line(words), _time_by_speed(theirs, rule), record.moving_time, or_a_share=True)
 
     agrees |= _channels_agree(ours, theirs)
-    loads, a_fixed_threshold = _loads_agree(
-        record, recording, seconds, ours, theirs, streams_read=streams is not None
+    load, a_fixed_threshold = _load_agrees(
+        record, recording, ours, theirs, streams_read=streams is not None
     )
     from_heart_rate, fixed_heart_rates = _heart_rate_loads_agree(record, ours, theirs)
-    agrees |= loads | from_heart_rate
+    agrees |= load | from_heart_rate
     if intervals is not None and is_pool_swim(type_):
         laps, laps_apart = _laps_agree(recording, intervals.icu_intervals)
         agrees |= laps
@@ -272,7 +260,6 @@ def compare(
     return Facts(
         agrees=agrees,
         apart=apart,
-        candidates=tuple(name for name, moving in seconds.items() if moving is not None),
         streams_only=tuple(c for c in CHANNELS.values() if both and c in theirs and c not in ours),
         file_only=tuple(c for c in CHANNELS.values() if both and c in ours and c not in theirs),
         types=None if agrees[TYPE] else (plain_value(type_), _type_in_the_file(recording)),
@@ -357,32 +344,26 @@ def _mean(samples: Sequence[float]) -> float | None:
 # --- the loads -----------------------------------------------------------------------------
 
 
-def _loads_agree(
+def _load_agrees(
     record: Activity,
     recording: Recording,
-    seconds: Mapping[str, int | None],
     ours: _Channels,
     theirs: _Channels,
     *,
     streams_read: bool,
 ) -> tuple[dict[str, bool], str | None]:
-    """A ride's load from power, or a run's or a swim's from pace, for each candidate.
+    """A ride's load from power, or a run's or a swim's from pace, each side on its moving time.
 
-    With them the kind of threshold, when they were worked out on a fixed one.
+    With it the kind of threshold, when it was worked out on a fixed one.
     """
     sport = sport_by_intervals(record)
     day = _day(record)
-    our_load: Callable[[int | None], float | None]
-    their_load: float | None
     if sport == "bike" and record.device_watts:
         held = load_ftp([], day, intervals=record.ftp)
         ftp, kind = (FIXED_FTP, FTP) if held is None else (held.ftp, None)
         our_watts, their_watts = _normalized_power(ours), _normalized_power(theirs)
+        our_load = power_load(recording.moving_seconds, our_watts, ftp)
         their_load = power_load(record.moving_time, their_watts, ftp)
-
-        def our_load(moving: int | None) -> float | None:
-            return power_load(moving, our_watts, ftp)
-
     elif sport in PACED:
         pace = load_pace(sport, [], day, intervals=record.threshold_pace)
         threshold, kind = (
@@ -396,20 +377,14 @@ def _loads_agree(
                 return {}, None
             our_metres = _on_the_flat(our_metres, ours, indoor=recording.indoor)
             their_metres = _on_the_flat(their_metres, theirs, indoor=bool(record.trainer))
+        our_load = formula(recording.moving_seconds, our_metres, threshold)
         their_load = formula(record.moving_time, their_metres, threshold)
-
-        def our_load(moving: int | None) -> float | None:
-            return formula(moving, our_metres, threshold)
-
     else:
         return {}, None
 
-    agrees: dict[str, bool] = {}
-    for candidate, moving in seconds.items():
-        our_own = our_load(moving)
-        if our_own is not None and their_load is not None:
-            agrees[load_line(candidate)] = load_within(our_own, their_load)
-    return agrees, kind if agrees else None
+    if our_load is None or their_load is None:
+        return {}, None
+    return {LOAD: load_within(our_load, their_load)}, kind
 
 
 def _day(record: Activity) -> date:
