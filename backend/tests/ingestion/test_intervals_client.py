@@ -466,8 +466,11 @@ def test_rejected_key_is_an_auth_error(
 ) -> None:
     server.reply({"error": "nope"}, status=status)
 
-    with pytest.raises(IntervalsAuthError):
+    with pytest.raises(IntervalsAuthError) as error:
         client.get_athlete()
+
+    assert error.value.status_code == status
+    assert str(error.value) == f"/athlete/0: HTTP {status}, the API key was not accepted"
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 504])

@@ -6,27 +6,29 @@ For each activity of the period, one after the other, it asks Intervals.icu for 
 file and the streams, and for a pool swim's intervals. It reads the file with our own reader
 (`app.ingestion.fit`) and counts, for the bike, the run, the swim and any other sport, how many
 activities agree with what Intervals.icu says (`app.ingestion.fit_compare`). A record with no
-data is passed over. An activity Intervals.icu refuses, or a reply that cannot be read, is
-counted and the walk goes on; a refused key, the rate limit or no answer ends it, and what was
-counted so far is still printed.
+data is passed over. An activity Intervals.icu refuses, does not answer about, or answers in a
+way that cannot be read, is counted and the walk goes on. A refused key, the rate limit, or no
+answer about three activities in a row ends it, and what was counted so far is still printed.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with --env-file (the
 environment wins); no other line of that file is used, no other setting is read and no database
 is opened. It sends nothing but reads: its client is built unable to write. It is run by a
 person, since it asks for real training.
 
-It prints counts, yes or no facts as counts, names of types, of kinds of file and of channels,
-our reader's fixed reasons, and of an error only its kind and its status. It never prints a
-time, a distance, a heart rate, a power, a load, a threshold, a date, a place, a name, a device
-or an id, nor any text of Intervals.icu's or of a file, so the output can be pasted into a
-chat. Which threshold or which weighting of the heart rate is the athlete's is neither known
-nor said. How far it is goes to the standard error, apart from the result.
+It prints counts, yes or no facts as counts, names of types, of kinds of file, of channels and
+of the services the activities came from (such as GARMIN_CONNECT), our reader's fixed reasons,
+and of an error only its kind and its status. It never prints a time, a distance, a heart rate,
+a power, a load, a threshold, a date, a place, a person's name, a device or an id, nor any other
+text of Intervals.icu's or of a file, so the output can be pasted into a chat. Which
+threshold or which weighting of the heart rate is the athlete's is neither known nor said.
+How far it is goes to the standard error, apart from the result.
 
 It answers 0 when it ran through, 1 when it stopped early or a first read failed, and 2
 without a key.
 """
 
 import argparse
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -49,9 +51,11 @@ from app.ingestion.fit_compare import (
     type_by_intervals,
 )
 from app.ingestion.intervals import (
+    IntervalsAuthError,
     IntervalsClient,
     IntervalsError,
     IntervalsRequestError,
+    IntervalsUnavailable,
     IntervalsUnexpectedResponse,
 )
 from app.ingestion.schemas import Activity
@@ -63,6 +67,9 @@ DAYS = 90
 
 SPORTS = ("bike", "run", "swim", "other")
 FORMATS = ("FIT", "gzip", "ZIP", "other")
+
+# So many activities in a row with no answer, and Intervals.icu is taken to be away.
+MOST_UNANSWERED = 3
 
 type Connect = Callable[[str], IntervalsClient]
 
@@ -94,8 +101,11 @@ class _Tally:
     file_only: _BySport = field(default_factory=Counter)
     # Of every sport together.
     other_formats: Counter[str] = field(default_factory=Counter)
+    files_asked: Counter[str] = field(default_factory=Counter)
+    files_given: Counter[str] = field(default_factory=Counter)
     several_recordings: Counter[str] = field(default_factory=Counter)
     refused: Counter[str] = field(default_factory=Counter)
+    unanswered: Counter[str] = field(default_factory=Counter)
     unreadable: Counter[str] = field(default_factory=Counter)
     failures: Counter[str] = field(default_factory=Counter)
     types: Counter[str] = field(default_factory=Counter)
@@ -115,10 +125,12 @@ class _Stopped(Exception):
 
 
 def _ask[T](tally: _Tally, record: Activity, what: str, request: Callable[[], T]) -> T | None:
-    """One read about one activity: None, counted, when it is refused or cannot be read.
+    """One read about one activity: None, counted, when it brings nothing that can be read.
 
-    `what` is the end of its path. Any other error ends the walk.
+    `what` is the end of its path. A 403 is a refusal of this activity, since the key was
+    accepted when the athlete was read. A 401 and the rate limit end the walk.
     """
+    path = f"/activity/{record.id}/{what}"
     stopped: str | None = None
     try:
         return request()
@@ -126,13 +138,28 @@ def _ask[T](tally: _Tally, record: Activity, what: str, request: Callable[[], T]
         tally.refused[f"{what} HTTP {error.status_code}"] += 1
     except IntervalsUnexpectedResponse:
         tally.unreadable[what] += 1
+    except IntervalsUnavailable as error:
+        tally.unanswered[f"{what} {_no_answer(error, path)}"] += 1
     except IntervalsError as error:
-        kind = error_kind(error, f"/activity/{record.id}/{what}")
-        stopped = f"{kind}, asking for the {what} of an activity"
+        if isinstance(error, IntervalsAuthError) and error.status_code == 403:
+            tally.refused[f"{what} HTTP 403"] += 1
+        else:
+            stopped = _asking(error_kind(error, path), what)
     # Raised out here, so that the error, which names the activity, is not attached.
     if stopped is not None:
         raise _Stopped(stopped)
     return None
+
+
+def _no_answer(error: IntervalsUnavailable, path: str) -> str:
+    """The status, or the kind of failure where none came: the client's own words after the
+    path, which names the activity."""
+    said = str(error).removeprefix(f"{path}: ")
+    return said if re.fullmatch(r"HTTP \d{3}|\w+", said) else "no answer"
+
+
+def _asking(kind: str, what: str) -> str:
+    return f"{kind}, asking for the {what} of an activity"
 
 
 def _one_activity(client: IntervalsClient, record: Activity, timezone: str) -> _Tally:
@@ -145,6 +172,9 @@ def _one_activity(client: IntervalsClient, record: Activity, timezone: str) -> _
         "file",
         lambda: client.get_activity_file(record.id, max_bytes=fit.MAX_FILE_BYTES),
     )
+    source = plain_value(record.source)
+    tally.files_asked[source] += 1
+    tally.files_given[source] += bool(data)
     if not data:
         tally.no_file["file", sport] += 1
         return tally
@@ -219,6 +249,7 @@ def _report(tally: _Tally) -> list[str]:
             for form in FORMATS
         ),
         f"  none given: {_each(tally.no_file, 'file')}",
+        f"Files given, of those asked, by source: {_by_source(tally) or 'none'}",
         "Files of another format, by Intervals.icu's file_type: "
         f"{counted(tally.other_formats) or 'none'}",
         f"Files our reader read: {_each(tally.read, 'read')}",
@@ -232,6 +263,7 @@ def _report(tally: _Tally) -> list[str]:
     lines += [
         f"Files with more than one recording: {tally.several_recordings['file']}",
         f"Refused by Intervals.icu: {counted(tally.refused) or 'none'}",
+        f"Not answered by Intervals.icu: {counted(tally.unanswered) or 'none'}",
         f"Replies of Intervals.icu that could not be read: {counted(tally.unreadable) or 'none'}",
         f"Failures of our own, by kind: {counted(tally.failures) or 'none'}",
         "Agree, of those compared, by Intervals.icu's sport:",
@@ -258,6 +290,13 @@ def _report(tally: _Tally) -> list[str]:
         + ", ".join(f"{kind} {tally.fixed[kind]}" for kind in FIXED_KINDS),
     ]
     return lines
+
+
+def _by_source(tally: _Tally) -> str:
+    return ", ".join(
+        f"{source} {tally.files_given[source]} of {asked}"
+        for source, asked in sorted(tally.files_asked.items())
+    )
 
 
 def _each(counts: _BySport, name: str) -> str:
@@ -293,16 +332,23 @@ def run(
 
     records = [record for record in listed if not record.is_stub]
     total = _Tally()
-    done = 0
+    done = in_a_row = 0
     stopped: str | None = None
     for record in records:
         try:
-            total.add(_one_activity(client, record, athlete.timezone))
+            one = _one_activity(client, record, athlete.timezone)
         except _Stopped as why:
             stopped = str(why)
             break
+        total.add(one)
         done += 1
         print(f"\r{done} of {len(records)}", end="", file=progress, flush=True)
+        in_a_row = in_a_row + 1 if one.unanswered else 0
+        # After the last one there is nothing left to stop.
+        if in_a_row == MOST_UNANSWERED and done < len(records):
+            what, kind = list(one.unanswered)[-1].split(" ", 1)
+            stopped = _asking(f"IntervalsUnavailable {kind}", what)
+            break
     print(file=progress)
 
     say(f"Our reader of FIT files against Intervals.icu, the last {days} days: counts only")

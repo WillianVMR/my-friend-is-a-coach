@@ -67,7 +67,11 @@ class IntervalsNotConfigured(IntervalsError):
 
 
 class IntervalsAuthError(IntervalsError):
-    """The API key was rejected."""
+    """The API key was rejected: a 401, or a 403, as `status_code` says."""
+
+    def __init__(self, path: str, status_code: int) -> None:
+        super().__init__(f"{path}: HTTP {status_code}, the API key was not accepted")
+        self.status_code = status_code
 
 
 class IntervalsRateLimited(IntervalsError):
@@ -470,7 +474,7 @@ def _check_status(response: httpx2.Response, where: str) -> None:
     """Raise for an answer that is not a success; a 429 is handled before this."""
     status = response.status_code
     if status in (401, 403):
-        raise IntervalsAuthError(f"{where}: HTTP {status}, the API key was not accepted")
+        raise IntervalsAuthError(where, status)
     if status >= 500:
         raise IntervalsUnavailable(f"{where}: HTTP {status}")
     if status >= 400:

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 
 from app.ingestion import fit, fit_check
@@ -110,13 +111,15 @@ def zipped(name: str, data: bytes) -> bytes:
 
 
 def test_a_run_of_the_check_says_what_agrees(check: Check) -> None:
-    packed = replace(run(), file=gzip.compress(run().file))
+    by_a_watch = {"source": "INVENTED_WATCH"}
+    first = ride().saying(**by_a_watch)
+    packed = replace(run().saying(**by_a_watch), file=gzip.compress(run().file))
     another = replace(
-        ride().saying(id="i987657", type="VirtualRide", trainer=True, icu_ftp=None),
+        ride().saying(**by_a_watch, id="i987657", type="VirtualRide", trainer=True, icu_ftp=None),
         file=zipped("x.fit", ride().file),
     )
-    check.listing(ride().listed, STUB, packed.listed, swim().listed, another.listed)
-    for activity in (ride(), packed, swim(), another):
+    check.listing(first.listed, STUB, packed.listed, swim().listed, another.listed)
+    for activity in (first, packed, swim(), another):
         check.replies_of(activity)
 
     outcome = check.run()
@@ -136,11 +139,13 @@ Files, by their first bytes:
   ZIP: bike 1, run 0, swim 0, other 0
   other format: bike 0, run 0, swim 0, other 0
   none given: bike 0, run 0, swim 0, other 0
+Files given, of those asked, by source: INVENTED_WATCH 3 of 3, none 1 of 1
 Files of another format, by Intervals.icu's file_type: none
 Files our reader read: bike 2, run 1, swim 1, other 0
 Files our reader refused, by form and reason: none
 Files with more than one recording: 0
 Refused by Intervals.icu: none
+Not answered by Intervals.icu: none
 Replies of Intervals.icu that could not be read: none
 Failures of our own, by kind: none
 Agree, of those compared, by Intervals.icu's sport:
@@ -300,6 +305,27 @@ def test_days_that_cannot_be_are_refused_before_anything_is_asked(
     assert (check.keys, server.requests) == ([], [])
 
 
+def test_files_are_counted_by_the_source_of_the_activity(
+    check: Check, server: FakeIntervals
+) -> None:
+    listed = [
+        ride().saying(source=source).listed
+        for source in ("GARMIN_CONNECT", "ZWIFT", "GARMIN_CONNECT", "Invented Athlete's own")
+    ]
+    check.listing(*listed)
+    server.reply(CUT, status=403)
+    check.replies_of(ride())
+    # Bytes came back, whatever our reader makes of them.
+    server.reply(content=b"no FIT")
+    server.reply(content=b"")
+
+    outcome = check.run()
+
+    assert outcome.after("Files given, of those asked, by source") == (
+        "GARMIN_CONNECT 1 of 2, ZWIFT 1 of 1, not a plain name 0 of 1"
+    )
+
+
 # --- files that are not read --------------------------------------------------------------------
 
 
@@ -381,6 +407,8 @@ def test_a_file_over_the_limit_is_a_reply_that_could_not_be_read(
     ("reply", "label", "said"),
     [
         ({"status": 404}, "Refused by Intervals.icu", "HTTP 404 1"),
+        ({"status": 403}, "Refused by Intervals.icu", "HTTP 403 1"),
+        ({"status": 503}, "Not answered by Intervals.icu", "HTTP 503 1"),
         ({"text": "not JSON 47"}, "Replies of Intervals.icu that could not be read", "1"),
     ],
 )
@@ -457,7 +485,6 @@ def test_a_comparison_that_fails_is_counted_too(
     [
         ({"status": 401}, "IntervalsAuthError HTTP 401"),
         ({"status": 429}, "IntervalsRateLimited"),
-        ({"status": 503}, "IntervalsUnavailable HTTP 503"),
     ],
 )
 @pytest.mark.parametrize("asked", ["file", "streams"])
@@ -480,6 +507,69 @@ def test_a_run_that_stops_half_way_says_what_it_had(
     assert outcome.counts("FIT") == ["1", "0", "0", "0"]
     assert outcome.counts("start within 2 seconds") == ["1 of 1", "0 of 0", "0 of 0", "0 of 0"]
     assert outcome.after("Refused by Intervals.icu") == "none"
+
+
+def test_files_refused_one_by_one_do_not_end_the_walk(check: Check, server: FakeIntervals) -> None:
+    check.listing(*[ride().listed] * 4, run().listed)
+    for _ in range(4):
+        server.reply(CUT, status=403)
+    check.replies_of(run())
+
+    outcome = check.run()
+
+    assert outcome.code == 0
+    assert outcome.after("Refused by Intervals.icu") == "file HTTP 403 4"
+    assert outcome.counts("none given") == ["4", "0", "0", "0"]
+    assert outcome.counts("start within 2 seconds")[1] == "1 of 1"
+    assert outcome.lines[-1] == "Ran through: 5 of 5 activities"
+
+
+def test_three_activities_in_a_row_with_no_answer_end_the_walk(
+    check: Check, server: FakeIntervals
+) -> None:
+    check.listing(*[ride().listed] * 5)
+    server.fail_with(httpx2.ReadTimeout("resting HR 47"))
+    # The file came and the streams did not: with no answer all the same.
+    server.reply(content=ride().file)
+    server.reply(CUT, status=500)
+    server.reply(CUT, status=503)
+
+    outcome = check.run()
+
+    assert outcome.code == 1
+    assert outcome.after("Not answered by Intervals.icu") == (
+        "file HTTP 503 1, file ReadTimeout 1, streams HTTP 500 1"
+    )
+    # Each of the three is counted, and done.
+    assert outcome.counts("none given")[0] == "2"
+    assert outcome.counts("start within 2 seconds")[0] == "1 of 1"
+    assert outcome.lines[-1] == (
+        "Stopped early: IntervalsUnavailable HTTP 503, asking for the file of an activity,"
+        " after 3 of 5 activities"
+    )
+    assert "47" not in outcome.out + outcome.err
+
+
+@pytest.mark.parametrize("between", [200, 403])
+def test_an_activity_that_was_answered_starts_the_count_again(
+    check: Check, server: FakeIntervals, between: int
+) -> None:
+    check.listing(*[ride().listed] * 6)
+    for place in range(6):
+        if place != 2:
+            server.reply(CUT, status=503)
+        elif between == 200:
+            check.replies_of(ride())
+        else:
+            # Refused is an answer.
+            server.reply(CUT, status=between)
+
+    outcome = check.run()
+
+    # Two, an answer, and three: the last activity is reached, and nothing is left to stop.
+    assert outcome.code == 0
+    assert outcome.after("Not answered by Intervals.icu") == "file HTTP 503 5"
+    assert outcome.lines[-1] == "Ran through: 6 of 6 activities"
 
 
 @pytest.mark.parametrize("before", [0, 1])
@@ -547,7 +637,7 @@ def test_it_prints_counts_only(
 
     outcome = check.run()
 
-    assert outcome.code == 1
+    assert outcome.code == 0
     # The library of the requests names each address it asks, at INFO, as for every command of
     # ours; nothing of ours is logged, and a run of the command shows no log.
     logged = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("http"))
