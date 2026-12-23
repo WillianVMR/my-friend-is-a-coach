@@ -59,6 +59,7 @@ from app.api import (
     preferences,
     publish,
     race_day,
+    recording,
     stats,
     sync,
 )
@@ -141,6 +142,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-run.json": activities.ActivityDetail,
     # A ride read from a file the athlete uploaded, which Intervals.icu has not.
     "activity-file.json": activities.ActivityDetail,
+    # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
+    "activity-recording.json": recording.Recording,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
@@ -234,6 +237,22 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
+def test_the_recordings_example_is_one_of_12_points() -> None:
+    drawn = json.loads((_examples() / "activity-recording.json").read_text())
+
+    lists = [
+        drawn["seconds"],
+        drawn["distance_m"],
+        drawn["altitude"],
+        *(drawn[part][of] for part in ("power", "heart_rate") for of in ("mean", "highest")),
+    ]
+    assert [len(one) for one in lists] == [12] * len(lists)
+    # No more than 600 seconds: a point a second, whose mean is its highest.
+    assert drawn["point_seconds"] == 1
+    assert drawn["power"]["mean"] == drawn["power"]["highest"]
+    assert drawn["heart_rate"]["mean"] == drawn["heart_rate"]["highest"]
+
+
 @pytest.mark.parametrize(
     "screen",
     [
@@ -241,6 +260,7 @@ def test_every_example_has_a_model() -> None:
         calendar,
         activities,
         activity_files,
+        recording,
         athlete,
         goals,
         availability,

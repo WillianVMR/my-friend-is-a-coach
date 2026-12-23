@@ -881,6 +881,62 @@ export interface ActivityDetail {
   unplanned: boolean
 }
 
+/** Why an activity's recording is drawn or not. */
+export type RecordingState = 'drawn' | 'not_fetched' | 'refused' | 'none'
+
+/** Measured power as recorded, a flagged spike too, in whole watts. */
+export interface PowerDrawn {
+  mean: (number | null)[]
+  /** The highest sample of each point. */
+  highest: (number | null)[]
+  /**
+   * Where the power axis ends: the highest sample that is no spike. A point above it is
+   * drawn on the edge. Null when every sample is a spike.
+   */
+  axis_highest: number | null
+}
+
+/** Heart rate, in whole beats per minute. */
+export interface HeartRateDrawn {
+  mean: (number | null)[]
+  highest: (number | null)[]
+}
+
+/** A run's pace as recorded, in whole seconds per kilometre. */
+export interface PaceDrawn {
+  /** From each point's mean speed; null where it stood still. */
+  mean: (number | null)[]
+  /** From each point's highest speed. */
+  fastest: (number | null)[]
+  /** Where the pace axis ends on its slow side: twice the pace of the seconds that moved. */
+  axis_slowest: number
+}
+
+/**
+ * An activity's recording, thinned for its page to draw. Every list of a drawn one is as
+ * long as `seconds`, null where a point has no reading, as in a pause.
+ */
+export interface Recording {
+  state: RecordingState
+  /** Why nothing is drawn, in the server's words. Null when drawn. */
+  sentence: string | null
+  /** The stretches the stream checks flagged, as the detail gives them. Empty unless drawn. */
+  flags: FlaggedStretch[]
+  /** What one point stands for. 1 unless drawn. */
+  point_seconds: number
+  /** Where each point starts on the recording's clock, pauses included. */
+  seconds: number[]
+  /** Whole metres reached by the end of each point. */
+  distance_m: (number | null)[] | null
+  /** Only on a ride whose power was measured. */
+  power: PowerDrawn | null
+  heart_rate: HeartRateDrawn | null
+  /** Only on a run. */
+  pace: PaceDrawn | null
+  /** Whole metres, the mean of each point. Null on a swim and indoors. */
+  altitude: (number | null)[] | null
+}
+
 /** The planned session an activity carried out, as the activity's page shows it. */
 export interface ActivityPlanned extends MatchJudged {
   session_id: string

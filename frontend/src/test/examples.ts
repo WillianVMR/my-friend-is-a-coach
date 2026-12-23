@@ -40,6 +40,7 @@ import type {
   PublishRun,
   PublishStatus,
   RaceDay,
+  Recording,
   SessionOutside,
   StreamsBatch,
   SyncRun,
@@ -52,6 +53,7 @@ import type {
   WeekHistory,
 } from '../api/types'
 import activityFile from './examples/activity-file.json'
+import activityRecording from './examples/activity-recording.json'
 import activityRun from './examples/activity-run.json'
 import activity from './examples/activity.json'
 import adaptationPlanning from './examples/adaptation-planning.json'
@@ -152,6 +154,7 @@ const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
+const checkedActivityRecording: AsJson<Recording> = activityRecording
 const checkedFileStored: AsJson<FileStored> = fileStored
 const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
@@ -229,6 +232,8 @@ export const activityExample = checkedActivity as ActivityDetail
 export const activityRunExample = checkedActivityRun as ActivityDetail
 /** An outdoor ride read from a file the athlete uploaded, which Intervals.icu has not. */
 export const activityFileExample = checkedActivityFile as ActivityDetail
+/** The first seconds of a ride outdoors, with a stretch flagged as a power spike. */
+export const activityRecordingExample = checkedActivityRecording as Recording
 /** What a file of a ride and a run became, the run being another recording of one here. */
 export const fileStoredExample = checkedFileStored as FileStored
 export const profileExample = checkedProfile as Profile
