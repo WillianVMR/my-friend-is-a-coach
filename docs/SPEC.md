@@ -2780,8 +2780,10 @@ decided by the athlete with the plan of step 5 of stage 3).
     that count (`Activity.counts`). The hours are each one's moving time, or the time from
     start to finish where there is none (`duration` in `app/athlete/week.py`), and the
     load is the one it brings (`load_brought`, 8.9).
-  - With no week, or no activity in any week read, Volume says "Nothing to show yet.
-    Import your history from Intervals.icu first." in place of its choices and its chart.
+  - Before the first sync Volume says "Nothing to show yet. Import your history from
+    Intervals.icu first." alone. With weeks and no activity in any week read, it says "No
+    activity in this period." under the choice of period, which stays so that a longer one
+    can be asked.
   - **Sessions done as planned** counts the planned sessions that stand in each generated
     week, all of them or the key sessions alone, by the class the matching gives each
     (13.1). It judges nothing itself. A bar stacks, from the baseline up, Done as planned,
