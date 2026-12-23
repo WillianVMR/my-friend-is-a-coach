@@ -107,7 +107,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D1 | Where numbers come from | Deterministic code (rules and formulas) produces every derived number. Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths (10.2, "The week brief as built"). Since step C3 of the coach (decided by the athlete on 2026-12-08) the coach may draft a week's brief, which the code checks and builds the same way, and the athlete generates the week from the draft (15.1, 15.2). Since step C4 of the coach (decided by the athlete on 2026-12-11, below) the coach decides a session's structure: how many sessions, their days and times, sport and environment, every step (kind, length in seconds or a swim's metres, intensity as a range of a share of FTP, LTHR or threshold speed, or of seconds per 100 m added to CSS), repeats, the title and a short purpose; code still produces every derived number: watts, paces and beats from the thresholds, each session's load, zones, category, key and reason, the week's totals, fitness, and the checks (10.2, "A session the coach wrote") | Testable, auditable, reproducible; the structure of a session is a coach's judgment, and arithmetic is never the model's |
 | D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1); since step C4 of the coach also write the sessions of the week Generate makes now, a whole week or a change, as a draft, and since 2026-12-15 (decided by the athlete) those of the week under way once it is made, its days gone by and locked sessions kept (15.3); since step 9 of stage 4 also a change of a generated week through the editor's own commands, previewed by the editor (15.1). It stores nothing itself: the athlete accepts a draft on its card (15.1, 15.2) | The LLM never states a derived number of its own: a watt, a pace, a load or a total is worked out by code and given back in the draft's answer (15.2, 15.4). What cannot exist is refused; every week rule a written week breaks is a warning the athlete accepts with the draft (D15; 10.2, "A session the coach wrote"). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
-| D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
+| D4 | Data hub | Intervals.icu, and FIT files the athlete uploads (7.7). Decided by the athlete on 2026-12-23, by approving the plan of step G4 of the Garmin connection; until then Intervals.icu alone, for both input and output. It stays the only output | One integration covers Garmin, Zwift and Polar; a file still brings a workout in on the day Garmin's data stops arriving there (R20) |
 | D5 | Users | Single user, all data athlete-scoped. Since step D1 of stage 5 (the athlete's pick of 2026-12-18: the groundwork for more than one user, no sign-up page) accounts are declared in the host's environment, the owner's as before and others beside it, and each is bound to its own athlete (5.6, 6), the only one its routes read and change | Simple now, cheap to extend |
 | D6 | Languages | Python backend; TypeScript + React frontend | Best data and LLM ecosystem; chosen by the author |
 | D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis; `anthropic` for the coach's provider (5.2, step C1 of the coach) | *Proposed, open to change*; `anthropic` approved by the athlete on 2026-12-08 |
@@ -1473,6 +1473,17 @@ panel over the month, and the Calendar stays marked in the navigation.
   Intervals.icu.
 - An activity that is gone from Intervals.icu has no page: asking for it says
   that there is no such activity.
+
+**The page of an uploaded activity** (7.7; step G4 of the Garmin connection) is the same
+page, with these differences:
+
+- It says "From a file you uploaded", and has no link to Intervals.icu.
+- A FIT file holds no name, so it is "Untitled", there and on the Calendar.
+- With no load it says: "No load yet. An uploaded recording needs your own thresholds. A
+  load from heart rate also needs your weighting and the day's resting heart rate." (8.5)
+- **Remove this upload** asks first: "Remove this upload? It is erased here. You can
+  upload the file again." Then the Calendar opens on the activity's day.
+- Which recording counts is chosen as for any two copies (below).
 
 **Which recording counts** (7.3) is said on that page.
 
@@ -2857,6 +2868,25 @@ for the owner's account and while a Garmin key is set on the server (`garmin` of
   requests", "no usable answer", "an unexpected answer (404)" with its status, and "the
   server stopped before the answer".
 - The counts and the order are the server's.
+
+**Built** (step G4 of the Garmin connection, 2026-12-23): the section **Files**, after
+Intervals.icu, where every account adds workouts from FIT files (7.7).
+
+- It says: "Add a workout from a FIT file, such as one exported from Garmin Connect. The
+  file itself is not kept, and neither is where you were."
+- **Choose FIT files** takes one or several. The chooser hides no file, since a phone may
+  not know the extension: what a file is, is the server's to say.
+- The files go by themselves, one after another, and each has a line of its own:
+  "Waiting.", "Reading…", then what became of it.
+- What became of it is said for each activity of the file, with a link to its page that
+  names its type and day: "Added.", "Added, not counted: another recording of this workout
+  is." or "Already here." When numbers are still to be worked out, "Some numbers follow at
+  the next sync."
+- A file refused shows the server's sentence and **Try again**.
+- Leaving the screen sends no further file. The one on its way may still be stored.
+- The same file twice writes nothing, so a sleeping server is waited for (5.4). After the
+  last file the screens that show loads, the sync's status and what the training shows of
+  the thresholds ask again.
 
 **Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
 own under the connection. Since step 1 of stage 3 the Profile section stands
@@ -4684,9 +4714,9 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row for each athlete, made by the first sync of its account (5.6, 7.2). The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
 | `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved, the language chosen for it (`language`, text: `en`, `pt` or `es`, empty until one is chosen) | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6), but for the key's columns and the language, below. The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here. `language` came with migration 0042 (step 1 of the languages, D23, 2026-12-22), a nullable column with no row changed, which the code before it ignores; the table holds that it is one of the three codes (`ck_account_language`), and only `PUT /language` writes it (16) |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
+| `activity` | where it came from (`origin`: `intervals` or `file`), its Intervals.icu id (`intervals_id`) or an upload's own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of the two words (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and an upload none (`ck_activity_origin_intervals_id`), that an upload has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
-| `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4) |
+| `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
@@ -4797,7 +4827,7 @@ about 10 bytes per sample once compressed: 35 kB for an hour recorded once a sec
 Ten hours a week is under 20 MB a year, which fits the 1 GB limit for decades. Float64
 was chosen over smaller encodings because it keeps every number exactly as the API
 sent it and the saving would be a few megabytes a year. Raw streams can always be
-fetched again from Intervals.icu.
+fetched again from Intervals.icu, but for an upload's: only the athlete has its file (7.7).
 
 ---
 
@@ -5012,6 +5042,10 @@ system correct.
     mark more than 10 activities and more than a quarter of those stored for its
     window, it writes nothing. A history import is held to more than that (see
     Backfill below).
+  - Only an activity whose origin is Intervals.icu can be missing from it (step G4 of
+    the Garmin connection, 7.7). An upload is never marked deleted, not even by a reply
+    with no activity in it, and is not counted among the missing or the stored of a
+    guard. Nor are its streams and laps ever asked for.
   - Nobody is asked to confirm a sync, and a sync has no way to accept deletions.
     So the refusal is kept as the reason of the last failed attempt, in its
     sentence and as what it found: how many stored activities are missing, of how
@@ -5185,10 +5219,13 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    - A recording the athlete calls no copy (item 5) is linked to nothing, and does
      not link two others either.
 2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
-   indoors with measured power), the file with heart rate, the longer recording, the
-   earlier arrival at Intervals.icu. With nothing left to tell two copies apart, the
-   one stored first. Before all of it comes the recording the athlete chose
-   (item 5).
+   indoors with measured power), the file with heart rate, Intervals.icu's copy before
+   an uploaded one (7.7), the longer recording, the earlier arrival at Intervals.icu, or
+   here for an upload. With nothing left to tell two copies apart, the one stored first.
+   Before all of it comes the recording the athlete chose (item 5).
+   - Intervals.icu's copy comes before the length (step G4 of the Garmin connection), so
+     that a file that ends a second later moves no total. It comes after trainer power and
+     heart rate, because what a recording holds matters more than where it is from.
 3. **Storage:** both rows are kept and share a `dedup_group_id`, which is the id of
    the copy stored first; among them only the canonical one has `is_canonical = true`.
    An activity with no copy is canonical and in no group. Load, curves and compliance
@@ -5396,10 +5433,10 @@ no imitation of Garmin's application or client.
 ### 7.6 Reading a recording's file (step G3)
 
 A watch and Zwift write a recording as a FIT file. Step G3 (2026-12-23) reads one into the
-numbers the application already uses. **Nothing uses the reader yet**: it is called by the
-check below alone, nothing it reads is stored, and nothing on a screen changes. Storing is
-step G4. The reader is `app/ingestion/fit.py`, pure: bytes in, no database, no settings, no
-log, and nothing written to disk.
+numbers the application already uses. Since step G4 a file the athlete uploads goes through
+it and is stored (7.7); the check below calls it too, and stores nothing. The reader is
+`app/ingestion/fit.py`, pure: bytes in, no database, no settings, no log, and nothing
+written to disk.
 
 **What is read.** The file's type and device; each sport's start, sport and sub-sport, its
 times, distance, average heart rate and power, and the length of the pool; the laps and the
@@ -5413,7 +5450,7 @@ cannot be read is refused whole, with one of six reasons and nothing of the file
 
 | Reason | When |
 |---|---|
-| `too_large` | Over 25 MB as given, or over 50 MB once unpacked; the rest is left packed |
+| `too_large` | Over 25 MB as given, or over 50 MB once unpacked, or over what the caller allows (`max_unpacked`), packed or not; the rest is left packed. An upload allows 10 MB (7.7) |
 | `not_one_file` | A ZIP with no FIT or with several; two FIT files one after the other |
 | `not_fit` | Anything else, an empty file, a GPX and a TCX included |
 | `damaged` | A wrong checksum, a file cut short, a broken gzip or ZIP, or one with a password |
@@ -5500,6 +5537,90 @@ the moving time on 32 of 32 rides, 4 of 5 runs, 42 of 42 swims and 15 of 16 of o
 Every load that could be compared agreed. The laps were as in the second run. It confirms that
 the reader does what the second run settled, and is no new evidence for the rules: the
 activities are the same.
+
+### 7.7 Uploading a file (step G4)
+
+An athlete chooses a FIT file on Settings (4.4), and its workout is stored with its numbers
+and counted once. Every account can, each into its own training. Built on 2026-12-23. It is a
+second origin beside Intervals.icu (D4): `origin` is `intervals` or `file`
+(`app/ingestion/origin.py`, 6).
+
+**The request.** `POST /activities/files` (16), whose body is the file itself: a FIT, or a
+gzip or a ZIP with one inside, as Garmin's "Export Original" gives.
+
+- **At most 10 MB**, as sent and once unpacked. The body is read piece by piece and stops
+  there, and one whose length says more is not read at all.
+- **Why 10.** Reading takes about 27 times the file's size in memory. Measured with invented
+  files on a Mac: 38 MB at the peak for 5 hours, 91 MB for 30, and 241 MB for 100 hours, a
+  file of 7.6 MB. Render's free server has 512 MB in all (R467).
+- **One file is read at a time**, whoever's it is, for the same memory, by a lock of the
+  process (R468). No database session is open meanwhile.
+- **Time.** Reading a ride of 5 hours took about 12 seconds when held to what Render's free
+  plan gives, measured on the same Mac.
+
+**What a file is known by.** The SHA-256 of the unpacked FIT, and each recording by its place
+in the file. So the same file, plain or packed, is one activity, and sent twice it writes
+nothing and answers what it already became. A file exported anew with other bytes is another
+file, set aside as a copy (7.3).
+
+**Whole or nothing.** A file with several sports, such as a triathlon's, becomes one activity
+a sport, all in one transaction, or none. A sport removed since comes back alone when the file
+is sent again.
+
+**What is stored** (`store_recording`, `app/ingestion/recordings.py`): the start, day, sport
+and type, moving and elapsed time, distance, average power and heart rate, indoors, measured
+power, the device, the pool's length, the channels of 6 and a pool swim's laps, their times in
+whole seconds. What only Intervals.icu gives stays empty.
+
+**What is not.** The file, its name and any position. The screen sends the bytes without the
+name, the server reads them in memory and throws them away, and nothing of them is in a table,
+a log, an error or on a disk.
+
+**What is refused**, having stored nothing:
+
+| When | Status | Sentence |
+|---|---|---|
+| `too_large` (7.6), over 10 MB here | 422 | This file is too large |
+| `not_one_file` | 422 | This holds no FIT file, or more than one. Choose one FIT file |
+| `not_fit` | 422 | This is not a FIT file |
+| `damaged` | 422 | This file is damaged and could not be read |
+| `not_an_activity` | 422 | This FIT file is not a recorded activity |
+| `no_recording` | 422 | This file holds no recording |
+| A recording starts more than 24 hours from now | 422 | This recording starts in the future. Check the clock of the device |
+| The account has no athlete yet | 409 | Sync with Intervals.icu once before you add a file |
+| A sync is running | 409 | The sync's own sentence (16) |
+
+A clock that is years behind is not refused: the activity is stored on the day the file says,
+and can be removed. These sentences are in English in every language until the step of the
+languages that words Settings (R439).
+
+**What follows**, before the answer, when something new was stored: the copies are marked over
+the whole history (7.3), in the same transaction, under the sync's lock; then one batch of our
+numbers, the loads and the daily series, as after a sync (8.9). Nothing is asked of
+Intervals.icu. Numbers left over, when the batch was full or another was running, are worked
+out at the next sync.
+
+**Beside Intervals.icu's copy** the upload is set aside and no total moves (7.3), whichever of
+the two came first. When that copy goes away the upload counts. So a workout is only gone when
+it is deleted there and removed here (R466).
+
+- **Load.** An upload has none of Intervals.icu's to fall back on (8.5).
+- **Laps** are stored and never read for the CSS (8.4), since their times differ from
+  Intervals.icu's and nobody knows why yet (R457). They are stored because the file is not
+  kept, and laps left out now would be lost.
+- **The comparisons with Intervals.icu** (8.8) leave uploads out: they have none of its
+  figures. The stored series, and every screen that shows it, holds those that count.
+- A swim whose chest strap hands its heart rate over afterwards has none in its upload
+  (R455).
+
+**Removing one.** `DELETE /activities/{id}` (16) erases an upload for good, with its samples,
+laps, flags, curves and what was said of its copies. It takes the sync's lock and waits for
+the numbers and the loads being worked out; then the copies are marked again and the daily
+series is rebuilt. The file can be uploaded again. An activity of Intervals.icu's is never
+erased here: it is deleted there.
+
+**Left out:** GPX and TCX files, keeping the file, a whole history at once, naming or editing
+an upload, and fetching from Garmin (step G5).
 
 ---
 
@@ -5960,6 +6081,8 @@ not kept (decided by the athlete on 2026-12-06, step 2 of stage 3).
   tolerances of the laps probe, which the athlete's counts were made with. Open water
   has no laps. The athlete's probe of 2026-12-21 (counts only): 20 work laps of
   exactly 400 m and 31 of exactly 200 m in 40 pool swims of 90 days.
+  Only Intervals.icu's swims: an upload's laps are never read (step G4 of the Garmin
+  connection, 7.7, R457).
 - **The two laps**: the fastest of each distance by moving time, a tie going to the
   later swim. Each is taken in whole seconds, a half going up, as a test time is typed
   (a ruling of the writer).
@@ -6360,6 +6483,17 @@ decided, unless it says it is a ruling of step 4 of stage 3.
   Intervals.icu's load. Raising the formulas' version sends every activity with
   streams through the pass again; until its turn comes a ride with power brings
   Intervals.icu's load, as after any raise (8.9).
+
+**An uploaded activity** (step G4 of the Garmin connection, 2026-12-23; 7.7) goes by the
+same rules and carries no threshold, no heart rate and no load of Intervals.icu's. So what
+falls back on Intervals.icu's has nothing to fall back on:
+
+- A load from power needs the athlete's own FTP on that day, and one from pace the athlete's
+  own threshold pace or CSS.
+- A load from heart rate needs the athlete's own LTHR and maximum heart rate on that day,
+  the weighting, and that day's resting heart rate, which comes with the wellness day.
+- Without them the upload has no load and brings nothing to the daily series. Confirming a
+  threshold that holds from its day on, or choosing the weighting, gives it one.
 
 ### 8.6 Fitness, fatigue and form
 
@@ -17743,7 +17877,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -17893,6 +18027,26 @@ back. It answers with the activity's detail as it is after the choice, which als
 says what was chosen. The same choice twice leaves things as they are, so it is
 safe to send again. It answers 404 for an activity that is gone, and 409 while a
 sync runs.
+
+**`POST /activities/files`** (step G4 of the Garmin connection, 2026-12-23; 7.7) takes one
+file as the raw body, `application/octet-stream`, at most 10 MB. It answers 200 with:
+
+- `activities`, one for each sport of the file, in the order they started, each with `id`,
+  `day` (on the athlete's calendar), `type`, `created` (false when this very file was already
+  here) and `counts` (false when another recording of the workout counts);
+- `numbers_pending`, how many of the athlete's activities still wait for their numbers.
+
+It is safe to send again. It answers 422 or 409 with the sentences of 7.7, 409 "A sync is
+already running" among them, having stored nothing.
+
+**`DELETE /activities/{id}`** (the same step) erases an upload and answers 204 with no body.
+It answers 409 for an activity of Intervals.icu's, "This activity comes from Intervals.icu.
+Delete it there", and while a sync runs; and 404 for one that is not there, another
+athlete's included, with the sentence of `GET /activities/{id}`.
+
+Since that step the detail has `origin`, `intervals` or `file`, and `intervals_id` is null
+for an upload, there and on each activity of `GET /calendar`. No tool of the coach names
+either.
 
 **`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
 `timezone`, the time zone the last sync copied from Intervals.icu's profile, and
@@ -25890,7 +26044,7 @@ Begun after stage 5 and outside its list, because Intervals.icu may stop passing
 Garmin's data (R20). The plan, five steps, was approved by the athlete on 2026-12-22 as
 written: G1, an empty reply never erases stored data; G2, whether Garmin lets our server
 in; G3, a reader of FIT files; G4, uploading a file, and activities with a second origin;
-G5, fetching from Garmin. D4 is reopened in G4 and stands until then.
+G5, fetching from Garmin. D4 was reopened and rewritten in G4 (2).
 
 **Step G1** was built on 2026-12-22 and merged by the athlete that day as pull request 110:
 empty wellness values, streams and laps no longer erase what is stored, a record with no
@@ -25915,6 +26069,20 @@ reader (`app/ingestion/fit.py`), the call for an original file (7.1), and the ch
 runs (`app/ingestion/fit_check.py`, `app/ingestion/fit_compare.py`), all in 7.6. No migration,
 no route and no screen. The times by sport and two types were settled by the athlete's first
 two runs, and a third confirmed them. Risks R454 to R457. No test reaches Intervals.icu, and every file of a test is invented.
+
+**Step G4, uploading a file.** Approved by the athlete on 2026-12-23 as written, with four
+picks: a pool swim's laps are stored and do not propose a CSS; an upload is removed for good,
+after a question; the place is a section Files on Settings; and every account may upload.
+Built from that day on `garmin/file-upload`: where an activity came from (migration 0044, 6),
+storing a recording (`app/ingestion/recordings.py`), the two routes
+(`app/api/activity_files.py`, `app/api/activities.py`, 16), an upload beside Intervals.icu's
+copy (7.3, 8.4) and the section Files (4.4), all under 7.7. D4 is rewritten (2). Risks R466 to
+R469; R455 and R457 stay open. Every file of a test is invented.
+
+**TO BE RECORDED, step G4 is not closed:** the page of an uploaded activity (4.1) once it is
+built; the checker's runs, the whole backend suite with its database-free part and the
+frontend's checks; and, after the merge, the athlete's upload of one file from Garmin Connect
+whose workout is already here, which should say "Added, not counted".
 
 ---
 
@@ -26314,3 +26482,7 @@ two runs, and a third confirmed them. Risks R454 to R457. No test reaches Interv
 | R455 | A chest strap may hand its heart rate to the watch after a swim, in messages of their own, which the reader does not read (7.6, step G3 of the Garmin connection) | Such a swim would have no heart rate from its file, and so no heart-rate load | Open. The check counts a heart rate that only Intervals.icu's streams have. Read the messages if a file ever becomes the source and the count is not zero |
 | R456 | A recording's moving time is chosen by agreement with Intervals.icu, whose rule for gaps is not published (7.6, step G3 of the Garmin connection). For a run it rests on 5 runs, and the rule taken misses one of them | The rule may be wrong for runs, and a run's load follows its moving time | Open: the cause of the miss is not known. The check keeps a line for each other way to count it. Run it again when there are more runs, and change the choice if another agrees more often |
 | R457 | A pool swim's lap times from the file are more than a second shorter than Intervals.icu's on 102 of 166 work laps, 6 of them by more than 5%, whichever of five ways a lap is timed (7.6, step G3 of the Garmin connection) | The CSS from laps (8.4) reads Intervals.icu's times. If a file ever becomes the source of the laps, the same swims would give other times and may give another CSS | Open: the cause is not known, nor which of the two is right. Nothing reads a file's laps today. Settle it before anything does |
+| R466 | A workout deleted at Intervals.icu comes back when an upload of it is stored here: the upload was set aside, and counts once the other is gone (7.3, 7.7, step G4 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: it is what an upload is for if Garmin's data stops (R20). To be rid of a workout, delete it there and remove the upload here |
+| R467 | Reading a FIT file takes about 27 times its size in memory, measured on a Mac with invented files and never on the server (7.7, step G4 of the Garmin connection) | A file near 10 MB takes about half of the 512 MB Render's free server has. Were it to run out, the service would restart, and whatever it was answering would be lost | The limit of 10 MB and one reading at a time. **Verify** on the server. A lower limit is one constant, `LARGEST_FILE_BYTES` in `app/api/activity_files.py` |
+| R468 | One reading of a file at a time is a lock in the process's memory, so it rests on the service running one process, as the coach's turns do (5.4, 7.7, step G4 of the Garmin connection) | With two processes two files would be read at once, and their memory added up (R467). Bodies being received are not under the lock, at most 10 MB each | Open. The test that fails when the image's command names `--workers` holds it (5.4) |
+| R469 | An upload the athlete chose to count, or that alone has a heart rate, sets Intervals.icu's copy aside (7.3, 7.7, step G4 of the Garmin connection) | That workout is then in neither the CSS from laps (8.4) nor the comparisons with Intervals.icu (8.8), which read Intervals.icu's copies that count, and the compared days miss its load | Left as it is: a copy set aside is left out in the same way between two copies of Intervals.icu's. Letting the rules decide again brings a chosen one back |

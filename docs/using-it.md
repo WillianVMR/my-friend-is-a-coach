@@ -112,6 +112,36 @@ stored for its period as deleted, it changes nothing. It has nobody to ask, so e
 sync is refused until the reply is whole again or an import accepts the deletions.
 Settings shows the refusal with its period and days, and leads to Import history.
 
+## A workout from a file
+
+You can also add a workout from its own file, the one your watch recorded. It is useful when
+a workout did not arrive through Intervals.icu.
+
+**Get the file from Garmin Connect.** On a computer, open the activity in Garmin Connect on
+the web and look in the menu of its page, a gear or three dots, for **Export Original** or a
+similar name. It downloads a ZIP file. Leave it as it is: there is no need to open it. An
+export as GPX or TCX does not work here.
+
+**Add it here.** Open **Settings**, go to **Files**, press **Choose FIT files** and choose
+one or several. They are read one after another, and a long one takes a while. Each then says
+what became of it:
+
+- **Added.** The workout is in and counts.
+- **Added, not counted: another recording of this workout is.** You already have this workout,
+  usually from Intervals.icu. Both are kept, and only one counts, so your totals stay right.
+  To count the other one, open its page ([below](#duplicates)).
+- **Already here.** You added this very file before. Nothing changed.
+
+The day beside it leads to the workout. The file is not kept, and neither is where you were. A
+file has no name for the workout, so it shows as "Untitled". Files over 10 MB are not taken.
+
+**Its load.** An added workout needs your own thresholds for a load. A load from heart rate
+also needs your heart-rate weighting and that day's resting heart rate.
+
+**Remove one.** Open its page and press **Remove this upload**. It is erased here, and you can
+add the file again. To be rid of a workout that is also in Intervals.icu, delete it there too:
+otherwise the one that is left counts.
+
 ## Duplicates
 
 The same workout can arrive twice: a trainer ride recorded by Zwift and by the watch,
