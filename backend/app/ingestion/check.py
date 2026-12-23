@@ -435,7 +435,7 @@ def run_laps(client: IntervalsClient, *, today: date, out: TextIO) -> None:
             refused[error_kind(error, path)] += 1
 
     print(f"Pool swims' intervals, the last {LAPS_DAYS} days", file=out)
-    said_refused = f" ({_counted(refused)})" if refused else ""
+    said_refused = f" ({counted(refused)})" if refused else ""
     print(
         f"Swims: {len(swims)}, pool swims {len(pool)}; asked {len(asked)}, "
         f"answered {len(answered)}, refused {sum(refused.values())}{said_refused}",
@@ -469,9 +469,9 @@ def run_laps(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     )
     print(f"Interval fields with a value: {_names(fields)}", file=out)
     types = Counter(
-        _plain_value(interval.type) for _, answer in answered for interval in answer.icu_intervals
+        plain_value(interval.type) for _, answer in answered for interval in answer.icu_intervals
     )
-    print(f"Intervals by type: {_counted(types) or 'none'}", file=out)
+    print(f"Intervals by type: {counted(types) or 'none'}", file=out)
 
     with_intervals = [fact for fact in facts if fact.intervals > 0]
     print(f"Of the {len(with_intervals)} swims answered with at least one interval:", file=out)
@@ -609,14 +609,14 @@ def _held_not_a_number(value: object) -> bool:
     return value is not None and not _a_number(value)
 
 
-def _plain_value(value: str | None) -> str:
+def plain_value(value: str | None) -> str:
     """A value of a field, such as an interval's type, printed only if it is a plain name."""
     if value is None:
         return "none"
     return value if _PLAIN_NAME.fullmatch(value) else "not a plain name"
 
 
-def _counted(counts: Counter[str]) -> str:
+def counted(counts: Counter[str]) -> str:
     return ", ".join(f"{name} {count}" for name, count in sorted(counts.items()))
 
 

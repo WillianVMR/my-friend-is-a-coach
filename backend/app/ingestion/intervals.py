@@ -67,7 +67,11 @@ class IntervalsNotConfigured(IntervalsError):
 
 
 class IntervalsAuthError(IntervalsError):
-    """The API key was rejected."""
+    """The API key was rejected: a 401, or a 403, as `status_code` says."""
+
+    def __init__(self, path: str, status_code: int) -> None:
+        super().__init__(f"{path}: HTTP {status_code}, the API key was not accepted")
+        self.status_code = status_code
 
 
 class IntervalsRateLimited(IntervalsError):
@@ -225,6 +229,23 @@ class IntervalsClient:
         path = f"/activity/{activity_id}/intervals"
         return _parse(_INTERVALS, self._get(path), path)
 
+    def get_activity_file(self, activity_id: str, *, max_bytes: int) -> bytes:
+        """The file one activity came from, as Intervals.icu gives it back.
+
+        A plain FIT each time so far, on 97 activities of Garmin's and Zwift's (spec
+        7.1); another format was not seen and may come. A file longer than `max_bytes`, counted
+        after any packing made for the way here, is not read to its end and is
+        IntervalsUnexpectedResponse, as is any success but a 200.
+        """
+        path = f"/activity/{activity_id}/file"
+        response = self._read(path, accept="*/*", stream=True)
+        try:
+            if response.status_code != 200:
+                raise IntervalsUnexpectedResponse(f"{path}: HTTP {response.status_code}")
+            return _up_to(max_bytes, response, path)
+        finally:
+            response.close()
+
     def list_activity_power_curves(
         self, athlete_id: str, *, oldest: date, newest: date, secs: Sequence[int]
     ) -> ActivityPowerCurves:
@@ -356,18 +377,37 @@ class IntervalsClient:
     # --- transport ---------------------------------------------------------------
 
     def _get(self, path: str, params: Mapping[str, str] | None = None) -> Any:
-        """A read. On a 429 with a short wait it waits and asks once more."""
-        response = self._send("GET", path, params=params)
+        """A read of a JSON reply."""
+        return _json(self._read(path, params), path)
+
+    def _read(
+        self,
+        path: str,
+        params: Mapping[str, str] | None = None,
+        *,
+        accept: str | None = None,
+        stream: bool = False,
+    ) -> httpx2.Response:
+        """A read. On a 429 with a short wait it waits and asks once more.
+
+        With `stream` the reply's body is still to be read, and the caller closes the
+        reply; one that ends in an error here is closed here.
+        """
+        response = self._send("GET", path, params=params, accept=accept, stream=stream)
         if response.status_code == 429:
+            response.close()
             wait = _retry_after_seconds(response)
             if wait is None or wait > self._max_wait_seconds:
                 raise IntervalsRateLimited(path, wait)
             self._sleep(wait)
-            response = self._send("GET", path, params=params)
+            response = self._send("GET", path, params=params, accept=accept, stream=stream)
             if response.status_code == 429:
+                response.close()
                 raise IntervalsRateLimited(path, _retry_after_seconds(response))
+        if response.status_code >= 400:
+            response.close()
         _check_status(response, path)
-        return _json(response, path)
+        return response
 
     def _write(
         self,
@@ -402,6 +442,8 @@ class IntervalsClient:
         *,
         params: Mapping[str, str] | None = None,
         body: Any = None,
+        accept: str | None = None,
+        stream: bool = False,
     ) -> httpx2.Response:
         # A read's errors name the path alone, as they always have: the sync stores
         # them as its last failure. A write's name the method as well.
@@ -412,7 +454,14 @@ class IntervalsClient:
         # applied. Only the class's name is kept, raised after the `except` block.
         failure: str | None = None
         try:
-            response = self._http.request(method, path, params=params, json=body)
+            request = self._http.build_request(
+                method,
+                path,
+                params=params,
+                json=body,
+                headers=None if accept is None else {"Accept": accept},
+            )
+            response = self._http.send(request, stream=stream)
         except httpx2.RequestError as error:
             failure = type(error).__name__
         if failure is not None:
@@ -425,11 +474,32 @@ def _check_status(response: httpx2.Response, where: str) -> None:
     """Raise for an answer that is not a success; a 429 is handled before this."""
     status = response.status_code
     if status in (401, 403):
-        raise IntervalsAuthError(f"{where}: HTTP {status}, the API key was not accepted")
+        raise IntervalsAuthError(where, status)
     if status >= 500:
         raise IntervalsUnavailable(f"{where}: HTTP {status}")
     if status >= 400:
         raise IntervalsRequestError(where, status)
+
+
+def _up_to(max_bytes: int, response: httpx2.Response, where: str) -> bytes:
+    """The body of a reply still to be read, in pieces, and never more than `max_bytes`."""
+    pieces: list[bytes] = []
+    size = 0
+    failure: str | None = None
+    try:
+        for piece in response.iter_bytes():
+            size += len(piece)
+            if size > max_bytes:
+                break
+            pieces.append(piece)
+    except httpx2.RequestError as error:
+        # Cut on its way, or packed in a way that cannot be undone.
+        failure = type(error).__name__
+    if failure is not None:
+        raise IntervalsUnavailable(f"{where}: {failure}")
+    if size > max_bytes:
+        raise IntervalsUnexpectedResponse(f"{where}: the file is over {max_bytes} bytes")
+    return b"".join(pieces)
 
 
 def _json(response: httpx2.Response, where: str) -> Any:
