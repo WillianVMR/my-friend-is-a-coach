@@ -4865,7 +4865,7 @@ account, so that case stays marked **Verify**.
 | Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). An activity also carries Intervals.icu's heart-rate load, `hr_load`, and the LTHR, maximum heart rate and resting heart rate it was worked out with, `lthr`, `athlete_max_hr` and `icu_resting_hr`; on the local copy read on 2026-12-07 all four are JSON numbers where present, and `hr_load_type` is `HRSS` on every activity with a heart-rate load. Since step 4 of stage 3 the sync keeps the four, where they are JSON numbers, as `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr` (6, 8.5, 8.8); anything else there, text or nothing, is kept as nothing. A run also carries Intervals.icu's grade-adjusted pace, `gap`; since step A1 of stage 5 the sync keeps it, where it is a JSON number, as `intervals_gap` (6, 8.3). Its unit is not documented: **Verify**. The measuring command of 8.3 prints, as counts, where its values lie against each run's own average speed read as metres per second, seconds per kilometre and minutes per kilometre, and reads it as metres per second, the unit of the record's other speeds, until that is settled. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
 | Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18). An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers; the sync stores `pool_length` as `pool_length_m` (6). **Settled on 2026-12-18** by the athlete's run of `check --laps` (below), counts only: of 42 swims in 90 days, 40 pool swims, all 40 answered and none refused; the record carried `pool_length` on 40, `lengths` on 39 and `icu_lap_count` on 40, as numbers; a swim had one interval on 3, 2 to 5 on 16, 6 to 20 on 15 and 21 to 60 on 6; 190 intervals were `WORK` and 177 `RECOVERY`; as many intervals as `icu_lap_count` on 29 of 40, as many as `lengths` on 0 of 39; every interval carried a distance on 3 swims of 40, every moving time was above zero on 40 of 40; an interval of 200 m or longer on 30 swims, of 400 m or longer on 24. So a pool swim's intervals are its sets and its rests, on most swims the device's own laps, never its lengths. Since step A3 they are stored as given (`activity_lap`, 6; 7.2). Whether a work interval's distance is a whole number of pool lengths, a **Verify** then, was answered by the probe's further questions: 177 of 182 were (R361, R418) |
-| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
+| Original file | `GET /activity/{id}/file` | The file the activity was made from. Asked by the check of 7.6 alone. The run of 2026-12-23, counts only: it answered for 97 of 97 activities of 90 days, 66 from Garmin and 31 from Zwift, and every one was a plain FIT as the client hands it over, not a gzip; whether the reply is packed on its way was not looked at. The client's method is `get_activity_file`: it asks for any type of content, reads the reply in pieces and stops with an error past the limit it is given, which the check sets to 25 MB. **Verify**: that a GPX or a TCX comes back for an activity made from one, and that there is none for a Strava import. Neither was in the 90 days |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it. Settled for the swim on 2026-12-07, by the swims' own threshold pace (below, R49); **Verify** for the run in our own account |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
@@ -5392,6 +5392,110 @@ source gives.
 **On a no** a script on the athlete's own Mac fetches instead (pick 7 of the plan of
 2026-12-22); it is not built. No refusal is worked around: no other server in between, and
 no imitation of Garmin's application or client.
+
+### 7.6 Reading a recording's file (step G3)
+
+A watch and Zwift write a recording as a FIT file. Step G3 (2026-12-23) reads one into the
+numbers the application already uses. **Nothing uses the reader yet**: it is called by the
+check below alone, nothing it reads is stored, and nothing on a screen changes. Storing is
+step G4. The reader is `app/ingestion/fit.py`, pure: bytes in, no database, no settings, no
+log, and nothing written to disk.
+
+**What is read.** The file's type and device; each sport's start, sport and sub-sport, its
+times, distance, average heart rate and power, and the length of the pool; the laps and the
+lengths of a pool swim; the watch's own clock; and of each sample its power, heart rate,
+cadence, speed, distance and altitude. **Never read:** positions and serial numbers. A field
+that an add-on of the watch wrote is not taken for one of ours, whatever its name.
+
+**What is given to it.** `unpacked` takes a FIT as it is, or the one FIT in a gzip or a ZIP,
+told by the first bytes; in a ZIP it is the one entry whose name ends in `.fit`. A file that
+cannot be read is refused whole, with one of six reasons and nothing of the file:
+
+| Reason | When |
+|---|---|
+| `too_large` | Over 25 MB as given, or over 50 MB once unpacked; the rest is left packed |
+| `not_one_file` | A ZIP with no FIT or with several; two FIT files one after the other |
+| `not_fit` | Anything else, an empty file, a GPX and a TCX included |
+| `damaged` | A wrong checksum, a file cut short, a broken gzip or ZIP, or one with a password |
+| `not_an_activity` | A FIT of another type, such as a workout |
+| `no_recording` | No session but transitions, or a session with no start |
+
+**The rules.**
+
+- **Sports.** One recording for each session of the file, in the order they started. A
+  triathlon's file gives one for each sport, and its transitions are left out. The type is
+  Intervals.icu's name, from the file's sport and sub-sport. A sub-sport the reader's
+  table does not have takes its sport's plain type, and a sport it does not have is a
+  `Workout`: neither is guessed. Two entries came from the runs below: kayaking is
+  `Kayaking`, and fitness equipment with the sub-sport Pilates is `Pilates`.
+- **Samples.** A sample is of the last session that started at or before it. Two in one
+  second are one, the later value winning. One that goes back in time is dropped. A gap
+  stays a gap: no sample is made up. A channel with no value at all is left out.
+- **A distance that stays at zero is no distance.** A watch writes one in Pilates. The time
+  at each heart rate counts only samples whose distance grew (8.5), so kept, it took away
+  nearly the whole heart-rate load.
+- **A pool swim's samples.** A watch writes a heart rate in them and no distance. When no
+  sample has one, distance, speed and cadence are made from the swim's lengths: the distance
+  grows evenly across a length that was swum and stands still at rest. A length lasts its
+  elapsed time, since the samples are on the clock too. Intervals.icu makes its traces from
+  the lengths as well, says its developer on the forum (2023-04-19); how is not said there.
+- **Laps** are read for a pool swim alone, as today (7.2). A lap with no length swum is a
+  rest; where the watch does not count lengths, one with no distance is.
+- **The day** is the one on the watch's own clock, and the athlete's time zone's where the
+  file does not say or what it says cannot be.
+
+**The times.** Intervals.icu's own definitions were not found, but for one: moving is a
+speed of 0.05 m/s or more (its developer on the forum, 2023-07-10). What a gap between two
+samples counts for is not said there. So the rules were chosen by agreement:
+
+- **Elapsed** is from the first sample to the last: within 2 seconds on 95 of 95. The
+  session's own agreed on every ride and every activity of another sport, on 4 of 5 runs
+  and on 2 of 42 swims. It is still used where there are fewer than two samples.
+- **Moving**, within 2 seconds or 1%, the rule taken in bold:
+
+| Way to count it | Bike | Run | Swim | Other |
+|---|---|---|---|---|
+| The watch's running time | 31 of 32 | 1 of 5 | 6 of 42 | **15 of 16** |
+| The time the distance grew | 31 of 32 | 2 of 5 | 40 of 41 | 0 of 1 |
+| 0.05 m/s or more, a step at most 10 seconds | **32 of 32** | 2 of 5 | 40 of 41 | 0 of 1 |
+| 0.05 m/s or more, a step over twice the median step left out | 31 of 32 | **4 of 5** | **41 of 41** | 0 of 1 |
+
+  A recording with no speed takes the watch's running time, whatever its sport. The two
+  rules by speed gave the same counts on Intervals.icu's own samples, so what still differs
+  on a run does not come from how we read the samples. Its cause is not known (R456).
+
+**The check.** `uv run python -m app.ingestion.fit_check --env-file PATH [--days 90]`, from
+`backend/`, is run by a person, since it asks for real training. For each activity of the
+period it asks Intervals.icu for the original file, the streams and a pool swim's intervals,
+reads the file with our reader and counts what agrees, by sport. Both sides' loads go through
+our own formulas, on the thresholds Intervals.icu recorded on the activity, or on made-up
+ones where it recorded none. It only reads, opens no database, and takes one line of the file
+it is given, the key's. It prints counts, names of types, sports, channels and services, and
+reasons: never a value, a date, a name, a device or an id. A transition is set aside and
+counted. It answers 0 when it ran through, 1 when it stopped early and 2 without a key.
+
+**What it said on 2026-12-23**, two runs over the same 90 days, 97 activities:
+
+- **The first:** every file was given and read. Rides agreed on 31 or 32 of 32. The heart-rate load agreed on
+  23 of 42 swims and 3 of 18 activities of other sports, and the load from pace, on the
+  watch's running time, on 20 of 41 swims. The samples of 39 swims had no distance, speed or
+  cadence, and 15 activities had a distance only in the file. The rules on a pool swim's
+  samples and on a distance that stays at zero came from it.
+- **The second**, with those two rules, 2 transitions set aside and 95 activities compared:
+  start, day, sport, indoors and measured power agreed on all, and the distance on every one
+  that has it. The heart-rate load agreed on all 95. The load from power or pace agreed on 31
+  of 31 rides, 5 of 5 runs and 41 of 41 swims under either rule by speed, the runs on a
+  made-up threshold pace.
+- **A swim's samples**, where both sides have the channel: mean speed within 1% on 38 of 41,
+  distance on 34, cadence on 37.
+- **A pool swim's laps:** as many as Intervals.icu's intervals on 29 of 40, as many work laps
+  on 37 of 40, and their distances within 1 m on 35 of those 37. Their times were within 1
+  second on every lap of 11 of the 37 swims. Of the 166 work laps 64 were, and the other 102
+  were shorter in the file, 6 of them by more than 5%. Five ways to time a lap gave the same.
+  The cause is not known (R457).
+
+The rules of the times and the two types moved into the reader after the second run. The
+check has not been run on real files since.
 
 ---
 
@@ -25801,6 +25905,13 @@ passed, and its lint, format, type check and build. For the athlete: make the ke
 it on Render (`docs/deploy.md`). The step ends when 14 tries that count are recorded and
 the verdict is written in 7.5.
 
+**Step G3, reading a file.** Approved by the athlete on 2026-12-23 as written, and built from
+that day on `garmin/fit-reader`, with a second round on what the check's first run showed: the
+reader (`app/ingestion/fit.py`), the call for an original file (7.1), and the check a person
+runs (`app/ingestion/fit_check.py`, `app/ingestion/fit_compare.py`), all in 7.6. No migration,
+no route and no screen. The times by sport and two types were settled by the athlete's two
+runs. Risks R454 to R457. No test reaches Intervals.icu, and every file of a test is invented.
+
 ---
 
 ## 18. Risks and open items
@@ -26195,3 +26306,7 @@ the verdict is written in 7.5.
 | R451 | "Streams" and "laps" have no settled word in Portuguese and Spanish. The two sentences that name them say "dados detalhados" / "datos detallados" and "voltas" / "vueltas", marked in `docs/glossary.md` (step 2 of the languages) | Settings names the same things on a screen, and could use other words for them | Open until the step that words Settings: it settles the words and changes these entries with them |
 | R452 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Accepted by the athlete on 2026-12-23 with the reading of the Portuguese ("Accept as written") |
 | R453 | A test may rest on a real sentence being unknown to the catalogs, or on the catalogs being empty, as two of step 1's did (step 2 of the languages) | A later step that words a sentence breaks a test that is about something else | The remedy is ruled: such a test gets catalogs of its own, or reads the translated word when it runs in another language. What a test asserts about English is never changed |
+| R454 | The reader of FIT files rests on fitdecode, a small library with one author, last released in August 2025 (5.2, 7.6, step G3 of the Garmin connection) | A change in what watches write, or in Python, may find nobody to follow it, and files stop being read | Open. One module imports it, held by a test, so another library or our own code takes its place there. Files our tests write byte by byte hold what is read |
+| R455 | A chest strap may hand its heart rate to the watch after a swim, in messages of their own, which the reader does not read (7.6, step G3 of the Garmin connection) | Such a swim would have no heart rate from its file, and so no heart-rate load | Open. The check counts a heart rate that only Intervals.icu's streams have. Read the messages if a file ever becomes the source and the count is not zero |
+| R456 | A recording's moving time is chosen by agreement with Intervals.icu, whose rule for gaps is not published (7.6, step G3 of the Garmin connection). For a run it rests on 5 runs, and the rule taken misses one of them | The rule may be wrong for runs, and a run's load follows its moving time | Open: the cause of the miss is not known. The check keeps a line for each other way to count it. Run it again when there are more runs, and change the choice if another agrees more often |
+| R457 | A pool swim's lap times from the file are more than a second shorter than Intervals.icu's on 102 of 166 work laps, 6 of them by more than 5%, whichever of five ways a lap is timed (7.6, step G3 of the Garmin connection) | The CSS from laps (8.4) reads Intervals.icu's times. If a file ever becomes the source of the laps, the same swims would give other times and may give another CSS | Open: the cause is not known, nor which of the two is right. Nothing reads a file's laps today. Settle it before anything does |
