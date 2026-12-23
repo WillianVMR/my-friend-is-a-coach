@@ -14,6 +14,9 @@ A job has no session, so it walks the accounts declared now (spec 5.6): the sync
 the publish those with a key to use, the adaptation those with an athlete. One after
 the other, since Intervals.icu limits the calls of an address, and the one that synced
 longest ago first. What one account's part ends in does not stop the next.
+
+The sync job also tries Garmin's door for the owner, once a day (spec 7.5). What comes of
+it is on Settings and never changes what the job answers.
 """
 
 import logging
@@ -31,10 +34,11 @@ from app.api.adaptation import adapt_once
 from app.api.intervals import Work
 from app.api.publish import publish_once, refuse_with_writes_off
 from app.api.sync import AlreadyRunning, sync_once
-from app.auth.accounts import AccountsInTable, athlete_id_of_account
+from app.auth.accounts import AccountsInTable, athlete_id_of_account, owner_account_id
 from app.auth.credentials import accounts_with_a_key, can_hold_a_key
 from app.auth.job import require_job_secret
 from app.db.models import Account, SyncState
+from app.ingestion.garmin_tries import try_once
 from app.settings import Settings
 
 logger = logging.getLogger("app.jobs")
@@ -160,14 +164,36 @@ _ANSWERS: dict[int | str, dict[str, Any]] = {
     responses=_ANSWERS,
 )
 def sync(request: Request) -> Response:
-    """Sync each account that has a key, as the first call of Sync now does (spec 7.2).
-    Safe to repeat."""
+    """Sync each account that has a key, as the first call of Sync now does (spec 7.2), then
+    try Garmin's door (spec 7.5). Safe to repeat."""
     started = monotonic()
     settings: Settings = request.app.state.settings
     if not can_hold_a_key(settings):
         # Nobody has a key, and nothing is read to say so.
         return Response(status_code=status.HTTP_409_CONFLICT)
-    return _walk(started, _with_a_key(request), lambda one: sync_once(request, one))
+    answer = _walk(started, _with_a_key(request), lambda one: sync_once(request, one))
+    _try_garmin(request, started)
+    return answer
+
+
+def _try_garmin(request: Request, started: float) -> None:
+    """Try Garmin's door with the owner's key, when one is set and there is time (spec 7.5).
+
+    Nothing it ends in leaves here: the job answers for the sync alone.
+    """
+    settings: Settings = request.app.state.settings
+    key = settings.garmin_api_key
+    if key is None or monotonic() - started >= WALK_SECONDS:
+        return
+    try:
+        engine, now = request.app.state.engine, request.app.state.clock()
+        with Session(engine) as session:
+            account_id = owner_account_id(session)
+        if account_id is not None:
+            try_once(engine, account_id, key, now=now, ask=request.app.state.ask_garmin)
+    except Exception as error:
+        # The class alone: a message may hold the key.
+        logger.error("The try at Garmin's door failed: %s", type(error).__name__)
 
 
 # The publish job's answers, a ruling of step 14 of stage 2: the statuses

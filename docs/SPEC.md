@@ -2842,6 +2842,21 @@ in the same section.
   come in, with a key set or not.
 - Every count and day in the block, the question and the warning is the server's.
 
+**Built** (step G2 of the Garmin connection, 2026-12-23): whether Garmin lets this server
+in (7.5), a small block named "Garmin" at the end of the same section. It is there only
+for the owner's account and while a Garmin key is set on the server (`garmin` of
+`GET /sync/status`, 16); every other account sees nothing of it.
+
+- Before the first try: "A key is set. The first try comes with the next scheduled sync."
+- After it: "Garmin let this server in on 9 of 11 tries.", or "No try has counted yet.",
+  then "Last try:" with its day and time and what came of it.
+- Always: "This only tests the connection. No Garmin data is read."
+- **Each try**, closed until pressed, lists the last 14, newest first.
+- What came of a try, in words: "let in", "key not accepted", "refused", "too many
+  requests", "no usable answer", "an unexpected answer (404)" with its status, and "the
+  server stopped before the answer".
+- The counts and the order are the server's.
+
 **Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
 own under the connection. Since step 1 of stage 3 the Profile section stands
 between the two (below).
@@ -4252,6 +4267,13 @@ were built in step 14 of stage 2:
 - The sync job does what the first call of Sync now does (7.2): the reconciliation
   in one transaction, one batch of streams, one batch of our own numbers, and the
   daily series.
+  - Since step G2 of the Garmin connection (2026-12-23) it then tries Garmin's door
+    (7.5): after its own work, whatever that ended in, with the owner's Garmin key and
+    for the owner's account alone, at most once in 23 hours. Nothing is tried while no
+    Garmin key is set, or once 120 seconds of the request have gone. With neither
+    `INTERVALS_API_KEY` nor `CREDENTIALS_KEY` set the job answers `409` before any try.
+  - What comes of the try never changes the job's answer, and no failure of it leaves
+    the job: the log names its class and nothing else. It is seen on Settings (4.4).
 - The publish job does what Planning's Publish does (`POST /publish/run`, 14.2),
   through the same function, `publish_once`: one publish of the window, from the
   athlete's today to 13 days ahead. Where writes are off it is refused before
@@ -4508,6 +4530,15 @@ a week of runners.
     (`ALLOW_INTERVALS_WRITES`, below), for every account alike.
   - The commands and the probes stay the owner's: they use the environment's key and
     never a stored one.
+- **The owner's Garmin key** (step G2 of the Garmin connection, 2026-12-23) is
+  `GARMIN_API_KEY`, a `SecretStr`. It is optional: spaces and line breaks around it are
+  dropped, and an empty value means not set. It is typed on the host and never on a
+  screen, and is never stored in the database (the athlete's pick 3 of the plan of
+  2026-12-22). It is sent to Garmin and nowhere else (7.5). `render.yaml` names it with
+  no value, and the Dockerfile, Compose, the workflows and the lines of `.env.example`
+  that are not comments do not name it, which a test holds: a try from a developer's
+  machine would use up what Garmin allows the key and say nothing about the production
+  server.
 - **Brute-force protection:** at most 5 login attempts per client address in any
   15 minutes; further attempts are answered `429` with `Retry-After`. A successful
   login clears the count. The count is held in memory, which is enough for the single
@@ -4522,8 +4553,8 @@ a week of runners.
   with the client address, and never with the secret they sent.
 - **Secrets** live in the host's environment settings: session signing key, the
   owner's password hash and the other accounts' (`ACCOUNTS`), the owner's Intervals.icu
-  API key, what the other keys are encrypted with (`CREDENTIALS_KEY`), job secret,
-  webhook secret, database URL, and since
+  API key and Garmin key, what the keys saved on Settings are encrypted with
+  (`CREDENTIALS_KEY`), job secret, webhook secret, database URL, and since
   step C1 of the coach the model provider's key. The repository carries only
   `.env.example`.
 - **The coach's settings** (step C1 of the coach, 2026-12-08). The application
@@ -4625,7 +4656,9 @@ a week of runners.
 Every table carries `athlete_id` directly or through its parent. Timestamps are stored
 in UTC; "local date" always means the date in the athlete's time zone. One table is
 not an athlete's but points at one: `account` (step D1 of stage 5), whose
-`athlete_id` is empty until the account has an athlete.
+`athlete_id` is empty until the account has an athlete. Another hangs from the account
+and not from the athlete: `garmin_try` (step G2 of the Garmin connection), because what it
+records is of the server and of the account's key, not of anybody's training.
 
 Every read and write behind the login goes by the session's athlete (step D1 of stage
 5; 5.6). An id sent by the caller is looked for among that athlete's rows alone: another
@@ -4665,6 +4698,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `race_leg_published` | athlete, the event's goal (`goal_id`), the leg's place (`leg`, from 1), Intervals.icu's id of its event (`remote_event_id`), `external_id`, the race's day, the sport, the event's name and the workout's name as sent, the hash of what was sent (`published_hash`), when (`published_at`) | What a publish SENT of one leg of a race day (10.6, 14.2), never the race day's numbers, which are worked out when read. Migration 0039 (`0039_race_leg_published`, step B2 of stage 5, part 2, 2026-12-21), empty to start with. One row a leg of a goal (`uq_race_leg_published_goal_id_leg`); a place from 1 (`ck_race_leg_published_leg`) and the three sports (`ck_race_leg_published_sport`). The athlete is its parent, and deleting the athlete deletes its rows. `goal_id` is no foreign key (a ruling of the writer of piece 2): no route deletes a goal, but a goal gone after its legs were sent leaves rows that carry what the removal of their events needs, and the next publish removes them. Written only by the publisher: added or changed when a leg is sent, deleted when its event is removed |
 | `adaptation_report` | athlete, the Monday of the week judged (`week_start`), when it was made (`made_at`), the methodology file the rules were read with (`methodology_id`, `methodology_hash`), the report (`content`) | One row for each weekly report a run of the adaptation stored (13.3). It came with migration 0035 (`0035_adaptation_report`, step 6 of stage 4, 2026-12-17), empty; no other table changed. Reports are kept as plans are (a ruling of the checker, approved with the plan of step 6): a run adds a row only when what it would store differs from the newest report of the same week judged, and no row is ever changed or deleted. A week's report is its newest: the latest `made_at`, and of two at one instant the greater id; read through the index `ix_adaptation_report_athlete_id_week_start_made_at` (athlete, week, made at, id). `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, as `plan` does. `content` is JSON of the shape `app/adaptation/report.py` writes and reads back, `shape` 1 (13.3). It has a `created_at` and no `updated_at`. Deleting the athlete deletes it; the downgrade drops the table and its reports with it |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
+| `garmin_try` | account (`account_id`), when Garmin was asked (`tried_at`), what came of it (`outcome`: granted, wrong_key, refused, rate_limited, unreachable, other), the status of the answer (`status_code`) | One row for each try at Garmin's door (7.5). It came with migration 0043 (`0043_garmin_try`, step G2 of the Garmin connection, 2026-12-23), empty. Written only by `app/ingestion/garmin_tries.py`: the row before Garmin is asked, its outcome once the answer is in, and never changed after. `outcome` is null until then, and for good when the server stopped before the answer; `status_code` is null when nothing was answered. It holds nothing of the key, the token or the reply. The table holds the six outcomes (`ck_garmin_try_outcome`) and a status from 100 to 599 (`ck_garmin_try_status_code`), and is indexed by account and time. Deleting the account deletes its rows. The downgrade drops the table |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
 | `conversation_message` | conversation, its number in it (`seq`), role (user, assistant, tool), parts; of an assistant message the stop reason, the provider's own form (`native`), the model, the four token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and the unsupported numbers; of a user message the id its sender gave it (`client_id`), how and when its turn ended (`turn_end`, `turn_ended_at`) and, since migration 0034, the workouts it points at (`about`) | One row for each message, in the neutral form of the contract (15.5), migration 0025. Messages are numbered from 1 in the order they were stored, and a number is taken once in a conversation (`uq_conversation_message_conversation_id_seq`): a second writer that read the same last number fails instead of interleaving. `parts` is a JSON list of the message's text, tool calls and tool results, each an object with its `type`, the shapes `app/chat/stored.py` writes and alone reads back; a tool result keeps the JSON text the model was shown. `native` is the provider's own form of an assistant message, its content blocks as the library serializes them, kept so the same provider is handed its own blocks back unchanged, thinking blocks included, which Claude's API asks for; it is kept only on an answer that ended with text or asked for tools, and is null on any other message. The token counts are set on every assistant message the provider ended, and on no other. `unsupported_numbers`, a JSON list of the numbers as written, is set only on the last message of a turn the coach finished, by the number check (15.4), and is null elsewhere. A user message carries its `client_id`, taken once in a conversation (`uq_conversation_message_conversation_id_client_id`), letters, digits, `_` and `-`, at most 64. A turn is a user message and every message after it up to the next user message; its end is stored on that user message, null while it is unfinished: `end` (the coach finished), `rounds` or `time` (a bound), `max_tokens` (the length limit of one answer), `refused` (the model declined), `stopped` (the athlete stopped it or the connection closed) or `closed` (a new message came while it was unfinished). An end once stored is never changed. Named checks hold each column null where its role does not have it, the five stop reasons and the seven ends, a stopped message with no `native`, the four counts set together and from 0, and `turn_ended_at` set with `turn_end`. `created_at` is the application's clock, by which the turns of the athlete's day are counted (16). No message is changed once stored, but for its turn's end; only `app/chat/store.py` writes the two tables. `about` came with migration 0034 (`0034_conversation_message_about`, attach a workout, 2026-12-15): a nullable JSON list, set only on a user message that points at workouts, of one object a workout, `kind` (`planned_session` or `activity`), `id`, `day` and `title`, as each was read when the message was sent (`about_to_json`, `about_from_json` in `app/chat/store.py`), in the order sent; null when it points at none. It is never read again from the workout: a session renamed, moved or deleted later leaves it as it was. Two named checks hold it null on every other role (`ck_conversation_message_about_user_only`) and an array when set (`ck_conversation_message_about`); that a message points at three at most and at none twice is the request's model's (16), not the table's (R277). No row changes in the upgrade. The downgrade puts the old schema back and is refused, changing nothing, while a message that points at a workout is stored. Deleting the conversation deletes them |
@@ -5276,6 +5310,79 @@ with Intervals.icu's. If they do not, that points to both being counted there.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
+
+### 7.5 Garmin's door
+
+Garmin gives an athlete a personal key that reads their own data. The athlete approved
+Garmin as a second source on 2026-12-22, for the day Intervals.icu stops passing on its
+data (R20). But some servers are reported to be refused whatever the key, and whether ours
+is can only be learned by asking from it. So step G2 (2026-12-23) asks for an access token
+once a day, writes down what came back and throws the token away. **No data of Garmin's is
+read**, and D4 stands as it is.
+
+**The request.** One, made in `app/ingestion/garmin.py`, the only code that reaches Garmin:
+
+- `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token`,
+  with no body, `Accept: */*` and `Authorization: ApiKey <key>`. A success answers with the
+  token itself as text, a JWT, and not as JSON. Read on 2026-12-22 in Garmin's own client
+  (<https://github.com/garmin/connect-personal-api-python>, `constants.py` and `auth.py`).
+- The `User-Agent` is our own. It waits 10 seconds to connect and 15 for a read, follows no
+  redirect and never asks a second time.
+- A key with anything but visible ASCII in it, such as a space or a curly quote, is not
+  sent: the library's own error for a character it cannot send holds the key.
+- Neither the key, the token nor the body of a reply leaves that module, in an answer, an
+  error, a log or a table.
+
+**What came back.**
+
+| Answer | Outcome |
+|---|---|
+| 200 whose text has the form of a token: three parts of letters, digits, `-` and `_`, joined by dots | `granted` |
+| 401; or a key that cannot be sent, with nothing asked | `wrong_key` |
+| 500 with an empty body | `refused` |
+| 429 | `rate_limited` |
+| Any other status from 500 to 599, or no answer at all | `unreachable` |
+| Anything else, a redirect, a 404 and a 200 that holds no token included | `other` |
+
+**When.** Inside the sync job, after its own work (5.5), at most once in 23 hours: an hour
+short of a day, so that a run a little early is not left for the next one. The try is
+written down (`garmin_try`, 6) and committed before Garmin is asked, under a lock of the
+account's own, so two jobs at once make one request, and a server stopped in the middle
+still counts as having asked. No database transaction is open while Garmin is asked. Sync
+now does not try.
+
+**What users report.** Reported by users, not by Garmin, and read on 2026-12-22. All of it
+is **Verify**.
+
+- A 401 is a key it does not accept; an empty 500 is a server it refuses, which only a
+  valid key meets; a 429 is a limit of requests. One user with a daily job on Render, our
+  host, saw a limit of 5 and a wait of about 20 hours (R446).
+- The refusal follows the server's address and not its headers. It began on 2026-12-04
+  (<https://forums.garmin.com/apps-software/mobile-apps-web/f/garmin-connect-web/449469/personal-api-token-endpoint-returns-http-500-empty-body-depending-on-the-client-ip-address-since-dec-4-2026>).
+- A Render server in Oregon was refused, then let in on 2026-12-08
+  (<https://github.com/jaycp30/aws-claude-garmin-mcp/issues/19>). A server of another host
+  began to be refused on 2026-12-16 (<https://github.com/Juggler/traen/pull/187>), and
+  another Render user was refused on 2026-12-17, region not stated. Ours is in Ohio, on
+  which nobody reported.
+
+**The verdict** (the athlete's picks of 2026-12-23). Yes when at least 12 of the last 14
+tries that count were granted, the last three among them. The limits are defaults that no
+source gives.
+
+- A try counts when it says something about the server: a `wrong_key` and a try with no
+  outcome do not.
+- Seven tries, as first approved, would have been too few: by the reports above refusals
+  stopped around 2026-12-08 and were back a week or so later, so seven tries begun that day
+  could have ended in a wrong yes.
+- Settings counts within the last 14 tries (4.4), so a wrong key or a cut try among them
+  delays reaching 14 that count. The verdict is judged once 14 tries that count are in the
+  list. The table keeps every try.
+- Nothing in the application judges it or acts on it. The tries go on after it, since a yes
+  can stop being true (R445).
+
+**On a no** a script on the athlete's own Mac fetches instead (pick 7 of the plan of
+2026-12-22); it is not built. No refusal is worked around: no other server in between, and
+no imitation of Garmin's application or client.
 
 ---
 
@@ -19433,7 +19540,13 @@ followed its streams, null when it could not be fetched (7.2). `strava_stubs` an
 `garmin_stubs` hold how many empty records the last sync and the last backfill saw,
 without Garmin's and Garmin's alone, each null when both its numbers are 0 (7.4). The
 counts of a run carry `garmin_stubs` within `stubs_skipped`; a run remembered before
-2026-12-22 has none, and reads as 0.
+2026-12-22 has none, and reads as 0. Since step G2 of the Garmin connection (2026-12-23)
+the status gives `garmin`, the tries at Garmin's door (7.5): `tries`, the last 14, newest
+first, each with `at`, `outcome` and `status_code`; `counted`, how many of those say
+something about the server, leaving out `wrong_key` and a null `outcome`; and `granted`,
+how many of the counted got a token. `outcome` is one of the six codes of 7.5, or null when
+the server stopped before the answer, and `status_code` is null when nothing was answered.
+`garmin` is null for every account but the owner's, and while no Garmin key is set.
 
 **`POST /sync/backfill`** takes `months`, from 1 to 600 and 24 when left out, and
 `confirm_deletions`, a whole number from 0 and 0 when left out: how many stored
@@ -25648,6 +25761,31 @@ What it leaves:
   planned session or an activity that is not found waits for the step of its page.
 - The athlete's reading of the step's Portuguese is asked for. Spanish has no reader (R443).
 
+### Garmin as a second source
+
+Begun after stage 5 and outside its list, because Intervals.icu may stop passing on
+Garmin's data (R20). The plan, five steps, was approved by the athlete on 2026-12-22 as
+written: G1, an empty reply never erases stored data; G2, whether Garmin lets our server
+in; G3, a reader of FIT files; G4, uploading a file, and activities with a second origin;
+G5, fetching from Garmin. D4 is reopened in G4 and stands until then.
+
+**Step G1** was built on 2026-12-22 and merged by the athlete that day as pull request 110:
+empty wellness values, streams and laps no longer erase what is stored, a record with no
+duration is a stub, and Settings says when Garmin's activities arrive empty (4.4, 7.2, 7.4,
+16).
+
+**Step G2, Garmin's door.** Approved by the athlete on 2026-12-23 as written, with three
+picks that change the plan of the day before: 14 tries instead of 7, the token thrown away
+instead of stored, and a yes at 12 of the last 14 with the last three among them (7.5).
+Built that day on `garmin/server-door`: the request and its outcomes
+(`app/ingestion/garmin.py`), one try in 23 hours (`app/ingestion/garmin_tries.py`,
+migration 0043, 6) inside the sync job (5.5), its lines on Settings (4.4, 16), and
+`GARMIN_API_KEY` (5.6). Risks R445 to R447. No test reaches Garmin. The checker's runs: the
+whole backend suite on `25ed7f8a`, 11,400 passed; on `bc057bd7` the frontend's 1,856 tests
+passed, and its lint, format, type check and build. For the athlete: make the key and set
+it on Render (`docs/deploy.md`). The step ends when 14 tries that count are recorded and
+the verdict is written in 7.5.
+
 ---
 
 ## 18. Risks and open items
@@ -25673,7 +25811,7 @@ What it leaves:
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved. Since step 4 of stage 3 heart-rate load is built: an outdoor ride and any activity of another sport, and a run or a swim with no load from pace on the athlete's own threshold, bring our heart-rate load once the athlete's own LTHR and maximum heart rate hold and a weighting is set, and Intervals.icu's otherwise (8.5). The series the check builds takes ours on Intervals.icu's heart rates for outdoor rides and other sports. Measured on 2026-12-07, with every heart-rate activity on our load on Intervals.icu's heart rates and the weighting set in the profile, fitness and fatigue agreed with Intervals.icu's daily values on 275 of 275 days, heart-rate loads making 38% of all load. So the load borrowed is now only where nothing of the athlete's is set, or nothing was recorded to compute one from |
-| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Since 2026-12-22 stored data also survives empty wellness values, streams and laps, and a record with a type and no duration (7.2, 7.4), and Settings says when Garmin's activities arrive empty (4.4). New Garmin data would still stop: the athlete approved Garmin as a second source that day, and it is not built. Watch the API topic; when the new path for individuals exists, read what it asks for |
+| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Since 2026-12-22 stored data also survives empty wellness values, streams and laps, and a record with a type and no duration (7.2, 7.4), and Settings says when Garmin's activities arrive empty (4.4). New Garmin data would still stop: the athlete approved Garmin as a second source that day, and it is not built: step G2 only tests whether Garmin lets our server in (7.5). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown was open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4). Closed by step 4 of stage 4 (2026-12-16): `GET /calendar` gives readiness when its weeks hold today, and the Calendar shows it as one line, at both widths (4.1, 8.7, 16) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
@@ -26033,9 +26171,12 @@ What it leaves:
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
 | R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
 | R444 | Wording at the door tries each template on every text that no entry holds as it stands (step 1 of the languages) | With the real catalogs, some hundreds of templates, a large answer in Portuguese or Spanish could be slow. English tries none | Open, not measured: measure it when the first large area is worded |
-| R445 | The frontend repeats a 502 or a 503 only when its sentence starts with "Intervals.icu" (`explain.ts`, step 2 of the languages) | A translation that puts the name later makes every screen say "The server answered with an error." in that language, and not what happened | A test over the real catalogs holds the start of every entry whose English starts so (16). Open for a template whose English starts with something else, such as a value: the test does not see it |
-| R446 | The frame holds the longer names of Portuguese and Spanish by rules under `:not(:lang(en))`, worked out by arithmetic and looked at in the mock at 375, 768 and 1280 px. No test has a layout (step 2 of the languages) | A longer word in a later step, a long account name or a phone's own font may not fit | Open. **Verify** on a real phone, with the dates and numbers of R442, before the other languages are switched on |
-| R447 | The mock words a sentence of the server only when it equals an entry's English, so one built by a template, today the two refusals over a length, stays English there (step 2 of the languages) | A look at the mock does not show those translations, and may take them for missing | Accepted: the tests of the routes show them |
-| R448 | "Streams" and "laps" have no settled word in Portuguese and Spanish. The two sentences that name them say "dados detalhados" / "datos detallados" and "voltas" / "vueltas", marked in `docs/glossary.md` (step 2 of the languages) | Settings names the same things on a screen, and could use other words for them | Open until the step that words Settings: it settles the words and changes these entries with them |
-| R449 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Open: the athlete's reading of the Portuguese decides |
-| R450 | A test may rest on a real sentence being unknown to the catalogs, or on the catalogs being empty, as two of step 1's did (step 2 of the languages) | A later step that words a sentence breaks a test that is about something else | The remedy is ruled: such a test gets catalogs of its own, or reads the translated word when it runs in another language. What a test asserts about English is never changed |
+| R445 | Garmin's refusals of servers come and go: users report that they stopped around 2026-12-08 and were back a week or so later (7.5, step G2 of the Garmin connection) | A yes can stop being true, and fetching from the server would then stop with it | Open: 14 tries that count instead of 7, the last three granted, and the tries go on after the verdict, so a refusal that returns is seen on Settings. On a no, a script on the athlete's Mac (not built) |
+| R446 | That a 401 is a wrong key, an empty 500 a refused server and a 429 a limit of requests is reported by users, not by Garmin (7.5, step G2 of the Garmin connection) | A try is kept under the wrong outcome: a refusal answered another way reads as "no usable answer", or as a wrong key, which is not counted | **Verify**, with the first tries in production. Only a 200 that holds a token is granted, so a wrong reading of a failure never makes one. Look into it when the first tries say `wrong_key` or `rate_limited` |
+| R447 | The owner's Garmin key stays on a rented host. Garmin's terms say that it is for the athlete's own use and must not be disclosed to a third party, and its FAQ neither forbids nor plainly approves keeping it on a server; Garmin's general terms were not read (step G2 of the Garmin connection) | Garmin may object or withdraw the key, and everything that uses it stops: one key exists at a time | Open, told to the athlete with the plan. The key is in the host's environment alone, used for the owner's account alone and sent to Garmin alone (5.6). Stop if Garmin says anything about hosted use |
+| R448 | The frontend repeats a 502 or a 503 only when its sentence starts with "Intervals.icu" (`explain.ts`, step 2 of the languages) | A translation that puts the name later makes every screen say "The server answered with an error." in that language, and not what happened | A test over the real catalogs holds the start of every entry whose English starts so (16). Open for a template whose English starts with something else, such as a value: the test does not see it |
+| R449 | The frame holds the longer names of Portuguese and Spanish by rules under `:not(:lang(en))`, worked out by arithmetic and looked at in the mock at 375, 768 and 1280 px. No test has a layout (step 2 of the languages) | A longer word in a later step, a long account name or a phone's own font may not fit | Open. **Verify** on a real phone, with the dates and numbers of R442, before the other languages are switched on |
+| R450 | The mock words a sentence of the server only when it equals an entry's English, so one built by a template, today the two refusals over a length, stays English there (step 2 of the languages) | A look at the mock does not show those translations, and may take them for missing | Accepted: the tests of the routes show them |
+| R451 | "Streams" and "laps" have no settled word in Portuguese and Spanish. The two sentences that name them say "dados detalhados" / "datos detallados" and "voltas" / "vueltas", marked in `docs/glossary.md` (step 2 of the languages) | Settings names the same things on a screen, and could use other words for them | Open until the step that words Settings: it settles the words and changes these entries with them |
+| R452 | The help line of the login page says "the main account" in Portuguese and Spanish where the English says "the owner", to keep from a gendered word (step 2 of the languages) | It says a little less than the English: that the account is the owner's is left out | Open: the athlete's reading of the Portuguese decides |
+| R453 | A test may rest on a real sentence being unknown to the catalogs, or on the catalogs being empty, as two of step 1's did (step 2 of the languages) | A later step that words a sentence breaks a test that is about something else | The remedy is ruled: such a test gets catalogs of its own, or reads the translated word when it runs in another language. What a test asserts about English is never changed |

@@ -52,6 +52,8 @@ import type {
   TriathlonFormat,
   TriathlonLegs,
   FlagKind,
+  GarminDoor,
+  GarminTryShown,
   Goal,
   LoadSource,
   MatchKind,
@@ -899,7 +901,83 @@ function syncOf(history: History): SyncState {
 const anythingIn = (sync: SyncState) =>
   sync.lastSucceededAt !== null || sync.backfill !== null
 
-function syncStatus(history: History, connected: boolean): SyncStatus {
+/**
+ * Scenes of the tries at Garmin's door, the last block of the Intervals.icu
+ * section. Open Settings with one in the address, `/settings?garmin=tries`; it
+ * is read like `rides=` and goes with any of the other scenes.
+ *
+ *   (none)      no key is set: nothing of Garmin is shown
+ *   waiting     a key is set and nothing has been tried yet
+ *   tries       14 tries, one a day: 10 of the 13 that count were let in, two
+ *               were refused, one got an unexpected answer (404), and one was
+ *               cut before its answer
+ *   wrong-key   two tries, both with a key Garmin does not accept, so none
+ *               counts
+ */
+const GARMIN_SCENES = ['none', 'waiting', 'tries', 'wrong-key'] as const
+type GarminScene = (typeof GARMIN_SCENES)[number]
+
+function garminSceneOf(referer: string | undefined): GarminScene {
+  if (referer === undefined) return 'none'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('garmin')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return GARMIN_SCENES.find((one) => one === asked) ?? 'none'
+}
+
+type GarminAnswer = Pick<GarminTryShown, 'outcome' | 'status_code'>
+
+const LET_IN: GarminAnswer = { outcome: 'granted', status_code: 200 }
+const REFUSED_THERE: GarminAnswer = { outcome: 'refused', status_code: 500 }
+const WRONG_KEY: GarminAnswer = { outcome: 'wrong_key', status_code: 401 }
+
+/** What came of each try, newest first. */
+const GARMIN_ANSWERS: Record<Exclude<GarminScene, 'none'>, GarminAnswer[]> = {
+  waiting: [],
+  tries: [
+    LET_IN,
+    LET_IN,
+    LET_IN,
+    REFUSED_THERE,
+    LET_IN,
+    { outcome: null, status_code: null },
+    LET_IN,
+    LET_IN,
+    { outcome: 'other', status_code: 404 },
+    LET_IN,
+    LET_IN,
+    REFUSED_THERE,
+    LET_IN,
+    LET_IN,
+  ],
+  'wrong-key': [WRONG_KEY, WRONG_KEY],
+}
+
+/** One try a day, the last three hours ago, counted as the server counts. */
+function garminDoor(scene: GarminScene): GarminDoor | null {
+  if (scene === 'none') return null
+  const tries = GARMIN_ANSWERS[scene].map((one, back) => ({
+    at: new Date(Date.now() - 3 * 3_600_000 - back * 86_400_000).toISOString(),
+    ...one,
+  }))
+  return {
+    granted: tries.filter((one) => one.outcome === 'granted').length,
+    // Neither a wrong key nor a cut try says whether the server is let in.
+    counted: tries.filter(
+      (one) => one.outcome !== null && one.outcome !== 'wrong_key',
+    ).length,
+    tries,
+  }
+}
+
+function syncStatus(
+  history: History,
+  connected: boolean,
+  garminScene: GarminScene,
+): SyncStatus {
   const sync = syncOf(history)
   const any = anythingIn(sync)
   return {
@@ -923,6 +1001,7 @@ function syncStatus(history: History, connected: boolean): SyncStatus {
     strava_stubs: null,
     garmin_stubs: null,
     refused: sync.refused,
+    garmin: garminDoor(garminScene),
   }
 }
 
@@ -16757,6 +16836,7 @@ function answer(
   runScene: RunScene,
   swimScene: SwimScene,
   keyScene: KeyScene,
+  garminScene: GarminScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -16911,7 +16991,7 @@ function answer(
     case 'GET /api/v1/sync/status':
       return {
         status: 200,
-        body: syncStatus(history, connection(keyScene).connected),
+        body: syncStatus(history, connection(keyScene).connected, garminScene),
       }
     case 'POST /api/v1/sync/run':
       return syncRun(history)
@@ -17126,6 +17206,7 @@ export function mockBackend(): Plugin {
             runSceneOf(request.headers.referer),
             swimSceneOf(request.headers.referer),
             keySceneOf(request.headers.referer),
+            garminSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

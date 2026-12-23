@@ -37,5 +37,32 @@
   "duplicates": 2,
   "strava_stubs": null,
   "garmin_stubs": null,
-  "refused": null
+  "refused": null,
+  "garmin": {
+    "granted": 2,
+    "counted": 3,
+    "tries": [
+      {
+        "at": "2026-11-30T19:55:09Z",
+        "outcome": "granted",
+        "status_code": 200
+      },
+      { "at": "2026-11-29T19:54:41Z", "outcome": null, "status_code": null },
+      {
+        "at": "2026-11-28T19:55:20Z",
+        "outcome": "refused",
+        "status_code": 500
+      },
+      {
+        "at": "2026-11-27T19:54:58Z",
+        "outcome": "granted",
+        "status_code": 200
+      },
+      {
+        "at": "2026-11-26T19:55:13Z",
+        "outcome": "wrong_key",
+        "status_code": 401
+      }
+    ]
+  }
 }

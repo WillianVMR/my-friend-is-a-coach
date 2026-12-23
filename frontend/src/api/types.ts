@@ -444,6 +444,29 @@ export interface EmptyRecords {
   last_backfill: number
 }
 
+/** What came of a try at Garmin's door (spec 7.5). */
+export type GarminOutcome =
+  'granted' | 'wrong_key' | 'refused' | 'rate_limited' | 'unreachable' | 'other'
+
+export interface GarminTryShown {
+  /** An instant, as ISO 8601 with a time zone. */
+  at: string
+  /** Null when the server stopped before the answer. */
+  outcome: GarminOutcome | null
+  /** Null when nothing was answered. */
+  status_code: number | null
+}
+
+/** Whether Garmin lets this server in, as the last tries found (spec 7.5). */
+export interface GarminDoor {
+  /** Of `counted`, those that were given a token. */
+  granted: number
+  /** Of `tries`, those that say something about the server. */
+  counted: number
+  /** The last 14, newest first. */
+  tries: GarminTryShown[]
+}
+
 export interface SyncStatus {
   /** Whether this account has an Intervals.icu API key: `connected` of its connection. */
   configured: boolean
@@ -475,6 +498,8 @@ export interface SyncStatus {
    * Null otherwise; `last_error` holds its sentence either way.
    */
   refused: Deletions | null
+  /** The tries at Garmin's door. Null for all but the owner, and while no key is set. */
+  garmin: GarminDoor | null
 }
 
 /** One of the three sports of a triathlon, or everything else. */

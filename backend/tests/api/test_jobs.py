@@ -6,14 +6,21 @@ Every activity here is made up, and so is the secret.
 import logging
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, get_args
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from pydantic import SecretStr
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
+from app.api import jobs
 from app.db.locks import wait_for_lock
+from app.db.models import GarminTry
+from app.ingestion.garmin import Answer, Outcome, ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import an_athlete
@@ -352,6 +359,146 @@ def test_a_late_sync_that_would_lose_much_answers_409_and_keeps_its_counts_to_it
         "Nothing was changed."
     )
     assert (status["refused"]["gone"], status["refused"]["stored"]) == (11, 12)
+
+
+# --- the try at Garmin's door ---------------------------------------------------------------
+#
+# After its own work the sync job asks Garmin for a token, at most once in 23 hours (spec
+# 7.5). It changes nothing of what the job answers.
+
+GARMIN_KEY = "made-up-garmin-key"
+
+
+class Garmin:
+    """Stands for the request, on `app`: answers one thing and keeps the keys it was given."""
+
+    def __init__(self, app: FastAPI, answer: Answer | Exception) -> None:
+        self.engine = app.state.engine
+        self.answer = answer
+        self.keys: list[str] = []
+        app.state.ask_garmin = self.ask
+
+    def ask(self, key: SecretStr) -> Answer:
+        # The job holds no connection meanwhile.
+        assert isinstance(self.engine.pool, QueuePool)
+        assert self.engine.pool.checkedout() == 0
+        self.keys.append(key.get_secret_value())
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def kept(self) -> list[tuple[datetime, str | None, int | None]]:
+        with Session(self.engine) as session:
+            rows = session.scalars(select(GarminTry))
+            return [(row.tried_at, row.outcome, row.status_code) for row in rows]
+
+
+@pytest.fixture
+def with_garmin(
+    make_app_client: Callable[..., TestClient],
+) -> Callable[..., tuple[TestClient, Garmin]]:
+    def make(
+        answer: Answer | Exception, *, garmin_api_key: str | None = GARMIN_KEY
+    ) -> tuple[TestClient, Garmin]:
+        client = make_app_client(garmin_api_key=garmin_api_key)
+        assert isinstance(client.app, FastAPI)
+        return client, Garmin(client.app, answer)
+
+    return make
+
+
+type WithGarmin = Callable[..., tuple[TestClient, Garmin]]
+
+
+def test_the_application_asks_garmin_itself(api: TestClient) -> None:
+    assert isinstance(api.app, FastAPI)
+    assert api.app.state.ask_garmin is ask_for_a_token
+
+
+@pytest.mark.parametrize("outcome", get_args(Outcome.__value__))
+def test_the_job_tries_after_a_sync_and_answers_the_same_whatever_came_of_it(
+    with_garmin: WithGarmin, server: FakeIntervals, outcome: Outcome
+) -> None:
+    client, garmin = with_garmin(Answer(outcome, 418))
+    serve_a_sync(server)
+
+    response = client.post(JOB, headers=WITH_THE_SECRET)
+
+    assert (response.status_code, response.content) == (204, b"")
+    assert garmin.keys == [GARMIN_KEY]
+    assert garmin.kept() == [(NOW, outcome, 418)]
+
+
+def test_a_second_job_call_the_same_day_does_not_try_again(
+    with_garmin: WithGarmin, server: FakeIntervals
+) -> None:
+    client, garmin = with_garmin(Answer("granted", 200))
+    serve_a_sync(server)
+    client.post(JOB, headers=WITH_THE_SECRET)
+    serve_a_sync(server, streams=False)
+
+    assert client.post(JOB, headers=WITH_THE_SECRET).status_code == 204
+
+    assert len(garmin.keys) == len(garmin.kept()) == 1
+
+
+def test_a_try_that_fails_changes_no_answer_and_logs_its_class_alone(
+    with_garmin: WithGarmin, server: FakeIntervals, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, garmin = with_garmin(ValueError(f"asked with {GARMIN_KEY}"))
+    serve_a_sync(server)
+
+    with caplog.at_level(logging.DEBUG):
+        response = client.post(JOB, headers=WITH_THE_SECRET)
+
+    assert (response.status_code, response.content) == (204, b"")
+    assert garmin.kept() == [(NOW, None, None)]
+    (record,) = [one for one in caplog.records if one.name == "app.jobs"]
+    assert record.getMessage() == "The try at Garmin's door failed: ValueError"
+    assert record.exc_info is None
+    assert GARMIN_KEY not in caplog.text
+
+
+def test_a_sync_that_fails_answers_its_own_status_and_the_try_is_made(
+    with_garmin: WithGarmin, server: FakeIntervals
+) -> None:
+    client, garmin = with_garmin(Answer("granted", 200))
+    server.reply({"error": "nope"}, status=401)
+
+    response = client.post(JOB, headers=WITH_THE_SECRET)
+
+    assert (response.status_code, response.content) == (502, b"")
+    assert garmin.kept() == [(NOW, "granted", 200)]
+
+
+def test_without_a_garmin_key_nothing_is_tried(
+    with_garmin: WithGarmin, server: FakeIntervals
+) -> None:
+    client, garmin = with_garmin(Answer("granted", 200), garmin_api_key=None)
+    serve_a_sync(server)
+
+    assert client.post(JOB, headers=WITH_THE_SECRET).status_code == 204
+
+    assert garmin.keys == []
+    assert garmin.kept() == []
+
+
+@pytest.mark.parametrize(("gone", "tries"), [(119.9, 1), (120.0, 0)])
+def test_nothing_is_tried_once_120_seconds_have_gone(
+    with_garmin: WithGarmin,
+    server: FakeIntervals,
+    monkeypatch: pytest.MonkeyPatch,
+    gone: float,
+    tries: int,
+) -> None:
+    client, garmin = with_garmin(Answer("granted", 200))
+    serve_a_sync(server)
+    # The clock is read when the request starts and again before the try.
+    monkeypatch.setattr(jobs, "monotonic", iter([1_000.0, 1_000.0 + gone]).__next__)
+
+    assert client.post(JOB, headers=WITH_THE_SECRET).status_code == 204
+
+    assert len(garmin.keys) == len(garmin.kept()) == tries
 
 
 # --- how it describes itself -----------------------------------------------------------------

@@ -1,15 +1,17 @@
 import math
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.orm import Session
 
 from app.athlete.heart import WEIGHTINGS
 from app.db.locks import wait_for_lock
+from app.db.models import Account, GarminTry
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import an_athlete, whose
@@ -1125,6 +1127,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "strava_stubs": None,
         "garmin_stubs": None,
         "refused": None,
+        "garmin": None,
     }
 
 
@@ -1521,3 +1524,81 @@ def test_a_batch_says_nothing_of_the_laps_while_another_fetches_them(
     engine.dispose()
     assert (streams.status_code, streams.json()["laps"]) == (200, None)
     assert (run.status_code, run.json()["laps"]) == (200, None)
+
+
+# --- the tries at Garmin's door -----------------------------------------------------------
+
+
+def add_tries(database_url: str, came_of: list[tuple[str | None, int | None]]) -> None:
+    """One try of the owner's a day, the newest first and at NOW."""
+    engine = create_engine(database_url)
+    with Session(engine) as session, session.begin():
+        owner = session.scalars(select(Account.id).where(Account.owner)).one()
+        session.add_all(
+            GarminTry(
+                account_id=owner,
+                tried_at=NOW - timedelta(days=days),
+                outcome=outcome,
+                status_code=status_code,
+            )
+            for days, (outcome, status_code) in enumerate(came_of)
+        )
+    engine.dispose()
+
+
+def test_with_a_garmin_key_and_no_try_yet_the_status_says_none(
+    make_app_client: Callable[..., TestClient],
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+
+    answer = api.get(STATUS)
+
+    assert answer.json()["garmin"] == {"granted": 0, "counted": 0, "tries": []}
+    assert "made-up-garmin-key" not in answer.text
+
+
+def test_the_status_counts_only_the_tries_that_say_something_about_the_server(
+    make_app_client: Callable[..., TestClient], migrated_database: str
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    came_of: list[tuple[str | None, int | None]] = [
+        (None, None),
+        ("granted", 200),
+        ("wrong_key", 401),
+        ("refused", 500),
+        ("rate_limited", 429),
+        ("unreachable", None),
+        ("other", 404),
+    ]
+    add_tries(migrated_database, came_of)
+
+    garmin = api.get(STATUS).json()["garmin"]
+
+    # A wrong key and a try with no answer say nothing of whether the server is let in.
+    assert (garmin["granted"], garmin["counted"]) == (1, 5)
+    assert [(one["outcome"], one["status_code"]) for one in garmin["tries"]] == came_of
+    assert [datetime.fromisoformat(one["at"]) for one in garmin["tries"]] == [
+        NOW - timedelta(days=days) for days in range(7)
+    ]
+
+
+def test_the_status_shows_and_counts_the_last_14_tries(
+    make_app_client: Callable[..., TestClient], migrated_database: str
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    add_tries(migrated_database, [("refused", 500), *[("granted", 200)] * 15])
+
+    garmin = api.get(STATUS).json()["garmin"]
+
+    assert (garmin["granted"], garmin["counted"], len(garmin["tries"])) == (13, 14, 14)
+
+
+def test_once_the_garmin_key_is_gone_the_status_says_nothing_of_the_tries(
+    api: TestClient, migrated_database: str
+) -> None:
+    api.get(STATUS)
+    add_tries(migrated_database, [("granted", 200)])
+
+    assert api.get(STATUS).json()["garmin"] is None

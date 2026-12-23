@@ -36,6 +36,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "INTERVALS_API_KEY",
         "JOB_SECRET",
         "CREDENTIALS_KEY",
+        "GARMIN_API_KEY",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
         "OWNER_NAME",
@@ -122,6 +123,27 @@ def test_intervals_api_key_is_optional_and_secret() -> None:
     assert settings.intervals_api_key is not None
     assert settings.intervals_api_key.get_secret_value() == "key-123"
     assert "key-123" not in repr(settings)
+
+
+def test_the_garmin_key_is_read_stripped_and_secret(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    # The application starts without it: no try is then made at Garmin's door (spec 7.5).
+    assert settings_from_env().garmin_api_key is None
+
+    # Pasted with what stood around it.
+    clean_env.setenv("GARMIN_API_KEY", " \tmade-up-garmin-key\n")
+    settings = settings_from_env()
+
+    assert settings.garmin_api_key is not None
+    assert settings.garmin_api_key.get_secret_value() == "made-up-garmin-key"
+    assert "made-up-garmin-key" not in repr(settings)
+    assert "made-up-garmin-key" not in str(settings)
+
+
+@pytest.mark.parametrize("empty", ["", "  \n"])
+def test_an_empty_garmin_key_means_not_set(empty: str) -> None:
+    assert make_settings(garmin_api_key=empty).garmin_api_key is None
 
 
 JOB_SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
@@ -361,19 +383,17 @@ def test_permission_to_write_to_intervals_comes_from_the_environment(
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
-def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
-    # Decided by the athlete on 2026-12-04 (step 13 of stage 2): writes are on in
-    # production and off everywhere else (spec 14.2). render.yaml sets the switch
-    # once, to "true", for the production service; nothing else in the repository
-    # names it, so no image, Compose file or workflow can turn it on elsewhere.
-    name = "ALLOW_INTERVALS_WRITES"
+def assert_only_render_sets(name: str, says: str) -> None:
+    """render.yaml names the variable once, followed by `says`, and nothing else in the
+    repository sets it: no image, Compose file or workflow, and no line of .env.example
+    that is not a comment."""
     render = (REPOSITORY / "render.yaml").read_text().splitlines()
     named = [index for index, line in enumerate(render) if name in line]
     assert len(named) == 1, f"render.yaml names {name} {len(named)} times, not once"
     assert render[named[0]].strip() == f"- key: {name}"
-    # The value is the next line that is not a comment.
+    # What it says of the variable is the next line that is not a comment.
     after = [line.strip() for line in render[named[0] + 1 :] if not line.lstrip().startswith("#")]
-    assert after[0] == 'value: "true"'
+    assert after[0] == says
 
     elsewhere = [
         REPOSITORY / "Dockerfile",
@@ -387,6 +407,20 @@ def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
     example = (REPOSITORY / ".env.example").read_text().splitlines()
     uncommented = [line for line in example if not line.lstrip().startswith("#")]
     assert not [line for line in uncommented if name in line], f"{name} is set in .env.example"
+
+
+def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
+    # Decided by the athlete on 2026-12-04 (step 13 of stage 2): writes are on in
+    # production and off everywhere else (spec 14.2). render.yaml sets the switch
+    # once, to "true", for the production service; nothing else in the repository
+    # names it, so no image, Compose file or workflow can turn it on elsewhere.
+    assert_only_render_sets("ALLOW_INTERVALS_WRITES", 'value: "true"')
+
+
+def test_only_the_production_service_has_a_garmin_key() -> None:
+    # Garmin limits how often a key may ask, and only the answer production gets says
+    # whether it is let in (spec 7.5). render.yaml names the key and never holds it.
+    assert_only_render_sets("GARMIN_API_KEY", "sync: false")
 
 
 # --- the coach (spec 15; step C1 of the coach) --------------------------------------------------

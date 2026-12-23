@@ -147,6 +147,14 @@ both sides on every push.
   window), and a refused sync is remembered as the last failed attempt, in words
   (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
   deletions: that is the history import's.
+- Garmin is reached only through `app/ingestion/garmin.py`, which so far asks for a token
+  and throws it away, to learn whether Garmin lets our server in (spec 7.5).
+  - `app/ingestion/garmin_tries.py` alone writes `garmin_try`: at most one request in 23
+    hours, the row committed before the request.
+  - The key is the owner's, `GARMIN_API_KEY`, from the environment only. Never set it in a
+    working tree. Never work around a refusal of Garmin's.
+  - The try ends the sync job and never changes its answer. A test that sets the key and
+    calls the job must replace `app.state.ask_garmin`.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own. It marks as deleted only
   as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the
@@ -2641,7 +2649,9 @@ both sides on every push.
   and every screen so far had a fault only looking at it showed. Settings has
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
-  `frontend/mock/backend.ts`). The goal, the availability and the preferences go
+  `frontend/mock/backend.ts`). The tries at
+  Garmin's door go by `/settings?garmin=waiting|tries|wrong-key`, which combines with the
+  others (the list is above `GARMIN_SCENES`). The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
   force, a custom one set aside and a past run, and `earlier` with `sports=all`
