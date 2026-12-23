@@ -17,8 +17,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
-from app.api import activity_files
-from app.ingestion import garmin_check
+from app.ingestion import garmin_check, reading
 from app.ingestion.garmin import Answer, GarminReads
 from app.ingestion.garmin_check import open_garmin as open_the_stand_in
 from app.ingestion.intervals import IntervalsClient
@@ -527,8 +526,7 @@ def test_what_is_no_zip_of_one_fit_is_told_by_its_kind(
 def test_a_file_over_the_limit_of_an_upload_is_not_read(
     check: Check, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert garmin_check.LARGEST_FILE_BYTES == activity_files.LARGEST_FILE_BYTES
-    monkeypatch.setattr(garmin_check, "LARGEST_FILE_BYTES", 1000)
+    monkeypatch.setattr(reading, "LARGEST_FILE_BYTES", 1000)
     check.garmin.workouts = [workout(900001, 10)]
     check.garmin.files = {900001: fit_zip(both_sides.ride().file)}
     check.activities = [activity(1, 10)]

@@ -55,7 +55,7 @@ from typing import TextIO
 import httpx2
 from pydantic import SecretStr
 
-from app.ingestion import fit
+from app.ingestion import fit, reading
 from app.ingestion.check import ACTIVITIES_PATH, counted, error_kind, plain_value
 from app.ingestion.dedup import share_enough
 from app.ingestion.fit import NotAnActivityFile, Recording, read_fit, unpacked
@@ -80,9 +80,6 @@ from app.publishing import probe
 
 DAYS = 90
 FILES = 40
-
-# The most an upload may be once unpacked, as the upload's route has it; a test holds the two equal.
-LARGEST_FILE_BYTES = 10 * 1024 * 1024
 
 ELAPSED_WITHIN = 2  # seconds
 DISTANCE_WITHIN = 0.01
@@ -366,7 +363,7 @@ class _FileWalk:
 
         data: bytes | None = None
         try:
-            data = unpacked(body, max_unpacked=LARGEST_FILE_BYTES)
+            data = unpacked(body, max_unpacked=reading.LARGEST_FILE_BYTES)
         except NotAnActivityFile as error:
             tally.refused[error.reason] += 1
         recordings = None if data is None else self._recordings(data, tally.refused)

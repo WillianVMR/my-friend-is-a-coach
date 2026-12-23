@@ -6,11 +6,9 @@ error. What it recorded becomes one activity a sport, whose copies, numbers, loa
 are worked out before the answer, as after a sync.
 """
 
-import threading
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
-from hashlib import sha256
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
@@ -23,8 +21,9 @@ from app.api.sync import SYNC_RUNNING, numbers_and_series
 from app.athlete.compute import count_to_compute
 from app.auth.session import require_session
 from app.db.models import Activity, Athlete
+from app.ingestion import reading
 from app.ingestion.dedup import mark_duplicates
-from app.ingestion.fit import NotAnActivityFile, Reason, Recording, read_fit, unpacked
+from app.ingestion.fit import NotAnActivityFile, Reason, Recording
 from app.ingestion.origin import FILE
 from app.ingestion.recordings import store_recording
 from app.ingestion.sync import hold_the_sync_lock
@@ -32,19 +31,6 @@ from app.ingestion.sync import hold_the_sync_lock
 router = APIRouter(
     prefix="/api/v1/activities", tags=["activities"], dependencies=[Depends(require_session)]
 )
-
-# The most that is taken, as sent and once unpacked: 10 MB. Reading a FIT takes about 27
-# times its size in memory, and Render's free server has 512 MB in all, so 10 MB is near the
-# most it can read. A day's ride recorded every second is a few MB.
-LARGEST_FILE_BYTES = 10 * 1024 * 1024
-
-# How far ahead of now a recording may start: a watch's clock may be a time zone off.
-_AHEAD = timedelta(hours=24)
-
-# One file is read at a time, whoever's it is, for the same memory. Held while a file is read
-# and never while the database is asked. A lock of the process is enough because production
-# starts one process, which the coach's turns rest on too (`app.api.coach_stream`).
-_READING = threading.Lock()
 
 # The refusals. No full stop: the frontend repeats them and adds its own.
 REFUSED: dict[Reason, str] = {
@@ -113,19 +99,19 @@ async def add_file(request: Request) -> FileStored:
     """
     # The event loop only takes the body in. Everything else blocks, and runs in a thread.
     said = request.headers.get("content-length", "")
-    if said.isdecimal() and int(said) > LARGEST_FILE_BYTES:
+    if said.isdecimal() and int(said) > reading.LARGEST_FILE_BYTES:
         raise _refusal("too_large")
     whose = await run_in_threadpool(_whose, request)
     body = bytearray()
     async for piece in request.stream():
         body += piece
-        if len(body) > LARGEST_FILE_BYTES:
+        if len(body) > reading.LARGEST_FILE_BYTES:
             raise _refusal("too_large")
     data = bytes(body)
     del body
     now = request.app.state.clock()
     contents, recordings = await run_in_threadpool(_read, data, whose.timezone)
-    if any(recording.start > now + _AHEAD for recording in recordings):
+    if any(recording.start > now + reading.AHEAD for recording in recordings):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, IN_THE_FUTURE)
     return await run_in_threadpool(
         _store, request.app.state.engine, whose.athlete_id, contents, recordings, now
@@ -146,12 +132,10 @@ def _whose(request: Request) -> _Whose:
 
 def _read(data: bytes, timezone: str) -> tuple[str, tuple[Recording, ...]]:
     """What the file is known by, and what it recorded."""
-    with _READING:
-        try:
-            fit = unpacked(data, max_unpacked=LARGEST_FILE_BYTES)
-            return sha256(fit).hexdigest(), read_fit(fit, timezone)
-        except NotAnActivityFile as refused:
-            reason = refused.reason
+    try:
+        return reading.read_file(data, timezone)
+    except NotAnActivityFile as refused:
+        reason = refused.reason
     raise _refusal(reason)
 
 
