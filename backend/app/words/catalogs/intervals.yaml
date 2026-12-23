@@ -20,13 +20,13 @@
   pt: "A chave de API está vazia ou é longa demais."
   es: "La clave de API está vacía o es demasiado larga."
 - en: "This server cannot store keys: CREDENTIALS_KEY is not set."
-  pt: "Este servidor não pode guardar chaves: CREDENTIALS_KEY não está definida."
+  pt: "Este servidor não pode salvar chaves: CREDENTIALS_KEY não está definida."
   es: "Este servidor no puede guardar claves: CREDENTIALS_KEY no está definida."
 - en: "Intervals.icu did not accept this API key. Nothing was stored."
-  pt: "Intervals.icu não aceitou esta chave de API. Nada foi guardado."
+  pt: "Intervals.icu não aceitou esta chave de API. Nada foi salvo."
   es: "Intervals.icu no aceptó esta clave de API. No se guardó nada."
 - en: "This API key belongs to another Intervals.icu athlete than this account's. Nothing was stored."
-  pt: "Esta chave de API é de outro atleta do Intervals.icu, não do atleta desta conta. Nada foi guardado."
+  pt: "Esta chave de API é de outro atleta do Intervals.icu, não do atleta desta conta. Nada foi salvo."
   es: "Esta clave de API es de otro atleta de Intervals.icu, no del atleta de esta cuenta. No se guardó nada."
 
 # app/ingestion/sync.py
