@@ -1046,3 +1046,19 @@
 .briefDays:not(:lang(en)) {
   grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
 }
+
+/* --- the outline and Made from in Portuguese and Spanish ------------------- */
+
+/* What set a target may take two lines, so that the table fits a wide screen's section. */
+.table:not(:lang(en)) :is(th, td):nth-child(6) {
+  min-width: 10rem;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+/* A column as wide as "Condición física antes de la semana". */
+@media (min-width: 48rem) {
+  .madeFromRow:not(:lang(en)) {
+    grid-template-columns: 15.5rem 1fr;
+  }
+}
