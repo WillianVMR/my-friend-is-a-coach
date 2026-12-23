@@ -923,6 +923,7 @@ function syncStatus(history: History, connected: boolean): SyncStatus {
     strava_stubs: null,
     garmin_stubs: null,
     refused: sync.refused,
+    garmin: null,
   }
 }
 

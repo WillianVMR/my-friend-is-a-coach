@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.locks import wait_for_lock
-from app.db.models import Account, Activity, Athlete, SyncState
+from app.db.models import Account, Activity, Athlete, GarminTry, SyncState
 from app.ingestion.sync import SyncAlreadyRunning, run_backfill, run_sync
 from app.main import create_app
 from tests.accounts import OWNER, SECOND, SECOND_ACCOUNT, TwoAccounts, logged_in
@@ -57,6 +57,7 @@ NOTHING_YET = {
     "strava_stubs": None,
     "garmin_stubs": None,
     "refused": None,
+    "garmin": None,
 }
 
 
@@ -108,6 +109,22 @@ def test_the_owner_syncs_among_two_and_the_seconds_status_says_nothing_of_it(
     assert two.second.get(STATUS).json() == NOTHING_YET
     unbind(two)
     assert two.second.get(STATUS).json() == NOTHING_YET
+
+
+def test_the_second_account_sees_nothing_of_garmin(
+    make_two: Callable[..., TwoAccounts],
+) -> None:
+    # The key in the server's environment is the owner's.
+    made = make_two(garmin_api_key="made-up-garmin-key")
+    with Session(made.engine) as session, session.begin():
+        for account_id in session.scalars(select(Account.id)):
+            session.add(
+                GarminTry(account_id=account_id, tried_at=NOW, outcome="granted", status_code=200)
+            )
+
+    owners = made.owner.get(STATUS).json()["garmin"]
+    assert (owners["granted"], len(owners["tries"])) == (1, 1)
+    assert made.second.get(STATUS).json() == NOTHING_YET
 
 
 def test_before_the_first_sync_the_second_account_does_not_make_the_athlete(

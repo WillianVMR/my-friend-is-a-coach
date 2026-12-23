@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
@@ -37,6 +37,8 @@ from app.db.models import Account, Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
+from app.ingestion.garmin import Outcome
+from app.ingestion.garmin_tries import last_tries
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.laps import LapsAlreadyRunning, fetch_missing_laps
 from app.ingestion.streams import (
@@ -176,6 +178,28 @@ class EmptyRecords(BaseModel):
     last_backfill: int
 
 
+class GarminTryShown(BaseModel):
+    """One try at Garmin's door (spec 7.5)."""
+
+    at: datetime
+    # A code, which the screen puts in words. Null when the server stopped before the answer.
+    outcome: Outcome | None
+    # Null when nothing was answered.
+    status_code: int | None
+
+
+class GarminDoor(BaseModel):
+    """Whether Garmin lets this server in, as the last tries found (spec 7.5)."""
+
+    # Of `counted`, those that were given a token.
+    granted: int
+    # Of `tries`, those that say something about the server: a wrong key and a try with
+    # no outcome do not.
+    counted: int
+    # The last 14, newest first.
+    tries: list[GarminTryShown]
+
+
 class SyncStatus(BaseModel):
     # Whether this account has an Intervals.icu API key to use (spec 5.6): the `connected`
     # of `GET /intervals/connection`.
@@ -205,6 +229,9 @@ class SyncStatus(BaseModel):
     # What the last attempt found, when it was a sync refused over deletions.
     # Null otherwise; `last_error` holds its sentence either way.
     refused: Deletions | None
+    # The tries at Garmin's door. Null for every account but the owner's, whose key it is,
+    # and while no key is set.
+    garmin: GarminDoor | None
 
 
 # The two routes that reconcile. Their refusal over deletions carries a code and
@@ -368,6 +395,25 @@ def get_status(
         ),
         garmin_stubs=_empty_records(last_result, last_backfill, lambda run: run["garmin_stubs"]),
         refused=Deletions(**last_refusal) if last_refusal else None,
+        garmin=_garmin_door(session, account)
+        if account.owner and request.app.state.settings.garmin_api_key is not None
+        else None,
+    )
+
+
+def _garmin_door(session: Session, account: Account) -> GarminDoor:
+    tries = [
+        # The table's check holds the outcomes.
+        GarminTryShown(
+            at=one.tried_at, outcome=cast(Outcome | None, one.outcome), status_code=one.status_code
+        )
+        for one in last_tries(session, account.id)
+    ]
+    counted = [one for one in tries if one.outcome not in (None, "wrong_key")]
+    return GarminDoor(
+        granted=sum(one.outcome == "granted" for one in counted),
+        counted=len(counted),
+        tries=tries,
     )
 
 
