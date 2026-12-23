@@ -1471,6 +1471,48 @@ panel over the month, and the Calendar stays marked in the navigation.
     step's plan) a counted one is shown once, as "Load", as a counted load from
     pace is, and the row of its own stands only when it is not counted. A load
     of ours from pace still never has Intervals.icu's heart-rate load beside it.
+- **Recording** (step P1 of the page of an activity, 17; 2026-12-23) is a section
+  after "Planned as" and before what a stream check flagged: what was recorded, drawn
+  over the recording's own clock, pauses included, which is the clock the flagged
+  stretches count on. It is read by itself (`GET /activities/{id}/recording`, 16), so
+  the numbers above never wait for it. The frontend works out nothing: the server
+  thinned and rounded the values and says where two of the axes end, and the page
+  draws and formats them.
+  - **The charts** stand one above another, at most three, each only where there is
+    something to draw:
+
+    | Chart | When | Its axis |
+    |---|---|---|
+    | Power (W) | A ride whose power was measured (D3) | From 0 to the highest sample that is no spike (7.4) |
+    | Pace (min/km) | A run that moved, as recorded, not adjusted for slopes | Faster is higher. The slow end is one and a half times the pace of the run's mean moving speed, so that a stop does not flatten the run |
+    | Heart rate (bpm) | Any sport. A swim has this chart alone | Spans the values |
+    | Altitude (m) | Any sport but a swim, and not indoors | Spans the values |
+
+    What lies beyond an axis is drawn on its edge, and the text gives its real number.
+  - **A point** stands for a whole number of seconds, so that a recording is never more
+    than 600 points: one second up to ten minutes, 30 seconds for five hours. The line
+    is the average of those seconds. Where a point stands for more than one second, a
+    fainter line under it is the highest of them, or for a pace the fastest. Altitude
+    has no fainter line. A sentence says it: "Each point of the charts stands for 6
+    seconds: its average, and the highest as the fainter line.", or "the fastest" for a
+    run.
+  - **A break** in a line is where a point has no reading: "A break in a line is a pause
+    or a stretch with no reading." A missing heart rate, or one under 30, is no reading.
+    A pace also has none where the run stood still.
+  - **A flagged stretch** (7.4) is hatched on every chart: "Hatched stretches are flagged
+    in the recording, listed below." The sentence stands only where there is one.
+  - **One moment is shown on every chart at once**, the start of the recording at first.
+    A mouse, a finger or the keyboard chooses another, and a mouse that leaves goes back
+    to the start. Its numbers stand above the charts as text, "At 0:42:10" and each
+    thing recorded, with the highest or the fastest beside the average, and the distance
+    covered, which has no chart. The first chart is the one slider for the keyboard and
+    a screen reader, and says the whole moment; the others are pictures of it.
+  - **"Show as table"** opens the same numbers, one row a point.
+  - **With nothing to draw** the section is one sentence of the server's: "The activity's
+    recording is not fetched yet.", also for a changed activity whose recording is due
+    again; "Intervals.icu did not give this activity's recording."; or "This activity has
+    no recording."
+  - Not built: the planned work behind the charts and a table of the repeats (17).
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -1497,6 +1539,8 @@ page, with these differences:
   load from heart rate also needs your weighting and the day's resting heart rate." (8.5)
 - **Remove this upload** asks first: "Remove this upload? It is erased here. You can
   upload the file again." Then the Calendar opens on the activity's day.
+- Its recording is drawn in the same way, and is forgotten with the upload when that is
+  removed.
 - Which recording counts is chosen as for any two copies (below).
 
 **Which recording counts** (7.3) is said on that page.
@@ -5368,6 +5412,11 @@ with Intervals.icu's. If they do not, that points to both being counted there.
     Intervals.icu's differ there on purpose.
   - **On the screens** (4.1): a mark on the activity's card, and on the
     activity's page each stretch, from when to when, with what it was left out of.
+  - **On the charts of the activity's page** (4.1, since 2026-12-23) the same stretches
+    are hatched, read from the same flags. A flag changes no number there: a power spike
+    is drawn as recorded and is in its point's average and highest. So that it does not
+    flatten the ride, the power axis ends at the highest sample at or below the 2,000 W
+    of the check (`axis_highest`, 16); what lies above is drawn on that edge.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
@@ -17924,7 +17973,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -18067,6 +18116,38 @@ activity of sport `other` have `planned` null and `unplanned` false. The route t
 the application's clock for today, as the Calendar's does; the answer of
 `POST /activities/{id}/dedup` does too. An activity gone from Intervals.icu is not
 found, as before.
+
+**`GET /activities/{id}/recording`** (step P1 of the page of an activity, 2026-12-23; 4.1)
+answers what was recorded of one activity, thinned to at most 600 points for its page to
+draw. It reads stored rows, writes nothing and asks Intervals.icu nothing. It is held to
+the session's athlete, and answers 404 with the detail's sentence wherever the detail
+does; a copy set aside is found, and drawn.
+
+- `state` is `drawn`; `not_fetched`, the recording is still to be fetched, or due again
+  because the activity changed, and then the old one is not drawn; `refused`,
+  Intervals.icu did not give it; or `none`, there is nothing to draw. `sentence` is null
+  when drawn, and otherwise the one fixed sentence of its state (4.1). Then the lists are
+  empty, `point_seconds` is 1 and the parts are null.
+- `point_seconds` is what one point stands for: the smallest whole number of seconds that
+  keeps the recording within 600 points. `seconds` is where each point starts on the
+  recording's clock, pauses included. Every other list is as long as it, null where a
+  point has no reading. Which seconds a sample stands for is the rule of 13.1's
+  measure, called and not written again.
+- `flags`: the flagged stretches, exactly as the detail gives them.
+- `distance_m`: whole metres, the last reading of each point.
+- `power`: `mean` and `highest` in whole watts, for a ride whose power was measured, and
+  `axis_highest`, where the axis ends: the highest sample at or below the ceiling of the
+  spike check (7.4), null when there is none.
+- `heart_rate`: `mean` and `highest` in whole beats per minute, a sample under 30 being no
+  reading.
+- `pace`: `mean` and `fastest` in whole seconds per kilometre, for a run that moved, from
+  each point's mean and highest speed, null where it stood still; and `axis_slowest`, one
+  and a half times the pace of the mean speed of the seconds that moved.
+- `altitude`: whole metres, the mean of each point; never for a swim or indoors.
+
+Each of the last five is null as a whole when it was not recorded. A distance alone
+answers `none`. The rounding comes after the thinning. No tool of the coach reads this
+route (15.3).
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -26264,6 +26345,51 @@ no database; ruff, format and mypy; and the frontend's checks with 2,086 tests.
 **Still to do in step G4:** after the merge, the athlete uploads one file from Garmin Connect
 whose workout is already here, which should say "Added, not counted".
 
+### The page of an activity
+
+Begun after stage 5 and outside its list. The athlete approved the plan on 2026-12-23, two
+steps, with these eight picks:
+
+1. The rise of heart rate is given only from repeats of 4 minutes.
+2. The heart rate at the end of a repeat is the mean of its last 30 seconds.
+3. A shorter repeat shows its end heart rate and no rise.
+4. The rise is not judged.
+5. Only a key session gets the planned work and the table.
+6. The charts run over the recording's own clock, pauses included.
+7. A run's pace is drawn as recorded, and the table says by which pace it read.
+8. No tool of the coach gains a field.
+
+Picks 1 to 5, and the table's half of pick 7, are step P2's.
+
+**Step P1, the recording drawn.** Built on 2026-12-23 on `activity-page/recording`: the
+thinning (`app/adaptation/thinned.py`), the read (`app/api/recording.py`, 16), the section
+Recording of the page (`src/pages/calendar/Recording.tsx`, 4.1) with its words in the three
+languages, and what the chart of 5.2 needed for it, each off unless asked, so the charts of
+Statistics are as they were: a clock along the bottom, a height, a left edge, an end for the
+values' axis, the steps it counts in, boxes behind the lines, hatched stretches, a fainter
+second line, and a chart that is only a picture. Removing an upload drops its recording from
+the screen's memory with it. No migration, no dependency, nothing stored, and no change to
+publishing or to what the coach sends. Risks R470 to R476.
+
+- **Measured**, with invented recordings only, on a Mac: the answer of a made-up outdoor ride
+  of five hours is 19,193 bytes, and thinning 18,000 samples of five channels takes about
+  26 ms. Neither was measured on the server (R472).
+- **The checker's look in the mock**, on invented data: every scene at a wide screen and at
+  phone width, in the three languages. One finding went back: the ticks of the pace axis
+  stood on odd paces, and a stop squeezed the run into a small part of the chart. The axis
+  now counts in steps of a clock, from 15 seconds to 10 minutes, and its slow end came down
+  from twice the run's pace to one and a half times (R473).
+
+Checks: to be filled by the checker.
+
+**Step P2, not built:** the work of the planned key session drawn behind the charts as boxes,
+and a table with one row a repeat: its target, what was held, the heart rate at its end, and
+its rise since the first repeat. The chart can already draw the boxes, and no screen asks for
+them yet.
+
+**Not built and not planned in detail:** P3, the climbs of a ride or a run; and P4, a line of
+the route, which needs a decision of the athlete's first, because positions are not stored.
+
 ---
 
 ## 18. Risks and open items
@@ -26674,3 +26800,10 @@ whose workout is already here, which should say "Added, not counted".
 | R467 | Reading a FIT file takes about 27 times its size in memory, measured on a Mac with invented files and never on the server (7.7, step G4 of the Garmin connection) | A file near 10 MB takes about half of the 512 MB Render's free server has. Were it to run out, the service would restart, and whatever it was answering would be lost | The limit of 10 MB and one reading at a time. **Verify** on the server. A lower limit is one constant, `LARGEST_FILE_BYTES` in `app/api/activity_files.py` |
 | R468 | One reading of a file at a time is a lock in the process's memory, so it rests on the service running one process, as the coach's turns do (5.4, 7.7, step G4 of the Garmin connection) | With two processes two files would be read at once, and their memory added up (R467). Bodies being received are not under the lock, at most 10 MB each | Open. The test that fails when the image's command names `--workers` holds it (5.4) |
 | R469 | An upload the athlete chose to count, or that alone has a heart rate, sets Intervals.icu's copy aside (7.3, 7.7, step G4 of the Garmin connection) | That workout is then in neither the CSS from laps (8.4) nor the comparisons with Intervals.icu (8.8), which read Intervals.icu's copies that count, and the compared days miss its load | Left as it is: a copy set aside is left out in the same way between two copies of Intervals.icu's. Letting the rules decide again brings a chosen one back |
+| R470 | An activity with something recorded can still answer "This activity has no recording.": one that holds only a distance, a swim with no heart rate, or a ride indoors with no heart rate whose power was not measured (4.1, 16, step P1 of the page of an activity) | The sentence reads as if nothing had been recorded, though the page shows a distance or a time | Accepted: there is nothing to draw. Open: a sentence of its own if an athlete is puzzled by it |
+| R471 | At most 600 points: on a ride of five hours a point stands for 30 seconds (4.1, 16, step P1 of the page of an activity) | A short sprint is seen only as the fainter line's highest, and neither the text nor the table says at which second it was | Accepted: the highest is never thinned away, which a property holds. A read of a part of the recording would be a later step |
+| R472 | The size of the answer and the time of the thinning were measured with invented recordings on a Mac, never on the server (17, step P1 of the page of an activity). The channels are read and decoded at each read, and the server keeps no result | A long recording may be slow to open on Render's free server, and each opening costs the same again | **Verify** on the server. The section waits by itself, so the page's numbers do not. Fewer points is one constant, `POINTS` in `app/adaptation/thinned.py` |
+| R473 | The slow end of the pace axis, one and a half times the pace of the mean moving speed (`SLOW_END`), and the steps of its ticks are defaults no source gives, chosen after looking at invented runs (4.1, 16, step P1 of the page of an activity) | On a run with long walks, or with fast repeats and slow recoveries, the slow part may lie along the edge | Open until real runs have been looked at. The text and the table always give the real pace. Each is one constant |
+| R474 | A ride's power is drawn as recorded, a flagged spike too, while the power curve counts a spike as no power (4.1, 7.4, step P1 of the page of an activity) | The highest power the section says may not be the power curve's | By design: a flag changes no number on the charts. The stretch is hatched and listed, with what it is left out of |
+| R475 | The chart is one file, `src/charts/LineChart.tsx`, that the work on Statistics changes too (17, step P1 of the page of an activity) | Two pieces of work edit the same file, and one may undo or repeat the other's | The bar chart of Statistics is built second and takes the shared part out of the line chart, whose tests then stay as they are. Open until that is merged |
+| R476 | The sizes of the charts, 150 pixels high on a wide screen and 130 on a phone, with 48 on the left for the ticks, were judged in the mock only (4.1, step P1 of the page of an activity) | A longer tick than any seen there would be cut, or a chart be too low to read on a real phone | Open: the athlete's look at real recordings. Each is a constant in `Recording.tsx` |
