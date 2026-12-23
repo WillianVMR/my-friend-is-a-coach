@@ -273,7 +273,17 @@ def test_a_workout_marked_deleted_covers_nothing(engine: Engine, athlete_id: uui
 def test_a_warm_up_inside_a_long_ride_is_wanted(engine: Engine, athlete_id: uuid.UUID) -> None:
     add(engine, athlete_id, seconds=2 * HOUR)
 
-    assert ask(engine, athlete_id, listed(seconds=10 * MINUTE)) == [900001]
+    inside = listed(start=START + timedelta(minutes=6), seconds=10 * MINUTE)
+    assert ask(engine, athlete_id, inside) == [900001]
+
+
+def test_a_short_workout_that_starts_with_a_long_stored_one_is_not_wanted(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # Accepted: the measurement could not tell it from a copy whose listed length is wrong.
+    add(engine, athlete_id, seconds=2 * HOUR)
+
+    assert ask(engine, athlete_id, listed(seconds=10 * MINUTE)) == []
 
 
 def test_a_short_workout_right_after_a_stored_one_is_wanted(
@@ -283,6 +293,39 @@ def test_a_short_workout_right_after_a_stored_one_is_wanted(
 
     after_it = listed(start=START + timedelta(minutes=3), seconds=3 * MINUTE)
     assert ask(engine, athlete_id, after_it) == [900001]
+
+
+@pytest.mark.parametrize("here", [36 * MINUTE, 84 * MINUTE], ids=["40% shorter", "40% longer"])
+def test_a_workout_that_starts_with_a_stored_one_is_not_wanted_whatever_the_lengths(
+    engine: Engine, athlete_id: uuid.UUID, here: int
+) -> None:
+    add(engine, athlete_id, START + timedelta(minutes=2), here)
+
+    assert ask(engine, athlete_id, listed()) == []
+
+
+def test_a_stored_one_that_starts_over_five_minutes_away_has_to_share_enough(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, START - timedelta(minutes=6), 36 * MINUTE)
+
+    assert ask(engine, athlete_id, listed()) == [900001]
+
+
+def test_a_stored_one_that_ended_before_the_workout_began_does_not_cover_it(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, START - timedelta(minutes=4), 2 * MINUTE)
+
+    assert ask(engine, athlete_id, listed()) == [900001]
+
+
+def test_one_marked_deleted_that_starts_with_the_workout_covers_nothing(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, START + timedelta(minutes=2), 36 * MINUTE, deleted_at=NOW)
+
+    assert ask(engine, athlete_id, listed()) == [900001]
 
 
 def test_a_long_ride_that_began_well_before_still_covers(
@@ -308,7 +351,8 @@ def test_a_stored_activity_with_no_elapsed_time_is_measured_by_its_moving_time(
 ) -> None:
     add(engine, athlete_id, seconds=None, moving_seconds=HOUR)
 
-    assert ask(engine, athlete_id, listed(1), listed(2, seconds=10 * MINUTE)) == [2]
+    inside = listed(2, START + timedelta(minutes=6), 10 * MINUTE)
+    assert ask(engine, athlete_id, listed(1), inside) == [2]
 
 
 def test_a_stored_activity_with_no_length_covers_what_starts_with_it(
@@ -369,6 +413,16 @@ def test_a_leg_that_is_missing_brings_the_whole_workout_by_its_own_id(
     add(engine, athlete_id, seconds=3 * HOUR)
 
     assert ask(engine, athlete_id, *brick()) == [10]
+
+
+@pytest.mark.parametrize(("minutes_after", "answer"), [(2, []), (6, [10])])
+def test_a_leg_that_starts_with_a_stored_one_is_here_whatever_the_lengths(
+    engine: Engine, athlete_id: uuid.UUID, minutes_after: int, answer: list[int]
+) -> None:
+    add(engine, athlete_id, seconds=3 * HOUR)
+    add(engine, athlete_id, RUN_STARTS + timedelta(minutes=minutes_after), 15 * MINUTE)
+
+    assert ask(engine, athlete_id, *brick()) == answer
 
 
 def test_with_no_leg_listed_it_is_judged_by_its_own_time(

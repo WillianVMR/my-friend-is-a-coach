@@ -52,8 +52,9 @@ def wanted(
     """The ids of the workouts to download, newest first.
 
     Never a leg's: the file of the whole workout holds them all. One taken before is left
-    out, hidden or not, and so is one whose file could not be read, and one whose time a
-    stored activity covers. An activity marked deleted covers nothing.
+    out, hidden or not, and so is one whose file could not be read, and one that a stored
+    activity covers: it shares enough of its time, or starts with it and shares some. An
+    activity marked deleted covers nothing.
     """
     workouts = {
         one.garmin_id: one
@@ -109,7 +110,10 @@ def _known(session: Session, athlete_id: uuid.UUID, garmin_ids: Sequence[int]) -
 def _covered(
     session: Session, athlete_id: uuid.UUID, parts: Sequence[ListedActivity]
 ) -> Callable[[ListedActivity], bool]:
-    """Whether a stored activity covers the time of one of these, whatever its sport."""
+    """Whether a stored activity covers one of these, whatever its sport.
+
+    It shares enough of its time, or starts within `MAX_START_GAP` of it and shares some.
+    """
     # Nothing that starts further from them than the longest of them lasts can cover one.
     reach = max(timedelta(seconds=one.elapsed_seconds or 0) for one in parts) + MAX_START_GAP
     stored = session.execute(
@@ -122,14 +126,21 @@ def _covered(
     ).all()
 
     def covered(part: ListedActivity) -> bool:
+        part_seconds = part.elapsed_seconds or 0
+        part_end = part.start + timedelta(seconds=part_seconds)
         for start, elapsed, moving in stored:
             seconds = elapsed or moving
-            if (
-                share_enough(start, seconds, part.start, part.elapsed_seconds or 0)
-                if seconds
+            # The length in Garmin's list is not always the file's, so one that starts with a
+            # stored one is the same whatever the lengths. Of 5 workouts with no match in 90
+            # days (2026-12-23), 4 (3 pool swims, 1 run) were stored ones that started within
+            # 5 minutes, with lengths 20% or more apart; 1 was truly missing.
+            if abs(start - part.start) <= MAX_START_GAP and (
                 # With no length there is only when it started to go by.
-                else abs(start - part.start) <= MAX_START_GAP
+                not seconds
+                or min(start + timedelta(seconds=seconds), part_end) > max(start, part.start)
             ):
+                return True
+            if seconds and share_enough(start, seconds, part.start, part_seconds):
                 return True
         return False
 
