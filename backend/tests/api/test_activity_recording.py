@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityFlag, ActivityStream, Athlete
 from app.ingestion.encoding import encode_samples
+from app.ingestion.origin import GARMIN
 from tests.accounts import TwoAccounts
 from tests.api import test_activities
 from tests.api.test_activities import NOT_FOUND, NOW, add, detail
 from tests.api.test_activity_files import send, trainer_ride
+from tests.api.test_garmin_hidden import take
 from tests.api.test_matched import statements
 from tests.api.unbound import unbind
 from tests.chat.tools.world import every_row
@@ -330,6 +332,22 @@ def test_an_upload_from_a_file_is_drawn_as_any_other(two: TwoAccounts) -> None:
     assert body["power"] == {"mean": [200] * 401, "highest": [200] * 401, "axis_highest": 200}
     assert body["heart_rate"] == {"mean": [140] * 401, "highest": [140] * 401}
     assert (body["pace"], body["altitude"]) == (None, None)
+
+
+def test_a_workout_from_garmin_is_drawn_as_any_other(two: TwoAccounts) -> None:
+    """Its file is read as it is stored, so nothing of it is left to fetch from anyone."""
+    stored = take(two, trainer_ride())
+    with Session(two.engine) as session:
+        assert session.get_one(Activity, stored).origin == GARMIN
+
+    response = two.owner.get(f"/api/v1/activities/{stored}/recording")
+
+    assert response.status_code == 200
+    body = response.json()
+    # The trainer ride of the upload above.
+    assert (body["state"], body["sentence"], body["point_seconds"]) == ("drawn", None, 3)
+    assert body["power"] == {"mean": [200] * 401, "highest": [200] * 401, "axis_highest": 200}
+    assert body["heart_rate"] == {"mean": [140] * 401, "highest": [140] * 401}
 
 
 def test_the_read_writes_nothing(api: TestClient, engine: Engine, athlete: Athlete) -> None:
