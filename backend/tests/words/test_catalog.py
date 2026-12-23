@@ -181,6 +181,26 @@ def test_a_template_that_fits_another_is_refused(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(("one", "other"), [("A cup", "A cup."), ("A cup.", "A cup")])
+def test_two_that_differ_by_the_last_full_stop_alone_are_refused(
+    tmp_path: Path, one: str, other: str
+) -> None:
+    """A sentence is one entry: the form without its stop is found by the one with it."""
+
+    def made(en: str) -> str:
+        stop = "." if en.endswith(".") else ""
+        return entry(en, f"Uma xícara{stop}", f"Una taza{stop}")
+
+    (tmp_path / "a.yaml").write_text(made(one), encoding="utf-8")
+    (tmp_path / "b.yaml").write_text(
+        entry("A pot.", "Um pote.", "Una olla.") + made(other), encoding="utf-8"
+    )
+
+    assert refused(tmp_path) == (
+        "b.yaml: entry 2: its en is that of a.yaml: entry 1 but for the last full stop",
+    )
+
+
 def test_every_problem_of_every_file_is_told_at_once(tmp_path: Path) -> None:
     (tmp_path / "a.yaml").write_text(entry("3 pots.", "potes", "3 ollas."), encoding="utf-8")
     (tmp_path / "b.yaml").write_text("A cup\n")

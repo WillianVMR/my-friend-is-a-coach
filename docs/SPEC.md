@@ -168,10 +168,11 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
 - **The order.** The work is built in steps, both languages in each. In production only
   English is offered until the last step switches the others on.
 
-Step 1, the mechanism, step 2, the frame, the login and what went wrong, and step 3, the
-Calendar and the pages of an activity, a planned session and a race day, are built (17).
-Nothing an athlete sees in production has changed: those screens and their sentences are
-translated, but only English is offered and Settings offers no language. The rules
+Step 1, the mechanism, step 2, the frame, the login and what went wrong, step 3, the
+Calendar and the pages of an activity, a planned session and a race day, and step 4, the
+week on Planning with Generate, the week's brief, the outline, "Made from" and Publish, are
+built (17). Nothing an athlete sees in production has changed: those screens and their
+sentences are translated, but only English is offered and Settings offers no language. The rules
 elsewhere in this document that say today's behavior, such as a sentence "in plain
 English" (11.1) or a decimal comma that is not read (4.4), hold until the step that
 changes each rewrites it.
@@ -1382,8 +1383,10 @@ ruling of step 12" is the planner's.
   "Written by the coach" (`written`, 16), after the others, and "By the coach" in
   the month's cell, as "By hand" there. The words are one list, `sessionMarkWords` in
   `src/pages/planning/sessionWords.ts`, with the month's short forms beside it, which
-  the page of a planned session reads too; Planning reads its English, `SESSION_MARKS`
-  in `words.ts`, until its own step of the languages. A generated week whose newest
+  the page of a planned session reads too and, since step 4 of the languages, a
+  generated week on Planning; the preview of an edit, the history and the coach's
+  panel read its English (`sessionMarks` and `SESSION_MARKS` in `words.ts`) until
+  their own steps. A generated week whose newest
   change left rules broken (`warnings`,
   16), or with no change the warning Generate stored for a load the athlete typed
   above the most (10.2, "A load taken as typed"), says "This week breaks a rule."
@@ -1701,6 +1704,18 @@ draft card reads too (4.6).
 ### 4.2 Planning
 
 **Purpose:** shape future training, by hand or by chat.
+
+**Since step 4 of the languages** (2026-12-23; D23, 16, 17) the page, a generated week,
+Generate with the week's brief, the question before a week is replaced, the outline, "Made
+from" and Publish are worded in English, Portuguese and Spanish. In production only English
+is offered. The words this section quotes are the English ones, which that step did not
+change. Still in English in every language: the rules a week breaks (step 5 of the
+languages); the row of a week's buttons with what they open, the history, and the weekly
+report under its heading (step 6). The names this section gives from
+`src/pages/planning/words.ts` and `briefLines.ts` are the English ones, which the parts not
+worded yet, Settings and the coach's panel read. A worded part calls the function beside
+each whose name ends in `Now`, or reads the catalog the English is taken from
+(`planWords.ts`, `briefLineWords.ts`).
 
 - **Outline:** the periodized timeline (phases, target load per week, goals).
 - **Week editor:** upcoming weeks with sessions placed inside availability windows.
@@ -2057,8 +2072,8 @@ history as built", below).
   rulings of the step). In a generated week a brick's legs are held together
   under one line naming the brick, "Brick: bike, then run" (the kinds in words are
   "Bike, then run", "Swim, then bike", "Swim, then run" and "Swim, bike, then
-  run", one list that Settings and the plan's screens read, `BRICK_NAMES`, the
-  English of the `brickWords` the page of a planned session reads), and each leg says its
+  run", one list, `brickWords`, with `brickInLineWords` for inside a line; Settings
+  and the coach's panel read its English, `BRICK_NAMES`), and each leg says its
   place, "Brick, leg 1 of 2", beside its start, length and load.
   The screen finds a leg by the server's `brick` alone, never by its start or its
   sport. Each brick the week left out (`left_out`, 16) is said under the week's
@@ -2241,7 +2256,8 @@ history as built", below).
     while the coach is connected, as `GET /coach` says (16), and nothing while that
     is not known or on a screen shown outside the frame that holds the panel. It
     opens the coach's panel on the conversation it shows and puts "Draft the brief
-    for the week Generate makes now." in the message box, unsent, only while the
+    for the week Generate makes now." in the message box, in English in every
+    language until the step that words the coach's panel (R479), unsent, only while the
     box is empty and no turn runs; the box takes the keyboard. While a turn runs it
     only opens the panel (a ruling of the orchestrator, 2026-12-08). A screen asks
     for the coach through `useAskCoach` (`src/layout/coach/askCoach.ts`), which the
@@ -3144,8 +3160,8 @@ thresholds.
     - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
       `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
       `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
-      2), and `SPORT_IN_A_SENTENCE` ("the bike") is shared with Planning since
-      part 2; a
+      2), and `SPORT_IN_A_SENTENCE` ("the bike"), which Planning read from part 2
+      until step 4 of the languages gave it whole sentences of its own; a
       value's unit and the hint under its field (`UNITS`, `typingHint`) moved to
       `thresholdWords.ts`, unchanged, so the Thresholds section and a marker
       goal's target say them the same way. The mock takes a marker goal's `POST`
@@ -3833,7 +3849,9 @@ Requests that change the plan are stage 4 (15.1).
   server's at each read. Part by part:
   - The heading "The coach's brief for the week of" its Monday "to" its Sunday.
   - One line for each part the brief set, in Planning's words and by Planning's
-    function (`briefLines`, `src/pages/planning/briefLines.ts`): Load, Split,
+    function (`briefLines`, `src/pages/planning/briefLines.ts`; in English in every
+    language until the panel is worded, where Planning itself calls `briefLinesNow`
+    since step 4 of the languages): Load, Split,
     Bricks, Sports by day, Key sessions (by name, and level when one was asked),
     Long ride, Long run.
   - "Not set:" and the parts it did not set, in small letters, such as "Not set:
@@ -3862,6 +3880,8 @@ Requests that change the plan are stage 4 (15.1).
     them." when the server says the week was edited, and always "If this week was
     published, its events are removed from Intervals.icu at the next Publish.",
     with "Replace it" and "Keep it"; Keep it gives the keyboard back to the button.
+    Since step 4 of the languages the question is worded here too, among the card's
+    English lines.
   - **Generated:** "This week is planned with this brief." and a link "See it on
     Planning", which closes the panel; the week drafted is no longer shown, since
     Planning shows it as stored.
@@ -17933,7 +17953,8 @@ no catalog holds leaves in English whatever the header asks.
 
 The `detail` of an `HTTPException` is worded whatever route raises it, once a catalog holds
 its sentence. A sentence inside an answer is worded only where its field is
-typed `Sentence`. Since step 3 of the languages twelve fields are:
+typed `Sentence`. Twelve fields are since step 3 of the languages, and thirteen more since
+step 4:
 
 | Field | Module | Answered by |
 |---|---|---|
@@ -17943,12 +17964,39 @@ typed `Sentence`. Since step 3 of the languages twelve fields are:
 | `PaceRead.sentence`, `WorkUnmeasured.sentence`, `CeilingUnchecked.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` |
 | `SessionTest.after` | `api/plan.py` | `GET /plan/sessions/{id}` |
 | `RaceLeg.sentences`, `RaceLeg.published_sentence`, `RaceWarmup.sentences`, `RaceDay.basis` | `api/race_day.py` | `GET /goals/{id}/race-day` |
+| `Missing.sentence`, `PlanPhase.no_week`, `Plan.not_meant_for_goal`, `MadeFromBasis.sentence`, `MadeFromTemplate.sentence` (step 4) | `api/plan.py` | `GET /plan`, `POST /plan/generate`, and the three routes that take a draft of the coach (`.../drafts/{draft_id}/generate`, `.../sessions-drafts/{draft_id}/use`, `.../changes-drafts/{draft_id}/use`) |
+| `WeekLimitedBy.sentence`, `LeftOut.sentence`, `DoubleLeftOut.sentence`, `WeekTest.sentence` (step 4) | `api/plan.py` | `GET /plan/weeks`, `POST /commands/apply`, `POST /adaptation/week/apply` |
+| `WeekBriefOptions.refused` (step 4) | `api/plan.py` | `GET /plan/brief` |
+| `Methodologies.not_meant_for_goal` (step 4) | `api/methodologies.py` | `GET /methodologies`, `PUT /methodologies/chosen` |
+| `RaceLegToPublish.cannot_sentence`, `PublishStatus.cannot_sentence` (step 4) | `api/publish.py` | `GET /publish/status` |
 
 A conversation of the coach is `POST /coach/conversations` and
 `GET /coach/conversations/{id}`. Readiness, a target not shown and a session's reason are
 models that several screens share, so the routes of Planning and of the coach's panel above
 carry these sentences worded already, among others still in English, until the steps of
-those screens (R460).
+those screens (R460). The same holds for the sentences of step 4: Settings shows what is
+missing before Generate and the note on the goal, and its refusals of a split and of a
+brick day are the brief's.
+
+**A sentence is one entry, with or without its last full stop** (step 4 of the languages). A
+refusal drops the last stop of a sentence, which the screen adds, and the same sentence may
+stand with its stop in a field. A text is looked for as it is, among the entries and then
+the templates. One that is not found and does not end in a full stop is looked for once more
+with one, and its wording is given back without its last stop. That second look takes only
+an entry whose own English ends in a stop, so a stop is never read into the last value of a
+template. An entry is written as its constant is, and the loader refuses two entries that
+differ only by that stop (`app/words/catalog.py`, R470).
+
+**What leaves in English on purpose,** whatever the header asks, since step 4:
+
+- "No week that the windows can hold passes the methodology's rules. In the way: ..."
+  (10.2), whole, as a refusal, as `refused` of `GET /plan/brief` and as `no_week` of a phase.
+  It lists rules a week breaks, which step 5 of the languages words. Its first sentence has
+  no entry of its own, so it is never worded by half (R471).
+- Two or more missing things joined by a space in one refusal of Generate or of
+  `GET /plan/brief`. One alone is worded, and so is each in the list of `GET /plan` (R471).
+- The two sentences of "Made from" in the wording a plan stored between 18 and 22 December
+  2026, which has no entry (R437, R472).
 
 **What is stored is English and is read as English.** The coach's turn runs inside a
 statement of English of its own (`TurnStream._work` in `app/api/coach_stream.py`), so the
@@ -17957,7 +18005,10 @@ stored as the tool wrote it. A draft is found by comparing that stored result wi
 model writes now (15.5), which under another language would differ, and the draft would be
 lost. So the routes call the three readers of drafts only through one helper, `_found` in
 `app/api/coach.py`, which reads in English; what is found is worded when the answer is
-written (R461).
+written (R461). What the coach reads did not change with step 4: a test holds the results of
+`get_plan`, `get_brief_options`, `propose_brief` and `propose_sessions` to the same bytes
+under the three languages, and a coach's draft generated under Portuguese or Spanish stores
+the rows an English request stores.
 
 A sentence whose English starts with "Intervals.icu" starts so in every language. The
 frontend repeats what a 502 or a 503 says only when it starts with that name, so a
@@ -26040,7 +26091,8 @@ On the server, the package `app/words`:
   a brace that is not a placeholder; and a translation whose placeholders or digits are not
   those of the English, in any order, or that ends with a full stop where the English does
   not, or the reverse. Refused between entries: an English written twice, in one file or
-  two, and an English that another entry's template also fits.
+  two, and an English that another entry's template also fits; since step 4, also two that
+  differ only by their last full stop.
 - **The door** (`app/words/door.py`). A middleware holds the language of a request under
   `/api` until the last byte of its answer. A text is worded as it leaves in two ways only:
   the `detail` of a refusal, by the handler of every `HTTPException`, and a field of an
@@ -26084,8 +26136,8 @@ On the frontend, `src/words`:
   (`src/test/language.ts`).
 - **The mock** starts in another language with `?language=pt` or `?language=es` in the
   address, keeps an account's language, and words an answer's text when the whole of it is
-  the English of an entry. It fits no template, so a sentence with values in it stays in
-  English there.
+  the English of an entry, since step 4 with or without its last full stop, as the server
+  does. It fits no template, so a sentence with values in it stays in English there.
 
 **Step 2, the frame, the login, what went wrong.** The first step that translates real
 sentences, small on purpose: it goes the whole way once, from the catalogs through the door
@@ -26290,7 +26342,8 @@ backend's suite are in the pull request.
 What it leaves:
 
 - Planning, Settings, Statistics and the coach's panel are still English in Portuguese and
-  Spanish, but for the pieces they share with these pages (R460).
+  Spanish, but for the pieces they share with these pages (R460). Planning's week is worded
+  in step 4, below.
 - The titles of sessions wait for the step of the methodologies (step 9), and what the coach
   names waits for step 12 (R459). What the coach reads and writes stays English.
 - Spanish still has no reader (R443, R464). The Portuguese has been read: on 2026-12-23 the
@@ -26299,6 +26352,158 @@ What it leaves:
   written". It is taken as the Portuguese of the step accepted as it stands, the marked
   choices kept, among them "O que os pedais mostram", "contrarrelógio", "Triathlon", "Bike"
   beside "Pedal", "Feito na quinta" and "aos 0:31:07".
+
+**Step 4, Planning: the week.** Built on 2026-12-23 on `languages/planning-week`, the
+frontend on `languages/planning-week-front` and merged into it. No migration. Risks R470 to
+R479; R466 to R469 were taken at the same time by the upload of a FIT file, on its own
+branch. In production only English is offered, so nothing an athlete sees has changed, and
+English reads as before.
+
+It words, on Planning: the page's own frame, which is its heading, "On this page" and what
+stands in place of the page or of a week; a generated week, with its figures, its sums by
+sport, what stopped its load, what was left out, its days and the brief it was made with;
+Generate with the week's brief and its form; the question before a week is replaced; the
+outline; "Made from"; Publish, with race days and edits made outside; and the heading
+"Weekly report".
+
+It leaves in English, on the same page, what has a step of its own:
+
+- "Rules this week breaks" and the other headings over broken rules, and the sentence that
+  lists what is "In the way" (step 5).
+- The row of a week's buttons ("Change", "Add a session", "Remove this week", "History"),
+  the editor, the history, the inside of the weekly report, "Adapt the rest of this week"
+  and "Apply thresholds" (step 6).
+- The titles of sessions and the names of methodologies and their templates, also inside a
+  worded line (step 9, R459).
+- "Draft the brief for the week Generate makes now.", the message that "Ask the coach to
+  draft it" puts in the coach's box. It is the athlete's message to the coach, so it is
+  decided with the coach's panel (step 11, R479). The button itself is worded.
+
+The name of an event and the reason typed in a brief are the athlete's or the coach's own
+words and are never translated.
+
+On the server:
+
+- **Seventy-six sentences** in four catalogs. `week.yaml` has 26: what stopped a week's easy
+  training, what was left out of a week (a brick, a double threshold day, a test), and the
+  goal the methodology is not meant for. `publishing.yaml` has 4. `generate.yaml` has 20:
+  what is missing before Generate, a week refused, Generate's own refusals, and the two
+  weekly rules "Made from" says. `brief.yaml` has 26, the refusals of a week's brief. They
+  are listed in `backend/tests/words/planning_week.py`, held as the lists before it are.
+- **All are fixed entries, none a template.** What stopped a week is twenty of them, one for
+  each case and each training, since the words agree with the training in Portuguese and
+  Spanish (R476).
+- **A sentence is one entry, with or without its last full stop** (16). It is the one change
+  to the mechanism, and the mock words the same way.
+- **Thirteen fields are typed `Sentence`**, on the routes 16 names. 16 also says what leaves
+  in English on purpose.
+- **A sentence turns wherever it stands.** Some are shared with Settings, the editor,
+  "Adapt the rest of this week" and the routes that take a coach's draft, and those answer
+  in the language asked for too.
+- **Nothing the coach reads changed.** The writer built, outside the repository, the request
+  to the model provider, with its instructions with and without notes, 13 tools' schemas and
+  a made-up message, before the first commit and at the head, under each of the three
+  languages: 494,288 bytes, identical. No model was called, and the step needed no
+  real-call check. Tests hold the results of the coach's tools (16).
+
+On the frontend, 252 lines of text in 38 catalogs of 11 files of `src/pages/planning`:
+`planWords.ts`, `sectionWords.ts`, `briefLineWords.ts`, `pageWords.ts`, `weekWords.ts`,
+`generateWords.tsx`, `replaceWords.ts`, `briefWords.tsx`, `outlineWords.ts`,
+`madeFromWords.ts` and `publishWords.tsx`.
+
+The rules it set:
+
+- **A piece not yet worded reads the English export, a worded one the way beside it.**
+  `words.ts`, `sections.ts`, `briefLines.ts`, `reportWords.ts` and `editDraft.ts` keep every
+  export that Settings, the coach's panel or a later step's files read, with its English
+  taken from the catalog's, and gain a way that speaks the current language: a function
+  whose name ends in `Now`, or one that takes an id. No file of Settings was edited. An
+  English entry that such an export reads calls neither `listOf` nor `plural`, which follow
+  the language spoken, so its English keeps its bytes.
+- **No text stands in a module's constant.** `SECTIONS` keeps ids, and the name of a section
+  is read when it renders. A React key is a code, never a word, since two rows may read
+  alike in one language.
+- **Whole sentences.** A sentence is one entry, or one for each case: "Set the long ride" is
+  three, by sport. A list goes through `listOf` and a count through `plural`. No code puts a
+  Portuguese or Spanish word in small letters or joins an article to it. One English word
+  with two uses, such as "Generate" as a heading and as a button, is two entries.
+- **One function writes a percentage** (`formatPercent` in `src/format.ts`): "38%", and in
+  Spanish "38 %" with a space that does not break.
+- **`ReplaceQuestion` takes the week's two days** and words its own sentence. Its one caller
+  outside Planning, `layout/coach/DraftCard.tsx`, changed in that call only.
+- **One sentence is said by both sides.** "Publishing is turned off on this service." stands
+  in `publishWords` and in `publishing.yaml`, and a frontend test holds the three wordings
+  to `frontend/mock/words.json` (R474).
+- **Zero takes the singular in Portuguese** ("0 evento removido"), by the browser's own
+  plural rule, which `plural` has asked since step 1. This is the first step where a
+  sentence shows it (R477).
+- **Room for longer words** comes from rules of the stylesheet under `:not(:lang(en))`: the
+  week's figures and its sums by sport, the days of the brief, three columns of the
+  outline's table, and the names' column of "Made from". None reaches English.
+
+**Read twice before the athlete.** Every line of the step, 328 of them, 76 from the server
+and 252 from the frontend, was written out by running the real catalogs and the
+application's own formatters, in Portuguese and Spanish without the English. A second model
+read only that list, the Portuguese first and whole and then the Spanish, and wrote back in
+English what each line says; a third compared that with the English.
+
+- One line said something the English does not, in both languages: "A brief sets no key
+  session in this week." had become what this brief holds, and not what any brief can. In
+  Spanish three more presumed that there are edits made outside: "check the edits" for
+  "check for edits". All were mended.
+- Open to a second reading or a guess: 14 lines in Portuguese and 17 in Spanish.
+- No line had a form that fixes the reader's gender, or European Portuguese.
+- Changed after it: the series of loads is "Histórico de carga" / "Historial de carga",
+  since a "série" is a set of repeats; a value in steps "vai em passos fixos" / "va en pasos
+  fijos"; a sport's share of the split is "percentual" / "porcentaje" in the server's
+  refusals, as on the form; single sessions are "simples"; the check for outside edits is
+  "Verificar se há edições externas" / "Comprobar si hay ediciones externas"; and a refusal
+  that states a rule says "precisa" / "debe".
+- A button's name that is the subject of a sentence stands in quotation marks: “Gerar”,
+  «Generar». So does one the server names, in "That week is already planned. Generating it
+  again replaces it.": “Gerar de novo” substitui a semana, «Generar de nuevo» reemplaza la
+  semana.
+- What was left as it is and is still open is in `docs/glossary.md`, section 4.
+
+**The checker's look in the mock**, on invented data, was measured and not only looked at:
+Planning in 30 scenes, each in the three languages at 1280, 768 and 375 px, 270 views, for a
+page wider than its screen, a text cut by its box, and a box that scrolls sideways where the
+English does not. No page was wider than its screen and no text was cut. One fault was
+found: at 768 px, in six scenes, the outline's table was 36 to 78 px wider than its frame in
+Portuguese and Spanish and scrolled sideways with its last column hidden, where the English
+fits. Two of its heads may now take two lines. After the fixes the checker measured again, in
+12 scenes at 1280, 1024, 900, 768 and 375 px in the three languages, 180 views: the table
+fits its frame wherever the English does, and no page is wider than its screen.
+
+Looked at by eye: the week and its figures at 375 and 1280 px in Portuguese; Generate and the
+brief's open form at 375 px in Portuguese; Publish with a race day and edits made outside at
+375 px in Spanish; the outline and "Made from" at 768 px in Spanish; and, after the fixes,
+the outline at 768 px in Spanish and Publish at 375 px in Portuguese, whose longer button
+"Verificar se há edições externas" fits. In the mock the body of the weekly report is English
+with two worded sentences in it, those of the two weekly rules, because the mock words any
+text that is an entry. The server words only a field typed `Sentence`, which the report's are
+not yet (R473).
+
+The checker's runs on each piece of the frontend as it came back, each passing: the
+frontend's lint, format check, type check, tests and build; and on the merged head the same
+five, and the backend's lint, format check and type check. The final runs were on the step's
+code with `main` and its upload of a FIT file merged in (`4730fb19`), before the documents
+were written: the backend's lint, format check and type check, the whole suite once and the
+run with no database; the frontend's lint, format check, type check, tests and build. The
+documents changed no code. No test that runs in English was edited in the whole step. The
+counts are in the pull request.
+
+What it leaves:
+
+- The parts of Planning named above, and Settings, Statistics and the coach's panel, are
+  still English in Portuguese and Spanish, but for the pieces they share with worded pages
+  (R460, R473).
+- Spanish still has no reader (R443, R478). The Portuguese has been read: on 2026-12-23 the
+  athlete read every Portuguese text of the step beside its English, 328 lines, with seventeen
+  questions the checker marked, and accepted it as written. The marked choices are kept, among
+  them zero taking the singular (R477), "Feito a partir de", "Histórico de carga até", "editado
+  fora", "A corrida" as a race's leg, "treinos simples" and a button's name in quotation marks
+  as the subject of a sentence.
 
 ### Garmin as a second source
 
@@ -26375,16 +26580,16 @@ Statistics are as they were: a clock along the bottom, a height, a left edge, an
 values' axis, the steps it counts in, boxes behind the lines, hatched stretches, a fainter
 second line, and a chart that is only a picture. Removing an upload drops its recording from
 the screen's memory with it. No migration, no dependency, nothing stored, and no change to
-publishing or to what the coach sends. Risks R470 to R476.
+publishing or to what the coach sends. Risks R480 to R486.
 
 - **Measured**, with invented recordings only, on a Mac: the answer of a made-up outdoor ride
   of five hours is 19,193 bytes, and thinning 18,000 samples of five channels takes about
-  26 ms. Neither was measured on the server (R472).
+  26 ms. Neither was measured on the server (R482).
 - **The checker's look in the mock**, on invented data: every scene at a wide screen and at
   phone width, in the three languages. Three findings went back: the ticks of the pace axis
   stood on odd paces, and a stop squeezed the run into a small part of the chart. The axis
   now counts in steps of a clock, from 15 seconds to 10 minutes, and its slow end came down
-  from twice the run's pace to one and a half times (R473). On a run the sentence under the
+  from twice the run's pace to one and a half times (R483). On a run the sentence under the
   charts named only the fastest, though the heart rate's fainter line is the highest; it now
   names both where a run has a heart rate. And the browser's console showed two parts of an
   upload's page with one key, the recording and "Remove this upload"; the recording now has a
@@ -26782,8 +26987,8 @@ the route, which needs a decision of the athlete's first, because positions are 
 | R436 | A program between the browser and the service (a web filter, an ad or tracker blocker) may answer `/health` itself, as a web-protection program on the machine the look was made from did on 2026-12-22, with an empty `204`. The frontend takes the server for awake only when `/health` answers a body whose `status` is `ok` (`isAwake` in `frontend/src/api/wake.ts`, 5.4). Found at the close-out of stage 5 | On such a machine a read, or a write that is safe to send twice, that fails once with no answer or with a server error asks `/health` for two minutes and then fails as if the server could not be reached, with the service awake. Whether a browser there gets the same answer is not tested. On 2026-12-22 the athlete reported that the application opens normally in the browser on that computer, so the risk has shown in command-line reads from it and not in use | Open; nothing changed. Choices to put to the athlete if it shows on a screen: another name for the route the frontend asks, or an exception in the program for the service's address |
 | R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words |
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
-| R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen and step 3 with its fifty-six (17). A sentence no list holds is still not seen |
-| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No answer has such a field yet |
+| R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen, step 3 with its fifty-six and step 4 with its seventy-six (17). A sentence no list holds is still not seen |
+| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. Twenty-five fields have the type since step 4 of the languages, none with a default text (16) |
 | R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Open: both are settled with the step that makes typed numbers follow the language, the one of Settings. Until the other languages are switched on only the mock shows them |
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
 | R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
@@ -26803,9 +27008,9 @@ the route, which needs a decision of the athlete's first, because positions are 
 | R457 | A pool swim's lap times from the file are more than a second shorter than Intervals.icu's on 102 of 166 work laps, 6 of them by more than 5%, whichever of five ways a lap is timed (7.6, step G3 of the Garmin connection) | The CSS from laps (8.4) reads Intervals.icu's times. If a file ever becomes the source of the laps, the same swims would give other times and may give another CSS | Open: the cause is not known, nor which of the two is right. Nothing reads a file's laps today. Settle it before anything does |
 | R458 | A kind of activity that `src/activityTypeWords.ts` does not hold shows its English name among Portuguese or Spanish words (step 3 of the languages) | An athlete reads an English word on a card and on the page of an activity | The English name is readable, split into words, and the map holds every type the server knows. Open: Intervals.icu may send others |
 | R459 | The title of a session stays English inside a translated line until step 9 of the languages, the methodologies, and what the coach names stays English until step 12 (step 3 of the languages) | A line on the Calendar is half in one language and half in another | Accepted until those steps: only English is offered in production until the last step |
-| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages) | A screen in two languages at once, in the mock and in a test | Accepted until the steps of those screens. Nothing an athlete sees: only English is offered until the last step |
+| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages). Since step 4 Planning's week is worded itself (R473), and Settings and the coach's panel share pieces with it too: the note on the goal, what is missing before Generate, some refusals, and the question before a week is replaced | A screen in two languages at once, in the mock and in a test | Accepted until the steps of those screens. Nothing an athlete sees: only English is offered until the last step |
 | R461 | The coach's turn is in English by a statement in `app/api/coach_stream.py`, and stored drafts are read in English through one helper of `app/api/coach.py` (16, step 3 of the languages) | A new way to run a turn, or a new reader of stored tool results, that does not do the same stores another language or loses a draft | Tests hold both as they are. Open for what is new: the test over the syntax knows the three readers by name and looks only at `app/api` |
-| R462 | A sentence that holds a number of a constant (90 minutes, 21 days, 92 days) is a fixed entry of a catalog, not a template (step 3 of the languages) | When the constant changes the English changes, the entry no longer matches, and the sentence is English in every language until the catalog follows | The test over the step's list builds its sentences from the constants, so it fails first |
+| R462 | A sentence that holds a number of a constant (90 minutes, 21 days, 92 days, and since step 4 the 115% of a weekly rule) is a fixed entry of a catalog, not a template (step 3 of the languages) | When the constant changes the English changes, the entry no longer matches, and the sentence is English in every language until the catalog follows | The test over the step's list builds its sentences from the constants, so it fails first |
 | R463 | Two refusals the mock words itself, "No such choice" and "The period is not one", are not the server's and are in no catalog (step 3 of the languages) | They stay English in the mock, and may be taken for missing translations | Accepted: the server never says them |
 | R464 | Step 3 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Carrera" may be read as the race and "prueba" as a test, and some words are one country's | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
 | R465 | The rules that give longer marks room in the month's narrow cell hang on `:not(:lang(en))` (`calendar.module.css`, step 3 of the languages) | A fourth language gets them without anyone having looked at it | Open: whoever adds a language looks at the month at 960 px |
@@ -26813,10 +27018,20 @@ the route, which needs a decision of the athlete's first, because positions are 
 | R467 | Reading a FIT file takes about 27 times its size in memory, measured on a Mac with invented files and never on the server (7.7, step G4 of the Garmin connection) | A file near 10 MB takes about half of the 512 MB Render's free server has. Were it to run out, the service would restart, and whatever it was answering would be lost | The limit of 10 MB and one reading at a time. **Verify** on the server. A lower limit is one constant, `LARGEST_FILE_BYTES` in `app/api/activity_files.py` |
 | R468 | One reading of a file at a time is a lock in the process's memory, so it rests on the service running one process, as the coach's turns do (5.4, 7.7, step G4 of the Garmin connection) | With two processes two files would be read at once, and their memory added up (R467). Bodies being received are not under the lock, at most 10 MB each | Open. The test that fails when the image's command names `--workers` holds it (5.4) |
 | R469 | An upload the athlete chose to count, or that alone has a heart rate, sets Intervals.icu's copy aside (7.3, 7.7, step G4 of the Garmin connection) | That workout is then in neither the CSS from laps (8.4) nor the comparisons with Intervals.icu (8.8), which read Intervals.icu's copies that count, and the compared days miss its load | Left as it is: a copy set aside is left out in the same way between two copies of Intervals.icu's. Letting the rules decide again brings a chosen one back |
-| R470 | An activity with something recorded can still answer "This activity has no recording.": one that holds only a distance, a swim with no heart rate, or a ride indoors with no heart rate whose power was not measured (4.1, 16, step P1 of the page of an activity) | The sentence reads as if nothing had been recorded, though the page shows a distance or a time | Accepted: there is nothing to draw. Open: a sentence of its own if an athlete is puzzled by it |
-| R471 | At most 600 points: on a ride of five hours a point stands for 30 seconds (4.1, 16, step P1 of the page of an activity) | A short sprint is seen only as the fainter line's highest, and neither the text nor the table says at which second it was | Accepted: the highest is never thinned away, which a property holds. A read of a part of the recording would be a later step |
-| R472 | The size of the answer and the time of the thinning were measured with invented recordings on a Mac, never on the server (17, step P1 of the page of an activity). The channels are read and decoded at each read, and the server keeps no result | A long recording may be slow to open on Render's free server, and each opening costs the same again | **Verify** on the server. The section waits by itself, so the page's numbers do not. Fewer points is one constant, `POINTS` in `app/adaptation/thinned.py` |
-| R473 | The slow end of the pace axis, one and a half times the pace of the mean moving speed (`SLOW_END`), and the steps of its ticks are defaults no source gives, chosen after looking at invented runs (4.1, 16, step P1 of the page of an activity) | On a run with long walks, or with fast repeats and slow recoveries, the slow part may lie along the edge | Open until real runs have been looked at. The text and the table always give the real pace. Each is one constant |
-| R474 | A ride's power is drawn as recorded, a flagged spike too, while the power curve counts a spike as no power (4.1, 7.4, step P1 of the page of an activity) | The highest power the section says may not be the power curve's | By design: a flag changes no number on the charts. The stretch is hatched and listed, with what it is left out of |
-| R475 | The chart is one file, `src/charts/LineChart.tsx`, that the work on Statistics changes too (17, step P1 of the page of an activity) | Two pieces of work edit the same file, and one may undo or repeat the other's | The bar chart of Statistics is built second and takes the shared part out of the line chart, whose tests then stay as they are. Open until that is merged |
-| R476 | The sizes of the charts, 150 pixels high on a wide screen and 130 on a phone, with 48 on the left for the ticks, were judged in the mock only (4.1, step P1 of the page of an activity) | A longer tick than any seen there would be cut, or a chart be too low to read on a real phone | Open: the athlete's look at real recordings. Each is a constant in `Recording.tsx` |
+| R470 | A text with no last full stop is worded when the same text with one is an entry (`app/words/catalog.py`, 16, step 4 of the languages) | A short text that is by chance another sentence without its stop would be worded where it was meant to stay English | Open. Only an entry whose own English ends in a stop is taken so, and the loader refuses two entries that differ only by that stop |
+| R471 | The refusal of a week that says what is "In the way" stays English whole until step 5 of the languages, and so do several missing things joined in one refusal (16, step 4 of the languages) | An English sentence after a worded one, inside a Portuguese or Spanish screen | Accepted until step 5 for the first; nothing is planned for the second, which only a page behind the server can meet, since Planning lists what is missing in place of the button. Nothing an athlete sees: only English is offered until the last step |
+| R472 | A plan stored between 18 and 22 December 2026 holds two sentences of "Made from" in an earlier wording, which has no entry (R437, step 4 of the languages) | Those two sentences are English in every language on such a plan | Accepted: a plan is made again each week, and only English is offered until the last step |
+| R473 | The weekly report, the week's editor, its history and "Adapt the rest of this week" stay English on a worded Planning until step 6 of the languages, with worded sentences of the server among them (step 4 of the languages) | Planning is in two languages at once, in the mock and in a test | Accepted until step 6. Nothing an athlete sees: only English is offered until the last step |
+| R474 | "Publishing is turned off on this service." is said by the screen and by the server, each from its own catalog (`publishWords.tsx`, `publishing.yaml`, step 4 of the languages) | The two could come to say it in different words | A frontend test holds the screen's three wordings to `frontend/mock/words.json`. It fails first when a catalog changes and the words are not exported again |
+| R475 | Sentences of the server name buttons in the frontend's words: "Gerar de novo", "Refaça", "destrave", "Sincronize" (`generate.yaml`, step 4 of the languages) | A button renamed in a catalog of the frontend leaves the server's sentence naming the old one | Open: no test holds the two together |
+| R476 | What stopped a week's easy training is twenty fixed entries, one for each case and each training (`week.yaml`, step 4 of the languages) | A new case or a new training in `app/planner/week.py` has no entry and leaves in English | The test over the step's list builds the sentences from the application's own tables, so it fails until the entry is written |
+| R477 | Zero takes the singular in Portuguese, "0 evento removido", by the browser's own plural rule (`plural`, step 4 of the languages) | Grammars allow it, but many Brazilians write the plural, and it may read as a mistake | Left as the rule gives it. Accepted by the athlete on 2026-12-23 with the reading of the Portuguese, where it was marked |
+| R478 | Step 4 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Carrera suave" may be read as a race, and "competición" stands beside "prueba" | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
+| R479 | "Draft the brief for the week Generate makes now." goes to the coach in English from a worded page (4.2, step 4 of the languages) | The athlete finds an English message in the box, and it is shown in the conversation in English | Accepted until step 11 of the languages, the coach's panel. Nothing an athlete sees: only English is offered until the last step |
+| R480 | An activity with something recorded can still answer "This activity has no recording.": one that holds only a distance, a swim with no heart rate, or a ride indoors with no heart rate whose power was not measured (4.1, 16, step P1 of the page of an activity) | The sentence reads as if nothing had been recorded, though the page shows a distance or a time | Accepted: there is nothing to draw. Open: a sentence of its own if an athlete is puzzled by it |
+| R481 | At most 600 points: on a ride of five hours a point stands for 30 seconds (4.1, 16, step P1 of the page of an activity) | A short sprint is seen only as the fainter line's highest, and neither the text nor the table says at which second it was | Accepted: the highest is never thinned away, which a property holds. A read of a part of the recording would be a later step |
+| R482 | The size of the answer and the time of the thinning were measured with invented recordings on a Mac, never on the server (17, step P1 of the page of an activity). The channels are read and decoded at each read, and the server keeps no result | A long recording may be slow to open on Render's free server, and each opening costs the same again | **Verify** on the server. The section waits by itself, so the page's numbers do not. Fewer points is one constant, `POINTS` in `app/adaptation/thinned.py` |
+| R483 | The slow end of the pace axis, one and a half times the pace of the mean moving speed (`SLOW_END`), and the steps of its ticks are defaults no source gives, chosen after looking at invented runs (4.1, 16, step P1 of the page of an activity) | On a run with long walks, or with fast repeats and slow recoveries, the slow part may lie along the edge | Open until real runs have been looked at. The text and the table always give the real pace. Each is one constant |
+| R484 | A ride's power is drawn as recorded, a flagged spike too, while the power curve counts a spike as no power (4.1, 7.4, step P1 of the page of an activity) | The highest power the section says may not be the power curve's | By design: a flag changes no number on the charts. The stretch is hatched and listed, with what it is left out of |
+| R485 | The chart is one file, `src/charts/LineChart.tsx`, that the work on Statistics changes too (17, step P1 of the page of an activity) | Two pieces of work edit the same file, and one may undo or repeat the other's | The bar chart of Statistics is built second and takes the shared part out of the line chart, whose tests then stay as they are. Open until that is merged |
+| R486 | The sizes of the charts, 150 pixels high on a wide screen and 130 on a phone, with 48 on the left for the ticks, were judged in the mock only (4.1, step P1 of the page of an activity) | A longer tick than any seen there would be cut, or a chart be too low to read on a real phone | Open: the athlete's look at real recordings. Each is a constant in `Recording.tsx` |

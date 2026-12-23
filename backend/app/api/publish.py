@@ -47,6 +47,7 @@ from app.publishing.decide_race import Action as LegActionName
 from app.publishing.drift import Answer, Kind
 from app.publishing.publish import PublishAlreadyRunning, last_published_at, publish, what_now
 from app.settings import Settings
+from app.words.door import Sentence
 
 # A check that breaks after a publish is logged by its class's name alone, never
 # its message: what it holds may be the athlete's event.
@@ -148,7 +149,7 @@ class RaceLegToPublish(BaseModel):
     name: str
     action: LegActionName
     # A fixed sentence when `action` is `cannot`; else null.
-    cannot_sentence: str | None
+    cannot_sentence: Sentence | None
 
 
 class PublishStatus(BaseModel):
@@ -171,7 +172,7 @@ class PublishStatus(BaseModel):
     # Whether a publish would send or delete anything.
     pending: bool
     # The fixed sentence when `cannot` is not 0; else null.
-    cannot_sentence: str | None
+    cannot_sentence: Sentence | None
     # The latest time a session of the athlete's was sent, or null.
     last_published_at: datetime | None
     # When the calendar was last read for the check for outside edits, or null.

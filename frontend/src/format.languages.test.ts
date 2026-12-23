@@ -63,6 +63,8 @@ const CASES: Case[] = [
 
   ['formatShare', [0.95], '95%', `95${NBSP}%`],
   ['formatShare', [0.725], '72,5%', `72,5${NBSP}%`],
+  ['formatPercent', [35], '35%', `35${NBSP}%`],
+  ['formatPercent', [100], '100%', `100${NBSP}%`],
   ['formatShareRange', [0.97, 1.02], '97–102%', `97–102${NBSP}%`],
   ['formatShareRange', [0.725, 0.8], '72,5–80%', `72,5–80${NBSP}%`],
   ['formatShareRange', [0.92, 0.92], '92%', `92${NBSP}%`],
@@ -189,6 +191,19 @@ it('leaves no formatter out', () => {
 it('writes a weekday with its day and year in English with no comma', () => {
   speaking('en')
   expect(format.formatWeekdayAndDate('2026-11-24')).toBe('Tue 24 Nov 2026')
+})
+
+it('writes a whole number of percent as it was typed in English, and as a share elsewhere', () => {
+  for (const percent of [0, 5, 35, 100]) {
+    speaking('en')
+    expect(format.formatPercent(percent)).toBe(`${percent}%`)
+    for (const language of ['pt', 'es'] as const) {
+      speaking(language)
+      expect(format.formatPercent(percent)).toBe(
+        format.formatShare(percent / 100),
+      )
+    }
+  }
 })
 
 it('writes the language spoken when it is asked, not the one before', () => {

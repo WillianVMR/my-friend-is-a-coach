@@ -156,7 +156,7 @@ class Missing(BaseModel):
     """What still stands in the way of Generate, with its fixed sentence."""
 
     case: MissingCase
-    sentence: str
+    sentence: Sentence
 
 
 class PlanMethodology(BaseModel):
@@ -194,7 +194,7 @@ class PlanPhase(BaseModel):
     first_day: date
     last_day: date
     # The fixed sentence of a phase in which no week can be built; else null.
-    no_week: str | None
+    no_week: Sentence | None
     # The sport of the marker goal's focus block on this phase, only ever a base;
     # null for a phase with no focus (step 16 of stage 3, part 2).
     focus: Sport | None
@@ -253,7 +253,7 @@ class MadeFromBasis(BaseModel):
     part: Literal["basis"]
     rule: Literal["raise_held"]
     # The rule's fixed sentence (`app.adaptation.weekly.BASIS_SENTENCES`).
-    sentence: str
+    sentence: Sentence
 
 
 class MadeFromTemplate(BaseModel):
@@ -263,7 +263,7 @@ class MadeFromTemplate(BaseModel):
     part: Literal["template"]
     rule: Literal["advances"]
     # The rule's fixed sentence (`app.adaptation.weekly.LEVEL_SENTENCES`).
-    sentence: str
+    sentence: Sentence
     template_id: str
     # The template's name in the plan's methodology file, as a session's title is
     # (`template_name`); null when that file, under the plan's hash, is not installed
@@ -379,7 +379,7 @@ class Plan(BaseModel):
     # of the week Generate makes now (`store.not_meant_for_goal`, which Settings'
     # Methodology asks too); null when there is nothing to say. It refuses nothing
     # (long distance, stage 3).
-    not_meant_for_goal: str | None
+    not_meant_for_goal: Sentence | None
     # Null while no plan has been generated.
     plan: StoredPlan | None
 
@@ -445,7 +445,7 @@ class WeekLimitedBy(BaseModel):
     the plan's sports."""
 
     case: LimitedBy
-    sentence: str
+    sentence: Sentence
 
 
 class SportShare(BaseModel):
@@ -464,7 +464,7 @@ class LeftOut(BaseModel):
 
     day: date
     kind: BrickKind
-    sentence: str
+    sentence: Sentence
 
 
 class DoubleLeftOut(BaseModel):
@@ -472,7 +472,7 @@ class DoubleLeftOut(BaseModel):
     sentence (double-threshold days, stage 3)."""
 
     day: Weekday
-    sentence: str
+    sentence: Sentence
 
 
 class BriefSetBrick(BaseModel):
@@ -529,7 +529,7 @@ class WeekTest(BaseModel):
     # for an edited week or a plan's file not installed as it was.
     # `focus.TEST_IN_LAST_WEEKS` when the test was not asked, its week being in the
     # last weeks before the plan's A event, edited or not (step 17 of stage 3, part 2).
-    sentence: str | None
+    sentence: Sentence | None
 
 
 class WeekEvent(BaseModel):
@@ -777,7 +777,7 @@ class WeekBriefOptions(BaseModel):
     # In the order bike, run, swim.
     sports: list[Sport]
     # The sentence of the week with no brief when it is refused; else null.
-    refused: str | None
+    refused: Sentence | None
     load: BriefLoad
     split: BriefSplit
     # In weekday order.
