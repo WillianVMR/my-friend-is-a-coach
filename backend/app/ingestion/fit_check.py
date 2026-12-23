@@ -6,9 +6,17 @@ For each activity of the period, one after the other, it asks Intervals.icu for 
 file and the streams, and for a pool swim's intervals. It reads the file with our own reader
 (`app.ingestion.fit`) and counts, for the bike, the run, the swim and any other sport, how many
 activities agree with what Intervals.icu says (`app.ingestion.fit_compare`). A record with no
-data is passed over. An activity Intervals.icu refuses, does not answer about, or answers in a
-way that cannot be read, is counted and the walk goes on. A refused key, the rate limit, or no
-answer about three activities in a row ends it, and what was counted so far is still printed.
+data is passed over, and a transition of a triathlon is set aside, since our reader leaves it
+out: it is counted and nothing is asked about it. An activity Intervals.icu refuses, does not
+answer about, or answers in a way that cannot be read, is counted and the walk goes on. A
+refused key, the rate limit, or no answer about three activities in a row ends it, and what was
+counted so far is still printed.
+
+Which rule Intervals.icu counts a moving, an elapsed or a lap's time by is not known, so every
+rule that may be it is a line of its own. Under a line of a time stands how its misses go, ours
+shorter or longer than Intervals.icu's and by how much, or, of a swim's laps, how each of them
+goes. Two rules are tried on Intervals.icu's own samples too, against its own moving time. A
+rule nothing could be compared on has no line; how many there were is said.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with --env-file (the
 environment wins); no other line of that file is used, no other setting is read and no database
@@ -16,12 +24,13 @@ is opened. It sends nothing but reads: its client is built unable to write. It i
 person, since it asks for real training.
 
 It prints counts, yes or no facts as counts, names of types, of kinds of file, of channels and
-of the services the activities came from (such as GARMIN_CONNECT), our reader's fixed reasons,
-and of an error only its kind and its status. It never prints a time, a distance, a heart rate,
-a power, a load, a threshold, a date, a place, a person's name, a device or an id, nor any other
-text of Intervals.icu's or of a file, so the output can be pasted into a chat. Which
-threshold or which weighting of the heart rate is the athlete's is neither known nor said.
-How far it is goes to the standard error, apart from the result.
+of the services the activities came from (such as GARMIN_CONNECT), FIT's own names of a sport and
+a sub-sport where the type differs, our reader's fixed reasons, and of an error only its kind
+and its status. It never prints a time, a distance, a heart rate, a power, a load, a threshold,
+a date, a place, a person's name, a device or an id, nor any other text of Intervals.icu's or of
+a file, so the output can be pasted into a chat. Which threshold or which weighting of the heart
+rate is the athlete's is neither known nor said. How far it is goes to the standard error, apart
+from the result.
 
 It answers 0 when it ran through, 1 when it stopped early or a first read failed, and 2
 without a key.
@@ -41,11 +50,15 @@ from app.ingestion import fit
 from app.ingestion.check import ACTIVITIES_PATH, counted, error_kind, plain_value
 from app.ingestion.fit import NotAnActivityFile, Recording, read_fit, unpacked
 from app.ingestion.fit_compare import (
+    CANDIDATE_LINES,
     CANDIDATES,
     FIXED_KINDS,
+    LAP_TIMES,
     LINES,
+    SIZES,
     compare,
     format_of,
+    lap_line,
     nearest,
     sport_by_intervals,
     type_by_intervals,
@@ -67,6 +80,9 @@ DAYS = 90
 
 SPORTS = ("bike", "run", "swim", "other")
 FORMATS = ("FIT", "gzip", "ZIP", "other")
+
+# Intervals.icu's type of the minutes between two sports of a triathlon.
+TRANSITION = "Transition"
 
 # So many activities in a row with no answer, and Intervals.icu is taken to be away.
 MOST_UNANSWERED = 3
@@ -96,6 +112,8 @@ class _Tally:
     refused_files: _BySport = field(default_factory=Counter)
     compared: _BySport = field(default_factory=Counter)
     agreed: _BySport = field(default_factory=Counter)
+    # By line and sport, which of `SIZES`.
+    apart: Counter[tuple[str, str, str]] = field(default_factory=Counter)
     candidates: _BySport = field(default_factory=Counter)
     streams_only: _BySport = field(default_factory=Counter)
     file_only: _BySport = field(default_factory=Counter)
@@ -201,6 +219,9 @@ def _one_activity(client: IntervalsClient, record: Activity, timezone: str) -> _
     for line, agrees in facts.agrees.items():
         tally.compared[line, sport] += 1
         tally.agreed[line, sport] += agrees
+    for line, sizes in facts.apart.items():
+        for size, count in sizes.items():
+            tally.apart[line, sport, size] += count
     tally.candidates.update((candidate, sport) for candidate in facts.candidates)
     tally.streams_only.update((channel, sport) for channel in facts.streams_only)
     tally.file_only.update((channel, sport) for channel in facts.file_only)
@@ -241,6 +262,40 @@ def _pair(names: tuple[str, str] | None) -> list[str]:
 # --- what is printed -------------------------------------------------------------------------
 
 
+def _agreement(tally: _Tally) -> list[str]:
+    """Each line of the comparison, a time's misses under it."""
+    of_laps = {lap_line(way) for way in LAP_TIMES}
+    lines = []
+    left_out = 0
+    for line in LINES:
+        if line in CANDIDATE_LINES and not any(tally.compared[line, sport] for sport in SPORTS):
+            left_out += 1
+            continue
+        lines.append(
+            f"  {line}: "
+            + ", ".join(
+                f"{sport} {tally.agreed[line, sport]} of {tally.compared[line, sport]}"
+                for sport in SPORTS
+            )
+        )
+        by_sport = [
+            f"{sport} " + ", ".join(f"{count} {size}" for size, count in sizes)
+            for sport in SPORTS
+            if (
+                sizes := [
+                    (size, count) for size in SIZES if (count := tally.apart[line, sport, size])
+                ]
+            )
+        ]
+        if by_sport:
+            said = "lap by lap" if line in of_laps else "misses"
+            lines.append(f"    {said}: " + "; ".join(by_sport))
+    lines.append(
+        f"Ways to count a time that nothing could be compared on, their lines left out: {left_out}"
+    )
+    return lines
+
+
 def _report(tally: _Tally) -> list[str]:
     lines = [
         "Files, by their first bytes:",
@@ -267,16 +322,13 @@ def _report(tally: _Tally) -> list[str]:
         f"Replies of Intervals.icu that could not be read: {counted(tally.unreadable) or 'none'}",
         f"Failures of our own, by kind: {counted(tally.failures) or 'none'}",
         "Agree, of those compared, by Intervals.icu's sport:",
+        *_agreement(tally),
+        "Files that have each time, those that no file has left out:",
         *(
-            f"  {line}: "
-            + ", ".join(
-                f"{sport} {tally.agreed[line, sport]} of {tally.compared[line, sport]}"
-                for sport in SPORTS
-            )
-            for line in LINES
+            f"  {candidate}: {_each(tally.candidates, candidate)}"
+            for candidate in CANDIDATES
+            if any(tally.candidates[candidate, sport] for sport in SPORTS)
         ),
-        "Files that have each time:",
-        *(f"  {candidate}: {_each(tally.candidates, candidate)}" for candidate in CANDIDATES),
         "Channels on one side only:",
     ]
     for channel in CHANNELS.values():
@@ -330,7 +382,8 @@ def run(
         say(f"Could not read the list of activities: {error_kind(error, ACTIVITIES_PATH)}")
         return 1
 
-    records = [record for record in listed if not record.is_stub]
+    with_data = [record for record in listed if not record.is_stub]
+    records = [record for record in with_data if type_by_intervals(record) != TRANSITION]
     total = _Tally()
     done = in_a_row = 0
     stopped: str | None = None
@@ -354,8 +407,9 @@ def run(
     say(f"Our reader of FIT files against Intervals.icu, the last {days} days: counts only")
     say(
         f"Activities in the period: {len(listed)}, of which empty records passed over: "
-        f"{len(listed) - len(records)}"
+        f"{len(listed) - len(with_data)}"
     )
+    say(f"Transitions set aside, since our reader leaves them out: {len(with_data) - len(records)}")
     for line in _report(total):
         say(line)
     if stopped is not None:

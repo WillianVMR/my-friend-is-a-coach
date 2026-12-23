@@ -25,6 +25,7 @@ from typing import IO, Any, Literal
 from zoneinfo import ZoneInfo
 
 import fitdecode
+import fitdecode.profile
 
 from app.athlete.heart import MAX_STEP_SECONDS
 from app.ingestion.sport import clean_text, is_pool_swim, sport_of
@@ -133,6 +134,12 @@ _FIELDS = {
 
 _TRANSITION = "transition"
 
+# The names FIT gives the sports. A file may hold a number with no name, or a text of its own.
+_SPORT_NAMES, _SUB_SPORT_NAMES = (
+    frozenset(fitdecode.profile.FIELD_TYPES[kind].enum.values()) for kind in ("sport", "sub_sport")
+)
+_UNKNOWN = "unknown"
+
 # Intervals.icu's type and whether it is indoors, by the file's sport and sub-sport; then what
 # any other sub-sport of that sport is. Any other sport is a Workout.
 _TYPES: dict[str, dict[str, tuple[str, bool]]] = {
@@ -220,6 +227,9 @@ class Recording:
     sport: str
     type: str
     indoor: bool
+    # The file's own words for them, `unknown` where FIT has no name for what it says.
+    file_sport: str
+    file_sub_sport: str
     elapsed_seconds: int | None
     # The watch's running time, its pauses left out.
     timer_seconds: int | None
@@ -233,6 +243,8 @@ class Recording:
     measured_power: bool
     device: str | None
     pool_length_m: float | None
+    # How many seconds after the start its first sample came. None without samples.
+    first_sample_after: int | None
     # A pool swim's; no other sport's are read.
     laps: tuple[Lap, ...]
     lengths: tuple[Length, ...]
@@ -507,6 +519,8 @@ def _recording(
         sport=sport,
         type=type_,
         indoor=indoor,
+        file_sport=_name(session.get("sport"), _SPORT_NAMES),
+        file_sub_sport=_name(session.get("sub_sport"), _SUB_SPORT_NAMES),
         elapsed_seconds=_whole(session, "total_elapsed_time"),
         timer_seconds=_whole(session, "total_timer_time"),
         device_moving_seconds=_whole(session, "total_moving_time"),
@@ -517,6 +531,7 @@ def _recording(
         measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
         device=device,
         pool_length_m=pool_length,
+        first_sample_after=samples[0].at - _start(session) if samples else None,
         laps=_laps(laps, samples) if in_a_pool else (),
         lengths=_lengths(lengths, laps) if in_a_pool else (),
         channels=channels,
@@ -659,6 +674,10 @@ def _type_of(sport: object, sub_sport: object) -> tuple[str, bool]:
     if isinstance(sub_sport, str) and sub_sport in _TYPES.get(sport, {}):
         return _TYPES[sport][sub_sport]
     return _OTHERWISE.get(sport, _ANY_OTHER), False
+
+
+def _name(value: object, names: Collection[str]) -> str:
+    return value if isinstance(value, str) and value in names else _UNKNOWN
 
 
 def _device(values: _Values) -> str | None:

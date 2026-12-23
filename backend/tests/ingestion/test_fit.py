@@ -30,6 +30,7 @@ from app.ingestion.fit import (
 from app.ingestion.laps import lap_kind
 from app.ingestion.sport import sport_of
 from app.ingestion.streams import CHANNELS
+from tests.ingestion import fit_files
 from tests.ingestion.fit_files import (
     FILE_TYPES,
     LATITUDE,
@@ -296,6 +297,35 @@ def test_each_sport_has_its_type(
     assert recording.sport == ours.get(str(sport), "other")
 
 
+@pytest.mark.parametrize(
+    ("sport", "sub_sport", "names"),
+    [
+        ("training", "pilates", ("training", "pilates")),
+        ("cycling", 250, ("cycling", "unknown")),
+        (200, "generic", ("unknown", "generic")),
+        (200, None, ("unknown", "unknown")),
+    ],
+)
+def test_the_files_own_names_of_a_sport_are_kept(
+    sport: str | int, sub_sport: str | int | None, names: tuple[str, str]
+) -> None:
+    # 255 is how a file says that it has no value.
+    recording = read_one(session(sport, 255 if sub_sport is None else sub_sport))
+
+    assert (recording.file_sport, recording.file_sub_sport) == names
+
+
+def test_a_text_where_a_sport_belongs_is_not_a_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A file says how each of its fields is packed, so a sport may come as any text.
+    number, fields = fit_files._MESSAGES["session"]
+    as_text = {**fields, "sport": fit_files._Field(fields["sport"].number, "string")}
+    monkeypatch.setitem(fit_files._MESSAGES, "session", (number, as_text))
+
+    recording = read_one(Message("session", {"start_time": START, "sport": "Nowhere"}))
+
+    assert (recording.file_sport, recording.type) == ("unknown", "Workout")
+
+
 def test_a_session_with_no_sport_is_a_workout() -> None:
     recording = read_one(Message("session", {"start_time": START}))
 
@@ -458,6 +488,7 @@ def test_an_activity_with_no_sample_has_no_channel() -> None:
     recording = read_one(session("training", "strength_training", total_elapsed_time=1800))
 
     assert recording.channels == {}
+    assert recording.first_sample_after is None
     assert recording.elapsed_seconds == 1800
     assert recording.average_heart_rate is None
     assert recording.advancing_seconds is None
@@ -467,6 +498,7 @@ def test_time_counts_from_the_first_sample() -> None:
     recording = read_one(record(3, power=1), record(5, power=2), session("cycling"))
 
     assert recording.start == START
+    assert recording.first_sample_after == 3
     assert recording.channels["time"] == [0, 2]
 
 
