@@ -32,7 +32,7 @@ const SAID = [
       LTHR: '160 bpm',
       'Carga de referência': '350,0',
       'Condicionamento antes da semana': '41,5',
-      'Série de cargas da bike até': '2 de dez. de 2026',
+      'Histórico de carga da bike até': '2 de dez. de 2026',
     },
     several: {
       'Feito em': '2 de dez. de 2026',
@@ -44,7 +44,7 @@ const SAID = [
       'LTHR da corrida': '170 bpm',
       'Carga de referência': '350,0',
       'Condicionamento antes da semana': '41,5',
-      'Série de cargas até': 'Nenhuma série',
+      'Histórico de carga até': 'Nenhum histórico',
     },
     distance: 'Treinos-chave para a meia distância.',
     applied:
@@ -69,7 +69,7 @@ const SAID = [
       LTHR: '160 bpm',
       'Carga de referencia': '350,0',
       'Condición física antes de la semana': '41,5',
-      'Serie de cargas de la bici hasta': '2 dic 2026',
+      'Historial de carga de la bici hasta': '2 dic 2026',
     },
     several: {
       'Hecho el': '2 dic 2026',
@@ -81,11 +81,11 @@ const SAID = [
       'LTHR de la carrera a pie': '170 bpm',
       'Carga de referencia': '350,0',
       'Condición física antes de la semana': '41,5',
-      'Serie de cargas hasta': 'Ninguna serie',
+      'Historial de carga hasta': 'Ningún historial',
     },
     distance: 'Sesiones clave para la media distancia.',
     applied:
-      'Los umbrales son los que se aplicaron a esta semana después de hacerse el plan.',
+      'Los umbrales son los que se aplicaron a esta semana después de que se hizo el plan.',
     fileChanged:
       'Polarized 80/20. Su archivo cambió desde que se hizo el plan.',
     notInstalled: 'polarized_80_20. Ya no está instalada.',

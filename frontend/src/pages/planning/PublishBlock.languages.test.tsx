@@ -33,8 +33,8 @@ const SAID = [
   {
     language: 'pt',
     sends:
-      'Publicar envia os treinos de 25 de nov. de 2026 a 8 de dez. de 2026 para o seu calendário do Intervals.icu.',
-    wouldDo: 'O que Publicar faria',
+      '“Publicar” envia os treinos de 25 de nov. de 2026 a 8 de dez. de 2026 para o seu calendário do Intervals.icu.',
+    wouldDo: 'O que “Publicar” faria',
     counts: {
       'A enviar': '3',
       'Alterados, a enviar de novo': '1',
@@ -47,7 +47,7 @@ const SAID = [
     lastLookedAt:
       'Última verificação do Intervals.icu em 24 de nov. de 2026, 21:15.',
     neverLookedAt:
-      'Ainda não foi feita a verificação de edições externas no Intervals.icu.',
+      'Ainda não foi verificado se há edições externas no Intervals.icu.',
     turnedOff: 'A publicação está desativada neste serviço.',
     nothingToSend: 'Não há nada a enviar.',
     raceDays: 'Dias de prova',
@@ -68,10 +68,11 @@ const SAID = [
       'Dias de prova: 2 trechos enviados, 2 alterados e enviados de novo, 3 removidos, 2 já enviados, 2 não podem ser enviados.',
     notLookedAfter:
       'Depois da publicação, não foi possível verificar edições externas no Intervals.icu.',
-    check: 'Verificar edições externas',
+    check: 'Verificar se há edições externas',
     lookedFound: '5 treinos verificados: 2 editados fora.',
     lookedOne: '1 treino verificado: 1 editado fora.',
     lookedNone: '5 treinos verificados: nenhum foi editado fora.',
+    lookedOneNone: '1 treino verificado: não foi editado fora.',
     nothingToLookAt: 'Não havia nada a verificar.',
     editedOutside: 'Editados fora',
     acknowledged: 'Marcados como vistos',
@@ -81,8 +82,8 @@ const SAID = [
   {
     language: 'es',
     sends:
-      'Publicar envía las sesiones del 25 nov 2026 al 8 dic 2026 a tu calendario de Intervals.icu.',
-    wouldDo: 'Lo que haría Publicar',
+      '«Publicar» envía las sesiones del 25 nov 2026 al 8 dic 2026 a tu calendario de Intervals.icu.',
+    wouldDo: 'Lo que haría «Publicar»',
     counts: {
       'Por enviar': '3',
       'Modificadas, por enviar de nuevo': '1',
@@ -94,9 +95,9 @@ const SAID = [
     lastPublished: 'Última publicación el 24 nov 2026, 21:15.',
     lastLookedAt: 'Última comprobación de Intervals.icu el 24 nov 2026, 21:15.',
     neverLookedAt:
-      'Aún no se ha hecho la comprobación de ediciones externas en Intervals.icu.',
+      'Aún no se ha comprobado si hay ediciones externas en Intervals.icu.',
     turnedOff: 'La publicación está desactivada en este servicio.',
-    nothingToSend: 'No hay nada por enviar.',
+    nothingToSend: 'No hay nada que enviar.',
     raceDays: 'Días de las pruebas',
     race: 'Made-up Bay Half, dom, 13 jun 2027',
     legs: [
@@ -114,11 +115,12 @@ const SAID = [
     legsRanTurned:
       'Días de las pruebas: 2 segmentos enviados, 2 modificados y enviados de nuevo, 3 quitados, 2 ya enviados, 2 no se pueden enviar.',
     notLookedAfter:
-      'Después de la publicación no se pudieron comprobar las ediciones externas en Intervals.icu.',
-    check: 'Comprobar ediciones externas',
+      'Después de la publicación no se pudo comprobar si había ediciones externas en Intervals.icu.',
+    check: 'Comprobar si hay ediciones externas',
     lookedFound: '5 sesiones comprobadas: 2 editadas fuera.',
     lookedOne: '1 sesión comprobada: 1 editada fuera.',
     lookedNone: '5 sesiones comprobadas: ninguna se editó fuera.',
+    lookedOneNone: '1 sesión comprobada: no se editó fuera.',
     nothingToLookAt: 'No había nada que comprobar.',
     editedOutside: 'Editadas fuera',
     acknowledged: 'Marcadas como vistas',
@@ -295,6 +297,10 @@ describe.each(SAID)('Publish in $language', (said) => {
       { looked: true, sessions: 1, edited_outside: 1, warning: 1 },
     ],
     [said.lookedNone, { ...publishCheckExample, edited_outside: 0 }],
+    [
+      said.lookedOneNone,
+      { looked: true, sessions: 1, edited_outside: 0, warning: 0 },
+    ],
     [
       said.nothingToLookAt,
       { looked: false, sessions: 0, edited_outside: 0, warning: 0 },

@@ -43,8 +43,7 @@ const SAID = [
       'Importe primeiro o histórico: não há plano sem atleta, e não há atleta antes de chegar algum dado.',
     importOn: 'Importar na tela Configurações',
     weeks: 'Esta semana e a próxima',
-    noWeek:
-      'Ainda não foi gerada nenhuma semana para esta semana nem para a próxima.',
+    noWeek: 'Nem esta semana nem a próxima foram geradas ainda.',
     generateOne: 'Gerar uma',
     week: 'Semana de 14 de dez. de 2026 a 20 de dez. de 2026',
     inNumbers: 'A semana em números',
@@ -92,16 +91,15 @@ const SAID = [
     doubleLeftOut:
       'O dia de limiar duplo de terça-feira não está nesta semana. Made up.',
     thresholds:
-      'Esta semana foi feita com limiares que não estão mais em vigor. Os alvos dela ficam como foram feitos.',
+      'Esta semana foi feita com limiares que não são mais os atuais. Os alvos dela ficam como foram feitos.',
     eventChanged:
       'A prova mudou desde que esta semana foi gerada. A semana fica como foi feita.',
-    eventAgain: ' Gere de novo para planejá-la para a prova agora em vigor.',
+    eventAgain: ' Gere de novo para planejá-la para a prova atual.',
     goalChanged:
       'O objetivo de limiar mudou desde que esta semana foi gerada. A semana fica como foi feita.',
-    goalAgain:
-      ' Gere de novo para planejá-la para o objetivo de limiar agora em vigor.',
+    goalAgain: ' Gere de novo para planejá-la para o objetivo de limiar atual.',
     nothingPlanned: 'Nenhum treino está planejado nesta semana.',
-    generateAgain: 'Para planejar esta semana de novo, gere-a de novo.',
+    generateAgain: 'Para replanejar esta semana, gere-a de novo.',
     hasBegun:
       'Esta semana já começou, por isso não pode ser gerada de novo. Adicione treinos à mão.',
   },
@@ -112,8 +110,7 @@ const SAID = [
       'Importa primero el historial: no hay plan sin atleta, y no hay atleta antes de que llegue algún dato.',
     importOn: 'Importar en la pantalla Configuración',
     weeks: 'Esta semana y la próxima',
-    noWeek:
-      'Aún no se ha generado ninguna semana para esta semana ni para la próxima.',
+    noWeek: 'Ni esta semana ni la próxima se han generado aún.',
     generateOne: 'Generar una',
     week: 'Semana del 14 dic 2026 al 20 dic 2026',
     inNumbers: 'La semana en números',
@@ -162,17 +159,16 @@ const SAID = [
     doubleLeftOut:
       'El día de doble umbral del martes no está en esta semana. Made up.',
     thresholds:
-      'Esta semana se hizo con umbrales que ya no están vigentes. Sus objetivos quedan como se hicieron.',
+      'Esta semana se hizo con umbrales que ya no son los actuales. Sus objetivos quedan como se hicieron.',
     eventChanged:
       'La prueba cambió desde que se generó esta semana. La semana queda como se hizo.',
-    eventAgain:
-      ' Genera de nuevo para planificarla para la prueba ahora vigente.',
+    eventAgain: ' Genera de nuevo para planificarla para la prueba actual.',
     goalChanged:
       'El objetivo de umbral cambió desde que se generó esta semana. La semana queda como se hizo.',
     goalAgain:
-      ' Genera de nuevo para planificarla para el objetivo de umbral ahora vigente.',
+      ' Genera de nuevo para planificarla para el objetivo de umbral actual.',
     nothingPlanned: 'No hay ninguna sesión planificada en esta semana.',
-    generateAgain: 'Para planificar esta semana de nuevo, genérala de nuevo.',
+    generateAgain: 'Para volver a planificar esta semana, genérala de nuevo.',
     hasBegun:
       'Esta semana ya empezó, por eso no se puede generar de nuevo. Añade sesiones a mano.',
   },

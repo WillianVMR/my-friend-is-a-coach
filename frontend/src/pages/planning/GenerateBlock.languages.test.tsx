@@ -25,7 +25,7 @@ const SAID = [
   {
     language: 'pt',
     generate: 'Gerar',
-    makes: 'Gerar cria a semana de 7 de dez. de 2026 a 13 de dez. de 2026.',
+    makes: '“Gerar” cria a semana de 7 de dez. de 2026 a 13 de dez. de 2026.',
     planned: 'Essa semana já está planejada.',
     again: 'Gerar de novo',
     fromReport: 'Gerar a partir do relatório',
@@ -45,7 +45,7 @@ const SAID = [
   {
     language: 'es',
     generate: 'Generar',
-    makes: 'Generar crea la semana del 7 dic 2026 al 13 dic 2026.',
+    makes: '«Generar» crea la semana del 7 dic 2026 al 13 dic 2026.',
     planned: 'Esa semana ya está planificada.',
     again: 'Generar de nuevo',
     fromReport: 'Generar a partir del informe',

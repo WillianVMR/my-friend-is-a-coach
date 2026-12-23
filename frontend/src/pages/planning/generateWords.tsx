@@ -55,7 +55,7 @@ export const generateWords = catalog({
   },
   pt: {
     makes: (first, last) =>
-      `Gerar cria a semana de ${formatDay(first)} a ${formatDay(last)}.`,
+      `“Gerar” cria a semana de ${formatDay(first)} a ${formatDay(last)}.`,
     notMeantForGoal: (sentence, link) => (
       <>
         {sentence} {link}.
@@ -69,7 +69,7 @@ export const generateWords = catalog({
   },
   es: {
     makes: (first, last) =>
-      `Generar crea la semana del ${formatDay(first)} al ${formatDay(last)}.`,
+      `«Generar» crea la semana del ${formatDay(first)} al ${formatDay(last)}.`,
     notMeantForGoal: (sentence, link) => (
       <>
         {sentence} {link}.

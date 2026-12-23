@@ -29,7 +29,7 @@ const SAID = [
     generate: 'Gerar',
     heading: 'As orientações desta semana',
     closed:
-      'Gerar preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
+      '“Gerar” preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
     fillIn: 'Preencher as orientações desta semana',
     ask: 'Pedir um rascunho ao treinador',
     partLeftOff:
@@ -66,7 +66,7 @@ const SAID = [
     startsFromOwnSplit:
       'Os percentuais partem da sua própria divisão por esporte, definida em Configurações.',
     splitRule:
-      'Cada percentual vai de 5% em 5%, é de no mínimo 10%, e todos somam 100%.',
+      'Os percentuais variam de 5% em 5%, são de no mínimo 10% e somam 100%.',
     runShare: 'Corrida, em %',
     saturday: 'Sábado',
     kinds: ['Nenhum brick', 'Bike e depois corrida'],
@@ -79,20 +79,20 @@ const SAID = [
     levels: ['Nível 1', 'Nível 2', 'Nível 3'],
     remove: ['Remover', 'Remover o treino-chave 2'],
     add: 'Adicionar um treino-chave',
-    refused: 'Sem orientações, esta semana é recusada: Made-up refusal.',
+    refused: 'Sem orientações, esta semana é recusada. Made-up refusal.',
     noBrick: 'Sábado: nenhum brick nesta semana',
-    noKey: 'As orientações não definem nenhum treino-chave para esta semana.',
+    noKey: 'As orientações não podem definir treinos-chave nesta semana.',
   },
   {
     language: 'es',
     generate: 'Generar',
     heading: 'Las indicaciones de esta semana',
     closed:
-      'Generar completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
+      '«Generar» completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
     fillIn: 'Completar las indicaciones de esta semana',
     ask: 'Pedir un borrador al entrenador',
     partLeftOff:
-      'Una parte que queda sin marcar la completa la metodología, como cuando no hay indicaciones.',
+      'La metodología completa las partes que quedan sin marcar, como cuando no hay indicaciones.',
     load: [
       'Carga',
       'Definir la carga',
@@ -125,7 +125,7 @@ const SAID = [
     startsFromOwnSplit:
       'Los porcentajes parten de tu propio reparto por deporte, definido en Configuración.',
     splitRule:
-      'Cada porcentaje va de 5 % en 5 %, es de 10 % como mínimo, y todos suman 100 %.',
+      'Cada porcentaje va de 5 % en 5 %, es del 10 % como mínimo, y todos suman el 100 %.',
     runShare: 'Carrera, en %',
     saturday: 'Sábado',
     kinds: ['Ningún brick', 'Bici y luego carrera'],
@@ -138,9 +138,9 @@ const SAID = [
     levels: ['Nivel 1', 'Nivel 2', 'Nivel 3'],
     remove: ['Quitar', 'Quitar la sesión clave 2'],
     add: 'Añadir una sesión clave',
-    refused: 'Sin indicaciones, esta semana se rechaza: Made-up refusal.',
+    refused: 'Sin indicaciones, esta semana se rechaza. Made-up refusal.',
     noBrick: 'Sábado: ningún brick esta semana',
-    noKey: 'Las indicaciones no definen ninguna sesión clave para esta semana.',
+    noKey: 'Las indicaciones no pueden definir sesiones clave en esta semana.',
   },
 ] as const
 
@@ -349,6 +349,9 @@ describe('the words of the brief that count or go by a sport', () => {
     speaking('es')
     expect(wordsNow(briefWords).takesKeysBetween(0, 1)).toBe(
       'Esta semana admite de 0 a 1 sesión clave.',
+    )
+    expect(wordsNow(noLongWords).bike).toBe(
+      'Esta semana no tiene salida larga en bici.',
     )
     expect(wordsNow(noLongWords).swim).toBe(
       'Esta semana no tiene natación larga.',

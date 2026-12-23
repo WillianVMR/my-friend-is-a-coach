@@ -77,8 +77,7 @@ export const weekWords = catalog({
     askAbout: (session: string) => `Ask the coach about this: ${session}`,
   },
   pt: {
-    noWeek:
-      'Ainda não foi gerada nenhuma semana para esta semana nem para a próxima.',
+    noWeek: 'Nem esta semana nem a próxima foram geradas ainda.',
     generateOne: 'Gerar uma',
     inNumbers: 'A semana em números',
     bySport: 'A semana por esporte',
@@ -90,15 +89,15 @@ export const weekWords = catalog({
     eventChanged:
       'A prova mudou desde que esta semana foi gerada. A semana fica como foi feita.',
     eventChangedGenerateAgain:
-      'A prova mudou desde que esta semana foi gerada. A semana fica como foi feita. Gere de novo para planejá-la para a prova agora em vigor.',
+      'A prova mudou desde que esta semana foi gerada. A semana fica como foi feita. Gere de novo para planejá-la para a prova atual.',
     goalChanged:
       'O objetivo de limiar mudou desde que esta semana foi gerada. A semana fica como foi feita.',
     goalChangedGenerateAgain:
-      'O objetivo de limiar mudou desde que esta semana foi gerada. A semana fica como foi feita. Gere de novo para planejá-la para o objetivo de limiar agora em vigor.',
+      'O objetivo de limiar mudou desde que esta semana foi gerada. A semana fica como foi feita. Gere de novo para planejá-la para o objetivo de limiar atual.',
     thresholdsChanged:
-      'Esta semana foi feita com limiares que não estão mais em vigor. Os alvos dela ficam como foram feitos.',
+      'Esta semana foi feita com limiares que não são mais os atuais. Os alvos dela ficam como foram feitos.',
     nothingPlanned: 'Nenhum treino está planejado nesta semana.',
-    generateItAgain: 'Para planejar esta semana de novo, gere-a de novo.',
+    generateItAgain: 'Para replanejar esta semana, gere-a de novo.',
     hasBegun:
       'Esta semana já começou, por isso não pode ser gerada de novo. Adicione treinos à mão.',
     why: 'Motivo',
@@ -110,8 +109,7 @@ export const weekWords = catalog({
     askAbout: (session) => `Perguntar ao treinador sobre isto: ${session}`,
   },
   es: {
-    noWeek:
-      'Aún no se ha generado ninguna semana para esta semana ni para la próxima.',
+    noWeek: 'Ni esta semana ni la próxima se han generado aún.',
     generateOne: 'Generar una',
     inNumbers: 'La semana en números',
     bySport: 'La semana por deporte',
@@ -124,15 +122,15 @@ export const weekWords = catalog({
     eventChanged:
       'La prueba cambió desde que se generó esta semana. La semana queda como se hizo.',
     eventChangedGenerateAgain:
-      'La prueba cambió desde que se generó esta semana. La semana queda como se hizo. Genera de nuevo para planificarla para la prueba ahora vigente.',
+      'La prueba cambió desde que se generó esta semana. La semana queda como se hizo. Genera de nuevo para planificarla para la prueba actual.',
     goalChanged:
       'El objetivo de umbral cambió desde que se generó esta semana. La semana queda como se hizo.',
     goalChangedGenerateAgain:
-      'El objetivo de umbral cambió desde que se generó esta semana. La semana queda como se hizo. Genera de nuevo para planificarla para el objetivo de umbral ahora vigente.',
+      'El objetivo de umbral cambió desde que se generó esta semana. La semana queda como se hizo. Genera de nuevo para planificarla para el objetivo de umbral actual.',
     thresholdsChanged:
-      'Esta semana se hizo con umbrales que ya no están vigentes. Sus objetivos quedan como se hicieron.',
+      'Esta semana se hizo con umbrales que ya no son los actuales. Sus objetivos quedan como se hicieron.',
     nothingPlanned: 'No hay ninguna sesión planificada en esta semana.',
-    generateItAgain: 'Para planificar esta semana de nuevo, genérala de nuevo.',
+    generateItAgain: 'Para volver a planificar esta semana, genérala de nuevo.',
     hasBegun:
       'Esta semana ya empezó, por eso no se puede generar de nuevo. Añade sesiones a mano.',
     why: 'Motivo',

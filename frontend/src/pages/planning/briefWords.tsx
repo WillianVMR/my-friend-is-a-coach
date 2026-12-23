@@ -65,14 +65,14 @@ export const briefWords = catalog({
   pt: {
     heading: 'As orientações desta semana',
     closed:
-      'Gerar preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
+      '“Gerar” preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
     fillIn: 'Preencher as orientações desta semana',
     askTheCoach: 'Pedir um rascunho ao treinador',
     close: 'Fechar as orientações',
     partLeftOff:
       'Uma parte que fica desmarcada é preenchida pela metodologia, como quando não há orientações.',
     refused: (sentence) =>
-      `Sem orientações, esta semana é recusada: ${sentence}.`,
+      `Sem orientações, esta semana é recusada. ${sentence}.`,
     why: 'Motivo (opcional)',
 
     mostWarned: (most) =>
@@ -91,14 +91,13 @@ export const briefWords = catalog({
       </>
     ),
     splitRule: (step, least, all) =>
-      `Cada percentual vai de ${step} em ${step}, é de no mínimo ${least}, e todos somam ${all}.`,
+      `Os percentuais variam de ${step} em ${step}, são de no mínimo ${least} e somam ${all}.`,
 
     brickOn: (weekday, brick) => `${weekday}: ${brick}`,
     noBrickOn: (weekday) => `${weekday}: nenhum brick nesta semana`,
     noBrick: 'Nenhum brick',
 
-    noKeyToSet:
-      'As orientações não definem nenhum treino-chave para esta semana.',
+    noKeyToSet: 'As orientações não podem definir treinos-chave nesta semana.',
     noKeyThisWeek: 'Nenhum treino-chave nesta semana.',
     takesKeys: (count) =>
       `Esta semana aceita ${count} ${plural(count, { one: 'treino-chave', other: 'treinos-chave' })}.`,
@@ -113,14 +112,14 @@ export const briefWords = catalog({
   es: {
     heading: 'Las indicaciones de esta semana',
     closed:
-      'Generar completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
+      '«Generar» completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
     fillIn: 'Completar las indicaciones de esta semana',
     askTheCoach: 'Pedir un borrador al entrenador',
     close: 'Cerrar las indicaciones',
     partLeftOff:
-      'Una parte que queda sin marcar la completa la metodología, como cuando no hay indicaciones.',
+      'La metodología completa las partes que quedan sin marcar, como cuando no hay indicaciones.',
     refused: (sentence) =>
-      `Sin indicaciones, esta semana se rechaza: ${sentence}.`,
+      `Sin indicaciones, esta semana se rechaza. ${sentence}.`,
     why: 'Motivo (opcional)',
 
     mostWarned: (most) =>
@@ -139,14 +138,14 @@ export const briefWords = catalog({
       </>
     ),
     splitRule: (step, least, all) =>
-      `Cada porcentaje va de ${step} en ${step}, es de ${least} como mínimo, y todos suman ${all}.`,
+      `Cada porcentaje va de ${step} en ${step}, es del ${least} como mínimo, y todos suman el ${all}.`,
 
     brickOn: (weekday, brick) => `${weekday}: ${brick}`,
     noBrickOn: (weekday) => `${weekday}: ningún brick esta semana`,
     noBrick: 'Ningún brick',
 
     noKeyToSet:
-      'Las indicaciones no definen ninguna sesión clave para esta semana.',
+      'Las indicaciones no pueden definir sesiones clave en esta semana.',
     noKeyThisWeek: 'Ninguna sesión clave esta semana.',
     takesKeys: (count) =>
       `Esta semana admite ${count} ${plural(count, { one: 'sesión clave', other: 'sesiones clave' })}.`,
@@ -217,7 +216,7 @@ export const noLongWords = catalog({
     swim: 'Esta semana não tem natação longa.',
   },
   es: {
-    bike: 'Esta semana no tiene salida larga.',
+    bike: 'Esta semana no tiene salida larga en bici.',
     run: 'Esta semana no tiene rodaje largo.',
     swim: 'Esta semana no tiene natación larga.',
   },

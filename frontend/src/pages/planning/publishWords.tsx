@@ -80,8 +80,8 @@ export const publishWords = catalog({
   },
   pt: {
     sends: (first, last) =>
-      `Publicar envia os treinos de ${formatDay(first)} a ${formatDay(last)} para o seu calendário do Intervals.icu.`,
-    wouldDo: 'O que Publicar faria',
+      `“Publicar” envia os treinos de ${formatDay(first)} a ${formatDay(last)} para o seu calendário do Intervals.icu.`,
+    wouldDo: 'O que “Publicar” faria',
     toSend: 'A enviar',
     changed: 'Alterados, a enviar de novo',
     alreadySent: 'Já enviados',
@@ -118,26 +118,28 @@ export const publishWords = catalog({
       `${plural(unchanged, { one: `${unchanged} já enviado`, other: `${unchanged} já enviados` })}` +
       `${cannot > 0 ? plural(cannot, { one: `, ${cannot} não pode ser enviado`, other: `, ${cannot} não podem ser enviados` }) : ''}.`,
     neverLookedAt:
-      'Ainda não foi feita a verificação de edições externas no Intervals.icu.',
+      'Ainda não foi verificado se há edições externas no Intervals.icu.',
     lastLookedAt: (instant) =>
       `Última verificação do Intervals.icu em ${formatDateTime(instant)}.`,
-    check: 'Verificar edições externas',
-    checking: 'Verificando edições externas…',
+    check: 'Verificar se há edições externas',
+    checking: 'Verificando se há edições externas…',
     editedOutside: 'Editados fora',
     acknowledged: 'Marcados como vistos',
     notLookedAfter:
       'Depois da publicação, não foi possível verificar edições externas no Intervals.icu.',
     nothingToLookAt: 'Não havia nada a verificar.',
     lookedNone: ({ sessions }) =>
-      `${plural(sessions, { one: `${sessions} treino verificado`, other: `${sessions} treinos verificados` })}: nenhum foi editado fora.`,
+      `${plural(sessions, { one: `${sessions} treino verificado`, other: `${sessions} treinos verificados` })}: ` +
+      // Not by `plural`, which in Portuguese puts zero with one.
+      `${sessions === 1 ? 'não foi editado fora' : 'nenhum foi editado fora'}.`,
     lookedFound: ({ sessions, edited_outside: edited }) =>
       `${plural(sessions, { one: `${sessions} treino verificado`, other: `${sessions} treinos verificados` })}: ` +
       `${plural(edited, { one: `${edited} editado fora`, other: `${edited} editados fora` })}.`,
   },
   es: {
     sends: (first, last) =>
-      `Publicar envía las sesiones del ${formatDay(first)} al ${formatDay(last)} a tu calendario de Intervals.icu.`,
-    wouldDo: 'Lo que haría Publicar',
+      `«Publicar» envía las sesiones del ${formatDay(first)} al ${formatDay(last)} a tu calendario de Intervals.icu.`,
+    wouldDo: 'Lo que haría «Publicar»',
     toSend: 'Por enviar',
     changed: 'Modificadas, por enviar de nuevo',
     alreadySent: 'Ya enviadas',
@@ -147,7 +149,7 @@ export const publishWords = catalog({
     lastPublished: (instant) =>
       `Última publicación el ${formatDateTime(instant)}.`,
     turnedOff: 'La publicación está desactivada en este servicio.',
-    nothingToSend: 'No hay nada por enviar.',
+    nothingToSend: 'No hay nada que enviar.',
     publish: 'Publicar',
     publishing: 'Publicando…',
     ran: ({ created, updated, removed }) =>
@@ -175,18 +177,19 @@ export const publishWords = catalog({
       `${plural(unchanged, { one: `${unchanged} ya enviado`, other: `${unchanged} ya enviados` })}` +
       `${cannot > 0 ? plural(cannot, { one: `, ${cannot} no se puede enviar`, other: `, ${cannot} no se pueden enviar` }) : ''}.`,
     neverLookedAt:
-      'Aún no se ha hecho la comprobación de ediciones externas en Intervals.icu.',
+      'Aún no se ha comprobado si hay ediciones externas en Intervals.icu.',
     lastLookedAt: (instant) =>
       `Última comprobación de Intervals.icu el ${formatDateTime(instant)}.`,
-    check: 'Comprobar ediciones externas',
-    checking: 'Comprobando ediciones externas…',
+    check: 'Comprobar si hay ediciones externas',
+    checking: 'Comprobando si hay ediciones externas…',
     editedOutside: 'Editadas fuera',
     acknowledged: 'Marcadas como vistas',
     notLookedAfter:
-      'Después de la publicación no se pudieron comprobar las ediciones externas en Intervals.icu.',
+      'Después de la publicación no se pudo comprobar si había ediciones externas en Intervals.icu.',
     nothingToLookAt: 'No había nada que comprobar.',
     lookedNone: ({ sessions }) =>
-      `${plural(sessions, { one: `${sessions} sesión comprobada`, other: `${sessions} sesiones comprobadas` })}: ninguna se editó fuera.`,
+      `${plural(sessions, { one: `${sessions} sesión comprobada`, other: `${sessions} sesiones comprobadas` })}: ` +
+      `${sessions === 1 ? 'no se editó fuera' : 'ninguna se editó fuera'}.`,
     lookedFound: ({ sessions, edited_outside: edited }) =>
       `${plural(sessions, { one: `${sessions} sesión comprobada`, other: `${sessions} sesiones comprobadas` })}: ` +
       `${plural(edited, { one: `${edited} editada fuera`, other: `${edited} editadas fuera` })}.`,

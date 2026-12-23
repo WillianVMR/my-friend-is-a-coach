@@ -46,9 +46,9 @@ export const madeFromWords = catalog({
     runLthr: 'LTHR da corrida',
     referenceLoad: 'Carga de referência',
     fitnessBefore: 'Condicionamento antes da semana',
-    seriesUpTo: 'Série de cargas até',
-    bikeSeriesUpTo: 'Série de cargas da bike até',
-    noSeries: 'Nenhuma série',
+    seriesUpTo: 'Histórico de carga até',
+    bikeSeriesUpTo: 'Histórico de carga da bike até',
+    noSeries: 'Nenhum histórico',
     thresholdsApplied:
       'Os limiares são os que foram aplicados a esta semana depois que o plano foi feito.',
     weeklyRules: 'As regras semanais',
@@ -67,11 +67,11 @@ export const madeFromWords = catalog({
     runLthr: 'LTHR de la carrera a pie',
     referenceLoad: 'Carga de referencia',
     fitnessBefore: 'Condición física antes de la semana',
-    seriesUpTo: 'Serie de cargas hasta',
-    bikeSeriesUpTo: 'Serie de cargas de la bici hasta',
-    noSeries: 'Ninguna serie',
+    seriesUpTo: 'Historial de carga hasta',
+    bikeSeriesUpTo: 'Historial de carga de la bici hasta',
+    noSeries: 'Ningún historial',
     thresholdsApplied:
-      'Los umbrales son los que se aplicaron a esta semana después de hacerse el plan.',
+      'Los umbrales son los que se aplicaron a esta semana después de que se hizo el plan.',
     weeklyRules: 'Las reglas semanales',
     confirmedFrom: (week, written) =>
       `Confirmado a partir del informe de la semana del ${formatDay(week)}, escrito el ${formatDateTime(written)}.`,
