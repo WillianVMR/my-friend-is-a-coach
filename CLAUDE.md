@@ -2129,6 +2129,23 @@ both sides on every push.
   only once their group is first opened (`src/pages/statistics/DataChecks.tsx`),
   since one of them asks Intervals.icu. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
+- Statistics' two sections of a bar a week (spec 4.3, 16) read `GET /stats/volume` and
+  `GET /stats/compliance` (`app/api/stats_weeks.py`), which write nothing and store nothing.
+  - The weeks answered end with the week of the athlete's today (`weeks_ending`), and three
+    more are read for the four-week figures (`FOUR` in `app/athlete/volume.py`). The
+    frontend asks for a number of weeks and works out no week and no sum.
+  - `app/athlete/volume.py` is pure. A week's sums are `week.summarize`'s, so a week there is
+    the Calendar's, which a test holds; a load is `load_brought`'s. What was planned is
+    `store.planned_totals`.
+  - `app/adaptation/compliance.py` is pure and judges nothing: it counts `SessionMatch.kind`.
+    Change a class in `matching.py`, never there. The share is done as planned over those
+    judged, and an exceeded session is not done as planned (the athlete, 2026-12-23).
+  - The two sections share `weeksWords.ts`; the names of the classes are
+    `matchingWords.ts`'s, as on the Calendar.
+  - `askBesideThePlanAgain` asks both again, since a change of the plan changes both.
+  - A test that opens Statistics answers both routes with `weekBarsRoutes`
+    (`src/test/statistics.ts`). The mock answers them with an invented year, the last ten
+    weeks generated (`PLANNED_WEEKS` in `frontend/mock/backend.ts`), whatever the scene.
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
   error with a fixed sentence, and holds no database connection meanwhile. The
@@ -2652,6 +2669,9 @@ both sides on every push.
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
+  A second chart, `BarChart` (`src/charts/BarChart.tsx`), draws one stacked bar a week and
+  promises the same; its callers pass a `formatTick` and a `tickValues` that stay the same
+  function from one render to the next.
 - Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are
