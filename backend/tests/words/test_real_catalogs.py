@@ -6,6 +6,7 @@ and adds its list to `LISTED`.
 
 import pytest
 
+from app.planner import race
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
@@ -60,3 +61,60 @@ def test_a_sentence_that_starts_with_intervals_icu_starts_so_in_every_language()
     assert [
         one for one in about_it if not (one.pt.startswith(name) and one.es.startswith(name))
     ] == []
+
+
+# What a blind reading of the translations changed (step 3 of the languages): the run that owns
+# a threshold is "la carrera a pie" in Spanish, where "carrera" alone is also a race.
+@pytest.mark.parametrize(
+    ("sentence", "language", "said"),
+    [
+        (
+            race.RIDE_NEEDS_A_DURATION,
+            "pt",
+            "A faixa da bike precisa da duração da prova:"
+            " nenhuma velocidade é presumida a partir da distância.",
+        ),
+        (
+            race.SWIM_NEEDS_A_DISTANCE,
+            "pt",
+            "A faixa da natação precisa da distância da prova:"
+            " nenhuma velocidade é presumida a partir da duração.",
+        ),
+        (
+            "The run's threshold pace is not set, so the run's paces are not worked out.",
+            "es",
+            "El ritmo umbral de la carrera a pie no está definido,"
+            " por eso no se calculan los ritmos de la carrera a pie.",
+        ),
+        (
+            "The run's LTHR is not set, so the run's heart rate ceiling is not worked out.",
+            "es",
+            "El LTHR de la carrera a pie no está definido,"
+            " por eso no se calcula el techo de frecuencia cardíaca de la carrera a pie.",
+        ),
+        (
+            "Sent to Intervals.icu as this page shows it.",
+            "pt",
+            "Enviado ao Intervals.icu como aparece nesta página.",
+        ),
+        (
+            "Sent to Intervals.icu, and changed since: the next publish sends it again.",
+            "pt",
+            "Enviado ao Intervals.icu e alterado depois: a próxima publicação envia de novo.",
+        ),
+        (
+            "Not sent to Intervals.icu yet: the next publish sends it.",
+            "pt",
+            "Ainda não enviado ao Intervals.icu: a próxima publicação envia.",
+        ),
+        ("The week's long ride.", "es", "La salida larga en bici de la semana."),
+        (
+            "Easy riding that brings the week to its load.",
+            "es",
+            "Pedaleo suave que completa la carga de la semana.",
+        ),
+    ],
+)
+def test_what_the_read_back_changed(sentence: str, language: Language, said: str) -> None:
+    assert sentence in calendar.SENTENCES
+    assert in_language(sentence, language) == said

@@ -128,7 +128,7 @@ def test_a_target_not_shown_and_the_reasons_of_a_week(
     assert [one["reason"]["sentence"] for one in (key, long)] == {
         "en": ["One of the week's key sessions.", "The week's long ride."],
         "pt": ["Um dos treinos-chave da semana.", "O pedal longo da semana."],
-        "es": ["Una de las sesiones clave de la semana.", "La salida larga de la semana."],
+        "es": ["Una de las sesiones clave de la semana.", "La salida larga en bici de la semana."],
     }[language]
     # A session's title is said as it is stored.
     assert (key["title"], long["title"]) == ("Short intervals", "Long ride")

@@ -730,7 +730,7 @@ REASONS_SAID = {
     "pt": {"Um dos treinos-chave da semana.", "Pedal leve que completa a carga da semana."},
     "es": {
         "Una de las sesiones clave de la semana.",
-        "Bici suave que completa la carga de la semana.",
+        "Pedaleo suave que completa la carga de la semana.",
     },
 }
 
