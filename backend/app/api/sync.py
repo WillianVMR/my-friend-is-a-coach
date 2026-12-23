@@ -291,7 +291,7 @@ def sync_once(request: Request, work: Work) -> SyncRun:
         except IntervalsError, LapsAlreadyRunning:
             # The same for the laps, one pool swim at a time.
             lap_counts = None
-    model = _compute(engine, athlete_id, now)
+    model = numbers_and_series(engine, athlete_id, now)
     with Session(engine) as session:
         return SyncRun(
             **asdict(done.result),
@@ -366,7 +366,9 @@ def streams(request: Request) -> StreamsBatch:
             lap_counts = _laps(engine, client, athlete_id, now, started)
         except LapsAlreadyRunning:
             lap_counts = None
-    return StreamsBatch(**asdict(result), laps=lap_counts, model=_compute(engine, athlete_id, now))
+    return StreamsBatch(
+        **asdict(result), laps=lap_counts, model=numbers_and_series(engine, athlete_id, now)
+    )
 
 
 @router.get("/status")
@@ -453,9 +455,13 @@ def _laps(
     return LapCounts(**asdict(done))
 
 
-def _compute(engine: Engine, athlete_id: uuid.UUID | None, now: datetime) -> ModelCounts | None:
+def numbers_and_series(
+    engine: Engine, athlete_id: uuid.UUID | None, now: datetime
+) -> ModelCounts | None:
     """One bounded batch of our own numbers, then the loads and the daily series that follow.
 
+    What follows a sync, a batch of streams and an uploaded file
+    (`app.api.activity_files`). Null when another batch is running.
     None needs anything from Intervals.icu. The loads and the series are each
     rebuilt whole and written only where they differ (spec 8.5 and 8.9), so
     they are brought up to date here whatever the batch did, in that order:

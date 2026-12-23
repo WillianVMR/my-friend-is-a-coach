@@ -303,21 +303,28 @@ class Recording:
 # the original exception stays attached as context, and those originals hold parts of the file.
 
 
-def unpacked(data: bytes) -> bytes:
+def unpacked(data: bytes, *, max_unpacked: int = MAX_UNPACKED_BYTES) -> bytes:
     """The one FIT file in what was given: itself, or out of a gzip or a ZIP.
 
-    Told by the first bytes, never by a name. Raises `NotAnActivityFile`.
+    Told by the first bytes, never by a name. Raises `NotAnActivityFile`, also when the FIT
+    is over `max_unpacked` bytes, packed or not.
     """
     if len(data) > MAX_FILE_BYTES:
         raise NotAnActivityFile("too_large")
     if data.startswith((_GZIP, *_ZIP)):
         broken = False
         try:
-            data = _from_gzip(data) if data.startswith(_GZIP) else _from_zip(data)
+            data = (
+                _from_gzip(data, max_unpacked)
+                if data.startswith(_GZIP)
+                else _from_zip(data, max_unpacked)
+            )
         except _BROKEN:
             broken = True
         if broken:
             raise NotAnActivityFile("damaged")
+    if len(data) > max_unpacked:
+        raise NotAnActivityFile("too_large")
     if not _is_fit(data):
         raise NotAnActivityFile("not_fit")
     return data
@@ -327,12 +334,12 @@ def _is_fit(data: bytes) -> bool:
     return data[8:12] == b".FIT"
 
 
-def _from_gzip(data: bytes) -> bytes:
+def _from_gzip(data: bytes, limit: int) -> bytes:
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as file:
-        return _up_to_the_limit(file)
+        return _up_to_the_limit(file, limit)
 
 
-def _from_zip(data: bytes) -> bytes:
+def _from_zip(data: bytes, limit: int) -> bytes:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         # A name is only compared: nothing is written, so it is never a path.
         entries = [entry for entry in archive.infolist() if entry.filename.lower().endswith(".fit")]
@@ -343,16 +350,16 @@ def _from_zip(data: bytes) -> bytes:
         if needs_a_password or entry.compress_type not in _IN_PIECES:
             raise NotAnActivityFile("damaged")
         with archive.open(entry) as file:
-            return _up_to_the_limit(file)
+            return _up_to_the_limit(file, limit)
 
 
-def _up_to_the_limit(file: IO[bytes] | gzip.GzipFile) -> bytes:
+def _up_to_the_limit(file: IO[bytes] | gzip.GzipFile, limit: int) -> bytes:
     """All of it, or a refusal at the first piece past the limit, the rest left packed."""
     pieces: list[bytes] = []
     size = 0
     while piece := file.read(_PIECE_BYTES):
         size += len(piece)
-        if size > MAX_UNPACKED_BYTES:
+        if size > limit:
             raise NotAnActivityFile("too_large")
         pieces.append(piece)
     return b"".join(pieces)

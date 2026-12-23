@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import (
     activities,
+    activity_files,
     adapt_week,
     adaptation,
     athlete,
@@ -161,6 +162,7 @@ def create_app(
     app.include_router(jobs.router)
     app.include_router(stats.router)
     app.include_router(calendar.router)
+    app.include_router(activity_files.router)
     app.include_router(activities.router)
     app.include_router(athlete.router)
     app.include_router(goals.router)

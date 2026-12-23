@@ -162,27 +162,20 @@ def test_a_file_over_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> No
     assert refused(lambda: unpacked(RIDE)) == "too_large"
 
 
-@pytest.mark.parametrize("packed", [gzip.compress(RIDE), zipped({"ride.fit": RIDE})])
-def test_a_file_over_the_limit_once_unpacked_is_refused(
-    packed: bytes, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(fit, "MAX_UNPACKED_BYTES", len(RIDE))
-    assert unpacked(packed) == RIDE
+@pytest.mark.parametrize("given", [RIDE, gzip.compress(RIDE), zipped({"ride.fit": RIDE})])
+def test_a_file_over_the_limit_once_unpacked_is_refused(given: bytes) -> None:
+    assert unpacked(given, max_unpacked=len(RIDE)) == RIDE
 
-    monkeypatch.setattr(fit, "MAX_UNPACKED_BYTES", len(RIDE) - 1)
-    assert refused(lambda: unpacked(packed)) == "too_large"
+    assert refused(lambda: unpacked(given, max_unpacked=len(RIDE) - 1)) == "too_large"
 
 
 @pytest.mark.parametrize("pack", [gzip.compress, lambda data: zipped({"ride.fit": data})])
-def test_a_zip_is_not_unpacked_past_the_limit(
-    pack: Callable[[bytes], bytes], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_zip_is_not_unpacked_past_the_limit(pack: Callable[[bytes], bytes]) -> None:
     packed = pack(bytes(60 * 1024 * 1024))
-    monkeypatch.setattr(fit, "MAX_UNPACKED_BYTES", 1024 * 1024)
 
     tracemalloc.start()
     try:
-        reason = refused(lambda: unpacked(packed))
+        reason = refused(lambda: unpacked(packed, max_unpacked=1024 * 1024))
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()

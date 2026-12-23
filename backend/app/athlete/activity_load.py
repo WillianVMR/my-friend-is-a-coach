@@ -126,6 +126,15 @@ def rebuild_activity_loads(engine: Engine, athlete_id: uuid.UUID | None) -> int:
         return _rebuild(session, session.get_one(Athlete, athlete_id))
 
 
+def wait_for_the_loads(session: Session, athlete_id: uuid.UUID) -> None:
+    """Wait for the athlete's rebuild of the loads that is running, and hold the next one back.
+
+    Until the session's transaction ends. Whatever removes an activity does this first: gone
+    between its reading and its writing, the rebuild would fail.
+    """
+    wait_for_lock(session, _LOCK_NAME, athlete_id)
+
+
 def _held(session: Session, athlete: Athlete) -> _Held:
     by_sport = {
         sport: thresholds.confirmed(session, athlete.id, sport) for sport in thresholds.KINDS

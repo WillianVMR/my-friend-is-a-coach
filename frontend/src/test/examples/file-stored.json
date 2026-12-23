@@ -1,0 +1,19 @@
+{
+  "activities": [
+    {
+      "id": "019ab2c0-0000-7000-8000-000000000007",
+      "day": "2026-11-28",
+      "type": "Ride",
+      "created": true,
+      "counts": true
+    },
+    {
+      "id": "019ab2c0-0000-7000-8000-000000000008",
+      "day": "2026-11-28",
+      "type": "Run",
+      "created": true,
+      "counts": false
+    }
+  ],
+  "numbers_pending": 0
+}
