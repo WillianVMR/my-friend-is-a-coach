@@ -12,6 +12,7 @@ import {
 } from '../test/examples'
 import { accountLanguageRoutes, speaking } from '../test/language'
 import { figures } from '../test/read'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /**
@@ -189,6 +190,7 @@ describe.each(SAID)('the page of an activity in $language', (said) => {
     backend({
       [`GET /api/v1/activities/${activityExample.id}`]: () =>
         Response.json({ ...activity, ...changes }),
+      ...recordingRoute(activity.id),
       ...routes,
     })
 

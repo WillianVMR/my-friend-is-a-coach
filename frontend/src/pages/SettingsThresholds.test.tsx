@@ -33,6 +33,7 @@ import {
   thresholdsConfirmedExample,
   thresholdsExample,
 } from '../test/examples'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /** The Thresholds section of the Settings screen (spec 3.1 and 4.4). Every value is made up. */
@@ -1005,6 +1006,7 @@ describe('the other screens after a confirmation', () => {
     'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
     [`GET ${MONTH}`]: json(calendarExample),
     [`GET ${RIDE}`]: json(activityExample),
+    ...recordingRoute(activityExample.id),
   }
   /** What the server answers to an LTHR of 168 bpm from today. */
   const newLthr = answer(

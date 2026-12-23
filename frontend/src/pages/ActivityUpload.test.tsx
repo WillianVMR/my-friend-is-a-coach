@@ -25,6 +25,7 @@ import {
   thresholdProposalsExample,
   thresholdsExample,
 } from '../test/examples'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { LanguageProvider } from '../words/LanguageProvider'
 
@@ -54,6 +55,7 @@ const backend = (changes: Partial<ActivityDetail> = {}, routes: Routes = {}) =>
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [READ]: json({ ...activityFileExample, ...changes }),
+    ...recordingRoute(ID),
     [MONTH]: json(calendarExample),
     ...routes,
   })
@@ -263,6 +265,7 @@ describe('removing an upload', () => {
           ...activityFileExample,
           id: activityExample.id,
         }),
+        ...recordingRoute(activityExample.id),
         [`DELETE ${listed}`]: noContent,
       },
     )

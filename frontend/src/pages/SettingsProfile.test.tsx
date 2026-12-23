@@ -27,6 +27,7 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -600,6 +601,7 @@ describe('the other screens after the profile is saved', () => {
       'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
       [`GET ${MONTH}`]: json(calendarExample),
       [`GET ${RIDE}`]: json(activityExample),
+      ...recordingRoute(activityExample.id),
       [SAVE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
     })
 
