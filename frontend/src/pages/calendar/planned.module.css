@@ -124,6 +124,16 @@
   white-space: nowrap;
 }
 
+/*
+ * The other languages' longer share goes whole onto the next line, and wraps
+ * only where a whole line is too narrow for it, near its end: never inside its
+ * numbers, which come first.
+ */
+.share:not(:lang(en)) {
+  display: inline-block;
+  white-space: normal;
+}
+
 /* A heart rate ceiling under its step, or under a repeat's steps. */
 .ceiling {
   max-width: 34rem;
@@ -193,6 +203,13 @@
 
 .over {
   color: var(--danger);
+}
+
+/* "Ultrapassado." barely fits half a row of a phone, and a word is never cut. */
+@media (max-width: 47.99rem) {
+  .over:not(:lang(en)) {
+    font-size: 1rem;
+  }
 }
 
 .whole {
