@@ -185,6 +185,7 @@ SUB_SPORTS = {
     "lap_swimming": 17,
     "open_water": 18,
     "strength_training": 20,
+    "pilates": 44,
     "indoor_running": 45,
     "gravel_cycling": 46,
     "virtual_activity": 58,

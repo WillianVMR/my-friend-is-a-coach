@@ -16,6 +16,7 @@ from typing import get_args, get_type_hints
 
 import pytest
 
+from app.athlete.heart import time_at_heart_rate
 from app.ingestion import fit
 from app.ingestion.fit import (
     Lap,
@@ -417,6 +418,42 @@ def test_a_channel_with_no_value_is_left_out() -> None:
     assert recording.channels == {"time": [0, 1], "power": [100, None]}
 
 
+def test_a_distance_that_never_rises_above_zero_is_no_channel() -> None:
+    # As of an hour of Pilates: the watch writes a distance, and it stays at zero.
+    still = [record(second, heart_rate=110, distance=0.0) for second in range(61)]
+
+    channels = read_one(*still, session("training", "pilates")).channels
+
+    assert set(channels) == {"time", "heart_rate"}
+    # What it would do: only a sample whose distance grew counts for the heart-rate load, so
+    # all but the first of the sixty seconds would be lost.
+    times, heart = numbers(channels["time"]), numbers(channels["heart_rate"])
+    assert sum(time_at_heart_rate(times, heart, [0.0] * 61)) == 1
+    assert sum(time_at_heart_rate(times, heart, None)) == 60
+
+
+def test_a_distance_that_rises_once_is_kept() -> None:
+    recording = read_one(
+        *(record(second, distance=each) for second, each in enumerate((None, 0.0, 0.0, 2.5))),
+        session("running"),
+    )
+
+    assert recording.channels["distance"] == [None, 0.0, 0.0, 2.5]
+
+
+def test_a_pool_swim_whose_distance_stays_at_zero_has_it_made_from_its_lengths() -> None:
+    recording = read_one(
+        *samples(0, 10, distance=0.0, speed=0.0), length(0, 10), session("swimming", pool_length=25)
+    )
+
+    assert recording.channels["distance"] == [0.0, 25.0]
+    assert recording.channels["speed"] == [2.5, 0.0]
+
+
+def numbers(channel: list[float | None]) -> list[float]:
+    return [math.nan if value is None else value for value in channel]
+
+
 def test_an_activity_with_no_sample_has_no_channel() -> None:
     recording = read_one(session("training", "strength_training", total_elapsed_time=1800))
 
@@ -552,7 +589,8 @@ def test_advancing_seconds_are_those_in_which_the_distance_rose() -> None:
     assert moved((0, 0.0), (10, 30.0), (21, 60.0), (321, 90.0)) == 30
     # A sample with no distance is passed over.
     assert moved((0, 0.0), (1, None), (2, 6.0)) == 2
-    assert moved((0, 0.0), (1, 0.0)) == 0
+    # A distance that never grows is none.
+    assert moved((0, 0.0), (1, 0.0)) is None
     assert moved((0, None), (1, None)) is None
 
 

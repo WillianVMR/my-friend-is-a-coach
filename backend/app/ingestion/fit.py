@@ -532,7 +532,13 @@ def _channels(samples: Sequence[_Sample]) -> dict[str, list[float | None]]:
     }
     for place, channel in enumerate(_CHANNELS):
         values = [sample.values[place] for sample in samples]
-        if any(value is not None for value in values):
+        if channel == "distance":
+            # A watch may write one that stays at zero, as in Pilates. Kept, it would say that
+            # the athlete never moved, and nearly all the heart-rate load would be lost.
+            there = any(value is not None and value > 0 for value in values)
+        else:
+            there = any(value is not None for value in values)
+        if there:
             channels[channel] = values
     return channels
 
