@@ -639,3 +639,31 @@ def test_the_status_lists_no_session_a_publish_no_longer_looks_at(
 def test_the_status_route_is_still_the_one_read(api: TestClient) -> None:
     # The status answers without an athlete as before, with the new fields empty.
     assert api.get(STATUS).json()["outside"] == []
+
+
+@pytest.mark.parametrize(
+    ("language", "not_marked", "not_sent"),
+    [
+        (
+            "pt",
+            "Esse treino não está marcado como editado fora",
+            "Uma publicação não envia mais esse treino, por isso ele não aceita resposta",
+        ),
+        (
+            "es",
+            "Esa sesión no está marcada como editada fuera",
+            "Una publicación ya no envía esa sesión, por eso no admite respuesta",
+        ),
+    ],
+)
+def test_an_answer_is_refused_in_the_language_asked_for(
+    api: TestClient, clock: Clock, edited: Weeks, language: str, not_marked: str, not_sent: str
+) -> None:
+    api.headers["Accept-Language"] = language
+
+    unmarked = answer(api, edited.c, "acknowledged")
+    clock.now = FRIDAY
+    gone_by = answer(api, edited.a, "acknowledged")
+
+    assert (unmarked.status_code, unmarked.json()) == (409, {"detail": not_marked})
+    assert (gone_by.status_code, gone_by.json()) == (409, {"detail": not_sent})
