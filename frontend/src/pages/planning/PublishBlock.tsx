@@ -13,15 +13,17 @@ import {
   type PublishChecked,
   type PublishRun,
   type PublishStatus,
-  type RaceLegAction,
   type RaceLegToPublish,
 } from '../../api/publish'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDateTime, formatDay, formatWeekday } from '../../format'
+import { formatWeekdayAndDate } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import { useAnswerFocus } from './answerFocus'
 import { OutsideAnswers } from './OutsideAnswers'
 import styles from './planning.module.css'
+import { publishWords, raceLegActionWords, raceLegWords } from './publishWords'
 import { SECTIONS, sectionName } from './sections'
 
 type State =
@@ -32,14 +34,6 @@ type State =
   | { phase: 'checking' }
   | { phase: 'checked'; checked: PublishChecked }
   | { phase: 'check-failed'; error: unknown }
-
-/**
- * What a publish says after what it did when its check for outside edits
- * did not run to its end (step 21 of stage 3): the server's `look_failed`,
- * never `looked`, which is false too when there was nothing to look at.
- */
-const NOT_LOOKED_AFTER =
-  'Intervals.icu could not be looked at for outside edits after it.'
 
 /**
  * Publish (spec 14.2, decided by the athlete on 2026-12-04, step 13 of stage
@@ -67,6 +61,9 @@ export function PublishBlock() {
   const client = useQueryClient()
   const asked = usePublishStatus()
   const [state, setState] = useState<State>({ phase: 'idle' })
+  const words = useWords(publishWords)
+  const raceLegsRan =
+    state.phase === 'done' ? raceLegsRanInWords(state.run) : null
 
   async function check() {
     setState({ phase: 'checking' })
@@ -132,17 +129,19 @@ export function PublishBlock() {
       )}
       {/* There before anything is said in it, so that a screen reader hears it. */}
       <p role="status" className={styles.done}>
-        {state.phase === 'done' && ranInWords(state.run)}
+        {state.phase === 'done' && words.ran(state.run)}
         {/* What it did with race legs, on a line of its own in the same region. */}
-        {state.phase === 'done' && raceLegsRanInWords(state.run) !== '' && (
-          <span className={styles.raceLegsDone}>
-            {raceLegsRanInWords(state.run)}
-          </span>
+        {raceLegsRan !== null && (
+          <span className={styles.raceLegsDone}>{raceLegsRan}</span>
         )}
         {state.phase === 'checked' && checkedInWords(state.checked)}
       </p>
+      {/*
+       * The server's `look_failed`, never `looked`, which is false too when
+       * there was nothing to look at (step 21 of stage 3).
+       */}
       {state.phase === 'done' && state.run.look_failed && (
-        <p className={styles.says}>{NOT_LOOKED_AFTER}</p>
+        <p className={styles.says}>{words.notLookedAfter}</p>
       )}
       {(state.phase === 'failed' || state.phase === 'check-failed') && (
         <p role="alert" className={styles.failure}>
@@ -164,19 +163,20 @@ function Status({
   busy: boolean
   onPublish: () => void
 }) {
+  const words = useWords(publishWords)
   // A ruling of step 13: a count of 0 is left out for what changed and for
   // what to remove, which are there only now and then; what to send and what
   // was sent are always said.
   const figures = [
-    { name: 'To send', value: status.to_create, shown: true },
+    { name: words.toSend, value: status.to_create, shown: true },
     {
-      name: 'Changed, to send again',
+      name: words.changed,
       value: status.to_update,
       shown: status.to_update > 0,
     },
-    { name: 'Already sent', value: status.unchanged, shown: true },
+    { name: words.alreadySent, value: status.unchanged, shown: true },
     {
-      name: 'Events to remove',
+      name: words.toRemove,
       value: status.to_remove,
       shown: status.to_remove > 0,
     },
@@ -186,11 +186,10 @@ function Status({
     <>
       {status.first_day !== null && status.last_day !== null && (
         <p className={styles.says}>
-          Publish sends the sessions from {formatDay(status.first_day)} to{' '}
-          {formatDay(status.last_day)} to your Intervals.icu calendar.
+          {words.sends(status.first_day, status.last_day)}
         </p>
       )}
-      <div role="group" aria-label="What Publish would do">
+      <div role="group" aria-label={words.wouldDo}>
         <dl className={styles.figures}>
           {figures.map(({ name, value }) => (
             <div key={name} className={styles.figure}>
@@ -205,10 +204,7 @@ function Status({
        * deleted session's event is removed too, and the sentence says so.
        */}
       {status.to_remove > 0 && (
-        <p className={styles.says}>
-          The events to remove are those of a week that was generated again, and
-          of sessions skipped or deleted.
-        </p>
+        <p className={styles.says}>{words.whyRemoved}</p>
       )}
       {status.cannot_sentence !== null && (
         <p className={`${styles.warning} ${styles.cannot}`}>
@@ -218,7 +214,7 @@ function Status({
       <RaceLegs legs={status.race_legs} />
       {status.last_published_at !== null && (
         <p className={styles.says}>
-          Last published on {formatDateTime(status.last_published_at)}.
+          {words.lastPublished(status.last_published_at)}
         </p>
       )}
       {/*
@@ -227,9 +223,9 @@ function Status({
        * matter once they are on.
        */}
       {!status.writes_allowed ? (
-        <p className={styles.says}>Publishing is turned off on this service.</p>
+        <p className={styles.says}>{words.turnedOff}</p>
       ) : !status.pending ? (
-        <p className={styles.says}>There is nothing to send.</p>
+        <p className={styles.says}>{words.nothingToSend}</p>
       ) : (
         <button
           type="button"
@@ -237,41 +233,12 @@ function Status({
           disabled={busy}
           onClick={onPublish}
         >
-          {sending ? 'Publishing…' : 'Publish'}
+          {sending ? words.publishing : words.publish}
         </button>
       )}
     </>
   )
 }
-
-/** What a publish did, from its own counts. */
-function ranInWords(run: PublishRun): string {
-  return (
-    `Published: ${countOf(run.created, 'session', 'sessions')} sent, ` +
-    `${run.updated} changed and sent again, ` +
-    `${countOf(run.removed, 'event', 'events')} removed.`
-  )
-}
-
-/** What a publish would do with a leg, in words; `cannot` says the server's sentence. */
-const RACE_LEG_ACTIONS: Record<Exclude<RaceLegAction, 'cannot'>, string> = {
-  create: 'to send',
-  update: 'changed, to send again',
-  remove: 'to remove from Intervals.icu',
-  unchanged: 'already sent',
-}
-
-/** A leg under its race's heading, named by its sport in plain words. */
-const RACE_LEG_NAMES: Record<RaceLegToPublish['sport'], string> = {
-  swim: 'The swim',
-  bike: 'The ride',
-  run: 'The run',
-}
-
-const raceLegAction = (leg: RaceLegToPublish): string =>
-  leg.action === 'cannot'
-    ? (leg.cannot_sentence ?? '')
-    : RACE_LEG_ACTIONS[leg.action]
 
 /**
  * The race days inside the window (step B2 of stage 5): per race, its name
@@ -280,6 +247,9 @@ const raceLegAction = (leg: RaceLegToPublish): string =>
  */
 function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
   const headingId = useId()
+  const words = useWords(publishWords)
+  const names = useWords(raceLegWords)
+  const actions = useWords(raceLegActionWords)
   if (legs.length === 0) return null
   // The server's order is by day, then event: a race's legs stand together.
   const races: { goal_id: string; legs: RaceLegToPublish[] }[] = []
@@ -291,7 +261,7 @@ function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
   return (
     <>
       <h3 id={headingId} className={styles.subheading}>
-        Race days
+        {words.raceDays}
       </h3>
       <ul aria-labelledby={headingId} className={styles.raceDays}>
         {races.map((race) => {
@@ -304,15 +274,22 @@ function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
               className={styles.raceDay}
             >
               <p id={raceId} className={styles.outsideWhen}>
-                <Link to={`/calendar/event/${race.goal_id}`}>
-                  {first.event_name}
-                </Link>
-                , {formatWeekday(first.day)} {formatDay(first.day)}
+                {words.raceOn(
+                  <Link to={`/calendar/event/${race.goal_id}`}>
+                    {first.event_name}
+                  </Link>,
+                  first.day,
+                )}
               </p>
               <ul className={styles.raceLegs}>
                 {race.legs.map((leg) => (
                   <li key={`${leg.leg} ${leg.action}`}>
-                    {RACE_LEG_NAMES[leg.sport]}: {raceLegAction(leg)}
+                    {words.raceLeg(
+                      names[leg.sport],
+                      leg.action === 'cannot'
+                        ? (leg.cannot_sentence ?? '')
+                        : actions[leg.action],
+                    )}
                   </li>
                 ))}
               </ul>
@@ -324,8 +301,8 @@ function RaceLegs({ legs }: { legs: RaceLegToPublish[] }) {
   )
 }
 
-/** What a publish did with race legs, from its own counts; nothing when it had none. */
-function raceLegsRanInWords(run: PublishRun): string {
+/** What a publish did with race legs, from its own counts; null when it had none. */
+function raceLegsRanInWords(run: PublishRun): string | null {
   const counts = [
     run.race_legs_created,
     run.race_legs_updated,
@@ -333,15 +310,9 @@ function raceLegsRanInWords(run: PublishRun): string {
     run.race_legs_unchanged,
     run.race_legs_cannot,
   ]
-  if (counts.every((count) => count === 0)) return ''
-  const cannot =
-    run.race_legs_cannot > 0 ? `, ${run.race_legs_cannot} cannot be sent` : ''
-  return (
-    `Race days: ${countOf(run.race_legs_created, 'leg', 'legs')} sent, ` +
-    `${run.race_legs_updated} changed and sent again, ` +
-    `${run.race_legs_removed} removed, ` +
-    `${run.race_legs_unchanged} already sent${cannot}.`
-  )
+  return counts.every((count) => count === 0)
+    ? null
+    : wordsNow(publishWords).raceLegsRan(run)
 }
 
 /**
@@ -362,6 +333,7 @@ function Outside({
   onCheck: () => void
 }) {
   const headingId = useId()
+  const words = useWords(publishWords)
   // The answers ask the status again; the focus moves once it is shown.
   const returnFocus = useAnswerFocus(publishStatusKey, status)
   const sent = status.unchanged > 0 || status.to_update > 0
@@ -378,7 +350,7 @@ function Outside({
       aria-labelledby={`${headingId}-${one.id}`}
     >
       <p id={`${headingId}-${one.id}`} className={styles.outsideWhen}>
-        {formatWeekday(one.day)} {formatDay(one.day)}, {one.start} ·{' '}
+        {formatWeekdayAndDate(one.day)}, {one.start} ·{' '}
         <Link to={`/calendar/planned/${one.id}`}>{one.title}</Link>
       </p>
       {/* Every session the server lists here is one a publish sends now. */}
@@ -397,8 +369,8 @@ function Outside({
         <>
           <p className={styles.says}>
             {status.checked_at === null
-              ? 'Intervals.icu has not been looked at for outside edits yet.'
-              : `Intervals.icu was last looked at on ${formatDateTime(status.checked_at)}.`}
+              ? words.neverLookedAt
+              : words.lastLookedAt(status.checked_at)}
           </p>
           <button
             type="button"
@@ -406,16 +378,14 @@ function Outside({
             disabled={busy}
             onClick={onCheck}
           >
-            {checking
-              ? 'Checking for outside edits…'
-              : 'Check for outside edits'}
+            {checking ? words.checking : words.check}
           </button>
         </>
       )}
       {status.outside.length > 0 && (
         <>
           <h3 id={headingId} className={styles.subheading}>
-            Edited outside
+            {words.editedOutside}
           </h3>
           {warning.length > 0 && (
             <ul aria-labelledby={headingId} className={styles.raceDays}>
@@ -424,8 +394,11 @@ function Outside({
           )}
           {acknowledged.length > 0 && (
             <>
-              <p className={styles.outsideQuiet}>Acknowledged</p>
-              <ul aria-label="Acknowledged" className={styles.outsideList}>
+              <p className={styles.outsideQuiet}>{words.acknowledged}</p>
+              <ul
+                aria-label={words.acknowledged}
+                className={styles.outsideList}
+              >
                 {acknowledged.map(item)}
               </ul>
             </>
@@ -438,9 +411,9 @@ function Outside({
 
 /** What a check for outside edits found, from its own counts. */
 function checkedInWords(checked: PublishChecked): string {
-  if (!checked.looked) return 'There was nothing to look at.'
-  const looked = `Looked at ${countOf(checked.sessions, 'session', 'sessions')}`
+  const words = wordsNow(publishWords)
+  if (!checked.looked) return words.nothingToLookAt
   return checked.edited_outside === 0
-    ? `${looked}: none was edited outside.`
-    : `${looked}: ${checked.edited_outside} edited outside.`
+    ? words.lookedNone(checked)
+    : words.lookedFound(checked)
 }
