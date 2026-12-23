@@ -24,6 +24,7 @@ from app.db.models import Activity, ActivityStream
 from app.ingestion import schemas
 from app.ingestion.encoding import encode_samples
 from app.ingestion.intervals import IntervalsClient, IntervalsRequestError
+from app.ingestion.origin import INTERVALS
 
 # The streams that are kept, by Intervals.icu's name and by ours (spec 6).
 # Everything else is left behind on purpose: nothing uses torque or temperature,
@@ -92,7 +93,9 @@ def fetch_missing_streams(
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
-            if activity is None:
+            # The query asks for Intervals.icu's alone, which have an id there; said
+            # again for the type checker.
+            if activity is None or activity.intervals_id is None:
                 break
             try:
                 streams = client.get_activity_streams(activity.intervals_id, types=list(CHANNELS))
@@ -130,6 +133,7 @@ def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
         .select_from(Activity)
         .where(
             Activity.athlete_id == athlete_id,
+            Activity.origin == INTERVALS,
             Activity.deleted_at.is_(None),
             Activity.streams_error.is_not(None),
         )
@@ -137,8 +141,10 @@ def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
 
 
 def to_fetch() -> tuple[ColumnElement[bool], ...]:
-    """Still to fetch, of whichever athlete: streams not read yet, and not refused."""
+    """Still to fetch, of whichever athlete: an activity of Intervals.icu, its streams not
+    read yet, and not refused."""
     return (
+        Activity.origin == INTERVALS,
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_(None),
         Activity.streams_error.is_(None),

@@ -2391,3 +2391,67 @@ def test_a_garmin_try_holds_a_known_outcome_and_a_real_status_and_goes_with_its_
         assert connection.execute(text("select count(*) from garmin_try")).scalar_one() == 9
         connection.execute(text("delete from account"))
         assert connection.execute(text("select count(*) from garmin_try")).scalar_one() == 0
+
+
+# --- migration 0044: where an activity came from ----------------------------------------------
+
+
+def _add_an_activity(engine: Engine, columns: str, values: str) -> None:
+    """One activity for the one athlete there is, with these columns beside the usual ones."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f"insert into activity (id, athlete_id, sport, type, start_time, local_date, raw, "  # noqa: S608
+                f"{columns}) select :id, id, 'bike', 'Ride', now(), current_date, '{{}}', {values} "
+                "from athlete"
+            ),
+            {"id": uuid.uuid7()},
+        )
+
+
+def test_every_activity_of_before_is_of_intervals(migrated_database: str, engine: Engine) -> None:
+    command.downgrade(alembic_config(migrated_database), "0043")
+    _store_activities_at_0009(engine)
+    read = text("select id, intervals_id, load, updated_at from activity order by id")
+    with engine.connect() as connection:
+        before = connection.execute(read).all()
+
+    command.upgrade(alembic_config(migrated_database), "0044")
+
+    # The version before this one names no origin, and still stores during a deploy.
+    with engine.connect() as connection:
+        assert connection.execute(read).all() == before
+    _add_an_activity(engine, "intervals_id", "'stored by the version before'")
+    with engine.connect() as connection:
+        origins = connection.execute(text("select origin, origin_id from activity")).all()
+    assert origins == [("intervals", None)] * 6
+
+
+def test_downgrade_from_0044_leaves_the_activity_table_as_it_was_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0043")
+    _store_activities_at_0009(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0044")
+    command.downgrade(alembic_config(migrated_database), "0043")
+
+    assert _activity_table(engine) == before
+    command.upgrade(alembic_config(migrated_database), "0044")
+
+
+def test_going_back_is_refused_while_an_upload_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0043")
+    _store_activities_at_0009(engine)
+    command.upgrade(alembic_config(migrated_database), "0044")
+    _add_an_activity(engine, "origin, origin_id", "'file', 'a-made-up-file:1'")
+    before = _activity_table(engine)
+
+    # An upload is never deleted to make room for the old schema.
+    with pytest.raises(IntegrityError):
+        command.downgrade(alembic_config(migrated_database), "0043")
+
+    assert _activity_table(engine) == before

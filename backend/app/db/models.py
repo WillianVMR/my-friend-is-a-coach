@@ -1052,16 +1052,25 @@ class ConversationMessage(Base):
 
 
 class Activity(Base):
-    """One completed activity, as Intervals.icu reports it (spec 6 and 7).
+    """One completed activity, from Intervals.icu or from an uploaded file (spec 6 and 7).
 
     The `intervals_` columns are Intervals.icu's own figures, kept next to ours
-    so the two can be compared (spec 8.8). Ours arrive with the athlete model.
+    so the two can be compared (spec 8.8). A file has none, so an upload's are
+    empty. Ours arrive with the athlete model.
     """
 
     __tablename__ = "activity"
     __table_args__ = (
         UniqueConstraint("athlete_id", "intervals_id", name="uq_activity_athlete_id_intervals_id"),
+        UniqueConstraint(
+            "athlete_id", "origin", "origin_id", name="uq_activity_athlete_id_origin_origin_id"
+        ),
         Index("ix_activity_athlete_id_local_date", "athlete_id", "local_date"),
+        CheckConstraint("origin in ('intervals', 'file')", name="origin"),
+        CheckConstraint(
+            "(origin = 'intervals') = (intervals_id is not null)", name="origin_intervals_id"
+        ),
+        CheckConstraint("(origin = 'intervals') = (origin_id is null)", name="origin_origin_id"),
         CheckConstraint("load_ftp_source in ('ours', 'intervals')", name="load_ftp_source"),
         CheckConstraint(
             "(load_ftp is null) = (load_ftp_source is null)", name="load_ftp_with_source"
@@ -1090,7 +1099,12 @@ class Activity(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
-    intervals_id: Mapped[str] = mapped_column(Text)
+    # Where it came from, as `app.ingestion.origin` names it.
+    origin: Mapped[str] = mapped_column(Text, default="intervals", server_default="intervals")
+    # What names it there, one of the two: its id at Intervals.icu, or an upload's
+    # own, "<SHA-256 of the unpacked FIT>:<place in the file, from 1>".
+    intervals_id: Mapped[str | None] = mapped_column(Text)
+    origin_id: Mapped[str | None] = mapped_column(Text)
     # bike, run, swim or other; `type` is Intervals.icu's finer name (VirtualRide, ...).
     sport: Mapped[str] = mapped_column(Text)
     type: Mapped[str] = mapped_column(Text)
@@ -1134,6 +1148,7 @@ class Activity(Base):
     # The record as the API sent it, as of the last time a stored field changed.
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # Set when the activity is no longer in Intervals.icu. Kept, but not counted.
+    # Never set on an upload, which Intervals.icu knows nothing about.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When the streams were last read, including when there turned out to be
     # none. Empty means they are still to be fetched; that is the whole backlog
@@ -1211,7 +1226,7 @@ class Activity(Base):
 
     @hybrid_property
     def counts(self) -> bool:
-        """Whether this activity counts: still in Intervals.icu and not a copy of another.
+        """Whether this activity counts: not gone from Intervals.icu and not a copy of another.
 
         Anything that sums or ranks activities (load, curves, compliance) asks
         this, in a query or on a row, instead of spelling the two conditions out.
