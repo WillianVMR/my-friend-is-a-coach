@@ -26781,6 +26781,14 @@ answer and file of a test is invented.
   fault of our own reader is not remembered (R502). The Portuguese and the Spanish of the page
   were written by the builder, and the athlete has not read them.
 
+- **Checked** on 2026-12-23, by the checker's own runs on `a5f78a75`, the branch with `main`
+  up to pull request 118 merged in: the whole backend suite, 12,623 passed, of which 8,737 with
+  no database reachable; ruff, format and mypy clean; the frontend's 2,349 tests, lint, format,
+  type check and build. The checker looked at the page of a workout from Garmin in the mock,
+  at phone width in Portuguese and Spanish and at desktop width in English, and hid one there.
+  The athlete ran the check of 7.8 twice on their own data; nobody else ran anything against
+  Garmin. Not run: the real-call check of the coach, since no tool, schema or prompt changed.
+
 **Part B**, the fetch by itself, is not built.
 
 ### Statistics: what was done
