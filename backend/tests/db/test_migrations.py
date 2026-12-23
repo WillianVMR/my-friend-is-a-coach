@@ -2455,3 +2455,114 @@ def test_going_back_is_refused_while_an_upload_is_stored(
         command.downgrade(alembic_config(migrated_database), "0043")
 
     assert _activity_table(engine) == before
+
+
+# --- migration 0045: an activity may come from Garmin -----------------------------------------
+
+
+def test_an_activity_may_come_from_garmin_and_every_other_keeps_its_origin(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0043")
+    _store_activities_at_0009(engine)
+    command.upgrade(alembic_config(migrated_database), "0044")
+    _add_an_activity(engine, "origin, origin_id", "'file', 'a-made-up-file:1'")
+    with pytest.raises(IntegrityError, match="ck_activity_origin"):
+        _add_an_activity(engine, "origin, origin_id", "'garmin', '12:1'")
+    read = text("select id, origin, intervals_id, origin_id, updated_at from activity order by id")
+    with engine.connect() as connection:
+        before = connection.execute(read).all()
+
+    command.upgrade(alembic_config(migrated_database), "0045")
+
+    with engine.connect() as connection:
+        assert connection.execute(read).all() == before
+    _add_an_activity(engine, "origin, origin_id", "'garmin', '12:1'")
+
+
+def test_migration_0045_adds_an_empty_garmin_unread_and_downgrade_removes_it(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0044")
+    before = set(inspect(engine).get_table_names())
+    activities = _activity_table(engine)
+    assert "garmin_unread" not in before
+
+    command.upgrade(alembic_config(migrated_database), "0045")
+
+    assert set(inspect(engine).get_table_names()) == before | {"garmin_unread"}
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("garmin_unread")
+    }
+    assert columns == {
+        "id": ("UUID", False),
+        "athlete_id": ("UUID", False),
+        "garmin_id": ("BIGINT", False),
+        "reason": ("TEXT", False),
+        "tried_at": ("TIMESTAMP WITH TIME ZONE", False),
+    }
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from garmin_unread")).scalar_one() == 0
+
+    command.downgrade(alembic_config(migrated_database), "0044")
+    assert set(inspect(engine).get_table_names()) == before
+    assert _activity_table(engine) == activities
+
+
+def test_going_back_is_refused_while_a_garmin_workout_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    _store_an_athlete(engine)
+    _add_an_activity(engine, "origin, origin_id, deleted_at", "'garmin', '12:1', now()")
+    before = _activity_table(engine)
+
+    # Hidden or not, it is never erased to make room for the old schema.
+    with pytest.raises(IntegrityError, match="ck_activity_origin"):
+        command.downgrade(alembic_config(migrated_database), "0044")
+
+    assert _activity_table(engine) == before
+    assert "garmin_unread" in inspect(engine).get_table_names()
+
+
+def test_garmin_unread_holds_a_workout_once_for_an_athlete_and_goes_with_the_athlete(
+    engine: Engine,
+) -> None:
+    first, second = _store_an_athlete(engine), _store_an_athlete(engine)
+
+    def add(athlete_id: uuid.UUID, garmin_id: int, reason: str) -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "insert into garmin_unread (id, athlete_id, garmin_id, reason, tried_at) "
+                    "values (:id, :athlete, :garmin, :reason, now())"
+                ),
+                {
+                    "id": uuid.uuid7(),
+                    "athlete": athlete_id,
+                    "garmin": garmin_id,
+                    "reason": reason,
+                },
+            )
+
+    # Garmin's numbers are past 32 bits.
+    add(first, 2**40, "no_file")
+    add(second, 2**40, "no_file")
+    with pytest.raises(IntegrityError, match="uq_garmin_unread_athlete_id_garmin_id"):
+        add(first, 2**40, "damaged")
+    with pytest.raises(IntegrityError, match="ck_garmin_unread_reason"):
+        add(first, 1, "something else")
+
+    with engine.begin() as connection:
+        connection.execute(text("delete from athlete where id = :id"), {"id": first})
+        left = connection.execute(text("select athlete_id from garmin_unread")).scalars().all()
+    assert left == [second]
+
+
+def _store_an_athlete(engine: Engine) -> uuid.UUID:
+    athlete_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+    return athlete_id
