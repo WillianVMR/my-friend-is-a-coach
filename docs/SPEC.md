@@ -3922,7 +3922,7 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, cryptography, httpx2, PyYAML, anthropic |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, cryptography, httpx2, PyYAML, anthropic, fitdecode |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) with types-PyYAML |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
@@ -3972,6 +3972,14 @@ goes into the database (5.6): AES-256-GCM, and HKDF to derive the encryption key
 of which Python's own library lacks. Only `app/auth/seal.py` imports it.
 `pyproject.toml` pins it `>=51.0.1`, the version locked. It is the one package it brought
 into `uv.lock`: cffi, which it needs, was there for argon2-cffi.
+
+fitdecode reads FIT files, the form in which a watch and Zwift write a recording. It was
+approved by the athlete on 2026-12-22 with the plan of the Garmin connection (MIT). Only
+`app/ingestion/fit.py` imports it, and a test walks `backend/app` and holds that.
+`pyproject.toml` pins it `>=0.11.0`, the version locked. It needs no other package, so it
+is the one package it brought into `uv.lock`. It has no type information, so mypy has one
+exception for it. Its last release is of 2025-08-06 and lists Python up to 3.13; it works
+on 3.14, tried on 2026-12-23 with invented files.
 
 No translation library was added for the languages of D23, by the athlete's decision of
 2026-12-22. On the frontend, typed catalogs of our own and the browser's own `Intl` give
