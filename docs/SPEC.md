@@ -2755,6 +2755,58 @@ decided by the athlete with the plan of step 5 of stage 3).
   - Each check keeps its name and what it says, its heading one level down.
   - "Sync on the Settings screen", under the chart of fitness, leads to the
     Intervals.icu section of Settings (`/settings#intervals`).
+- Since 2026-12-23 (pull request A of the Statistics lane, 17), two sections with a bar
+  a week, "Volume" and "Sessions done as planned". The screen's order is now Thresholds
+  over time, Fitness, fatigue and form, Volume, Sessions done as planned, Power curve,
+  Data checks. Every number of the two is the server's (`GET /stats/volume` and
+  `GET /stats/compliance`, 16), worked out when read and stored nowhere.
+  - **What both share.** A period of 12 weeks, 26 weeks or 1 year, opening on 12 weeks.
+    The weeks end with the one that holds the athlete's today, which is marked "(under
+    way)" and is the week shown to start with. "Each week" or "Four weeks" says what a
+    bar stands for: a week, or that week with the three before it (`FOUR` in
+    `app/athlete/volume.py`), whether or not those three are in the period. The numbers
+    of the week shown stand as text above the chart, with "Back to this week" once a
+    finger or a key has chosen another, and a table on request lists the weeks newest
+    first. A Generate and an applied edit ask both again.
+  - **Volume** stacks each bar by sport: swim, bike, run and other, from the baseline up,
+    where "Other" is every sport that is not one of the three. A choice shows hours or
+    load. In "Four weeks" a bar is the average per week of the four, a week with nothing
+    counting as one of them. The week's text gives each sport, the total and, in "Each
+    week", what was planned when a plan generated the week: the lengths or the planned
+    loads of its sessions that stand, in its newest plan. An average of four weeks has
+    no plan beside it. A week no plan generated says nothing of a plan, and has a dash in
+    the table.
+  - A week of Volume is the Calendar's week, which a test holds. It adds up the activities
+    that count (`Activity.counts`). The hours are each one's moving time, or the time from
+    start to finish where there is none (`duration` in `app/athlete/week.py`), and the
+    load is the one it brings (`load_brought`, 8.9).
+  - With no week, or no activity in any week read, Volume says "Nothing to show yet.
+    Import your history from Intervals.icu first." in place of its choices and its chart.
+  - **Sessions done as planned** counts the planned sessions that stand in each generated
+    week, all of them or the key sessions alone, by the class the matching gives each
+    (13.1). It judges nothing itself. A bar stacks, from the baseline up, Done as planned,
+    Exceeded, Partial, Missed and Not judged yet. The text says how many of the sessions
+    judged were done as planned and their share, as in "5 of 7 judged sessions done as
+    planned (71.4%)". In "Four weeks" the counts of the four weeks are added up, and the
+    share is of those sums.
+  - The share is the sessions done as planned over those judged. An exceeded session is
+    not done as planned (approved by the athlete on 2026-12-23). A session is not judged
+    yet while the matching gives it no class: with no activity, until the day after its
+    day is over; or for good, when the activity paired with it gives neither a time nor a
+    load to judge it by. It is in no share.
+  - A week no plan generated has no counts and no bar, and says "No plan was generated for
+    this week." The unplanned activities of a week are counted beside its sessions, as the
+    Calendar marks them (13.1): in "Each week" those of a generated week alone. A period
+    with no generated week says "No week of this period was generated from a plan." and
+    keeps the choice of period.
+  - **What is not shown**, by the athlete's second pick (17): no verdict on a week, and no
+    share to aim at.
+  - The chart (`frontend/src/charts/BarChart.tsx`) keeps what the line chart promises
+    (5.2): the numbers of one bar as text, steps from the keyboard, a finger that chooses,
+    and a table. The arrow keys step one week, Page Up and Page Down four, Home and End go
+    to either end. The axis of hours and the axis of sessions have whole numbers only.
+  - Both sections are written in the three languages (D23). Portuguese and Spanish wait to
+    be offered until the last step of the languages, as everywhere.
 
 How the screen behaves:
 
@@ -4054,6 +4106,8 @@ With our own SVG every value a chart shows is text in the page, tests need no
 stand-in, and the reading aids are ours to write: each chart has its figures as text
 beside it, a table of the same numbers, and can be stepped through day by day from
 the keyboard. The price is the chart code itself, which later chart forms reuse.
+Since 2026-12-23 a second chart, `BarChart`, draws one stacked bar a week (4.3), with
+d3-scale and d3-array.
 
 ### 5.3 Repository layout
 
@@ -14212,8 +14266,9 @@ stored nowhere: no table, no migration, no pass. `match` in
 its activities, today and the days of its generated weeks; `matches` in
 `app/adaptation/reads.py` reads them and runs it. Since step 2 of stage 4 three
 routes read it through one module, `app/api/matched.py` (below, "What the three
-answers give"), and the coach's draft through the editor. The rules marked a ruling
-are the checker's, approved by the athlete with the plan on 2026-12-15.
+answers give"), and the coach's draft through the editor. Since 2026-12-23 Statistics
+counts its classes by week (`app/adaptation/compliance.py`, 4.3) and judges nothing. The
+rules marked a ruling are the checker's, approved by the athlete with the plan on 2026-12-15.
 
 - **What is read.** The sessions that stand (status `planned`) of the generated
   weeks, each week from its newest plan (`app.planner.store.newest_plans`, which
@@ -17926,7 +17981,7 @@ error." A test over the application's own catalogs holds it
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution` and `/stats/wellness` (neither built), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
@@ -18094,6 +18149,44 @@ athlete's included, with the sentence of `GET /activities/{id}`.
 Since that step the detail has `origin`, `intervals` or `file`, and `intervals_id` is null
 for an upload, there and on each activity of `GET /calendar`. No tool of the coach names
 either.
+
+**`GET /stats/volume`** (2026-12-23, pull request A of the Statistics lane, 17; 4.3) takes
+`weeks`, a whole number from 1 to 52 (`MAX_WEEKS` in `app/api/stats_weeks.py`), 12 when not
+said (`DEFAULT_WEEKS`); another number is the framework's 422. It answers that many whole
+weeks, the last one holding the athlete's today, and writes nothing:
+
+- `today`, on the athlete's calendar;
+- `sports`, those of `bike`, `run`, `swim` and `other`, in that order, with an activity in
+  any week read, the three weeks before the first one answered included;
+- `weeks`, oldest first, each with `first_day`, `last_day`, `under_way` (true for the week
+  that holds today), and `activities`, `seconds` and `load`, the Calendar's sums of the same
+  week; `by_sport`, one entry for each of `sports` with its `sport`, `activities`, `seconds`
+  and `load`, zeros included; `planned`, the `sessions`, `seconds` and `load` of the sessions
+  that stand in its newest plan, or null for a week no plan generated; and `four_weeks`, the
+  average per week of that week and the three before it, `seconds` (whole, a half going up)
+  and `load`, in all and in its own `by_sport`.
+
+Before the first sync `today` is null and the two lists are empty.
+
+**`GET /stats/compliance`** (the same day) takes `weeks` as `GET /stats/volume` does and
+answers the same weeks, writing nothing: `today`, null before the first sync, and `weeks`,
+empty then, oldest first, each with
+
+- `first_day`, `last_day` and `under_way`, as above;
+- `sessions`, the planned sessions that stand, or null for a week no plan generated:
+  `planned`, how many; `done_as_planned`, `partial`, `exceeded` and `missed`, those of each
+  class (13.1); `open`, those with no class yet; `judged`, those with one; and `share`,
+  `done_as_planned` over `judged`, rounded to 6 decimals as the ratios of the match are, null
+  when none is judged;
+- `key`, the same of the key sessions among them, null with `sessions`;
+- `unplanned`, how many activities of the week are unplanned (13.1), 0 for a week no plan
+  generated;
+- `four_weeks`, `sessions`, `key` and `unplanned` of that week and the three before it added
+  up, the share worked out from the sums. The first two are of the generated weeks among the
+  four, and null when there is none.
+
+A session counts in the week of its own day, and an activity in the week of its day, though
+the other half of the pair may be in the week beside.
 
 **`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
 `timezone`, the time zone the last sync copied from Intervals.icu's profile, and
@@ -26264,6 +26357,55 @@ no database; ruff, format and mypy; and the frontend's checks with 2,086 tests.
 **Still to do in step G4:** after the merge, the athlete uploads one file from Garmin Connect
 whose workout is already here, which should say "Added, not counted".
 
+### Statistics: what was done
+
+Begun after stage 5 and outside its list. A comparison with other products on 2026-12-23 found
+that Statistics lacked parts that 4.3 had promised from the start: the weekly volume by sport,
+the intensity as trained against the methodology's aim, the share of planned sessions done as
+planned, and the recovery signals. The plan was approved by the athlete that day as written.
+It has four pull requests:
+
+- **A.** Volume and sessions done as planned.
+- **B.** The intensity's numbers: the time in each zone, stored.
+- **C.** The intensity on the screen, beside the methodology's aim.
+- **D.** The recovery signals: HRV, resting heart rate and sleep over time.
+
+B, C and D are not built.
+
+**Decided by the athlete** with the plan, seven picks:
+
+1. Intensity is counted in two ways, by power and pace and by heart rate, chosen on the chart
+   and never added together.
+2. What was done is shown beside the aim and is not judged, in this first version.
+3. A past week is held against the methodology of its own plan, and a week with no plan has no
+   aim.
+4. The recovery signals get their charts, drawn with the lines readiness reads. This reopens
+   the decision of 2026-12-15 that Statistics has no chart of readiness (stage 4).
+5. Pool swims are counted by their laps, as the last task of the intensity work.
+6. "Four weeks" is each week together with the three before it, not fixed blocks.
+7. The order is A, B, C, D.
+
+**Pull request A** was built on 2026-12-23 on `statistics/volume-compliance` (4.3, 13.1, 16):
+
+- **The weeks:** `weeks_ending` in `app/athlete/week.py`, the weeks that end with the one that
+  holds a day.
+- **Volume:** `app/athlete/volume.py`, pure, whose sums are the Calendar's (`summarize`), and
+  `planned_totals` in `app/planner/store.py`, what the sessions that stand of each generated
+  week add up to.
+- **Sessions done as planned:** `app/adaptation/compliance.py`, pure, which counts the classes
+  of `app/adaptation/matching.py`.
+- **The two routes:** `app/api/stats_weeks.py`.
+- **The screen:** the bar chart (`src/charts/BarChart.tsx`, with `useWidth.ts` beside it), the
+  two sections (`VolumeSection.tsx` and `ComplianceSection.tsx` in `src/pages/statistics`) and
+  their words in the three languages. The names of the classes are the Calendar's
+  (`matchingWords.ts`).
+- **The mock** answers both routes with an invented year, of which the last ten weeks were
+  generated from a plan.
+
+No migration, no pass, no new dependency. The coach reads none of it. Risks R470 to R475.
+
+Checked on 2026-12-23: CHECKS_TO_FILL
+
 ---
 
 ## 18. Risks and open items
@@ -26674,3 +26816,9 @@ whose workout is already here, which should say "Added, not counted".
 | R467 | Reading a FIT file takes about 27 times its size in memory, measured on a Mac with invented files and never on the server (7.7, step G4 of the Garmin connection) | A file near 10 MB takes about half of the 512 MB Render's free server has. Were it to run out, the service would restart, and whatever it was answering would be lost | The limit of 10 MB and one reading at a time. **Verify** on the server. A lower limit is one constant, `LARGEST_FILE_BYTES` in `app/api/activity_files.py` |
 | R468 | One reading of a file at a time is a lock in the process's memory, so it rests on the service running one process, as the coach's turns do (5.4, 7.7, step G4 of the Garmin connection) | With two processes two files would be read at once, and their memory added up (R467). Bodies being received are not under the lock, at most 10 MB each | Open. The test that fails when the image's command names `--workers` holds it (5.4) |
 | R469 | An upload the athlete chose to count, or that alone has a heart rate, sets Intervals.icu's copy aside (7.3, 7.7, step G4 of the Garmin connection) | That workout is then in neither the CSS from laps (8.4) nor the comparisons with Intervals.icu (8.8), which read Intervals.icu's copies that count, and the compared days miss its load | Left as it is: a copy set aside is left out in the same way between two copies of Intervals.icu's. Letting the rules decide again brings a chosen one back |
+| R470 | On Statistics what was done and what was planned are counted by different rules (4.3, pull request A of the Statistics lane). Done is the recorded moving time and the load each activity brings, of every sport, unplanned activities included; planned is the length and the planned load of the sessions that stand | A week trained as planned can show other hours and another load on the two sides, and the difference may be read as a fault | Accepted: the two stand side by side, with no difference shown and no verdict (the athlete's second pick, 17) |
+| R471 | A session paired with an activity that gives neither a time nor a load to judge it by has no class (13.1), so Statistics counts it as "Not judged yet" for as long as that holds, also in a week long gone (4.3, pull request A of the Statistics lane) | "Yet" promises a verdict that may never come, and the session is in no share | Left as it is: the note under the chart says when a session is not judged yet, this case included |
+| R472 | What Statistics says a week had planned is its newest plan as it stands after every edit, not as it was first generated, and a session skipped or deleted is in neither the planned amounts nor the counts (4.3, 13.1, pull request A of the Statistics lane) | A week with several sessions skipped can show a high share done as planned, and less planned than was first generated | Accepted: the matching reads the sessions that stand, and the Calendar's planned figures do too. Once a day has passed, the editor refuses to change its sessions, but for the skip of one not done while its week is under way (13.2) |
+| R473 | `GET /stats/volume` reads every activity that counts of the weeks asked and the three before them, 55 weeks at the most, inside the request, a few columns of each (16, pull request A of the Statistics lane) | On the server the longest period may answer slowly | Open. Not measured on the server's size |
+| R474 | The width of a chart is measured in two places: `useWidth.ts`, which `BarChart` uses, and a copy inside `LineChart.tsx`, left alone because the work on the page of an activity changes that file (pull request A of the Statistics lane) | A fix to one may miss the other | Open: once that work is merged, `LineChart.tsx` should import `useWidth.ts` |
+| R475 | The Portuguese and Spanish of Volume and Sessions done as planned were not read by the athlete before they were built, and Spanish has no reader (R443, pull request A of the Statistics lane) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics, the least sure marked. Neither language is offered yet |
