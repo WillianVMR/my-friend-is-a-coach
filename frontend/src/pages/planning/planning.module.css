@@ -1039,3 +1039,10 @@
 .bySportRow:not(:lang(en)) dt {
   min-width: 4rem;
 }
+
+/* --- the week's brief in Portuguese and Spanish ---------------------------- */
+
+/* A day as wide as "Bike", "Corrida" and "Natação" with their boxes, so that three sports keep to a line. */
+.briefDays:not(:lang(en)) {
+  grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
+}
