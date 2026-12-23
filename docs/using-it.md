@@ -609,6 +609,29 @@ activity's recording is in:
 Where it cannot measure, the page says "Not measured." or "Not checked." and why.
 The work of a swim's key session is not measured.
 
+## Volume and sessions done as planned on Statistics
+
+Two parts of the **Statistics** screen show your weeks as bars, one a week, for the last
+**12 weeks**, **26 weeks** or **1 year**. This week is the last bar, marked "(under
+way)". The numbers of one week stand above the chart: choose another with a finger, a
+mouse or the arrow keys. **Show as table** lists them all.
+
+- **Volume:** your hours or your load, by sport. **Other** is any sport that is not a
+  swim, a ride or a run. A week that was generated also says what was **Planned**.
+- **Sessions done as planned:** the planned sessions of each generated week, **All** or
+  **Key sessions**, by how each went: Done as planned, Exceeded, Partial, Missed or Not
+  judged yet. The percent is those done as planned out of those judged, so a session you
+  exceeded is not one of them.
+
+**Four weeks** makes each bar stand for that week and the three before it: in Volume
+their average per week, in Sessions done as planned their sessions added up.
+
+**Not judged yet** is a session with no activity whose next day is not over, or one whose
+activity has neither a time nor a load to judge it by. It is not in the percent.
+
+Nothing there judges a week: the two parts show what you did beside what was planned, and
+give no share to aim at.
+
 ## Readiness
 
 When the Calendar shows today, a line above it gives your readiness: green, amber,
