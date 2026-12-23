@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
@@ -559,6 +559,48 @@ def planned_loads(
             if first_day <= row.local_date <= last_day:
                 by_day.setdefault(row.local_date, []).append(row.planned_load)
     return {day: math.fsum(loads) for day, loads in sorted(by_day.items())}
+
+
+@dataclass(frozen=True)
+class PlannedTotal:
+    """What the sessions that stand of one generated week add up to."""
+
+    sessions: int
+    seconds: int
+    load: float
+
+
+def planned_totals(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
+) -> dict[date, PlannedTotal]:
+    """By Monday, what the standing sessions of each generated week add up to.
+
+    The generated weeks are those whose Monday is from `first_day` to `last_day`, both
+    included, oldest first, each of its newest plan (`newest_plans`). One with no session
+    that stands answers zeros; a week no plan generated is not in the answer. The sums are
+    the Calendar's of the same week, read from three columns: two queries, whatever the
+    length of the period.
+    """
+    plans = newest_plans(session, athlete_id, first_day, last_day)
+    if not plans:
+        return {}
+    held: dict[date, list[tuple[int, float]]] = {monday: [] for monday in plans}
+    for monday, seconds, load in session.execute(
+        select(PlanWeek.week_start, PlannedSessionRow.seconds, PlannedSessionRow.planned_load)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        # The week a plan generated is its week of the plan's Monday.
+        .join(Plan, and_(Plan.id == PlanWeek.plan_id, Plan.week_start == PlanWeek.week_start))
+        .where(Plan.id.in_([plan.id for plan in plans.values()]), PlannedSessionRow.stands)
+    ):
+        held[monday].append((seconds, load))
+    return {
+        monday: PlannedTotal(
+            sessions=len(rows),
+            seconds=sum(seconds for seconds, _ in rows),
+            load=math.fsum(load for _, load in rows),
+        )
+        for monday, rows in held.items()
+    }
 
 
 # --- the series of the plan's sports --------------------------------------------------------

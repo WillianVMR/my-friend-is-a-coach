@@ -85,6 +85,11 @@ const whole = inEachLanguage(
   (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
 )
 
+/** A whole number: 600, 1,200. For a count of things, or a tick of an axis. */
+export function formatWhole(value: number): string {
+  return withMinus(whole().format(value))
+}
+
 /** Power in whole watts: 262 W. */
 export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`

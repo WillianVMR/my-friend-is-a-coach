@@ -27,6 +27,7 @@ import {
 import { nothingToOfferRoutes } from './test/editOptions'
 import { noReportRoutes } from './test/report'
 import { renderApp } from './test/render'
+import { weekBarsRoutes } from './test/statistics'
 
 const ME = 'GET /api/v1/auth/me'
 const LOGIN = 'POST /api/v1/auth/login'
@@ -79,6 +80,7 @@ const PLANNING = {
 const STATISTICS = {
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  ...weekBarsRoutes,
   'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
   'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
   'GET /api/v1/stats/data-check/power-curve': () =>

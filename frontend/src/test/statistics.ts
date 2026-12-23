@@ -1,0 +1,16 @@
+import { complianceExample, volumeExample } from './examples'
+
+/** What the Volume section asks as it opens: twelve weeks. */
+export const VOLUME = 'GET /api/v1/stats/volume?weeks=12'
+
+/** What the Sessions done as planned section asks as it opens. */
+export const COMPLIANCE = 'GET /api/v1/stats/compliance?weeks=12'
+
+/**
+ * The sections of a bar a week on Statistics, for a test of anything else that
+ * opens that screen. They are read as soon as it opens.
+ */
+export const weekBarsRoutes = {
+  [VOLUME]: () => Response.json(volumeExample),
+  [COMPLIANCE]: () => Response.json(complianceExample),
+}

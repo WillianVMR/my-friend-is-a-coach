@@ -21,6 +21,7 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
+import { weekBarsRoutes } from '../test/statistics'
 
 const FILES = 'POST /api/v1/activities/files'
 const STATUS = 'GET /api/v1/sync/status'
@@ -55,6 +56,7 @@ async function open(answer: () => Response | Promise<Response> = json(ADDED)) {
     'GET /health': json({ status: 'ok' }),
     // Where one test leaves Settings for.
     'GET /api/v1/stats/load?sport=all': json(loadExample),
+    ...weekBarsRoutes,
     'GET /api/v1/stats/power-curve': json(powerCurveExample),
     [FILES]: answer,
   })

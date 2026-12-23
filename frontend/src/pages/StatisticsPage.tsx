@@ -1,8 +1,10 @@
 import titles from './Screen.module.css'
+import { ComplianceSection } from './statistics/ComplianceSection'
 import { DataChecks } from './statistics/DataChecks'
 import { FitnessSection } from './statistics/FitnessSection'
 import { PowerCurveSection } from './statistics/PowerCurveSection'
 import { ThresholdsSection } from './statistics/ThresholdsSection'
+import { VolumeSection } from './statistics/VolumeSection'
 
 /** Long-term trends, with no planning controls (spec 4.3). */
 export function StatisticsPage() {
@@ -11,6 +13,8 @@ export function StatisticsPage() {
       <h1 className={titles.title}>Statistics</h1>
       <ThresholdsSection />
       <FitnessSection />
+      <VolumeSection />
+      <ComplianceSection />
       <PowerCurveSection />
       <DataChecks />
     </>

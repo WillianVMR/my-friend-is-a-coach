@@ -35,6 +35,7 @@ import {
 } from '../../test/examples'
 import { figures } from '../../test/read'
 import { renderApp } from '../../test/render'
+import { weekBarsRoutes } from '../../test/statistics'
 import { onAPhone } from '../../test/viewport'
 import { timing } from '../../api/wake'
 
@@ -71,6 +72,7 @@ const PLANNING = {
 const STATISTICS = {
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  ...weekBarsRoutes,
   'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
   'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
   'GET /api/v1/stats/data-check/power-curve': () =>

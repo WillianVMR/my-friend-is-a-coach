@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from app.athlete.load import Brought
 from app.athlete.week import (
     Done,
@@ -11,6 +13,7 @@ from app.athlete.week import (
     duration,
     summarize,
     week_of,
+    weeks_ending,
     weeks_touching,
 )
 
@@ -73,6 +76,23 @@ def test_a_single_day_is_answered_with_its_week() -> None:
 
 def test_a_period_that_is_exactly_a_week_is_that_week_alone() -> None:
     assert weeks_touching(MONDAY, SUNDAY) == [WEEK]
+
+
+def test_one_week_ending_with_a_day_is_the_days_own() -> None:
+    assert weeks_ending(date(2026, 11, 25), 1) == [WEEK]
+
+
+def test_the_weeks_ending_with_a_day_come_in_a_row_oldest_first() -> None:
+    assert weeks_ending(date(2026, 11, 25), 3) == [
+        Week(first_day=date(2026, 11, 9), last_day=date(2026, 11, 15)),
+        Week(first_day=date(2026, 11, 16), last_day=date(2026, 11, 22)),
+        WEEK,
+    ]
+
+
+def test_no_week_at_all_cannot_be_asked_for() -> None:
+    with pytest.raises(ValueError, match="at least one week"):
+        weeks_ending(MONDAY, 0)
 
 
 # --- how long an activity took ----------------------------------------------------------------

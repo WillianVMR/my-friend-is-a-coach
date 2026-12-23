@@ -1,0 +1,131 @@
+{
+  "today": "2026-11-25",
+  "sports": ["bike", "run"],
+  "weeks": [
+    {
+      "first_day": "2026-11-09",
+      "last_day": "2026-11-15",
+      "under_way": false,
+      "activities": 5,
+      "seconds": 18000,
+      "load": 227.5,
+      "by_sport": [
+        {
+          "sport": "bike",
+          "activities": 3,
+          "seconds": 12600,
+          "load": 165.5
+        },
+        {
+          "sport": "run",
+          "activities": 2,
+          "seconds": 5400,
+          "load": 62
+        }
+      ],
+      "planned": null,
+      "four_weeks": {
+        "seconds": 18000,
+        "load": 236.875,
+        "by_sport": [
+          {
+            "sport": "bike",
+            "seconds": 13950,
+            "load": 191.375
+          },
+          {
+            "sport": "run",
+            "seconds": 4050,
+            "load": 45.5
+          }
+        ]
+      }
+    },
+    {
+      "first_day": "2026-11-16",
+      "last_day": "2026-11-22",
+      "under_way": false,
+      "activities": 4,
+      "seconds": 18900,
+      "load": 250.5,
+      "by_sport": [
+        {
+          "sport": "bike",
+          "activities": 3,
+          "seconds": 16200,
+          "load": 220
+        },
+        {
+          "sport": "run",
+          "activities": 1,
+          "seconds": 2700,
+          "load": 30.5
+        }
+      ],
+      "planned": {
+        "sessions": 5,
+        "seconds": 19800,
+        "load": 262
+      },
+      "four_weeks": {
+        "seconds": 18225,
+        "load": 239.5,
+        "by_sport": [
+          {
+            "sport": "bike",
+            "seconds": 14400,
+            "load": 196.375
+          },
+          {
+            "sport": "run",
+            "seconds": 3825,
+            "load": 43.125
+          }
+        ]
+      }
+    },
+    {
+      "first_day": "2026-11-23",
+      "last_day": "2026-11-29",
+      "under_way": true,
+      "activities": 1,
+      "seconds": 3600,
+      "load": 55,
+      "by_sport": [
+        {
+          "sport": "bike",
+          "activities": 1,
+          "seconds": 3600,
+          "load": 55
+        },
+        {
+          "sport": "run",
+          "activities": 0,
+          "seconds": 0,
+          "load": 0
+        }
+      ],
+      "planned": {
+        "sessions": 5,
+        "seconds": 21600,
+        "load": 280
+      },
+      "four_weeks": {
+        "seconds": 14625,
+        "load": 193.25,
+        "by_sport": [
+          {
+            "sport": "bike",
+            "seconds": 11700,
+            "load": 160.125
+          },
+          {
+            "sport": "run",
+            "seconds": 2925,
+            "load": 33.125
+          }
+        ]
+      }
+    }
+  ]
+}
