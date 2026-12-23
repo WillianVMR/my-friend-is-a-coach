@@ -21,6 +21,7 @@ import type {
   SessionCommand,
   SessionStatus,
   ActivityDetail,
+  ActivityOrigin,
   Availability,
   AvailabilityDay,
   AvailabilityOverride,
@@ -1413,6 +1414,35 @@ const UPLOADED_NO_LOAD: Invented = {
   load: null,
 }
 
+/**
+ * A run fetched from Garmin, which Intervals.icu has not: on the Thursday three
+ * weeks before this one, the day before the uploads, where no scene plans
+ * anything either. Nothing of Intervals.icu's stands beside its load.
+ */
+const FROM_GARMIN: Invented = {
+  at: '11:20',
+  sport: 'run',
+  type: 'Run',
+  name: null,
+  minutes: 45,
+  km: 8.1,
+  load: 41,
+  paced: { pace: 258, whose: 'ours', theirs: 0 },
+  indoor: false,
+  grade: 1.01,
+}
+
+/** A ride fetched from Garmin in the evening of the same day, with no load. */
+const FROM_GARMIN_NO_LOAD: Invented = {
+  at: '20:10',
+  sport: 'bike',
+  type: 'GravelRide',
+  name: null,
+  minutes: 55,
+  km: 19.6,
+  load: null,
+}
+
 /** The same ride as the watch recorded it: the copy that is set aside. */
 const WATCH_COPY: Invented = {
   at: '09:04',
@@ -1431,9 +1461,16 @@ const WATCH_COPY_UPLOADED: Invented = { ...WATCH_COPY, name: null, load: null }
 let watchCopy = WATCH_COPY
 
 const UPLOADS = new Set([UPLOADED, UPLOADED_NO_LOAD, WATCH_COPY_UPLOADED])
+const GARMINS = new Set([FROM_GARMIN, FROM_GARMIN_NO_LOAD])
+
+const originOf = (one: Invented): ActivityOrigin =>
+  UPLOADS.has(one) ? 'file' : GARMINS.has(one) ? 'garmin' : 'intervals'
 
 /** The uploads removed, by id, until a file is added or the stand-in restarts. */
 const removedUploads = new Set<string>()
+
+/** The workouts from Garmin that were hidden, by id, until the stand-in restarts. */
+const hiddenGarmins = new Set<string>()
 
 /** What was said about a recording, by its id. Forgotten when the stand-in restarts. */
 const said = new Map<string, { choice: CopyChoice; at: number }>()
@@ -1634,6 +1671,9 @@ function doneOn(
   if (day === daysAfter(mondayOf(dayBefore(0)), -17)) {
     done.push(UPLOADED, UPLOADED_NO_LOAD)
   }
+  if (day === daysAfter(mondayOf(dayBefore(0)), -18)) {
+    done.push(FROM_GARMIN, FROM_GARMIN_NO_LOAD)
+  }
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
@@ -1673,7 +1713,9 @@ function doneOn(
   // slot each was invented in.
   cards.sort((a, b) => a.card.start_time.localeCompare(b.card.start_time))
   return afterChoices(
-    cards.filter(({ card: { id } }) => !removedUploads.has(id)),
+    cards.filter(
+      ({ card: { id } }) => !removedUploads.has(id) && !hiddenGarmins.has(id),
+    ),
   )
 }
 
@@ -1698,9 +1740,10 @@ function card(
   const vary = 0.9 + ((turn * 3) % 5) * 0.05
   return {
     id: inventedId(serial),
-    intervals_id: UPLOADS.has(one)
-      ? null
-      : `i${9_200_000 + (serial % 100_000)}`,
+    intervals_id:
+      originOf(one) === 'intervals'
+        ? `i${9_200_000 + (serial % 100_000)}`
+        : null,
     start_time: `${day}T${one.at}:00Z`,
     sport: one.sport,
     type: one.type,
@@ -2219,7 +2262,7 @@ function activity(
     }))
   return {
     id,
-    origin: 'intervals',
+    origin: originOf(one),
     intervals_id: listed.intervals_id,
     timezone: 'America/Sao_Paulo',
     start_time: listed.start_time,
@@ -2282,9 +2325,8 @@ function activity(
     copies,
     flags: flagged(serial, one),
     ...plannedOf(id, day, planScene, sports, weighted, scene),
-    // An upload has nothing of Intervals.icu's.
-    ...(UPLOADS.has(one) && {
-      origin: 'file',
+    // An upload and a workout from Garmin have nothing of Intervals.icu's.
+    ...(originOf(one) !== 'intervals' && {
       intervals_load: null,
       intervals_pace_load: null,
     }),
@@ -2379,7 +2421,10 @@ function choose(
   return { status: 200, body: activity(id, scene) }
 }
 
-/** Remove an upload; an activity of Intervals.icu's is only deleted there. */
+/**
+ * Remove an upload, or hide a workout from Garmin; an activity of
+ * Intervals.icu's is only deleted there.
+ */
 function removeUpload(
   id: string,
   files: FilesScene,
@@ -2387,11 +2432,12 @@ function removeUpload(
   const found = activity(id, 'proposed')
   if (found === undefined) return NO_SUCH_ACTIVITY
   const refuse = (detail: string) => ({ status: 409, body: { detail } })
-  if (found.origin !== 'file') {
+  if (found.origin === 'intervals') {
     return refuse('This activity comes from Intervals.icu. Delete it there')
   }
   if (files === 'refused') return refuse('A sync is already running')
-  removedUploads.add(id)
+  if (found.origin === 'garmin') hiddenGarmins.add(id)
+  else removedUploads.add(id)
   said.delete(id)
   return { status: 204 }
 }
@@ -16835,9 +16881,15 @@ function keepKey(
  *   slow      the same after 3 seconds a file, with numbers left for the next
  *             sync: choose several to see them wait
  *   refused   the server's sentence for what is not a FIT file; on the page of
- *             an upload, a removal refused while a sync runs
+ *             an upload or of a workout from Garmin, a removal refused while a
+ *             sync runs
  *   aside     added and not counted: the watch's copy of a ride recorded twice,
  *             which is an upload from then on
+ *
+ * The workouts from Garmin need no scene: two stand on the Calendar on the
+ * Thursday before the uploads' Friday, 18 days before this week's Monday, a run
+ * with a load and an evening ride with none (`/calendar?day=<that Thursday>`).
+ * One that is hidden stays so until the stand-in restarts.
  */
 const FILES_SCENES = ['added', 'slow', 'refused', 'aside'] as const
 type FilesScene = (typeof FILES_SCENES)[number]
