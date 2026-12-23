@@ -1,0 +1,202 @@
+"""Take a workout from Garmin, only when it is not here (spec 7.8).
+
+`wanted` answers which of the workouts Garmin lists are worth their download, `take_file`
+stores what one file recorded, and `after_taking` brings the numbers up to date once a run's
+files are in. Nothing here asks Garmin for anything (`app.ingestion.garmin`).
+"""
+
+import uuid
+from collections.abc import Callable, Sequence
+from contextlib import suppress
+from datetime import datetime, timedelta
+from typing import Literal
+
+from sqlalchemy import Engine, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.athlete.activity_load import rebuild_activity_loads
+from app.athlete.compute import ModelAlreadyRunning, compute_missing
+from app.athlete.daily import rebuild_daily_load
+from app.db.models import Activity, Athlete, GarminUnread
+from app.ingestion import reading
+from app.ingestion.dedup import MAX_START_GAP, mark_duplicates, share_enough
+from app.ingestion.fit import NotAnActivityFile
+from app.ingestion.garmin import ListedActivity
+from app.ingestion.origin import GARMIN
+from app.ingestion.recordings import store_recording
+from app.ingestion.sync import hold_the_sync_lock
+
+# Why a workout cannot become an activity: the reader's reasons, and two of the fetch's own.
+type Unread = Literal[
+    "no_file",
+    "not_fit",
+    "damaged",
+    "not_an_activity",
+    "no_recording",
+    "too_large",
+    "not_one_file",
+    "in_the_future",
+]
+# What became of a file. `busy`: a sync is running, and nothing was written or remembered.
+type Taken = Literal["stored", "busy"] | Unread
+
+
+def wanted(
+    session: Session, athlete_id: uuid.UUID, listed: Sequence[ListedActivity], *, now: datetime
+) -> list[int]:
+    """The ids of the workouts to download, newest first.
+
+    Never a leg's: the file of the whole workout holds them all. One taken before is left
+    out, hidden or not, and so is one whose file could not be read, and one whose time a
+    stored activity covers. An activity marked deleted covers nothing.
+    """
+    workouts = {
+        one.garmin_id: one
+        for one in listed
+        if one.parent_id is None
+        and not one.manual
+        and one.elapsed_seconds
+        and one.start <= now + reading.AHEAD
+    }
+    known = _known(session, athlete_id, list(workouts))
+    candidates = [one for one in workouts.values() if one.garmin_id not in known]
+    if not candidates:
+        return []
+    legs: dict[int, list[ListedActivity]] = {}
+    for one in listed:
+        if one.parent_id is not None and one.elapsed_seconds:
+            legs.setdefault(one.parent_id, []).append(one)
+    # A leg covers less than the whole: with every leg here so is the workout, while a long
+    # ride alone would cover most of a workout whose short run is missing.
+    parts = {one.garmin_id: legs.get(one.garmin_id) or [one] for one in candidates}
+    covered = _covered(session, athlete_id, [part for each in parts.values() for part in each])
+    return [
+        one.garmin_id
+        for one in sorted(candidates, key=lambda one: (one.start, one.garmin_id), reverse=True)
+        if not all(covered(part) for part in parts[one.garmin_id])
+    ]
+
+
+def _known(session: Session, athlete_id: uuid.UUID, garmin_ids: Sequence[int]) -> set[int]:
+    """Those already taken, hidden or not, and those whose file could not be read."""
+    # The id before the colon, whole: 12 is not 123.
+    named = func.split_part(Activity.origin_id, ":", 1)
+    taken = session.scalars(
+        select(named).where(
+            Activity.athlete_id == athlete_id,
+            Activity.origin == GARMIN,
+            named.in_([str(one) for one in garmin_ids]),
+        )
+    )
+    unread = session.scalars(
+        select(GarminUnread.garmin_id).where(
+            GarminUnread.athlete_id == athlete_id, GarminUnread.garmin_id.in_(garmin_ids)
+        )
+    )
+    return {int(one) for one in taken} | set(unread)
+
+
+def _covered(
+    session: Session, athlete_id: uuid.UUID, parts: Sequence[ListedActivity]
+) -> Callable[[ListedActivity], bool]:
+    """Whether a stored activity covers the time of one of these, whatever its sport."""
+    # Nothing that starts further from them than the longest of them lasts can cover one.
+    reach = max(timedelta(seconds=one.elapsed_seconds or 0) for one in parts) + MAX_START_GAP
+    stored = session.execute(
+        select(Activity.start_time, Activity.elapsed_seconds, Activity.moving_seconds).where(
+            Activity.athlete_id == athlete_id,
+            Activity.deleted_at.is_(None),
+            Activity.start_time >= min(one.start for one in parts) - reach,
+            Activity.start_time <= max(one.start for one in parts) + reach,
+        )
+    ).all()
+
+    def covered(part: ListedActivity) -> bool:
+        for start, elapsed, moving in stored:
+            seconds = elapsed or moving
+            if (
+                share_enough(start, seconds, part.start, part.elapsed_seconds or 0)
+                if seconds
+                # With no length there is only when it started to go by.
+                else abs(start - part.start) <= MAX_START_GAP
+            ):
+                return True
+        return False
+
+    return covered
+
+
+def take_file(
+    engine: Engine, athlete_id: uuid.UUID, garmin_id: int, data: bytes | None, *, now: datetime
+) -> Taken:
+    """Store what the file of one workout recorded, one activity a sport, and mark the copies.
+
+    `data` is the file as Garmin sent it, None when it has none. The whole file is stored or
+    none of it, and the same file twice writes nothing. One that cannot become an activity is
+    remembered. The caller runs `after_taking` once when its files are in.
+    """
+    if data is None:
+        return _remembered(engine, athlete_id, garmin_id, "no_file", now)
+    with Session(engine) as session:
+        timezone = session.scalars(select(Athlete.timezone).where(Athlete.id == athlete_id)).one()
+    try:
+        _, recordings = reading.read_file(data, timezone)
+    except NotAnActivityFile as refused:
+        return _remembered(engine, athlete_id, garmin_id, refused.reason, now)
+    if any(recording.start > now + reading.AHEAD for recording in recordings):
+        return _remembered(engine, athlete_id, garmin_id, "in_the_future", now)
+    with Session(engine) as session, session.begin():
+        # As for an upload: a reconciliation would mark the copies from what it read before.
+        if not hold_the_sync_lock(session, athlete_id):
+            return "busy"
+        athlete = session.get_one(Athlete, athlete_id)
+        created = [
+            store_recording(
+                session,
+                athlete,
+                recording,
+                origin=GARMIN,
+                origin_id=f"{garmin_id}:{place}",
+                now=now,
+            )[1]
+            for place, recording in enumerate(recordings, start=1)
+        ]
+        if any(created):
+            session.flush()
+            mark_duplicates(session, athlete_id)
+    return "stored"
+
+
+def _remembered(
+    engine: Engine, athlete_id: uuid.UUID, garmin_id: int, reason: Unread, now: datetime
+) -> Unread:
+    with Session(engine) as session, session.begin():
+        remember_unread(session, athlete_id, garmin_id, reason, now=now)
+    return reason
+
+
+def remember_unread(
+    session: Session, athlete_id: uuid.UUID, garmin_id: int, reason: Unread, *, now: datetime
+) -> None:
+    """Remember a workout as one not to download again, a file never received among them.
+
+    One remembered already stays as it was. The caller owns the transaction.
+    """
+    session.execute(
+        insert(GarminUnread)
+        .values(athlete_id=athlete_id, garmin_id=garmin_id, reason=reason, tried_at=now)
+        .on_conflict_do_nothing(index_elements=["athlete_id", "garmin_id"])
+    )
+
+
+def after_taking(engine: Engine, athlete_id: uuid.UUID, *, now: datetime) -> None:
+    """One bounded batch of our numbers, then the loads and the daily series that follow.
+
+    Once after a run's files, as after a sync. What the batch leaves, or another that is
+    running, the next one works out.
+    """
+    with suppress(ModelAlreadyRunning):
+        compute_missing(engine, athlete_id)
+    rebuild_activity_loads(engine, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=now)

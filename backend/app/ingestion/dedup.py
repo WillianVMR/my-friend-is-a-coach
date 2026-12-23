@@ -54,9 +54,9 @@ class Recording:
     # Power measured by a trainer, the one source of power there is (decision D3).
     trainer_power: bool
     heart_rate: bool
-    # When the activity reached Intervals.icu, or the application for an upload, if known.
+    # When it reached Intervals.icu, or the application when it came another way, if known.
     arrived: datetime | None
-    # Whether it came from Intervals.icu, and not from a file the athlete uploaded.
+    # Whether it came from Intervals.icu, and not from an upload or from Garmin.
     intervals: bool
     # The athlete's own word (spec 7.3), which the rules give way to.
     # This recording is no copy of anything, whatever it shares with others.
