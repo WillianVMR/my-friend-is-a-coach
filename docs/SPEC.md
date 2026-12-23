@@ -26409,7 +26409,15 @@ B, C and D are not built.
 
 No migration, no pass, no new dependency. The coach reads none of it. Risks R470 to R475.
 
-Checked on 2026-12-23: CHECKS_TO_FILL
+Checked on 2026-12-23, by the checker's own runs: the whole backend suite on `b185b057`, the
+last commit that changed a file under `backend/`, 12,099 passed; its database-free part with no
+database reachable, 8,362 passed; ruff, format and mypy clean (715 source files). On `48994e83`,
+the last commit that changed a file under `frontend/`: the frontend's 2,162 tests, its lint,
+format, type check and build. The checker looked at both sections in the mock, at desktop and
+phone width, Volume in Portuguese and Sessions done as planned in English, before the last two
+fixes (the note under the second chart, and Volume's period kept when it holds nothing), which
+tests hold and nobody has looked at. Not run: any command against real training, and the
+real-call check of the coach, since no tool, schema or prompt changed.
 
 ---
 
