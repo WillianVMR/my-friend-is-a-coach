@@ -44,6 +44,9 @@ EVERY_MOVING = {moving_line(candidate) for candidate in CANDIDATES}
 EVERY_LOAD = {load_line(candidate) for candidate in CANDIDATES}
 # The cadence of the two sides is the same number, so doubled or halved it is not.
 AT_REST = {CADENCE_DOUBLED, CADENCE_HALVED}
+# The invented swim rests for 50 of its 815 seconds, in which its distance stands still.
+RESTS_LEFT_OUT = {moving_line(GREW), load_line(GREW)}
+IN_A_POOL = AT_REST | RESTS_LEFT_OUT
 
 
 def the_recording(made: BothSides) -> Recording:
@@ -97,9 +100,12 @@ def test_a_run_agrees_on_every_line_it_has() -> None:
 def test_a_pool_swim_agrees_on_every_line_it_has() -> None:
     found = facts(swim())
 
-    assert differing(found) == set()
+    assert differing(found) == IN_A_POOL
     assert {LAPS, WORK_LAPS, WORK_METRES, WORK_SECONDS} <= set(found.agrees)
-    assert found.candidates == (RUNNING,)
+    # Made from its lengths, for its samples have a heart rate alone.
+    made = {mean_line("distance"), mean_line("speed"), mean_line("cadence")}
+    assert made <= set(found.agrees)
+    assert found.candidates == (RUNNING, GREW)
     # Intervals.icu recorded no threshold on it.
     assert found.fixed == ("CSS", "heart rates")
 
@@ -249,7 +255,7 @@ def test_a_pool_swims_laps(
 
     found = facts(changed)
 
-    assert differing(found) == lines
+    assert differing(found) == lines | IN_A_POOL
     assert {LAPS, WORK_LAPS, WORK_METRES, WORK_SECONDS} & set(found.agrees) == compared
 
 
@@ -258,7 +264,7 @@ def test_a_swims_load_goes_with_the_cube_of_its_speed() -> None:
     # longer, so the load is 8% smaller: 2.7 points. By the square, as for a run, 1.2.
     found = facts(swim().saying(threshold_pace=0.848, moving_time=848))
 
-    assert differing(found) == {moving_line(RUNNING), load_line(RUNNING)}
+    assert differing(found) == {moving_line(RUNNING), load_line(RUNNING)} | IN_A_POOL
 
 
 # --- how near is near ---------------------------------------------------------------------------

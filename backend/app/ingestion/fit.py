@@ -6,7 +6,8 @@ Positions and serial numbers are never read from a message.
 
 The library is `fitdecode`, and this is the one module that imports it. A FIT message is a
 name and some fields. A `record` is one sample; a `session` sums one sport up, and a
-triathlon's file holds one for each sport and for each transition.
+triathlon's file holds one for each sport and for each transition. In a pool, a `length` is one
+length swum or one rest.
 """
 
 import gzip
@@ -15,7 +16,7 @@ import math
 import struct
 import zipfile
 import zlib
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -117,6 +118,16 @@ _FIELDS = {
             "num_active_lengths",
         }
     ),
+    "length": frozenset(
+        {
+            "start_time",
+            "total_elapsed_time",
+            "total_timer_time",
+            "length_type",
+            "total_strokes",
+            "avg_swimming_cadence",
+        }
+    ),
     "activity": frozenset({"timestamp", "local_timestamp"}),
 }
 
@@ -180,6 +191,24 @@ class Lap:
 
 
 @dataclass(frozen=True, repr=False)
+class Length:
+    """One length of a pool, or a rest between two, as the watch wrote it. No repr either."""
+
+    # In UTC.
+    start: datetime
+    # False at rest, and where the watch does not say.
+    swum: bool
+    # The watch's running time.
+    moving_seconds: float | None
+    elapsed_seconds: float | None
+    strokes: int | None
+    # In strokes a minute.
+    cadence: float | None
+    # The place in the recording's laps of the one it is in. None before the first, or without any.
+    lap: int | None
+
+
+@dataclass(frozen=True, repr=False)
 class Recording:
     """One sport of a file, as it was recorded. Its values are health data, so it has no repr."""
 
@@ -204,9 +233,12 @@ class Recording:
     measured_power: bool
     device: str | None
     pool_length_m: float | None
-    # A pool swim's; no other sport's are read, and a pool swim's lengths never are.
+    # A pool swim's; no other sport's are read.
     laps: tuple[Lap, ...]
+    lengths: tuple[Length, ...]
     # The channels of `streams.CHANNELS`, each as long as `time`, None where a sample is missing.
+    # A pool swim's distance, speed and cadence are made from its lengths when no sample has a
+    # distance.
     channels: dict[str, list[float | None]]
 
     @property
@@ -302,16 +334,17 @@ def read_fit(data: bytes, timezone: str) -> tuple[Recording, ...]:
     is_an_activity = True
     sessions: list[_Values] = []
     laps: list[_Values] = []
+    lengths: list[_Values] = []
     samples: list[_Sample] = []
     for name, values in _messages(data):
         if name == "record":
             _add_sample(samples, values)
         elif name == "session":
             sessions.append(values)
-        elif name == "lap":
+        elif name in ("lap", "length"):
             # One that does not say when it started cannot be placed.
             if _date_of(values, "start_time") is not None:
-                laps.append(values)
+                (laps if name == "lap" else lengths).append(values)
         elif name == "activity":
             ahead = _watch_ahead(values)
         else:
@@ -324,13 +357,17 @@ def read_fit(data: bytes, timezone: str) -> tuple[Recording, ...]:
         raise NotAnActivityFile("no_recording")
     sessions.sort(key=_start)
     laps.sort(key=_start)
+    lengths.sort(key=_start)
     starts = [_start(session) for session in sessions]
     recordings = tuple(
-        _recording(session, its_samples, its_laps, ahead=ahead, home=home, device=device)
-        for session, its_samples, its_laps in zip(
+        _recording(
+            session, its_samples, its_laps, its_lengths, ahead=ahead, home=home, device=device
+        )
+        for session, its_samples, its_laps, its_lengths in zip(
             sessions,
             _by_session(starts, samples, lambda sample: sample.at),
             _by_session(starts, laps, _start),
+            _by_session(starts, lengths, _start),
             strict=True,
         )
         if session.get("sport") != _TRANSITION
@@ -430,7 +467,7 @@ def _add_sample(samples: list[_Sample], values: _Values) -> None:
 def _by_session[T](
     starts: Sequence[int], things: Sequence[T], at: Callable[[T], int]
 ) -> list[list[T]]:
-    """Each session's samples or laps, both in order of time.
+    """Each session's samples, laps or lengths, all in order of time.
 
     Each is of the last session that started at or before it, and of none before the first.
     """
@@ -448,6 +485,7 @@ def _recording(
     session: _Values,
     samples: Sequence[_Sample],
     laps: Sequence[_Values],
+    lengths: Sequence[_Values],
     *,
     ahead: int | None,
     home: ZoneInfo,
@@ -457,7 +495,11 @@ def _recording(
     local = start.astimezone(home) if ahead is None else start + timedelta(seconds=ahead)
     type_, indoor = _type_of(session.get("sport"), session.get("sub_sport"))
     sport = sport_of(type_)
+    in_a_pool = is_pool_swim(type_)
+    pool_length = _first_number(session, ("pool_length",))
     channels = _channels(samples)
+    if in_a_pool and pool_length is not None and "distance" not in channels:
+        channels |= _channels_of_lengths(lengths, samples, pool_length)
     power = channels.get("power", [])
     return Recording(
         start=start,
@@ -474,8 +516,9 @@ def _recording(
         average_watts=_average(session, "avg_power", power),
         measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
         device=device,
-        pool_length_m=_first_number(session, ("pool_length",)),
-        laps=_laps(laps, samples) if is_pool_swim(type_) else (),
+        pool_length_m=pool_length,
+        laps=_laps(laps, samples) if in_a_pool else (),
+        lengths=_lengths(lengths, laps) if in_a_pool else (),
         channels=channels,
     )
 
@@ -492,6 +535,54 @@ def _channels(samples: Sequence[_Sample]) -> dict[str, list[float | None]]:
         if any(value is not None for value in values):
             channels[channel] = values
     return channels
+
+
+def _channels_of_lengths(
+    lengths: Sequence[_Values], samples: Sequence[_Sample], pool_length: float
+) -> dict[str, list[float | None]]:
+    """Distance, speed and cadence at the samples' times, from a pool swim's lengths.
+
+    A watch in a pool writes neither of the first two in its samples. The distance grows evenly
+    across a length that was swum and stays where it is otherwise. Nothing is made without a
+    length swum in a pool of some length.
+
+    A length lasts its elapsed time, since the samples are on the clock too: by the running time
+    it would end too early when the watch was paused within it.
+    """
+    if not samples or pool_length <= 0 or not any(_is_swum(length) for length in lengths):
+        return {}
+    distances: list[float | None] = []
+    speeds: list[float | None] = []
+    cadences: list[float | None] = []
+    lengths_done = 0
+    following = 0
+    for sample in samples:
+        while following < len(lengths) and _start(lengths[following]) <= sample.at:
+            # The one before is over, whatever it says of its own time.
+            lengths_done += following > 0 and _is_swum(lengths[following - 1])
+            following += 1
+        done: float = lengths_done
+        speed: float | None = 0.0
+        cadence: float | None = 0.0
+        if following > 0 and _is_swum(length := lengths[following - 1]):
+            since = sample.at - _start(length)
+            lasts = _first_number(length, ("total_elapsed_time", "total_timer_time")) or 0.0
+            if since < lasts:
+                done += since / lasts
+                speed = pool_length / lasts
+                cadence = _first_number(length, ("avg_swimming_cadence",))
+            else:
+                done += 1
+        distances.append(done * pool_length)
+        speeds.append(speed)
+        cadences.append(cadence)
+    made = {"distance": distances, "speed": speeds}
+    if any(
+        _is_swum(length) and _first_number(length, ("avg_swimming_cadence",)) is not None
+        for length in lengths
+    ):
+        made["cadence"] = cadences
+    return made
 
 
 def _advancing_seconds(channels: dict[str, list[float | None]]) -> int | None:
@@ -532,6 +623,27 @@ def _laps(laps: Sequence[_Values], samples: Sequence[_Sample]) -> tuple[Lap, ...
             )
         )
     return tuple(read)
+
+
+def _lengths(lengths: Sequence[_Values], laps: Sequence[_Values]) -> tuple[Length, ...]:
+    """A pool swim's lengths in order, each of the last lap that started at or before it."""
+    starts = [_start(lap) for lap in laps]
+    return tuple(
+        Length(
+            start=_EPOCH + timedelta(seconds=_start(length)),
+            swum=_is_swum(length),
+            moving_seconds=_first_number(length, ("total_timer_time",)),
+            elapsed_seconds=_first_number(length, ("total_elapsed_time",)),
+            strokes=_whole(length, "total_strokes"),
+            cadence=_first_number(length, ("avg_swimming_cadence",)),
+            lap=place - 1 if (place := bisect_right(starts, _start(length))) else None,
+        )
+        for length in lengths
+    )
+
+
+def _is_swum(length: _Values) -> bool:
+    return length.get("length_type") == "active"
 
 
 def _type_of(sport: object, sub_sport: object) -> tuple[str, bool]:

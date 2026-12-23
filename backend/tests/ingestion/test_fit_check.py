@@ -162,22 +162,22 @@ bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   moving time within 2 seconds or 1%, the watch's moving time: \
 bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
   moving time within 2 seconds or 1%, the time the distance grew: \
-bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
   number of samples within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   mean power within 1%: bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
   mean heart_rate within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
-  mean cadence within 1%: bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
-  mean speed within 1%: bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
-  mean distance within 1%: bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
+  mean cadence within 1%: bike 2 of 2, run 0 of 0, swim 1 of 1, other 0 of 0
+  mean speed within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
+  mean distance within 1%: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   mean altitude within 1%: bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
-  mean cadence within 1%, the file's doubled: bike 0 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
-  mean cadence within 1%, the file's halved: bike 0 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
+  mean cadence within 1%, the file's doubled: bike 0 of 2, run 0 of 0, swim 0 of 1, other 0 of 0
+  mean cadence within 1%, the file's halved: bike 0 of 2, run 0 of 0, swim 0 of 1, other 0 of 0
   load from power or pace, the watch's running time: \
 bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   load from power or pace, the watch's moving time: \
 bike 2 of 2, run 0 of 0, swim 0 of 0, other 0 of 0
   load from power or pace, the time the distance grew: \
-bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
+bike 2 of 2, run 1 of 1, swim 0 of 1, other 0 of 0
   load from heart rate, by both weightings: bike 2 of 2, run 1 of 1, swim 1 of 1, other 0 of 0
   a pool swim's number of laps: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
   a pool swim's number of work laps: bike 0 of 0, run 0 of 0, swim 1 of 1, other 0 of 0
@@ -186,7 +186,7 @@ bike 2 of 2, run 1 of 1, swim 0 of 0, other 0 of 0
 Files that have each time:
   the watch's running time: bike 2, run 1, swim 1, other 0
   the watch's moving time: bike 2, run 0, swim 0, other 0
-  the time the distance grew: bike 2, run 1, swim 0, other 0
+  the time the distance grew: bike 2, run 1, swim 1, other 0
 Channels on one side only:
   time, in the streams only: bike 0, run 0, swim 0, other 0
   time, in the file only: bike 0, run 0, swim 0, other 0

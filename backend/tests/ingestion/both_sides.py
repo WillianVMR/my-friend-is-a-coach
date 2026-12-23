@@ -13,6 +13,7 @@ from typing import Any
 from tests.ingestion.fit_files import (
     LATITUDE,
     LONGITUDE,
+    POOL_CADENCE,
     POOL_LAPS,
     Message,
     Value,
@@ -180,8 +181,20 @@ def run() -> BothSides:
 
 @cache
 def swim() -> BothSides:
-    """The pool swim of `fit_files`, as Intervals.icu would have it, on no threshold."""
+    """The pool swim of `fit_files`, as Intervals.icu would have it, on no threshold.
+
+    Its streams of distance, speed and cadence are made from the sets, evenly swum, while the
+    file has them by length alone.
+    """
     seconds = range(0, 815, 5)
+    metres_at, speeds, cadences = [], [], []
+    for second in seconds:
+        before = [set_ for set_ in POOL_LAPS if set_[0] <= second]
+        starts, lasts, metres, _ = before[-1]
+        done = sum(set_[2] for set_ in before[:-1])
+        metres_at.append(done + metres * (second - starts) / lasts)
+        speeds.append(metres / lasts)
+        cadences.append(POOL_CADENCE if metres else 0)
     kinds = {True: "WORK", False: "RECOVERY"}
     listed = {
         "id": "i987656",
@@ -197,6 +210,9 @@ def swim() -> BothSides:
     streams = [
         {"type": "time", "data": list(seconds)},
         {"type": "heartrate", "data": [130 for _ in seconds]},
+        {"type": "distance", "data": metres_at},
+        {"type": "velocity_smooth", "data": speeds},
+        {"type": "cadence", "data": cadences},
     ]
     intervals = {
         "id": "i987656",

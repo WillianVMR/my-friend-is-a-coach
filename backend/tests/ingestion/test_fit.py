@@ -17,7 +17,15 @@ from typing import get_args, get_type_hints
 import pytest
 
 from app.ingestion import fit
-from app.ingestion.fit import Lap, NotAnActivityFile, Reason, Recording, read_fit, unpacked
+from app.ingestion.fit import (
+    Lap,
+    Length,
+    NotAnActivityFile,
+    Reason,
+    Recording,
+    read_fit,
+    unpacked,
+)
 from app.ingestion.laps import lap_kind
 from app.ingestion.sport import sport_of
 from app.ingestion.streams import CHANNELS
@@ -36,6 +44,7 @@ from tests.ingestion.fit_files import (
     file_id,
     fit_file,
     lap,
+    length,
     pool_swim,
     record,
     ride,
@@ -229,7 +238,7 @@ def test_a_ride_reads_as_it_was_written() -> None:
     assert recording.measured_power is True
     assert recording.device == "garmin fr965"
     assert recording.pool_length_m is None
-    assert recording.laps == ()
+    assert (recording.laps, recording.lengths) == ((), ())
     assert recording.channels == {
         "time": [0, 1, 2, 3, 4, 9, 10, 11],
         "power": [180, 210, None, 230, 0, 200, 220, 240],
@@ -754,6 +763,173 @@ def test_the_kinds_of_a_lap_are_the_ones_we_store() -> None:
     assert kinds == (lap_kind("WORK"), lap_kind("RECOVERY"))
 
 
+# --- a pool swim's lengths ----------------------------------------------------------------------
+
+A_POOL = session("swimming", "lap_swimming", pool_length=25.0)
+
+
+def samples(*seconds: int, **values: Value) -> list[Message]:
+    return [record(second, heart_rate=130, **values) for second in seconds]
+
+
+def lengths_of(recording: Recording) -> list[tuple[object, ...]]:
+    return [
+        (
+            round((each.start - START).total_seconds()),
+            each.swum,
+            each.moving_seconds,
+            each.elapsed_seconds,
+            each.strokes,
+            each.cadence,
+            each.lap,
+        )
+        for each in recording.lengths
+    ]
+
+
+def test_a_pool_swims_lengths_are_read() -> None:
+    recording = read_one(
+        # Written in any order.
+        length(50, 10.5, swum=False),
+        length(0, 25.25, total_timer_time=24.0, total_strokes=12, avg_swimming_cadence=29),
+        length(25, 25),
+        # Of no lap, and one that does not say what it was.
+        length(-3, 3, swum=False),
+        length(61, 20, length_type=None),
+        # No start: it cannot be placed.
+        length(90, 20, start_time=None),
+        lap(0, 50, total_distance=50.0),
+        lap(50, 31),
+        session("swimming", start_time=after(-3)),
+    )
+
+    assert lengths_of(recording) == [
+        (-3, False, 3.0, 3.0, None, None, None),
+        (0, True, 24.0, 25.25, 12, 29.0, 0),
+        (25, True, 25.0, 25.0, None, None, 0),
+        (50, False, 10.5, 10.5, None, None, 1),
+        (61, False, 20.0, 20.0, None, None, 1),
+    ]
+
+
+def test_only_a_pool_swim_has_lengths_and_each_its_own() -> None:
+    recordings = read(
+        length(0, 20),
+        length(20, 20),
+        length(40, 20),
+        length(60, 20),
+        session("swimming", "lap_swimming"),
+        session("swimming", "open_water", start_time=after(20)),
+        session("training", start_time=after(40)),
+        session("swimming", start_time=after(60)),
+    )
+
+    assert [[row[0] for row in lengths_of(each)] for each in recordings] == [[0], [], [], [60]]
+
+
+def test_a_pool_swims_distance_and_speed_are_made_from_its_lengths() -> None:
+    recording = read_one(
+        *samples(0, 5, 10, 20, 25, 30, 45, 50, 60),
+        length(5, 20, avg_swimming_cadence=30),
+        length(25, 20, swum=False),
+        length(45, 10, avg_swimming_cadence=None),
+        A_POOL,
+    )
+
+    assert recording.channels == {
+        "time": [0, 5, 10, 20, 25, 30, 45, 50, 60],
+        "heart_rate": [130] * 9,
+        # At rest before the first length, between the two, and after the last.
+        "distance": [0.0, 0.0, 6.25, 18.75, 25.0, 25.0, 25.0, 37.5, 50.0],
+        "speed": [0.0, 1.25, 1.25, 1.25, 0.0, 0.0, 2.5, 2.5, 0.0],
+        # Unknown where the length does not say, which is not a rest.
+        "cadence": [0.0, 30.0, 30.0, 30.0, 0.0, 0.0, None, None, 0.0],
+    }
+    assert recording.advancing_seconds == 5 + 10 + 5 + 5 + 10
+    # The session's own, not the lengths'.
+    assert recording.distance_m is None
+
+
+def test_a_length_is_as_long_as_the_clock_says() -> None:
+    # The samples are on the clock, so a pause within a length is part of it.
+    paused = length(0, 40, total_timer_time=20.0)
+    by_the_timer = length(0, 40, total_elapsed_time=None, total_timer_time=20.0)
+
+    for swum, metres in ((paused, 12.5), (by_the_timer, 25.0)):
+        recording = read_one(*samples(0, 20, 40), swum, A_POOL)
+        assert recording.channels["distance"] == [0.0, metres, 25.0]
+
+
+def test_a_length_that_is_cut_short_by_the_next_is_whole() -> None:
+    recording = read_one(*samples(0, 10, 20, 30), length(0, 40), length(20, 10), A_POOL)
+
+    assert recording.channels["distance"] == [0.0, 6.25, 25.0, 50.0]
+
+
+def test_a_length_with_no_time_is_swum_at_once() -> None:
+    timeless = length(10, 0, total_elapsed_time=None, total_timer_time=None)
+
+    recording = read_one(*samples(0, 10, 20), timeless, A_POOL)
+
+    assert recording.channels["distance"] == [0.0, 25.0, 25.0]
+    assert recording.channels["speed"] == [0.0, 0.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        pytest.param([session("swimming"), length(0, 20)], id="no length of the pool"),
+        pytest.param([session("swimming", pool_length=0.0), length(0, 20)], id="a pool of 0 m"),
+        pytest.param([A_POOL], id="no lengths"),
+        pytest.param([A_POOL, length(0, 20, swum=False)], id="none of them swum"),
+        pytest.param(
+            [session("swimming", "open_water", pool_length=25.0), length(0, 20)], id="in the sea"
+        ),
+    ],
+)
+def test_no_channel_is_made_without_what_it_takes(messages: list[Message]) -> None:
+    recording = read_one(*samples(0, 10, 20), *messages)
+
+    assert set(recording.channels) == {"time", "heart_rate"}
+
+
+def test_a_swim_with_no_sample_has_no_channel_made() -> None:
+    assert read_one(length(0, 20), A_POOL).channels == {}
+
+
+def test_a_distance_of_the_samples_is_the_files_own() -> None:
+    recording = read_one(
+        record(0, distance=0.0),
+        record(10, distance=11.0),
+        length(0, 10, avg_swimming_cadence=30),
+        A_POOL,
+    )
+
+    assert recording.channels == {"time": [0, 10], "distance": [0.0, 11.0]}
+
+
+def test_no_cadence_is_made_when_no_length_has_one() -> None:
+    recording = read_one(*samples(0, 10), length(0, 10), A_POOL)
+
+    assert set(recording.channels) == {"time", "heart_rate", "distance", "speed"}
+
+
+def test_the_whole_swim_adds_up_to_its_laps() -> None:
+    (recording,) = read_fit(pool_swim(), HOME)
+
+    assert len(recording.lengths) == 34
+    assert [sum(each.lap == lap_ for each in recording.lengths) for lap_ in range(5)] == [
+        *(16, 1, 8, 1, 8)
+    ]
+    distance = recording.channels["distance"]
+    assert [distance[each.first_sample or 0] for each in recording.laps] == [
+        *(0.0, 400.0, 400.0, 600.0, 600.0)
+    ]
+    # Five seconds of the last length are left after the last sample.
+    assert distance[-1] == pytest.approx(800 - 25 * 5 / 23.125, abs=1)
+    assert (Length.__repr__, len(distance)) == (object.__repr__, 163)
+
+
 # --- nothing personal ---------------------------------------------------------------------------
 
 
@@ -770,6 +946,7 @@ def test_nothing_personal_can_be_printed(caplog: pytest.LogCaptureFixture) -> No
     assert repr(recording).startswith("<app.ingestion.fit.Recording object at 0x")
     (swim,) = read_fit(pool_swim(), HOME)
     assert repr(swim.laps[0]).startswith("<app.ingestion.fit.Lap object at 0x")
+    assert repr(swim.lengths[0]).startswith("<app.ingestion.fit.Length object at 0x")
     assert reason == "damaged"
     assert caplog.text == ""
 

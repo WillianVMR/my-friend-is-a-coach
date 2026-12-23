@@ -136,6 +136,9 @@ _MESSAGES: dict[str, tuple[int, dict[str, _Field]]] = {
             "timestamp": _Field(253, "uint32"),
             "start_time": _Field(2, "uint32"),
             "total_elapsed_time": _Field(3, "uint32", 1000),
+            "total_timer_time": _Field(4, "uint32", 1000),
+            "total_strokes": _Field(5, "uint16"),
+            "avg_swimming_cadence": _Field(9, "uint8"),
             "length_type": _Field(12, "enum"),
         },
     ),
@@ -305,6 +308,20 @@ def lap(seconds: float, lasts: float, **values: Value) -> Message:
     )
 
 
+def length(seconds: float, lasts: float, *, swum: bool = True, **values: Value) -> Message:
+    """One length of a pool, or the rest between two, from so many seconds after the start."""
+    return Message(
+        "length",
+        {
+            "start_time": after(seconds),
+            "total_elapsed_time": lasts,
+            "total_timer_time": lasts,
+            "length_type": 1 if swum else 0,
+            **values,
+        },
+    )
+
+
 def activity(ends: datetime = START, ahead: timedelta | None = WATCH_IS_AHEAD) -> Message:
     """The last message: when the file ends, in UTC and by the watch's own clock."""
     local = None if ahead is None else ends + ahead
@@ -388,26 +405,28 @@ POOL_LAPS = [
     (610, 20, 0.0, 0),
     (630, 185, 200.0, 8),
 ]
+# Of every length swum in it, in strokes a minute.
+POOL_CADENCE = 28
 
 
 def pool_swim(*, counts_lengths: bool = True) -> bytes:
-    """400 m, a rest, 200 m, a rest, 200 m, in a pool of 25 m, a sample every five seconds."""
+    """400 m, a rest, 200 m, a rest, 200 m, in a pool of 25 m, a sample every five seconds.
+
+    The samples hold a heart rate alone, as a watch writes them in a pool.
+    """
     laps = []
     lengths = []
     for starts, lasts, metres, count in POOL_LAPS:
         counted: dict[str, Value] = {"num_active_lengths": count} if counts_lengths else {}
         laps.append(lap(starts, lasts, total_distance=metres, **counted))
-        for number in range(max(count, 1)):
-            lengths.append(
-                Message(
-                    "length",
-                    {
-                        "start_time": after(starts + number * lasts / max(count, 1)),
-                        "total_elapsed_time": lasts / max(count, 1),
-                        "length_type": 1 if count else 0,
-                    },
-                )
-            )
+        strokes: dict[str, Value] = (
+            {"total_strokes": 11, "avg_swimming_cadence": POOL_CADENCE} if count else {}
+        )
+        each = lasts / max(count, 1)
+        lengths += [
+            length(starts + number * each, each, swum=count > 0, **strokes)
+            for number in range(max(count, 1))
+        ]
     return fit_file(
         [
             file_id(),
