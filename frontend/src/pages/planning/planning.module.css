@@ -1056,6 +1056,19 @@
   overflow-wrap: normal;
 }
 
+/* So may the names of the days planned and of the target, where the table has no room for them. */
+.table:not(:lang(en)) thead th:is(:nth-child(4), :nth-child(5)) {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+/* A tablet's section is a few pixels short of that still: the columns stand closer. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .table:not(:lang(en)) :is(th, td):not(:last-child) {
+    padding-right: 0.75rem;
+  }
+}
+
 /* A column as wide as "Condición física antes de la semana". */
 @media (min-width: 48rem) {
   .madeFromRow:not(:lang(en)) {
