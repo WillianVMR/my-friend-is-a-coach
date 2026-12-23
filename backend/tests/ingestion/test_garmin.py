@@ -209,6 +209,7 @@ ACCESS = "bWFkZQ.dXAtYWNjZXNz.c2ln"
 DAY = date(2031, 5, 1)
 LAST = date(2031, 5, 7)
 JSON = "application/json"
+SECRET_NAME = "made-up-value"
 ZIP = "application/x-zip-compressed, application/zip, application/octet-stream"
 
 
@@ -258,6 +259,11 @@ class Data:
 
 def ok(body: object) -> httpx2.Response:
     return httpx2.Response(200, json=body)
+
+
+def listing(*pages: list[dict[str, Any]], takes: float = 0.0) -> Data:
+    """The list's pages in turn, and the empty one that ends it."""
+    return Data(*(ok(page) for page in pages), ok([]), takes=takes)
 
 
 # Each read, the reply that satisfies it, and the request Garmin's description names.
@@ -337,14 +343,39 @@ def test_each_read_is_garmins_own_request(name: str) -> None:
 
 def test_the_list_is_read_page_by_page() -> None:
     items = [listed(number) for number in range(45)]
-    data = Data(ok(items[:20]), ok(items[20:40]), ok(items[40:]))
+    data = listing(items[:20], items[20:40], items[40:])
 
     found = data.reads.activities(DAY, LAST)
 
     assert [one.garmin_id for one in found] == [1000 + number for number in range(45)]
     assert [one.start for one in found] == sorted((one.start for one in found), reverse=True)
-    assert [params["start"] for _, params in data.asked] == ["0", "20", "40"]
-    assert data.reads.requests == 3
+    assert [params["start"] for _, params in data.asked] == ["0", "20", "40", "60"]
+    assert data.reads.requests == 4
+
+
+def test_a_short_page_does_not_end_the_list() -> None:
+    # Whether legs count toward the limit is not known, so a page may be short or long.
+    items = [listed(number) for number in range(30)]
+
+    found = listing(items[:7], items[7:29], items[29:]).reads.activities(DAY, LAST)
+
+    assert [one.garmin_id for one in found] == [1000 + number for number in range(30)]
+
+
+def test_a_page_with_nothing_new_ends_the_list() -> None:
+    items = [listed(number) for number in range(20)]
+    data = Data(ok(items), ok(items[10:]))
+
+    assert len(data.reads.activities(DAY, LAST)) == 20
+    assert len(data.sent) == 2
+
+
+def test_a_page_of_workouts_that_cannot_be_kept_does_not_end_the_list() -> None:
+    lost = listed(1, beginTimestamp=None, startTimeGMT=None)
+
+    found = listing([lost], [listed(2)]).reads.activities(DAY, LAST)
+
+    assert [one.garmin_id for one in found] == [1002]
 
 
 def test_an_empty_first_page_is_an_empty_list() -> None:
@@ -357,7 +388,7 @@ def test_an_empty_first_page_is_an_empty_list() -> None:
 def test_a_workout_on_two_pages_is_listed_once() -> None:
     # A workout uploaded between two requests pushes the last of a page onto the next.
     items = [listed(number) for number in range(20)]
-    data = Data(ok(items), ok([items[-1], listed(20)]))
+    data = listing(items, [items[-1], listed(20)])
 
     found = data.reads.activities(DAY, LAST)
 
@@ -365,8 +396,7 @@ def test_a_workout_on_two_pages_is_listed_once() -> None:
 
 
 def test_a_list_without_an_end_is_refused() -> None:
-    page = [listed(number) for number in range(20)]
-    data = Data(*(ok(page) for _ in range(51)))
+    data = Data(*(ok([listed(number)]) for number in range(51)))
 
     with pytest.raises(GarminError) as raised:
         data.reads.activities(DAY, LAST)
@@ -376,7 +406,7 @@ def test_a_list_without_an_end_is_refused() -> None:
 
 
 def test_a_listed_workout_keeps_only_what_we_name() -> None:
-    (found,) = Data(ok([listed(1)])).reads.activities(DAY, LAST)
+    (found,) = listing([listed(1)]).reads.activities(DAY, LAST)
 
     assert found == ListedActivity(
         garmin_id=1001,
@@ -391,7 +421,7 @@ def test_a_listed_workout_keeps_only_what_we_name() -> None:
 
 
 def one_listed(**changes: Any) -> ListedActivity:
-    (found,) = Data(ok([listed(1, **changes)])).reads.activities(DAY, LAST)
+    (found,) = listing([listed(1, **changes)]).reads.activities(DAY, LAST)
     return found
 
 
@@ -421,13 +451,13 @@ def test_an_item_with_no_id_or_no_start_is_left_out() -> None:
         listed(3),
     ]
 
-    found = Data(ok(items)).reads.activities(DAY, LAST)
+    found = listing(items).reads.activities(DAY, LAST)
 
     assert [one.garmin_id for one in found] == [1003]
 
 
 def test_legs_are_asked_for() -> None:
-    data = Data(ok([listed(1, isParent=True), listed(2, parentId=1001)]))
+    data = listing([listed(1, isParent=True), listed(2, parentId=1001)])
 
     whole, leg = data.reads.activities(DAY, LAST)
 
@@ -492,8 +522,77 @@ def test_a_range_of_one_full_piece_is_one_request() -> None:
     assert len(data.sent) == 1
 
 
-def test_no_hrv_is_no_nights() -> None:
-    assert Data(httpx2.Response(204)).reads.hrv(DAY, LAST) == {}
+@pytest.mark.parametrize(
+    ("name", "nothing"),
+    [
+        ("activities", []),
+        ("sleep", {}),
+        ("hrv", {}),
+        ("resting_heart_rate", None),
+        ("summary_resting", {}),
+    ],
+)
+def test_a_204_is_nothing(name: str, nothing: object) -> None:
+    data = Data(httpx2.Response(204))
+
+    assert READS[name][0](data.reads) == nothing
+    assert len(data.sent) == 1
+
+
+def test_a_204_ends_the_list_and_skips_a_piece_of_a_range() -> None:
+    assert len(Data(ok([listed(1)]), httpx2.Response(204)).reads.activities(DAY, LAST)) == 1
+
+    last = DAY + timedelta(days=39)
+    data = Data(httpx2.Response(204), ok([night(last)]))
+    assert set(data.reads.sleep(DAY, last)) == {last}
+    data = Data(httpx2.Response(204), ok(summaries({last: 48})))
+    assert data.reads.summary_resting(DAY, last) == {last: 48}
+
+
+def test_a_204_is_no_file_and_a_failure() -> None:
+    with pytest.raises(GarminError) as raised:
+        Data(httpx2.Response(204)).reads.activity_file(1001)
+
+    assert (raised.value.kind, raised.value.status_code) == ("other", 204)
+
+
+@pytest.mark.parametrize(
+    ("name", "body", "fields"),
+    [
+        (
+            "activities",
+            [
+                listed(1, activityId=SECRET_NAME, elapsedDuration=SECRET_NAME),
+                listed(2, activityId=SECRET_NAME, activityType={"typeKey": 7}),
+            ],
+            ("activityId", "activityType", "elapsedDuration", "typeKey"),
+        ),
+        ("sleep", [night(DAY, sleepScores=[SECRET_NAME])], ("sleepScores",)),
+        ("hrv", {SECRET_NAME: []}, ("hrvSummaries",)),
+        ("resting_heart_rate", {"restingHeartRate": SECRET_NAME}, ("restingHeartRate",)),
+        (
+            "summary_resting",
+            {"data": [{"heartRate": {"restingValue": SECRET_NAME}}]},
+            ("data", "heartRate", "restingValue"),
+        ),
+        # Not one field, but the whole answer.
+        ("sleep", {SECRET_NAME: 7}, ()),
+    ],
+)
+def test_an_answer_that_does_not_fit_says_which_fields(
+    name: str, body: object, fields: tuple[str, ...]
+) -> None:
+    with pytest.raises(GarminError) as raised:
+        READS[name][0](Data(ok(body)).reads)
+
+    assert raised.value.fields == fields
+    assert str(raised.value) == "Garmin: other, HTTP 200"
+    assert SECRET_NAME not in repr(vars(raised.value))
+    assert raised.value.__context__ is None
+
+
+def test_a_failure_that_is_no_misfit_names_no_field() -> None:
+    assert GarminError("rate_limited", 429).fields == ()
 
 
 def test_a_file_comes_as_it_was_sent() -> None:
@@ -610,7 +709,7 @@ def test_nothing_secret_is_logged(name: str, caplog: pytest.LogCaptureFixture) -
     read, reply, *_ = READS[name]
     if name == "activities":
         reply = lambda: ok([listed(1)])  # noqa: E731
-    data = Data(reply())
+    data = Data(reply(), ok([]))
 
     with caplog.at_level(logging.DEBUG):
         read(data.reads)
@@ -630,13 +729,11 @@ def test_a_token_that_cannot_be_sent_is_not_told() -> None:
 
 
 def test_requests_are_a_second_apart() -> None:
-    full = [listed(number) for number in range(20)]
-
-    data = Data(ok(full), ok(full), ok([]), takes=0.25)
+    data = listing([listed(1)], [listed(2)], takes=0.25)
     data.reads.activities(DAY, LAST)
     assert data.clock.waits == [0.75, 0.75]
 
     # A request that took the second itself leaves nothing to wait for.
-    slow = Data(ok(full), ok([]), takes=1.5)
+    slow = listing([listed(1)], takes=1.5)
     slow.reads.activities(DAY, LAST)
     assert slow.clock.waits == []

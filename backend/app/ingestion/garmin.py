@@ -134,12 +134,16 @@ type ErrorKind = Literal["unauthorized", "rate_limited", "unreachable", "too_lar
 class GarminError(Exception):
     """A read that gave nothing usable. It says its kind and the status, and nothing else."""
 
-    def __init__(self, kind: ErrorKind, status_code: int | None) -> None:
+    def __init__(
+        self, kind: ErrorKind, status_code: int | None, fields: tuple[str, ...] = ()
+    ) -> None:
         answered = "no answer" if status_code is None else f"HTTP {status_code}"
         super().__init__(f"Garmin: {kind}, {answered}")
         self.kind: ErrorKind = kind
         # None when nothing was answered.
         self.status_code = status_code
+        # Garmin's names of the fields that did not fit, where an answer did not. Never a value.
+        self.fields = fields
 
 
 @dataclass(frozen=True)
@@ -246,7 +250,7 @@ _SLEEP_DAYS = 31
 _HRV_DAYS = 28
 _SUMMARY_DAYS = 28
 
-# A thousand workouts in one read is a list that does not end.
+# Fifty pages in one read is a list that does not end.
 _MOST_PAGES = 50
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -306,8 +310,12 @@ class GarminReads:
 
         One without an id or a start is left out. One that a late upload pushed from a page
         onto the next is listed once.
+
+        The end is an empty page, or one with nothing new. A short page is not one: whether
+        legs count toward the limit is not known.
         """
         found: dict[int, ListedActivity] = {}
+        seen: set[int] = set()
         for page in range(_MOST_PAGES):
             params = {
                 "startDate": first.isoformat(),
@@ -317,12 +325,14 @@ class GarminReads:
                 "excludeChildren": "false",
             }
             items = self._read(_LIST, "/activitylist-service/activities/search/activities", params)
+            ids = {item.activityId for item in items or [] if item.activityId is not None}
+            if items is None or ids <= seen:
+                return list(found.values())
+            seen |= ids
             for item in items:
                 listed = _listed(item)
                 if listed is not None:
                     found.setdefault(listed.garmin_id, listed)
-            if len(items) < self.PAGE:
-                return list(found.values())
         raise GarminError("other", 200)
 
     def activity_file(self, garmin_id: int) -> bytes | None:
@@ -343,7 +353,7 @@ class GarminReads:
                 scores=_scores(night.sleepScores),
             )
             for start, end in _pieces(first, last, _SLEEP_DAYS)
-            for night in self._read(_NIGHTS, path, _between(start, end))
+            for night in self._read(_NIGHTS, path, _between(start, end)) or []
             if night.calendarDate is not None
         }
 
@@ -351,10 +361,10 @@ class GarminReads:
         """The nights with an HRV in the days, both included, by Garmin's calendar date."""
         found: dict[date, HrvNight] = {}
         for start, end in _pieces(first, last, _HRV_DAYS):
-            body = self._get(f"/hrv-service/hrv/daily/{start}/{end}", nothing=204)
-            if body is None:
+            answer = self._read(_HRV, f"/hrv-service/hrv/daily/{start}/{end}")
+            if answer is None:
                 continue
-            for night in _parse(_HRV, body).hrvSummaries or []:
+            for night in answer.hrvSummaries or []:
                 if night.calendarDate is not None:
                     found[night.calendarDate] = HrvNight(
                         last_night_avg=night.lastNightAvg,
@@ -366,7 +376,8 @@ class GarminReads:
     def resting_heart_rate(self, day: date) -> int | None:
         """One day's resting heart rate, None when Garmin has none."""
         path = "/wellness-service/wellness/dailyHeartRate"
-        return self._read(_HEART_RATE, path, {"date": day.isoformat()}).restingHeartRate
+        answer = self._read(_HEART_RATE, path, {"date": day.isoformat()})
+        return None if answer is None else answer.restingHeartRate
 
     def summary_resting(self, first: date, last: date) -> dict[date, int]:
         """The resting heart rate of the daily summaries, for the days that have one.
@@ -375,18 +386,26 @@ class GarminReads:
         neither: `resting_heart_rate` is the one to trust.
         """
         path = "/usersummary-service/v2/dailysummaries"
+        answers = (
+            self._read(_SUMMARIES, path, _between(start, end))
+            for start, end in _pieces(first, last, _SUMMARY_DAYS)
+        )
         return {
             day.calendarDate: day.heartRate.restingValue
-            for start, end in _pieces(first, last, _SUMMARY_DAYS)
-            for day in self._read(_SUMMARIES, path, _between(start, end)).data or []
+            for answer in answers
+            if answer is not None
+            for day in answer.data or []
             if day.calendarDate is not None
             and day.heartRate is not None
             and day.heartRate.restingValue is not None
         }
 
-    def _read[T](self, shape: TypeAdapter[T], path: str, params: Mapping[str, str]) -> T:
-        # Never None: no status is named as nothing here.
-        return _parse(shape, self._get(path, params) or b"")
+    def _read[T](
+        self, shape: TypeAdapter[T], path: str, params: Mapping[str, str] | None = None
+    ) -> T | None:
+        """The answer in its shape; None for a 204, which says there is nothing."""
+        body = self._get(path, params, nothing=204)
+        return None if body is None else _parse(shape, body)
 
     def _get(
         self,
@@ -447,10 +466,12 @@ def _kind(status: int) -> ErrorKind:
 def _parse[T](shape: TypeAdapter[T], body: bytes) -> T:
     try:
         return shape.validate_json(body)
-    except ValidationError:
-        pass
+    except ValidationError as error:
+        # Of each place, only the names: no input, and no number of an item in a list.
+        places = error.errors(include_url=False, include_context=False, include_input=False)
+        fields = {part for place in places for part in place["loc"] if isinstance(part, str)}
     # Out here for the same reason as in `_get`: that error knows the body.
-    raise GarminError("other", 200)
+    raise GarminError("other", 200, tuple(sorted(fields)))
 
 
 def _listed(item: _Listed) -> ListedActivity | None:
