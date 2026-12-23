@@ -41,7 +41,6 @@ interface Chosen {
  */
 export function FilesSection() {
   const headingId = useId()
-  const inputId = useId()
   const client = useQueryClient()
   const [chosen, setChosen] = useState<Chosen[]>([])
   const lastId = useRef(0)
@@ -116,16 +115,17 @@ export function FilesSection() {
         Add a workout from a FIT file, such as one exported from Garmin Connect.
         The file itself is not kept, and neither is where you were.
       </p>
-      <div className={styles.field}>
-        <label htmlFor={inputId}>FIT files</label>
+      {/* The label is the button: the browser's own box would go on saying
+          that no file was chosen, since it is emptied after each choice. */}
+      <label className={`button ${styles.chooseFiles}`}>
+        Choose FIT files
         <input
-          id={inputId}
           type="file"
           multiple
-          className={styles.input}
+          className={styles.unseen}
           onChange={choose}
         />
-      </div>
+      </label>
       {chosen.length > 0 && (
         <ul className={styles.files}>
           {chosen.map((one) => (

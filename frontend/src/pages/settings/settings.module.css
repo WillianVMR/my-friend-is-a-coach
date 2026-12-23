@@ -1148,6 +1148,25 @@
 
 /* --- the files ------------------------------------------------------------ */
 
+/*
+ * The button is the label of the chooser, which is out of sight inside it, so
+ * that taking the focus moves nothing on the page. The label shows the focus.
+ */
+.chooseFiles {
+  position: relative;
+  display: inline-block;
+}
+
+.chooseFiles input {
+  top: 0;
+  left: 0;
+}
+
+.chooseFiles:has(input:focus-visible) {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
 /* The files chosen, one under another, each with what became of it. */
 .files {
   margin: 1rem 0 0;

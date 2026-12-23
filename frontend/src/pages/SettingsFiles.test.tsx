@@ -68,7 +68,7 @@ async function open(answer: () => Response | Promise<Response> = json(ADDED)) {
 const file = (name: string, bytes = name) => new File([bytes], name)
 
 const chooser = (section: HTMLElement) =>
-  within(section).getByLabelText<HTMLInputElement>('FIT files')
+  within(section).getByLabelText<HTMLInputElement>('Choose FIT files')
 
 const choose = (section: HTMLElement, ...files: File[]) =>
   userEvent.upload(chooser(section), files)
