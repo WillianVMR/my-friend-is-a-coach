@@ -325,7 +325,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
           <p>
             {recording.pace === null
               ? words.pointsWithHighest(pointSeconds)
-              : words.pointsWithFastest(pointSeconds)}
+              : recording.heart_rate === null
+                ? words.pointsWithFastest(pointSeconds)
+                : words.pointsWithBoth(pointSeconds)}
           </p>
         )}
         <p>{words.breaks}</p>

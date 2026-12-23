@@ -193,9 +193,17 @@ describe('a recording that is drawn', () => {
     })
     expect(
       within(recording).getByText(
-        'Each point of the charts stands for 5 seconds: its average, and the fastest as the fainter line.',
+        'Each point of the charts stands for 5 seconds: its average, and as the fainter line the fastest pace and the highest heart rate.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says only the fastest of a run with no heart rate', async () => {
+    openWith({ ...RUN, heart_rate: null }, activityRunExample)
+
+    expect(await screen.findByText(POINTS_NOTE)).toHaveTextContent(
+      'Each point of the charts stands for 5 seconds: its average, and the fastest as the fainter line.',
+    )
   })
 
   it('writes a pace axis in steps of a clock, not flattened by a stop', async () => {

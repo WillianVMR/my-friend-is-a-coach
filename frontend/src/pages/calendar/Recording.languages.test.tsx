@@ -54,6 +54,7 @@ const SAID = [
     ],
     run: [
       'Cada ponto dos gráficos representa 1 segundo: a média e, na linha mais clara, o mais rápido.',
+      'Cada ponto dos gráficos representa 5 segundos: a média e, na linha mais clara, o ritmo mais rápido e a frequência cardíaca mais alta.',
       'mais rápido 3:58/km',
       'Ritmo mais rápido',
     ],
@@ -91,6 +92,7 @@ const SAID = [
     ],
     run: [
       'Cada punto de los gráficos representa 1 segundo: la media y, en la línea más clara, el más rápido.',
+      'Cada punto de los gráficos representa 5 segundos: la media y, en la línea más clara, el ritmo más rápido y la frecuencia cardíaca más alta.',
       'más rápido 3:58/km',
       'Ritmo más rápido',
     ],
@@ -141,6 +143,7 @@ it.each(SAID)('has the words of a run in $language', (said) => {
   const words = wordsNow(recordingWords)
   expect([
     words.pointsWithFastest(1),
+    words.pointsWithBoth(5),
     words.fastest('3:58/km'),
     words.fastestPace,
   ]).toEqual(said.run)

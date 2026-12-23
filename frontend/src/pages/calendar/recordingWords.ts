@@ -19,11 +19,13 @@ export const recordingWords = catalog({
     /** Read out in the place of a number that is not there. */
     noReading: 'no reading',
     momentShown: 'Moment shown in the charts',
-    /** How to read the charts, by what the fainter line is, if there is one. */
+    /** How to read the charts, by what the fainter lines are, if there are any. */
     pointsWithHighest: (seconds: number) =>
       `Each point of the charts stands for ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })}: its average, and the highest as the fainter line.`,
     pointsWithFastest: (seconds: number) =>
       `Each point of the charts stands for ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })}: its average, and the fastest as the fainter line.`,
+    pointsWithBoth: (seconds: number) =>
+      `Each point of the charts stands for ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })}: its average, and as the fainter line the fastest pace and the highest heart rate.`,
     breaks: 'A break in a line is a pause or a stretch with no reading.',
     hatched: 'Hatched stretches are flagged in the recording, listed below.',
     showTable: 'Show as table',
@@ -52,6 +54,8 @@ export const recordingWords = catalog({
       `Cada ponto dos gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: a média e, na linha mais clara, o valor mais alto.`,
     pointsWithFastest: (seconds) =>
       `Cada ponto dos gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: a média e, na linha mais clara, o mais rápido.`,
+    pointsWithBoth: (seconds) =>
+      `Cada ponto dos gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: a média e, na linha mais clara, o ritmo mais rápido e a frequência cardíaca mais alta.`,
     breaks: 'Uma interrupção na linha é uma pausa ou um trecho sem leitura.',
     hatched:
       'Os trechos hachurados estão sinalizados no registro, listados abaixo.',
@@ -80,6 +84,8 @@ export const recordingWords = catalog({
       `Cada punto de los gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: la media y, en la línea más clara, el valor más alto.`,
     pointsWithFastest: (seconds) =>
       `Cada punto de los gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: la media y, en la línea más clara, el más rápido.`,
+    pointsWithBoth: (seconds) =>
+      `Cada punto de los gráficos representa ${seconds} ${plural(seconds, { one: 'segundo', other: 'segundos' })}: la media y, en la línea más clara, el ritmo más rápido y la frecuencia cardíaca más alta.`,
     breaks: 'Un corte en la línea es una pausa o un tramo sin lectura.',
     hatched:
       'Los tramos rayados están señalados en el registro, listados abajo.',
