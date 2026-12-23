@@ -24,9 +24,9 @@ export const loginWords = catalog({
     password: 'Senha',
     logIn: 'Entrar',
     wrong: 'Nome ou senha incorretos.',
-    tooMany: 'Tentativas demais. Tente de novo mais tarde.',
+    tooMany: 'Muitas tentativas. Tente de novo mais tarde.',
     tooManyFor: (minutes) =>
-      `Tentativas demais. Tente de novo em ${minutes} ${plural(minutes, { one: 'minuto', other: 'minutos' })}.`,
+      `Muitas tentativas. Tente de novo em ${minutes} ${plural(minutes, { one: 'minuto', other: 'minutos' })}.`,
     unreachable:
       'Não foi possível conectar ao servidor. Ele pode estar iniciando; tente de novo em um minuto.',
     notKept:

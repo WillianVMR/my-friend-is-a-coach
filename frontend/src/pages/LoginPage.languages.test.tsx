@@ -44,9 +44,9 @@ const LANGUAGES = [
     password: 'Senha',
     logIn: 'Entrar',
     wrong: 'Nome ou senha incorretos.',
-    later: 'Tentativas demais. Tente de novo mais tarde.',
-    one: 'Tentativas demais. Tente de novo em 1 minuto.',
-    more: 'Tentativas demais. Tente de novo em 10 minutos.',
+    later: 'Muitas tentativas. Tente de novo mais tarde.',
+    one: 'Muitas tentativas. Tente de novo em 1 minuto.',
+    more: 'Muitas tentativas. Tente de novo em 10 minutos.',
     unreachable:
       'Não foi possível conectar ao servidor. Ele pode estar iniciando; tente de novo em um minuto.',
     notKept:
