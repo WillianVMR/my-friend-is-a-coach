@@ -34,6 +34,7 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
+import { weekBarsRoutes } from '../test/statistics'
 
 /** The Thresholds section of the Settings screen (spec 3.1 and 4.4). Every value is made up. */
 
@@ -1000,6 +1001,7 @@ describe('the other screens after a confirmation', () => {
   const RIDE = '/api/v1/activities/019ab2c0-0000-7000-8000-000000000002'
   const SCREENS = {
     [`GET ${STATS_LOAD}`]: json(loadExample),
+    ...weekBarsRoutes,
     'GET /api/v1/stats/power-curve': json(powerCurveExample),
     'GET /api/v1/stats/data-check': json(dataCheckExample),
     'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),

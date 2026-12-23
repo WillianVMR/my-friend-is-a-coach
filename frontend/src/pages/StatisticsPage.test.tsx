@@ -13,6 +13,7 @@ import {
 import { loadDays } from '../test/payloads'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
+import { weekBarsRoutes } from '../test/statistics'
 
 const ME = 'GET /api/v1/auth/me'
 const LOAD = 'GET /api/v1/stats/load?sport=all'
@@ -40,6 +41,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [LOAD]: json(loadExample),
+    ...weekBarsRoutes,
     [POWER_CURVE]: json(powerCurveExample),
     [DATA_CHECK]: json(dataCheckExample),
     [CURVE_CHECK]: json(curveCheckExample),
@@ -640,17 +642,19 @@ describe('the group of the data checks', () => {
     '/api/v1/athlete/thresholds',
     '/api/v1/stats/load?sport=all',
     '/api/v1/stats/power-curve',
+    '/api/v1/stats/volume?weeks=12',
   ]
   const CHECKS = [
     '/api/v1/stats/data-check',
     '/api/v1/stats/data-check/power-curve',
   ]
 
-  /** The three charts, each with its answer. */
+  /** The charts, each with its answer. */
   async function chartsDrawn() {
     for (const name of [
       'Thresholds over time',
       'Fitness, fatigue and form',
+      'Volume',
       'Power curve',
     ]) {
       const section = await screen.findByRole('region', { name })
@@ -663,6 +667,7 @@ describe('the group of the data checks', () => {
     const calls = stubBackend({
       [ME]: loggedIn,
       [LOAD]: json(loadExample),
+      ...weekBarsRoutes,
       [POWER_CURVE]: json(powerCurveExample),
       [THRESHOLDS]: json(thresholdsExample),
     })
@@ -682,6 +687,7 @@ describe('the group of the data checks', () => {
     ).toEqual([
       'Thresholds over time',
       'Fitness, fatigue and form',
+      'Volume',
       'Power curve',
       'Data checks',
     ])

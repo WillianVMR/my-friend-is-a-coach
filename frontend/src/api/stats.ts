@@ -8,6 +8,7 @@ import type {
   PowerCurve,
   PowerCurveCheck,
   SeriesName,
+  Volume,
 } from './types'
 
 /**
@@ -41,6 +42,9 @@ export type {
   RidesCheck,
   RunsAndSwimsCheck,
   SeriesName,
+  Volume,
+  VolumeSport,
+  VolumeWeek,
   WindowCurve,
 } from './types'
 
@@ -53,6 +57,22 @@ export function useLoadSeries(
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<LoadSeries>(`/api/v1/stats/load?sport=${sport}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** The hours and the load of the last `weeks` weeks, by sport; the last one holds today. */
+export function useVolume(
+  weeks: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'volume', weeks],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<Volume>(`/api/v1/stats/volume?weeks=${weeks}`),
         signal,
       ),
     ...options,

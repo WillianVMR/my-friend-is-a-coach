@@ -22,6 +22,7 @@ import {
   thresholdsExample,
 } from '../../test/examples'
 import { renderApp } from '../../test/render'
+import { weekBarsRoutes } from '../../test/statistics'
 import { onAPhone } from '../../test/viewport'
 
 /**
@@ -44,6 +45,7 @@ const HEALTH = 'GET /health'
 const STATISTICS = {
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  ...weekBarsRoutes,
   'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
   'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
   'GET /api/v1/stats/data-check/power-curve': () =>
