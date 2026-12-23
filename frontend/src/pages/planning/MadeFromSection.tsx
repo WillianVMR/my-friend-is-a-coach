@@ -5,18 +5,21 @@ import type {
   StoredPlan,
 } from '../../api/types'
 import {
-  formatDateTime,
   formatDay,
   formatHeartRate,
   formatNumber,
   formatPace,
   formatWatts,
 } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { plannedSessionWords } from '../calendar/plannedSessionWords'
+import { madeFromWords } from './madeFromWords'
 import styles from './planning.module.css'
+import { madeForDistanceWords } from './planWords'
 import { SECTIONS, sectionName } from './sections'
 import own from './report.module.css'
-import { levelsInWords } from './reportWords'
-import { MADE_FOR_DISTANCE } from './words'
+import { levelsInWordsNow } from './reportWords'
 
 /**
  * What the newest plan was made from, as its copy of the inputs holds it
@@ -34,11 +37,14 @@ import { MADE_FOR_DISTANCE } from './words'
  */
 export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
+  const words = useWords(madeFromWords)
+  const { thresholdPace } = useWords(plannedSessionWords)
+  const distances = useWords(madeForDistanceWords)
   const { made_from: from } = plan
   const bikeAlone = from.threshold_pace === null && from.css === null
   const figures = [
-    { name: 'Made on', value: formatDay(plan.made_on) },
-    { name: 'Methodology', value: methodologyInWords(plan.methodology) },
+    { name: words.madeOn, value: formatDay(plan.made_on) },
+    { name: words.methodology, value: methodologyInWords(plan.methodology) },
     // The week's thresholds of the plan's sports: the bike's FTP and LTHR
     // when the plan has an FTP, the run's threshold pace and the swim's CSS when it
     // holds them. A row is chosen by whether the server gave a value.
@@ -48,14 +54,15 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
           { name: 'FTP', value: formatWatts(from.ftp) },
           {
             name: 'LTHR',
-            value: from.lthr === null ? 'None' : formatHeartRate(from.lthr),
+            value:
+              from.lthr === null ? words.noLthr : formatHeartRate(from.lthr),
           },
         ]),
     ...(from.threshold_pace === null
       ? []
       : [
           {
-            name: 'Threshold pace',
+            name: thresholdPace,
             value: `${formatPace(from.threshold_pace)}/km`,
           },
         ]),
@@ -66,17 +73,17 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
     // week's thresholds hold it (the Norwegian step of stage 3).
     ...(from.run_lthr === null
       ? []
-      : [{ name: "Run's LTHR", value: formatHeartRate(from.run_lthr) }]),
-    { name: 'Reference load', value: formatNumber(from.reference_load) },
+      : [{ name: words.runLthr, value: formatHeartRate(from.run_lthr) }]),
+    { name: words.referenceLoad, value: formatNumber(from.reference_load) },
     // The fitness on the Sunday before the plan's week, as the server worked
     // it out; the series' last day is another day, said on its own row.
-    { name: 'Fitness before the week', value: formatNumber(from.fitness) },
+    { name: words.fitnessBefore, value: formatNumber(from.fitness) },
     {
       // The series of the plan's sports added up; a bike plan's is the bike's.
-      name: bikeAlone ? 'Bike series up to' : 'Series up to',
+      name: bikeAlone ? words.bikeSeriesUpTo : words.seriesUpTo,
       value:
         from.series_last_day === null
-          ? 'No series'
+          ? words.noSeries
           : formatDay(from.series_last_day),
     },
   ]
@@ -90,7 +97,7 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('made-from')}
       </h2>
-      <div role="group" aria-label="What the plan was made from">
+      <div role="group" aria-label={words.whatFrom}>
         <dl className={styles.madeFrom}>
           {figures.map(({ name, value }) => (
             <div key={name} className={styles.madeFromRow}>
@@ -102,15 +109,10 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
       </div>
       {/* The format whose key sessions the plan took, as the server says it. */}
       {from.distance !== null && (
-        <p className={styles.madeFromApplied}>
-          {MADE_FOR_DISTANCE[from.distance]}
-        </p>
+        <p className={styles.madeFromApplied}>{distances[from.distance]}</p>
       )}
       {from.thresholds_applied && (
-        <p className={styles.madeFromApplied}>
-          The thresholds are the ones applied to this week since the plan was
-          made.
-        </p>
+        <p className={styles.madeFromApplied}>{words.thresholdsApplied}</p>
       )}
       {from.adaptation !== null && (
         <RulesChanged adaptation={from.adaptation} />
@@ -121,11 +123,12 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
 
 /** The methodology by its name, or by its id once it is no longer installed. */
 function methodologyInWords(methodology: PlanMethodology): string {
+  const words = wordsNow(madeFromWords)
   if (!methodology.installed || methodology.name === null) {
-    return `${methodology.id}. It is no longer installed.`
+    return words.notInstalled(methodology.id)
   }
   return methodology.changed
-    ? `${methodology.name}. Its file has changed since the plan was made.`
+    ? words.fileChanged(methodology.name)
     : methodology.name
 }
 
@@ -135,19 +138,18 @@ function methodologyInWords(methodology: PlanMethodology): string {
  * template is named by the server's name for it, else by its id.
  */
 function RulesChanged({ adaptation }: { adaptation: MadeFromAdaptation }) {
+  const words = useWords(madeFromWords)
   const { report, changes } = adaptation
   return (
     <div>
-      <h3 className={own.subheading}>The weekly rules</h3>
+      <h3 className={own.subheading}>{words.weeklyRules}</h3>
       {report !== null && (
         <p className={styles.says}>
-          Confirmed from the report of the week of{' '}
-          {formatDay(report.week_start)}, written{' '}
-          {formatDateTime(report.made_at)}.
+          {words.confirmedFrom(report.week_start, report.made_at)}
         </p>
       )}
       {changes.length === 0 ? (
-        <p className={styles.says}>They changed nothing in this plan.</p>
+        <p className={styles.says}>{words.changedNothing}</p>
       ) : (
         <ul className={own.changes}>
           {changes.map((one) =>
@@ -155,7 +157,7 @@ function RulesChanged({ adaptation }: { adaptation: MadeFromAdaptation }) {
               <li key="basis">{one.sentence}</li>
             ) : (
               <li key={one.template_id}>
-                <span className={own.what}>{levelsInWords(one)}</span>{' '}
+                <span className={own.what}>{levelsInWordsNow(one)}</span>{' '}
                 {one.sentence}
               </li>
             ),
