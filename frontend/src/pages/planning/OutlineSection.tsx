@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { StoredPlan } from '../../api/types'
 import { formatDay, formatDays, formatNumber } from '../../format'
 import styles from './planning.module.css'
-import { SECTIONS } from './sections'
+import { SECTIONS, sectionName } from './sections'
 import {
   KIND_NAMES,
   laterEventInWords,
@@ -33,7 +33,7 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        {SECTIONS.outline.name}
+        {sectionName('outline')}
       </h2>
       <p className={styles.says}>
         {plan.event !== null
