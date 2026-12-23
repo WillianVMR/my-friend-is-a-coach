@@ -20,6 +20,7 @@ from app.ingestion.sync import reconcile
 from tests.accounts import whose
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
+from tests.ingestion.uploads import add_upload
 
 pytestmark = pytest.mark.db
 
@@ -212,6 +213,17 @@ def test_a_pool_swim_marked_deleted_is_passed_over(
 
 
 # --- bounded batches -------------------------------------------------------------------------
+
+
+def test_an_upload_is_never_asked_for(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [])
+    add_upload(engine, sport="swim", type="Swim")
+
+    assert fetch(engine, client) == LapsResult()
+
+    assert server.requests == []
 
 
 def test_a_batch_stops_at_its_swim_limit_and_says_what_is_left(

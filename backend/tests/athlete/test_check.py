@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.athlete import compute
@@ -52,6 +52,7 @@ from app.db.models import Activity, ActivityCurve, ActivityFlag, Athlete, DailyL
 from app.ingestion import schemas
 from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
+from app.ingestion.origin import FILE
 from tests.accounts import whose
 from tests.ingestion.fake import FakeIntervals
 
@@ -1571,6 +1572,105 @@ def test_the_days_compared_take_our_heart_rate_load_for_outdoor_rides_and_other_
 
     # Without a weighting every one brings Intervals.icu's 40: 160.
     assert (day.fitness, day.fatigue) == pytest.approx((160 * FITNESS_STEP, 160 * FATIGUE_STEP))
+
+
+# --- uploads, which Intervals.icu has no numbers of -------------------------------------------
+
+
+def add_uploads(session: Session, athlete: Athlete) -> None:
+    """A trainer ride, a run and an outdoor ride from files, each counting with a load of ours.
+
+    They are of the day before the first compared, so that one that entered the days would
+    move the warm-up too.
+    """
+    day = FIRST_DAY - timedelta(days=1)
+    kinds: list[dict[str, Any]] = [
+        {
+            "sport": "bike",
+            "type": "VirtualRide",
+            "indoor": True,
+            "measured_power": True,
+            "normalized_watts": 200.0,
+            "load": 100.0,
+            "load_ftp": 200,
+            "load_ftp_source": "ours",
+        },
+        {
+            "sport": "run",
+            "type": "Run",
+            "distance_m": 10000.0,
+            "grade_factor": 1.1,
+            "load": 80.0,
+            "load_pace": 300.0,
+            "load_pace_source": "ours",
+        },
+        {
+            "sport": "bike",
+            "type": "Ride",
+            "hr_time": at_beat(160),
+            "load": 100.0,
+            "load_lthr": LTHR,
+            "load_max_hr": MAX_HR,
+            "load_rest_hr": REST,
+            "load_hr_source": "ours",
+        },
+    ]
+    for place, kind in enumerate(kinds, start=1):
+        upload = Activity(
+            athlete_id=athlete.id,
+            origin=FILE,
+            origin_id=f"made-up:{place}",
+            start_time=datetime.combine(day, time(6 + place), tzinfo=UTC),
+            local_date=day,
+            raw={},
+            moving_seconds=3600,
+            model_version=compute.MODEL_VERSION,
+            **kind,
+        )
+        session.add(upload)
+        session.flush()
+        if kind["type"] == "VirtualRide":
+            session.add(
+                ActivityCurve(
+                    activity_id=upload.id, kind="power", durations=[5], best_values=[900.0]
+                )
+            )
+
+
+def test_uploads_change_nothing_of_what_is_compared(engine: Engine, athlete: Athlete) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "ride", on=FIRST_DAY, curve={5: 600.0})
+        add_paced(session, athlete, "run", **a_hilly_run())
+        add_hr(session, athlete, "outdoor", on=FIRST_DAY)
+        add_their_day(session, athlete, 0, 0.0, 0.0)
+        add_their_day(session, athlete, 95, *THEIRS_ON_DAY_90)
+    store_series(engine, 95)
+
+    def everything() -> dict[str, list[Any]]:
+        with Session(engine) as session:
+            of = whose(session)
+            return {
+                "rides": list(ride_comparisons(session, of)),
+                "runs and swims": list(paced_comparisons(session, of)),
+                "grade": list(grade_adjusted_comparisons(session, of)),
+                "heart rates": list(heart_rate_comparisons(session, of)),
+                "curves": list(ride_curves(session, of, curves(("ride", [600] * 5)))),
+                "days": list(day_comparisons(session, of)),
+            }
+
+    before = everything()
+    assert all(before.values())
+
+    with Session(engine) as session, session.begin():
+        add_uploads(session, athlete)
+    store_series(engine, 95)
+
+    assert everything() == before
+    with Session(engine) as session:
+        # The stored series, which the other screens show, does hold them.
+        first = session.scalars(select(func.min(DailyLoad.local_date))).one()
+    assert first == FIRST_DAY - timedelta(days=1)
 
 
 # --- the command -------------------------------------------------------------------------------

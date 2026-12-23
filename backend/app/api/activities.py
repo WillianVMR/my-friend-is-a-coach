@@ -1,4 +1,5 @@
-"""One completed activity: its detail, and the athlete's word on its copies (spec 4.1, 7.3, 16).
+"""One completed activity: its detail, the athlete's word on its copies, and the removal of
+an upload (spec 4.1, 7.3, 7.7, 16).
 
 The detail reads only stored columns: never the payload, which is large and
 holds more than a page shows. Every number is one the passes after a sync
@@ -6,10 +7,10 @@ stored (spec 8.9); nothing is worked out here. The planned session it carried
 out, and whether it is unplanned, are the matching's, as `app.api.matched` gives
 them (step 2 of stage 4).
 
-The one write is the athlete's choice about a recording and its copies. It is
-the first thing a screen writes to training data, and it is small on purpose:
-one row says what the athlete said, and the same passes that follow a sync
-work out what follows from it.
+The athlete's choice about a recording and its copies is small on purpose: one
+row says what the athlete said, and the same passes that follow a sync work out
+what follows from it. Removing is for an activity the athlete uploaded
+(`app.api.activity_files`) and never for one of Intervals.icu's.
 """
 
 import uuid
@@ -18,13 +19,14 @@ from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import athlete_id_of
 from app.api.matched import ActivityPlanned, activity_planned
 from app.api.sync import SYNC_RUNNING
-from app.athlete.compute import MODEL_VERSION
+from app.athlete.activity_load import wait_for_the_loads
+from app.athlete.compute import MODEL_VERSION, wait_for_the_numbers
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import PACED, Source, load_brought, run_paces
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
@@ -34,6 +36,7 @@ from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
 from app.ingestion.dedup import mark_duplicates, say
+from app.ingestion.origin import FILE, Origin
 from app.ingestion.sport import Sport
 from app.ingestion.sync import hold_the_sync_lock
 
@@ -43,6 +46,7 @@ router = APIRouter(
 
 # A fixed sentence: the frontend repeats it to the athlete.
 NOT_FOUND = "No such activity. It may be gone from Intervals.icu"
+FROM_INTERVALS = "This activity comes from Intervals.icu. Delete it there"
 
 
 class ActivityCopy(BaseModel):
@@ -73,8 +77,10 @@ class ActivityDetail(BaseModel):
     """One completed activity, as its own page shows it."""
 
     id: uuid.UUID
-    # The activity's id at Intervals.icu, to find it there.
-    intervals_id: str
+    # Where it came from: Intervals.icu, or a file the athlete uploaded.
+    origin: Origin
+    # The activity's id at Intervals.icu, to find it there. Null for an upload.
+    intervals_id: str | None
     # The athlete's time zone, to write the start in.
     timezone: str
     start_time: datetime
@@ -245,6 +251,49 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     return detail
 
 
+@router.delete(
+    "/{activity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        404: {"description": "No such activity is stored"},
+        409: {"description": "It comes from Intervals.icu, or a sync is running"},
+    },
+)
+def remove(activity_id: uuid.UUID, request: Request) -> None:
+    """Remove an activity the athlete uploaded, with its samples, laps and numbers.
+
+    For good: the file can be uploaded again. The copies are marked again and the daily
+    series is rebuilt before the answer. An activity of Intervals.icu's is only deleted
+    there, and the next sync says so here.
+    """
+    engine: Engine = request.app.state.engine
+    now = request.app.state.clock()
+    athlete_id = athlete_id_of(request)
+    if athlete_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    # The athlete's own; another athlete's is like one never stored.
+    there = select(Activity.origin).where(
+        Activity.id == activity_id,
+        Activity.athlete_id == athlete_id,
+        Activity.deleted_at.is_(None),
+    )
+    with Session(engine) as session, session.begin():
+        origin = session.scalar(there)
+        if origin is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+        if origin != FILE:
+            raise HTTPException(status.HTTP_409_CONFLICT, FROM_INTERVALS)
+        # As for a choice: a reconciliation would mark the copies from what it read before.
+        if not hold_the_sync_lock(session, athlete_id):
+            raise HTTPException(status.HTTP_409_CONFLICT, SYNC_RUNNING)
+        wait_for_the_numbers(session, athlete_id)
+        wait_for_the_loads(session, athlete_id)
+        # The database removes with it whatever hangs on it.
+        session.execute(delete(Activity).where(Activity.id == activity_id))
+        mark_duplicates(session, athlete_id)
+    rebuild_daily_load(engine, athlete_id, now=now, wait=True)
+
+
 def read_activity(
     session: Session,
     athlete: Athlete | None,
@@ -268,6 +317,7 @@ def read_activity(
             Athlete.timezone,
             Activity.athlete_id,
             Activity.id,
+            Activity.origin,
             Activity.intervals_id,
             Activity.start_time,
             Activity.local_date,
@@ -364,6 +414,8 @@ def read_activity(
     )
     return ActivityDetail(
         id=stored["id"],
+        # The table takes only the two.
+        origin=cast(Origin, stored["origin"]),
         intervals_id=stored["intervals_id"],
         timezone=stored["timezone"],
         # The same instant whatever time zone the database session answers in.

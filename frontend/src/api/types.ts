@@ -512,8 +512,8 @@ export type LoadSource = 'ours' | 'intervals'
 export interface CalendarActivity {
   /** Ours. A later choice about copies names an activity by it. */
   id: string
-  /** The activity's id at Intervals.icu, to find it there. */
-  intervals_id: string
+  /** The activity's id at Intervals.icu, to find it there. Null for an upload. */
+  intervals_id: string | null
   /** An instant, as ISO 8601 with a time zone. */
   start_time: string
   sport: Sport
@@ -761,11 +761,36 @@ export interface ActivityCopy {
   counts: boolean
 }
 
+/** One activity of an uploaded file, as it is stored now. */
+export interface StoredFromFile {
+  id: string
+  /** The day on the athlete's calendar, which is where the Calendar shows it. */
+  day: string
+  /** The name the activity types have at Intervals.icu, such as Ride. */
+  type: string
+  /** False when this very file was already here, and nothing was written for this one. */
+  created: boolean
+  /** False when another recording of the workout counts. */
+  counts: boolean
+}
+
+/** What an uploaded file became, one activity a sport, in the order they started. */
+export interface FileStored {
+  activities: StoredFromFile[]
+  /** Activities still without our numbers, which the next sync works out. */
+  numbers_pending: number
+}
+
+/** Where an activity came from: Intervals.icu, or a file the athlete uploaded. */
+export type ActivityOrigin = 'intervals' | 'file'
+
 /** One completed activity, as its own page shows it. */
 export interface ActivityDetail {
   id: string
-  /** The activity's id at Intervals.icu, to find it there. */
-  intervals_id: string
+  /** Where it came from: Intervals.icu, or a file the athlete uploaded. */
+  origin: ActivityOrigin
+  /** The activity's id at Intervals.icu, to find it there. Null for an upload. */
+  intervals_id: string | null
   /** The athlete's time zone, to write the start in. */
   timezone: string
   start_time: string

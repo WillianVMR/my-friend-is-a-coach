@@ -41,6 +41,7 @@ from app.adaptation.weekly import (
 )
 from app.api import (
     activities,
+    activity_files,
     adapt_week,
     adaptation,
     athlete,
@@ -138,12 +139,16 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity.json": activities.ActivityDetail,
     # A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5).
     "activity-run.json": activities.ActivityDetail,
+    # A ride read from a file the athlete uploaded, which Intervals.icu has not.
+    "activity-file.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
     "athlete-thresholds-css-from-test.json": athlete.CssFromTest,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
+    # A file of a ride and a run, whose run is another recording of one already here.
+    "file-stored.json": activity_files.FileStored,
     "goals.json": goals.Goals,
     "availability.json": availability.Availability,
     "availability-overrides.json": availability.Overrides,
@@ -235,6 +240,7 @@ def test_every_example_has_a_model() -> None:
         stats,
         calendar,
         activities,
+        activity_files,
         athlete,
         goals,
         availability,
@@ -265,10 +271,12 @@ def test_every_route_the_screens_read_has_an_example(
     assert answered <= set(MODELS.values())
 
 
-# The routes a screen reads that answer no JSON model, each for what it is: the delete of
-# a conversation answers 204 with no body, and a turn answers a stream of events, each
-# event's data with an example of its own (`test_each_event_of_a_turn_has_an_example`).
+# The routes a screen reads that answer no JSON model, each for what it is: the removal of
+# an upload and the delete of a conversation answer 204 with no body, and a turn answers a
+# stream of events, each event's data with an example of its own
+# (`test_each_event_of_a_turn_has_an_example`).
 ANSWER_NO_MODEL = {
+    ("DELETE", "/api/v1/activities/{activity_id}"),
     ("DELETE", "/api/v1/coach/conversations/{conversation_id}"),
     ("POST", "/api/v1/coach/conversations/{conversation_id}/messages"),
 }
@@ -291,14 +299,20 @@ def _named(route: APIRoute) -> tuple[str, str]:
 
 
 def test_the_routes_that_answer_no_model_are_these_and_answer_none() -> None:
-    routes = [route for route in coach.router.routes if isinstance(route, APIRoute)]
+    routes = [
+        route
+        for router in (activities.router, coach.router)
+        for route in router.routes
+        if isinstance(route, APIRoute)
+    ]
     by_name = {_named(route): route for route in routes}
 
     assert set(by_name) >= ANSWER_NO_MODEL
     for name in ANSWER_NO_MODEL:
         assert by_name[name].response_model is None, name
-    delete = by_name[("DELETE", "/api/v1/coach/conversations/{conversation_id}")]
-    assert delete.status_code == 204
+    for name, delete in by_name.items():
+        if name[0] == "DELETE":
+            assert delete.status_code == 204, name
     stream = by_name[("POST", "/api/v1/coach/conversations/{conversation_id}/messages")]
     assert "text/event-stream" in stream.responses[200]["content"]
 

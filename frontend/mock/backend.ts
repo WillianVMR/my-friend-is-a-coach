@@ -46,6 +46,7 @@ import type {
   Deletions,
   EditViolation,
   EventChanged,
+  FileStored,
   FlaggedStretch,
   GoalDiscipline,
   GoalMarker,
@@ -1380,6 +1381,38 @@ const EVENING_REPEATS: Invented = {
   ours: true,
 }
 
+/**
+ * A run added from its own file, which Intervals.icu has not: on the Friday
+ * three weeks before this one, where no scene plans anything. A file holds no
+ * name, and nothing of Intervals.icu's stands beside its load.
+ */
+const UPLOADED: Invented = {
+  at: '09:50',
+  sport: 'run',
+  type: 'Run',
+  name: null,
+  minutes: 50,
+  km: 9.2,
+  load: 46,
+  paced: { pace: 258, whose: 'ours', theirs: 0 },
+  indoor: false,
+  grade: 1.02,
+}
+
+/**
+ * A ride added from its own file in the evening of the same day, with no load:
+ * its page says what one needs.
+ */
+const UPLOADED_NO_LOAD: Invented = {
+  at: '20:40',
+  sport: 'bike',
+  type: 'GravelRide',
+  name: null,
+  minutes: 65,
+  km: 22.4,
+  load: null,
+}
+
 /** The same ride as the watch recorded it: the copy that is set aside. */
 const WATCH_COPY: Invented = {
   at: '09:04',
@@ -1390,6 +1423,17 @@ const WATCH_COPY: Invented = {
   km: 0,
   load: 58,
 }
+
+/** That copy as an upload, with nothing of Intervals.icu's. */
+const WATCH_COPY_UPLOADED: Invented = { ...WATCH_COPY, name: null, load: null }
+
+/** The one it is now: an upload once a file was added under `files=aside`. */
+let watchCopy = WATCH_COPY
+
+const UPLOADS = new Set([UPLOADED, UPLOADED_NO_LOAD, WATCH_COPY_UPLOADED])
+
+/** The uploads removed, by id, until a file is added or the stand-in restarts. */
+const removedUploads = new Set<string>()
 
 /** What was said about a recording, by its id. Forgotten when the stand-in restarts. */
 const said = new Map<string, { choice: CopyChoice; at: number }>()
@@ -1587,6 +1631,9 @@ function doneOn(
   if (day === daysAfter(mondayOf(dayBefore(0)), -12)) done.push(COMMUTE)
   if (day === daysAfter(mondayOf(dayBefore(0)), -14)) done.push(CUT_SHORT)
   if (day === daysAfter(mondayOf(dayBefore(0)), -9)) done.push(EVENING_REPEATS)
+  if (day === daysAfter(mondayOf(dayBefore(0)), -17)) {
+    done.push(UPLOADED, UPLOADED_NO_LOAD)
+  }
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
@@ -1614,8 +1661,8 @@ function doneOn(
   })
   if (twice) {
     cards.push({
-      one: WATCH_COPY,
-      card: card(day, number * 10 + 9, week, WATCH_COPY, {
+      one: watchCopy,
+      card: card(day, number * 10 + 9, week, watchCopy, {
         counts: false,
         group: number * 10,
       }),
@@ -1625,7 +1672,9 @@ function doneOn(
   // puts a copy set aside right after the one that counts. The ids keep the
   // slot each was invented in.
   cards.sort((a, b) => a.card.start_time.localeCompare(b.card.start_time))
-  return afterChoices(cards)
+  return afterChoices(
+    cards.filter(({ card: { id } }) => !removedUploads.has(id)),
+  )
 }
 
 const activitiesOn = (
@@ -1649,7 +1698,9 @@ function card(
   const vary = 0.9 + ((turn * 3) % 5) * 0.05
   return {
     id: inventedId(serial),
-    intervals_id: `i${9_200_000 + (serial % 100_000)}`,
+    intervals_id: UPLOADS.has(one)
+      ? null
+      : `i${9_200_000 + (serial % 100_000)}`,
     start_time: `${day}T${one.at}:00Z`,
     sport: one.sport,
     type: one.type,
@@ -2168,6 +2219,7 @@ function activity(
     }))
   return {
     id,
+    origin: 'intervals',
     intervals_id: listed.intervals_id,
     timezone: 'America/Sao_Paulo',
     start_time: listed.start_time,
@@ -2178,7 +2230,7 @@ function activity(
     // Intervals.icu says indoor or not for rides, and for little else.
     indoor:
       one.sport === 'bike'
-        ? one.type === 'VirtualRide' || one === WATCH_COPY
+        ? one.type === 'VirtualRide' || one === watchCopy
         : (one.indoor ?? null),
     device: deviceOf(one),
     moving_seconds: listed.seconds,
@@ -2230,6 +2282,12 @@ function activity(
     copies,
     flags: flagged(serial, one),
     ...plannedOf(id, day, planScene, sports, weighted, scene),
+    // An upload has nothing of Intervals.icu's.
+    ...(UPLOADS.has(one) && {
+      origin: 'file',
+      intervals_load: null,
+      intervals_pace_load: null,
+    }),
   }
 }
 
@@ -2287,6 +2345,7 @@ function plannedOf(
 
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
+const A_REMOVAL = /^DELETE \/api\/v1\/activities\/([^/]+)$/
 const A_GOAL = /^PUT \/api\/v1\/goals\/([^/]+)$/
 
 const NO_SUCH_ACTIVITY = {
@@ -2318,6 +2377,23 @@ function choose(
     return { status: 422, body: { detail: 'No such choice' } }
   }
   return { status: 200, body: activity(id, scene) }
+}
+
+/** Remove an upload; an activity of Intervals.icu's is only deleted there. */
+function removeUpload(
+  id: string,
+  files: FilesScene,
+): { status: number; body?: unknown } {
+  const found = activity(id, 'proposed')
+  if (found === undefined) return NO_SUCH_ACTIVITY
+  const refuse = (detail: string) => ({ status: 409, body: { detail } })
+  if (found.origin !== 'file') {
+    return refuse('This activity comes from Intervals.icu. Delete it there')
+  }
+  if (files === 'refused') return refuse('A sync is already running')
+  removedUploads.add(id)
+  said.delete(id)
+  return { status: 204 }
 }
 
 // --- thresholds ------------------------------------------------------------------------------
@@ -16749,6 +16825,64 @@ function keepKey(
   return { status: 200, body: connection(scene) }
 }
 
+/**
+ * Scenes of the Files section. Open Settings with one in the address,
+ * `/settings?files=slow`; it is read like `rides=` and goes with any of the
+ * other scenes. The file itself is never looked at. Adding one also brings
+ * back the uploads that were removed.
+ *
+ *   (none)    every file is the Calendar's uploaded run: added and counted
+ *   slow      the same after 3 seconds a file, with numbers left for the next
+ *             sync: choose several to see them wait
+ *   refused   the server's sentence for what is not a FIT file; on the page of
+ *             an upload, a removal refused while a sync runs
+ *   aside     added and not counted: the watch's copy of a ride recorded twice,
+ *             which is an upload from then on
+ */
+const FILES_SCENES = ['added', 'slow', 'refused', 'aside'] as const
+type FilesScene = (typeof FILES_SCENES)[number]
+const FILES_ROUTE = 'POST /api/v1/activities/files'
+const SLOW_FILE_MS = 3_000
+
+function filesSceneOf(referer: string | undefined): FilesScene {
+  if (referer === undefined) return 'added'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('files')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return FILES_SCENES.find((one) => one === asked) ?? 'added'
+}
+
+function addFile(scene: FilesScene): { status: number; body: unknown } {
+  if (scene === 'refused') {
+    return { status: 422, body: { detail: 'This is not a FIT file' } }
+  }
+  removedUploads.clear()
+  if (scene === 'aside') watchCopy = WATCH_COPY_UPLOADED
+  const which = scene === 'aside' ? watchCopy : UPLOADED
+  for (let ago = 0; ago < DAYS; ago += 1) {
+    const day = dayBefore(ago)
+    const found = doneOn(day).find((done) => done.one === which)
+    if (found === undefined) continue
+    const body: FileStored = {
+      activities: [
+        {
+          id: found.card.id,
+          day,
+          type: which.type,
+          created: true,
+          counts: scene !== 'aside',
+        },
+      ],
+      numbers_pending: scene === 'slow' ? 2 : 0,
+    }
+    return { status: 200, body }
+  }
+  return NO_SUCH_ACTIVITY
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -16760,6 +16894,7 @@ const SLOW = new Set([
   'POST /api/v1/adaptation/run',
   'POST /api/v1/publish/run',
   'POST /api/v1/publish/check',
+  FILES_ROUTE,
 ])
 const SLOW_MS = 900
 
@@ -16837,6 +16972,7 @@ function answer(
   swimScene: SwimScene,
   keyScene: KeyScene,
   garminScene: GarminScene,
+  filesScene: FilesScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -16912,6 +17048,8 @@ function answer(
   }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  const removal = A_REMOVAL.exec(route)
+  if (removal) return removeUpload(removal[1] ?? '', filesScene)
   const raceAsked = A_RACE_DAY.exec(route)
   if (raceAsked) return raceDay(decodeURIComponent(raceAsked[1] ?? ''))
   const changed = A_GOAL.exec(route)
@@ -16993,6 +17131,8 @@ function answer(
         status: 200,
         body: syncStatus(history, connection(keyScene).connected, garminScene),
       }
+    case FILES_ROUTE:
+      return addFile(filesScene)
     case 'POST /api/v1/sync/run':
       return syncRun(history)
     case 'POST /api/v1/sync/backfill': {
@@ -17207,6 +17347,7 @@ export function mockBackend(): Plugin {
             swimSceneOf(request.headers.referer),
             keySceneOf(request.headers.referer),
             garminSceneOf(request.headers.referer),
+            filesSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()
@@ -17237,6 +17378,11 @@ export function mockBackend(): Plugin {
           } else if (read && server === 'slow') {
             setTimeout(send, SLOW_SERVER_MS)
           } else if (
+            route === FILES_ROUTE &&
+            filesSceneOf(request.headers.referer) === 'slow'
+          ) {
+            setTimeout(send, SLOW_FILE_MS)
+          } else if (
             SLOW.has(route) ||
             A_DRAFT_GENERATE.test(route) ||
             A_SESSIONS_DRAFT_USE.test(route) ||
@@ -17249,6 +17395,12 @@ export function mockBackend(): Plugin {
         }
         if (method !== 'POST' && method !== 'PUT') {
           reply(undefined)
+          return
+        }
+        // A file is read to its end and dropped.
+        if (`${method} ${url.pathname}` === FILES_ROUTE) {
+          request.on('end', () => reply(undefined))
+          request.resume()
           return
         }
         // A write may say something: a choice about copies does, an event, a

@@ -4,6 +4,7 @@ import titles from './Screen.module.css'
 import { AvailabilitySection } from './settings/AvailabilitySection'
 import { CoachSection } from './settings/CoachSection'
 import { DestinationsSection } from './settings/DestinationsSection'
+import { FilesSection } from './settings/FilesSection'
 import { GoalSection } from './settings/GoalSection'
 import { IntervalsSection } from './settings/IntervalsSection'
 import { MethodologySection } from './settings/MethodologySection'
@@ -18,11 +19,11 @@ const IDS = SECTIONS.map((section) => section.id)
 
 /**
  * What the application is set up with (spec 4.4). So far that is the
- * connection to Intervals.icu, the athlete's profile (the sports practiced
- * and the time zone), their thresholds, their goal, when
- * they can train, their preferences for the plan, its methodology, the coach
- * and where the published workouts go from Intervals.icu; and, above them, what is
- * still missing before a week can be generated.
+ * connection to Intervals.icu, the workouts added from files, the athlete's
+ * profile (the sports practiced and the time zone), their thresholds, their
+ * goal, when they can train, their preferences for the plan, its methodology,
+ * the coach and where the published workouts go from Intervals.icu; and, above
+ * them, what is still missing before a week can be generated.
  */
 export function SettingsPage() {
   useArrival(IDS)
@@ -32,6 +33,7 @@ export function SettingsPage() {
       <OnThisPage sections={SECTIONS} className={styles.onThisPage} />
       <StillMissing />
       <IntervalsSection />
+      <FilesSection />
       <ProfileSection />
       <ThresholdsSection />
       <GoalSection />

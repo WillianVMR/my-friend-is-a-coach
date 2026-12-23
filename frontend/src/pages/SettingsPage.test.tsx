@@ -115,6 +115,7 @@ describe('the links to the sections', () => {
 
     expect(links.map((link) => link.textContent)).toEqual([
       'Intervals.icu',
+      'Files',
       'Profile',
       'Thresholds',
       'Goal',
@@ -134,6 +135,7 @@ describe('the links to the sections', () => {
     }
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '#intervals',
+      '#files',
       '#profile',
       '#thresholds',
       '#goal',

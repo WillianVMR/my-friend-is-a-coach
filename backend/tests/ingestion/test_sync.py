@@ -23,6 +23,7 @@ from tests.accounts import whose
 from tests.conftest import alembic_config
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
+from tests.ingestion.uploads import add_upload
 
 pytestmark = pytest.mark.db
 
@@ -1215,6 +1216,57 @@ def test_a_second_sync_after_a_silence_writes_nothing(
     assert after == before
 
 
+# --- uploads, which Intervals.icu knows nothing about -----------------------------------------
+
+
+def test_an_empty_reply_marks_no_upload_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    sync(engine, client)
+    upload = add_upload(engine)
+
+    serve(server, [], [])
+    result = sync(engine, client)
+
+    assert result.activities_deleted == 0
+    with Session(engine) as session:
+        assert session.get_one(Activity, upload).deleted_at is None
+
+
+def test_a_reply_without_it_marks_no_upload_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    upload = add_upload(engine)
+
+    serve(server, [payloads.OUTDOOR_RIDE], [])
+    result = sync(engine, client)
+
+    # The ride that is gone from Intervals.icu, and not the upload beside it.
+    assert result == SyncResult(activities_deleted=1, activities_unchanged=1)
+    assert activity(engine, "i100001").deleted_at == NOW
+    with Session(engine) as session:
+        assert session.get_one(Activity, upload).deleted_at is None
+
+
+def test_an_import_does_not_count_uploads_among_the_gone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    sync(engine, client)
+    upload = add_upload(engine)
+
+    # Told to accept none, it refuses over a single activity gone.
+    serve(server, [], [])
+    result = backfill(engine, client)
+
+    assert result == SyncResult()
+    with Session(engine) as session:
+        assert session.get_one(Activity, upload).deleted_at is None
+
+
 # --- streams follow the activity --------------------------------------------------------------
 
 STREAMS_READ_AT = datetime(2026, 11, 22, 16, 0, tzinfo=UTC)
@@ -1861,7 +1913,7 @@ def counted(engine: Engine) -> set[str]:
         return set(session.scalars(select(Activity.intervals_id).where(Activity.counts)))
 
 
-def versions(engine: Engine) -> dict[str, datetime]:
+def versions(engine: Engine) -> dict[str | None, datetime]:
     with Session(engine) as session:
         return dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
 

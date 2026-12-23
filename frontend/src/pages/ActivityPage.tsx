@@ -33,7 +33,9 @@ import {
 import { PlannedAs } from './calendar/Matched'
 import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
+import { RemoveUpload } from './calendar/RemoveUpload'
 import { sharedCalendarWords } from './calendar/sharedCalendarWords'
+import { uploadWords } from './calendar/uploadWords'
 import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
 
@@ -121,6 +123,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
   const shared = useWords(sharedCalendarWords)
   const { unplanned } = useWords(unpairedWords)
   const { settings } = useWords(frameWords)
+  const { fromAFile, noLoad } = useWords(uploadWords)
+  const uploaded = activity.origin === 'file'
   const othersId = useId()
   const flaggedId = useId()
   const what = [
@@ -140,6 +144,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
     <>
       <h1 className={titles.title}>{activity.name ?? shared.untitled}</h1>
       <p className={styles.what}>{what}</p>
+      {uploaded && <p className={styles.from}>{fromAFile}</p>}
       <AskAboutThis
         workout={{
           kind: 'activity',
@@ -179,6 +184,9 @@ function Detail({ activity }: { activity: ActivityDetail }) {
             </div>
           ))}
         </dl>
+        {uploaded && hasNoLoad(activity) && (
+          <p className={styles.note}>{noLoad}</p>
+        )}
         {loadsOnTwoFtps(activity) && (
           <p className={styles.note}>{words.twoFtps}</p>
         )}
@@ -233,15 +241,19 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       <WhichCounts activity={activity} />
 
-      <p className={styles.out}>
-        <a
-          href={`https://intervals.icu/activities/${encodeURIComponent(activity.intervals_id)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {words.openAtIntervals}
-        </a>
-      </p>
+      {uploaded && <RemoveUpload key={activity.id} activity={activity} />}
+
+      {activity.intervals_id !== null && (
+        <p className={styles.out}>
+          <a
+            href={`https://intervals.icu/activities/${encodeURIComponent(activity.intervals_id)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {words.openAtIntervals}
+          </a>
+        </p>
+      )}
     </>
   )
 }
@@ -429,6 +441,15 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
 function whose(source: 'ours' | 'intervals' | null, yours: string): string {
   if (source === null) return ''
   return source === 'ours' ? yours : wordsNow(sharedCalendarWords).fromIntervals
+}
+
+/** Whether the page shows no load at all: none it brings, and none of ours that is not counted. */
+function hasNoLoad(activity: ActivityDetail): boolean {
+  return (
+    activity.load === null &&
+    activity.pace_load === null &&
+    activity.hr_load === null
+  )
 }
 
 /**

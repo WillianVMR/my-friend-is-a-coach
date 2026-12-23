@@ -8,6 +8,7 @@ import { itIs } from '../test/clock'
 import {
   intervalsConnectionExample,
   activityExample,
+  activityFileExample,
   activityRunExample,
   availabilityExample,
   availabilityOverridesExample,
@@ -769,6 +770,20 @@ describe('the ways out of the page of an activity', () => {
     expect(
       await screen.findByRole('link', { name: 'Open at Intervals.icu' }),
     ).toHaveAttribute('href', 'https://intervals.icu/activities/i9100002')
+  })
+
+  it('leads nowhere at Intervals.icu from an upload, which it has not', async () => {
+    backend({
+      [`GET /api/v1/activities/${activityFileExample.id}`]:
+        json(activityFileExample),
+    })
+
+    renderApp(`/calendar/activity/${activityFileExample.id}`)
+
+    await numbers()
+    expect(
+      screen.queryByRole('link', { name: 'Open at Intervals.icu' }),
+    ).toBeNull()
   })
 
   it('keeps the Calendar marked in the navigation', async () => {

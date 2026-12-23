@@ -22,6 +22,7 @@ import type {
   DataCheck,
   DeletionsRefused,
   EditOptions,
+  FileStored,
   Goals,
   IntervalsConnection,
   IntervalsThresholds,
@@ -50,6 +51,7 @@ import type {
   WeekBriefOptions,
   WeekHistory,
 } from '../api/types'
+import activityFile from './examples/activity-file.json'
 import activityRun from './examples/activity-run.json'
 import activity from './examples/activity.json'
 import adaptationPlanning from './examples/adaptation-planning.json'
@@ -82,6 +84,7 @@ import coach from './examples/coach.json'
 import commandsApply from './examples/commands-apply.json'
 import commandsOptions from './examples/commands-options.json'
 import commandsPreview from './examples/commands-preview.json'
+import fileStored from './examples/file-stored.json'
 import goals from './examples/goals.json'
 import intervalsConnection from './examples/intervals-connection.json'
 import language from './examples/language.json'
@@ -148,6 +151,8 @@ const checkedSyncRefused: AsJson<DeletionsRefused> = syncRefused
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
+const checkedActivityFile: AsJson<ActivityDetail> = activityFile
+const checkedFileStored: AsJson<FileStored> = fileStored
 const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
 const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
@@ -222,6 +227,10 @@ export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
 /** A run outdoors, with its pace and its grade-adjusted pace (step A1 of stage 5). */
 export const activityRunExample = checkedActivityRun as ActivityDetail
+/** An outdoor ride read from a file the athlete uploaded, which Intervals.icu has not. */
+export const activityFileExample = checkedActivityFile as ActivityDetail
+/** What a file of a ride and a run became, the run being another recording of one here. */
+export const fileStoredExample = checkedFileStored as FileStored
 export const profileExample = checkedProfile as Profile
 export const thresholdsExample = checkedThresholds as Thresholds
 export const thresholdsConfirmedExample =

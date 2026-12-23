@@ -35,9 +35,13 @@ export function stubBackend(routes: Record<string, Handler>): RecordedCall[] {
       if (init?.signal?.aborted) throw aborted()
       const method = init?.method ?? 'GET'
       const path = String(input)
-      const body: unknown = init?.body
-        ? JSON.parse(String(init.body))
-        : undefined
+      // A file goes as it is; everything else is JSON.
+      const body: unknown =
+        init?.body instanceof Blob
+          ? init.body
+          : init?.body
+            ? JSON.parse(String(init.body))
+            : undefined
       calls.push({ method, path, body })
       const handler = routes[`${method} ${path}`]
       if (!handler) {

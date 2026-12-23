@@ -146,6 +146,7 @@ def test_a_trainer_ride_carries_what_its_page_shows(
 
     assert detail(api, ride) == {
         "id": str(ride.id),
+        "origin": "intervals",
         "intervals_id": "i100002",
         "timezone": "America/Sao_Paulo",
         "start_time": "2026-11-24T09:05:12Z",
