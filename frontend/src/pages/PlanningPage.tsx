@@ -6,9 +6,12 @@ import { useArrival } from '../components/arrival'
 import { OnThisPage, type PageSection } from '../components/OnThisPage'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
+import { frameWords } from '../layout/frameWords'
+import { useWords } from '../words/useLanguage'
 import { GenerateBlock } from './planning/GenerateBlock'
 import { MadeFromSection } from './planning/MadeFromSection'
 import { OutlineSection } from './planning/OutlineSection'
+import { planningPageWords } from './planning/pageWords'
 import styles from './planning/planning.module.css'
 import { PublishBlock } from './planning/PublishBlock'
 import { ReportBlock } from './planning/ReportBlock'
@@ -27,10 +30,12 @@ import titles from './Screen.module.css'
  */
 export function PlanningPage() {
   const asked = usePlan()
+  const words = useWords(planningPageWords)
+  const { planning, settings } = useWords(frameWords)
 
   return (
     <>
-      <h1 className={titles.title}>Planning</h1>
+      <h1 className={titles.title}>{planning}</h1>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -41,9 +46,8 @@ export function PlanningPage() {
         />
       ) : !asked.data.athlete || asked.data.next === null ? (
         <p className={styles.empty}>
-          Import the history first: a plan belongs to an athlete, and there is
-          none before anything has come in.{' '}
-          <Link to="/settings#intervals">Import it on the Settings screen</Link>
+          {words.importFirst}{' '}
+          <Link to="/settings#intervals">{words.importOn(settings)}</Link>
         </p>
       ) : (
         <Sections plan={asked.data} next={asked.data.next} />
