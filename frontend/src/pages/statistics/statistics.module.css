@@ -45,6 +45,26 @@
   margin-bottom: 0.5rem;
 }
 
+/*
+ * A week's sentences, above and under its figures. Room for all of it, so the chart
+ * keeps its place under the pointer on a week with less to say.
+ */
+.week {
+  min-height: 14.5rem;
+}
+
+.week p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.week .soft {
+  margin: 0.375rem 0 0;
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
 /* A long note wraps where the opening paragraph does. */
 .note {
   max-width: 40rem;
@@ -310,6 +330,10 @@
 }
 
 @media (min-width: 48rem) {
+  .week {
+    min-height: 6.5rem;
+  }
+
   .section {
     padding: 1.5rem;
   }

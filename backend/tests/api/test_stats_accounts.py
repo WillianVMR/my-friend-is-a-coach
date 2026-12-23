@@ -2,6 +2,7 @@
 Every number here is made up."""
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Athlete
 from tests.accounts import TwoAccounts
+from tests.api.made_up_plans import store_plan
 from tests.api.test_stats import (
     CURVE_CHECK,
     DATA_CHECK,
@@ -20,6 +22,8 @@ from tests.api.test_stats import (
     add_day,
     serve_curves,
 )
+from tests.api.test_stats_compliance import COMPLIANCE
+from tests.api.test_stats_volume import VOLUME, easy
 from tests.api.unbound import NO_KEY, connect, unbind
 from tests.ingestion.fake import API_KEY
 
@@ -61,6 +65,44 @@ def test_the_power_curve_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [(one["rides"], one["points"]) for one in theirs["curves"]] == [(0, [])] * 3
     unbind(two)
     assert two.second.get(POWER_CURVE).json() == {"today": None, "curves": []}
+
+
+def test_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    # The week that holds today is planned, for the owner alone.
+    ride = easy(NOW.date(), 3600, 40.0)
+    store_plan(two.engine, two.owner_id, NOW.date(), [ride], made_at=NOW)
+
+    mine = two.owner.get(VOLUME).json()
+    assert mine["sports"] == ["bike"]
+    assert sum(week["activities"] for week in mine["weeks"]) == 1
+    assert mine["weeks"][-1]["planned"] == {"sessions": 1, "seconds": 3600, "load": 40.0}
+
+    theirs = two.second.get(VOLUME).json()
+    assert (theirs["today"], theirs["sports"]) == (mine["today"], [])
+    assert [week["activities"] for week in theirs["weeks"]] == [0] * 12
+    assert [week["planned"] for week in theirs["weeks"]] == [None] * 12
+    unbind(two)
+    assert two.second.get(VOLUME).json() == {"today": None, "sports": [], "weeks": []}
+
+
+def test_the_compliance_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    # The week before the one that holds today was planned, for the owner alone: the ride
+    # she did on its Saturday, and one on its Monday.
+    monday = NOW.date() - timedelta(days=7)
+    rides = [easy(NOW.date() - timedelta(days=ago), 2160, 60.0) for ago in (7, 2)]
+    store_plan(two.engine, two.owner_id, monday, rides, made_at=NOW)
+
+    mine = two.owner.get(COMPLIANCE).json()
+    counted = mine["weeks"][-2]["sessions"]
+    assert (counted["planned"], counted["done_as_planned"], counted["missed"]) == (2, 1, 1)
+
+    theirs = two.second.get(COMPLIANCE).json()
+    assert theirs["today"] == mine["today"]
+    assert [week["sessions"] for week in theirs["weeks"]] == [None] * 12
+    unbind(two)
+    assert two.second.get(COMPLIANCE).json() == {"today": None, "weeks": []}
 
 
 def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:

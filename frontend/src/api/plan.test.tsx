@@ -1,15 +1,18 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, it } from 'vitest'
 import { stubBackend } from '../test/backend'
 import {
   calendarExample,
+  complianceExample,
+  loadExample,
   planBriefExample,
   planExample,
   planSessionExample,
   planWeeksExample,
   publishStatusExample,
+  volumeExample,
 } from '../test/examples'
 import { askAgainAfterEdit } from './commands'
 import { explain } from './explain'
@@ -331,3 +334,26 @@ it('after a generate, and after an edit of a week, has every conversation of the
   askAgainAfterEdit(client)
   expect(client.getQueryState(one)?.isInvalidated).toBe(true)
 })
+
+it.each([
+  ['a generate', (client: QueryClient) => showGenerated(client, planExample)],
+  ['an edit of a week', askAgainAfterEdit],
+])(
+  'after %s has the planned side of Statistics asked for again',
+  (_, change) => {
+    const { client } = withClient()
+    const volume = ['stats', 'volume', 12] as const
+    const compliance = ['stats', 'compliance', 26] as const
+    const load = ['stats', 'load', 'all'] as const
+    client.setQueryData(volume, volumeExample)
+    client.setQueryData(compliance, complianceExample)
+    client.setQueryData(load, loadExample)
+
+    change(client)
+
+    expect(client.getQueryState(volume)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(compliance)?.isInvalidated).toBe(true)
+    // What was trained did not change with the plan.
+    expect(client.getQueryState(load)?.isInvalidated).toBe(false)
+  },
+)

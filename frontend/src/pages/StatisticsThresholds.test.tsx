@@ -12,6 +12,7 @@ import {
 } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
+import { weekBarsRoutes } from '../test/statistics'
 import { onAPhone } from '../test/viewport'
 
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
@@ -24,6 +25,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     'GET /api/v1/auth/me': loggedIn,
     'GET /api/v1/stats/load?sport=all': json(loadExample),
+    ...weekBarsRoutes,
     'GET /api/v1/stats/power-curve': json(powerCurveExample),
     'GET /api/v1/stats/data-check': json(dataCheckExample),
     'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
