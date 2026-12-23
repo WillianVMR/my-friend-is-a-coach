@@ -4,7 +4,8 @@ import type {
   PlanSession,
   SessionCommand,
 } from '../../api/types'
-import { formatWeekdayInFull } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { planWords } from './planWords'
 
 /**
  * A change to a generated week as it stands in a form on Planning (spec
@@ -161,7 +162,11 @@ export function addCommand(
  * A session named as its line shows it, for a button's accessible name and a
  * choice in a list: "Tuesday's Endurance ride at 18:00".
  */
-export const sessionName = (
-  session: Pick<PlanSession, 'day' | 'start' | 'title'>,
-) =>
-  `${formatWeekdayInFull(session.day)}'s ${session.title} at ${session.start}`
+export const sessionName = ({ day, title, start }: NamedSession): string =>
+  planWords.en.session(day, title, start)
+
+/** `sessionName` in the language spoken; the title is the server's. */
+export const sessionNameNow = ({ day, title, start }: NamedSession): string =>
+  wordsNow(planWords).session(day, title, start)
+
+type NamedSession = Pick<PlanSession, 'day' | 'start' | 'title'>
