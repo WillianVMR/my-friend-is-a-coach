@@ -34,7 +34,7 @@ import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
 import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
-import { SECTIONS, weekSection } from './sections'
+import { SECTIONS, sectionName, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
 import { ViolationList } from './violations'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
@@ -148,7 +148,7 @@ function Holder({ children }: { children: ReactNode }) {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        {SECTIONS.weeks.name}
+        {sectionName('weeks')}
       </h2>
       {children}
     </section>
