@@ -59,6 +59,7 @@ uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
+uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
@@ -155,6 +156,13 @@ both sides on every push.
     working tree. Never work around a refusal of Garmin's.
   - The try ends the sync job and never changes its answer. A test that sets the key and
     calls the job must replace `app.state.ask_garmin`.
+- FIT files are read only through `app/ingestion/fit.py` (spec 7.6), the one module that
+  imports `fitdecode`.
+  - Positions are never read from a file.
+  - The files of the tests are written by `tests/ingestion/fit_files.py`, never taken from a
+    real recording.
+  - The check, `python -m app.ingestion.fit_check`, asks for real training: a person runs
+    it, never a test, CI or you.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own. It marks as deleted only
   as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the

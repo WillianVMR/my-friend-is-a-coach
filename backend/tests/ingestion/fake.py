@@ -22,8 +22,14 @@ class FakeIntervals:
         status: int = 200,
         headers: dict[str, str] | None = None,
         text: str | None = None,
+        content: bytes | None = None,
+        stream: httpx2.SyncByteStream | None = None,
     ) -> None:
-        if text is not None:
+        if stream is not None:
+            self._replies.append(httpx2.Response(status, stream=stream, headers=headers))
+        elif content is not None:
+            self._replies.append(httpx2.Response(status, content=content, headers=headers))
+        elif text is not None:
             self._replies.append(httpx2.Response(status, text=text, headers=headers))
         else:
             self._replies.append(httpx2.Response(status, json=payload, headers=headers))

@@ -14,6 +14,8 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
+from app.ingestion import fit_check
+from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from app.settings import Settings
 
@@ -70,6 +72,16 @@ def make_settings(**overrides: object) -> Settings:
     }
     values.update(overrides)
     return _IsolatedSettings.model_validate(values)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_client_for_the_check_of_the_fit_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test, in any package, may reach Intervals.icu through `app.ingestion.fit_check`."""
+
+    def refuse(api_key: str) -> IntervalsClient:
+        pytest.fail("a test of the FIT reader's check tried to connect to the real Intervals.icu")
+
+    monkeypatch.setattr(fit_check, "connect_to_intervals", refuse)
 
 
 @pytest.fixture

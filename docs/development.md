@@ -28,6 +28,19 @@ The database tests drop and recreate a database named `coach_test` on the server
 `TEST_DATABASE_URL` (default: the Compose database). Tests that need no database run
 with `uv run pytest -m "not db"`.
 
+### Checking the reader of FIT files
+
+```bash
+uv run python -m app.ingestion.fit_check --env-file PATH   # from backend/
+```
+
+This asks Intervals.icu for the original file of each activity of the last 90 days
+(`--days` says another number), reads it with our own reader and counts what agrees with
+Intervals.icu, by sport. It is a real check of real training, so a person runs it, and no
+test or CI run does. `PATH` is a file that sets `INTERVALS_API_KEY`; nothing else in it is
+used. It only reads, opens no database and prints counts, never a value. What it found is
+in `docs/SPEC.md` 7.6.
+
 ### Looking at the screens without real data
 
 ```bash

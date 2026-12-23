@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
+from app.ingestion import fit_check
 from app.main import create_app
 from app.publishing import look, probe
 from tests.conftest import make_settings
@@ -198,3 +199,9 @@ def test_no_test_of_the_probe_can_build_a_real_client(monkeypatch: pytest.Monkey
     # The look goes the probe's way to the real service, so the same refusal holds it.
     with pytest.raises(pytest.fail.Exception):
         look.main([], out=io.StringIO())
+    # The check of the FIT reader has a way of its own, refused in every test
+    # (`tests/conftest.py`).
+    with pytest.raises(pytest.fail.Exception):
+        fit_check.connect_to_intervals(KEY)
+    with pytest.raises(pytest.fail.Exception):
+        fit_check.main([], out=io.StringIO(), err=io.StringIO())
