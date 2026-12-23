@@ -3,8 +3,8 @@
     uv run python -m app.ingestion.garmin_check --env-file PATH [--days 90] [--files 40]
 
 For the days of the period, today on the athlete's calendar the last of them, it asks
-Intervals.icu for the athlete, the activities and the wellness days. Then it asks Garmin for one
-token and, with it, at most one request a second:
+Intervals.icu for the athlete, the activities and the wellness days. Only with all three does it
+ask Garmin for one token and, with it, at most one request a second:
 
 - the list of workouts, legs included, and which of them Intervals.icu holds too, by the time
   the two share (`app.ingestion.dedup.share_enough`);
@@ -15,8 +15,9 @@ token and, with it, at most one request a second:
   is within it on 95% of the days both have, 30 days at the least. The limits are ours: no source
   gives them.
 
-A read of Garmin's that fails is said and the run goes on. A rate limit or a refused token ends
-it at once, and what was counted so far is still printed. Nothing is asked a second time.
+A read of Garmin's that fails is said and the run goes on. The resting heart rate asked for day
+by day is given up after five failed days in a row. A rate limit or a refused token ends the run
+at once, and what was counted so far is still printed. Nothing is asked a second time.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with --env-file (the
 environment wins); no other line of that file is used and no other setting is read. It needs
@@ -47,6 +48,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TextIO
 
@@ -92,6 +94,9 @@ SLEEP_WITHIN = 300  # seconds
 SCORE_WITHIN = 1.0
 MEETS_PERCENT = 95
 MEETS_DAYS = 30
+
+# So many days in a row that cannot be read, and the one-day call is given up.
+MOST_FAILED_DAYS = 5
 
 WELLNESS_PATH = "/athlete/0/wellness"
 NO_GARMIN_KEY = (
@@ -205,11 +210,13 @@ def _list_lines(listed: Sequence[ListedActivity], requests: int) -> list[str]:
 
 
 def _pair_lines(
-    workouts: Sequence[ListedActivity], activities: Sequence[Activity], pairs: _Pairs
+    listed: Sequence[ListedActivity], activities: Sequence[Activity], pairs: _Pairs
 ) -> list[str]:
+    workouts = [one for one in listed if one.parent_id is None]
     timed = [one for one in workouts if one.elapsed_seconds is not None]
     alone = [one for one in timed if one.garmin_id not in pairs.of_garmin]
     typed = sum(one.manual for one in alone)
+    types = Counter(plain_value(one.type_key or None) for one in alone if not one.manual)
     held = [one for one in activities if _start(one) is not None and one.elapsed_time is not None]
     sources = Counter(plain_value(one.source) for one in held)
     paired = Counter(plain_value(one.source) for one in held if one.id in pairs.of_intervals)
@@ -220,12 +227,35 @@ def _pair_lines(
     return [
         f"  Garmin's workouts with a pair: {len(timed) - len(alone)}",
         f"  Garmin's workouts with none, recorded: {len(alone) - typed}",
+        f"  those, by type: {counted(types) or 'none'}",
         f"  Garmin's workouts with none, typed by hand: {typed}",
         f"  Garmin's workouts with no elapsed time, not compared: {len(workouts) - len(timed)}",
+        f"  workouts of several sports: {_of_several_sports(listed, activities, pairs)}",
         f"  Intervals.icu's activities, by source, with and without a pair: {by_source or 'none'}",
         "  Intervals.icu's activities with no start or no elapsed time, not compared: "
         f"{len(activities) - len(held)}",
     ]
+
+
+def _of_several_sports(
+    listed: Sequence[ListedActivity], activities: Sequence[Activity], pairs: _Pairs
+) -> str:
+    """The workouts that a leg names: how many of their legs Intervals.icu holds."""
+    legs = [one for one in listed if one.parent_id is not None]
+    paired_legs = _pairs(legs, activities).of_garmin
+    counts: Counter[str] = Counter()
+    for workout in listed:
+        its_legs = [
+            leg.garmin_id in paired_legs for leg in legs if leg.parent_id == workout.garmin_id
+        ]
+        if workout.parent_id is not None or not its_legs:
+            continue
+        counts["every" if all(its_legs) else "some" if any(its_legs) else "none"] += 1
+        counts["whole"] += workout.garmin_id in pairs.of_garmin
+    return (
+        f"every leg with a pair {counts['every']}, some {counts['some']}, none {counts['none']}; "
+        f"paired by their own time {counts['whole']}"
+    )
 
 
 # --- the files -------------------------------------------------------------------------------
@@ -499,11 +529,7 @@ def _daily_values(
         say(_candidate("resting heart rate, the summaries", summed, resting, RESTING_WITHIN))
 
     # Last, since it is a request a day.
-    one_by_one = _read(lambda: _resting_by_day(reads, days, progress))
-    if isinstance(one_by_one, GarminError):
-        say(f"  resting heart rate, the one-day call: {_not_read(one_by_one)}")
-    else:
-        say(_candidate("resting heart rate, the one-day call", one_by_one, resting, RESTING_WITHIN))
+    _resting_by_day(reads, days, resting, say, progress)
 
 
 def _not_read(error: GarminError) -> str:
@@ -514,17 +540,43 @@ def _with_naps(night: SleepNight) -> int | None:
     return None if night.seconds is None else night.seconds + (night.nap_seconds or 0)
 
 
-def _resting_by_day(reads: GarminReads, days: Sequence[date], progress: TextIO) -> dict[date, int]:
-    found = {}
+def _resting_by_day(
+    reads: GarminReads, days: Sequence[date], resting: _Days, say: Say, progress: TextIO
+) -> None:
+    """The one-day call, day by day. A day that fails is counted and left out of both sides."""
+    found: dict[date, float] = {}
+    answered: set[date] = set()
+    failed: Counter[str] = Counter()
+    in_a_row = 0
     try:
         for done, day in enumerate(days, start=1):
-            value = reads.resting_heart_rate(day)
+            value = _read(partial(reads.resting_heart_rate, day))
+            _show(progress, "days", done, len(days))
+            if isinstance(value, GarminError):
+                failed[_kind_in_a_count(value)] += 1
+                in_a_row += 1
+                if in_a_row == MOST_FAILED_DAYS:
+                    break
+                continue
+            in_a_row = 0
+            answered.add(day)
             if value is not None:
                 found[day] = value
-            _show(progress, "days", done, len(days))
     finally:
         print(file=progress)
-    return found
+    name = "resting heart rate, the one-day call"
+    theirs = {day: value for day, value in resting.items() if day in answered}
+    say(_candidate(name, found, theirs, RESTING_WITHIN))
+    say(f"  {name}, days that could not be read, by kind: {counted(failed) or 'none'}")
+    if in_a_row == MOST_FAILED_DAYS:
+        say(f"  {name}, ended early after {in_a_row} days in a row that could not be read")
+
+
+def _kind_in_a_count(error: GarminError) -> str:
+    """As `_kind_of`, with no comma, since a count follows it in a list."""
+    status = "no answer" if error.status_code is None else f"HTTP {error.status_code}"
+    fields = f" ({' '.join(error.fields)})" if error.fields else ""
+    return f"{error.kind} {status}{fields}"
 
 
 # --- the whole run ---------------------------------------------------------------------------
@@ -536,15 +588,19 @@ def _show(progress: TextIO, what: str, done: int, of: int) -> None:
 
 def run(
     client: IntervalsClient,
-    reads: GarminReads,
+    key: SecretStr,
     *,
+    open_reads: OpenGarmin,
     now: probe.Clock,
     days: int,
     files: int,
     say: Say,
     progress: TextIO,
 ) -> int:
-    """The whole check; 0 when it ran through, 1 otherwise."""
+    """The whole check; 0 when it ran through, 1 otherwise.
+
+    Garmin is opened, and its one token spent, once Intervals.icu has given all it is asked for.
+    """
     try:
         athlete = client.get_athlete()
     except IntervalsError as error:
@@ -566,29 +622,61 @@ def run(
         say(f"Could not read the wellness days: {error_kind(error, WELLNESS_PATH)}")
         return 1
 
-    say(f"Garmin's data against Intervals.icu's, the last {days} days: counts only")
+    answer, reads = open_reads(key)
+    if reads is None:
+        unusable = ", but its end cannot be read" if answer.outcome == "granted" else ""
+        say(f"Garmin gave no token: {answer.outcome}{unusable}")
+        return 1
+    with reads:
+        theirs = _Theirs(client, athlete.timezone, activities, wellness)
+        return _compare(theirs, reads, period, files=files, say=say, progress=progress)
+
+
+@dataclass(frozen=True)
+class _Theirs:
+    """What Intervals.icu gave, and the client its files are asked with."""
+
+    client: IntervalsClient
+    timezone: str
+    activities: Sequence[Activity]
+    wellness: Sequence[WellnessDay]
+
+
+def _compare(
+    theirs: _Theirs,
+    reads: GarminReads,
+    period: Sequence[date],
+    *,
+    files: int,
+    say: Say,
+    progress: TextIO,
+) -> int:
+    say(f"Garmin's data against Intervals.icu's, the last {len(period)} days: counts only")
     stopped: str | None = None
     try:
         say("Garmin's list:")
-        listed = _read(lambda: reads.activities(period[0], today))
+        listed = _read(lambda: reads.activities(period[0], period[-1]))
         if isinstance(listed, GarminError):
             say(f"  {_not_read(listed)}, so no pair and no file is counted")
         else:
             for line in _list_lines(listed, reads.requests):
                 say(line)
             workouts = [one for one in listed if one.parent_id is None]
-            pairs = _pairs(workouts, activities)
+            pairs = _pairs(workouts, theirs.activities)
             say("Pairs, by the time they share:")
-            for line in _pair_lines(workouts, activities, pairs):
+            for line in _pair_lines(listed, theirs.activities, pairs):
                 say(line)
             recorded = sorted(
                 (one for one in workouts if not one.manual), key=lambda one: one.start, reverse=True
             )
             _walk_files(
-                _FileWalk(client, reads, pairs, athlete.timezone), recorded[:files], say, progress
+                _FileWalk(theirs.client, reads, pairs, theirs.timezone),
+                recorded[:files],
+                say,
+                progress,
             )
         say("Daily values, in days:")
-        _daily_values(reads, wellness, period, say, progress)
+        _daily_values(reads, theirs.wellness, period, say, progress)
     except _Stopped as why:
         stopped = str(why)
     say(f"Requests sent to Garmin after the one for the token: {reads.requests}")
@@ -669,21 +757,16 @@ def main(
         return 2
     make = connect if connect is not None else connect_to_intervals
     with make(intervals_key.get_secret_value()) as client:
-        answer, reads = (open_reads if open_reads is not None else open_garmin)(key)
-        if reads is None:
-            unusable = ", but its end cannot be read" if answer.outcome == "granted" else ""
-            say(f"Garmin gave no token: {answer.outcome}{unusable}")
-            return 1
-        with reads:
-            return run(
-                client,
-                reads,
-                now=clock,
-                days=args.days,
-                files=args.files,
-                say=say,
-                progress=err if err is not None else sys.stderr,
-            )
+        return run(
+            client,
+            key,
+            open_reads=open_reads if open_reads is not None else open_garmin,
+            now=clock,
+            days=args.days,
+            files=args.files,
+            say=say,
+            progress=err if err is not None else sys.stderr,
+        )
 
 
 if __name__ == "__main__":

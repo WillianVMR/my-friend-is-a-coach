@@ -11,7 +11,6 @@ import re
 import zipfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from functools import partial
 from typing import Any
 
 import httpx2
@@ -20,7 +19,7 @@ from pydantic import SecretStr
 
 from app.api import activity_files
 from app.ingestion import garmin_check
-from app.ingestion.garmin import Answer
+from app.ingestion.garmin import Answer, GarminReads
 from app.ingestion.garmin_check import open_garmin as open_the_stand_in
 from app.ingestion.intervals import IntervalsClient
 from tests.ingestion import both_sides, fit_files
@@ -137,6 +136,13 @@ class Check:
         self.client = client
         self.activities: list[dict[str, Any]] = []
         self.wellness: list[dict[str, Any]] = []
+        # How many times Garmin was opened.
+        self.opened = 0
+
+    def open_garmin(self, key: SecretStr) -> tuple[Answer, GarminReads | None]:
+        self.opened += 1
+        transport = httpx2.MockTransport(self.garmin.handle)
+        return open_the_stand_in(key, transport=transport, wait=lambda _: None)
 
     def intervals_answers(self) -> None:
         self.server.reply(ATHLETE)
@@ -154,11 +160,7 @@ class Check:
             ["--days", str(DAYS), *argv],
             connect=lambda _: self.client,
             read_key=lambda: SecretStr(GARMIN_KEY),
-            open_reads=partial(
-                open_the_stand_in,
-                transport=httpx2.MockTransport(self.garmin.handle),
-                wait=lambda _: None,
-            ),
+            open_reads=self.open_garmin,
             clock=lambda: NOW,
             out=out,
             err=err,
@@ -297,8 +299,10 @@ Garmin's list:
 Pairs, by the time they share:
   Garmin's workouts with a pair: 4
   Garmin's workouts with none, recorded: 2
+  those, by type: multi_sport 1, running 1
   Garmin's workouts with none, typed by hand: 1
   Garmin's workouts with no elapsed time, not compared: 1
+  workouts of several sports: every leg with a pair 0, some 0, none 1; paired by their own time 0
   Intervals.icu's activities, by source, with and without a pair: \
 GARMIN_CONNECT 3 with and 0 without, STRAVA 1 with and 0 without, ZWIFT 0 with and 1 without
   Intervals.icu's activities with no start or no elapsed time, not compared: 1
@@ -349,6 +353,7 @@ equal with Garmin's date one day earlier 35, one day later 0
   resting heart rate, the one-day call: both 35, equal 33, within the limit 1, apart 1, \
 only Garmin 5, only Intervals.icu 0, meets the limit: yes; \
 equal with Garmin's date one day earlier 0, one day later 0
+  resting heart rate, the one-day call, days that could not be read, by kind: none
 Requests sent to Garmin after the one for the token: 55
 A rate limit came: no
 Ran through
@@ -436,6 +441,7 @@ def test_an_empty_history_is_counted_as_one(check: Check) -> None:
     assert outcome.code == 0
     assert outcome.after("workouts") == "0"
     assert outcome.after("workouts by type") == "none"
+    assert outcome.after("those, by type") == "none"
     assert outcome.after("sleep score") == "Garmin gave none"
     assert outcome.days("HRV, last_night_avg").endswith("meets the limit: no")
 
@@ -457,6 +463,40 @@ def test_a_workout_is_held_against_the_nearest_of_two(check: Check) -> None:
     assert outcome.after("the same bytes") == "1"
     assert outcome.after("Intervals.icu's activities, by source, with and without a pair") == (
         "GARMIN_CONNECT 1 with and 0 without, ZWIFT 1 with and 0 without"
+    )
+
+
+def test_the_legs_of_a_workout_are_held_against_intervals_too(check: Check) -> None:
+    def leg(garmin_id: int, day: int, parent: int, elapsed: float | None = 1800.0) -> Any:
+        return workout(garmin_id, day, parentId=parent, elapsedDuration=elapsed)
+
+    longer = {"elapsedDuration": 9000.0}
+    check.garmin.workouts = [
+        # Every leg here, one of two, none (one of no known length), and one held whole.
+        workout(900001, 10, "multi_sport", **longer),
+        leg(900011, 10, 900001),
+        workout(900002, 11, "multi_sport", **longer),
+        leg(900021, 11, 900002),
+        leg(900022, 18, 900002),
+        workout(900003, 12, "multi_sport", **longer),
+        leg(900031, 12, 900003, None),
+        workout(900004, 13, "multi_sport", **longer),
+        leg(900041, 13, 900004),
+        # A leg whose workout is not listed belongs to none of them.
+        leg(900051, 10, 900005),
+    ]
+    check.activities = [
+        activity(1, 10),
+        activity(2, 11),
+        activity(3, 12),
+        activity(4, 13, elapsed_time=9000),
+    ]
+
+    outcome = check.run()
+
+    assert outcome.after("workouts that a leg names") == "4"
+    assert outcome.after("workouts of several sports") == (
+        "every leg with a pair 1, some 1, none 2; paired by their own time 1"
     )
 
 
@@ -577,7 +617,6 @@ def test_a_value_meets_the_limit_on_95_of_100_days_and_on_30_days(
         (SLEEP, "sleep and sleep score"),
         (HRV, "HRV"),
         (SUMMARIES, "resting heart rate, the summaries"),
-        (ONE_DAY, "resting heart rate, the one-day call"),
     ],
 )
 def test_a_group_that_fails_does_not_end_the_run(check: Check, begins: str, label: str) -> None:
@@ -588,11 +627,74 @@ def test_a_group_that_fails_does_not_end_the_run(check: Check, begins: str, labe
 
     assert outcome.code == 0
     assert outcome.after(label) == "could not be read (other, HTTP 500)"
-    assert sum("could not be read" in line for line in outcome.lines) == 1
+    assert sum("could not be read (" in line for line in outcome.lines) == 1
     kept = [line for line in EXPECTED.splitlines() if "one day earlier" in line]
     lost = {SLEEP: 4, HRV: 3}.get(begins, 1)
     assert sum(line in outcome.out for line in kept) == len(kept) - lost
     assert outcome.lines[-1] == "Ran through"
+
+
+ONE_BY_ONE = "resting heart rate, the one-day call"
+NOT_READ = f"{ONE_BY_ONE}, days that could not be read, by kind"
+ENDED = f"{ONE_BY_ONE}, ended early after 5 days in a row that could not be read"
+
+
+def failing_on(garmin: FakeGarmin, days: dict[int, httpx2.Response]) -> None:
+    """The one-day call answers for each day with a beat of its own, but for these."""
+    asked = iter(range(DAYS))
+
+    def reply() -> httpx2.Response:
+        number = next(asked)
+        return days.get(number) or httpx2.Response(200, json=heart_rate(day_of(number), 61))
+
+    garmin.instead = {ONE_DAY: reply}
+
+
+def test_a_day_that_fails_does_not_lose_the_others(check: Check) -> None:
+    check.wellness = [{"id": day_of(n).isoformat(), "restingHR": 61} for n in range(DAYS)]
+    # Four in a row, a day that is read, and one more: never five in a row.
+    failed = {n: httpx2.Response(500) for n in (3, 4, 5, 6)}
+    misfit = httpx2.Response(200, json={"restingHeartRate": "Invented 61"})
+    failing_on(check.garmin, failed | {8: misfit})
+
+    outcome = check.run()
+
+    assert outcome.code == 0
+    # The five days that were not read are on neither side.
+    assert outcome.days(ONE_BY_ONE) == (
+        "both 35, equal 35, within the limit 0, apart 0, only Garmin 0, only Intervals.icu 0, "
+        "meets the limit: yes"
+    )
+    assert outcome.after(NOT_READ) == "other HTTP 200 (restingHeartRate) 1, other HTTP 500 4"
+    assert ENDED not in outcome.lines
+    assert check.garmin.paths.count(ONE_DAY) == DAYS
+
+
+def test_five_failed_days_in_a_row_end_the_group_and_not_the_run(check: Check) -> None:
+    check.wellness = [{"id": day_of(n).isoformat(), "restingHR": 61} for n in range(DAYS)]
+    unanswered = {n: httpx2.Response(503) for n in range(32, 37)}
+    failing_on(check.garmin, unanswered)
+
+    outcome = check.run()
+
+    assert outcome.code == 0
+    assert outcome.days(ONE_BY_ONE).startswith("both 32, equal 32,")
+    assert "only Intervals.icu 0, meets the limit: yes" in outcome.days(ONE_BY_ONE)
+    assert outcome.after(NOT_READ) == "unreachable HTTP 503 5"
+    assert ENDED in outcome.lines
+    assert check.garmin.paths.count(ONE_DAY) == 37
+    assert outcome.lines[-1] == "Ran through"
+
+
+@pytest.mark.parametrize("status", [401, 429])
+def test_a_rate_limit_among_the_days_ends_the_run(check: Check, status: int) -> None:
+    failing_on(check.garmin, {2: httpx2.Response(status)})
+
+    outcome = check.run()
+
+    assert outcome.code == 1
+    assert check.garmin.paths.count(ONE_DAY) == 3
+    assert outcome.lines[-1].startswith("Stopped early: ")
 
 
 def test_an_answer_that_does_not_fit_names_its_fields(check: Check) -> None:
@@ -658,9 +760,7 @@ def test_a_rate_limit_among_the_files_says_the_files_before_it(check: Check) -> 
 
 
 @pytest.mark.parametrize("read", [0, 1, 2])
-def test_without_intervals_data_garmin_is_asked_nothing_but_the_token(
-    check: Check, read: int
-) -> None:
+def test_no_token_is_spent_when_intervals_fails(check: Check, read: int) -> None:
     for payload in [ATHLETE, [], []][:read]:
         check.server.reply(payload)
     check.server.reply({"error": "Invented text 47"}, status=404)
@@ -672,7 +772,15 @@ def test_without_intervals_data_garmin_is_asked_nothing_but_the_token(
         f"Could not read {('the athlete', 'the list of activities', 'the wellness days')[read]}: "
         "IntervalsRequestError HTTP 404"
     ]
-    assert len(check.garmin.sent) == 1
+    assert check.opened == 0
+    assert check.garmin.sent == []
+
+
+def test_no_token_is_spent_without_a_time_zone(check: Check) -> None:
+    check.server.reply({**ATHLETE, "timezone": None})
+
+    assert check.run(answers=False).code == 1
+    assert (check.opened, check.garmin.sent) == (0, [])
 
 
 @pytest.mark.parametrize(
@@ -688,11 +796,10 @@ def test_without_a_token_the_run_does_not_begin(
 ) -> None:
     check.garmin.token = reply
 
-    outcome = check.run(answers=False)
+    outcome = check.run()
 
     assert (outcome.code, outcome.out) == (1, f"Garmin gave no token: {said}\n")
     assert len(check.garmin.sent) == 1
-    assert check.server.requests == []
 
 
 # --- the keys and the command line ---------------------------------------------------------------
