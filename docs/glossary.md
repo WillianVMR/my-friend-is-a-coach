@@ -10,10 +10,11 @@ The translations come from a model's knowledge of the two languages, with no out
 and Spanish has had no reader (R443): remarks on what is said in one country or another are for
 a speaker to judge.
 
-It holds 220 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 224 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
-added by steps 2 and 3 of the languages were true on 2026-12-23.
+added by steps 2 and 3 of the languages were true on 2026-12-23. The four rows about an upload
+were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
 
 ## 1. How the app speaks
 
@@ -86,6 +87,7 @@ Rules for every translator.
 | Pace | "Pace" `P/ActivityPage.tsx:287` | Ritmo | Ritmo | **?** PT: runners say "pace" at least as often. "Ritmo" picked because it also serves the swim and "ritmo de prova". |
 | Grade-adjusted pace | "Grade-adjusted pace" `P/ActivityPage.tsx:291` | Ritmo ajustado à inclinação | Ritmo ajustado a la pendiente | "GAP" is also said. ES: "ajustado al desnivel" is an option. |
 | Heart-rate load | "The constant of the heart-rate load" `P/settings/ProfileSection.tsx:208` | Carga por frequência cardíaca | Carga por frecuencia cardíaca | "Carga por ritmo" for load from pace. |
+| Weighting (of a heart-rate load) | "also needs your weighting" `P/calendar/uploadWords.ts:8` | Ponderação | Ponderación | Settings' "Heart-rate weighting" must agree with it when Settings is worded. |
 | Our load / Our loads | "Our loads" `P/calendar/Summary.tsx:106` | Nossa carga / Nossas cargas | Nuestra carga / Nuestras cargas | "Our" is the app, against Intervals.icu's number. |
 | Worked out here | "Worked out here" `P/calendar/summaryWords.ts:15` | Calculadas aqui | Calculadas aquí | **?** How many of the week's loads are ours: agrees with "cargas". "Nossas cargas" / "Nuestras cargas" is the row above. |
 | Worked out (a number) | "so the ride's range of power is not worked out." `B/words/catalogs/race_day.yaml:14` | Calculado / Calculada | Calculado / Calculada | Agrees with the number: "Não calculada" (faixa), "No calculado" (rango). |
@@ -291,6 +293,8 @@ Rules for every translator.
 | Copy (of an activity) | "It is not a copy" `P/calendar/WhichCounts.tsx:83` | Cópia | Copia |  |
 | Recording | "Which recording counts" `P/calendar/WhichCounts.tsx:63` | Registro | Registro | PT "gravação" and ES "grabación" suggest audio or video. |
 | Counted / Not counted | "Not counted" `P/ActivityPage.tsx:474` | Conta / Não conta | Cuenta / No cuenta | The verb avoids agreement. |
+| An upload | "From a file you uploaded" `P/calendar/uploadWords.ts:6` | Envio; "um arquivo que você enviou" | Registro subido; "un archivo que subiste" | An activity that came from a file. PT: "enviar" is also what Publish does with single items, so name the file or the "registro" beside it. |
+| Remove (an upload) | "Remove this upload" `P/calendar/uploadWords.ts:9` | Excluir | Eliminar | As Delete. It is erased for good: "apagado" / "se borrará". |
 | Destinations | "Destinations" `P/settings/sections.ts:17` | Destinos | Destinos |  |
 | Streams (of an activity) | "Streams are already being fetched" `B/api/sync.py:64` | Dados detalhados | Datos detallados | **?** The recordings of a ride, second by second. "Streams" kept as it is, or "séries de dados" / "series de datos", were weighed. Settle it when Settings is worded. |
 | Fetched (streams, laps) | "Laps are already being fetched" `B/api/sync.py:65` | Buscados / buscadas | Se están descargando | **?** |
@@ -336,6 +340,7 @@ Rules for every translator.
 | Skip | "Skip" `P/planning/words.ts:309` | Pular | Omitir |  |
 | Lock / Unlock | "Lock" `P/planning/words.ts:311` | Travar / Destravar | Bloquear / Desbloquear |  |
 | Delete | "Delete" `P/planning/words.ts:310` | Excluir | Eliminar |  |
+| Keep it (the answer that changes nothing) | "Keep it" `P/calendar/uploadWords.ts:13` | Manter | Conservar | Beside Remove or Replace. |
 | Undo / Revert | "Undo" `P/planning/HistoryPart.tsx:181` | Desfazer / Reverter | Deshacer / Revertir | Two words on purpose: Undo is for the newest change. |
 | Save / Cancel / Close | "Save" `P/settings/EventForm.tsx:295` | Salvar / Cancelar / Fechar | Guardar / Cancelar / Cerrar |  |
 | Log in / Log out | "Log out" `S/layout/AppShell.tsx:86` | Entrar / Sair | Iniciar sesión / Cerrar sesión |  |

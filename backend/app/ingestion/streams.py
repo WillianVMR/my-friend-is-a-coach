@@ -12,7 +12,7 @@ request (spec 5.4). The caller repeats it until nothing is pending.
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -24,6 +24,7 @@ from app.db.models import Activity, ActivityStream
 from app.ingestion import schemas
 from app.ingestion.encoding import encode_samples
 from app.ingestion.intervals import IntervalsClient, IntervalsRequestError
+from app.ingestion.origin import INTERVALS
 
 # The streams that are kept, by Intervals.icu's name and by ours (spec 6).
 # Everything else is left behind on purpose: nothing uses torque or temperature,
@@ -92,7 +93,9 @@ def fetch_missing_streams(
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
-            if activity is None:
+            # The query asks for Intervals.icu's alone, which have an id there; said
+            # again for the type checker.
+            if activity is None or activity.intervals_id is None:
                 break
             try:
                 streams = client.get_activity_streams(activity.intervals_id, types=list(CHANNELS))
@@ -130,6 +133,7 @@ def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
         .select_from(Activity)
         .where(
             Activity.athlete_id == athlete_id,
+            Activity.origin == INTERVALS,
             Activity.deleted_at.is_(None),
             Activity.streams_error.is_not(None),
         )
@@ -137,8 +141,10 @@ def count_refused(session: Session, athlete_id: uuid.UUID | None) -> int:
 
 
 def to_fetch() -> tuple[ColumnElement[bool], ...]:
-    """Still to fetch, of whichever athlete: streams not read yet, and not refused."""
+    """Still to fetch, of whichever athlete: an activity of Intervals.icu, its streams not
+    read yet, and not refused."""
     return (
+        Activity.origin == INTERVALS,
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_(None),
         Activity.streams_error.is_(None),
@@ -146,19 +152,33 @@ def to_fetch() -> tuple[ColumnElement[bool], ...]:
 
 
 def _store(session: Session, activity: Activity, streams: list[schemas.ActivityStream]) -> None:
-    """Make the stored channels of one activity agree with what was fetched.
+    """Make the stored channels of one activity agree with what was fetched."""
+    store_channels(
+        session,
+        activity,
+        {
+            CHANNELS[stream.type]: stream.data
+            for stream in streams
+            if stream.type in CHANNELS and stream.data
+        },
+    )
 
-    A reply with no channel worth storing says nothing about the recording: what is
-    stored stays (spec 7.2). One channel missing among others is an edit, and goes.
+
+def store_channels(
+    session: Session, activity: Activity, channels: Mapping[str, Sequence[float | None]]
+) -> None:
+    """Make the stored channels of one activity these, by our names of `CHANNELS`.
+
+    A channel without a single sample is not stored. When none is worth storing, what was
+    given says nothing about the recording: what is stored stays (spec 7.2). One channel
+    missing among others is an edit, and goes.
     """
-    fetched = {
-        CHANNELS[stream.type]: stream.data
-        for stream in streams
-        if stream.type in CHANNELS
-        and stream.data
-        and any(sample is not None for sample in stream.data)
+    given = {
+        channel: samples
+        for channel, samples in channels.items()
+        if any(sample is not None for sample in samples)
     }
-    if not fetched:
+    if not given:
         return
     stored = {
         row.channel: row
@@ -166,7 +186,7 @@ def _store(session: Session, activity: Activity, streams: list[schemas.ActivityS
             select(ActivityStream).where(ActivityStream.activity_id == activity.id)
         )
     }
-    for channel, samples in fetched.items():
+    for channel, samples in given.items():
         data = encode_samples(samples)
         row = stored.pop(channel, None)
         if row is None:

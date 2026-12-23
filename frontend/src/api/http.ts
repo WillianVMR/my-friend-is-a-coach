@@ -38,7 +38,8 @@ export class NetworkError extends Error {
  * Send a request and answer its response when it succeeded. `signal` aborts
  * it, which fails it as no answer at all (`NetworkError`): the caller that
  * aborted knows why. Every request says which language the screen is in, so
- * the server can word its answer in it.
+ * the server can word its answer in it. A body is sent as JSON, except a
+ * file's bytes, which go as they are.
  */
 export async function request(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -46,6 +47,7 @@ export async function request(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<Response> {
+  const bytes = body instanceof Blob
   let response: Response
   try {
     response = await fetch(path, {
@@ -53,9 +55,15 @@ export async function request(
       credentials: 'same-origin',
       headers: {
         'Accept-Language': currentLanguage(),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined
+          ? {}
+          : {
+              'Content-Type': bytes
+                ? 'application/octet-stream'
+                : 'application/json',
+            }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: bytes || body === undefined ? body : JSON.stringify(body),
       signal,
     })
   } catch {
@@ -131,7 +139,7 @@ export async function getJson<T>(path: string): Promise<T> {
   }
 }
 
-/** POST to `path`, with a JSON body if there is one, and read the answer as JSON, on the same terms as `getJson`. */
+/** POST to `path`, with a body if there is one, and read the answer as JSON, on the same terms as `getJson`. */
 export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   const response = await request('POST', path, body)
   try {
@@ -139,6 +147,14 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   } catch {
     throw new NetworkError()
   }
+}
+
+/**
+ * POST the bytes of a file to `path`, and read the answer as JSON, on the same
+ * terms as `getJson`. Only the bytes go: the copy sent has no name.
+ */
+export function postFile<T>(path: string, file: Blob): Promise<T> {
+  return postJson<T>(path, new Blob([file]))
 }
 
 /** PUT to `path` with a JSON body, and read the answer as JSON, on the same terms as `getJson`. */

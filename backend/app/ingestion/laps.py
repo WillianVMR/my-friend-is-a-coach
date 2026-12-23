@@ -29,6 +29,7 @@ from app.db.locks import try_lock
 from app.db.models import Activity, ActivityLap
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient, IntervalsRequestError
+from app.ingestion.origin import INTERVALS
 from app.ingestion.sport import POOL_SWIM
 
 BATCH_ACTIVITIES = 50
@@ -94,7 +95,9 @@ def fetch_missing_laps(
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
-            if activity is None:
+            # The query asks for Intervals.icu's alone, which have an id there; said
+            # again for the type checker.
+            if activity is None or activity.intervals_id is None:
                 break
             try:
                 answer = client.get_activity_intervals(activity.intervals_id)
@@ -142,8 +145,8 @@ def to_fetch() -> tuple[ColumnElement[bool], ...]:
 
 
 def _pool_swims() -> tuple[ColumnElement[bool], ...]:
-    # `counts` is canonical and not deleted (spec 7.3).
-    return (Activity.counts.expression, Activity.type == POOL_SWIM)
+    # Of Intervals.icu. `counts` is canonical and not deleted (spec 7.3).
+    return (Activity.origin == INTERVALS, Activity.counts.expression, Activity.type == POOL_SWIM)
 
 
 def lap_kind(kind: str | None) -> str:
@@ -152,13 +155,17 @@ def lap_kind(kind: str | None) -> str:
 
 
 def store_laps(session: Session, activity: Activity, answer: schemas.ActivityIntervals) -> bool:
-    """Make the stored laps of one swim what was read. True when anything was written.
+    """Make the stored laps of one swim what was read. True when anything was written."""
+    return replace_laps(session, activity, [_lap_of(interval) for interval in answer.icu_intervals])
+
+
+def replace_laps(session: Session, activity: Activity, given: list[_Lap]) -> bool:
+    """Make the stored laps of one swim these, in this order. True when anything was written.
 
     The same laps write nothing. Laps that differ in anything replace the swim's
-    rows whole, inside the caller's transaction. An answer with no interval says
-    nothing about the swim: the laps stored stay (spec 7.2).
+    rows whole, inside the caller's transaction. None given says nothing about
+    the swim: the laps stored stay (spec 7.2).
     """
-    given = [_lap_of(interval) for interval in answer.icu_intervals]
     if not given:
         return False
     stored = [

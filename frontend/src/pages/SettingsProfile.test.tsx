@@ -115,7 +115,7 @@ afterEach(() => {
 })
 
 describe('the profile', () => {
-  it('comes second, after Intervals.icu and before the thresholds', async () => {
+  it('comes third, after the files and before the thresholds', async () => {
     await open()
 
     const names = screen
@@ -126,6 +126,7 @@ describe('the profile', () => {
       // What a week still needs stands above the sections.
       'Before a week can be generated',
       'Intervals.icu',
+      'Files',
       'Profile',
       'Thresholds',
       'Goal',
@@ -250,7 +251,7 @@ describe('the profile', () => {
 })
 
 describe('the way to the profile', () => {
-  it('is linked under the title, second', async () => {
+  it('is linked under the title, third', async () => {
     backend({})
     renderApp('/settings')
 
@@ -258,8 +259,9 @@ describe('the way to the profile', () => {
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
     expect(links[0]).toHaveTextContent('Intervals.icu')
-    expect(links[1]).toHaveTextContent('Profile')
-    expect(links[1]).toHaveAttribute('href', '#profile')
+    expect(links[1]).toHaveTextContent('Files')
+    expect(links[2]).toHaveTextContent('Profile')
+    expect(links[2]).toHaveAttribute('href', '#profile')
     expect(document.getElementById('profile')).toBe(
       screen.getByRole('region', { name: 'Profile' }),
     )

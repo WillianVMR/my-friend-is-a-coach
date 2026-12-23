@@ -33,7 +33,7 @@ from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
 from app.athlete.run_curve import RunEfforts, run_efforts
-from app.db.locks import try_lock
+from app.db.locks import try_lock, wait_for_lock
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples, encode_hr_time
 
@@ -119,6 +119,15 @@ def compute_missing(
 
     with Session(engine) as session:
         return ModelResult(computed=computed, pending=count_to_compute(session, athlete_id))
+
+
+def wait_for_the_numbers(session: Session, athlete_id: uuid.UUID) -> None:
+    """Wait for the activity whose numbers are being worked out, and hold the next one back.
+
+    Until the session's transaction ends. Whatever removes an activity does this first: gone
+    between its reading and its writing, the pass would fail.
+    """
+    wait_for_lock(session, _LOCK_NAME, athlete_id)
 
 
 def count_to_compute(session: Session, athlete_id: uuid.UUID | None) -> int:

@@ -326,8 +326,14 @@ def grade_adjusted_comparisons(
             grade_factor=factor,
             model_version=model_version,
         )
-        # The query already asks for both; said again for the type checker.
-        if used is None or paces is None or paces.grade_adjusted_pace is None or not distance:
+        # The query already asks for all of them; said again for the type checker.
+        if (
+            intervals_id is None
+            or used is None
+            or paces is None
+            or paces.grade_adjusted_pace is None
+            or not distance
+        ):
             continue
         theirs = 1000 / gap if gap is not None and math.isfinite(gap) and gap > 0 else None
         on_recorded = on_graded = None
@@ -529,7 +535,8 @@ def ride_comparisons(session: Session, athlete_id: uuid.UUID | None) -> list[Rid
         ours = comparison_load(seconds, watts, their_ftp)
         # The query already leaves these out; said again for the type checker.
         if (
-            ours is None
+            intervals_id is None
+            or ours is None
             or watts is None
             or their_watts is None
             or their_ftp is None
@@ -607,9 +614,9 @@ def paced_comparisons(session: Session, athlete_id: uuid.UUID | None) -> list[Pa
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
         worked_out = paced_comparison_load(sport, seconds, distance, their_speed)
-        # The query already leaves out the pace load missing; said again for
-        # the type checker. A speed that is not a number is left out here.
-        if worked_out is None or their_load is None:
+        # The query already leaves out the id and the pace load missing; said again
+        # for the type checker. A speed that is not a number is left out here.
+        if intervals_id is None or worked_out is None or their_load is None:
             continue
         ours, their_pace = worked_out
         compared.append(
@@ -740,9 +747,15 @@ def heart_rate_comparisons(
             intervals_resting_hr=their_rest,
             weighting=weighting,
         )
-        # The query already leaves out the load missing; said again for the
+        # The query already leaves out the id and the load missing; said again for the
         # type checker. Heart rates the formula does not take are left out here.
-        if ours is None or their_load is None or their_lthr is None or their_max_hr is None:
+        if (
+            intervals_id is None
+            or ours is None
+            or their_load is None
+            or their_lthr is None
+            or their_max_hr is None
+        ):
             continue
         compared.append(
             HeartRateComparison(
@@ -837,8 +850,8 @@ def ride_curves(
         .where(Activity.athlete_id == athlete_id, _compared(), ActivityCurve.kind == POWER_CURVE)
         .order_by(Activity.start_time.desc(), Activity.id.desc())
     ):
-        their_curve = their_curves.get(intervals_id)
-        if their_curve is None:
+        # The query already asks for an id; said again for the type checker.
+        if intervals_id is None or (their_curve := their_curves.get(intervals_id)) is None:
             continue
         ours = dict(zip(durations, best_values, strict=True))
         rides.append(
@@ -1317,6 +1330,7 @@ def _compared() -> ColumnElement[bool]:
     needs a moving time and that FTP above zero. The stored load plays no part.
     """
     return and_(
+        Activity.intervals_id.is_not(None),
         Activity.counts,
         Activity.normalized_watts.is_not(None),
         Activity.moving_seconds > 0,
@@ -1334,6 +1348,7 @@ def _paced_compared() -> ColumnElement[bool]:
     stored load plays no part.
     """
     return and_(
+        Activity.intervals_id.is_not(None),
         Activity.counts,
         Activity.sport.in_(PACED),
         Activity.intervals_pace_load.is_not(None),
@@ -1348,6 +1363,7 @@ def _grade_compared() -> ColumnElement[bool]:
     time and a distance, that carry Intervals.icu's `gap` or its load from pace and
     threshold pace."""
     return and_(
+        Activity.intervals_id.is_not(None),
         Activity.counts,
         Activity.sport == "run",
         Activity.indoor.is_not(True),
@@ -1371,6 +1387,7 @@ def _hr_compared() -> ColumnElement[bool]:
     worked out. The stored load plays no part.
     """
     return and_(
+        Activity.intervals_id.is_not(None),
         Activity.counts,
         Activity.intervals_hr_load.is_not(None),
         Activity.hr_time.is_not(None),

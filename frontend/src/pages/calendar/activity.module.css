@@ -25,6 +25,12 @@
   color: var(--ink-soft);
 }
 
+/* Where an upload came from: one more quiet line, close under that one. */
+.from {
+  margin: -0.75rem 0 1rem;
+  color: var(--ink-soft);
+}
+
 /* "Ask the coach about this", under the line that says what it was. */
 .ask {
   margin: -0.75rem 0 1rem;
@@ -164,6 +170,28 @@
 .out {
   margin: 1rem 0 0;
   font-size: 0.875rem;
+}
+
+/* A question to answer before an upload is erased: the look of Settings' questions. */
+.question {
+  max-width: 40rem;
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--surface);
+}
+
+.question:focus {
+  outline: none;
+}
+
+.question:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+.question > p:first-child {
+  margin: 0 0 0.75rem;
 }
 
 @media (min-width: 48rem) {

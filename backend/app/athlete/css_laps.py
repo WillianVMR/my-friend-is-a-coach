@@ -6,10 +6,10 @@ test's own formula. A pool swim's laps are the intervals Intervals.icu draws in 
 stored by step A3 (`app.ingestion.laps`): its sets (work) with a distance, its rests
 (recovery) without. Here:
 
-- **Which laps count**: the work laps of the pool swims that count
-  (`Activity.counts`), of the 90 days that end today, with a moving time above zero,
-  in a swim whose pool length is known, and whose distance is exactly 400 m or
-  exactly 200 m and a whole number of that pool's lengths. Exactly and whole are
+- **Which laps count**: the work laps of the pool swims of Intervals.icu's that count
+  (`Activity.counts`), never an upload's, of the 90 days that end today, with a moving
+  time above zero, in a swim whose pool length is known, and whose distance is exactly
+  400 m or exactly 200 m and a whole number of that pool's lengths. Exactly and whole are
   judged within the probe's own tolerances (`app.ingestion.check`): a quarter of a
   metre, and a hundredth of a length.
 - **The two laps** are the fastest of each distance by moving time, a tie going to the
@@ -334,6 +334,8 @@ def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
     first_day, last_day = cast(date, period.first_day), cast(date, period.last_day)
     within = (
         Activity.athlete_id == athlete_id,
+        # Intervals.icu's swims alone: a file's lap times are not its (R457).
+        Activity.intervals_id.is_not(None),
         Activity.counts,
         Activity.type == POOL_SWIM,
         Activity.local_date.between(first_day, last_day),

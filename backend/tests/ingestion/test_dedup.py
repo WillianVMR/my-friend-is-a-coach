@@ -4,6 +4,9 @@ import itertools
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from hypothesis import given
+from hypothesis import strategies as st
+
 from app.ingestion.dedup import Recording, Verdict, find_duplicates
 
 START = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
@@ -20,6 +23,7 @@ def recording(
     trainer_power: bool = False,
     heart_rate: bool = True,
     arrived_after: float | None = 0,
+    intervals: bool = True,
     alone: bool = False,
     preferred_after: float | None = None,
 ) -> Recording:
@@ -33,6 +37,7 @@ def recording(
         trainer_power=trainer_power,
         heart_rate=heart_rate,
         arrived=None if arrived_after is None else START + timedelta(seconds=arrived_after),
+        intervals=intervals,
         alone=alone,
         preferred_at=(
             None if preferred_after is None else START + timedelta(seconds=preferred_after)
@@ -187,6 +192,27 @@ def test_heart_rate_wins_when_neither_has_trainer_power() -> None:
     assert canonical(find_duplicates([without, with_heart_rate])) == {2}
 
 
+def test_intervals_copy_wins_over_a_longer_upload_with_the_same_sensors() -> None:
+    upload = recording(1, seconds=HOUR + 1, intervals=False, arrived_after=0)
+    copy = recording(2, seconds=HOUR, arrived_after=900)
+
+    assert canonical(find_duplicates([upload, copy])) == {2}
+
+
+def test_an_upload_with_a_heart_rate_wins_over_intervals_copy_without() -> None:
+    copy = recording(1, heart_rate=False)
+    upload = recording(2, intervals=False)
+
+    assert canonical(find_duplicates([copy, upload])) == {2}
+
+
+def test_an_upload_with_trainer_power_wins_over_intervals_copy_without() -> None:
+    copy = recording(1)
+    upload = recording(2, trainer_power=True, intervals=False)
+
+    assert canonical(find_duplicates([copy, upload])) == {2}
+
+
 def test_the_longer_recording_wins_when_both_have_the_same_sensors() -> None:
     shorter = recording(1, seconds=HOUR)
     longer = recording(2, seconds=HOUR + 200, arrived_after=900)
@@ -336,3 +362,53 @@ def test_a_chosen_recording_called_no_copy_is_no_copy() -> None:
     watch = recording(2, starts_after=28, alone=True, preferred_after=HOUR)
 
     assert find_duplicates([zwift, watch]) == {zwift.id: ALONE, watch.id: ALONE}
+
+
+# --- what uploads did not change --------------------------------------------------------------
+
+
+def the_preference_before_uploads(one: Recording) -> tuple[object, ...]:
+    """The order of preference as it was before an activity could come from a file."""
+    chosen = one.preferred_at
+    return (
+        chosen is None,
+        -chosen.timestamp() if chosen is not None else 0.0,
+        not one.trainer_power,
+        not one.heart_rate,
+        -(one.seconds or 0),
+        one.arrived or datetime.max.replace(tzinfo=UTC),
+        one.id,
+    )
+
+
+@st.composite
+def recordings_of_intervals(draw: st.DrawFn) -> list[Recording]:
+    """Up to six recordings of Intervals.icu's of one morning, close enough to be copies."""
+    minutes = st.integers(0, 12).map(lambda count: count * 60)
+    return [
+        recording(
+            number,
+            starts_after=draw(minutes),
+            seconds=draw(st.sampled_from([None, 600, 620, HOUR, HOUR + 70])),
+            sport=draw(st.sampled_from(["bike", "bike", "run"])),
+            trainer_power=draw(st.booleans()),
+            heart_rate=draw(st.booleans()),
+            arrived_after=draw(st.none() | minutes),
+            alone=draw(st.sampled_from([False, False, False, True])),
+            preferred_after=draw(st.none() | minutes),
+        )
+        for number in range(1, draw(st.integers(0, 6)) + 1)
+    ]
+
+
+@given(recordings_of_intervals())
+def test_with_no_upload_the_copy_that_counts_is_the_one_of_before(drawn: list[Recording]) -> None:
+    """The groups never read the preference, so the copy that counts is all there is to hold."""
+    verdicts = find_duplicates(drawn)
+
+    groups: dict[uuid.UUID | None, list[Recording]] = {}
+    for one in drawn:
+        groups.setdefault(verdicts[one.id].group_id, []).append(one)
+    counting = {one.id for one in groups.pop(None, [])}
+    counting |= {min(copies, key=the_preference_before_uploads).id for copies in groups.values()}
+    assert {one for one, verdict in verdicts.items() if verdict.is_canonical} == counting

@@ -33,6 +33,7 @@ from app.db.models import DEFAULT_TIMEZONE, Account, Activity, Athlete, SyncStat
 from app.ingestion import schemas
 from app.ingestion.dedup import mark_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
+from app.ingestion.origin import INTERVALS
 from app.ingestion.sport import clean_text, sport_of, without_nul
 
 SYNC_DAYS = 14
@@ -481,10 +482,12 @@ def _store_activities(
     still_there = sum(row.deleted_at is None for row in stored.values())
 
     # Only inside the window that was asked about: silence about an older
-    # activity says nothing about whether it still exists.
+    # activity says nothing about whether it still exists. And only what came
+    # from Intervals.icu: an upload is never in its replies.
     gone = session.scalars(
         select(Activity).where(
             Activity.athlete_id == athlete.id,
+            Activity.origin == INTERVALS,
             Activity.local_date.between(window.oldest, newest),
             Activity.deleted_at.is_(None),
             Activity.intervals_id.not_in(named),

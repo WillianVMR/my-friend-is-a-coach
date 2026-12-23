@@ -178,6 +178,19 @@ def every_field() -> list[str]:
     return paths
 
 
+def test_no_tool_says_where_an_activity_came_from() -> None:
+    """Neither whose recording it is nor its id at Intervals.icu leaves the machine (G4). The
+    origin of a planned session, whom it was made by, is another thing and is sent."""
+    named = [path for path in every_field() if path.endswith((".origin", ".intervals_id"))]
+
+    assert named == [
+        "get_week.days.planned.origin",
+        "get_planned_session.origin",
+        "propose_changes.draft.before.sessions.origin",
+        "propose_changes.draft.after.sessions.origin",
+    ]
+
+
 def unit_of(path: str) -> str | None:
     """The unit the number check reads from a field's name (`app.chat.numbers`)."""
     key = path.rsplit(".", 1)[-1]

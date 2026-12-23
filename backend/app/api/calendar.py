@@ -118,8 +118,8 @@ class CalendarActivity(BaseModel):
 
     # Ours. It is what a later choice about copies will name (spec 7.3).
     id: uuid.UUID
-    # The activity's id at Intervals.icu, to find it there.
-    intervals_id: str
+    # The activity's id at Intervals.icu, to find it there. Null for an upload.
+    intervals_id: str | None
     start_time: datetime
     sport: Sport
     # Intervals.icu's finer name: VirtualRide, OpenWaterSwim, WeightTraining, ...
@@ -541,7 +541,7 @@ def _stored(
     *,
     local_date: date,
     id: uuid.UUID,
-    intervals_id: str,
+    intervals_id: str | None,
     start_time: datetime,
     sport: str,
     type: str,

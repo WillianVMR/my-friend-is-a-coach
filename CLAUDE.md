@@ -163,6 +163,14 @@ both sides on every push.
     real recording.
   - The check, `python -m app.ingestion.fit_check`, asks for real training: a person runs
     it, never a test, CI or you.
+- An activity has an origin, `intervals` or `file` (`app/ingestion/origin.py`, spec 7.7).
+  - Whatever asks Intervals.icu about activities, or marks them as gone, takes only
+    `Activity.origin == INTERVALS`.
+  - A file's recordings are stored only through `store_recording`
+    (`app/ingestion/recordings.py`). The file, its name and its positions are never kept.
+  - The laps of an upload are stored and never read for the CSS (R457).
+  - Only an upload can be erased, by `DELETE /activities/{id}`. An activity of
+    Intervals.icu never is.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own. It marks as deleted only
   as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the
