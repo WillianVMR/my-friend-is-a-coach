@@ -4,16 +4,16 @@ The terms of the application in English, Brazilian Portuguese and Spanish: every
 every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The athlete
 read the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a
 term changed here is changed in every catalog in the same commit. The athlete read the
-Portuguese of steps 2 and 3 of the languages the same day and accepted each as written. A row
-marked **?** (49 of them) is one the drafter was least sure of, and the first to look at again.
+Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each as written. A
+row marked **?** (61 of them) is one the drafter was least sure of, and the first to look at again.
 The translations come from a model's knowledge of the two languages, with no outside source,
 and Spanish has had no reader (R443): remarks on what is said in one country or another are for
 a speaker to judge.
 
-It holds 224 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 261 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
-added by steps 2 and 3 of the languages were true on 2026-12-23. The four rows about an upload
+added by steps 2, 3 and 4 of the languages were true on 2026-12-23. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
 
 ## 1. How the app speaks
@@ -480,19 +480,23 @@ The others are open, and for each the wording in the catalogs stands until one i
 20. Both: "Não feito" / "No hecha" for Missed and "Marcar como visto" for Acknowledge say a
     little less than the English. Is there a better word?
 
-Step 4 of the languages, the week on Planning, added these. They are open, and for each the
-wording in the catalogs stands until one is changed.
+Step 4 of the languages, the week on Planning, added these. The first two, and the Portuguese
+of the three after them, are answered: the athlete read the Portuguese on 2026-12-23, these
+words marked, and accepted it as written. The Spanish ones are open, and for each the wording
+in the catalogs stands until one is changed.
 
-21. Portuguese: "Feito a partir de" as the name of the section Made from. A blind reader found
-    it cut off as a heading. "Em que o plano se baseia" was weighed.
-22. Portuguese: "A corrida" as the run of a race day can be read as the race itself. Beside the
-    swim and the bike it is clear. Is that enough?
-23. Both: "editado fora" / "editada fuera" does not say outside what, as its English does not.
-    It is the word of the Calendar too.
-24. Both: "Uma semana não pode receber essas orientações" / "Una semana no puede recibir esas
-    indicaciones" is faithful and hard to act on, as its English is.
-25. Both: "não há plano sem atleta" / "no hay plan sin atleta", said before the first import, is
-    strange to the athlete who reads it, as its English is.
+21. Portuguese, answered: "Feito a partir de" is kept as the name of the section Made from. A
+    blind reader found it cut off as a heading, and "Em que o plano se baseia" was weighed.
+22. Portuguese, answered: "A corrida" is kept as the run of a race day. It can be read as the
+    race itself, and beside the swim and the bike it is clear.
+23. Portuguese, answered: "editado fora" is kept. Spanish, open: "editada fuera". Neither says
+    outside what, as the English does not. It is the word of the Calendar too.
+24. Portuguese, answered: "Uma semana não pode receber essas orientações" is kept. Spanish,
+    open: "Una semana no puede recibir esas indicaciones". Both are faithful and hard to act
+    on, as the English is.
+25. Portuguese, answered: "não há plano sem atleta", said before the first import, is kept.
+    Spanish, open: "no hay plan sin atleta". Both are strange to the athlete who reads them, as
+    the English is.
 26. Spanish: "carrera suave" for easy running, where "carrera" is also a race. "Carrera a pie
     suave" was weighed, and "la carrera a pie" is used where the run stands alone.
 27. Spanish: "aumentar la condición física". The model that compared the reading back with the

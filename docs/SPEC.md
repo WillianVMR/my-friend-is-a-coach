@@ -26400,19 +26400,26 @@ with two worded sentences in it, those of the two weekly rules, because the mock
 text that is an entry. The server words only a field typed `Sentence`, which the report's are
 not yet (R473).
 
-The checker's runs, each passing: on each piece of the frontend as it came back, the
-frontend's lint, format check, type check, tests and build; on the merged head the same five,
-and the backend's lint, format check and type check; and on the head that is pushed, after
-`main` with the upload of a FIT file was merged in and the documents were written, the whole
-backend suite once, the run with no database and the frontend's five. No test that runs in
-English was edited in the whole step. The counts are in the pull request.
+The checker's runs on each piece of the frontend as it came back, each passing: the
+frontend's lint, format check, type check, tests and build; and on the merged head the same
+five, and the backend's lint, format check and type check. The final runs were on the step's
+code with `main` and its upload of a FIT file merged in (`4730fb19`), before the documents
+were written: the backend's lint, format check and type check, the whole suite once and the
+run with no database; the frontend's lint, format check, type check, tests and build. The
+documents changed no code. No test that runs in English was edited in the whole step. The
+counts are in the pull request.
 
 What it leaves:
 
 - The parts of Planning named above, and Settings, Statistics and the coach's panel, are
   still English in Portuguese and Spanish, but for the pieces they share with worded pages
   (R460, R473).
-- Spanish still has no reader (R443, R478).
+- Spanish still has no reader (R443, R478). The Portuguese has been read: on 2026-12-23 the
+  athlete read every Portuguese text of the step beside its English, 328 lines, with seventeen
+  questions the checker marked, and accepted it as written. The marked choices are kept, among
+  them zero taking the singular (R477), "Feito a partir de", "Histórico de carga até", "editado
+  fora", "A corrida" as a race's leg, "treinos simples" and a button's name in quotation marks
+  as the subject of a sentence.
 
 ### Garmin as a second source
 
@@ -26879,6 +26886,6 @@ whose workout is already here, which should say "Added, not counted".
 | R474 | "Publishing is turned off on this service." is said by the screen and by the server, each from its own catalog (`publishWords.tsx`, `publishing.yaml`, step 4 of the languages) | The two could come to say it in different words | A frontend test holds the screen's three wordings to `frontend/mock/words.json`. It fails first when a catalog changes and the words are not exported again |
 | R475 | Sentences of the server name buttons in the frontend's words: "Gerar de novo", "Refaça", "destrave", "Sincronize" (`generate.yaml`, step 4 of the languages) | A button renamed in a catalog of the frontend leaves the server's sentence naming the old one | Open: no test holds the two together |
 | R476 | What stopped a week's easy training is twenty fixed entries, one for each case and each training (`week.yaml`, step 4 of the languages) | A new case or a new training in `app/planner/week.py` has no entry and leaves in English | The test over the step's list builds the sentences from the application's own tables, so it fails until the entry is written |
-| R477 | Zero takes the singular in Portuguese, "0 evento removido", by the browser's own plural rule (`plural`, step 4 of the languages) | Grammars allow it, but many Brazilians write the plural, and it may read as a mistake | Left as the rule gives it. Open to the athlete's reading of the Portuguese |
+| R477 | Zero takes the singular in Portuguese, "0 evento removido", by the browser's own plural rule (`plural`, step 4 of the languages) | Grammars allow it, but many Brazilians write the plural, and it may read as a mistake | Left as the rule gives it. Accepted by the athlete on 2026-12-23 with the reading of the Portuguese, where it was marked |
 | R478 | Step 4 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Carrera suave" may be read as a race, and "competición" stands beside "prueba" | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
 | R479 | "Draft the brief for the week Generate makes now." goes to the coach in English from a worded page (4.2, step 4 of the languages) | The athlete finds an English message in the box, and it is shown in the conversation in English | Accepted until step 11 of the languages, the coach's panel. Nothing an athlete sees: only English is offered until the last step |
