@@ -1,0 +1,51 @@
+# Intervals.icu, its key, and the work that asks it. A sentence that starts with
+# "Intervals.icu" starts so in every language: the frontend looks at that start.
+
+# app/api/intervals.py
+- en: "Intervals.icu is not connected: no API key is set for this account."
+  pt: "Intervals.icu não está conectado: esta conta não tem chave de API."
+  es: "Intervals.icu no está conectado: esta cuenta no tiene clave de API."
+- en: "Intervals.icu did not accept the API key"
+  pt: "Intervals.icu não aceitou a chave de API"
+  es: "Intervals.icu no aceptó la clave de API"
+- en: "Intervals.icu rate limit reached"
+  pt: "Intervals.icu: limite de solicitações atingido"
+  es: "Intervals.icu: límite de solicitudes alcanzado"
+- en: "Intervals.icu could not be reached"
+  pt: "Intervals.icu não pôde ser acessado"
+  es: "Intervals.icu: no se pudo establecer la conexión"
+
+# app/api/intervals_key.py
+- en: "The API key is empty or too long."
+  pt: "A chave de API está vazia ou é longa demais."
+  es: "La clave de API está vacía o es demasiado larga."
+- en: "This server cannot store keys: CREDENTIALS_KEY is not set."
+  pt: "Este servidor não pode guardar chaves: CREDENTIALS_KEY não está definida."
+  es: "Este servidor no puede guardar claves: CREDENTIALS_KEY no está definida."
+- en: "Intervals.icu did not accept this API key. Nothing was stored."
+  pt: "Intervals.icu não aceitou esta chave de API. Nada foi guardado."
+  es: "Intervals.icu no aceptó esta clave de API. No se guardó nada."
+- en: "This API key belongs to another Intervals.icu athlete than this account's. Nothing was stored."
+  pt: "Esta chave de API é de outro atleta do Intervals.icu, não do atleta desta conta. Nada foi guardado."
+  es: "Esta clave de API es de otro atleta de Intervals.icu, no del atleta de esta cuenta. No se guardó nada."
+
+# app/ingestion/sync.py
+- en: "The Intervals.icu API key belongs to another athlete"
+  pt: "A chave de API do Intervals.icu é de outro atleta"
+  es: "La clave de API de Intervals.icu es de otro atleta"
+
+# app/api/athlete.py
+- en: "There is no athlete yet. Sync with Intervals.icu first"
+  pt: "Ainda não há atleta. Sincronize primeiro com o Intervals.icu"
+  es: "Aún no hay atleta. Sincroniza primero con Intervals.icu"
+
+# app/api/sync.py
+- en: "A sync is already running"
+  pt: "Uma sincronização já está em andamento"
+  es: "Ya hay una sincronización en curso"
+- en: "Streams are already being fetched"
+  pt: "Os dados detalhados já estão sendo buscados"
+  es: "Los datos detallados ya se están descargando"
+- en: "Laps are already being fetched"
+  pt: "As voltas já estão sendo buscadas"
+  es: "Las vueltas ya se están descargando"
