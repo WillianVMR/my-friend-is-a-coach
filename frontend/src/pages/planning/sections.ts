@@ -12,13 +12,13 @@ import { sectionWords, weekSectionWords } from './sectionWords'
  * renders.
  */
 export const SECTIONS = {
-  report: { id: 'report', name: sectionWords.en.report },
-  generate: { id: 'generate', name: sectionWords.en.generate },
-  weeks: { id: 'weeks', name: sectionWords.en.weeks },
-  publish: { id: 'publish', name: sectionWords.en.publish },
-  outline: { id: 'outline', name: sectionWords.en.outline },
-  'made-from': { id: 'made-from', name: sectionWords.en['made-from'] },
-} as const satisfies Record<string, PageSection>
+  report: { id: 'report' },
+  generate: { id: 'generate' },
+  weeks: { id: 'weeks' },
+  publish: { id: 'publish' },
+  outline: { id: 'outline' },
+  'made-from': { id: 'made-from' },
+} as const satisfies Record<string, Pick<PageSection, 'id'>>
 
 export type PlanningSectionId = keyof typeof SECTIONS
 
