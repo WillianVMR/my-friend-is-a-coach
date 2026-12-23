@@ -1,0 +1,17 @@
+# Publishing to Intervals.icu.
+
+# app/api/publish.py
+- en: "Publishing is turned off on this service"
+  pt: "A publicação está desativada neste serviço"
+  es: "La publicación está desactivada en este servicio"
+- en: "A publish is already running"
+  pt: "Uma publicação já está em andamento"
+  es: "Ya hay una publicación en curso"
+- en: "Some sessions have targets of two kinds and cannot be sent."
+  pt: "Alguns treinos têm alvos de dois tipos e não podem ser enviados."
+  es: "Algunas sesiones tienen objetivos de dos tipos y no se pueden enviar."
+
+# app/publishing/decide_race.py: said of a leg, masculine in both languages
+- en: "A threshold this leg needs is not set, so it cannot be sent."
+  pt: "Um limiar de que este trecho precisa não está definido, por isso ele não pode ser enviado."
+  es: "Un umbral que este segmento necesita no está definido, por eso no se puede enviar."

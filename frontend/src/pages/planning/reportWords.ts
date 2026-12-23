@@ -6,7 +6,8 @@ import type {
   TemplateChange,
 } from '../../api/types'
 import { MATCH_WORDS, MISSED, UNPLANNED } from '../calendar/match'
-import { levelName } from './words'
+import { wordsNow, type WordsOf } from '../../words/catalog'
+import { planWords } from './planWords'
 
 /**
  * The weekly report's codes in the screen's words (spec 13.3, stage 4 step
@@ -52,15 +53,25 @@ export function classWords(kind: ReportClass | null, carried: boolean): string {
  * id when the server has none: "Short intervals: level 2 to level 3", or one
  * level when it stays.
  */
-export function levelsInWords(
-  change: Pick<
-    TemplateChange | MadeFromTemplate,
-    'template_id' | 'name' | 'level' | 'after'
-  >,
+export const levelsInWords = (change: LevelChange): string =>
+  levelsIn(change, planWords.en)
+
+/** `levelsInWords` in the language spoken; the report's own words are English still. */
+export const levelsInWordsNow = (change: LevelChange): string =>
+  levelsIn(change, wordsNow(planWords))
+
+type LevelChange = Pick<
+  TemplateChange | MadeFromTemplate,
+  'template_id' | 'name' | 'level' | 'after'
+>
+
+// The server's levels are indexes from 0, said from 1.
+function levelsIn(
+  { template_id, name, level, after }: LevelChange,
+  words: WordsOf<typeof planWords.en>,
 ): string {
-  const name = change.name ?? change.template_id
-  const now = levelName(change.level).toLowerCase()
-  return change.after === change.level
-    ? `${name}: ${now}.`
-    : `${name}: ${now} to ${levelName(change.after).toLowerCase()}.`
+  const template = name ?? template_id
+  return after === level
+    ? words.levelStays(template, level + 1)
+    : words.levelMoves(template, level + 1, after + 1)
 }

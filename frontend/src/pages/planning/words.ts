@@ -18,19 +18,32 @@ import type {
   SessionCommand,
   SessionDouble,
   SetBy,
+  Weekday,
   WeekEvent,
   WeekKind,
 } from '../../api/types'
-import {
-  formatDay,
-  formatWeekdayAndDay,
-  formatWeekdayInFull,
-} from '../../format'
+import { formatWeekdayInFull } from '../../format'
 import { shiftDays } from '../calendar/days'
-import { SPORT_IN_A_SENTENCE } from '../settings/goalWords'
-import { SPOKEN } from '../settings/thresholdWords'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
-import { wordsNow } from '../../words/catalog'
+import { wordsNow, type WordsOf } from '../../words/catalog'
+import { listOf } from '../../words/intl'
+import {
+  briefByWords,
+  brickInLineWords,
+  longWords,
+  madeForDistanceWords,
+  markerGoalWords,
+  phaseFocusWords,
+  phaseWords,
+  planSportWords,
+  planWords,
+  raiseMarkerWords,
+  setByWords,
+  testWords,
+  weekEventWords,
+  weekFocusWords,
+  weekKindWords,
+} from './planWords'
 import {
   brickWords,
   doubleDayWords,
@@ -45,24 +58,17 @@ import {
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
- * They are English, whatever language is spoken: Planning is not worded in the
- * others yet. What the Calendar's pages say of a session too is worded, in
- * `sessionWords.ts`: a component reads it there with `useWords`, and the
- * functions here whose names end in `Now` say it in the language spoken.
+ * They are English, whatever language is spoken, for the pages not worded in
+ * the others yet: Settings, the coach's cards, and the editor and the report
+ * of Planning. Their words are in `planWords.ts` and `sessionWords.ts`, in
+ * every language: a component of a worded page reads a map there with
+ * `useWords`, and calls the functions here whose names end in `Now`. Days and
+ * numbers are written by `format.ts`, in the language spoken, in both.
  */
 
-export const PHASE_NAMES: Record<PhaseName, string> = {
-  base: 'Base',
-  build: 'Build',
-  peak: 'Peak',
-  taper: 'Taper',
-}
+export const PHASE_NAMES: Record<PhaseName, string> = phaseWords.en
 
-export const KIND_NAMES: Record<WeekKind, string> = {
-  build: 'Build',
-  recovery: 'Recovery',
-  taper: 'Taper',
-}
+export const KIND_NAMES: Record<WeekKind, string> = weekKindWords.en
 
 /**
  * What gave a week its target load: the name of the figure, and what stands
@@ -71,14 +77,9 @@ export const KIND_NAMES: Record<WeekKind, string> = {
  * the availability holds is the load of the heaviest week that can be built
  * in it (spec 10.2).
  */
-export const SET_BY_LABEL = 'Target load set by'
+export const SET_BY_LABEL = planWords.en.setBy
 
-export const SET_BY_NAMES: Record<SetBy, string> = {
-  progression: "the plan's progression",
-  ramp: 'the limit on fitness gain',
-  ceiling: 'the most your availability holds',
-  brief: "this week's brief",
-}
+export const SET_BY_NAMES: Record<SetBy, string> = setByWords.en
 
 /** Words that stand alone, in a figure or a cell: with a capital. */
 export const standingAlone = (words: string) =>
@@ -92,11 +93,7 @@ export const standingAlone = (words: string) =>
 export const SESSION_SPORTS: Record<PlannedSport, string> = sessionSportWords.en
 
 /** One of a plan's sports, as a row of what a week adds up to by sport. */
-export const SPORT_NAMES: Record<PlannedSport, string> = {
-  bike: 'Bike',
-  run: 'Run',
-  swim: 'Swim',
-}
+export const SPORT_NAMES: Record<PlannedSport, string> = planSportWords.en
 
 /**
  * The kinds of brick in words, in race order, as Settings offers them and the
@@ -111,7 +108,37 @@ export const BRICK_NAMES: Record<BrickKind, string> = brickWords.en
  * week, the coach's panel of a drafted one (step C3 of the coach).
  */
 export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
-  `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
+  planWords.en.brickLeftOut(
+    formatWeekdayInFull(day),
+    brickInLineWords.en[kind],
+    sentence,
+  )
+
+/** `leftOutSentence` in the language spoken. */
+export const leftOutSentenceNow = ({ day, kind, sentence }: LeftOut) =>
+  wordsNow(planWords).brickLeftOut(
+    formatWeekdayInFull(day),
+    wordsNow(brickInLineWords)[kind],
+    sentence,
+  )
+
+/** A Monday to a Sunday of no meaning, for the name of a weekday known by its code alone. */
+const A_DAY: Record<Weekday, string> = {
+  mon: '2024-01-01',
+  tue: '2024-01-02',
+  wed: '2024-01-03',
+  thu: '2024-01-04',
+  fri: '2024-01-05',
+  sat: '2024-01-06',
+  sun: '2024-01-07',
+}
+
+/**
+ * A weekday of the server's by its code, in the language spoken, as it stands
+ * inside a line: "Monday", "segunda-feira". `standingAlone` gives it a capital.
+ */
+export const weekdayNow = (weekday: Weekday): string =>
+  formatWeekdayInFull(A_DAY[weekday])
 
 /**
  * A double threshold day in words (double-threshold days, stage 3), each read
@@ -120,7 +147,7 @@ export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
  * on Planning ("Double threshold 1 of 2"), its place in a sentence on its page,
  * and a double day left out of a week.
  */
-export const DOUBLE_DAY_NAME = 'Double threshold day'
+export const DOUBLE_DAY_NAME = planWords.en.doubleDay
 
 export const doublePlace = ({ session, sessions }: SessionDouble) =>
   doubleDayWords.en.place(session, sessions)
@@ -137,50 +164,52 @@ export const doubleSentenceNow = ({ session, sessions }: SessionDouble) =>
   wordsNow(doubleDayWords).sentence(session, sessions)
 
 export const doublesLeftOutSentence = ({ day, sentence }: DoubleLeftOut) =>
-  `${WEEKDAY_NAMES[day]}’s double threshold day is not in this week. ${sentence}`
+  planWords.en.doubleLeftOut(WEEKDAY_NAMES[day], sentence)
+
+/** `doublesLeftOutSentence` in the language spoken. */
+export const doublesLeftOutSentenceNow = ({ day, sentence }: DoubleLeftOut) =>
+  wordsNow(planWords).doubleLeftOut(weekdayNow(day), sentence)
 
 /** Who filled a generated week's brief, as the heading of what it set. */
-export const BRIEF_BY: Record<BriefBy, string> = {
-  athlete: "Set by you in this week's brief",
-  coach: "Set by the coach in this week's brief",
-}
+export const BRIEF_BY: Record<BriefBy, string> = briefByWords.en
 
 /**
  * A sport's long session, as the brief's form and a generated week name it.
  * The server lists only the sports that have one (the bike and the run).
  */
-export const LONG_NAMES: Record<PlannedSport, string> = {
-  bike: 'Long ride',
-  run: 'Long run',
-  swim: 'Long swim',
-}
+export const LONG_NAMES: Record<PlannedSport, string> = longWords.en
 
 /**
  * A key template as the brief's form names it: "(long session)" after the
  * name of one the server marks as its sport's long session (long distance,
  * stage 3).
  */
-export const keyTemplateName = ({
-  name,
-  long,
-}: {
-  name: string
-  long: boolean
-}) => (long ? `${name} (long session)` : name)
+export const keyTemplateName = ({ name, long }: NamedTemplate) =>
+  long ? planWords.en.longTemplate(name) : name
+
+/** `keyTemplateName` in the language spoken; the name is the server's. */
+export const keyTemplateNameNow = ({ name, long }: NamedTemplate) =>
+  long ? wordsNow(planWords).longTemplate(name) : name
+
+type NamedTemplate = { name: string; long: boolean }
 
 /**
  * The distance a plan was made for, as its Made from says it: the format whose
  * key sessions it took (long distance, stage 3).
  */
-export const MADE_FOR_DISTANCE: Record<NamedTriathlonFormat, string> = {
-  sprint: 'Key sessions for the sprint distance.',
-  olympic: 'Key sessions for the Olympic distance.',
-  half: 'Key sessions for the half distance.',
-  full: 'Key sessions for the full distance.',
-}
+export const MADE_FOR_DISTANCE: Record<NamedTriathlonFormat, string> =
+  madeForDistanceWords.en
 
 /** A level of a key template, from its index: "Level 1" for the first. */
-export const levelName = (index: number) => `Level ${index + 1}`
+export const levelName = (index: number) => planWords.en.level(index + 1)
+
+/** `levelName` in the language spoken. */
+export const levelNameNow = (index: number) =>
+  wordsNow(planWords).level(index + 1)
+
+/** The same inside a line, in the language spoken: "level 1" for the first. */
+export const levelInLineNow = (index: number) =>
+  wordsNow(planWords).levelInLine(index + 1)
 
 /**
  * The marks of a planned session, in words and not by colour alone (rulings
@@ -330,21 +359,36 @@ export const ACTION_NAMES: Record<SessionCommand, string> = {
   unlock_session: 'Unlock',
 }
 
+/** How a language says several weekdays: a run of them, and a list. */
+interface SaysDays {
+  fromTo: (first: string, last: string) => string
+  list: (names: string[]) => string
+}
+
+const DAYS_IN_ENGLISH: SaysDays = {
+  fromTo: planWords.en.fromTo,
+  // By hand, since `listOf` joins as the language spoken does.
+  list: (names) =>
+    names.length < 2
+      ? names.join('')
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`,
+}
+
 /**
  * The weekdays of the server's days in words: "Friday", "Saturday and
  * Sunday", three or more that follow each other as "Wednesday to Friday",
  * others with commas and "and". It decides nothing about which days.
  */
-function weekdaysInWords(days: string[]): string {
+function weekdaysInWords(days: string[], says: SaysDays): string {
   const names = days.map(formatWeekdayInFull)
   const following =
     days.length >= 3 &&
     days.every(
       (day, index) => index === 0 || shiftDays(days[index - 1]!, 1) === day,
     )
-  if (following) return `${names[0]} to ${names[names.length - 1]}`
-  if (names.length === 1) return names[0]!
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return following
+    ? says.fromTo(names[0]!, names[names.length - 1]!)
+    : says.list(names)
 }
 
 /**
@@ -354,34 +398,54 @@ function weekdaysInWords(days: string[]): string {
  * "A event on Sunday 28 Mar.", and for a B event in the week after, "B event
  * on Tuesday 23 Mar: Saturday and Sunday are lighter days."
  */
-export function weekEventSentence(event: WeekEvent): string {
-  const head = `${event.priority} event on ${formatWeekdayAndDay(event.day)}`
-  const lighter =
-    event.light_days.length === 0
-      ? null
-      : `${weekdaysInWords(event.light_days)} ${
-          event.light_days.length === 1
-            ? 'is a lighter day'
-            : 'are lighter days'
-        }`
+export const weekEventSentence = (event: WeekEvent): string =>
+  eventSentence(event, weekEventWords.en, DAYS_IN_ENGLISH)
+
+/** `weekEventSentence` in the language spoken. */
+export const weekEventSentenceNow = (event: WeekEvent): string =>
+  eventSentence(event, wordsNow(weekEventWords), {
+    fromTo: wordsNow(planWords).fromTo,
+    list: listOf,
+  })
+
+function eventSentence(
+  { priority, day, in_week, light_days }: WeekEvent,
+  words: WordsOf<typeof weekEventWords.en>,
+  says: SaysDays,
+): string {
   // An A event's day is not closed: its week is the taper's.
-  if (event.priority === 'A') return `${head}.`
-  if (!event.in_week)
-    return lighter === null ? `${head}.` : `${head}: ${lighter}.`
-  const free = `${head}: its day is kept free`
-  return lighter === null ? `${free}.` : `${free}, and ${lighter}.`
+  if (priority === 'A') return words.alone(priority, day)
+  if (light_days.length === 0) {
+    return in_week ? words.free(priority, day) : words.alone(priority, day)
+  }
+  const lighter = weekdaysInWords(light_days, says)
+  return in_week
+    ? words.freeAndLighter(priority, day, lighter, light_days.length)
+    : words.lighter(priority, day, lighter, light_days.length)
 }
+
+/** The sentences of a plan, in one language. */
+type PlanWords = WordsOf<typeof planWords.en>
 
 /**
  * An event a plan read besides its own A event, as the outline lists it: "B
  * event on 20 Mar 2027 (3 lighter days)", "C event on 17 Mar 2027". The
  * number is the server's.
  */
-export function planEventInWords(event: PlanEventDay): string {
-  const head = `${event.priority} event on ${formatDay(event.day)}`
-  if (event.priority !== 'B') return head
-  return `${head} (${event.light_days} ${event.light_days === 1 ? 'lighter day' : 'lighter days'})`
-}
+export const planEventInWords = (event: PlanEventDay): string =>
+  eventOfPlan(event, planWords.en)
+
+/** `planEventInWords` in the language spoken. */
+export const planEventInWordsNow = (event: PlanEventDay): string =>
+  eventOfPlan(event, wordsNow(planWords))
+
+const eventOfPlan = (
+  { priority, day, light_days }: PlanEventDay,
+  words: PlanWords,
+): string =>
+  priority === 'B'
+    ? words.eventWithLighterDays(priority, day, light_days)
+    : words.event(priority, day)
 
 /**
  * An A event after the plan's own, which the plan does not plan yet, as the
@@ -390,63 +454,90 @@ export function planEventInWords(event: PlanEventDay): string {
  * server's.
  */
 export const laterEventInWords = ({ name, day }: PlanEvent): string =>
-  `Later: ${name}, ${formatDay(day)}, not planned yet.`
+  planWords.en.later(name, day)
 
-/** What the outline says of a marker goal after its opening word. */
-function markerGoalWords({
-  marker,
-  block_first_day,
-  test_week_first_day,
-  test_week_last_day,
-}: PlanMarkerGoal): string {
-  return `raise your ${SPOKEN[marker]}. Focus block from ${formatDay(block_first_day)} to ${formatDay(test_week_last_day)}, test in the week of ${formatDay(test_week_first_day)}.`
-}
+/** `laterEventInWords` in the language spoken. */
+export const laterEventInWordsNow = ({ name, day }: PlanEvent): string =>
+  wordsNow(planWords).later(name, day)
+
+/** What a marker goal's sentence takes: what it asks, in words, and the server's three days. */
+const markerValues = (
+  goal: PlanMarkerGoal,
+  raise: Record<GoalMarker, string>,
+): [raise: string, first: string, last: string, test: string] => [
+  raise[goal.marker],
+  goal.block_first_day,
+  goal.test_week_last_day,
+  goal.test_week_first_day,
+]
 
 /**
  * The marker goal a plan read, as the outline says it in place of an event
  * (step 16 of stage 3, part 2): "Goal: raise your FTP. Focus block from 4 Jan
- * 2027 to 28 Feb 2027, test in the week of 22 Feb 2027." The threshold in the
- * words Settings says a marker goal with; the three days are the server's.
+ * 2027 to 28 Feb 2027, test in the week of 22 Feb 2027." The three days are
+ * the server's.
  */
 export const planMarkerSentence = (goal: PlanMarkerGoal): string =>
-  `Goal: ${markerGoalWords(goal)}`
+  markerGoalWords.en.alone(...markerValues(goal, raiseMarkerWords.en))
+
+/** `planMarkerSentence` in the language spoken. */
+export const planMarkerSentenceNow = (goal: PlanMarkerGoal): string =>
+  wordsNow(markerGoalWords).alone(
+    ...markerValues(goal, wordsNow(raiseMarkerWords)),
+  )
 
 /**
  * The marker goal a plan read beside its own A event, as the outline says it
  * in a line of its own after the event's (step 17 of stage 3, part 2):
  * "Marker goal: raise your FTP. Focus block from 4 Jan 2027 to 28 Feb 2027,
- * test in the week of 22 Feb 2027." The words of `planMarkerSentence` after
- * its first word; the three days are the server's.
+ * test in the week of 22 Feb 2027." The three days are the server's.
  */
 export const planMarkerBesideEventSentence = (goal: PlanMarkerGoal): string =>
-  `Marker goal: ${markerGoalWords(goal)}`
+  markerGoalWords.en.besideEvent(...markerValues(goal, raiseMarkerWords.en))
+
+/** `planMarkerBesideEventSentence` in the language spoken. */
+export const planMarkerBesideEventSentenceNow = (
+  goal: PlanMarkerGoal,
+): string =>
+  wordsNow(markerGoalWords).besideEvent(
+    ...markerValues(goal, wordsNow(raiseMarkerWords)),
+  )
+
+type PhaseWithFocus = Pick<PlanPhase, 'name' | 'focus'>
 
 /**
  * A phase by its name, and its focus when the server gives one: "Base",
  * "Base, focus on the bike".
  */
-export const phaseInWords = ({
-  name,
-  focus,
-}: Pick<PlanPhase, 'name' | 'focus'>) =>
+export const phaseInWords = ({ name, focus }: PhaseWithFocus): string =>
   focus === null
-    ? PHASE_NAMES[name]
-    : `${PHASE_NAMES[name]}, focus on ${SPORT_IN_A_SENTENCE[focus]}`
+    ? phaseWords.en[name]
+    : phaseFocusWords.en[focus](phaseWords.en[name])
+
+/** `phaseInWords` in the language spoken. */
+export const phaseInWordsNow = ({ name, focus }: PhaseWithFocus): string => {
+  const phase = wordsNow(phaseWords)[name]
+  return focus === null ? phase : wordsNow(phaseFocusWords)[focus](phase)
+}
 
 /** A generated week in its plan's focus block, from the server's `focus`: "Focus: the bike." */
-export const weekFocusSentence = (sport: PlannedSport) =>
-  `Focus: ${SPORT_IN_A_SENTENCE[sport]}.`
+export const weekFocusSentence = (sport: PlannedSport): string =>
+  weekFocusWords.en[sport]
+
+/** `weekFocusSentence` in the language spoken. */
+export const weekFocusSentenceNow = (sport: PlannedSport): string =>
+  wordsNow(weekFocusWords)[sport]
 
 /** A marker goal's threshold test by its marker, as a sentence names it. */
-export const TEST_NAMES: Record<GoalMarker, string> = {
-  ftp: 'FTP test',
-  threshold_pace: 'threshold pace test',
-  css: 'CSS test',
-}
+export const TEST_NAMES: Record<GoalMarker, string> = testWords.en
 
 /**
  * A generated week that holds its plan's test, from the server's `test` and
  * its `planned`: "Test week: FTP test."
  */
 export const testWeekLine = (marker: GoalMarker) =>
-  `Test week: ${TEST_NAMES[marker]}.`
+  planWords.en.testWeek(testWords.en[marker])
+
+/** `testWeekLine` in the language spoken. */
+export const testWeekLineNow = (marker: GoalMarker) =>
+  wordsNow(planWords).testWeek(wordsNow(testWords)[marker])

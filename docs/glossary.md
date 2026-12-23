@@ -4,16 +4,16 @@ The terms of the application in English, Brazilian Portuguese and Spanish: every
 every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The athlete
 read the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a
 term changed here is changed in every catalog in the same commit. The athlete read the
-Portuguese of steps 2 and 3 of the languages the same day and accepted each as written. A row
-marked **?** (49 of them) is one the drafter was least sure of, and the first to look at again.
+Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each as written. A
+row marked **?** (61 of them) is one the drafter was least sure of, and the first to look at again.
 The translations come from a model's knowledge of the two languages, with no outside source,
 and Spanish has had no reader (R443): remarks on what is said in one country or another are for
 a speaker to judge.
 
-It holds 224 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 261 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
-added by steps 2 and 3 of the languages were true on 2026-12-23. The four rows about an upload
+added by steps 2, 3 and 4 of the languages were true on 2026-12-23. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
 
 ## 1. How the app speaks
@@ -64,7 +64,9 @@ Rules for every translator.
 11. **Keep full stops as they are.** Some server sentences end without one because the
     screen adds it.
 12. **A sentence that names a screen, section or button** uses its translated name exactly
-    as this glossary gives it.
+    as this glossary gives it. Where the name of a button is the subject of the sentence it
+    stands in quotation marks: “Gerar” cria a semana, «Generar» crea la semana. As a verb
+    that tells what to do it takes none: "Gere de novo", "Genera de nuevo".
 13. **Whole sentences, not pieces.** Lists use "e" / "y" ("e" before an i sound in Spanish),
     without a comma before it. Plurals and articles joined to prepositions ("na bike", "no
     treino", "del plan") need the whole phrase.
@@ -80,7 +82,11 @@ Rules for every translator.
 | Fatigue | "Fatigue" `P/statistics/FitnessSection.tsx:131` | Fadiga | Fatiga |  |
 | Form | "Form" `P/statistics/FitnessSection.tsx:136` | Forma | Forma | Fitness less fatigue. Everyday "estar em forma" / "estar en forma" means fitness, so never use "forma" for Fitness. |
 | Ramp | "Ramp" `P/statistics/FitnessSection.tsx:140` | Rampa | Rampa | **?** How much fitness changes in a week. The English "ramp rate" and "taxa de rampa" / "tasa de rampa" are also used. "Progressão" is kept for Progression. |
-| The ramp limit | "The ramp limit" `P/planning/words.ts:55` | O limite da rampa | El límite de la rampa | Follows Ramp. |
+| The limit on fitness gain (the ramp limit) | "the limit on fitness gain" `P/planning/planWords.ts:97` | Limite de ganho de condicionamento | Límite de aumento de la condición física | **?** What set a target load. ES: "límite de mejora de la condición física" weighed; fitness here is a number, so it goes up. The English no longer says "ramp" there. |
+| Reference load | "Reference load" `P/planning/madeFromWords.ts:23` | Carga de referência | Carga de referencia |  |
+| Fitness before the week | "Fitness before the week" `P/planning/madeFromWords.ts:24` | Condicionamento antes da semana | Condición física antes de la semana |  |
+| Series up to / Bike series up to (the daily loads read) | "Series up to" `P/planning/madeFromWords.ts:26` | Histórico de carga até / Histórico de carga da bike até | Historial de carga hasta / Historial de carga de la bici hasta | **?** With none: "Nenhum histórico" / "Ningún historial". "Série" / "serie" alone reads as a set of repeats, and "série de cargas" / "serie de cargas" still did. |
+| Raise (of the load) | "with no raise for that one week" `B/words/catalogs/generate.yaml:69` | Aumento | Aumento |  |
 | Normalized power | "Normalized power" `P/ActivityPage.tsx:309` | Potência normalizada | Potencia normalizada | "NP" is common in speech; the screen writes it in full. |
 | Heart rate | "Heart rate at or below" `P/calendar/Steps.tsx:106` | Frequência cardíaca (FC) | Frecuencia cardíaca (FC) | In full in sentences, "FC" in tables. The unit stays bpm. |
 | Beats (below LTHR) | "5 beats" `P/calendar/Steps.tsx:81` | Batimentos | Latidos | "5 batimentos abaixo do LTHR". ES: "pulsaciones" is as common. |
@@ -115,9 +121,10 @@ Rules for every translator.
 | Aim / Least / Most | "Aim" `P/settings/MethodologySection.tsx:600` | Alvo / Mínimo / Máximo | Objetivo / Mínimo / Máximo |  |
 | Range (of a target) | "Range" `P/RaceDayPage.tsx:193` | Faixa | Rango | "Usual range": "faixa habitual" / "rango habitual". |
 | Target load | "Target load" `P/planning/WeekSection.tsx:252` | Carga-alvo | Carga objetivo |  |
+| Share (of time in each zone) | "the methodology's shares of time in each zone" `B/words/catalogs/week.yaml:15` | Proporção (plural: proporções) | Proporción (plural: proporciones) | "Parte" and "parcela" / "parte" weighed. The share of a sport in the split has a row of its own. |
 | Estimate (ours) | "from our estimate" `P/settings/thresholdWords.ts:76` | Estimativa | Estimación |  |
 | Proposal (of a threshold) | "An FTP proposal stands" `B/adaptation/weekly.py:442` | Proposta | Propuesta | A proposal "stands": "há uma proposta" / "hay una propuesta", never word for word. |
-| In force | "in force" `P/settings/GoalSection.tsx:67` | Em vigor | Vigente | Of a threshold or a goal. |
+| In force | "in force" `P/settings/GoalSection.tsx:67` | Em vigor | Vigente | Of a threshold or a goal. Where English says "now in force" of an event or a goal that changed: "atual" / "actual". |
 | FTP, CSS, LTHR or threshold pace used | "FTP used" `P/calendar/activityPageWords.ts:103` | FTP usado, CSS usado, LTHR usado, Ritmo de limiar usado | FTP usado, CSS usado, LTHR usado, Ritmo umbral usado | What a load was worked out with. Of a heart rate: "usada" in both. |
 | Resting heart rate | "Resting heart rate used" `P/calendar/activityPageWords.ts:108` | Frequência cardíaca em repouso | Frecuencia cardíaca en reposo |  |
 | Not set (a threshold) | "The FTP is not set" `B/words/catalogs/race_day.yaml:14` | Não está definido | No está definido | The verb of the button is "Definir" in both. |
@@ -166,9 +173,16 @@ Rules for every translator.
 | Easy session | "only short easy sessions" `P/settings/EventForm.tsx:284` | Treino leve | Sesión suave | PT: "regenerativo" is easier still; do not use it here. |
 | Long ride | "Long ride" `P/planning/words.ts:127` | Pedal longo | Salida larga | PT: "longão de bike" in speech. ES: "salida larga en bici" in a sentence, where nothing else names the bike; "fondo" in much of Latin America. |
 | Long run | "Long run" `P/planning/words.ts:128` | Corrida longa | Rodaje largo | **?** PT: "longão" is what runners say; the plain form picked to match "pedal longo". ES: "tirada larga" (Spain), "fondo" (Latin America); whether "rodaje largo" is understood in both is open (section 4), "carrera larga" could read as a long race. |
+| Long swim | "Long swim" `P/planning/planWords.ts:175` | Natação longa | Natación larga | The server names only the bike's and the run's long sessions today. |
+| Long session | "(long session)" `P/planning/planWords.ts:358` | Treino longo | Sesión larga | Of any sport, and after the name of a template that is its sport's long one. |
 | Brick | "Bricks" `P/planning/briefLines.ts:63` | Brick | Brick | **?** Kept. PT: "treino de transição" is as common, longer, and leads to phrases like "transição da transição". ES: "transición" or "entrenamiento combinado". Masculine in both. |
 | Bike, then run | "Bike, then run" `P/planning/words.ts:84` | Bike e depois corrida | Bici y luego carrera | The other three kinds follow it: "Natação, bike e depois corrida". |
+| Brick day | "A brick goes only on a brick day of this week" `B/words/catalogs/brief.yaml:34` | Dia de brick | Día de brick |  |
 | Double threshold day | "Double threshold day" `P/planning/words.ts:105` | Dia de limiar duplo | Día de doble umbral | "Double threshold" is also said in English in both. |
+| Single session (against a double day) | "so it holds single sessions instead" `B/words/catalogs/week.yaml:76` | Treino simples | Sesión simple | **?** "Treino único" / "sesión única" read as the only one, or one of its kind. ES: "sesión suelta" weighed. |
+| Race-specific session | "none of its race-specific sessions" `B/words/catalogs/week.yaml:89` | Treino específico de prova | Sesión específica de competición | Open in ES (section 4): the race is "prueba" elsewhere. |
+| Key sessions for a distance | "Key sessions for the half distance." `P/planning/planWords.ts:201` | Treinos-chave para a meia distância. | Sesiones clave para la media distancia. | Also "a distância sprint", "a distância olímpica", "a distância completa" / "la distancia sprint", "la distancia olímpica", "la distancia completa". |
+| A session by its day, title and start | "'s … at …" `P/planning/planWords.ts:380` | …, no sábado às 18:00 | …, el sábado a las 18:00 | **?** The title goes first, so that nothing agrees with it. PT: "… de sábado às 18:00" weighed. From 01:00 to 01:59: "à" / "a la". |
 | Steps | "Steps" `P/calendar/Steps.tsx:40` | Etapas | Pasos | PT: "passos" sounds like walking. A race's legs are "trechos", so the two stay apart. |
 | Warm-up | "Warm-up" `P/calendar/Steps.tsx:54` | Aquecimento | Calentamiento | The heading sent to Intervals.icu too (`B/publishing/text.py`): not confirmed whether Intervals.icu reads that word as a keyword. |
 | Work (a step) | "Work" `P/calendar/Steps.tsx:55` | Esforço | Trabajo | **?** PT: "tiro" or "estímulo" in speech; "trabalho" reads as a job. |
@@ -215,18 +229,36 @@ Rules for every translator.
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
 | The outline | "The outline" `P/planning/OutlineSection.tsx:29` | A estrutura do plano | La estructura del plan | **?** "Esboço" / "esquema" suggest a draft; the outline is final. |
-| The week's brief | "This week’s brief" `P/planning/BriefPart.tsx:91` | As orientações da semana | Las indicaciones de la semana | **?** What the athlete or the coach asks of a week before it is made. PT: "briefing" is understood but suggests a meeting or a race briefing. |
+| The week's brief | "This week’s brief" `P/planning/BriefPart.tsx:91` | As orientações desta semana | Las indicaciones de esta semana | **?** What the athlete or the coach asks of a week before it is made. PT: "briefing" is understood but suggests a meeting or a race briefing. |
 | Split | "Split" `P/planning/briefLines.ts:55` | Divisão por esporte | Reparto por deporte | Alone, "divisão" / "reparto" says too little. |
+| Your own split | "Planned with your own split" `P/planning/weekWords.ts:45` | Sua própria divisão por esporte | Tu propio reparto por deporte |  |
+| Share (of a sport in the split) | "Each share in steps of" `P/planning/briefWords.tsx:43` | Percentual (plural: percentuais) | Porcentaje (plural: porcentajes) | **?** The same word on the form and in the server's refusals. "Partes" is vaguer, and "proporção" / "proporción" is kept for the time in each zone. |
+| Steps (of the split, of a length) | "A sport's share is not on the split's steps" `B/words/catalogs/brief.yaml:23` | Passo; "vai em passos fixos" | Paso; "va en pasos fijos" | **?** PT: "segue incrementos" was not understood without guessing. A session's steps are "etapas" in PT and "pasos" in ES. |
+| Sports by day | "Sports by day" `P/planning/briefLineWords.ts:16` | Esportes por dia | Deportes por día | A part of the brief. |
+| Fill in (the brief) | "Fill in this week’s brief" `P/planning/briefWords.tsx:16` | Preencher | Completar | ES: "rellenar" is said more in Spain. |
+| Ask the coach to draft it | "Ask the coach to draft it" `P/planning/briefWords.tsx:17` | Pedir um rascunho ao treinador | Pedir un borrador al entrenador | **?** A draft is "rascunho" / "borrador". PT: "Pedir ao treinador que faça um rascunho" is longer. |
+| Why (the reason of a brief) | "Why" `P/planning/weekWords.ts:65` | Motivo | Motivo | **?** The name of a line; the field says "Motivo (opcional)". "Por quê" / "Por qué" weighed. |
+| The reason given | "The reason given is too long" `B/words/catalogs/brief.yaml:10` | O motivo informado | El motivo indicado |  |
 | Progression | "The progression" `P/planning/words.ts:54` | Progressão | Progresión |  |
+| The most your availability holds | "the most your availability holds" `P/planning/planWords.ts:98` | Máximo que cabe na sua disponibilidade | Máximo que cabe en tu disponibilidad | **?** What set a target load. PT: "que sua disponibilidade comporta" weighed. |
 | Weekly hours | "The easy riding stops at the weekly hours." `B/planner/week.py:176` | Horas semanais | Horas semanales |  |
 | Availability | "Availability" `P/settings/sections.ts:13` | Disponibilidade | Disponibilidad |  |
 | Window (of time) | "windows of time on each day" `P/settings/AvailabilitySection.tsx:44` | Janela | Franja | **?** PT: "janela de treino" at its first use on a screen, "horário" is plainer. ES: "franja horaria" at first; "ventana" also understood. |
+| Availability windows | "fits in your availability windows" `B/words/catalogs/week.yaml:12` | Janelas de disponibilidade | Franjas de disponibilidad |  |
+| Weekly template (of availability) | "No window of the weekly template" `B/words/catalogs/generate.yaml:21` | Modelo semanal | Plantilla semanal | "Semana-modelo" / "semana tipo" weighed. |
+| Room (in a day, in a week) | "the week had no room for it" `B/words/catalogs/week.yaml:68` | Espaço | Espacio |  |
+| Left out (of a week) | "This brick was left out" `B/words/catalogs/week.yaml:68` | Ficou de fora | Quedó fuera | "Foi deixado de fora" / "se dejó fuera" weighed. |
+| Days planned | "Days planned" `P/planning/outlineWords.ts:29` | Dias planejados | Días planificados |  |
 | Rest day | "Rest day" `P/settings/PreferencesSection.tsx:554` | Dia de descanso | Día de descanso | PT: "day off" in speech. |
 | Hard day | "At most two hard days in a row." `B/methodology/primitives.py:309` | Dia forte | Día fuerte | PT: "dia intenso" too. ES: "día duro" in Spain; "fuerte" is understood in both. |
 | Lighter day | "3 lighter days" `P/planning/words.ts:365` | Dia mais leve | Día más suave |  |
 | Methodology | "Methodology" `P/settings/sections.ts:15` | Metodologia | Metodología | "Método" fits where space is short. |
 | Sources / Backs: | "Backs:" `P/settings/MethodologySection.tsx:509` | Fontes / Sustenta: | Fuentes / Respalda: |  |
 | Made from | "Made from" `P/planning/MadeFromSection.tsx:86` | Feito a partir de | Hecho a partir de |  |
+| Also read (events a plan took into account) | "Also read:" `P/planning/outlineWords.ts:18` | O plano também leva em conta: … | El plan también tiene en cuenta: … | **?** "Também lidas" / "También leídas" is nearer the English and says little. |
+| The weekly rules | "The weekly rules" `P/planning/madeFromWords.ts:32` | As regras semanais | Las reglas semanales | The rules that read a finished week and change the next. |
+| Stays on record | "The week planned now stays on record" `P/planning/replaceWords.ts:9` | Continua registrada | Sigue registrada | Of a week: feminine. |
+| Warning (a mark, and before a sentence) | "the week is marked with a warning" `P/planning/briefWords.tsx:29` | Aviso | Aviso | ES: "advertencia" weighed. |
 | Weekly report | "Weekly report" `P/planning/ReportBlock.tsx:71` | Relatório semanal | Informe semanal | ES: "reporte" in Latin America; "informe" is understood everywhere. |
 | Made up (a missed key session) | "is marked skipped and made up on" `B/adaptation/inweek.py:79` | Reposto | Recuperada | PT: "repor um treino". ES: "recuperar una sesión" is natural but close to Recovery; the sentence must say "recuperar la sesión". |
 
@@ -235,13 +267,15 @@ Rules for every translator.
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
 | Phase | "Phase" `P/planning/OutlineSection.tsx:85` | Fase | Fase |  |
+| Kind (of a week) | "Kind" `P/planning/weekWords.ts:16` | Tipo | Tipo | "Tipo de semana" says more and is longer. |
 | Build (phase) | "Build" `P/planning/words.ts:41` | Construção | Construcción | **?** PT: "build" or "específico". ES: "desarrollo", "específico". The literal word is what training apps show. |
 | Peak (phase) | "Peak" `P/planning/words.ts:42` | Pico | Pico |  |
 | Taper | "Taper" `P/planning/words.ts:43` | Polimento | Afinamiento | **?** PT: "polimento" is the coach's word, "taper" is also said. ES: "puesta a punto" (Spain) and "taper" / "tapering" are both real; "afinamiento" is short and used on both sides, but less so in speech. |
 | Build week | "The next build week aims" `B/adaptation/weekly.py:162` | Semana de construção | Semana de construcción | ES: "semana de carga" is used and clashes with Load. |
 | Recovery week | "A recovery week at least every four weeks." `B/methodology/primitives.py:379` | Semana de recuperação | Semana de recuperación | PT: "semana regenerativa". ES: "semana de descarga". |
 | Focus block | "Focus block: …" `P/settings/goalWords.ts:101` | Bloco de foco | Bloque de enfoque | **?** Six to eight weeks that lean to one sport before a test. "Bloco específico" / "bloque específico" would clash with race-specific weeks. |
-| Base, focus on the bike | "Base, focus on the bike" `P/planning/words.ts:416` | Base, com foco na bike | Base, con foco en la bici | "No pedal", "na corrida", "na natação": the article joins the preposition, so each sport needs its own phrase. |
+| Base, focus on the bike | "Base, focus on the bike" `P/planning/words.ts:416` | Base, com foco na bike | Base, con enfoque en la bici | "No pedal", "na corrida", "na natação": the article joins the preposition, so each sport needs its own phrase. |
+| Focus: the bike | "Focus: the bike." `P/planning/planWords.ts:70` | Foco: bike. | Enfoque: bici. | **?** Also "Foco: corrida.", "Foco: natação." / "Enfoque: carrera a pie.", "Enfoque: natación.". ES: "Foco" weighed; "enfoque" follows Focus block. |
 | Test week | "Test week:" `P/planning/words.ts:434` | Semana de teste | Semana de test |  |
 
 ### Goals and events
@@ -256,13 +290,15 @@ Rules for every translator.
 | Half distance | "Half distance" `P/settings/goalWords.ts:30` | Meia distância | Media distancia | "70.3" and "meio Ironman" / "medio Ironman" are what is said; the English avoids the brand here. |
 | Full distance | "Full distance" `P/settings/goalWords.ts:31` | Distância completa | Distancia completa | "Ironman" or "full" in speech. ES: "larga distancia" often means this too, and is kept for the methodology. |
 | Leg (of a race) | "The legs" `P/RaceDayPage.tsx:105` | Trecho | Segmento | **?** PT: "etapa" is as common and is taken here by the steps of a session. ES: "tramo", "parcial". |
-| Race day | "Race day" `P/RaceDayPage.tsx:66` | Dia da prova | Día de la prueba | ES: "día de la carrera" is what is said, and reads as the run's day in a triathlon. |
+| Race day | "Race day" `P/RaceDayPage.tsx:66` | Dia da prova | Día de la prueba | ES: "día de la carrera" is what is said, and reads as the run's day in a triathlon. Of several, as a heading: "Dias de prova" / "Días de las pruebas", since "días de prueba" are those of a free trial. |
 | Marker goal | "Set a marker goal" `P/settings/GoalSection.tsx:407` | Objetivo de limiar | Objetivo de umbral | **?** "Marker" has no natural word in either; what it raises is a threshold. |
 | Raise your FTP | "Raise your …" `P/settings/goalWords.ts:83` | Aumentar seu FTP | Subir tu FTP | For a pace or CSS, "melhorar" / "mejorar": a better pace is a lower number. |
 | Target (of a marker goal) | "Target: …" `P/settings/goalWords.ts:105` | Alvo | Valor objetivo |  |
 | Threshold test | "FTP test" `P/planning/words.ts:424` | Teste (de FTP, de CSS, de ritmo de limiar) | Test (de FTP, de CSS, de ritmo umbral) |  |
 | Set aside (a goal, a copy) | "Set aside" `P/settings/GoalSection.tsx:517` | Deixar de lado | Dejar de lado | **?** As a state: "deixado de lado" / "dejado de lado". "Arquivar" / "archivar" is an option for goals only. |
 | Not planned yet | "not planned yet." `P/planning/words.ts:375` | Ainda sem plano | Aún sin plan |  |
+| Later (an event further on) | "Later:" `P/planning/planWords.ts:375` | Mais adiante | Más adelante | **?** PT: "mais tarde" is said of hours. |
+| Its day is kept free | "its day is kept free" `P/planning/planWords.ts:296` | O dia da prova fica livre | El día de la prueba queda libre |  |
 | Priority (of an event) | "Priority A" `P/calendar/sharedCalendarWords.ts:24` | Prioridade A | Prioridad A |  |
 | Sprint | "Sprint" `P/settings/eventWords.ts:33` | Sprint | Sprint | A triathlon's format. |
 | Olympic | "Olympic" `P/settings/eventWords.ts:34` | Olímpico | Olímpico | **?** A triathlon's format: agrees with "triathlon" / "triatlón". "Distância olímpica" / "Distancia olímpica" weighed. |
@@ -285,7 +321,9 @@ Rules for every translator.
 |---|---|---|---|---|
 | Publish | "Publish" `P/planning/PublishBlock.tsx:235` | Publicar | Publicar | The act on the week. Single items are "sent": "enviar" in both. |
 | To send / Already sent | "Already sent" `P/planning/PublishBlock.tsx:172` | A enviar / Já enviados | Por enviar / Ya enviadas |  |
-| Check for outside edits | "Check for outside edits" `P/planning/PublishBlock.tsx:406` | Verificar edições externas | Comprobar ediciones externas | ES: "revisar" is as good in Latin America. |
+| Check for outside edits | "Check for outside edits" `P/planning/PublishBlock.tsx:406` | Verificar se há edições externas | Comprobar si hay ediciones externas | ES: without "si hay" it said that there are some; "revisar" is as good in Latin America. |
+| Turned off (publishing) | "Publishing is turned off on this service" `B/words/catalogs/publishing.yaml:4` | Desativada | Desactivada | "Desligada" / "apagada" weighed. Said by the screen and by the server, in the same words. |
+| Remove (an event, a key session) | "Remove" `P/planning/briefWords.tsx:60` | Remover | Quitar | "Excluir" / "eliminar" are Delete's, and an upload's. |
 | Overwrite at the next publish | "Overwrite at the next publish" `P/planning/OutsideAnswers.tsx:101` | Sobrescrever na próxima publicação | Sobrescribir en la próxima publicación |  |
 | Acknowledge | "Acknowledge" `P/planning/OutsideAnswers.tsx:112` | Marcar como visto | Marcar como visto | **?** The mark stays and the warning stops; the edit is not undone. Word for word ("reconhecer", "reconocer") says nothing. |
 | Sync now | "Sync now" `P/settings/SyncNow.tsx:84` | Sincronizar agora | Sincronizar ahora |  |
@@ -311,6 +349,7 @@ Rules for every translator.
 |---|---|---|---|---|
 | Week of (23 Nov 2026) | "Week of" `P/planning/OutlineSection.tsx:84` | Semana de | Semana del | "Semana de 23 de nov. de 2026". |
 | Today | "Today" `P/CalendarPage.tsx:71` | Hoje | Hoy |  |
+| This week and next | "This week and next" `P/planning/sectionWords.ts:13` | Esta semana e a próxima | Esta semana y la próxima |  |
 | Monday … Sunday | "Monday" `P/settings/weekdays.ts:5` | segunda-feira … domingo | lunes … domingo | Small letters inside a sentence in both. Short: "seg.", "ter." / "lun.", "mar.". PT may drop "-feira" on cards. After "Done on" and "Planned for" the day is whole: see the row Done on. |
 | Time planned / Time done | "Time planned" `P/calendar/Matched.tsx:278` | Tempo planejado / Tempo feito | Tiempo planificado / Tiempo hecho |  |
 | At / From … to … (a moment of a recording) | "No heart rate was read at" `P/calendar/activityPageWords.ts:182` | Aos 0:10:15 / de … a … | A los 0:10:15 / de … a … | Counted from the start of the recording. Not "em" / "en". |
@@ -336,11 +375,11 @@ Rules for every translator.
 | Preview | "Preview" `P/planning/editFields.tsx:292` | Pré-visualizar | Previsualizar | ES: "vista previa" as a noun. |
 | Apply | "Apply" `P/planning/ImpactPanel.tsx:98` | Aplicar | Aplicar |  |
 | Swap with… | "Swap with…" `P/planning/words.ts:305` | Trocar com… | Intercambiar con… | PT "trocar" alone could mean replace: keep "com". |
-| Replace | "Replace" `P/planning/words.ts:306` | Substituir | Reemplazar | ES: "sustituir" in Spain; both understood. |
+| Replace | "Replace" `P/planning/words.ts:306` | Substituir | Reemplazar | ES: "sustituir" in Spain; both understood. Of a whole week: "Substituir a semana" / "Reemplazar la semana". |
 | Skip | "Skip" `P/planning/words.ts:309` | Pular | Omitir |  |
 | Lock / Unlock | "Lock" `P/planning/words.ts:311` | Travar / Destravar | Bloquear / Desbloquear |  |
 | Delete | "Delete" `P/planning/words.ts:310` | Excluir | Eliminar |  |
-| Keep it (the answer that changes nothing) | "Keep it" `P/calendar/uploadWords.ts:13` | Manter | Conservar | Beside Remove or Replace. |
+| Keep it (the answer that changes nothing) | "Keep it" `P/calendar/uploadWords.ts:13` | Manter | Conservar | Beside Remove or Replace. Of a week: "Manter a semana" / "Mantener la semana". |
 | Undo / Revert | "Undo" `P/planning/HistoryPart.tsx:181` | Desfazer / Reverter | Deshacer / Revertir | Two words on purpose: Undo is for the newest change. |
 | Save / Cancel / Close | "Save" `P/settings/EventForm.tsx:295` | Salvar / Cancelar / Fechar | Guardar / Cancelar / Cerrar |  |
 | Log in / Log out | "Log out" `S/layout/AppShell.tsx:86` | Entrar / Sair | Iniciar sesión / Cerrar sesión |  |
@@ -440,3 +479,29 @@ The others are open, and for each the wording in the catalogs stands until one i
     Does it read well?
 20. Both: "Não feito" / "No hecha" for Missed and "Marcar como visto" for Acknowledge say a
     little less than the English. Is there a better word?
+
+Step 4 of the languages, the week on Planning, added these. The first two, and the Portuguese
+of the three after them, are answered: the athlete read the Portuguese on 2026-12-23, these
+words marked, and accepted it as written. The Spanish ones are open, and for each the wording
+in the catalogs stands until one is changed.
+
+21. Portuguese, answered: "Feito a partir de" is kept as the name of the section Made from. A
+    blind reader found it cut off as a heading, and "Em que o plano se baseia" was weighed.
+22. Portuguese, answered: "A corrida" is kept as the run of a race day. It can be read as the
+    race itself, and beside the swim and the bike it is clear.
+23. Portuguese, answered: "editado fora" is kept. Spanish, open: "editada fuera". Neither says
+    outside what, as the English does not. It is the word of the Calendar too.
+24. Portuguese, answered: "Uma semana não pode receber essas orientações" is kept. Spanish,
+    open: "Una semana no puede recibir esas indicaciones". Both are faithful and hard to act
+    on, as the English is.
+25. Portuguese, answered: "não há plano sem atleta", said before the first import, is kept.
+    Spanish, open: "no hay plan sin atleta". Both are strange to the athlete who reads them, as
+    the English is.
+26. Spanish: "carrera suave" for easy running, where "carrera" is also a race. "Carrera a pie
+    suave" was weighed, and "la carrera a pie" is used where the run stands alone.
+27. Spanish: "aumentar la condición física". The model that compared the reading back with the
+    English would say "mejorar"; "aumentar" is kept because fitness here is a number.
+28. Spanish: "Salida larga" as the name of the long ride, beside "Rodaje largo" for the run.
+29. Spanish: "competición" beside "prueba", in "sesión específica de competición".
+30. Spanish: "Hecho el" as the name of a row, for the day a plan was made. And "afinamiento" for
+    the taper is now on Planning too (question 9).
