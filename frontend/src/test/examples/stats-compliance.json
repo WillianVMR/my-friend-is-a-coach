@@ -1,0 +1,116 @@
+{
+  "today": "2026-11-25",
+  "weeks": [
+    {
+      "first_day": "2026-11-09",
+      "last_day": "2026-11-15",
+      "under_way": false,
+      "sessions": null,
+      "key": null,
+      "unplanned": 0,
+      "four_weeks": {
+        "sessions": null,
+        "key": null,
+        "unplanned": 0
+      }
+    },
+    {
+      "first_day": "2026-11-16",
+      "last_day": "2026-11-22",
+      "under_way": false,
+      "sessions": {
+        "planned": 5,
+        "done_as_planned": 2,
+        "partial": 0,
+        "exceeded": 1,
+        "missed": 2,
+        "open": 0,
+        "judged": 5,
+        "share": 0.4
+      },
+      "key": {
+        "planned": 2,
+        "done_as_planned": 1,
+        "partial": 0,
+        "exceeded": 1,
+        "missed": 0,
+        "open": 0,
+        "judged": 2,
+        "share": 0.5
+      },
+      "unplanned": 1,
+      "four_weeks": {
+        "sessions": {
+          "planned": 5,
+          "done_as_planned": 2,
+          "partial": 0,
+          "exceeded": 1,
+          "missed": 2,
+          "open": 0,
+          "judged": 5,
+          "share": 0.4
+        },
+        "key": {
+          "planned": 2,
+          "done_as_planned": 1,
+          "partial": 0,
+          "exceeded": 1,
+          "missed": 0,
+          "open": 0,
+          "judged": 2,
+          "share": 0.5
+        },
+        "unplanned": 1
+      }
+    },
+    {
+      "first_day": "2026-11-23",
+      "last_day": "2026-11-29",
+      "under_way": true,
+      "sessions": {
+        "planned": 5,
+        "done_as_planned": 1,
+        "partial": 0,
+        "exceeded": 0,
+        "missed": 0,
+        "open": 4,
+        "judged": 1,
+        "share": 1.0
+      },
+      "key": {
+        "planned": 2,
+        "done_as_planned": 0,
+        "partial": 0,
+        "exceeded": 0,
+        "missed": 0,
+        "open": 2,
+        "judged": 0,
+        "share": null
+      },
+      "unplanned": 0,
+      "four_weeks": {
+        "sessions": {
+          "planned": 10,
+          "done_as_planned": 3,
+          "partial": 0,
+          "exceeded": 1,
+          "missed": 2,
+          "open": 4,
+          "judged": 6,
+          "share": 0.5
+        },
+        "key": {
+          "planned": 4,
+          "done_as_planned": 1,
+          "partial": 0,
+          "exceeded": 1,
+          "missed": 0,
+          "open": 2,
+          "judged": 2,
+          "share": 0.5
+        },
+        "unplanned": 1
+      }
+    }
+  ]
+}

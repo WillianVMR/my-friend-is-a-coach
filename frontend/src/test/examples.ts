@@ -16,6 +16,7 @@ import type {
   CoachToolEvent,
   CommandsApplied,
   CommandsPreview,
+  Compliance,
   ConversationDetail,
   Conversations,
   CssFromTest,
@@ -105,6 +106,7 @@ import publishRun from './examples/publish-run.json'
 import publishStatus from './examples/publish-status.json'
 import raceDay10k from './examples/race-day-10k.json'
 import raceDayHalf from './examples/race-day-half.json'
+import compliance from './examples/stats-compliance.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
@@ -144,6 +146,7 @@ const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedVolume: AsJson<Volume> = volume
+const checkedCompliance: AsJson<Compliance> = compliance
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedIntervalsConnection: AsJson<IntervalsConnection> =
   intervalsConnection
@@ -220,6 +223,8 @@ export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
 /** Three weeks: one no plan generated, one whole beside its plan, and the one under way. */
 export const volumeExample = checkedVolume as Volume
+/** Three weeks: one no plan generated, one whole, and the one under way, most of it open. */
+export const complianceExample = checkedCompliance as Compliance
 export const syncStatusExample = checkedSyncStatus as SyncStatus
 /** An account connected with a key saved on Settings (step D2 of stage 5). */
 export const intervalsConnectionExample =

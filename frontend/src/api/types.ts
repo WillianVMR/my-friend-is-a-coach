@@ -385,6 +385,51 @@ export interface Volume {
   weeks: VolumeWeek[]
 }
 
+/** The planned sessions that stand, by the class the matching gives each. */
+export interface SessionCounts {
+  planned: number
+  done_as_planned: number
+  partial: number
+  exceeded: number
+  missed: number
+  /** Those with no class yet. */
+  open: number
+  /** Those that have a class. */
+  judged: number
+  /** Done as planned over those judged, a fraction; null when none is. */
+  share: number | null
+}
+
+/** A week and the three before it, added up. */
+export interface FourWeekCompliance {
+  /** Of the generated weeks among the four; null when none is. */
+  sessions: SessionCounts | null
+  key: SessionCounts | null
+  unplanned: number
+}
+
+export interface ComplianceWeek {
+  first_day: string
+  last_day: string
+  /** The week that holds today. */
+  under_way: boolean
+  /** Null for a week no plan generated. */
+  sessions: SessionCounts | null
+  /** The key sessions among them. */
+  key: SessionCounts | null
+  /** The activities of a generated week that carried no session out. */
+  unplanned: number
+  four_weeks: FourWeekCompliance
+}
+
+/** How many of each week's planned sessions were done as planned. */
+export interface Compliance {
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /** Oldest first. */
+  weeks: ComplianceWeek[]
+}
+
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
 export interface SyncCounts {
   activities_created: number
