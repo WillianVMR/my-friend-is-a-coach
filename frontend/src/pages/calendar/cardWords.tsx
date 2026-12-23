@@ -1,4 +1,6 @@
+import { formatWeekday, formatWeekdayAsSaid } from '../../format'
 import { catalog } from '../../words/catalog'
+import { onItsWeekday } from '../../words/portuguese'
 import styles from './calendar.module.css'
 
 /** The cards of a day, in the month and in the week: an event, a planned session, an activity. */
@@ -19,10 +21,13 @@ export const cardWords = catalog({
       )
     },
     brickLeg: (leg: number, legs: number) => `Brick ${leg} of ${legs}`,
-    /** A mark of a planned session done on the day before or after. */
-    doneOn: (weekday: string) => `Done on ${weekday}`,
-    /** A mark of an activity whose session was for the day before or after. */
-    plannedFor: (weekday: string) => `Planned for ${weekday}`,
+    /**
+     * A mark of a planned session done on the day before or after. It is given
+     * the day, "2026-11-24", as each language says a weekday its own way.
+     */
+    doneOn: (day: string) => `Done on ${formatWeekday(day)}`,
+    /** A mark of an activity whose session was for the day before or after, given that day. */
+    plannedFor: (day: string) => `Planned for ${formatWeekday(day)}`,
     /** The planned session an activity carried out, by its title. */
     plannedAs: (title: string) => `Planned as ${title}`,
     flagged: 'Part of the recording is flagged',
@@ -32,8 +37,8 @@ export const cardWords = catalog({
     event: 'Prova',
     planned: (phrase) => <span className={styles.plannedWord}>{phrase}</span>,
     brickLeg: (leg, legs) => `Brick ${leg} de ${legs}`,
-    doneOn: (weekday) => `Feito em ${weekday}`,
-    plannedFor: (weekday) => `Planejado para ${weekday}`,
+    doneOn: (day) => `Feito ${onItsWeekday(day)} ${formatWeekdayAsSaid(day)}`,
+    plannedFor: (day) => `Planejado para ${formatWeekdayAsSaid(day)}`,
     plannedAs: (title) => `Planejado como ${title}`,
     flagged: 'Parte do registro está sinalizada',
     copy: 'Cópia, não conta',
@@ -42,8 +47,8 @@ export const cardWords = catalog({
     event: 'Prueba',
     planned: (phrase) => <span className={styles.plannedWord}>{phrase}</span>,
     brickLeg: (leg, legs) => `Brick ${leg} de ${legs}`,
-    doneOn: (weekday) => `Hecha el ${weekday}`,
-    plannedFor: (weekday) => `Planificada para el ${weekday}`,
+    doneOn: (day) => `Hecha el ${formatWeekdayAsSaid(day)}`,
+    plannedFor: (day) => `Planificada para el ${formatWeekdayAsSaid(day)}`,
     plannedAs: (title) => `Planificada como ${title}`,
     flagged: 'Parte del registro está señalada',
     copy: 'Copia, no cuenta',

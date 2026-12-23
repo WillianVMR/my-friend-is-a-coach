@@ -29,7 +29,7 @@ const SAID = [
     untitled: 'Sem título',
     dayAndStart: 'qua., 25 de nov. de 2026, 07:10',
     doneOn:
-      'Feito em quarta-feira, 25 de nov., não no dia para o qual foi planejado.',
+      'Feito na quarta-feira, 25 de nov., não no dia para o qual foi planejado.',
     measured: {
       'Tempo feito': '1 h de 1 h 3 min no plano, 95,2%',
       'Carga feita': '61,5 de 72,5 no plano, 84,8%',

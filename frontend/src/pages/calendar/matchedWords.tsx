@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
+import { formatWeekdayAndDay } from '../../format'
 import { catalog } from '../../words/catalog'
+import { onItsWeekday } from '../../words/portuguese'
 
 /**
  * A pair on its two pages: what was done of a planned session, and the
- * session an activity carried out. Numbers, days and lengths come formatted;
- * a `ReactNode` is a length kept whole on its line.
+ * session an activity carried out. Numbers and lengths come formatted; a
+ * `ReactNode` is a length kept whole on its line. A day comes as it is,
+ * "2026-11-24": in Portuguese the word before it goes by the weekday.
  */
 export const matchedWords = catalog({
   en: {
@@ -12,9 +15,9 @@ export const matchedWords = catalog({
     whatWasDone: 'What was done',
     plannedAs: 'Planned as',
     doneOn: (day: string) =>
-      `Done on ${day}, not on the day it was planned for.`,
+      `Done on ${formatWeekdayAndDay(day)}, not on the day it was planned for.`,
     plannedFor: (day: string) =>
-      `Planned for ${day}, not for the day it was done.`,
+      `Planned for ${formatWeekdayAndDay(day)}, not for the day it was done.`,
     timeDone: 'Time done',
     loadDone: 'Load done',
     timePlanned: 'Time planned',
@@ -61,9 +64,10 @@ export const matchedWords = catalog({
   pt: {
     whatWasDone: 'O que foi feito',
     plannedAs: 'Planejado como',
-    doneOn: (day) => `Feito em ${day}, não no dia para o qual foi planejado.`,
+    doneOn: (day) =>
+      `Feito ${onItsWeekday(day)} ${formatWeekdayAndDay(day)}, não no dia para o qual foi planejado.`,
     plannedFor: (day) =>
-      `Planejado para ${day}, não para o dia em que foi feito.`,
+      `Planejado para ${formatWeekdayAndDay(day)}, não para o dia em que foi feito.`,
     timeDone: 'Tempo feito',
     loadDone: 'Carga feita',
     timePlanned: 'Tempo planejado',
@@ -102,9 +106,9 @@ export const matchedWords = catalog({
     whatWasDone: 'Lo que se hizo',
     plannedAs: 'Planificada como',
     doneOn: (day) =>
-      `Hecha el ${day}, no el día para el que estaba planificada.`,
+      `Hecha el ${formatWeekdayAndDay(day)}, no el día para el que estaba planificada.`,
     plannedFor: (day) =>
-      `Planificada para el ${day}, no para el día en que se hizo.`,
+      `Planificada para el ${formatWeekdayAndDay(day)}, no para el día en que se hizo.`,
     timeDone: 'Tiempo hecho',
     loadDone: 'Carga hecha',
     timePlanned: 'Tiempo planificado',

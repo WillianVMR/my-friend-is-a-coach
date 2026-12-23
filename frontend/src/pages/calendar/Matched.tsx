@@ -15,7 +15,6 @@ import {
   formatNumber,
   formatShare,
   formatWeekdayAndDate,
-  formatWeekdayAndDay,
 } from '../../format'
 import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
@@ -73,9 +72,7 @@ export function WhatWasDone({
         <span>{matchWords(done.kind)}</span>
       </p>
       {done.adjacent && (
-        <p className={styles.said}>
-          {words.doneOn(formatWeekdayAndDay(done.activity_day))}
-        </p>
+        <p className={styles.said}>{words.doneOn(done.activity_day)}</p>
       )}
       <dl className={styles.numbers}>
         <div className={styles.number}>
@@ -263,9 +260,7 @@ export function PlannedAs({ planned }: { planned: ActivityPlanned }) {
         <span>{matchWords(planned.kind)}</span>
       </p>
       {planned.adjacent && (
-        <p className={styles.said}>
-          {words.plannedFor(formatWeekdayAndDay(planned.session_day))}
-        </p>
+        <p className={styles.said}>{words.plannedFor(planned.session_day)}</p>
       )}
       <dl className={styles.numbers}>
         <div className={styles.number}>

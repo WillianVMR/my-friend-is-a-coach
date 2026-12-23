@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import type { CalendarMatch, PlanSession } from '../../api/types'
-import { formatDuration, formatNumber, formatWeekday } from '../../format'
+import { formatDuration, formatNumber } from '../../format'
 import { useWords } from '../../words/useLanguage'
 import { doublePlaceNow, sessionMarksNow } from '../planning/words'
 import styles from './calendar.module.css'
@@ -57,9 +57,7 @@ export function PlannedCard({
   const marks = [
     ...sessionMarksNow(session, compact),
     ...(match === undefined ? [] : [matchWords(match.kind, compact)]),
-    ...(match?.adjacent
-      ? [words.doneOn(formatWeekday(match.activity_day))]
-      : []),
+    ...(match?.adjacent ? [words.doneOn(match.activity_day)] : []),
     ...(missed ? [unpaired.missed] : []),
   ]
   return (

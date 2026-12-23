@@ -357,6 +357,14 @@ export function formatWeekdayInFull(day: string): string {
   return weekdayLong().format(dayToDate(day))
 }
 
+/**
+ * The weekday of "2026-11-23" as it is said inside a phrase: Monday, and in
+ * Portuguese "segunda", without the "-feira" of the full name.
+ */
+export function formatWeekdayAsSaid(day: string): string {
+  return formatWeekdayInFull(day).replace(/-feira$/, '')
+}
+
 /** "2026-11-23" in full: Monday 23 November 2026. */
 export function formatDayInFull(day: string): string {
   const date = dayToDate(day)

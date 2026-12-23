@@ -96,6 +96,8 @@ const CASES: Case[] = [
   ['formatWeekday', ['2026-11-23'], 'seg.', 'lun'],
   ['formatWeekday', ['2026-11-28'], 'sáb.', 'sáb'],
   ['formatWeekdayInFull', ['2026-11-23'], 'segunda-feira', 'lunes'],
+  ['formatWeekdayAsSaid', ['2026-11-23'], 'segunda', 'lunes'],
+  ['formatWeekdayAsSaid', ['2026-11-28'], 'sábado', 'sábado'],
   [
     'formatDayInFull',
     ['2026-11-23'],

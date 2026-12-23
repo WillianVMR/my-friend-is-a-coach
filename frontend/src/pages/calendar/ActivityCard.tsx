@@ -6,7 +6,6 @@ import {
   formatDuration,
   formatNumber,
   formatTimeOfDay,
-  formatWeekday,
 } from '../../format'
 import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
@@ -120,7 +119,7 @@ export function ActivityCard({
           </span>
           {match.adjacent && (
             <span className={styles.matchMark}>
-              {words.plannedFor(formatWeekday(match.session_day))}
+              {words.plannedFor(match.session_day)}
             </span>
           )}
           <span className={styles.plannedAs} title={plannedAs ?? undefined}>
