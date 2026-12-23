@@ -2,14 +2,29 @@
 
 Pure: bytes in, no database, no settings, no log and nothing written to disk. What is in a
 file is health data, so an error says one of the fixed reasons below and nothing of the file.
+Positions and serial numbers are never read from a message.
+
+The library is `fitdecode`, and this is the one module that imports it. A FIT message is a
+name and some fields. A `record` is one sample; a `session` sums one sport up, and a
+triathlon's file holds one for each sport and for each transition.
 """
 
 import gzip
 import io
+import math
 import struct
 import zipfile
 import zlib
-from typing import IO, Literal
+from collections.abc import Collection, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import IO, Any, Literal
+from zoneinfo import ZoneInfo
+
+import fitdecode
+
+from app.athlete.heart import MAX_STEP_SECONDS
+from app.ingestion.sport import clean_text, sport_of
 
 # What may be given, and what it may become once unpacked.
 MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -42,12 +57,138 @@ _BROKEN = (
 )
 
 
+# What the library raises for a damaged body. Its own errors come first; the others escape it
+# when a changed byte gives a field a size or a type that cannot be.
+_DAMAGED = (
+    fitdecode.FitError,
+    struct.error,
+    AssertionError,
+    KeyError,
+    TypeError,
+    ValueError,
+)
+
+# FIT counts seconds from here. A smaller number than the least is no date: it counts from when
+# the watch was turned on.
+_EPOCH = datetime(1989, 12, 31, tzinfo=UTC)
+_LEAST_DATE = 0x10000000
+_LAST_DATE = 0xFFFFFFFE
+
+# How far a watch's clock may be from UTC, and in which steps, to be believed.
+_FURTHEST_BEHIND = -12 * 3600
+_FURTHEST_AHEAD = 14 * 3600
+_QUARTER_HOUR = 15 * 60
+
+# The channels of a sample, by our names, each with the fields that may hold it, best first.
+_CHANNELS = {
+    "power": ("power",),
+    "heart_rate": ("heart_rate",),
+    "cadence": ("cadence",),
+    "speed": ("enhanced_speed", "speed"),
+    "distance": ("distance",),
+    "altitude": ("enhanced_altitude", "altitude"),
+}
+
+# The fields read, by message. Nothing else of a file is looked at.
+_FIELDS = {
+    "file_id": frozenset({"type", "manufacturer", "product", "product_name"}),
+    "record": frozenset({"timestamp", *(name for names in _CHANNELS.values() for name in names)}),
+    "session": frozenset(
+        {
+            "start_time",
+            "sport",
+            "sub_sport",
+            "total_elapsed_time",
+            "total_timer_time",
+            "total_moving_time",
+            "total_distance",
+            "avg_heart_rate",
+            "avg_power",
+            "pool_length",
+        }
+    ),
+    "activity": frozenset({"timestamp", "local_timestamp"}),
+}
+
+_TRANSITION = "transition"
+
+# Intervals.icu's type and whether it is indoors, by the file's sport and sub-sport; then what
+# any other sub-sport of that sport is. Any other sport is a Workout.
+_TYPES: dict[str, dict[str, tuple[str, bool]]] = {
+    "cycling": {
+        "mountain": ("MountainBikeRide", False),
+        "downhill": ("MountainBikeRide", False),
+        "gravel_cycling": ("GravelRide", False),
+        "cyclocross": ("Cyclocross", False),
+        "track_cycling": ("TrackRide", False),
+        "virtual_activity": ("VirtualRide", True),
+        "indoor_cycling": ("Ride", True),
+        "spin": ("Ride", True),
+    },
+    "running": {
+        "trail": ("TrailRun", False),
+        "virtual_activity": ("VirtualRun", True),
+        "treadmill": ("Run", True),
+        "indoor_running": ("Run", True),
+    },
+    "swimming": {"open_water": ("OpenWaterSwim", False)},
+    "training": {"strength_training": ("WeightTraining", False)},
+}
+_OTHERWISE = {
+    "cycling": "Ride",
+    "running": "Run",
+    "swimming": "Swim",
+    "e_biking": "EBikeRide",
+    "walking": "Walk",
+    "hiking": "Hike",
+    "rowing": "Rowing",
+}
+_ANY_OTHER = "Workout"
+
+
 class NotAnActivityFile(Exception):
     """What was given cannot be read as a recorded activity, and why."""
 
     def __init__(self, reason: Reason) -> None:
         super().__init__(reason)
         self.reason: Reason = reason
+
+
+@dataclass(frozen=True, repr=False)
+class Recording:
+    """One sport of a file, as it was recorded. Its values are health data, so it has no repr."""
+
+    # In UTC.
+    start: datetime
+    # The day on the watch where it was recorded.
+    local_date: date
+    # Ours, and Intervals.icu's name of the type, as the activities stored now have them.
+    sport: str
+    type: str
+    indoor: bool
+    elapsed_seconds: int | None
+    # The watch's running time, its pauses left out.
+    timer_seconds: int | None
+    # Given by some watches only.
+    device_moving_seconds: int | None
+    # The time in which the distance grew. None without a distance.
+    advancing_seconds: int | None
+    distance_m: float | None
+    average_heart_rate: int | None
+    average_watts: int | None
+    measured_power: bool
+    device: str | None
+    pool_length_m: float | None
+    # Not read yet.
+    laps: tuple[()]
+    # The channels of `streams.CHANNELS`, each as long as `time`, None where a sample is missing.
+    channels: dict[str, list[float | None]]
+
+    @property
+    def moving_seconds(self) -> int | None:
+        # For now. Which of the three times is the moving time is settled by sport, by the
+        # comparison with Intervals.icu (task 5 of the reader's plan).
+        return self.timer_seconds
 
 
 # Every error here is raised after its `except` block has ended, not inside it. Raised inside,
@@ -107,3 +248,288 @@ def _up_to_the_limit(file: IO[bytes] | gzip.GzipFile) -> bytes:
             raise NotAnActivityFile("too_large")
         pieces.append(piece)
     return b"".join(pieces)
+
+
+# --- what was recorded --------------------------------------------------------------------------
+
+
+# One message's fields that are read, by name. A missing value is not among them.
+type _Values = dict[str, Any]
+
+
+@dataclass(repr=False)
+class _Sample:
+    # In FIT's seconds, as every time below.
+    at: int
+    # In the order of `_CHANNELS`.
+    values: list[float | None]
+
+
+def read_fit(data: bytes, timezone: str) -> tuple[Recording, ...]:
+    """What one FIT file recorded, one recording a sport, in the order they started.
+
+    `data` is the FIT itself, as `unpacked` gives it. `timezone` is the athlete's, for a file
+    that does not say what the watch's clock showed. Raises `NotAnActivityFile`.
+    """
+    home = ZoneInfo(timezone)
+    device: str | None = None
+    ahead: int | None = None
+    is_an_activity = True
+    sessions: list[_Values] = []
+    samples: list[_Sample] = []
+    for name, values in _messages(data):
+        if name == "record":
+            _add_sample(samples, values)
+        elif name == "session":
+            sessions.append(values)
+        elif name == "activity":
+            ahead = _watch_ahead(values)
+        else:
+            is_an_activity = is_an_activity and values.get("type") == "activity"
+            device = _device(values)
+
+    if not is_an_activity:
+        raise NotAnActivityFile("not_an_activity")
+    if any(_date_of(session, "start_time") is None for session in sessions):
+        raise NotAnActivityFile("no_recording")
+    sessions.sort(key=_start)
+    recordings = tuple(
+        _recording(session, its_samples, ahead=ahead, home=home, device=device)
+        for session, its_samples in zip(sessions, _by_session(sessions, samples), strict=True)
+        if session.get("sport") != _TRANSITION
+    )
+    if not recordings:
+        raise NotAnActivityFile("no_recording")
+    return recordings
+
+
+def _messages(data: bytes) -> Iterator[tuple[str, _Values]]:
+    """The messages that are read, each by its name with the fields that are read."""
+    for frame in _frames(data):
+        if frame.frame_type != fitdecode.FIT_FRAME_DATA:
+            continue
+        name = frame.name
+        wanted = _FIELDS.get(name)
+        if wanted is not None:
+            yield name, _values_of(frame, wanted)
+
+
+def _frames(data: bytes) -> Iterator[Any]:
+    """The library's pieces of one whole file. Only the library's own work is guarded here."""
+    # No processor: a time stays FIT's number of seconds, which is what is compared below, and
+    # no field is gone over a second time.
+    with fitdecode.FitReader(
+        io.BytesIO(data),
+        processor=None,
+        check_crc=fitdecode.CrcCheck.RAISE,
+        error_handling=fitdecode.ErrorHandling.IGNORE,
+    ) as reader:
+        frames = iter(reader)
+        headers = 0
+        reason: Reason | None = None
+        while reason is None:
+            try:
+                frame = next(frames, None)
+            except fitdecode.FitHeaderError:
+                # After a whole file, whatever follows it is no header either.
+                reason = "damaged" if headers else "not_fit"
+                continue
+            except _DAMAGED:
+                reason = "damaged"
+                continue
+            if frame is None:
+                break
+            if frame.frame_type == fitdecode.FIT_FRAME_HEADER:
+                headers += 1
+                if headers > 1:
+                    # The library reads files one after the other as one.
+                    reason = "not_one_file"
+                    continue
+            yield frame
+    if reason is None and headers == 0:
+        reason = "not_fit"
+    if reason is not None:
+        raise NotAnActivityFile(reason)
+
+
+def _values_of(message: Any, wanted: Collection[str]) -> _Values:
+    """The wanted fields that have a value, in one pass over the message."""
+    found: _Values = {}
+    for data in message.fields:
+        value = data.value
+        # The library knows no field for a number the protocol does not name.
+        if value is None or data.field is None:
+            continue
+        # A field with several meanings has the name of the one it has here, and a parent.
+        name = (data.parent_field or data.field).name
+        if name not in wanted:
+            continue
+        written = data.field_def
+        if written is None:
+            # Worked out by the library from another field, as `enhanced_speed` from `speed`:
+            # it never takes the place of one the watch wrote.
+            found.setdefault(name, value)
+        elif not written.is_dev:
+            # Not a field an add-on named as one of ours.
+            found[name] = value
+    return found
+
+
+def _add_sample(samples: list[_Sample], values: _Values) -> None:
+    at = _date_of(values, "timestamp")
+    if at is None:
+        return
+    channels = [_first_number(values, names) for names in _CHANNELS.values()]
+    if not samples or at > samples[-1].at:
+        samples.append(_Sample(at, channels))
+    elif at == samples[-1].at:
+        # Two messages of one second are one sample, the later value winning.
+        before = samples[-1].values
+        samples[-1].values = [
+            old if new is None else new for old, new in zip(before, channels, strict=True)
+        ]
+
+
+def _by_session(sessions: Sequence[_Values], samples: Sequence[_Sample]) -> list[list[_Sample]]:
+    """Each session's samples: a sample is of the last session that started at or before it."""
+    shared: list[list[_Sample]] = [[] for _ in sessions]
+    starts = [_start(session) for session in sessions]
+    current = -1
+    for sample in samples:
+        while current + 1 < len(starts) and starts[current + 1] <= sample.at:
+            current += 1
+        if current >= 0:
+            shared[current].append(sample)
+    return shared
+
+
+def _recording(
+    session: _Values,
+    samples: Sequence[_Sample],
+    *,
+    ahead: int | None,
+    home: ZoneInfo,
+    device: str | None,
+) -> Recording:
+    start = _EPOCH + timedelta(seconds=_start(session))
+    local = start.astimezone(home) if ahead is None else start + timedelta(seconds=ahead)
+    type_, indoor = _type_of(session.get("sport"), session.get("sub_sport"))
+    sport = sport_of(type_)
+    channels = _channels(samples)
+    power = channels.get("power", [])
+    return Recording(
+        start=start,
+        local_date=local.date(),
+        sport=sport,
+        type=type_,
+        indoor=indoor,
+        elapsed_seconds=_whole(session, "total_elapsed_time"),
+        timer_seconds=_whole(session, "total_timer_time"),
+        device_moving_seconds=_whole(session, "total_moving_time"),
+        advancing_seconds=_advancing_seconds(channels),
+        distance_m=_first_number(session, ("total_distance",)),
+        average_heart_rate=_average(session, "avg_heart_rate", channels.get("heart_rate", [])),
+        average_watts=_average(session, "avg_power", power),
+        measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
+        device=device,
+        pool_length_m=_first_number(session, ("pool_length",)),
+        laps=(),
+        channels=channels,
+    )
+
+
+def _channels(samples: Sequence[_Sample]) -> dict[str, list[float | None]]:
+    if not samples:
+        return {}
+    first = samples[0].at
+    channels: dict[str, list[float | None]] = {
+        "time": [float(sample.at - first) for sample in samples]
+    }
+    for place, channel in enumerate(_CHANNELS):
+        values = [sample.values[place] for sample in samples]
+        if any(value is not None for value in values):
+            channels[channel] = values
+    return channels
+
+
+def _advancing_seconds(channels: dict[str, list[float | None]]) -> int | None:
+    """The steps between samples across which the distance rose, each at most ten seconds."""
+    if "distance" not in channels:
+        return None
+    total = 0.0
+    before: tuple[float, float] | None = None
+    for at, distance in zip(channels["time"], channels["distance"], strict=True):
+        if at is None or distance is None:
+            continue
+        if before is not None and distance > before[1]:
+            total += min(at - before[0], MAX_STEP_SECONDS)
+        before = (at, distance)
+    return round(total)
+
+
+def _type_of(sport: object, sub_sport: object) -> tuple[str, bool]:
+    """Intervals.icu's type, and whether indoors. A sport the library cannot name is a number."""
+    if not isinstance(sport, str):
+        return _ANY_OTHER, False
+    if isinstance(sub_sport, str) and sub_sport in _TYPES.get(sport, {}):
+        return _TYPES[sport][sub_sport]
+    return _OTHERWISE.get(sport, _ANY_OTHER), False
+
+
+def _device(values: _Values) -> str | None:
+    name = values.get("product_name")
+    if isinstance(name, str) and (cleaned := clean_text(name)) is not None:
+        return cleaned
+    parts = [str(values[part]) for part in ("manufacturer", "product") if part in values]
+    return clean_text(" ".join(parts))
+
+
+def _watch_ahead(values: _Values) -> int | None:
+    """How far the watch's clock was ahead of UTC, in seconds, when it can be believed."""
+    at = _date_of(values, "timestamp")
+    local = _date_of(values, "local_timestamp")
+    if at is None or local is None:
+        return None
+    ahead = local - at
+    if ahead % _QUARTER_HOUR != 0 or not _FURTHEST_BEHIND <= ahead <= _FURTHEST_AHEAD:
+        return None
+    return ahead
+
+
+def _start(session: _Values) -> int:
+    start: int = session["start_time"]
+    return start
+
+
+def _date_of(values: _Values, name: str) -> int | None:
+    """A time in FIT's seconds, when it is a date."""
+    value = values.get(name)
+    return value if isinstance(value, int) and _LEAST_DATE <= value <= _LAST_DATE else None
+
+
+def _first_number(values: _Values, names: Sequence[str]) -> float | None:
+    for name in names:
+        value = values.get(name)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            return float(value)
+    return None
+
+
+def _whole(values: _Values, name: str) -> int | None:
+    value = _first_number(values, (name,))
+    return None if value is None else round(value)
+
+
+def _average(session: _Values, name: str, samples: Sequence[float | None]) -> int | None:
+    """The watch's own average, else the mean of the samples that have a value."""
+    given = _whole(session, name)
+    if given is not None:
+        return given
+    values = [value for value in samples if value is not None]
+    if not values:
+        return None
+    try:
+        return round(math.fsum(values) / len(values))
+    except OverflowError:
+        # Finite numbers whose sum is not, which only a damaged or a made-up file holds.
+        return None

@@ -55,7 +55,7 @@ _KINDS: dict[str, tuple[int, str, float]] = {
     "sint32": (0x85, "i", 0x7FFFFFFF),
     "uint32": (0x86, "I", 0xFFFFFFFF),
     "uint32z": (0x8C, "I", 0),
-    "float32": (0x88, "f", float("nan")),
+    "float64": (0x89, "d", float("nan")),
     "string": (0x07, "s", 0),
 }
 
@@ -120,7 +120,7 @@ _MESSAGES: dict[str, tuple[int, dict[str, _Field]]] = {
     # The same message, with a power no watch writes: a decimal number, which may be infinite.
     "record with a decimal power": (
         20,
-        {"timestamp": _Field(253, "uint32"), "power": _Field(7, "float32")},
+        {"timestamp": _Field(253, "uint32"), "power": _Field(7, "float64")},
     ),
     "activity": (
         34,
@@ -248,7 +248,7 @@ def _packed_value(field_: _Field, value: Value) -> bytes:
     if isinstance(value, datetime):
         value = round((value - EPOCH).total_seconds())
     number = invalid if value is None else (value + field_.offset) * field_.scale
-    return struct.pack(f"<{code}", number if code == "f" else round(number))
+    return struct.pack(f"<{code}", number if code == "d" else round(number))
 
 
 # --- messages -----------------------------------------------------------------------------------
@@ -352,7 +352,7 @@ def ride() -> bytes:
                 start_position_long=LONGITUDE,
                 total_elapsed_time=12.0,
                 total_timer_time=7.6,
-                total_moving_time=6.5,
+                total_moving_time=6.4,
                 total_distance=40.75,
                 avg_heart_rate=124,
                 avg_power=183,
@@ -456,3 +456,25 @@ def triathlon() -> bytes:
         for sport, sub_sport, starts, lasts, _ in legs
     ]
     return fit_file([*messages, activity(after(40))])
+
+
+def developer_fields_file() -> bytes:
+    """A ride of one sample, to which an add-on of the watch adds a `heart_rate` of its own."""
+    return fit_file(
+        [
+            file_id(),
+            Message("developer_data_id", {"developer_data_index": 0}),
+            Message(
+                "field_description",
+                {
+                    "developer_data_index": 0,
+                    "field_definition_number": 1,
+                    "fit_base_type_id": 0x02,
+                    "field_name": "heart_rate",
+                },
+            ),
+            Message("record", {"timestamp": START, "power": 250}, developer={(1, 0): 77}),
+            session("cycling"),
+            activity(),
+        ]
+    )
