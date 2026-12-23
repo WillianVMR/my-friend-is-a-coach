@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { mockBackend } from './backend.ts'
 import { readWords, wordedJson } from './words.ts'
 
 const words = [{ en: 'A rest day.', pt: 'Um dia livre.', es: 'Un día libre.' }]
@@ -60,5 +61,218 @@ describe('what the mock answers', () => {
 
   it('takes its words from words.json', () => {
     expect(Array.isArray(readWords())).toBe(true)
+  })
+})
+
+/** Made-up checks, one of which holds the separator itself, and the sentence that lists them. */
+const checks = [
+  {
+    en: 'No pot will do. In the way: {rules}.',
+    pt: 'Nenhum pote serve. No caminho: {rules}.',
+    es: 'Ninguna olla sirve. Lo impide: {rules}.',
+  },
+  { en: 'Lids fit', pt: 'Tampas servem', es: 'Las tapas encajan' },
+  { en: 'Pots are dry', pt: 'Potes secos', es: 'Ollas secas' },
+  {
+    en: 'Inside a cupboard; no crowding',
+    pt: 'Dentro de um armário; sem aperto',
+    es: 'Dentro de un armario; sin apreturas',
+  },
+]
+
+const said = (text: string, language: string, words = checks) =>
+  JSON.parse(wordedJson(words)(text, language)) as unknown
+
+/** The cases are the server's own (`tests/words/test_catalog.py`). */
+describe('a sentence around a list of entries', () => {
+  it.each([
+    ['one', 'Lids fit', 'Tampas servem', 'Las tapas encajan'],
+    [
+      'two',
+      'Pots are dry; Lids fit',
+      'Potes secos; Tampas servem',
+      'Ollas secas; Las tapas encajan',
+    ],
+    [
+      'one with the separator',
+      'Inside a cupboard; no crowding',
+      'Dentro de um armário; sem aperto',
+      'Dentro de un armario; sin apreturas',
+    ],
+    [
+      'three',
+      'Lids fit; Inside a cupboard; no crowding; Pots are dry',
+      'Tampas servem; Dentro de um armário; sem aperto; Potes secos',
+      'Las tapas encajan; Dentro de un armario; sin apreturas; Ollas secas',
+    ],
+  ])('is worded piece by piece, with its stop and without: %s', (...list) => {
+    const [, rules, pt, es] = list
+    const text = `No pot will do. In the way: ${rules}`
+
+    for (const stop of ['', '.']) {
+      expect(said(text + stop, 'pt')).toBe(
+        `Nenhum pote serve. No caminho: ${pt}${stop}`,
+      )
+      expect(said(text + stop, 'es')).toBe(
+        `Ninguna olla sirve. Lo impide: ${es}${stop}`,
+      )
+      expect(said(text + stop, 'en')).toBe(text + stop)
+    }
+  })
+
+  it.each([
+    'Lids fit; Cups are blue',
+    'Cups are blue; Lids fit',
+    'Cups are blue',
+    'Lids fit; Inside a cupboard',
+    'Lids fit;Pots are dry',
+    'Lids fit; ',
+    'Lids fit; ; Pots are dry',
+    'Lids fit, Pots are dry',
+    'Lids fit.; Pots are dry',
+    '',
+    '8',
+  ])('is as it was, whole, when not all of it is entries: "%s"', (rules) => {
+    for (const stop of ['', '.']) {
+      const text = `No pot will do. In the way: ${rules}${stop}`
+      expect(said(text, 'pt')).toBe(text)
+      expect(said(text, 'es')).toBe(text)
+    }
+  })
+
+  it('is as it was when the list can be read in two ways', () => {
+    const both = [
+      ...checks,
+      { en: 'Inside a cupboard', pt: 'Num armário', es: 'En un armario' },
+      { en: 'no crowding', pt: 'sem aperto', es: 'sin apreturas' },
+    ]
+    const frame = (rules: string) => `No pot will do. In the way: ${rules}.`
+    const twoWays = frame('Lids fit; Inside a cupboard; no crowding')
+
+    expect(said(twoWays, 'pt', both)).toBe(twoWays)
+    // The value alone is an entry, and an exact entry goes first.
+    expect(said(frame('Inside a cupboard; no crowding'), 'pt', both)).toBe(
+      'Nenhum pote serve. No caminho: Dentro de um armário; sem aperto.',
+    )
+  })
+
+  it('is not read outside a sentence, nor in one with two placeholders', () => {
+    const two = [
+      ...checks,
+      {
+        en: '{one} beside {two}',
+        pt: '{one} junto de {two}',
+        es: '{one} junto a {two}',
+      },
+    ]
+
+    for (const text of ['Lids fit; Pots are dry', 'Lids fit beside Lids fit']) {
+      expect(said(text, 'pt', two)).toBe(text)
+    }
+  })
+})
+
+/** The server's own words, as it exported them. */
+describe('the words of the server', () => {
+  const words = readWords()
+  const inTheWay = words.find((one) => one.en.endsWith('In the way: {rules}.'))!
+
+  it('leaves a template with a number in it alone', () => {
+    for (const text of [
+      'Password must be 1 to 1024 characters long',
+      'Name must be 1 to 64 characters long',
+    ]) {
+      expect(said(text, 'pt', words)).toBe(text)
+      expect(said(text, 'es', words)).toBe(text)
+    }
+  })
+
+  it('has one reading for any entry beside one that holds the separator', () => {
+    const entries = words.filter((one) => !one.en.includes('{'))
+    const holding = entries.filter((one) => one.en.includes('; '))
+    const answer = wordedJson(words)
+    expect(holding.length).toBeGreaterThan(1)
+
+    for (const language of ['pt', 'es'] as const) {
+      const lists = entries.flatMap((one) =>
+        holding.flatMap((other) => [
+          [one, other],
+          [other, one],
+        ]),
+      )
+      const framed = (frame: string, texts: string[]) =>
+        frame.replace('{rules}', texts.join('; '))
+      expect(
+        JSON.parse(
+          answer(
+            lists.map((list) =>
+              framed(
+                inTheWay.en,
+                list.map((one) => one.en),
+              ),
+            ),
+            language,
+          ),
+        ),
+      ).toEqual(
+        lists.map((list) =>
+          framed(
+            inTheWay[language],
+            list.map((one) => one[language]),
+          ),
+        ),
+      )
+    }
+  })
+
+  /** What the mock answers to a page in the scene of a week refused, asked as the browser asks. */
+  function answered<T>(path: string, language: string): T {
+    const use = vi.fn()
+    const { configureServer } = mockBackend()
+    ;(configureServer as (server: unknown) => void)({ middlewares: { use } })
+    const end = vi.fn()
+    use.mock.calls[0]![0](
+      {
+        method: 'GET',
+        url: path,
+        headers: {
+          referer: 'http://localhost/planning?plan=refused',
+          'accept-language': language,
+        },
+      },
+      { setHeader: vi.fn(), end },
+      vi.fn(),
+    )
+    return JSON.parse(end.mock.calls[0]![0] as string) as T
+  }
+
+  /** The sentence beside the brief of the week Generate would make, which the mock's own day decides. */
+  function refused(language: string): string {
+    const { next } = answered<{ next: { week_start: string } }>(
+      '/api/v1/plan',
+      language,
+    )
+    return answered<{ refused: string }>(
+      `/api/v1/plan/brief?week_start=${next.week_start}`,
+      language,
+    ).refused
+  }
+
+  it.each([
+    [
+      'en',
+      "No week that the windows can hold passes the methodology's rules. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum",
+    ],
+    [
+      'pt',
+      'Nenhuma semana que caiba nas janelas respeita as regras da metodologia. No caminho: Pelo menos o mínimo de horas entre treinos-chave; Dias fortes seguidos dentro do máximo',
+    ],
+    [
+      'es',
+      'Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo impide: Al menos el mínimo de horas entre sesiones clave; Días fuertes seguidos dentro del máximo',
+    ],
+  ])('says what is in the way of a week the mock refuses, in %s', (...one) => {
+    const [language, sentence] = one
+    expect(refused(language)).toBe(sentence)
   })
 })
