@@ -30,10 +30,25 @@ import { shiftDays } from '../calendar/days'
 import { SPORT_IN_A_SENTENCE } from '../settings/goalWords'
 import { SPOKEN } from '../settings/thresholdWords'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
+import { wordsNow } from '../../words/catalog'
+import {
+  brickWords,
+  doubleDayWords,
+  driftFieldWords,
+  outsideWords,
+  sessionMarkShortWords,
+  sessionMarkWords,
+  sessionSportWords,
+} from './sessionWords'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
  * the sentences of a plan are the server's, and are shown as it sends them.
+ *
+ * They are English, whatever language is spoken: Planning is not worded in the
+ * others yet. What the Calendar's pages say of a session too is worded, in
+ * `sessionWords.ts`: a component reads it there with `useWords`, and the
+ * functions here whose names end in `Now` say it in the language spoken.
  */
 
 export const PHASE_NAMES: Record<PhaseName, string> = {
@@ -74,11 +89,7 @@ export const standingAlone = (words: string) =>
  * read without the colour of its card: Ride, Run, Swim. "Planned ride" on the
  * Calendar and on the session's page takes it in small letters.
  */
-export const SESSION_SPORTS: Record<PlannedSport, string> = {
-  bike: 'Ride',
-  run: 'Run',
-  swim: 'Swim',
-}
+export const SESSION_SPORTS: Record<PlannedSport, string> = sessionSportWords.en
 
 /** One of a plan's sports, as a row of what a week adds up to by sport. */
 export const SPORT_NAMES: Record<PlannedSport, string> = {
@@ -92,12 +103,7 @@ export const SPORT_NAMES: Record<PlannedSport, string> = {
  * plan's screens say them. After a colon they are taken in small letters:
  * "Brick: bike, then run".
  */
-export const BRICK_NAMES: Record<BrickKind, string> = {
-  bike_run: 'Bike, then run',
-  swim_bike: 'Swim, then bike',
-  swim_run: 'Swim, then run',
-  swim_bike_run: 'Swim, bike, then run',
-}
+export const BRICK_NAMES: Record<BrickKind, string> = brickWords.en
 
 /**
  * A brick asked of the week that the week does not hold: its day and kind in
@@ -117,10 +123,18 @@ export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
 export const DOUBLE_DAY_NAME = 'Double threshold day'
 
 export const doublePlace = ({ session, sessions }: SessionDouble) =>
-  `Double threshold ${session} of ${sessions}`
+  doubleDayWords.en.place(session, sessions)
 
 export const doubleSentence = ({ session, sessions }: SessionDouble) =>
-  `Session ${session} of ${sessions} of a double threshold day: two threshold sessions on one day, each in its own window.`
+  doubleDayWords.en.sentence(session, sessions)
+
+/** `doublePlace` in the language spoken. */
+export const doublePlaceNow = ({ session, sessions }: SessionDouble) =>
+  wordsNow(doubleDayWords).place(session, sessions)
+
+/** `doubleSentence` in the language spoken. */
+export const doubleSentenceNow = ({ session, sessions }: SessionDouble) =>
+  wordsNow(doubleDayWords).sentence(session, sessions)
 
 export const doublesLeftOutSentence = ({ day, sentence }: DoubleLeftOut) =>
   `${WEEKDAY_NAMES[day]}’s double threshold day is not in this week. ${sentence}`
@@ -178,14 +192,9 @@ export const levelName = (index: number) => `Level ${index + 1}`
  * The sixth, "Written by the coach", is a session the coach wrote, which has
  * no template (step C4 of the coach).
  */
-export const SESSION_MARKS = {
-  manual: 'Changed by hand',
-  locked: 'Locked',
-  skipped: 'Skipped',
-  warned: 'Breaks a rule',
-  outside: 'Edited outside',
-  written: 'Written by the coach',
-} as const
+export const SESSION_MARKS = sessionMarkWords.en
+
+type MarkWords = Record<keyof typeof SESSION_MARKS, string>
 
 /**
  * The same marks on the month's small card, short enough to fit its narrowest
@@ -196,11 +205,12 @@ export const SESSION_MARKS = {
  * does not fit). "Written by the coach" is "By the coach" there, as "By hand"
  * (step C4 of the coach).
  */
-export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
-  ...SESSION_MARKS,
-  manual: 'By hand',
-  written: 'By the coach',
-}
+export const SESSION_MARKS_SHORT: MarkWords = sessionMarkShortWords.en
+
+type Marked = Pick<
+  PlanSession,
+  'origin' | 'locked' | 'skipped' | 'warned' | 'edited_outside' | 'written'
+>
 
 /**
  * The marks a session carries, in the order of `SESSION_MARKS`, each read
@@ -208,14 +218,19 @@ export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
  * `edited_outside` not being null and `written`; the short words when `short`. Nothing is
  * decided here that the server did not say.
  */
-export function sessionMarks(
-  session: Pick<
-    PlanSession,
-    'origin' | 'locked' | 'skipped' | 'warned' | 'edited_outside' | 'written'
-  >,
-  short = false,
-): string[] {
-  const words = short ? SESSION_MARKS_SHORT : SESSION_MARKS
+export function sessionMarks(session: Marked, short = false): string[] {
+  return marksOf(session, short ? SESSION_MARKS_SHORT : SESSION_MARKS)
+}
+
+/** `sessionMarks` in the language spoken. */
+export function sessionMarksNow(session: Marked, short = false): string[] {
+  return marksOf(
+    session,
+    wordsNow(short ? sessionMarkShortWords : sessionMarkWords),
+  )
+}
+
+function marksOf(session: Marked, words: MarkWords): string[] {
   const marks: string[] = []
   if (session.origin === 'manual') marks.push(words.manual)
   if (session.locked) marks.push(words.locked)
@@ -231,25 +246,13 @@ export function sessionMarks(
  * stand inside a sentence (step 21 of stage 3). The server names them in a
  * fixed order, and the sentence keeps it.
  */
-export const DRIFT_FIELDS: Record<DriftField, string> = {
-  start: 'its day or start',
-  sport: 'its sport',
-  title: 'its title',
-  text: 'its workout text',
-  indoor: 'whether it is indoors',
-  category: 'its category',
-}
-
-/** "a", "a and b", "a, b and c": the words in the order given. */
-function joined(words: string[]): string {
-  if (words.length <= 1) return words.join('')
-  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
-}
+export const DRIFT_FIELDS: Record<DriftField, string> = driftFieldWords.en
 
 /**
  * What the check for outside edits found of a session's event, in one
  * sentence, from the server's `kind` and `fields` alone (step 21 of stage 3).
- * The screen compares nothing: what differs is the server's.
+ * The screen compares nothing: what differs is the server's. In the language
+ * spoken: only `OutsideAnswers` says it, which is worded.
  */
 export function outsideSentence({
   kind,
@@ -258,11 +261,14 @@ export function outsideSentence({
   kind: DriftKind
   fields: DriftField[]
 }): string {
+  const words = wordsNow(outsideWords)
   switch (kind) {
-    case 'differs':
-      return `Its event in Intervals.icu was changed there: ${joined(fields.map((field) => DRIFT_FIELDS[field]))}.`
+    case 'differs': {
+      const names = wordsNow(driftFieldWords)
+      return words.differs(fields.map((field) => names[field]))
+    }
     case 'missing':
-      return 'Its event is not on your Intervals.icu calendar in the days a publish sends. It was deleted there, or moved out of those days.'
+      return words.missing
   }
 }
 

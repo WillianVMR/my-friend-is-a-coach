@@ -827,3 +827,32 @@
 .breaks a:hover {
   color: var(--lane-deep);
 }
+
+/* --- Portuguese and Spanish ----------------------------------------------- */
+
+/*
+ * Their words are longer, and the English layout is as above. In the month's
+ * narrow cell a mark, or a planned session's sport, goes onto a second line
+ * between its words, and only where a line of its own has no room for it.
+ */
+.matchMark:not(:lang(en)),
+.marks > span:not(:lang(en)),
+.planned .kind > span:not(:lang(en)) {
+  white-space: normal;
+}
+
+/* A long name beside its sum in the month: the sum goes under it, at the right. */
+.month .sum:not(:lang(en)) {
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.month .sum:not(:lang(en)) dd {
+  margin-left: auto;
+}
+
+/* "Planificada como" takes a line, so the session's title keeps the two it has in English. */
+.month .plannedAs:not(:lang(en)) {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}

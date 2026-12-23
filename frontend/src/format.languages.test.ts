@@ -109,6 +109,12 @@ const CASES: Case[] = [
     'lunes, 23 nov',
   ],
   ['formatDayOfWeek', ['2026-11-23'], 'seg., 23 de nov.', 'lun, 23 nov'],
+  [
+    'formatWeekdayAndDate',
+    ['2026-11-24'],
+    'ter., 24 de nov. de 2026',
+    'mar, 24 nov 2026',
+  ],
   ['formatDayNumber', ['2026-11-03'], '3', '3'],
   ['formatMonth', ['2026-11-23'], 'novembro de 2026', 'noviembre de 2026'],
   [
@@ -152,8 +158,8 @@ const CASES: Case[] = [
   ['formatPace', [100.5], '1:40.5', '1:40.5'],
   ['formatPace', [9.5], '0:09.5', '0:09.5'],
 
-  // Not worded yet: the same as in English.
-  ['formatActivityType', ['VirtualRide'], 'Virtual ride', 'Virtual ride'],
+  // Each kind is in `activityTypeWords.languages.test.ts`.
+  ['formatActivityType', ['VirtualRide'], 'Pedal virtual', 'Bici virtual'],
   ['countOf', [2, 'dia', 'dias'], '2 dias', '2 dias'],
 ]
 
@@ -174,6 +180,11 @@ it('leaves no formatter out', () => {
       (name) => name !== 'dayToDate' && !written.has(name),
     ),
   ).toEqual([])
+})
+
+it('writes a weekday with its day and year in English with no comma', () => {
+  speaking('en')
+  expect(format.formatWeekdayAndDate('2026-11-24')).toBe('Tue 24 Nov 2026')
 })
 
 it('writes the language spoken when it is asked, not the one before', () => {

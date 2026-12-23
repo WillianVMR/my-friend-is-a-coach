@@ -1,10 +1,13 @@
 import type { Calendar } from '../../api/calendar'
 import { formatDayInFull, formatDayNumber, formatWeekday } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { calendarPageWords } from './calendarPageWords'
 import { EventCard } from './EventCard'
 import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
+import { sharedCalendarWords } from './sharedCalendarWords'
 import { Summary } from './Summary'
 
 /**
@@ -27,6 +30,8 @@ export function MonthGrid({
   /** The month as its days start: YYYY-MM. */
   month: string
 }) {
+  const words = useWords(calendarPageWords)
+  const shared = useWords(sharedCalendarWords)
   const [first] = calendar.weeks
   if (!first) return null
   // The answer's pairs, missed and unplanned, where each card finds its own.
@@ -43,7 +48,7 @@ export function MonthGrid({
                 {formatWeekday(day)}
               </th>
             ))}
-            <th scope="col">Week</th>
+            <th scope="col">{words.week}</th>
           </tr>
         </thead>
         <tbody>
@@ -67,7 +72,9 @@ export function MonthGrid({
                       <span aria-hidden="true" className={styles.number}>
                         {formatDayNumber(day)}
                       </span>
-                      {isToday && <span className={styles.today}>Today</span>}
+                      {isToday && (
+                        <span className={styles.today}>{shared.today}</span>
+                      )}
                     </p>
                     {/*
                      * The day's events first (step B2 of stage 5), then two

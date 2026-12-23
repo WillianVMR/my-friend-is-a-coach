@@ -1,10 +1,13 @@
 import type { Calendar, CalendarDay, CalendarWeek } from '../../api/calendar'
 import { formatDayOfWeek } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { calendarPageWords } from './calendarPageWords'
 import { EventCard } from './EventCard'
 import { matchingOf } from './match'
 import { PlannedCard } from './PlannedCard'
+import { sharedCalendarWords } from './sharedCalendarWords'
 import { BreaksARule, Summary } from './Summary'
 
 /** Where the Today block is on the page, for the list's link to it. */
@@ -29,6 +32,8 @@ export function WeekList({
   week: CalendarWeek
   calendar: Calendar
 }) {
+  const words = useWords(calendarPageWords)
+  const shared = useWords(sharedCalendarWords)
   // The answer's pairs, missed and unplanned, where each card finds its own.
   const matching = matchingOf(calendar)
   const today = week.days.find((one) => one.when === 'today')
@@ -43,7 +48,7 @@ export function WeekList({
           className={styles.todayBlock}
         >
           <h3 id={`${TODAY}-heading`} className={styles.todayHeading}>
-            Today{' '}
+            {shared.today}{' '}
             <span className={styles.todayDate}>
               {formatDayOfWeek(today.day)}
             </span>
@@ -68,12 +73,14 @@ export function WeekList({
             >
               <div className={styles.date}>
                 <h3 className={styles.weekday}>{formatDayOfWeek(one.day)}</h3>
-                {isToday && <span className={styles.today}>Today</span>}
+                {isToday && (
+                  <span className={styles.today}>{shared.today}</span>
+                )}
               </div>
               {isToday ? (
                 <p className={styles.none}>
                   {/* A plain link: the address keeps the day it names. */}
-                  <a href={`#${TODAY}`}>Shown above.</a>
+                  <a href={`#${TODAY}`}>{words.shownAbove}</a>
                 </p>
               ) : (
                 <DayHolds
@@ -114,6 +121,8 @@ function DayHolds({
   matching: ReturnType<typeof matchingOf>
   timeZone: string | null
 }) {
+  const words = useWords(calendarPageWords)
+  const shared = useWords(sharedCalendarWords)
   const nothingAhead = events.length === 0 && planned.length === 0
   return (
     <>
@@ -138,7 +147,7 @@ function DayHolds({
         </ul>
       )}
       {when !== 'past' && generated && nothingAhead && (
-        <p className={styles.none}>Nothing planned</p>
+        <p className={styles.none}>{words.nothingPlanned}</p>
       )}
       {activities.length > 0 && (
         <ul className={styles.cards}>
@@ -155,13 +164,13 @@ function DayHolds({
         </ul>
       )}
       {when === 'past' && activities.length === 0 && (
-        <p className={styles.none}>No activity</p>
+        <p className={styles.none}>{shared.noActivity}</p>
       )}
       {when === 'today' &&
         !generated &&
         nothingAhead &&
         activities.length === 0 && (
-          <p className={styles.none}>Nothing planned or recorded yet.</p>
+          <p className={styles.none}>{words.nothingYet}</p>
         )}
     </>
   )

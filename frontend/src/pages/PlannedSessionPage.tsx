@@ -5,37 +5,39 @@ import {
   usePlannedSession,
   type PlannedSessionDetail,
 } from '../api/plan'
-import type {
-  PlannedEnvironment,
-  SessionBrick,
-  SessionSnapshot,
-} from '../api/types'
+import type { SessionSnapshot } from '../api/types'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
   formatDateTime,
-  formatDay,
   formatDuration,
   formatHeartRate,
   formatNumber,
   formatPace,
   formatWatts,
-  formatWeekday,
+  formatWeekdayAndDate,
 } from '../format'
 import { AskAboutThis } from '../layout/coach/AskAboutThis'
+import { frameWords } from '../layout/frameWords'
+import { wordsNow } from '../words/catalog'
+import { useWords } from '../words/useLanguage'
 import styles from './calendar/activity.module.css'
-import { MISSED } from './calendar/match'
 import { WhatWasDone } from './calendar/Matched'
+import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
+import {
+  environmentWords,
+  plannedSessionWords,
+} from './calendar/plannedSessionWords'
+import {
+  plannedSportWords,
+  sharedCalendarWords,
+} from './calendar/sharedCalendarWords'
 import { StepList } from './calendar/Steps'
 import { useAnswerFocus } from './planning/answerFocus'
 import { OutsideAnswers } from './planning/OutsideAnswers'
-import {
-  BRICK_NAMES,
-  doubleSentence,
-  SESSION_SPORTS,
-  sessionMarks,
-} from './planning/words'
+import { brickWords } from './planning/sessionWords'
+import { doubleSentenceNow, sessionMarksNow } from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -55,6 +57,9 @@ import titles from './Screen.module.css'
 export function PlannedSessionPage() {
   const { id = '' } = useParams()
   const asked = usePlannedSession(id)
+  const words = useWords(plannedSessionWords)
+  const shared = useWords(sharedCalendarWords)
+  const { planning } = useWords(frameWords)
 
   return (
     <>
@@ -67,17 +72,17 @@ export function PlannedSessionPage() {
           }
         >
           <span aria-hidden="true">{'‹'} </span>
-          Back to the calendar
+          {shared.backToCalendar}
         </Link>
       </p>
       {asked.isPending ? (
         <>
-          <h1 className={titles.title}>Planned session</h1>
+          <h1 className={titles.title}>{words.plannedSession}</h1>
           <Pending />
         </>
       ) : asked.isError ? (
         <>
-          <h1 className={titles.title}>Planned session</h1>
+          <h1 className={titles.title}>{words.plannedSession}</h1>
           <Problem
             error={asked.error}
             retrying={asked.isFetching}
@@ -88,34 +93,20 @@ export function PlannedSessionPage() {
         <Detail session={asked.data} />
       )}
       <p className={styles.out}>
-        <Link to="/planning">Open Planning</Link>
+        <Link to="/planning">{words.openPlanning(planning)}</Link>
       </p>
     </>
   )
 }
 
-/** Where the session is done, in words. */
-const WHERE: Record<PlannedEnvironment, string> = {
-  trainer: 'On the trainer',
-  outdoor: 'Outdoors',
-  treadmill: 'On the treadmill',
-  pool: 'In the pool',
-  open_water: 'In open water',
-}
-
-/**
- * What is said in place of the text when the server wrote none: a session
- * whose steps are against both FTP and LTHR (spec 14.3). A ruling of step 12:
- * the words are the screen's, the fact is the server's.
- */
-const NO_TEXT =
-  'This session has targets of two kinds, so no workout text can be written for it.'
-
-/** What the page says of a leg of a brick: its place and the brick's kind, the server's. */
-const legSentence = ({ kind, leg, legs }: SessionBrick) =>
-  `Leg ${leg} of ${legs} of a brick: ${BRICK_NAMES[kind].toLowerCase()}. Each leg starts when the one before it ends.`
-
 function Detail({ session }: { session: PlannedSessionDetail }) {
+  const words = useWords(plannedSessionWords)
+  const shared = useWords(sharedCalendarWords)
+  const sports = useWords(plannedSportWords)
+  const environments = useWords(environmentWords)
+  const bricks = useWords(brickWords)
+  const unpaired = useWords(unpairedWords)
+  const { planning, settings } = useWords(frameWords)
   const stepsId = useId()
   const sentId = useId()
   // An answer to an edit outside asks the session again; the focus moves once it is shown.
@@ -123,11 +114,14 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   // Changed by hand, locked, skipped, breaking a rule, edited outside: words
   // read from the server's fields (rulings approved with the plan, step 12
   // of stage 3). Missed, since stage 4, is the server's verdict too (13.1).
-  const marks = [...sessionMarks(session), ...(session.missed ? [MISSED] : [])]
+  const marks = [
+    ...sessionMarksNow(session),
+    ...(session.missed ? [unpaired.missed] : []),
+  ]
   const what = [
-    `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
-    `${formatWeekday(session.day)} ${formatDay(session.day)}, ${session.start}`,
-    WHERE[session.environment],
+    sports[session.sport],
+    `${formatWeekdayAndDate(session.day)}, ${session.start}`,
+    environments[session.environment],
   ].join(' · ')
 
   return (
@@ -135,10 +129,16 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       <h1 className={titles.title}>{session.title}</h1>
       <p className={styles.what}>{what}</p>
       {session.brick !== null && (
-        <p className={own.leg}>{legSentence(session.brick)}</p>
+        <p className={own.leg}>
+          {words.brickLeg(
+            session.brick.leg,
+            session.brick.legs,
+            bricks[session.brick.kind].toLowerCase(),
+          )}
+        </p>
       )}
       {session.double !== null && (
-        <p className={own.leg}>{doubleSentence(session.double)}</p>
+        <p className={own.leg}>{doubleSentenceNow(session.double)}</p>
       )}
       {marks.length > 0 && (
         <p className={own.marks}>
@@ -157,7 +157,7 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       )}
       {/* Editing lives on Planning (spec 4.1): every planned session leads there. */}
       <p className={own.change}>
-        <Link to="/planning">Change it on Planning</Link>
+        <Link to="/planning">{words.change(planning)}</Link>
       </p>
       <AskAboutThis
         workout={{
@@ -169,18 +169,18 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         paragraph={own.ask}
       />
 
-      <div role="group" aria-label="Numbers" className={styles.section}>
+      <div role="group" aria-label={shared.numbers} className={styles.section}>
         <dl className={styles.numbers}>
           <div className={styles.number}>
-            <dt>Length</dt>
+            <dt>{words.length}</dt>
             <dd>{formatDuration(session.seconds)}</dd>
           </div>
           <div className={styles.number}>
-            <dt>Planned load</dt>
+            <dt>{words.plannedLoad}</dt>
             <dd>{formatNumber(session.load)}</dd>
           </div>
         </dl>
-        {session.key && <p className={own.key}>Key session</p>}
+        {session.key && <p className={own.key}>{shared.keySession}</p>}
         <p className={styles.note}>{session.reason.sentence}</p>
         {/*
          * A marker goal's threshold test (step 16 of stage 3, part 2): what to
@@ -190,7 +190,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         {session.test !== null && (
           <p className={own.after}>
             {session.test.after}{' '}
-            <Link to="/settings#thresholds">Thresholds in Settings</Link>
+            <Link to="/settings#thresholds">
+              {words.thresholdsIn(settings)}
+            </Link>
           </p>
         )}
       </div>
@@ -206,14 +208,14 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
 
       <section aria-labelledby={stepsId} className={styles.section}>
         <h2 id={stepsId} className={styles.heading}>
-          Steps
+          {shared.steps}
         </h2>
         <div
           role="group"
-          aria-label="The thresholds the targets came from"
+          aria-label={words.thresholds}
           className={own.thresholds}
         >
-          <p className={own.from}>Targets worked out from</p>
+          <p className={own.from}>{words.targetsFrom}</p>
           <dl className={styles.numbers}>
             {thresholdsOf(session).map(({ name, value }) => (
               <div key={name} className={styles.number}>
@@ -228,7 +230,7 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
 
       <section aria-labelledby={sentId} className={styles.section}>
         <h2 id={sentId} className={styles.heading}>
-          To be sent
+          {words.toBeSent}
         </h2>
         {/*
          * Decided by the athlete on 2026-12-04 (step 13 of stage 2):
@@ -239,16 +241,17 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         <p className={own.status}>
           {session.published
             ? session.published_at === null
-              ? 'Published'
-              : `Published on ${formatDateTime(session.published_at)}`
-            : 'Not published'}
+              ? words.published
+              : words.publishedOn(formatDateTime(session.published_at))
+            : words.notPublished}
         </p>
         {/* The verdict is the server's: the screen compares no lengths. */}
         {session.length_agrees === false && session.remote_seconds !== null && (
           <p className={styles.said}>
-            Intervals.icu read this workout as another length:{' '}
-            {formatDuration(session.remote_seconds)} there,{' '}
-            {formatDuration(session.seconds)} here.
+            {words.anotherLength(
+              formatDuration(session.remote_seconds),
+              formatDuration(session.seconds),
+            )}
           </p>
         )}
         {/*
@@ -264,8 +267,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
             returnFocus={returnFocus}
           />
         )}
+        {/* No text from the server: steps against both FTP and LTHR (spec 14.3). */}
         {session.text === null ? (
-          <p className={styles.said}>{NO_TEXT}</p>
+          <p className={styles.said}>{words.noText}</p>
         ) : (
           <pre className={own.text}>{session.text}</pre>
         )}
@@ -287,20 +291,22 @@ function thresholdsOf(session: PlannedSessionDetail) {
     css,
     run_lthr: runLthr,
   }: SessionSnapshot = session.snapshot
+  const words = wordsNow(plannedSessionWords)
+  const none = words.noThreshold
   switch (session.sport) {
     case 'bike':
       return [
-        { name: 'FTP', value: ftp === null ? 'None' : formatWatts(ftp) },
+        { name: 'FTP', value: ftp === null ? none : formatWatts(ftp) },
         {
           name: 'LTHR',
-          value: lthr === null ? 'None' : formatHeartRate(lthr),
+          value: lthr === null ? none : formatHeartRate(lthr),
         },
       ]
     case 'run':
       return [
         {
-          name: 'Threshold pace',
-          value: pace === null ? 'None' : `${formatPace(pace)}/km`,
+          name: words.thresholdPace,
+          value: pace === null ? none : `${formatPace(pace)}/km`,
         },
         // The run's LTHR only when the snapshot holds it: only a run's heart
         // rate ceiling reads it (the Norwegian step of stage 3).
@@ -312,7 +318,7 @@ function thresholdsOf(session: PlannedSessionDetail) {
       return [
         {
           name: 'CSS',
-          value: css === null ? 'None' : `${formatPace(css)}/100 m`,
+          value: css === null ? none : `${formatPace(css)}/100 m`,
         },
       ]
   }

@@ -1,29 +1,39 @@
 import type { Calendar, CalendarMatch, MatchKind } from '../../api/types'
 import { formatShare } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import {
+  matchClassShortWords,
+  matchClassWords,
+  unpairedWords,
+} from './matchingWords'
 
 /**
  * What a planned session and the activity that carried it out are called on
  * screen (spec 13.1, stage 4 step 2). The class of a pair is the server's
  * verdict; these are only its words, one fixed word per class, and every
  * screen says them from here.
+ *
+ * The three constants are the English, whatever language is spoken, for the
+ * weekly report, which is not worded in the others yet. The Calendar's pages
+ * ask `matchWords`, and `unpairedWords` (`matchingWords.ts`) for the other two.
  */
-export const MATCH_WORDS: Record<MatchKind | 'none', string> = {
-  done_as_planned: 'Done as planned',
-  partial: 'Partial',
-  exceeded: 'Exceeded',
-  // A pair with no ratio to judge by: done, and no more is said.
-  none: 'Done',
-}
+export const MATCH_WORDS: Record<MatchKind | 'none', string> =
+  matchClassWords.en
 
 /** A planned session no activity carried out, as the server says. */
-export const MISSED = 'Missed'
+export const MISSED = unpairedWords.en.missed
 
 /** An activity of no planned session, as the server says. */
-export const UNPLANNED = 'Unplanned'
+export const UNPLANNED = unpairedWords.en.unplanned
 
-/** The words of a pair's class; null is a pair with no ratio. */
-export function matchWords(kind: MatchKind | null): string {
-  return MATCH_WORDS[kind ?? 'none']
+/**
+ * The words of a pair's class in the language spoken, short ones for the
+ * month's narrow cell; null is a pair with no ratio.
+ */
+export function matchWords(kind: MatchKind | null, short = false): string {
+  return wordsNow(short ? matchClassShortWords : matchClassWords)[
+    kind ?? 'none'
+  ]
 }
 
 /** A ratio of the server's as a percent, or nothing when it gave none. */
