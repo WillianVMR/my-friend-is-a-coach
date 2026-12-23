@@ -20,7 +20,8 @@ of the clock, so it holds at any recording rate, and never reaches back over a p
 A sample with no value, itself not usable or with nothing usable in its window, is in no
 item: its seconds are not in the list.
 
-The two windows wait for the measurement by `python -m app.athlete.zones_check`.
+`python -m app.athlete.zones_check` measures the two windows. Its first run, on 2026-12-23,
+kept power's and could not try speed's: the counts stand beside each.
 """
 
 import math
@@ -30,10 +31,24 @@ from collections.abc import Sequence
 from app.athlete.heart import MAX_STEP_SECONDS, counted_seconds
 from app.athlete.quality import is_spike
 
-# The windows the stored times are worked out with, in seconds; None is as recorded. Power's
-# is the window of normalized power and of a key session's work. To be settled by the
-# measurement.
+# The windows the stored times are worked out with, in seconds; None is as recorded.
+#
+# Power's is the length of normalized power's window and of a key session's work. Kept after
+# measuring on 2026-12-23, on the athlete's copy, 134 rides with measured power in 46 weeks,
+# on the FTP Intervals.icu recorded on each. By how many points a week's shares moved against
+# power as recorded, in weeks:
+#
+#   share, average   under 1   1 to 2   2 to 5   5 to 10   10 or more   median
+#   high, 30 s            32        8        6         0            0     -0.3
+#   low, 30 s             25        8       11         2            0     +0.8
+#   high, 10 s            39        5        2         0            0     -0.2
+#   low, 10 s             29       10        7         0            0     +0.6
+#
+# All 134 were recorded once a second (`power.sampled_once_a_second`) and none held a spike,
+# so the rules for uneven steps and for spikes met nothing there; 111 held a pause.
 POWER_WINDOW_SECONDS: float | None = 30.0
+# Speed's is not measured: none of the 7 runs of that copy carries a threshold pace of
+# Intervals.icu's, so no run could be compared.
 SPEED_WINDOW_SECONDS: float | None = None
 
 # Metres per second: item `b` of a time at each speed is the time at `b * SPEED_STEP`.
