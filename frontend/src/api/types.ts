@@ -324,6 +324,67 @@ export interface PowerCurveCheck {
   rides_set_aside: RideCurveCheck[]
 }
 
+/** A sport of the hours and load by week. */
+export type VolumeSport = 'bike' | 'run' | 'swim' | 'other'
+
+/** What one sport adds up to in a week, from its activities that count. */
+export interface SportAmount {
+  sport: VolumeSport
+  activities: number
+  seconds: number
+  load: number
+}
+
+/** What a generated week's sessions that stand add up to. */
+export interface PlannedAmount {
+  sessions: number
+  seconds: number
+  load: number
+}
+
+export interface SportAverage {
+  sport: VolumeSport
+  seconds: number
+  load: number
+}
+
+/** The average per week of a week and the three before it. */
+export interface FourWeekVolume {
+  seconds: number
+  load: number
+  /** The answer's `sports`, in that order, zeros included. */
+  by_sport: SportAverage[]
+}
+
+export interface VolumeWeek {
+  first_day: string
+  last_day: string
+  /** The week that holds today. */
+  under_way: boolean
+  /** The Calendar's sums of the same week. */
+  activities: number
+  seconds: number
+  load: number
+  /** The answer's `sports`, in that order, zeros included. */
+  by_sport: SportAmount[]
+  /** Null for a week no plan generated. */
+  planned: PlannedAmount | null
+  four_weeks: FourWeekVolume
+}
+
+/** The hours and the load of each week by sport, beside what was planned. */
+export interface Volume {
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /**
+   * The sports with an activity in any week read, those before the first week
+   * answered included.
+   */
+  sports: VolumeSport[]
+  /** Oldest first. */
+  weeks: VolumeWeek[]
+}
+
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
 export interface SyncCounts {
   activities_created: number

@@ -47,6 +47,7 @@ import type {
   ThresholdProposals,
   Thresholds,
   ThresholdsConfirmed,
+  Volume,
   WeekAdaptation,
   WeekBriefOptions,
   WeekHistory,
@@ -108,6 +109,7 @@ import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
 import powerCurve from './examples/stats-power-curve.json'
+import volume from './examples/stats-volume.json'
 import syncBackfill from './examples/sync-backfill.json'
 import syncRefused from './examples/sync-refused.json'
 import syncRun from './examples/sync-run.json'
@@ -141,6 +143,7 @@ const checkedLoad: AsJson<LoadSeries> = load
 const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
+const checkedVolume: AsJson<Volume> = volume
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedIntervalsConnection: AsJson<IntervalsConnection> =
   intervalsConnection
@@ -215,6 +218,8 @@ export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
+/** Three weeks: one no plan generated, one whole beside its plan, and the one under way. */
+export const volumeExample = checkedVolume as Volume
 export const syncStatusExample = checkedSyncStatus as SyncStatus
 /** An account connected with a key saved on Settings (step D2 of stage 5). */
 export const intervalsConnectionExample =

@@ -60,6 +60,7 @@ from app.api import (
     publish,
     race_day,
     stats,
+    stats_weeks,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
@@ -124,6 +125,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
+    "stats-volume.json": stats_weeks.Volume,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
@@ -238,6 +240,7 @@ def test_every_example_has_a_model() -> None:
     "screen",
     [
         stats,
+        stats_weeks,
         calendar,
         activities,
         activity_files,
