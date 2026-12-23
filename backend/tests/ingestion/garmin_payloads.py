@@ -6,6 +6,7 @@ names, is here too, so the tests that it is dropped mean something.
 
 import base64
 import json
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -84,19 +85,20 @@ def night(day: date, **changes: Any) -> dict[str, Any]:
     return item | changes
 
 
-def hrv(*days: date) -> dict[str, Any]:
-    """The HRV of a range of days."""
+def hrv(*days: date, values: Mapping[date, tuple[int, int, int]] | None = None) -> dict[str, Any]:
+    """The HRV of a range of days; `values` gives a day its own three numbers."""
+    of_day = dict.fromkeys(days, (51, 77, 53)) | dict(values or {})
     return {
         "hrvSummaries": [
             {
                 "calendarDate": day.isoformat(),
-                "lastNightAvg": 51,
-                "lastNight5MinHigh": 77,
-                "weeklyAvg": 53,
+                "lastNightAvg": average,
+                "lastNight5MinHigh": high,
+                "weeklyAvg": weekly,
                 "status": "BALANCED",
                 "baseline": {"lowUpper": 40, "balancedLow": 44, "balancedUpper": 60},
             }
-            for day in days
+            for day, (average, high, weekly) in of_day.items()
         ]
     }
 
