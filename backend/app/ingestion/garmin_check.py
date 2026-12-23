@@ -196,6 +196,7 @@ def _list_lines(listed: Sequence[ListedActivity], requests: int) -> list[str]:
     workouts = [one for one in listed if one.parent_id is None]
     named = {one.parent_id for one in listed}
     types = Counter(plain_value(one.type_key or None) for one in workouts)
+    legs = Counter(plain_value(one.type_key or None) for one in listed if one.parent_id is not None)
     return [
         f"  workouts: {len(workouts)}",
         f"  legs of a workout: {len(listed) - len(workouts)}",
@@ -203,6 +204,7 @@ def _list_lines(listed: Sequence[ListedActivity], requests: int) -> list[str]:
         f"  workouts that a leg names: {sum(one.garmin_id in named for one in workouts)}",
         f"  requests the list took: {requests}",
         f"  workouts by type: {counted(types) or 'none'}",
+        f"  legs by type: {counted(legs) or 'none'}",
     ]
 
 

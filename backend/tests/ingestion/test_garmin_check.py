@@ -295,6 +295,7 @@ Garmin's list:
   workouts that a leg names: 1
   requests the list took: 2
   workouts by type: lap_swimming 1, multi_sport 1, road_biking 1, running 4, yoga 1
+  legs by type: open_water_swimming 1, road_biking 1
 Pairs, by the time they share:
   Garmin's workouts with a pair: 4
   Garmin's workouts with none, recorded: 2
@@ -440,6 +441,7 @@ def test_an_empty_history_is_counted_as_one(check: Check) -> None:
     assert outcome.code == 0
     assert outcome.after("workouts") == "0"
     assert outcome.after("workouts by type") == "none"
+    assert outcome.after("legs by type") == "none"
     assert outcome.after("those, by type") == "none"
     assert outcome.after("sleep score") == "Garmin gave none"
     assert outcome.days("HRV, last_night_avg").endswith("meets the limit: no")
