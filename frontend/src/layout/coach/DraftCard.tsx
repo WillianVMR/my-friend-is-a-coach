@@ -135,7 +135,8 @@ export function DraftCard({
       {draft.standing === 'offered' &&
         (state.phase === 'asking' ? (
           <ReplaceQuestion
-            week={week}
+            weekStart={draft.week_start}
+            weekEnd={draft.week_end}
             edited={draft.edited}
             onReplace={() => void generate(true)}
             onKeep={keep}

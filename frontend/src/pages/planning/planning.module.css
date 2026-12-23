@@ -1027,3 +1027,51 @@
 .raceLegsDone {
   display: block;
 }
+
+/* --- a week in Portuguese and Spanish, whose words are longer ------------- */
+
+/* A figure as wide as "condicionamento", the longest word of what set the target. */
+.figures:not(:lang(en)) {
+  grid-template-columns: repeat(auto-fill, minmax(8.625rem, 1fr));
+}
+
+/* As wide as "Natación", so that the times of the sports still line up. */
+.bySportRow:not(:lang(en)) dt {
+  min-width: 4rem;
+}
+
+/* --- the week's brief in Portuguese and Spanish ---------------------------- */
+
+/* A day as wide as "Bike", "Corrida" and "Natação" with their boxes, so that three sports keep to a line. */
+.briefDays:not(:lang(en)) {
+  grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
+}
+
+/* --- the outline and Made from in Portuguese and Spanish ------------------- */
+
+/* What set a target may take two lines, so that the table fits a wide screen's section. */
+.table:not(:lang(en)) :is(th, td):nth-child(6) {
+  min-width: 10rem;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+/* So may the names of the days planned and of the target, where the table has no room for them. */
+.table:not(:lang(en)) thead th:is(:nth-child(4), :nth-child(5)) {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+/* A tablet's section is a few pixels short of that still: the columns stand closer. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .table:not(:lang(en)) :is(th, td):not(:last-child) {
+    padding-right: 0.75rem;
+  }
+}
+
+/* A column as wide as "Condición física antes de la semana". */
+@media (min-width: 48rem) {
+  .madeFromRow:not(:lang(en)) {
+    grid-template-columns: 15.5rem 1fr;
+  }
+}

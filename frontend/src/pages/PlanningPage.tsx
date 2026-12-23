@@ -6,13 +6,16 @@ import { useArrival } from '../components/arrival'
 import { OnThisPage, type PageSection } from '../components/OnThisPage'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
+import { frameWords } from '../layout/frameWords'
+import { useWords } from '../words/useLanguage'
 import { GenerateBlock } from './planning/GenerateBlock'
 import { MadeFromSection } from './planning/MadeFromSection'
 import { OutlineSection } from './planning/OutlineSection'
+import { planningPageWords } from './planning/pageWords'
 import styles from './planning/planning.module.css'
 import { PublishBlock } from './planning/PublishBlock'
 import { ReportBlock } from './planning/ReportBlock'
-import { SECTIONS, weekSection } from './planning/sections'
+import { namedSection, weekSection } from './planning/sections'
 import { WeekSections } from './planning/WeekSection'
 import titles from './Screen.module.css'
 
@@ -27,10 +30,12 @@ import titles from './Screen.module.css'
  */
 export function PlanningPage() {
   const asked = usePlan()
+  const words = useWords(planningPageWords)
+  const { planning, settings } = useWords(frameWords)
 
   return (
     <>
-      <h1 className={titles.title}>Planning</h1>
+      <h1 className={titles.title}>{planning}</h1>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -41,9 +46,8 @@ export function PlanningPage() {
         />
       ) : !asked.data.athlete || asked.data.next === null ? (
         <p className={styles.empty}>
-          Import the history first: a plan belongs to an athlete, and there is
-          none before anything has come in.{' '}
-          <Link to="/settings#intervals">Import it on the Settings screen</Link>
+          {words.importFirst}{' '}
+          <Link to="/settings#intervals">{words.importOn(settings)}</Link>
         </p>
       ) : (
         <Sections plan={asked.data} next={asked.data.next} />
@@ -89,17 +93,17 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
   if (answer !== null && answer !== weeksFirst) setWeeksFirst(answer)
 
   const making: Part[] = [
-    { key: 'report', holds: [SECTIONS.report], drawn: <ReportBlock /> },
+    { key: 'report', holds: [namedSection('report')], drawn: <ReportBlock /> },
     {
       key: 'generate',
-      holds: [SECTIONS.generate],
+      holds: [namedSection('generate')],
       drawn: <GenerateBlock plan={plan} next={next} onGenerated={setFocus} />,
     },
   ]
   const planned: Part[] = [
     {
       key: 'weeks',
-      holds: weeks.length > 0 ? weeks : [SECTIONS.weeks],
+      holds: weeks.length > 0 ? weeks : [namedSection('weeks')],
       drawn: (
         <WeekSections
           plan={plan}
@@ -113,7 +117,7 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
   if (stored !== null) {
     planned.push({
       key: 'publish',
-      holds: [SECTIONS.publish],
+      holds: [namedSection('publish')],
       drawn: <PublishBlock />,
     })
   }
@@ -122,12 +126,12 @@ function Sections({ plan, next }: { plan: Plan; next: NextWeek }) {
     parts.push(
       {
         key: 'outline',
-        holds: [SECTIONS.outline],
+        holds: [namedSection('outline')],
         drawn: <OutlineSection plan={stored} />,
       },
       {
         key: 'made-from',
-        holds: [SECTIONS['made-from']],
+        holds: [namedSection('made-from')],
         drawn: <MadeFromSection plan={stored} />,
       },
     )

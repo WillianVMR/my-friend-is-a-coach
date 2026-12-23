@@ -72,24 +72,43 @@ class Catalogs:
 
         A value put in a template is worded too when it is exactly an entry's English,
         such as a weekday or a sport.
+
+        A text no entry knows and that ends in no full stop is looked for once more with
+        one: a sentence is one entry, and the application drops its last stop where the
+        screen adds it. Its wording then goes without its last stop too.
         """
         if language == DEFAULT:
             return text
+        found = self._found(text)
+        if found is not None:
+            return self._said(*found, language)
+        closed = self._found_with_a_stop(text)
+        if closed is not None:
+            return self._said(*closed, language).removesuffix(".")
+        return text
+
+    def knows(self, text: str) -> bool:
+        """Whether an English text has its translations: whether `worded` would find them."""
+        return self._found(text) is not None or self._found_with_a_stop(text) is not None
+
+    def _found(self, text: str) -> tuple[Entry, dict[str, str]] | None:
+        """The entry a text is, with no values, or else the template it fits, and its values."""
         finished = self._finished.get(text)
-        if finished is not None:
-            return finished.text(language)
-        found = self._template_of(text)
-        if found is None:
-            return text
-        entry, values = found
+        return self._template_of(text) if finished is None else (finished, {})
+
+    def _found_with_a_stop(self, text: str) -> tuple[Entry, dict[str, str]] | None:
+        """What a text with no last full stop is once it has one. The stop must be the
+        entry's own, never the end of a template's last value."""
+        if text.endswith("."):
+            return None
+        found = self._found(f"{text}.")
+        return found if found is not None and found[0].en.endswith(".") else None
+
+    def _said(self, entry: Entry, values: dict[str, str], language: Language) -> str:
         # In one pass, so a value that holds braces is never read as a placeholder.
         return _PLACEHOLDER.sub(
             lambda name: self._value(values[name[1]], language), entry.text(language)
         )
-
-    def knows(self, text: str) -> bool:
-        """Whether an English text has its translations: whether `worded` would find them."""
-        return text in self._finished or self._template_of(text) is not None
 
     def _value(self, value: str, language: Language) -> str:
         entry = self._finished.get(value)
@@ -246,15 +265,20 @@ def _digits(text: str) -> list[str]:
 
 
 def _problems_between(placed: list[_Placed]) -> list[str]:
-    """What is wrong between the entries of all the files: an English written twice, and
-    an English that another entry's template would take for its own."""
+    """What is wrong between the entries of all the files: an English written twice, or
+    twice but for its last full stop, and an English that another entry's template would
+    take for its own."""
     lines = []
     first: dict[str, _Placed] = {}
     for one in placed:
-        if one.entry.en in first:
-            lines.append(f"{one.where}: its en is that of {first[one.entry.en].where} too")
-        else:
-            first[one.entry.en] = one
+        english = one.entry.en
+        if english in first:
+            lines.append(f"{one.where}: its en is that of {first[english].where} too")
+            continue
+        other = first.get(english[:-1] if english.endswith(".") else f"{english}.")
+        if other is not None:
+            lines.append(f"{one.where}: its en is that of {other.where} but for the last full stop")
+        first[english] = one
     templates = [(one, _fits(one.entry.en)) for one in first.values() if one.entry.is_template]
     lines.extend(
         f"{one.where}: its en also fits the template of {template.where}"

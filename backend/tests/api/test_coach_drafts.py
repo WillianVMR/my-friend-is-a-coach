@@ -903,3 +903,77 @@ def test_drafts_are_found_with_their_turn_and_the_planners_brief(
     assert second.results[0] not in {one.id for one in found}
     assert (found[0].brief, found[0].why) == (A_BRIEF, WHY)
     assert found[1].brief == WeekBrief(keys=(KeyChoice("bike_short_intervals", 0),))
+
+
+# --- in another language (decision D23; step 4 of the languages) ----------------------------------
+
+FROM_THE_COACH = {
+    # What stopped a week of the bike, by its case.
+    "pt": {
+        "target": "Mais pedal leve faria a semana passar da carga-alvo.",
+        "hours": "Mais pedal leve faria a semana passar das suas horas semanais.",
+        "windows": "Não cabe mais pedal leve nas suas janelas de disponibilidade.",
+        "distribution": (
+            "Mais pedal leve sairia das proporções da metodologia para o tempo em cada zona."
+        ),
+        "ramp": (
+            "Mais pedal leve aumentaria o condicionamento mais rápido do que a metodologia permite."
+        ),
+    },
+    "es": {
+        "target": "Más pedaleo suave haría que la semana superara su carga objetivo.",
+        "hours": "Más pedaleo suave haría que la semana superara tus horas semanales.",
+        "windows": "No cabe más pedaleo suave en tus franjas de disponibilidad.",
+        "distribution": (
+            "Más pedaleo suave no respetaría las proporciones de la metodología para el tiempo en"
+            " cada zona."
+        ),
+        "ramp": (
+            "Más pedaleo suave aumentaría la condición física más rápido de lo que permite la"
+            " metodología."
+        ),
+    },
+}
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_draft_generated_in_another_language_is_stored_as_in_english(
+    api: TestClient, drafting: Drafting, engine: Engine, athlete_id: uuid.UUID, language: str
+) -> None:
+    """The answers are worded; the plan and the draft are the rows an English request writes."""
+    conversation = drafting.conversation()
+    draft = drafting.draft(conversation, A_DRAFT)
+    api.headers["Accept-Language"] = language
+
+    # Found again as it was stored, and generated.
+    assert standings(api, conversation) == [("offered", False, False)]
+    generated = from_the_card(api, conversation, draft)
+    assert generated.status_code == 200, generated.text
+    assert standings(api, conversation) == [("generated", False, False)]
+    limited = stored_week(api)["limited_by"]
+    assert limited["sentence"] == FROM_THE_COACH[language][limited["case"]]
+
+    # The rows are those of the same request in English.
+    rows = every_row(engine)
+    del api.headers["Accept-Language"]
+    assert from_the_card(api, conversation, draft).status_code == 200
+    assert every_row(engine) == rows
+    assert brief_filled(newest_copy(engine)) == ("coach", WHY)
+
+
+@pytest.mark.parametrize(
+    ("language", "said"),
+    [
+        ("pt", "Essa semana já está planejada. “Gerar de novo” substitui a semana"),
+        ("es", "Esa semana ya está planificada. «Generar de nuevo» reemplaza la semana"),
+    ],
+)
+def test_a_draft_of_a_planned_week_is_refused_in_the_language_asked_for(
+    api: TestClient, drafting: Drafting, language: str, said: str
+) -> None:
+    assert api.post(GENERATE, json={"week_start": MONDAY.isoformat()}).status_code == 200
+    conversation = drafting.conversation()
+    draft = drafting.draft(conversation, A_DRAFT)
+    api.headers["Accept-Language"] = language
+
+    assert refused(from_the_card(api, conversation, draft)) == (409, said)

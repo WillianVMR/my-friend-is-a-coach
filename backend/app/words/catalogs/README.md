@@ -13,7 +13,13 @@ A catalog is a `.yaml` file, a list of entries, each with exactly three keys:
 ```
 
 A `{name}`, in lower-case letters and underscores, stands for a value, and must be in
-all three. The application reads every catalog when it starts, and one that fails stops
+all three.
+
+A sentence is one entry, written as the code writes it: with its last full stop when it
+has one there. The same sentence sent without that stop is found too, and worded without
+it. Two entries that differ only by that stop are refused.
+
+The application reads every catalog when it starts, and one that fails stops
 the start with a message naming the file and the entry (`app/words/catalog.py` has the
 rules). After a change, run `python -m app.words.export` from `backend/`: the frontend's
 mock reads the same words.

@@ -10,17 +10,15 @@ import { explain } from '../../api/explain'
 import { ApiError } from '../../api/http'
 import { askPlanAgain, generatePlan, showGenerated } from '../../api/plan'
 import type { NextWeek, Plan } from '../../api/types'
-import { formatDay } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import { useWords } from '../../words/useLanguage'
 import { type SectionId, WHERE } from '../settings/sections'
 import { type BriefDraft, briefOf, held } from './briefDraft'
 import { BriefPart } from './BriefPart'
+import { generateButtonWords, generateWords } from './generateWords'
 import styles from './planning.module.css'
-import { SECTIONS } from './sections'
+import { SECTIONS, sectionName } from './sections'
 import { ReplaceQuestion } from './ReplaceQuestion'
-
-/** What Generate says when the report written again at the press is a newer one. */
-const REPORT_CHANGED =
-  'The report changed when it was written again. Read it above, then press Generate again.'
 
 type State =
   | { phase: 'idle' }
@@ -64,6 +62,9 @@ export function GenerateBlock({
   next: NextWeek
   onGenerated: (weekStart: string | null) => void
 }) {
+  const words = useWords(generateWords)
+  const buttonWords = useWords(generateButtonWords)
+  const { settings } = useWords(frameWords)
   const headingId = useId()
   const client = useQueryClient()
   const button = useRef<HTMLButtonElement>(null)
@@ -75,7 +76,6 @@ export function GenerateBlock({
     draft: BriefDraft | null
   } | null>(null)
   const opened = brief?.week === next.week_start ? brief : null
-  const week = `the week of ${formatDay(next.week_start)} to ${formatDay(next.week_end)}`
   const onDraft = useCallback(
     (draft: BriefDraft) => setBrief({ week: next.week_start, draft }),
     [next.week_start],
@@ -90,6 +90,13 @@ export function GenerateBlock({
     reported.report.next_week === next.week_start
       ? reported.report
       : null
+  // What the button reads while nothing is being sent.
+  const buttonReads =
+    fromReport !== null
+      ? buttonWords.fromReport
+      : next.planned
+        ? buttonWords.again
+        : buttonWords.first
 
   async function generate(replace: boolean) {
     setState({ phase: 'sending' })
@@ -151,23 +158,26 @@ export function GenerateBlock({
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        {SECTIONS.generate.name}
+        {sectionName('generate')}
       </h2>
-      <p className={styles.says}>Generate makes {week}.</p>
+      <p className={styles.says}>
+        {words.makes(next.week_start, next.week_end)}
+      </p>
       {/* The server's warning; Generate is not held by it. Set apart with room
           above and below, before what the block says next. */}
       {plan.not_meant_for_goal !== null && (
         <p className={styles.warnings}>
-          {plan.not_meant_for_goal}{' '}
-          <Link to={`/settings#${'goal' satisfies SectionId}`}>
-            Change the goal in Settings
-          </Link>
-          .
+          {words.notMeantForGoal(
+            plan.not_meant_for_goal,
+            <Link to={`/settings#${'goal' satisfies SectionId}`}>
+              {words.changeGoal(settings)}
+            </Link>,
+          )}
         </p>
       )}
       {plan.missing.length > 0 ? (
         <>
-          <p className={styles.says}>Before a week can be generated:</p>
+          <p className={styles.says}>{words.before}</p>
           <ul className={styles.missing}>
             {plan.missing.map((one) => (
               <li key={one.case}>
@@ -179,7 +189,7 @@ export function GenerateBlock({
       ) : (
         <>
           {next.planned && (
-            <p className={styles.says}>That week is already planned.</p>
+            <p className={styles.says}>{words.alreadyPlanned}</p>
           )}
           <BriefPart
             plan={plan}
@@ -192,7 +202,8 @@ export function GenerateBlock({
           />
           {state.phase === 'asking' ? (
             <ReplaceQuestion
-              week={week}
+              weekStart={next.week_start}
+              weekEnd={next.week_end}
               edited={next.edited}
               onReplace={() => void generate(true)}
               onKeep={keep}
@@ -209,13 +220,7 @@ export function GenerateBlock({
                   : void generate(false)
               }
             >
-              {state.phase === 'sending'
-                ? 'Generating…'
-                : fromReport !== null
-                  ? 'Generate from the report'
-                  : next.planned
-                    ? 'Generate again'
-                    : 'Generate'}
+              {state.phase === 'sending' ? buttonWords.sending : buttonReads}
             </button>
           )}
           {state.phase === 'failed' && (
@@ -225,7 +230,7 @@ export function GenerateBlock({
           )}
           {state.phase === 'changed' && (
             <p role="alert" className={styles.failure}>
-              {REPORT_CHANGED}
+              {words.reportChanged(buttonReads)}
             </p>
           )}
         </>
