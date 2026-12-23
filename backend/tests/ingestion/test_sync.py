@@ -1,5 +1,6 @@
 """Reconciliation: Intervals.icu into the database (spec 7.2)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DedupChoice, SyncState, WellnessDay
+from app.ingestion.garmin_days import Filled, GarminDay, fill_days
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.ingestion.sync import (
     SyncAlreadyRunning,
@@ -584,6 +586,82 @@ def test_the_fitness_intervals_works_out_itself_is_followed_even_when_empty(
 
     assert result == SyncResult(wellness_updated=1)
     assert (the_day(engine).intervals_fitness, the_day(engine).intervals_fatigue) == (None, 60.1)
+
+
+# --- days Garmin filled ---------------------------------------------------------------
+
+
+def fill(engine: Engine, **values: Any) -> Filled:
+    """Garmin's word on the day of `EMPTIED_DAY`, stored as a fetch of Garmin's stores it."""
+    empty = GarminDay(date(2026, 11, 21), None, None, None, None)
+    with Session(engine) as session, session.begin():
+        athlete = session.scalars(select(Athlete)).one()
+        return fill_days(session, athlete, [replace(empty, **values)], now=NOW)
+
+
+def test_intervals_takes_a_day_back(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [EMPTIED_DAY])
+    sync(engine, client)
+    fill(engine, resting_hr=52, hrv=44, sleep_seconds=25000, sleep_score=70)
+
+    serve(server, [], [{**EMPTIED_DAY, "restingHR": 49, "sleepSecs": 26000}])
+    assert sync(engine, client) == SyncResult(wellness_updated=1)
+
+    day = the_day(engine)
+    assert (day.resting_hr, day.hrv, day.sleep_seconds, day.sleep_score) == (49, 44, 26000, 70)
+    assert day.from_garmin == ["hrv", "sleep_score"]
+    # What Intervals.icu gave is its own from then on; the rest is still Garmin's to correct.
+    assert fill(engine, resting_hr=53, sleep_seconds=1000) == Filled(0, resting_changed=False)
+    assert (the_day(engine).resting_hr, the_day(engine).sleep_seconds) == (49, 26000)
+
+
+def test_the_same_value_from_intervals_clears_the_mark(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [EMPTIED_DAY])
+    sync(engine, client)
+    fill(engine, resting_hr=52)
+
+    serve(server, [], [{**EMPTIED_DAY, "restingHR": 52}])
+    assert sync(engine, client) == SyncResult(wellness_updated=1)
+    assert (the_day(engine).resting_hr, the_day(engine).from_garmin) == (52, [])
+
+    assert fill(engine, resting_hr=53) == Filled(0, resting_changed=False)
+    before = the_day(engine).updated_at
+    serve(server, [], [{**EMPTIED_DAY, "restingHR": 52}])
+    assert sync(engine, client) == SyncResult(wellness_unchanged=1)
+    assert (the_day(engine).resting_hr, the_day(engine).updated_at) == (52, before)
+
+
+def test_a_zero_from_intervals_takes_the_value_back_too(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [EMPTIED_DAY])
+    sync(engine, client)
+    fill(engine, sleep_seconds=25000)
+
+    serve(server, [], [{**EMPTIED_DAY, "sleepSecs": 0}])
+    sync(engine, client)
+
+    assert (the_day(engine).sleep_seconds, the_day(engine).from_garmin) == (0, [])
+
+
+def test_an_empty_reply_keeps_what_garmin_filled_and_its_mark(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [EMPTIED_DAY])
+    sync(engine, client)
+    fill(engine, resting_hr=52, hrv=44)
+    before = the_day(engine).updated_at
+
+    serve(server, [], [EMPTIED_DAY])
+    assert sync(engine, client) == SyncResult(wellness_unchanged=1)
+
+    day = the_day(engine)
+    assert (day.resting_hr, day.hrv, day.from_garmin) == (52, 44, ["hrv", "resting_hr"])
+    assert day.updated_at == before
 
 
 def test_athlete_profile_changes_are_followed(

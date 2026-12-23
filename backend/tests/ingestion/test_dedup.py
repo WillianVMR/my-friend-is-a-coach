@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.ingestion.dedup import Recording, Verdict, find_duplicates
+from app.ingestion.dedup import Recording, Verdict, find_duplicates, share_enough
 
 START = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 HOUR = 3600
@@ -125,6 +125,33 @@ def test_short_recordings_back_to_back_are_different_workouts() -> None:
     )
 
     assert set(verdicts.values()) == {ALONE}
+
+
+def test_recordings_that_share_no_time_never_share_enough() -> None:
+    # Three minutes each: they start close together and last as long, one after the other.
+    ends = START + timedelta(seconds=180)
+
+    for second in (ends, ends + timedelta(seconds=60)):
+        assert not share_enough(START, 180, second, 180)
+        assert not share_enough(second, 180, START, 180)
+    assert share_enough(START, 180, ends - timedelta(seconds=1), 180)
+
+
+@given(
+    st.integers(-900, 900),
+    st.sampled_from([60, 180, 600, 620, 4800, HOUR]),
+    st.sampled_from([60, 180, 600, 620, 4800, HOUR]),
+)
+def test_two_recordings_of_a_sport_are_copies_when_they_share_enough(
+    apart: int, first_seconds: int, second_seconds: int
+) -> None:
+    first = recording(1, starts_after=0, seconds=first_seconds)
+    second = recording(2, starts_after=apart, seconds=second_seconds)
+
+    paired = group_of(find_duplicates([first, second]), 1) is not None
+
+    assert paired == share_enough(first.start, first_seconds, second.start, second_seconds)
+    assert paired == share_enough(second.start, second_seconds, first.start, first_seconds)
 
 
 def test_starting_more_than_five_minutes_apart_is_too_far() -> None:

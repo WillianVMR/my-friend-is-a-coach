@@ -60,6 +60,7 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
+uv run python -m app.ingestion.garmin_check --env-file PATH  # real reads of Garmin and Intervals.icu, counts only; the owner's Mac alone
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
@@ -148,12 +149,17 @@ both sides on every push.
   window), and a refused sync is remembered as the last failed attempt, in words
   (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
   deletions: that is the history import's.
-- Garmin is reached only through `app/ingestion/garmin.py`, which so far asks for a token
-  and throws it away, to learn whether Garmin lets our server in (spec 7.5).
+- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The server so
+  far asks for a token and throws it away, to learn whether Garmin lets it in.
+  - Garmin's data is read only through `GarminReads`: the fields it names and nothing else
+    of an answer, one request a second, never sent again.
   - `app/ingestion/garmin_tries.py` alone writes `garmin_try`: at most one request in 23
     hours, the row committed before the request.
-  - The key is the owner's, `GARMIN_API_KEY`, from the environment only. Never set it in a
-    working tree. Never work around a refusal of Garmin's.
+  - The key is the owner's. On the server it is `GARMIN_API_KEY`, from the environment
+    only. Never set it in a working tree. Never work around a refusal of Garmin's.
+  - `python -m app.ingestion.garmin_check` reads the key from the owner's Mac keychain
+    (`app/ingestion/keychain.py`) and from nowhere else. It asks for real training: a person
+    runs it, never a test, CI or you.
   - The try ends the sync job and never changes its answer. A test that sets the key and
     calls the job must replace `app.state.ask_garmin`.
 - FIT files are read only through `app/ingestion/fit.py` (spec 7.6), the one module that
@@ -163,7 +169,8 @@ both sides on every push.
     real recording.
   - The check, `python -m app.ingestion.fit_check`, asks for real training: a person runs
     it, never a test, CI or you.
-- An activity has an origin, `intervals` or `file` (`app/ingestion/origin.py`, spec 7.7).
+- An activity has an origin, `intervals`, `file` or `garmin` (`app/ingestion/origin.py`,
+  spec 7.7, 7.8).
   - Whatever asks Intervals.icu about activities, or marks them as gone, takes only
     `Activity.origin == INTERVALS`.
   - A file's recordings are stored only through `store_recording`
@@ -171,6 +178,19 @@ both sides on every push.
   - The laps of an upload are stored and never read for the CSS (R457).
   - Only an upload can be erased, by `DELETE /activities/{id}`. An activity of
     Intervals.icu never is.
+  - A Garmin workout is stored only through `garmin_take.take_file`, and only one `wanted`
+    answered: a workout that stored training already covers is never downloaded.
+  - A Garmin workout is hidden, never erased, so a fetch does not bring it back. A stored
+    activity marked deleted covers nothing: a workout deleted at Intervals.icu comes back
+    from Garmin.
+  - Whether stored training covers a Garmin workout is `garmin_take.wanted`'s alone: it
+    shares enough time (`dedup.share_enough`), or starts within 5 minutes and shares some.
+    Change the rule for copies and you change what is downloaded.
+  - A file is read, for an upload and for a fetch, through `reading.read_file`
+    (`app/ingestion/reading.py`), under its one lock and limit.
+- `wellness_day.from_garmin` says which values Garmin filled. Only `garmin_days.fill_days`
+  writes a value of Garmin's, never over one of Intervals.icu's, and only the kinds in
+  `FILLED`. A sync takes a kind back whenever Intervals.icu sends a value for it.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own. It marks as deleted only
   as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the
