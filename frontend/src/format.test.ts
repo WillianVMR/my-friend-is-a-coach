@@ -12,6 +12,7 @@ import {
   formatShareRange,
   formatWeekdayAndDay,
   formatWeekdayInFull,
+  formatWhole,
 } from './format'
 
 describe('a length of time to the second', () => {
@@ -30,6 +31,18 @@ describe('a length of time to the second', () => {
     expect(formatDurationToTheSecond(3605)).toBe('1 h 5 s')
     expect(formatDurationToTheSecond(3600)).toBe('1 h')
     expect(formatDurationToTheSecond(7320)).toBe('2 h 2 min')
+  })
+})
+
+describe('a whole number', () => {
+  it('writes no decimal, and groups the thousands', () => {
+    expect(formatWhole(600)).toBe('600')
+    expect(formatWhole(0)).toBe('0')
+    expect(formatWhole(1200)).toBe('1,200')
+  })
+
+  it('writes a real minus sign below zero', () => {
+    expect(formatWhole(-20)).toBe('−20')
   })
 })
 

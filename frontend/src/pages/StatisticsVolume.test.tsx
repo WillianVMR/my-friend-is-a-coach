@@ -58,6 +58,12 @@ const drawnIn = (chart: HTMLElement) =>
     bar.getAttribute('fill'),
   ])
 
+/** The values' axis, as it is written. */
+const ticksOf = (chart: HTMLElement) =>
+  [...chart.querySelectorAll('text:not([data-axis])')].map(
+    (tick) => tick.textContent,
+  )
+
 describe('the volume by week', () => {
   it('shows the last week: each sport, the total and what was planned', async () => {
     const { section } = await open()
@@ -67,7 +73,7 @@ describe('the volume by week', () => {
       within(section).getByRole('heading', { level: 2, name: 'Volume' }),
     ).toBeInTheDocument()
     expect(shownIn(section)).toEqual({
-      Week: 'Week of 23 Nov 2026 (under way)',
+      Week: '23 Nov 2026 (under way)',
       Bike: '1 h 0 min',
       Run: '0 min',
       Total: '1 h 0 min',
@@ -139,10 +145,7 @@ describe('the volume by week', () => {
     const { section } = await open()
     const chart = await chartOf(section)
 
-    const written = [...chart.querySelectorAll('text:not([data-axis])')].map(
-      (tick) => tick.textContent,
-    )
-    expect(written).toEqual(['0 h', '1 h', '2 h', '3 h', '4 h', '5 h'])
+    expect(ticksOf(chart)).toEqual(['0 h', '1 h', '2 h', '3 h', '4 h', '5 h'])
   })
 
   it('shows the loads in place of the hours', async () => {
@@ -152,14 +155,22 @@ describe('the volume by week', () => {
     await choose('Load', section)
 
     expect(shownIn(section)).toEqual({
-      Week: 'Week of 23 Nov 2026 (under way)',
+      Week: '23 Nov 2026 (under way)',
       Bike: '55.0',
       Run: '0.0',
       Total: '55.0',
       Planned: '280.0',
     })
-    expect(chart).toHaveTextContent('200.0')
-    expect(chart).not.toHaveTextContent(' h')
+    // Whole numbers along the axis, the decimal in the text alone.
+    expect(ticksOf(chart)).toEqual([
+      '0',
+      '50',
+      '100',
+      '150',
+      '200',
+      '250',
+      '300',
+    ])
   })
 
   it("shows the server's average of four weeks, says so, and plans nothing beside it", async () => {
@@ -172,7 +183,7 @@ describe('the volume by week', () => {
     await choose('Four weeks', section)
 
     expect(shownIn(section)).toEqual({
-      Week: 'Week of 23 Nov 2026 (under way)',
+      Week: '23 Nov 2026 (under way)',
       Bike: '3 h 15 min',
       Run: '48 min',
       Total: '4 h 3 min',
@@ -200,7 +211,7 @@ describe('the volume by week', () => {
     )
     // The weeks that were there, on the last one again.
     expect(section).toHaveAttribute('aria-busy', 'true')
-    expect(shownIn(section).Week).toBe('Week of 23 Nov 2026 (under way)')
+    expect(shownIn(section).Week).toBe('23 Nov 2026 (under way)')
     expect(chart).toHaveAttribute('aria-valuemax', '2')
 
     const before = { ...FIRST, first_day: '2026-11-02', last_day: '2026-11-08' }
@@ -225,7 +236,7 @@ describe('the volume by week', () => {
     await user.keyboard('{ArrowLeft}')
 
     expect(shownIn(section)).toEqual({
-      Week: 'Week of 16 Nov 2026',
+      Week: '16 Nov 2026',
       Bike: '4 h 30 min',
       Run: '45 min',
       Total: '5 h 15 min',
@@ -235,7 +246,7 @@ describe('the volume by week', () => {
     await user.click(
       within(section).getByRole('button', { name: 'Back to this week' }),
     )
-    expect(shownIn(section).Week).toBe('Week of 23 Nov 2026 (under way)')
+    expect(shownIn(section).Week).toBe('23 Nov 2026 (under way)')
   })
 
   it('says nothing planned of a week no plan generated', async () => {
@@ -246,7 +257,7 @@ describe('the volume by week', () => {
     await user.keyboard('{Home}')
 
     expect(shownIn(section)).toEqual({
-      Week: 'Week of 9 Nov 2026',
+      Week: '9 Nov 2026',
       Bike: '3 h 30 min',
       Run: '1 h 30 min',
       Total: '5 h 0 min',

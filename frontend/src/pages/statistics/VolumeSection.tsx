@@ -13,7 +13,7 @@ import { Choice } from '../../components/Choice'
 import { Figures, type Figure } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { formatDay, formatHours, formatNumber } from '../../format'
+import { formatDay, formatHours, formatNumber, formatWhole } from '../../format'
 import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import { summaryWords } from '../calendar/summaryWords'
@@ -56,7 +56,8 @@ const MEASURES = {
   load: {
     of: (amount: Amount) => amount.load,
     write: formatNumber,
-    tick: formatNumber,
+    // The decimal of a load says nothing on an axis.
+    tick: formatWhole,
     tickValues: undefined,
   },
 } as const
@@ -131,6 +132,9 @@ function Weeks({
   const { of, tick, tickValues } = MEASURES[measure]
   const stack = STACK.filter((one) => volume.sports.includes(one.sport))
 
+  const dayOf = (week: VolumeWeek) =>
+    withUnderWay(week, formatDay(week.first_day))
+  /** The same where no name says that it is a week. */
   const nameOf = (week: VolumeWeek) =>
     withUnderWay(week, weekOf(formatDay(week.first_day)))
   const figuresOf = (week: VolumeWeek) =>
@@ -176,7 +180,7 @@ function Weeks({
         <Figures
           label={shared.weekShown}
           figures={[
-            { name: shared.week, value: nameOf(weeks[shown]!) },
+            { name: shared.week, value: dayOf(weeks[shown]!) },
             ...figuresOf(weeks[shown]!),
           ]}
         />

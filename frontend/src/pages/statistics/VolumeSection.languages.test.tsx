@@ -26,7 +26,7 @@ describe.each([
       'Cada barra é a média por semana dessa semana e das três anteriores.',
     weekShown: 'Semana mostrada',
     week: 'Semana',
-    weekOf: 'Semana de 23 de nov. de 2026 (em andamento)',
+    day: '23 de nov. de 2026 (em andamento)',
     figures: {
       Bike: '55,0',
       Corrida: '0,0',
@@ -47,7 +47,7 @@ describe.each([
       'Cada barra es la media por semana de esa semana y de las tres anteriores.',
     weekShown: 'Semana mostrada',
     week: 'Semana',
-    weekOf: 'Semana del 23 nov 2026 (en curso)',
+    day: '23 nov 2026 (en curso)',
     figures: {
       Bici: '55,0',
       Carrera: '0,0',
@@ -79,7 +79,7 @@ describe.each([
     }
     expect(
       figures(within(section).getByRole('group', { name: said.weekShown })),
-    ).toEqual({ [said.week]: said.weekOf, ...said.figures })
+    ).toEqual({ [said.week]: said.day, ...said.figures })
 
     await user.click(
       within(section).getByRole('button', { name: said.showTable }),
