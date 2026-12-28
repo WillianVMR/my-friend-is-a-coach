@@ -1,6 +1,6 @@
 import { bisectCenter, max, min } from 'd3-array'
 import { scaleLinear, scaleLog, scaleUtc } from 'd3-scale'
-import { curveStepAfter, line } from 'd3-shape'
+import { area, curveStepAfter, line } from 'd3-shape'
 import {
   useId,
   useMemo,
@@ -52,6 +52,11 @@ export interface ChartSeries {
    * as the highest of the seconds a point stands for.
    */
   edge?: (number | null)[]
+  /**
+   * Its values as dots alone, with no line between them, such as each night's
+   * under their average. They lie under every line.
+   */
+  dotsAlone?: boolean
 }
 
 interface LineChartProps {
@@ -68,6 +73,11 @@ interface LineChartProps {
   describe: (index: number) => string
   /** A range of values to mark behind the lines, such as a tolerance. */
   band?: { low: number; high: number }
+  /**
+   * A range that changes from point to point, shaded behind the lines: one
+   * per point of the axis, null where there is none, which breaks the shade.
+   */
+  range?: ({ low: number; high: number } | null)[]
   /**
    * Hold each value until the next point and step there, instead of sloping
    * between points: for a value that holds from one day until another does.
@@ -287,6 +297,7 @@ export function LineChart({
   onChoose,
   describe,
   band,
+  range,
   steps = false,
   dots = false,
   fromZero = true,
@@ -314,6 +325,7 @@ export function LineChart({
     ticks,
     paths,
     edges,
+    shade,
     boxesDrawn,
     stretchesDrawn,
   } = useMemo(() => {
@@ -334,15 +346,30 @@ export function LineChart({
       [...one.values, ...(one.edge ?? [])].filter((value) => value !== null),
     )
     const boxed = boxesHere.flatMap((box) => [box.low, box.high])
+    const ranged = (range ?? []).flatMap((one) =>
+      one === null ? [] : [one.low, one.high],
+    )
     const zero = fromZero ? [0] : []
     const end = highEnd ?? Infinity
     const lowest = Math.min(
       end,
-      min([...values, ...boxed, ...(band ? [band.low] : zero), ...zero]) ?? 0,
+      min([
+        ...values,
+        ...boxed,
+        ...ranged,
+        ...(band ? [band.low] : zero),
+        ...zero,
+      ]) ?? 0,
     )
     const highest = Math.min(
       end,
-      max([...values, ...boxed, ...(band ? [band.high] : zero), ...zero]) ?? 0,
+      max([
+        ...values,
+        ...boxed,
+        ...ranged,
+        ...(band ? [band.high] : zero),
+        ...zero,
+      ]) ?? 0,
     )
     const top = MARGIN.top
     const bottom = height - MARGIN.bottom
@@ -404,7 +431,16 @@ export function LineChart({
       .defined((value) => value !== null)
       .x((_, index) => positions[index] ?? 0)
       .y((value) => y(value ?? 0))
-    if (steps) draw.curve(curveStepAfter)
+    const fill = area<{ low: number; high: number } | null>()
+      .defined((one) => one !== null)
+      .x((_, index) => positions[index] ?? 0)
+      .y0((one) => y(one?.low ?? 0))
+      .y1((one) => y(one?.high ?? 0))
+    if (steps) {
+      draw.curve(curveStepAfter)
+      fill.curve(curveStepAfter)
+    }
+    const shade = range && (fill(range) ?? '')
     const paths = series.map((one) => draw(one.values) ?? '')
     const edges = series.map((one) => one.edge && (draw(one.edge) ?? ''))
     return {
@@ -416,6 +452,7 @@ export function LineChart({
       ticks,
       paths,
       edges,
+      shade,
       boxesDrawn,
       stretchesDrawn,
     }
@@ -423,6 +460,7 @@ export function LineChart({
     axis,
     series,
     band,
+    range,
     width,
     height,
     steps,
@@ -497,6 +535,9 @@ export function LineChart({
             height={Math.abs(y(band.low) - y(band.high))}
           />
         )}
+        {shade !== undefined && (
+          <path data-range="" className={styles.range} d={shade} />
+        )}
         {boxesDrawn.map((box, index) => (
           <rect key={index} data-box="" className={styles.box} {...box} />
         ))}
@@ -559,19 +600,40 @@ export function LineChart({
             />
           ),
         )}
-        {series.map((one, index) => (
-          <path
-            key={one.name}
-            data-series={one.name}
-            className={styles.line}
-            stroke={one.color}
-            d={paths[index]}
-          />
-        ))}
+        {series.map((one) =>
+          !one.dotsAlone
+            ? null
+            : one.values.map((value, index) =>
+                value === null ? null : (
+                  <circle
+                    key={`${one.name} ${index}`}
+                    data-alone={one.name}
+                    className={styles.alone}
+                    cx={positions[index] ?? left}
+                    cy={y(value)}
+                    r={2.5}
+                    fill={one.color}
+                  />
+                ),
+              ),
+        )}
+        {series.map((one, index) =>
+          one.dotsAlone ? null : (
+            <path
+              key={one.name}
+              data-series={one.name}
+              className={styles.line}
+              stroke={one.color}
+              d={paths[index]}
+            />
+          ),
+        )}
         {dots !== false &&
           series.map((one) =>
             one.values.map((value, index) =>
-              value === null || (dots !== true && !dots(index)) ? null : (
+              value === null ||
+              one.dotsAlone ||
+              (dots !== true && !dots(index)) ? null : (
                 <circle
                   key={`${one.name} ${index}`}
                   data-mark={one.name}
