@@ -64,6 +64,7 @@ from app.api import (
     recording,
     stats,
     stats_weeks,
+    stats_wellness,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
@@ -131,6 +132,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-volume.json": stats_weeks.Volume,
     "stats-compliance.json": stats_weeks.Compliance,
     "stats-distribution.json": stats_weeks.Distribution,
+    "stats-wellness.json": stats_wellness.WellnessTrend,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
@@ -317,11 +319,57 @@ def test_the_distributions_example_adds_up() -> None:
             )
 
 
+def test_the_wellness_example_says_the_rules_and_shows_every_state() -> None:
+    """What does not turn on the athlete is the route's own, and a day's state is what its
+    lines say, none of them being near enough to its value for the rounding to matter."""
+    example = json.loads((_examples() / "stats-wellness.json").read_text())
+    # Without an athlete nothing is read, and the clock is not asked.
+    unread: Any = None
+    nothing = stats_wellness.read_wellness(unread, None, 1, now=unread).model_dump(mode="json")
+    assert {name: example[name] for name in ("label", "flagged", "rules")} == {
+        name: nothing[name] for name in ("label", "flagged", "rules")
+    }
+    days = [date.fromisoformat(one["day"]) for one in example["days"]]
+    assert days == [days[0] + timedelta(days=after) for after in range(len(days))]
+    assert example["today"] == example["days"][-1]["day"]
+
+    seen: dict[str, set[str]] = {"hrv": set(), "resting_hr": set(), "sleep": set()}
+    for one in example["days"]:
+        for signal in ("hrv", "resting_hr"):
+            held = one[signal]
+            assert (held["low"] is None) == (held["high"] is None)
+            if held["recent"] is None or held["low"] is None:
+                state = "not_enough_data"
+            elif signal == "hrv":
+                state = "flagged" if held["recent"] < held["low"] else "fine"
+            else:
+                state = "flagged" if held["recent"] > held["high"] else "fine"
+            assert held["state"] == state, (one["day"], signal)
+            seen[signal].add(state)
+        night = one["sleep"]
+        shortfall = example["rules"]["sleep_shortfall_minutes"] * 60
+        assert (night["usual"] is None) == (night["short_under"] is None)
+        assert night["usual"] is None or night["usual"] - night["short_under"] == shortfall
+        if night["seconds"] is None or night["short_under"] is None:
+            state = "not_enough_data"
+        else:
+            state = "flagged" if night["seconds"] < night["short_under"] else "fine"
+        assert night["state"] == state, one["day"]
+        seen["sleep"].add(state)
+    assert all(len(states) == 3 for states in seen.values())
+    # A day with no record is there, its values null.
+    assert any(
+        one["hrv"]["value"] is one["resting_hr"]["value"] is one["sleep"]["seconds"] is None
+        for one in example["days"]
+    )
+
+
 @pytest.mark.parametrize(
     "screen",
     [
         stats,
         stats_weeks,
+        stats_wellness,
         calendar,
         activities,
         activity_files,

@@ -575,6 +575,67 @@ export interface Distribution {
   weeks: DistributionWeek[]
 }
 
+/** HRV in milliseconds, or resting heart rate in beats per minute, on one day. */
+export interface BandedSignalDay {
+  /** As recorded. Null where nothing was. */
+  value: number | null
+  /** The mean of the recent days ending on this one, to one decimal. Null with too few. */
+  recent: number | null
+  /** The usual range, to one decimal. Both null when there is none yet. */
+  low: number | null
+  high: number | null
+  /** Judged before any rounding. */
+  state: ReadinessSignal['state']
+}
+
+/** One night's sleep, in whole seconds. */
+export interface SleepSignalDay {
+  /** As recorded. Null where nothing was. */
+  seconds: number | null
+  /** The mean of the nights before. Null with too few. */
+  usual: number | null
+  /** The night is flagged under this. Null with `usual`. */
+  short_under: number | null
+  /** Judged before any rounding. */
+  state: ReadinessSignal['state']
+}
+
+export interface WellnessDay {
+  day: string
+  hrv: BandedSignalDay
+  resting_hr: BandedSignalDay
+  sleep: SleepSignalDay
+}
+
+/** The numbers of readiness's rules, for the screen to say. */
+export interface WellnessRules {
+  /** The days before the one judged that make the baseline: HRV's and resting heart rate's. */
+  baseline_days: number
+  sleep_baseline_days: number
+  /** The values any baseline needs. */
+  baseline_least: number
+  /** The days of the recent mean, ending on the one judged, and the values it needs. */
+  recent_days: number
+  recent_least: number
+  /** How many standard deviations the usual range reaches each way. */
+  band_deviations: number
+  /** How far `short_under` is below the usual sleep. */
+  sleep_shortfall_minutes: number
+}
+
+/** HRV, resting heart rate and sleep over time, with the lines readiness judges them by. */
+export interface WellnessTrend {
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /** The server's label, shown wherever the signals are. */
+  label: string
+  /** The server's sentence for each signal, shown as sent on a day it is flagged. */
+  flagged: { hrv: string; resting_hr: string; sleep: string }
+  rules: WellnessRules
+  /** Every day of the period, oldest first, those with no record included. */
+  days: WellnessDay[]
+}
+
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
 export interface SyncCounts {
   activities_created: number
