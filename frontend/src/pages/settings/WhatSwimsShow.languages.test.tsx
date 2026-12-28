@@ -47,7 +47,7 @@ const SAID = [
       '1 treino de natação na piscina destes dias ainda aguarda as voltas e pode trazer um CSS.',
       '2 treinos de natação na piscina destes dias ainda aguardam as voltas e podem trazer um CSS.',
     ],
-    read: 'Treinos de natação na piscina lidos entre 3 de set. de 2026 e 1 de dez. de 2026: ',
+    read: 'Entre 3 de set. de 2026 e 1 de dez. de 2026, treinos de natação na piscina analisados: ',
     candidate:
       'Ainda não há nenhum CSS definido. Este pode ser seu primeiro CSS.',
     inLine:
@@ -78,7 +78,7 @@ const SAID = [
       '1 sesión de natación en piscina de estos días aún espera sus vueltas y puede traer un CSS.',
       '2 sesiones de natación en piscina de estos días aún esperan sus vueltas y pueden traer un CSS.',
     ],
-    read: 'Sesiones de natación en piscina leídas entre el 3 sept 2026 y el 1 dic 2026: ',
+    read: 'Entre el 3 sept 2026 y el 1 dic 2026, sesiones de natación en piscina analizadas: ',
     candidate: 'Aún no hay ningún CSS definido. Este puede ser tu primer CSS.',
     inLine: `Este CSS concuerda con tu CSS de 1:40/100 m: la diferencia no pasa del 2${NBSP}%. No hay nada que adoptar.`,
     faster: `Este CSS es más rápido que tu CSS de 1:40/100 m: −5,5${NBSP}% en el tiempo por 100 m. Se propone un nuevo CSS.`,

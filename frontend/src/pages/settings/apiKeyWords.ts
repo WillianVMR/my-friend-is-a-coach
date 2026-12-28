@@ -2,9 +2,10 @@ import { formatDateTime } from '../../format'
 import { catalog } from '../../words/catalog'
 
 /**
- * The words of the account's own Intervals.icu key. "Saved." and "Cancel" are
- * `settingsWords`'. "Developer Settings" is a name on Intervals.icu's own page,
- * so it stays as that page has it.
+ * The words of the account's own Intervals.icu key. "Cancel" is
+ * `settingsWords`'; what is announced names the key, as the buttons do.
+ * "Developer Settings" is a name on Intervals.icu's own page, so it stays as
+ * that page has it.
  */
 export const apiKeyWords = catalog({
   en: {
@@ -23,7 +24,8 @@ export const apiKeyWords = catalog({
     removeIt: 'Remove the key',
     removing: 'Removing…',
     keep: 'Keep it',
-    /** What is announced once the key is gone. */
+    /** What is announced once the key is stored, and once it is gone. */
+    saved: 'Saved.',
     removed: 'Removed.',
   },
   pt: {
@@ -40,7 +42,8 @@ export const apiKeyWords = catalog({
     removeIt: 'Remover a chave',
     removing: 'Removendo…',
     keep: 'Manter',
-    removed: 'Removido.',
+    saved: 'Chave salva.',
+    removed: 'Chave removida.',
   },
   es: {
     heading: 'Clave de API',
@@ -56,7 +59,8 @@ export const apiKeyWords = catalog({
     removeIt: 'Quitar la clave',
     removing: 'Quitando…',
     keep: 'Conservar',
-    removed: 'Quitado.',
+    saved: 'Clave guardada.',
+    removed: 'Clave quitada.',
   },
 })
 
@@ -97,7 +101,7 @@ export const keyInUseWords = catalog({
     onServer:
       'Conexión hecha con la clave de API definida en el servidor. Una clave guardada aquí se usa en su lugar.',
     onServerOnly: 'Conexión hecha con la clave de API definida en el servidor.',
-    none: 'Guarda tu clave de API de Intervals.icu para conectar.',
+    none: 'Guarda tu clave de API de Intervals.icu para establecer la conexión.',
     noneNorStore:
       'No se puede guardar una clave de API aquí: este servidor no está configurado para guardar claves.',
   },

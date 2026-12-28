@@ -43,11 +43,11 @@ export const missingWords = catalog({
     askedAbout: (oldest, newest) =>
       `O período consultado pela importação foi ${formatDays(oldest, newest)}.`,
     explained:
-      'Se você removeu do Intervals.icu o que falta, aceite: isso é marcado aqui como excluído e sai do Calendário, das cargas e do condicionamento. Se uma atividade voltar ao Intervals.icu, a próxima importação a traz de volta. Se não foi você que removeu, deixe como está: nada muda, e a próxima importação pergunta de novo.',
+      'Se você removeu do Intervals.icu o que falta, aceite: isso é marcado aqui como excluído e sai do Calendário, das cargas e do condicionamento. Se uma atividade voltar ao Intervals.icu, a próxima importação a traz de volta. Se você não removeu, deixe como está: nada muda, e a próxima importação pergunta de novo.',
     accept: (gone) =>
       plural(gone, {
-        one: `Aceitar a exclusão de ${gone} atividade`,
-        other: `Aceitar a exclusão de ${gone} atividades`,
+        one: `Aceitar que ${gone} atividade não existe mais`,
+        other: `Aceitar que ${gone} atividades não existem mais`,
       }),
     leave: 'Deixar como está',
   },
@@ -62,11 +62,11 @@ export const missingWords = catalog({
     askedAbout: (oldest, newest) =>
       `El período consultado por la importación fue ${formatDays(oldest, newest)}.`,
     explained:
-      'Si quitaste de Intervals.icu lo que falta, acéptalo: se marca aquí como eliminado y sale del Calendario, de las cargas y de la condición física. Si una actividad vuelve a Intervals.icu, la próxima importación la trae de nuevo. Si no lo quitaste tú, déjalo como está: nada cambia, y la próxima importación vuelve a preguntar.',
+      'Si quitaste de Intervals.icu lo que falta, acéptalo: se marca aquí como eliminado y sale del Calendario, de las cargas y de la condición física. Si una actividad vuelve a Intervals.icu, la próxima importación la trae de nuevo. Si no lo quitaste, déjalo como está: nada cambia, y la próxima importación vuelve a preguntar.',
     accept: (gone) =>
       plural(gone, {
-        one: `Aceptar la eliminación de ${gone} actividad`,
-        other: `Aceptar la eliminación de ${gone} actividades`,
+        one: `Aceptar que ${gone} actividad ya no existe`,
+        other: `Aceptar que ${gone} actividades ya no existen`,
       }),
     leave: 'Dejar como está',
   },

@@ -47,7 +47,7 @@ const SAID = [
       '1 corrida destes dias ainda aguarda o cálculo dos números e pode trazer um ritmo.',
       '2 corridas destes dias ainda aguardam o cálculo dos números e podem trazer um ritmo.',
     ],
-    read: 'Corridas ao ar livre lidas entre 3 de set. de 2026 e 1 de dez. de 2026: ',
+    read: 'Entre 3 de set. de 2026 e 1 de dez. de 2026, corridas ao ar livre analisadas: ',
     candidate:
       'Ainda não há nenhum ritmo de limiar definido. Este pode ser seu primeiro ritmo de limiar.',
     inLine:
@@ -79,7 +79,7 @@ const SAID = [
       '1 sesión de carrera de estos días aún espera el cálculo de sus números y puede traer un ritmo.',
       '2 sesiones de carrera de estos días aún esperan el cálculo de sus números y pueden traer un ritmo.',
     ],
-    read: 'Sesiones de carrera al aire libre leídas entre el 3 sept 2026 y el 1 dic 2026: ',
+    read: 'Entre el 3 sept 2026 y el 1 dic 2026, sesiones de carrera al aire libre analizadas: ',
     candidate:
       'Aún no hay ningún ritmo umbral definido. Este puede ser tu primer ritmo umbral.',
     inLine: `Este ritmo concuerda con tu ritmo umbral de 4:20/km: la diferencia no pasa del 2${NBSP}%. No hay nada que adoptar.`,

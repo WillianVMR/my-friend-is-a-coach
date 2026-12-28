@@ -72,7 +72,7 @@ export const thresholdsSectionWords = catalog({
   pt: {
     lede: 'Seus limiares, para cada esporte que você pratica. O FTP da bike é o do rolo: a potência só é prescrita ali. Um valor só muda quando você confirma um aqui.',
     whatReadsThem:
-      'A carga de um pedal é calculada com o FTP em vigor no dia dele, a de uma corrida com o ritmo de limiar e a de um treino de natação com o CSS; nos dias anteriores ao seu primeiro limiar, com o que o Intervals.icu registrou. A carga de uma corrida ou de um treino de natação só conta para seu condicionamento a partir do primeiro dia do seu próprio limiar: antes dele, conta a carga do próprio Intervals.icu. O plano gerado em Planejamento lê o FTP e o LTHR da bike, o ritmo de limiar da corrida e o CSS da natação, para os esportes que ele planeja. Uma carga por frequência cardíaca lê o LTHR e a frequência cardíaca máxima do esporte dela, os da bike para um pedal sem potência medida e para qualquer outra atividade, e só conta quando os seus dois valores estão em vigor.',
+      'A carga de um pedal é calculada com o FTP em vigor no dia dele, a de uma corrida com o ritmo de limiar e a de um treino de natação com o CSS; nos dias anteriores ao seu primeiro limiar, com o que o Intervals.icu registrou. A carga de uma corrida ou de um treino de natação só conta para seu condicionamento a partir do primeiro dia do seu próprio limiar: antes dele, conta a carga do próprio Intervals.icu. O plano gerado em Planejamento lê o FTP e o LTHR da bike, o ritmo de limiar da corrida e o CSS da natação, para os esportes que ele planeja. Uma carga por frequência cardíaca lê o LTHR e a frequência cardíaca máxima do esporte dela, os da bike para um pedal sem potência medida e para qualquer outra atividade, e só conta quando você tem os dois em vigor.',
     importFirst:
       'Importe primeiro o histórico, em Intervals.icu, acima: não há limiar sem atleta, e não há atleta antes de chegar algum dado.',
     runAndSwimElsewhere:
@@ -100,7 +100,7 @@ export const thresholdsSectionWords = catalog({
 
     newValue: (name) => `${name}, novo valor`,
     valueIn: (name, unit) => `${name}, ${unit}`,
-    holdsFrom: 'Em vigor desde',
+    holdsFrom: 'Em vigor a partir de',
     confirm: 'Confirmar',
 
     atIntervals: 'O que o Intervals.icu tem',
@@ -118,11 +118,11 @@ export const thresholdsSectionWords = catalog({
     importFirst:
       'Importa primero el historial, en Intervals.icu, más arriba: no hay umbral sin atleta, y no hay atleta antes de que llegue algún dato.',
     runAndSwimElsewhere:
-      'Los umbrales de la carrera a pie y de la natación aparecen aquí cuando marques Carrera o Natación en Perfil, más arriba.',
+      'Los umbrales de la carrera a pie y de la natación aparecerán aquí cuando marques Carrera o Natación en Perfil, más arriba.',
     runElsewhere:
-      'Los umbrales de la carrera a pie aparecen aquí cuando marques Carrera en Perfil, más arriba.',
+      'Los umbrales de la carrera a pie aparecerán aquí cuando marques Carrera en Perfil, más arriba.',
     swimElsewhere:
-      'Los umbrales de la natación aparecen aquí cuando marques Natación en Perfil, más arriba.',
+      'Los umbrales de la natación aparecerán aquí cuando marques Natación en Perfil, más arriba.',
 
     since: (day, source) => `desde el ${formatDay(day)}, ${source}`,
     notSet: 'Sin valor definido',
@@ -142,7 +142,7 @@ export const thresholdsSectionWords = catalog({
 
     newValue: (name) => `${name}, nuevo valor`,
     valueIn: (name, unit) => `${name}, ${unit}`,
-    holdsFrom: 'Vigente desde',
+    holdsFrom: 'Vigente a partir de',
     confirm: 'Confirmar',
 
     atIntervals: 'Lo que tiene Intervals.icu',
@@ -217,9 +217,9 @@ export const reachesWords = catalog({
     bike_ftp:
       'A carga de todos os pedais a partir deste dia é recalculada com este FTP.',
     bike_lthr:
-      'A carga por frequência cardíaca de todos os pedais sem potência medida e de todas as atividades de outro esporte a partir deste dia é recalculada com este LTHR.',
+      'A carga por frequência cardíaca de todos os pedais sem potência medida e de todas as atividades de outros esportes a partir deste dia é recalculada com este LTHR.',
     bike_max_hr:
-      'A carga por frequência cardíaca de todos os pedais sem potência medida e de todas as atividades de outro esporte a partir deste dia é recalculada com esta frequência cardíaca máxima.',
+      'A carga por frequência cardíaca de todos os pedais sem potência medida e de todas as atividades de outros esportes a partir deste dia é recalculada com esta frequência cardíaca máxima.',
     run_threshold_pace:
       'A carga de todas as corridas a partir deste dia é recalculada com este ritmo de limiar.',
     run_lthr:
@@ -237,9 +237,9 @@ export const reachesWords = catalog({
     bike_ftp:
       'La carga de todas las salidas en bici a partir de este día se vuelve a calcular con este FTP.',
     bike_lthr:
-      'La carga por frecuencia cardíaca de todas las salidas en bici sin potencia medida y de todas las actividades de otro deporte a partir de este día se vuelve a calcular con este LTHR.',
+      'La carga por frecuencia cardíaca de todas las salidas en bici sin potencia medida y de todas las actividades de otros deportes a partir de este día se vuelve a calcular con este LTHR.',
     bike_max_hr:
-      'La carga por frecuencia cardíaca de todas las salidas en bici sin potencia medida y de todas las actividades de otro deporte a partir de este día se vuelve a calcular con esta frecuencia cardíaca máxima.',
+      'La carga por frecuencia cardíaca de todas las salidas en bici sin potencia medida y de todas las actividades de otros deportes a partir de este día se vuelve a calcular con esta frecuencia cardíaca máxima.',
     run_threshold_pace:
       'La carga de todas las sesiones de carrera a partir de este día se vuelve a calcular con este ritmo umbral.',
     run_lthr:
@@ -293,28 +293,28 @@ export const loadsWorkedOutWords = catalog({
   pt: {
     ride: (count) =>
       count === 0
-        ? 'Não mudou a carga de nenhum pedal.'
+        ? 'Nenhum pedal teve a carga alterada.'
         : plural(count, {
             one: `A carga de ${count} pedal foi recalculada.`,
             other: `A carga de ${count} pedais foi recalculada.`,
           }),
     run: (count) =>
       count === 0
-        ? 'Não mudou a carga de nenhuma corrida.'
+        ? 'Nenhuma corrida teve a carga alterada.'
         : plural(count, {
             one: `A carga de ${count} corrida foi recalculada.`,
             other: `A carga de ${count} corridas foi recalculada.`,
           }),
     swim: (count) =>
       count === 0
-        ? 'Não mudou a carga de nenhum treino de natação.'
+        ? 'Nenhum treino de natação teve a carga alterada.'
         : plural(count, {
             one: `A carga de ${count} treino de natação foi recalculada.`,
             other: `A carga de ${count} treinos de natação foi recalculada.`,
           }),
     activity: (count) =>
       count === 0
-        ? 'Não mudou a carga de nenhuma atividade.'
+        ? 'Nenhuma atividade teve a carga alterada.'
         : plural(count, {
             one: `A carga de ${count} atividade foi recalculada.`,
             other: `A carga de ${count} atividades foi recalculada.`,

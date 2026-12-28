@@ -15,6 +15,7 @@ export const intervalsWords = catalog({
   en: {
     lede: 'Where your training comes from. A sync asks about every day since two weeks before the last one, fetches the recordings of what is new and works out the numbers.',
     connection: 'Connection',
+    /** In the other languages, said of the connection. */
     connected: 'Connected',
     notConnected: 'Not connected',
     lastSync: 'Last sync',
@@ -82,8 +83,8 @@ export const intervalsWords = catalog({
   pt: {
     lede: 'De onde vêm seus treinos. Uma sincronização consulta os dias a partir de duas semanas antes da última, busca os registros do que é novo e calcula os números.',
     connection: 'Conexão',
-    connected: 'Conectado',
-    notConnected: 'Não conectado',
+    connected: 'Ativa',
+    notConnected: 'Inativa',
     lastSync: 'Última sincronização',
     historyImported: 'Histórico importado',
     never: 'Nunca',
@@ -100,15 +101,15 @@ export const intervalsWords = catalog({
       `O período consultado foi ${formatDays(oldest, newest)}.`,
     whileMissing: (gone) =>
       plural(gone, {
-        one: 'Enquanto ela faltar, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que ela não existe mais.',
+        one: 'Enquanto essa atividade faltar, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que ela não existe mais.',
         other:
-          'Enquanto elas faltarem, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que elas não existem mais.',
+          'Enquanto essas atividades faltarem, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que elas não existem mais.',
       }),
 
     fromStrava: (sync, history) =>
       `O Intervals.icu tem atividades que vieram pelo Strava e não podem ser lidas: ${sync} na última sincronização, ${history} na última importação do histórico. Conecte o Garmin e o Zwift diretamente ao Intervals.icu.`,
     fromGarmin: (sync, history) =>
-      `O Intervals.icu não repassa mais algumas das suas atividades do Garmin: ${sync} na última sincronização, ${history} na última importação do histórico. O que já está salvo aqui fica.`,
+      `O Intervals.icu não repassa mais algumas das suas atividades do Garmin: ${sync} na última sincronização, ${history} na última importação do histórico. O que já está salvo aqui permanece.`,
 
     failed: (error) => `A última tentativa falhou. Motivo: ${error}`,
     failedOn: (instant, error) =>
@@ -137,7 +138,7 @@ export const intervalsWords = catalog({
     copies: (count) =>
       plural(count, {
         one: `${count} atividade foi deixada de lado como cópia de outra.`,
-        other: `${count} atividades foram deixadas de lado como cópias de outra.`,
+        other: `${count} atividades foram deixadas de lado como cópias de outras.`,
       }),
     syncSince: (day) =>
       `A última sincronização consultou os dias a partir de ${formatDay(day)}.`,
@@ -147,8 +148,8 @@ export const intervalsWords = catalog({
   es: {
     lede: 'De dónde vienen tus entrenamientos. Una sincronización consulta los días a partir de dos semanas antes de la última, descarga los registros de lo nuevo y calcula los números.',
     connection: 'Conexión',
-    connected: 'Conectado',
-    notConnected: 'No conectado',
+    connected: 'Activa',
+    notConnected: 'Inactiva',
     lastSync: 'Última sincronización',
     historyImported: 'Historial importado',
     never: 'Nunca',
@@ -165,9 +166,9 @@ export const intervalsWords = catalog({
       `El período consultado fue ${formatDays(oldest, newest)}.`,
     whileMissing: (gone) =>
       plural(gone, {
-        one: 'Mientras falte, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existe.',
+        one: 'Mientras falte esa actividad, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existe.',
         other:
-          'Mientras falten, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existen.',
+          'Mientras falten esas actividades, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existen.',
       }),
 
     fromStrava: (sync, history) =>
@@ -202,7 +203,7 @@ export const intervalsWords = catalog({
     copies: (count) =>
       plural(count, {
         one: `${count} actividad se dejó de lado como copia de otra.`,
-        other: `${count} actividades se dejaron de lado como copias de otra.`,
+        other: `${count} actividades se dejaron de lado como copias de otras.`,
       }),
     syncSince: (day) =>
       `La última sincronización consultó los días a partir del ${formatDay(day)}.`,

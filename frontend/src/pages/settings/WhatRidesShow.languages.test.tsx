@@ -61,7 +61,7 @@ const SAID = [
       'A diferença desta estimativa em relação ao seu FTP de 250 W é de +4,8%: um novo FTP é proposto.',
       'A partir de esforços mais curtos: 245 W, 95% da potência crítica deles, de 258 W.',
       SHORTER.assumes,
-      'A diferença desta estimativa em relação ao seu FTP de 250 W é de −2%. Até 2% para mais ou para menos, uma estimativa condiz com ele.',
+      'A diferença desta estimativa em relação ao seu FTP de 250 W é de −2%. Uma estimativa condiz com o FTP quando a diferença é de até 2%, para mais ou para menos.',
     ],
     unnamed: 'Melhores 20 minutos: 276 W em 14 de nov. de 2026, nesse pedal.',
     thatRide: 'nesse pedal',
@@ -80,9 +80,9 @@ const SAID = [
       'Esta estimativa condiz com seu FTP de 250 W: a diferença não passa de 2%.',
     below:
       'A diferença desta estimativa em relação ao seu FTP de 250 W é de −6%. A estimativa não é proposta: o melhor esforço mostra o que você pedalou, não o que poderia ter pedalado.',
-    none: 'Nenhum pedal com potência do rolo entre 3 de set. de 2026 e 1 de dez. de 2026 chega a 20 minutos, por isso não há estimativa.',
+    none: 'Nenhum pedal com potência medida no rolo entre 3 de set. de 2026 e 1 de dez. de 2026 chega a 20 minutos, por isso não há estimativa.',
     noneOfTwenty:
-      'Nenhum pedal com potência do rolo entre 3 de set. de 2026 e 1 de dez. de 2026 chega a 20 minutos, por isso não há estimativa a partir dos melhores 20 minutos.',
+      'Nenhum pedal com potência medida no rolo entre 3 de set. de 2026 e 1 de dez. de 2026 chega a 20 minutos, por isso não há estimativa a partir dos melhores 20 minutos.',
     mayBring: [
       '1 pedal destes dias ainda aguarda o cálculo dos números e pode trazer uma estimativa.',
       '2 pedais destes dias ainda aguardam o cálculo dos números e podem trazer uma estimativa.',
@@ -98,45 +98,45 @@ const SAID = [
   {
     language: 'es',
     section: 'Umbrales',
-    heading: 'Lo que muestran las salidas en bici',
+    heading: 'Lo que muestran las sesiones en bici',
     use: 'Usar este valor como el FTP de la bici',
     useShorter:
       'Usar la estimación a partir de esfuerzos más cortos como el FTP de la bici',
     form: 'FTP, nuevo valor',
     confirm: 'Confirmar',
     proposed: [
-      'Mejores 20 minutos: 276 W el 14 nov 2026, en la salida en bici Twenty minutes on the trainer.',
+      'Mejores 20 minutos: 276 W el 14 nov 2026, en la sesión en bici Twenty minutes on the trainer.',
       `El 95${NBSP}% de esa potencia: 262 W.`,
-      'A partir de 11 salidas en bici entre el 3 sept 2026 y el 1 dic 2026.',
+      'A partir de 11 sesiones en bici entre el 3 sept 2026 y el 1 dic 2026.',
       `Los esfuerzos de 3 a 15 minutos dan una potencia crítica de 258 W, con una diferencia de −1,6${NBSP}% respecto a la estimación. Eso respalda la estimación: esa potencia puede ser mayor, o hasta un 3${NBSP}% menor.`,
-      '1 salida en bici de estos días aún espera el cálculo de sus números y puede aumentar la estimación.',
+      '1 sesión en bici de estos días aún espera el cálculo de sus números y puede aumentar la estimación.',
       `La diferencia de esta estimación respecto a tu FTP de 250 W es de +4,8${NBSP}%: se propone un nuevo FTP.`,
       `A partir de esfuerzos más cortos: 245 W, el 95${NBSP}% de su potencia crítica, de 258 W.`,
       SHORTER.assumes,
-      `La diferencia de esta estimación respecto a tu FTP de 250 W es de −2${NBSP}%. Hasta un 2${NBSP}% por encima o por debajo, una estimación concuerda con él.`,
+      `La diferencia de esta estimación respecto a tu FTP de 250 W es de −2${NBSP}%. Una estimación concuerda con el FTP cuando la diferencia es de hasta un 2${NBSP}%, por encima o por debajo.`,
     ],
-    unnamed: 'Mejores 20 minutos: 276 W el 14 nov 2026, en esa salida en bici.',
-    thatRide: 'esa salida en bici',
+    unnamed: 'Mejores 20 minutos: 276 W el 14 nov 2026, en esa sesión en bici.',
+    thatRide: 'esa sesión en bici',
     oneRide:
-      'A partir de 1 salida en bici entre el 3 sept 2026 y el 1 dic 2026.',
+      'A partir de 1 sesión en bici entre el 3 sept 2026 y el 1 dic 2026.',
     tooFew:
       'No hay suficientes esfuerzos de 3 a 15 minutos para comprobar la estimación.',
     raiseMany:
-      '3 salidas en bici de estos días aún esperan el cálculo de sus números y pueden aumentar la estimación.',
+      '3 sesiones en bici de estos días aún esperan el cálculo de sus números y pueden aumentar la estimación.',
     unsupported: [
       `Los esfuerzos de 3 a 15 minutos dan una potencia crítica de 250 W, con una diferencia de −4,6${NBSP}% respecto a la estimación. Esa potencia es más de un 3${NBSP}% menor, por eso los esfuerzos no respaldan la estimación.`,
       `La diferencia de esta estimación respecto a tu FTP de 250 W es de +4,8${NBSP}%, pero la estimación no se propone: los esfuerzos más cortos no la respaldan.`,
     ],
     candidate:
-      'Aún no hay ningún FTP definido. Las salidas en bici muestran al menos este valor, por eso puede ser tu primer FTP.',
+      'Aún no hay ningún FTP definido. Las sesiones en bici muestran al menos este valor, por eso puede ser tu primer FTP.',
     inLine: `Esta estimación concuerda con tu FTP de 250 W: la diferencia no pasa del 2${NBSP}%.`,
     below: `La diferencia de esta estimación respecto a tu FTP de 250 W es de −6${NBSP}%. La estimación no se propone: el mejor esfuerzo muestra lo que pedaleaste, no lo que podrías haber pedaleado.`,
-    none: 'Ninguna sesión en bici con potencia del rodillo entre el 3 sept 2026 y el 1 dic 2026 llega a 20 minutos, por eso no hay ninguna estimación.',
+    none: 'Ninguna sesión en bici con potencia medida en el rodillo entre el 3 sept 2026 y el 1 dic 2026 llega a 20 minutos, por eso no hay ninguna estimación.',
     noneOfTwenty:
-      'Ninguna sesión en bici con potencia del rodillo entre el 3 sept 2026 y el 1 dic 2026 llega a 20 minutos, por eso no hay ninguna estimación a partir de los mejores 20 minutos.',
+      'Ninguna sesión en bici con potencia medida en el rodillo entre el 3 sept 2026 y el 1 dic 2026 llega a 20 minutos, por eso no hay ninguna estimación a partir de los mejores 20 minutos.',
     mayBring: [
-      '1 salida en bici de estos días aún espera el cálculo de sus números y puede traer una estimación.',
-      '2 salidas en bici de estos días aún esperan el cálculo de sus números y pueden traer una estimación.',
+      '1 sesión en bici de estos días aún espera el cálculo de sus números y puede traer una estimación.',
+      '2 sesiones en bici de estos días aún esperan el cálculo de sus números y pueden traer una estimación.',
     ],
     summaries: [
       'Los esfuerzos en los que se basa la comprobación',

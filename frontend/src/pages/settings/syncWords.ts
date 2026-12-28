@@ -94,9 +94,9 @@ export const importWords = catalog({
     restFailed: (reason) =>
       `Importação feita, mas não foi possível concluir o que restava: ${reason} “Sincronizar agora” continua daí.`,
     found: (created, changed, unchanged, wellness) =>
-      `O histórico chegou: ${plural(created, { one: `${created} atividade nova`, other: `${created} atividades novas` })}, ${changed} com alterações, ${unchanged} sem alterações e ${plural(wellness, { one: `${wellness} dia com dados de bem-estar novos`, other: `${wellness} dias com dados de bem-estar novos` })}.`,
+      `O histórico chegou: ${plural(created, { one: `${created} atividade nova`, other: `${created} atividades novas` })}, ${plural(changed, { one: `${changed} alterada`, other: `${changed} alteradas` })}, ${unchanged} sem alterações e ${plural(wellness, { one: `${wellness} dia com dados de bem-estar novos`, other: `${wellness} dias com dados de bem-estar novos` })}.`,
     foundWithGone: (created, changed, unchanged, gone, wellness) =>
-      `O histórico chegou: ${plural(created, { one: `${created} atividade nova`, other: `${created} atividades novas` })}, ${changed} com alterações, ${unchanged} sem alterações, ${plural(gone, { one: `${gone} que não está mais lá`, other: `${gone} que não estão mais lá` })} e ${plural(wellness, { one: `${wellness} dia com dados de bem-estar novos`, other: `${wellness} dias com dados de bem-estar novos` })}.`,
+      `O histórico chegou: ${plural(created, { one: `${created} atividade nova`, other: `${created} atividades novas` })}, ${plural(changed, { one: `${changed} alterada`, other: `${changed} alteradas` })}, ${unchanged} sem alterações, ${plural(gone, { one: `${gone} que não está mais lá`, other: `${gone} que não estão mais lá` })} e ${plural(wellness, { one: `${wellness} dia com dados de bem-estar novos`, other: `${wellness} dias com dados de bem-estar novos` })}.`,
     canLeave:
       'Você pode sair desta página. O que já foi buscado fica, e cada sincronização continua com o que está à espera.',
   },
@@ -115,9 +115,9 @@ export const importWords = catalog({
     restFailed: (reason) =>
       `Importación hecha, pero no se pudo terminar lo que quedaba: ${reason} «Sincronizar ahora» continúa desde ahí.`,
     found: (created, changed, unchanged, wellness) =>
-      `El historial ha llegado: ${plural(created, { one: `${created} actividad nueva`, other: `${created} actividades nuevas` })}, ${changed} con cambios, ${unchanged} sin cambios y ${plural(wellness, { one: `${wellness} día con datos de bienestar nuevos`, other: `${wellness} días con datos de bienestar nuevos` })}.`,
+      `El historial ha llegado: ${plural(created, { one: `${created} actividad nueva`, other: `${created} actividades nuevas` })}, ${plural(changed, { one: `${changed} modificada`, other: `${changed} modificadas` })}, ${unchanged} sin cambios y ${plural(wellness, { one: `${wellness} día con datos de bienestar nuevos`, other: `${wellness} días con datos de bienestar nuevos` })}.`,
     foundWithGone: (created, changed, unchanged, gone, wellness) =>
-      `El historial ha llegado: ${plural(created, { one: `${created} actividad nueva`, other: `${created} actividades nuevas` })}, ${changed} con cambios, ${unchanged} sin cambios, ${plural(gone, { one: `${gone} que ya no está allí`, other: `${gone} que ya no están allí` })} y ${plural(wellness, { one: `${wellness} día con datos de bienestar nuevos`, other: `${wellness} días con datos de bienestar nuevos` })}.`,
+      `El historial ha llegado: ${plural(created, { one: `${created} actividad nueva`, other: `${created} actividades nuevas` })}, ${plural(changed, { one: `${changed} modificada`, other: `${changed} modificadas` })}, ${unchanged} sin cambios, ${plural(gone, { one: `${gone} que ya no está allí`, other: `${gone} que ya no están allí` })} y ${plural(wellness, { one: `${wellness} día con datos de bienestar nuevos`, other: `${wellness} días con datos de bienestar nuevos` })}.`,
     canLeave:
       'Puedes salir de esta página. Lo que ya se descargó se queda, y cada sincronización continúa con lo que está pendiente.',
   },

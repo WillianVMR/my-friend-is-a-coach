@@ -26,30 +26,30 @@ const SAID = [
   {
     language: 'pt',
     refused: {
-      many: 'A última sincronização foi recusada em 29 de nov. de 2026, 06:10. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A primeira que falta é de 3 de mar. de 2025, e a última, de 28 de jun. de 2025. Enquanto elas faltarem, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que elas não existem mais.',
-      one: 'A última sincronização foi recusada. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A que falta é de 3 de mar. de 2025. Enquanto ela faltar, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que ela não existe mais.',
+      many: 'A última sincronização foi recusada em 29 de nov. de 2026, 06:10. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A primeira que falta é de 3 de mar. de 2025, e a última, de 28 de jun. de 2025. Enquanto essas atividades faltarem, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que elas não existem mais.',
+      one: 'A última sincronização foi recusada. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A que falta é de 3 de mar. de 2025. Enquanto essa atividade faltar, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que ela não existe mais.',
     },
     question: {
       heading: 'Faltam atividades no Intervals.icu',
       many: 'O período consultado pela importação foi 30 de nov. de 2024 – 30 de nov. de 2026. A primeira que falta é de 3 de mar. de 2025, e a última, de 28 de jun. de 2025.',
       one: 'O período consultado pela importação foi 30 de nov. de 2024 – 30 de nov. de 2026. A que falta é de 3 de mar. de 2025.',
       explained:
-        'Se você removeu do Intervals.icu o que falta, aceite: isso é marcado aqui como excluído e sai do Calendário, das cargas e do condicionamento. Se uma atividade voltar ao Intervals.icu, a próxima importação a traz de volta. Se não foi você que removeu, deixe como está: nada muda, e a próxima importação pergunta de novo.',
-      acceptMany: 'Aceitar a exclusão de 12 atividades',
-      acceptOne: 'Aceitar a exclusão de 1 atividade',
+        'Se você removeu do Intervals.icu o que falta, aceite: isso é marcado aqui como excluído e sai do Calendário, das cargas e do condicionamento. Se uma atividade voltar ao Intervals.icu, a próxima importação a traz de volta. Se você não removeu, deixe como está: nada muda, e a próxima importação pergunta de novo.',
+      acceptMany: 'Aceitar que 12 atividades não existem mais',
+      acceptOne: 'Aceitar que 1 atividade não existe mais',
       leave: 'Deixar como está',
       left: 'Nada foi alterado.',
     },
     lede: 'De onde vêm seus treinos. Uma sincronização consulta os dias a partir de duas semanas antes da última, busca os registros do que é novo e calcula os números.',
     connection: 'Conexão',
     standing: {
-      Conexão: 'Conectado',
+      Conexão: 'Ativa',
       'Última sincronização': '30 de nov. de 2026, 19:55',
       'Histórico importado': '28 de nov. de 2026, 10:00',
       'Histórico diário de carga': '365 dias',
     },
     nothingStanding: {
-      Conexão: 'Não conectado',
+      Conexão: 'Inativa',
       'Última sincronização': 'Nunca',
       'Histórico importado': 'Nunca',
       'Histórico diário de carga': '1 dia',
@@ -70,7 +70,7 @@ const SAID = [
       'Não há nada à espera de ser buscado ou calculado.',
       'O Intervals.icu recusou os dados detalhados de 1 atividade.',
       'O Intervals.icu recusou as voltas de 2 treinos de natação na piscina.',
-      '2 atividades foram deixadas de lado como cópias de outra.',
+      '2 atividades foram deixadas de lado como cópias de outras.',
       'A última sincronização consultou os dias a partir de 16 de nov. de 2026.',
       'A última importação do histórico consultou os dias a partir de 28 de nov. de 2024.',
     ],
@@ -83,7 +83,7 @@ const SAID = [
     strava:
       'O Intervals.icu tem atividades que vieram pelo Strava e não podem ser lidas: 3 na última sincronização, 40 na última importação do histórico. Conecte o Garmin e o Zwift diretamente ao Intervals.icu.',
     garmin:
-      'O Intervals.icu não repassa mais algumas das suas atividades do Garmin: 1 na última sincronização, 25 na última importação do histórico. O que já está salvo aqui fica.',
+      'O Intervals.icu não repassa mais algumas das suas atividades do Garmin: 1 na última sincronização, 25 na última importação do histórico. O que já está salvo aqui permanece.',
     failedOn:
       'A última tentativa falhou em 29 de nov. de 2026, 06:10. Motivo: /athlete/0/activities: HTTP 503',
     failed:
@@ -104,9 +104,9 @@ const SAID = [
     importing: 'Importando…',
     askingImport: 'Consultando no Intervals.icu os últimos 24 meses.',
     imported: 'Importação feita.',
-    many: 'O histórico chegou: 250 atividades novas, 0 com alterações, 19 sem alterações e 352 dias com dados de bem-estar novos.',
-    one: 'O histórico chegou: 1 atividade nova, 2 com alterações, 3 sem alterações, 1 que não está mais lá e 1 dia com dados de bem-estar novos.',
-    gone: 'O histórico chegou: 250 atividades novas, 0 com alterações, 19 sem alterações, 4 que não estão mais lá e 352 dias com dados de bem-estar novos.',
+    many: 'O histórico chegou: 250 atividades novas, 0 alterada, 19 sem alterações e 352 dias com dados de bem-estar novos.',
+    one: 'O histórico chegou: 1 atividade nova, 1 alterada, 3 sem alterações, 1 que não está mais lá e 1 dia com dados de bem-estar novos.',
+    gone: 'O histórico chegou: 250 atividades novas, 2 alteradas, 19 sem alterações, 4 que não estão mais lá e 352 dias com dados de bem-estar novos.',
     canLeave:
       'Você pode sair desta página. O que já foi buscado fica, e cada sincronização continua com o que está à espera.',
     importedNotAll:
@@ -117,30 +117,30 @@ const SAID = [
   {
     language: 'es',
     refused: {
-      many: 'La última sincronización se rechazó el 29 nov 2026, 06:10. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La primera que falta es del 3 mar 2025, y la última, del 28 jun 2025. Mientras falten, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existen.',
-      one: 'La última sincronización se rechazó. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La que falta es del 3 mar 2025. Mientras falte, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existe.',
+      many: 'La última sincronización se rechazó el 29 nov 2026, 06:10. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La primera que falta es del 3 mar 2025, y la última, del 28 jun 2025. Mientras falten esas actividades, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existen.',
+      one: 'La última sincronización se rechazó. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La que falta es del 3 mar 2025. Mientras falte esa actividad, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existe.',
     },
     question: {
       heading: 'Faltan actividades en Intervals.icu',
       many: 'El período consultado por la importación fue 30 nov 2024 – 30 nov 2026. La primera que falta es del 3 mar 2025, y la última, del 28 jun 2025.',
       one: 'El período consultado por la importación fue 30 nov 2024 – 30 nov 2026. La que falta es del 3 mar 2025.',
       explained:
-        'Si quitaste de Intervals.icu lo que falta, acéptalo: se marca aquí como eliminado y sale del Calendario, de las cargas y de la condición física. Si una actividad vuelve a Intervals.icu, la próxima importación la trae de nuevo. Si no lo quitaste tú, déjalo como está: nada cambia, y la próxima importación vuelve a preguntar.',
-      acceptMany: 'Aceptar la eliminación de 12 actividades',
-      acceptOne: 'Aceptar la eliminación de 1 actividad',
+        'Si quitaste de Intervals.icu lo que falta, acéptalo: se marca aquí como eliminado y sale del Calendario, de las cargas y de la condición física. Si una actividad vuelve a Intervals.icu, la próxima importación la trae de nuevo. Si no lo quitaste, déjalo como está: nada cambia, y la próxima importación vuelve a preguntar.',
+      acceptMany: 'Aceptar que 12 actividades ya no existen',
+      acceptOne: 'Aceptar que 1 actividad ya no existe',
       leave: 'Dejar como está',
       left: 'No se modificó nada.',
     },
     lede: 'De dónde vienen tus entrenamientos. Una sincronización consulta los días a partir de dos semanas antes de la última, descarga los registros de lo nuevo y calcula los números.',
     connection: 'Conexión',
     standing: {
-      Conexión: 'Conectado',
+      Conexión: 'Activa',
       'Última sincronización': '30 nov 2026, 19:55',
       'Historial importado': '28 nov 2026, 10:00',
       'Historial diario de carga': '365 días',
     },
     nothingStanding: {
-      Conexión: 'No conectado',
+      Conexión: 'Inactiva',
       'Última sincronización': 'Nunca',
       'Historial importado': 'Nunca',
       'Historial diario de carga': '1 día',
@@ -161,7 +161,7 @@ const SAID = [
       'No hay nada pendiente de descargar ni de calcular.',
       'Intervals.icu rechazó los datos detallados de 1 actividad.',
       'Intervals.icu rechazó las vueltas de 2 sesiones de natación en piscina.',
-      '2 actividades se dejaron de lado como copias de otra.',
+      '2 actividades se dejaron de lado como copias de otras.',
       'La última sincronización consultó los días a partir del 16 nov 2026.',
       'La última importación del historial consultó los días a partir del 28 nov 2024.',
     ],
@@ -194,9 +194,9 @@ const SAID = [
     importing: 'Importando…',
     askingImport: 'Consultando en Intervals.icu los últimos 24 meses.',
     imported: 'Importación hecha.',
-    many: 'El historial ha llegado: 250 actividades nuevas, 0 con cambios, 19 sin cambios y 352 días con datos de bienestar nuevos.',
-    one: 'El historial ha llegado: 1 actividad nueva, 2 con cambios, 3 sin cambios, 1 que ya no está allí y 1 día con datos de bienestar nuevos.',
-    gone: 'El historial ha llegado: 250 actividades nuevas, 0 con cambios, 19 sin cambios, 4 que ya no están allí y 352 días con datos de bienestar nuevos.',
+    many: 'El historial ha llegado: 250 actividades nuevas, 0 modificadas, 19 sin cambios y 352 días con datos de bienestar nuevos.',
+    one: 'El historial ha llegado: 1 actividad nueva, 1 modificada, 3 sin cambios, 1 que ya no está allí y 1 día con datos de bienestar nuevos.',
+    gone: 'El historial ha llegado: 250 actividades nuevas, 2 modificadas, 19 sin cambios, 4 que ya no están allí y 352 días con datos de bienestar nuevos.',
     canLeave:
       'Puedes salir de esta página. Lo que ya se descargó se queda, y cada sincronización continúa con lo que está pendiente.',
     importedNotAll:
@@ -466,13 +466,13 @@ describe.each(SAID)('the Intervals.icu section in $language', (said) => {
       'one',
       {
         activities_created: 1,
-        activities_updated: 2,
+        activities_updated: 1,
         activities_unchanged: 3,
         activities_deleted: 1,
         wellness_created: 1,
       },
     ],
-    ['gone', { activities_deleted: 4 }],
+    ['gone', { activities_updated: 2, activities_deleted: 4 }],
   ])('says what is no longer there after an import: %s', async (of, counts) => {
     const { section, user } = await open({ [BACKFILL]: () => found(counts) })
 

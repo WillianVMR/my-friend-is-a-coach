@@ -124,9 +124,9 @@ export const ridesShowWords = catalog({
     heading: 'O que os pedais mostram',
     headingInLine: 'o que os pedais mostram',
     noEstimate: (first, last) =>
-      `Nenhum pedal com potência do rolo entre ${formatDay(first)} e ${formatDay(last)} chega a 20 minutos, por isso não há estimativa.`,
+      `Nenhum pedal com potência medida no rolo entre ${formatDay(first)} e ${formatDay(last)} chega a 20 minutos, por isso não há estimativa.`,
     noneFromTwentyMinutes: (first, last) =>
-      `Nenhum pedal com potência do rolo entre ${formatDay(first)} e ${formatDay(last)} chega a 20 minutos, por isso não há estimativa a partir dos melhores 20 minutos.`,
+      `Nenhum pedal com potência medida no rolo entre ${formatDay(first)} e ${formatDay(last)} chega a 20 minutos, por isso não há estimativa a partir dos melhores 20 minutos.`,
     waitingForOne: (count) =>
       plural(count, {
         one: `${count} pedal destes dias ainda aguarda o cálculo dos números e pode trazer uma estimativa.`,
@@ -178,34 +178,35 @@ export const ridesShowWords = catalog({
     useShorter: (which) =>
       `Usar a estimativa a partir de esforços mais curtos como ${which}`,
     standing: (difference, held, margin) =>
-      `A diferença desta estimativa em relação ao seu FTP de ${formatWatts(held)} é de ${formatShareChange(difference)}. Até ${formatShare(margin)} para mais ou para menos, uma estimativa condiz com ele.`,
+      `A diferença desta estimativa em relação ao seu FTP de ${formatWatts(held)} é de ${formatShareChange(difference)}. Uma estimativa condiz com o FTP quando a diferença é de até ${formatShare(margin)}, para mais ou para menos.`,
   },
   es: {
-    heading: 'Lo que muestran las salidas en bici',
-    headingInLine: 'lo que muestran las salidas en bici',
-    // On the trainer it is "sesión en bici"; "salida" is of any ride.
+    // The estimates read trainer rides alone, and on the trainer it is
+    // "sesión en bici"; "salida en bici" is of any ride.
+    heading: 'Lo que muestran las sesiones en bici',
+    headingInLine: 'lo que muestran las sesiones en bici',
     noEstimate: (first, last) =>
-      `Ninguna sesión en bici con potencia del rodillo entre el ${formatDay(first)} y el ${formatDay(last)} llega a 20 minutos, por eso no hay ninguna estimación.`,
+      `Ninguna sesión en bici con potencia medida en el rodillo entre el ${formatDay(first)} y el ${formatDay(last)} llega a 20 minutos, por eso no hay ninguna estimación.`,
     noneFromTwentyMinutes: (first, last) =>
-      `Ninguna sesión en bici con potencia del rodillo entre el ${formatDay(first)} y el ${formatDay(last)} llega a 20 minutos, por eso no hay ninguna estimación a partir de los mejores 20 minutos.`,
+      `Ninguna sesión en bici con potencia medida en el rodillo entre el ${formatDay(first)} y el ${formatDay(last)} llega a 20 minutos, por eso no hay ninguna estimación a partir de los mejores 20 minutos.`,
     waitingForOne: (count) =>
       plural(count, {
-        one: `${count} salida en bici de estos días aún espera el cálculo de sus números y puede traer una estimación.`,
-        other: `${count} salidas en bici de estos días aún esperan el cálculo de sus números y pueden traer una estimación.`,
+        one: `${count} sesión en bici de estos días aún espera el cálculo de sus números y puede traer una estimación.`,
+        other: `${count} sesiones en bici de estos días aún esperan el cálculo de sus números y pueden traer una estimación.`,
       }),
     waitingToRaise: (count) =>
       plural(count, {
-        one: `${count} salida en bici de estos días aún espera el cálculo de sus números y puede aumentar la estimación.`,
-        other: `${count} salidas en bici de estos días aún esperan el cálculo de sus números y pueden aumentar la estimación.`,
+        one: `${count} sesión en bici de estos días aún espera el cálculo de sus números y puede aumentar la estimación.`,
+        other: `${count} sesiones en bici de estos días aún esperan el cálculo de sus números y pueden aumentar la estimación.`,
       }),
 
     best: (watts, day, name, link) => (
       <>
         Mejores 20 minutos: {formatWatts(watts)} el {formatDay(day)}, en{' '}
         {name === null ? (
-          link('esa salida en bici')
+          link('esa sesión en bici')
         ) : (
-          <>la salida en bici {link(name)}</>
+          <>la sesión en bici {link(name)}</>
         )}
         .
       </>
@@ -217,8 +218,8 @@ export const ridesShowWords = catalog({
     ),
     from: (count, first, last) =>
       plural(count, {
-        one: `A partir de ${count} salida en bici entre el ${formatDay(first)} y el ${formatDay(last)}.`,
-        other: `A partir de ${count} salidas en bici entre el ${formatDay(first)} y el ${formatDay(last)}.`,
+        one: `A partir de ${count} sesión en bici entre el ${formatDay(first)} y el ${formatDay(last)}.`,
+        other: `A partir de ${count} sesiones en bici entre el ${formatDay(first)} y el ${formatDay(last)}.`,
       }),
 
     tooFewToCheck:
@@ -244,7 +245,7 @@ export const ridesShowWords = catalog({
     useShorter: (which) =>
       `Usar la estimación a partir de esfuerzos más cortos como ${which}`,
     standing: (difference, held, margin) =>
-      `La diferencia de esta estimación respecto a tu FTP de ${formatWatts(held)} es de ${formatShareChange(difference)}. Hasta un ${formatShare(margin)} por encima o por debajo, una estimación concuerda con él.`,
+      `La diferencia de esta estimación respecto a tu FTP de ${formatWatts(held)} es de ${formatShareChange(difference)}. Una estimación concuerda con el FTP cuando la diferencia es de hasta un ${formatShare(margin)}, por encima o por debajo.`,
   },
 })
 
@@ -276,7 +277,7 @@ export const rideVerdictWords = catalog({
   },
   es: {
     candidate:
-      'Aún no hay ningún FTP definido. Las salidas en bici muestran al menos este valor, por eso puede ser tu primer FTP.',
+      'Aún no hay ningún FTP definido. Las sesiones en bici muestran al menos este valor, por eso puede ser tu primer FTP.',
     in_line: (held, margin) =>
       `Esta estimación concuerda con tu FTP de ${formatWatts(held)}: la diferencia no pasa del ${formatShare(margin)}.`,
     proposed: (held, difference) =>
@@ -338,7 +339,7 @@ export const runsShowWords = catalog({
     heading: 'O que as corridas mostram',
     // The count stands last, so that 0 meets no singular.
     read: (count, first, last) =>
-      `Corridas ao ar livre lidas entre ${formatDay(first)} e ${formatDay(last)}: ${count}.`,
+      `Entre ${formatDay(first)} e ${formatDay(last)}, corridas ao ar livre analisadas: ${count}.`,
     waitingForOne: (count) =>
       plural(count, {
         one: `${count} corrida destes dias ainda aguarda o cálculo dos números e pode trazer um ritmo.`,
@@ -373,7 +374,7 @@ export const runsShowWords = catalog({
   es: {
     heading: 'Lo que muestran las sesiones de carrera',
     read: (count, first, last) =>
-      `Sesiones de carrera al aire libre leídas entre el ${formatDay(first)} y el ${formatDay(last)}: ${count}.`,
+      `Entre el ${formatDay(first)} y el ${formatDay(last)}, sesiones de carrera al aire libre analizadas: ${count}.`,
     waitingForOne: (count) =>
       plural(count, {
         one: `${count} sesión de carrera de estos días aún espera el cálculo de sus números y puede traer un ritmo.`,
@@ -490,7 +491,7 @@ export const swimsShowWords = catalog({
     heading: 'O que os treinos de natação mostram',
     // The count stands last, so that 0 meets no singular.
     read: (count, first, last) =>
-      `Treinos de natação na piscina lidos entre ${formatDay(first)} e ${formatDay(last)}: ${count}.`,
+      `Entre ${formatDay(first)} e ${formatDay(last)}, treinos de natação na piscina analisados: ${count}.`,
     waitingForOne: (count) =>
       plural(count, {
         one: `${count} treino de natação na piscina destes dias ainda aguarda as voltas e pode trazer um CSS.`,
@@ -525,7 +526,7 @@ export const swimsShowWords = catalog({
   es: {
     heading: 'Lo que muestran las sesiones de natación',
     read: (count, first, last) =>
-      `Sesiones de natación en piscina leídas entre el ${formatDay(first)} y el ${formatDay(last)}: ${count}.`,
+      `Entre el ${formatDay(first)} y el ${formatDay(last)}, sesiones de natación en piscina analizadas: ${count}.`,
     waitingForOne: (count) =>
       plural(count, {
         one: `${count} sesión de natación en piscina de estos días aún espera sus vueltas y puede traer un CSS.`,

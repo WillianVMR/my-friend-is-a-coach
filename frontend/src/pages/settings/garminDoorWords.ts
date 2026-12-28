@@ -26,8 +26,8 @@ export const garminOutcomeWords = catalog({
     refused: 'entrada recusada',
     rate_limited: 'solicitações demais',
     unreachable: 'nenhuma resposta utilizável',
-    other: 'uma resposta inesperada',
-    otherWith: (status) => `uma resposta inesperada (${status})`,
+    other: 'resposta inesperada',
+    otherWith: (status) => `resposta inesperada (${status})`,
     stopped: 'o servidor parou antes da resposta',
   },
   es: {
@@ -36,8 +36,8 @@ export const garminOutcomeWords = catalog({
     refused: 'entrada rechazada',
     rate_limited: 'demasiadas solicitudes',
     unreachable: 'ninguna respuesta utilizable',
-    other: 'una respuesta inesperada',
-    otherWith: (status) => `una respuesta inesperada (${status})`,
+    other: 'respuesta inesperada',
+    otherWith: (status) => `respuesta inesperada (${status})`,
     stopped: 'el servidor se detuvo antes de la respuesta',
   },
 })
@@ -74,7 +74,7 @@ export const garminDoorWords = catalog({
     lastTry: (instant, outcome) =>
       `Última tentativa: ${formatDateTime(instant)}, ${outcome}.`,
     onlyATest: 'Isto só testa a conexão. Nenhum dado do Garmin é lido.',
-    eachTry: 'Cada tentativa',
+    eachTry: 'Todas as tentativas',
     oneTry: (instant, outcome) => `${formatDateTime(instant)}: ${outcome}`,
   },
   es: {
@@ -90,7 +90,7 @@ export const garminDoorWords = catalog({
     lastTry: (instant, outcome) =>
       `Último intento: ${formatDateTime(instant)}, ${outcome}.`,
     onlyATest: 'Esto solo prueba la conexión. No se lee ningún dato de Garmin.',
-    eachTry: 'Cada intento',
+    eachTry: 'Todos los intentos',
     oneTry: (instant, outcome) => `${formatDateTime(instant)}: ${outcome}`,
   },
 })

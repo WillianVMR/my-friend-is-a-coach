@@ -65,7 +65,6 @@ function Standing({
   heading: RefObject<HTMLHeadingElement | null>
 }) {
   const words = useWords(apiKeyWords)
-  const shared = useWords(settingsWords)
   const client = useQueryClient()
   const field = useRef<HTMLInputElement>(null)
   const replaceButton = useRef<HTMLButtonElement>(null)
@@ -182,7 +181,7 @@ function Standing({
       )}
       {done !== null && (
         <p role="status" className={styles.confirmed}>
-          {done === 'saved' ? shared.saved : words.removed}
+          {done === 'saved' ? words.saved : words.removed}
         </p>
       )}
     </>

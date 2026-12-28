@@ -32,7 +32,7 @@ const SAID = [
     help: 'Encontre-a na página Settings do Intervals.icu, em Developer Settings. Ela é salva com criptografia e nunca mais é mostrada.',
     save: 'Salvar chave',
     saving: 'Salvando…',
-    saved: 'Salvo.',
+    saved: 'Chave salva.',
     cancel: 'Cancelar',
     replace: 'Substituir chave',
     remove: 'Remover chave',
@@ -42,7 +42,7 @@ const SAID = [
     removeIt: 'Remover a chave',
     removing: 'Removendo…',
     keep: 'Manter',
-    removed: 'Removido.',
+    removed: 'Chave removida.',
   },
   {
     language: 'es',
@@ -55,7 +55,7 @@ const SAID = [
         'Conexión hecha con la clave de API definida en el servidor. Una clave guardada aquí se usa en su lugar.',
       onServerOnly:
         'Conexión hecha con la clave de API definida en el servidor.',
-      none: 'Guarda tu clave de API de Intervals.icu para conectar.',
+      none: 'Guarda tu clave de API de Intervals.icu para establecer la conexión.',
       noneNorStore:
         'No se puede guardar una clave de API aquí: este servidor no está configurado para guardar claves.',
     },
@@ -63,7 +63,7 @@ const SAID = [
     help: 'Encuéntrala en la página Settings de Intervals.icu, en Developer Settings. Se guarda cifrada y no se vuelve a mostrar.',
     save: 'Guardar clave',
     saving: 'Guardando…',
-    saved: 'Guardado.',
+    saved: 'Clave guardada.',
     cancel: 'Cancelar',
     replace: 'Reemplazar clave',
     remove: 'Quitar clave',
@@ -73,7 +73,7 @@ const SAID = [
     removeIt: 'Quitar la clave',
     removing: 'Quitando…',
     keep: 'Conservar',
-    removed: 'Quitado.',
+    removed: 'Clave quitada.',
   },
 ] as const
 
