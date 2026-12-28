@@ -73,11 +73,20 @@ class WellnessOfDay(BaseModel):
 
 
 class FlagSentences(BaseModel):
-    """What is said of each signal on a day it is flagged."""
+    """What is said of each signal on a day it is flagged, whichever day it is."""
 
     hrv: Sentence
     resting_hr: Sentence
     sleep: Sentence
+
+
+class NotEnoughSentences(BaseModel):
+    """Why a line is missing on a day."""
+
+    # The usual range of HRV or of resting heart rate, or the usual sleep.
+    baseline: Sentence
+    # The recent mean of HRV or of resting heart rate.
+    recent: Sentence
 
 
 class WellnessRules(BaseModel):
@@ -104,6 +113,7 @@ class WellnessTrend(BaseModel):
     # Said with the signals wherever they are shown (R16).
     label: Sentence
     flagged: FlagSentences
+    not_enough: NotEnoughSentences
     rules: WellnessRules
     # Every day of the period, oldest first, those with no record included.
     days: list[WellnessOfDay]
@@ -143,7 +153,10 @@ def _answer(today: date | None, days: list[WellnessOfDay]) -> WellnessTrend:
         flagged=FlagSentences(
             hrv=recovery.FLAG_SENTENCES["hrv"],
             resting_hr=recovery.FLAG_SENTENCES["resting_hr"],
-            sleep=recovery.FLAG_SENTENCES["sleep"],
+            sleep=recovery.SLEEP_FLAGGED_ON_A_NIGHT,
+        ),
+        not_enough=NotEnoughSentences(
+            baseline=recovery.STATE_SENTENCES["not_enough_data"], recent=recovery.TOO_FEW_RECENT
         ),
         rules=WellnessRules(
             baseline_days=recovery.BASELINE_DAYS,

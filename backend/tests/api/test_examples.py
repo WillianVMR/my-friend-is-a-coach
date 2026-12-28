@@ -323,12 +323,11 @@ def test_the_wellness_example_says_the_rules_and_shows_every_state() -> None:
     """What does not turn on the athlete is the route's own, and a day's state is what its
     lines say, none of them being near enough to its value for the rounding to matter."""
     example = json.loads((_examples() / "stats-wellness.json").read_text())
+    fixed = ("label", "flagged", "not_enough", "rules")
     # Without an athlete nothing is read, and the clock is not asked.
     unread: Any = None
     nothing = stats_wellness.read_wellness(unread, None, 1, now=unread).model_dump(mode="json")
-    assert {name: example[name] for name in ("label", "flagged", "rules")} == {
-        name: nothing[name] for name in ("label", "flagged", "rules")
-    }
+    assert {name: example[name] for name in fixed} == {name: nothing[name] for name in fixed}
     days = [date.fromisoformat(one["day"]) for one in example["days"]]
     assert days == [days[0] + timedelta(days=after) for after in range(len(days))]
     assert example["today"] == example["days"][-1]["day"]

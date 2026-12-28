@@ -17,7 +17,9 @@ from app.athlete.recovery import (
     RECENT_DAYS,
     RECENT_LEAST,
     SLEEP_BASELINE_DAYS,
+    SLEEP_FLAGGED_ON_A_NIGHT,
     SLEEP_SHORTFALL_SECONDS,
+    TOO_FEW_RECENT,
     BandedLines,
     Signal,
     SignalLines,
@@ -106,6 +108,16 @@ def test_the_lines_of_a_day_read_from_the_start_of_its_longest_baseline() -> Non
     del days[60]
     days[61] = {"resting_hr": 55, "hrv": ln(1.0), "sleep_seconds": 1}
     assert lines(days) == lines(history())
+
+
+def test_what_is_said_of_any_night_has_the_rules_own_numbers() -> None:
+    assert (
+        f"Sleep more than {SLEEP_SHORTFALL_SECONDS // 60} minutes below your usual."
+    ) == SLEEP_FLAGGED_ON_A_NIGHT
+    assert (
+        f"Not enough nights for an average: it needs {RECENT_LEAST} of the {RECENT_DAYS}"
+        " that end with this one."
+    ) == TOO_FEW_RECENT
 
 
 # --- properties -------------------------------------------------------------------------------

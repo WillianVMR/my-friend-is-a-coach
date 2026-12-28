@@ -40,7 +40,11 @@ FIXED = {
     "flagged": {
         "hrv": "HRV below your usual range.",
         "resting_hr": "Resting heart rate above your usual range.",
-        "sleep": "Last night's sleep more than 90 minutes below your usual.",
+        "sleep": "Sleep more than 90 minutes below your usual.",
+    },
+    "not_enough": {
+        "baseline": "Not enough data yet: a signal needs 21 days.",
+        "recent": "Not enough nights for an average: it needs 4 of the 7 that end with this one.",
     },
     "rules": {
         "baseline_days": 60,
@@ -105,7 +109,14 @@ def test_the_sentences_are_in_the_language_asked_for(api: TestClient) -> None:
     assert body["flagged"] == {
         "hrv": "HRV abaixo da sua faixa habitual.",
         "resting_hr": "Frequência cardíaca em repouso acima da sua faixa habitual.",
-        "sleep": "Sono da última noite mais de 90 minutos abaixo do seu habitual.",
+        "sleep": "Sono mais de 90 minutos abaixo do seu habitual.",
+    }
+    assert body["not_enough"] == {
+        "baseline": "Ainda não há dados suficientes: um sinal precisa de 21 dias.",
+        "recent": (
+            "Não há noites suficientes para uma média:"
+            " são necessárias 4 das 7 que terminam com esta."
+        ),
     }
 
 
@@ -261,6 +272,21 @@ def test_the_day_readiness_judges_has_the_same_states(
     assert {one["signal"]: one["state"] for one in judged["signals"]} == {
         signal: same[signal]["state"] for signal in ("hrv", "resting_hr", "sleep")
     }
+
+
+def test_a_short_last_night_is_said_apart_from_any_other(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    days = history()
+    days[0]["sleep_seconds"] = 20_000
+    store(engine, athlete, days)
+
+    calendar = readiness_of(api, TODAYS_WEEK)
+    body = wellness(api, 1)
+
+    assert calendar["sentence"] == "Last night's sleep more than 90 minutes below your usual."
+    assert body["days"][0]["sleep"]["state"] == "flagged"
+    assert body["flagged"]["sleep"] == "Sleep more than 90 minutes below your usual."
 
 
 # --- what it asks -----------------------------------------------------------------------------

@@ -77,6 +77,13 @@ STATE_SENTENCES: Mapping[Literal["green", "not_enough_data", "no_recent_data"], 
     "not_enough_data": f"Not enough data yet: a signal needs {BASELINE_LEAST} days.",
     "no_recent_data": "No wellness data for today or yesterday.",
 }
+# Said of any night, not of last night alone, where the signals are shown over time
+# (`app.api.stats_wellness`): a flagged night of sleep, and a recent mean with too few values.
+SLEEP_FLAGGED_ON_A_NIGHT = f"Sleep more than {SLEEP_SHORTFALL_MINUTES} minutes below your usual."
+TOO_FEW_RECENT = (
+    f"Not enough nights for an average: it needs {RECENT_LEAST} of the {RECENT_DAYS}"
+    " that end with this one."
+)
 # Said with readiness wherever it is shown (R16).
 LABEL = "Decision support, not a medical judgment."
 
