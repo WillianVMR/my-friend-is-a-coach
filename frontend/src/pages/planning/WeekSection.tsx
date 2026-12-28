@@ -529,7 +529,9 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
   const words = useWords(weekWords)
   const by = useWords(briefByWords)
   const lines = briefLinesNow(brief)
-  if (brief.why !== null) lines.push({ name: words.why, value: brief.why })
+  if (brief.why !== null) {
+    lines.push({ code: 'why', name: words.why, value: brief.why })
+  }
 
   return (
     <div className={styles.briefSet}>
@@ -537,8 +539,8 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
         {by[brief.by]}
       </h3>
       <ul aria-labelledby={headingId} className={styles.briefSetList}>
-        {lines.map(({ name, value }) => (
-          <li key={name}>
+        {lines.map(({ code, name, value }) => (
+          <li key={code}>
             <span className={styles.briefSetName}>{words.briefLine(name)}</span>{' '}
             {value}
           </li>

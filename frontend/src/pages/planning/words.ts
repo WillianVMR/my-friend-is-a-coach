@@ -65,9 +65,9 @@ import {
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
  * They are English, whatever language is spoken, for the pages not worded in
- * the others yet: Settings, the coach's cards, and the history and the report
- * of Planning. Their words are in `planWords.ts`, `sessionWords.ts` and
- * `editorWords.ts`, in every language: a component of a worded page reads a
+ * the others yet: Settings and the coach's cards. Their words are in
+ * `planWords.ts`, `sessionWords.ts`, `editorWords.ts` and `historyWords.ts`,
+ * in every language: a component of a worded page reads a
  * map there with `useWords`, and calls the functions here whose names end in
  * `Now`. Days and numbers are written by `format.ts`, in the language spoken,
  * in both.
