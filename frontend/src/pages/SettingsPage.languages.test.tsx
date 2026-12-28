@@ -160,8 +160,6 @@ describe.each(SAID)('Settings in $language', (said) => {
       SECTIONS.map((id) => `#${id}`),
     )
     SECTIONS.forEach((id, index) => {
-      // The Thresholds section is worded by itself, its heading with it.
-      if (id === 'thresholds') return
       expect(
         within(document.getElementById(id)!).getByRole('heading', { level: 2 }),
       ).toHaveTextContent(new RegExp(`^${said.names[index]}$`))

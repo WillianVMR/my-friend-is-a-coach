@@ -32,27 +32,41 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDay, formatPaceForRequest } from '../../format'
+import { formatPaceForRequest } from '../../format'
+import { wordsNow } from '../../words/catalog'
 import { asSent, asTyped } from '../../words/typed'
-import type { SectionId } from './sections'
+import { useWords } from '../../words/useLanguage'
+import { planSportWords } from '../planning/planWords'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
+import {
+  cssTestWords,
+  countedFor,
+  loadsWorkedOutWords,
+  reachesWords,
+  thresholdsSectionWords,
+} from './thresholdsSectionWords'
 import {
   isPace,
-  NAMES,
-  SOURCES,
-  SPOKEN,
-  SPORT_NAMES,
-  typingHint,
-  UNITS,
+  thresholdKey,
+  thresholdKindWords,
+  thresholdOnButtonWords,
+  thresholdSourceWords,
+  thresholdUnitWords,
+  typingHintNow,
   written,
 } from './thresholdWords'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 import { WhatRunsShow } from './WhatRunsShow'
 import { WhatSwimsShow } from './WhatSwimsShow'
 
-/** The sports, in the order their groups stand (decided, point 7), and their names. */
-const SPORTS = SPORT_NAMES
-const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
+/** The sports, in the order their groups stand (decided, point 7). */
+const SPORT_ORDER = [
+  'bike',
+  'run',
+  'swim',
+] as const satisfies readonly PracticedSport[]
 
 /**
  * A value as it stands in a form: a pace written as the athlete types one in
@@ -60,16 +74,6 @@ const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
  */
 function inTheField(kind: ThresholdKind, value: number): string {
   return isPace(kind) ? asTyped(formatPaceForRequest(value)) : String(value)
-}
-
-/**
- * Which threshold a short button is about, for a screen reader. The bike's
- * keep the names they had when they were the only ones; another sport's say
- * whose they are, since the run and the swim have an LTHR too (a ruling of
- * step 2 of stage 3).
- */
-function whoseName(sport: PracticedSport, kind: ThresholdKind): string {
-  return sport === 'bike' ? NAMES[kind] : `the ${sport}’s ${SPOKEN[kind]}`
 }
 
 /** Which threshold: three LTHRs are on the page, so the sport tells them apart. */
@@ -80,45 +84,6 @@ interface Which {
 
 const isThe = (one: Which | null, other: Which) =>
   one !== null && one.sport === other.sport && one.kind === other.kind
-
-/**
- * What the loads a threshold is worked out with reach, as its day and its
- * announcement say: every threshold works loads out again. The bike's FTP
- * the rides' from power, the run's threshold pace the runs' and the swim's
- * CSS the swims' (decided by the athlete on 2026-12-07, step 3 of stage 3),
- * and an LTHR or a maximum heart rate the heart-rate loads of its sport: the
- * bike's those of a ride without measured power and of any other activity
- * (step 4 of stage 3).
- */
-function reaches({ sport, kind }: Which): {
-  one: string
-  many: string
-  every: string
-} {
-  const byHeartRate = kind === 'lthr' || kind === 'max_hr'
-  if (byHeartRate && sport === 'bike') {
-    return {
-      one: 'activity',
-      many: 'activities',
-      every:
-        'The heart-rate load of every ride without measured power and of every activity of another sport',
-    }
-  }
-  const { one, many } = SPORT_ACTIVITIES[sport]
-  return {
-    one,
-    many,
-    every: `The ${byHeartRate ? 'heart-rate load' : 'load'} of every ${one}`,
-  }
-}
-
-/** One activity of each sport and many, as the sentences of loads name them. */
-const SPORT_ACTIVITIES: Record<PracticedSport, { one: string; many: string }> =
-  {
-    bike: { one: 'ride', many: 'rides' },
-    run: { one: 'run', many: 'runs' },
-    swim: { one: 'swim', many: 'swims' },
-  }
 
 /** What the server said of the last confirmation, for the threshold it was. */
 interface Confirmed extends Which {
@@ -165,6 +130,7 @@ function confirmationOf(draft: Draft): ThresholdConfirmation {
 export function ThresholdsSection() {
   const headingId = useId()
   const asked = useThresholds()
+  const words = useWords(thresholdsSectionWords)
 
   return (
     <section
@@ -173,25 +139,10 @@ export function ThresholdsSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        Thresholds
+        {sectionName('thresholds')}
       </h2>
-      <p className={styles.lede}>
-        Your thresholds, for each sport you practice. The bike&rsquo;s FTP is
-        the trainer&rsquo;s: power is only prescribed there. A value changes
-        only when you confirm one here.
-      </p>
-      <p className={styles.ledeNote}>
-        The load of a ride is worked out with the FTP that holds on its day, of
-        a run with the threshold pace and of a swim with the CSS, and with the
-        one Intervals.icu recorded on the days before your first. A run&rsquo;s
-        or a swim&rsquo;s load counts towards your fitness only from the first
-        day of yours on: before it, Intervals.icu&rsquo;s own load counts. The
-        plan generated on Planning reads the bike&rsquo;s FTP and LTHR, the
-        run&rsquo;s threshold pace and the swim&rsquo;s CSS, for the sports it
-        plans. A heart-rate load reads the LTHR and maximum heart rate of its
-        sport, the bike&rsquo;s for a ride without measured power and for any
-        other activity, and counts only once both of yours hold.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
+      <p className={styles.ledeNote}>{words.whatReadsThem}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -201,10 +152,7 @@ export function ThresholdsSection() {
           onRetry={() => void asked.refetch()}
         />
       ) : asked.data.today === null ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: a threshold
-          belongs to an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <BySport thresholds={asked.data} today={asked.data.today} />
       )}
@@ -394,13 +342,11 @@ function BySport({
  * ticked under Profile, and were kept meanwhile.
  */
 function elsewhere(notShown: PracticedSport[]): string {
+  const words = wordsNow(thresholdsSectionWords)
   if (notShown.includes('run') && notShown.includes('swim')) {
-    return 'The run’s and the swim’s thresholds show here once you tick Run or Swim under Profile above.'
+    return words.runAndSwimElsewhere
   }
-  if (notShown.includes('run')) {
-    return 'The run’s thresholds show here once you tick Run under Profile above.'
-  }
-  return 'The swim’s thresholds show here once you tick Swim under Profile above.'
+  return notShown.includes('run') ? words.runElsewhere : words.swimElsewhere
 }
 
 /** One sport's thresholds, under its own sub-heading. */
@@ -412,6 +358,7 @@ function SportGroup({
   children: ReactNode
 }) {
   const headingId = useId()
+  const sports = useWords(planSportWords)
   return (
     <div
       role="group"
@@ -419,7 +366,7 @@ function SportGroup({
       className={sport === 'bike' ? undefined : styles.block}
     >
       <h3 id={headingId} className={styles.subheading}>
-        {SPORTS[sport]}
+        {sports[sport]}
       </h3>
       {children}
     </div>
@@ -464,7 +411,15 @@ function Threshold({
   const dayHintId = useId()
   const field = useRef<HTMLInputElement>(null)
   const { sport, kind, in_force: held, earlier } = threshold
-  const name = NAMES[kind]
+  const words = useWords(thresholdsSectionWords)
+  const { cancel } = useWords(settingsWords)
+  const sources = useWords(thresholdSourceWords)
+  const name = useWords(thresholdKindWords)[kind]
+  const unit = useWords(thresholdUnitWords)[kind]
+  const onButton = useWords(thresholdOnButtonWords)[thresholdKey(threshold)]
+  const reaches = useWords(reachesWords)[thresholdKey(threshold)]
+  const loadsWorkedOut = useWords(loadsWorkedOutWords)[countedFor(threshold)]
+  const which = <span className={styles.unseen}>{onButton}</span>
   // Only the FTP is kept in Zwift too.
   const ftp = sport === 'bike' && kind === 'ftp'
 
@@ -480,18 +435,19 @@ function Threshold({
               {written(kind, held.value)}
             </span>{' '}
             <span className={styles.since}>
-              since {formatDay(held.valid_from)}, {SOURCES[held.source]}
+              {words.since(held.valid_from, sources[held.source])}
             </span>
           </p>
         ) : (
           <p className={styles.holds}>
-            <span className={styles.since}>Not set</span>
+            <span className={styles.since}>{words.notSet}</span>
           </p>
         )}
         {proposed !== null && (
           <p className={styles.proposal}>
-            Proposed: {written(kind, proposed)}. See{' '}
-            <a href={`#${RIDES_SHOW_ID}`}>what your rides show</a>.
+            {words.proposed(written(kind, proposed), (text) => (
+              <a href={`#${RIDES_SHOW_ID}`}>{text}</a>
+            ))}
           </p>
         )}
         {draft === null && (
@@ -500,9 +456,7 @@ function Threshold({
             className={`${styles.quiet} ${styles.act}`}
             onClick={onStart}
           >
-            {/* The space stands outside the hidden part, or the name runs together. */}
-            {held ? 'Change ' : 'Set '}
-            <span className={styles.unseen}>{whoseName(sport, kind)}</span>
+            {held ? words.change(which) : words.set(which)}
           </button>
         )}
       </div>
@@ -510,32 +464,27 @@ function Threshold({
       {confirmed !== null && (
         // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
-          Confirmed.{' '}
+          {words.confirmed}{' '}
           <span className={styles.loadsWorkedOut}>
-            {loadsWorkedOut(confirmed, threshold)}
+            {loadsWorkedOut(confirmed)}
           </span>
         </p>
       )}
       {confirmed !== null && ftp && (
-        <p className={styles.reminder}>
-          Zwift and Intervals.icu each keep an FTP of their own, and this
-          application changes neither: set the same value there.
-        </p>
+        <p className={styles.reminder}>{words.setInZwiftToo}</p>
       )}
 
       {draft !== null && (
         <form
           key={draft.opened}
-          aria-label={`${name}, a new value`}
+          aria-label={words.newValue(name)}
           className={styles.confirming}
           // The server says whether a value can be, in its own sentence.
           noValidate
           onSubmit={onConfirm}
         >
           <div className={styles.field}>
-            <label htmlFor={valueId}>
-              {name}, {UNITS[kind]}
-            </label>
+            <label htmlFor={valueId}>{words.valueIn(name, unit)}</label>
             {isPace(kind) ? (
               // Text, sent as typed: the server reads a pace (decided by the
               // athlete on 2026-12-06, step 2 of stage 3).
@@ -571,7 +520,7 @@ function Threshold({
               />
             )}
             <p id={hintId} className={styles.hint}>
-              {typingHint(kind, threshold.lowest, threshold.highest)}
+              {typingHintNow(kind, threshold.lowest, threshold.highest)}
             </p>
           </div>
           {kind === 'css' && (
@@ -584,7 +533,7 @@ function Threshold({
             />
           )}
           <div className={styles.field}>
-            <label htmlFor={dayId}>Holds from</label>
+            <label htmlFor={dayId}>{words.holdsFrom}</label>
             <input
               id={dayId}
               className={styles.input}
@@ -595,8 +544,7 @@ function Threshold({
               onChange={(event) => onType({ validFrom: event.target.value })}
             />
             <p id={dayHintId} className={styles.hint}>
-              {reaches(threshold).every} from this day on is worked out again
-              with this {SPOKEN[kind]}.
+              {reaches}
             </p>
           </div>
           <div className={styles.confirmingButtons}>
@@ -607,7 +555,7 @@ function Threshold({
                 sending || draft.value.trim() === '' || draft.validFrom === ''
               }
             >
-              Confirm
+              {words.confirm}
             </button>
             <button
               type="button"
@@ -615,7 +563,7 @@ function Threshold({
               disabled={sending}
               onClick={onCancel}
             >
-              Cancel
+              {cancel}
             </button>
           </div>
           {failure !== null && (
@@ -628,12 +576,15 @@ function Threshold({
 
       {earlier.length > 0 && (
         <details className={styles.earlier}>
-          <summary>What held before</summary>
+          <summary>{words.heldBefore}</summary>
           <ul>
             {earlier.map((one) => (
               <li key={`${one.valid_from} ${one.confirmed_at}`}>
-                {written(kind, one.value)} from {formatDay(one.valid_from)},{' '}
-                {SOURCES[one.source]}
+                {words.before(
+                  written(kind, one.value),
+                  one.valid_from,
+                  sources[one.source],
+                )}
               </li>
             ))}
           </ul>
@@ -659,6 +610,7 @@ function FromTestTimes({
   /** Put the CSS the server answered into the form, in seconds per 100 m. */
   onWorkedOut: (css: number) => void
 }) {
+  const words = useWords(cssTestWords)
   const legendId = useId()
   const sayId = useId()
   const longId = useId()
@@ -700,13 +652,13 @@ function FromTestTimes({
       aria-labelledby={legendId}
       aria-describedby={sayId}
     >
-      <legend id={legendId}>Or work it out from test times</legend>
+      <legend id={legendId}>{words.legend}</legend>
       <p id={sayId} className={styles.hint}>
-        An all-out 400 m and an all-out 200 m, timed on the same day.
+        {words.explained}
       </p>
       <div className={styles.testTimeFields}>
         <div className={styles.field}>
-          <label htmlFor={longId}>400 m time</label>
+          <label htmlFor={longId}>{words.time400}</label>
           <input
             id={longId}
             className={styles.input}
@@ -719,7 +671,7 @@ function FromTestTimes({
           />
         </div>
         <div className={styles.field}>
-          <label htmlFor={shortId}>200 m time</label>
+          <label htmlFor={shortId}>{words.time200}</label>
           <input
             id={shortId}
             className={styles.input}
@@ -738,7 +690,7 @@ function FromTestTimes({
         disabled={blank}
         onClick={() => void workOut()}
       >
-        Work out the CSS
+        {words.workOut}
       </button>
       {failure !== null && (
         <p role="alert" className={styles.failure}>
@@ -747,13 +699,6 @@ function FromTestTimes({
       )}
     </fieldset>
   )
-}
-
-/** How many loads a confirmed threshold worked out again, as the server counted them. */
-function loadsWorkedOut(count: number, which: Which): string {
-  const { one, many } = reaches(which)
-  if (count === 0) return `No ${one}’s load changed.`
-  return `The load of ${countOf(count, one, many)} was worked out again.`
 }
 
 /**
@@ -774,6 +719,10 @@ function AtIntervals({
 }) {
   const headingId = useId()
   const sportId = useId()
+  const words = useWords(thresholdsSectionWords)
+  const names = useWords(thresholdKindWords)
+  const onButton = useWords(thresholdOnButtonWords)
+  const sports = useWords(planSportWords)
   const [asked, setAsked] = useState(false)
   const held = useThresholdsAtIntervals(asked)
   const listed = shown
@@ -786,20 +735,17 @@ function AtIntervals({
   return (
     <div role="group" aria-labelledby={headingId} className={styles.block}>
       <h3 id={headingId} className={styles.subheading}>
-        What Intervals.icu holds
+        {words.atIntervals}
       </h3>
       {!asked ? (
         <>
-          <p className={styles.aside}>
-            See what Intervals.icu holds for these now. Nothing is taken over
-            until you confirm it.
-          </p>
+          <p className={styles.aside}>{words.seeAtIntervals}</p>
           <button
             type="button"
             className="button"
             onClick={() => setAsked(true)}
           >
-            Look it up at Intervals.icu
+            {words.lookUp}
           </button>
         </>
       ) : held.isPending ? (
@@ -811,14 +757,14 @@ function AtIntervals({
           onRetry={() => void held.refetch()}
         />
       ) : listed.length === 0 ? (
-        <p className={styles.aside}>Intervals.icu holds none of these.</p>
+        <p className={styles.aside}>{words.noneAtIntervals}</p>
       ) : (
         listed.map(({ sport, values }) => (
           // A list named for its sport, not a group: the sport's own group
           // of thresholds already bears the name.
           <div key={sport} className={styles.heldFor}>
             <h4 id={`${sportId}-${sport}`} className={styles.heldSport}>
-              {SPORTS[sport]}
+              {sports[sport]}
             </h4>
             <ul
               aria-labelledby={`${sportId}-${sport}`}
@@ -827,25 +773,23 @@ function AtIntervals({
               {values.map((one) => (
                 <li key={one.kind} className={styles.candidate}>
                   <span className={styles.thresholdName}>
-                    {NAMES[one.kind]}
+                    {names[one.kind]}
                   </span>
                   <span className={styles.holds}>
-                    {written(one.kind, one.value)}
                     {sport === 'bike' &&
                     one.kind === 'ftp' &&
                     held.data.indoor_ftp
-                      ? ', its FTP for the trainer'
-                      : ''}
+                      ? words.forTheTrainer(written(one.kind, one.value))
+                      : written(one.kind, one.value)}
                   </span>
                   <button
                     type="button"
                     className={`${styles.quiet} ${styles.act}`}
                     onClick={() => onUse(one, one.value)}
                   >
-                    {'Use this '}
-                    <span className={styles.unseen}>
-                      as {whoseName(sport, one.kind)}
-                    </span>
+                    {words.useThis(onButton[thresholdKey(one)], (text) => (
+                      <span className={styles.unseen}>{text}</span>
+                    ))}
                   </button>
                 </li>
               ))}
