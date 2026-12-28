@@ -1304,9 +1304,13 @@ function wellnessTrend(days: number): WellnessTrend {
     flagged: {
       hrv: 'HRV below your usual range.',
       resting_hr: 'Resting heart rate above your usual range.',
-      sleep: "Last night's sleep more than 90 minutes below your usual.",
+      sleep: 'Sleep more than 90 minutes below your usual.',
     },
-    not_enough: 'Not enough data yet: a signal needs 21 days.',
+    not_enough: {
+      baseline: 'Not enough data yet: a signal needs 21 days.',
+      recent:
+        'Not enough nights for an average: it needs 4 of the 7 that end with this one.',
+    },
     rules: WELLNESS_RULES,
     days: Array.from({ length: days }, (_, index) => {
       const back = days - 1 - index

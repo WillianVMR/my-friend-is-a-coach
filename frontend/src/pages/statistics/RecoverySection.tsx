@@ -284,8 +284,9 @@ function figuresOf(
 }
 
 /**
- * The server's sentence for a day it flags, or for one that lacks a line. The
- * state alone says neither of a night that was not recorded.
+ * What the server says of a day it flags, or of each line a day lacks, the
+ * usual range or average before the recent one. The state alone says neither
+ * of a night that was not recorded.
  */
 function noteOf(
   { flagged, not_enough }: WellnessTrend,
@@ -293,11 +294,16 @@ function noteOf(
   signal: Signal,
 ): string | null {
   if (day[signal].state === 'flagged') return flagged[signal]
-  const lacksALine =
+  const noBaseline =
     signal === 'sleep'
       ? day.sleep.usual === null
-      : day[signal].recent === null || rangeOf(day[signal]) === null
-  return lacksALine ? not_enough : null
+      : rangeOf(day[signal]) === null
+  const noRecent = signal !== 'sleep' && day[signal].recent === null
+  const said = [
+    ...(noBaseline ? [not_enough.baseline] : []),
+    ...(noRecent ? [not_enough.recent] : []),
+  ]
+  return said.length === 0 ? null : said.join(' ')
 }
 
 /** What the chart draws of a signal: the nights as dots, and the server's lines. */

@@ -26,7 +26,10 @@ const said: WellnessTrend = {
     resting_hr: 'Resting heart rate flagged, as sent.',
     sleep: 'Sleep flagged, as sent.',
   },
-  not_enough: 'Not enough, as sent.',
+  not_enough: {
+    baseline: 'No baseline, as sent.',
+    recent: 'No recent average, as sent.',
+  },
 }
 
 /** Statistics opened, with its Recovery signals section. */
@@ -197,19 +200,55 @@ describe('the recovery signals', () => {
       HRV: '63 ms',
       '7-day average': '61 ms',
       'Your usual range': '–',
-      says: 'Not enough, as sent.',
+      says: 'No baseline, as sent.',
     })
     expect(await chartOf(section)).toHaveAttribute(
       'aria-valuetext',
-      '13 Nov 2026. HRV: 63 ms. 7-day average: 61 ms. Not enough, as sent.',
+      '13 Nov 2026. HRV: 63 ms. 7-day average: 61 ms. No baseline, as sent.',
     )
 
     await choose('Sleep', section)
     expect(shownIn(section)).toMatchObject({
       '30-day average': '–',
       'Short under': '–',
-      says: 'Not enough, as sent.',
+      says: 'No baseline, as sent.',
     })
+  })
+
+  it('says which line is missing, and both where both are, the range first', async () => {
+    const last = said.days.at(-1)!
+    const { section, user } = await open({
+      [WELLNESS]: json(
+        withLast({
+          hrv: { ...last.hrv, recent: null, state: 'not_enough_data' },
+          resting_hr: { ...NO_VALUE, value: 52 },
+        }),
+      ),
+    })
+    const chart = await chartOf(section)
+
+    expect(shownIn(section)).toMatchObject({
+      '7-day average': '–',
+      'Your usual range': '53.3–64.5 ms',
+      says: 'No recent average, as sent.',
+    })
+
+    await choose('Resting heart rate', section)
+    const both = 'No baseline, as sent. No recent average, as sent.'
+    expect(shownIn(section)).toMatchObject({
+      '7-day average': '–',
+      'Your usual range': '–',
+      says: both,
+    })
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      `26 Nov 2026. Resting heart rate: 52 bpm. ${both}`,
+    )
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+    const [, newest] = within(section).getAllByRole('row')
+    expect(newest!.lastElementChild).toHaveTextContent(both)
   })
 
   it('starts from the newest night recorded, and returns to it', async () => {
@@ -318,7 +357,7 @@ describe('the recovery signals', () => {
       '63 ms',
       '61 ms',
       '–',
-      'Not enough, as sent.',
+      'No baseline, as sent.',
     ])
   })
 
