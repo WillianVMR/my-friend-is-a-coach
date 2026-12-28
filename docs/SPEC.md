@@ -2919,7 +2919,7 @@ decided by the athlete with the plan of step 5 of stage 3).
     says why no plan and no aim stand there.
   - **Under the chart**: what the short lines are, when any is drawn; in "Four weeks", that
     a bar is the time of the four weeks added up, where Volume's is an average; where Low
-    ends, and by heart rate where High begins too, from the server's own boundaries; and,
+    ends and where High begins, in the view chosen, from the server's own boundaries; and,
     by power and pace, that what was
     done is counted second by second, a pool swim lap by lap, while a plan counts a whole
     step by its target, so the two can differ a little in a week done as planned (R552).
@@ -6188,15 +6188,18 @@ not reviewed (R9, R527).
 - **What a view leaves out has one reason**, always listed in this order:
   - `no_recording`: it has no recording and waits for none.
   - `no_power`: a ride with no time at each power, `no_pace`: a run with none at each speed,
-    and `no_laps`: a swim with no laps to read, an open-water swim and an upload included.
+    and `no_laps`: a swim with no laps to read, which is an open-water swim, an upload whether
+    or not it has laps, or a pool swim whose laps were fetched and are none, or were refused.
   - `no_heart_rate`: no time at each heart rate.
   - `no_threshold`: neither the athlete's own that day nor Intervals.icu's.
   - `not_worked_out`: a sync will still fetch its recording or work it out, by the sync's own
-    two conditions (`why_unread`, R558).
+    two conditions (`why_unread`); or, for a pool swim by power and pace, will still fetch its
+    laps, by the condition of that fetch (`laps_to_fetch`, both in `app/api/stats_weeks.py`,
+    R558).
   - `nothing_counted`: it was read and gave no time in any zone.
 
-  By power and pace a swim is never `no_recording` nor `not_worked_out`, since only its laps are
-  asked for.
+  By power and pace only a swim's laps are asked for, so it is never `no_recording`, and it is
+  `not_worked_out` for its laps alone.
 - **The scopes.** Each view adds up the three sports together, and each alone. A scope says the
   seconds in each zone, the time counted, the time of all its activities (`duration`, 4.3), how
   many were counted and how many of those on Intervals.icu's thresholds.
@@ -6582,9 +6585,9 @@ built (8.4).
 - Test times are entered by hand in v1. Detection from pool-swim lap data comes with
   automatic threshold detection in stage 5. Since step A3 of stage 5 (2026-12-18) a
   pool swim's laps are stored (`activity_lap`, 6, 7.2): its sets and its rests as
-  Intervals.icu draws them, a distance sometimes missing. Nothing reads them yet;
-  finding a best 400 m and 200 m in them is step A4. Since step A4 (2026-12-21) they
-  are read for the CSS proposed from laps, below.
+  Intervals.icu draws them, a distance sometimes missing. Since step
+  A4 (2026-12-21) they are read for the CSS proposed from laps, below, and since pull
+  request C of the Statistics lane (2026-12-28) for the time done in the three zones (8.1).
 - Swim prescription and load use pace only. Since step 4 of stage 3 (2026-12-07) a
   swim whose load from pace is not on the athlete's own CSS takes a heart-rate load
   on the swim's own LTHR and maximum heart rate where those hold (8.5).
@@ -27438,7 +27441,8 @@ shows the time done in the three zones on Statistics:
 - **The laps of an uploaded swim are not read for the zones**, since R457 is open. An uploaded
   pool swim is `no_laps`.
 - **An activity with no recording to wait for is told apart** from one a sync will still get to:
-  `no_recording` and `not_worked_out`.
+  `no_recording` and `not_worked_out`. A pool swim whose laps a sync will still fetch is
+  `not_worked_out` too, and not `no_laps`.
 - **Why the plan is not beside the view by heart rate** is that a plan counts time by its steps'
   targets, which may be power, pace or heart rate. The plan of the lane gave another reason, that
   heart rate reads less hard time, and it was dropped: in the measurement of 2026-12-23 the high
@@ -27977,12 +27981,12 @@ the route, which needs a decision of the athlete's first, because positions are 
 | R555 | A pool swim's lap is a set, not a length, and its whole moving time goes to the zone of its average pace (8.1, pull request C of the Statistics lane) | A set that begins hard and ends easy, or the reverse, counts in one zone, so the high time of a swim may be read low | Left as it is: Intervals.icu gives the sets alone (7.2). The screen says a pool swim is counted lap by lap |
 | R556 | The LTHR a zone is read against is chosen by `zone_lthr`, apart from the heart rates of a heart-rate load (8.1, 8.5, pull request C of the Statistics lane) | An activity can be counted by heart rate and have no heart-rate load of ours, or be read on the athlete's own LTHR while its load is on Intervals.icu's | By design: a zone needs no maximum and no resting heart rate. A test holds which LTHR is chosen |
 | R557 | `GET /stats/distribution` loads up to three packed times of every activity that counts of the weeks asked and the three before them, 55 weeks at the most, and unpacks them inside the request (16, pull request C of the Statistics lane) | On the server the longest period may answer slowly, and each opening costs the same again | Open. Not measured on the server's size. The section opens on 12 weeks and waits by itself |
-| R558 | `why_unread` in `app/api/stats_weeks.py` says in Python what the sync's two conditions, `streams.to_fetch` and `compute.to_compute`, say in SQL (8.1, pull request C of the Statistics lane) | If one changes alone, the screen says that an activity is not worked out yet when nothing will work it out, or the reverse | A test holds the two equal on every mix of the columns they read. Change both |
+| R558 | `why_unread` in `app/api/stats_weeks.py` says in Python what the sync's two conditions, `streams.to_fetch` and `compute.to_compute`, say in SQL, and `laps_to_fetch` beside it what the laps' fetch, `laps.to_fetch`, does (8.1, pull request C of the Statistics lane) | If one changes alone, the screen says that an activity is not worked out yet when nothing will work it out, or the reverse | A test for each holds the two sides equal on every mix of the columns they read. Change both sides |
 | R559 | Seconds are rounded where the answer is made, so a figure of four weeks can be a second away from its four weeks as answered, and one of all sports from its sports (8.1, pull request C of the Statistics lane) | Whoever adds up the numbers of an answer may find a second too many or too few | Left as it is: each is right by itself, and the screen adds none |
 | R560 | The Portuguese and Spanish of Intensity, and of the three sentences of its route, were not read by the athlete before they were built, and Spanish has no reader (R443, pull request C of the Statistics lane) | Wrong or odd words on the section once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics. Nothing an athlete sees: only English is offered until the last step |
 | R561 | The color of the low zone is light, 2.1 to 1 against the white the chart is drawn on (`--zone-low`, pull request C of the Statistics lane) | The largest part of most bars is the hardest to see for some eyes | Accepted, since a ramp from light to dark says the order of the zones: the shares stand as text beside the chart and in its table |
 | R562 | The mock shows no week whose methodology file is gone, only one whose file has changed (17, pull request C of the Statistics lane) | The sentence of a file gone was not looked at in this section | Left as it is: it is the Calendar's sentence, shown in the same place as that of a changed file, and a test of the route holds the case |
-| R563 | Three reasons say less than there is to say (8.1, pull request C of the Statistics lane). A pool swim whose laps are still to be fetched, or were refused, is "with no laps", as an open-water swim is; a ride is "with no power meter" whenever it has no time at each power, one with a meter and no power recorded included; and one whose recording Intervals.icu refused is "with no recording" | The athlete may look for a fault in the wrong place, or not know that the next sync will bring the laps | Open, a matter of wording and of one more reason. The activity is left out either way |
+| R563 | Some words of Intensity say less than there is to say (4.3, 8.1, pull request C of the Statistics lane). "With no laps to read" is said alike of an open-water swim, of an upload whose laps are stored and not read (R554) and of a pool swim whose laps Intervals.icu refused; "with no power recorded" also of a ride whose recorded power was not measured (D3); and "with no recording" also of an activity whose recording Intervals.icu refused. The line of where High begins writes the CSS's boundary as the server gives it, "faster than CSS + 0 s per 100 m" | The athlete may look for a fault in the wrong place, and the line reads stiffly | Open, a matter of wording. The activity is left out either way, and what a sync will still bring is told apart as not worked out yet |
 | R564 | Of four weeks, what was done is of all four and what was planned only of the generated weeks among them (8.1, pull request C of the Statistics lane) | Where a plan began less than four weeks before, the two rows are not of the same weeks, and nothing on the screen says so | Open. The four then share no aim, and the sentence of it is shown |
 | R565 | The week under way sets the days done so far beside the plan of the whole week (4.3, pull request C of the Statistics lane) | Before the hard sessions of a week the bar reads easier than the plan, and after them harder, until the week is over | Accepted: the week is marked "(under way)", and nothing is judged |
 | R566 | An aim is shown only while the plan's methodology file is installed with the same hash (8.1, pull request C of the Statistics lane) | Any change to a shipped file takes the aim off every past week planned with it, for good | By design, the Calendar's rule (4.1): the week says why. The planned time stays, since it is stored with the sessions |
