@@ -41,17 +41,20 @@ from app.methodology.loader import Installed
 from app.planner.brief import SENTENCES as BRIEF
 from app.planner.focus import TEST_LEFT_OUT
 from app.planner.model import REASONS
-from app.planner.plan import NOTHING_FITS_SENTENCE
+from app.planner.plan import NOTHING_FITS_SENTENCE, empty_phase_text
 from app.planner.race import MISSING
 from app.planner.ready import MISSING as READY
 from app.planner.week import LIMITED_BY
 from app.planner.week import SENTENCES as REFUSED
+from app.validation.violation import case_of
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, speaking
 from tests.api import test_matched as matched
 from tests.api.test_measured_session import stored, work
+from tests.api.test_plan import a_ready_athlete
 from tests.api.test_race_day import add_event
-from tests.chat.tools.test_propose_brief import A_DRAFT
+from tests.api.test_week_marks import one_of, preview_and_apply, the_week
+from tests.chat.tools.test_propose_brief import A_DRAFT, NOTHING, WHY, above_the_most
 from tests.chat.tools.test_propose_sessions import arguments as sessions_draft
 from tests.chat.tools.test_propose_sessions import generated
 from tests.chat.tools.world import MONDAY, TODAY, Rows, call, refusal
@@ -207,4 +210,83 @@ def test_the_drafts_are_read_in_english(engine: Engine, installed: Installed, ro
     # The methodology's own week with a session added.
     the_same_in_every_language(
         partial(call, engine, installed, rows.athlete_id, PROPOSE_SESSIONS, sessions_draft()), set()
+    )
+
+
+# --- the rules a week breaks (step 5 of the languages) -------------------------------------------
+
+
+def test_get_week_reads_the_rules_a_week_breaks_in_english(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated(api)
+    keys = [uuid.UUID(one["id"]) for one in the_week(api)["sessions"] if one["key"]]
+    preview_and_apply(api, [one_of("delete_session", one) for one in keys])
+
+    the_same_in_every_language(
+        partial(call, engine, installed, rows.athlete_id, GET_WEEK, {"day": MONDAY.isoformat()}),
+        {case_of("W-KEYS", "below_min").sentence},
+    )
+
+
+def test_a_brief_above_the_most_reads_its_broken_rule_in_english(
+    engine: Engine, installed: Installed
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = a_ready_athlete(session).id
+    draft = {**NOTHING, "load": above_the_most(engine, installed, athlete_id), "why": WHY}
+
+    the_same_in_every_language(
+        partial(call, engine, installed, athlete_id, PROPOSE_BRIEF, draft),
+        {case_of("W-RAMP", "above_max").sentence},
+    )
+
+
+def test_sessions_that_break_a_rule_read_it_in_english(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # A ride at five in the morning, before any window.
+    the_same_in_every_language(
+        partial(call, engine, installed, rows.athlete_id, PROPOSE_SESSIONS, sessions_draft()),
+        {case_of("S-WINDOW", "outside_window").sentence},
+    )
+
+
+def test_get_plan_reads_what_is_in_the_way_in_english(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated(api)
+    broken = ["W-RAMP", "S-WINDOW"]
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(PlanPhase).values(no_week_case="no_week_passes", no_week_broken=broken)
+        )
+
+    the_same_in_every_language(
+        partial(call, engine, installed, rows.athlete_id, GET_PLAN, {}),
+        {empty_phase_text("no_week_passes", broken)},
+    )
+
+
+def test_a_week_refused_for_a_rule_is_read_in_english_by_every_tool_that_plans(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    # An hour a week, less than any week of the methodology takes.
+    with Session(engine) as session, session.begin():
+        session.execute(update(PlanningSetting).values(weekly_minutes_max=60))
+
+    def said(*broken: str) -> set[str]:
+        return {empty_phase_text("no_week_passes", broken).removesuffix(".")}
+
+    the_same_in_every_language(
+        partial(call, engine, installed, rows.athlete_id, GET_BRIEF_OPTIONS, {}), said("W-HOURS")
+    )
+    # The level this draft asks takes more hard work than such a week has room for.
+    the_same_in_every_language(
+        partial(call, engine, installed, rows.athlete_id, PROPOSE_BRIEF, A_DRAFT),
+        said("W-DIST", "W-HOURS"),
+    )
+    the_same_in_every_language(
+        partial(refusal, engine, installed, rows.athlete_id, PROPOSE_SESSIONS, sessions_draft()),
+        said("W-HOURS"),
     )

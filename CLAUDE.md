@@ -1894,7 +1894,9 @@ both sides on every push.
   `RefusedOverDeletions`, is worded only through a `Sentence` field of its body.
   A field that carries a sentence of the server to a screen is typed `Sentence`, and its
   sentence has an entry, a fixed one where the mock must show it: the mock fits no
-  template (R450).
+  template (R450) but one placeholder around a list of entries (below).
+  `EditViolation.sentence` is a `Sentence`; `WeekWarning.sentence`, in `app/chat`, is not,
+  and waits for the step of the coach's panel (R505).
 - The server's words live in `app/words/catalogs`, the three languages side by side, and
   are found by their English: change an English sentence and you change its entry in the
   same commit. A catalog that fails stops the start. After changing one, run
@@ -1902,6 +1904,14 @@ both sides on every push.
 - A sentence is one entry of the catalogs, written as its constant is, and is found with or
   without its last full stop, since a refusal drops it (spec 16). Two entries never differ
   only by that stop: the loader refuses them.
+- A template's value that is wholly entries joined by "; " is worded entry by entry
+  (`Catalogs._listed`, spec 16), and `frontend/mock/words.ts` does the same for an entry
+  with one placeholder: change both together. Never give an entry an English that is a
+  piece of a check between two "; " (R503).
+- A rule a week can break has its sentence and its check in
+  `app/words/catalogs/rules.yaml`: a new case, or a new invariant of a week, fails
+  `tests/words/test_real_catalogs.py` until it has words. The outline's rules (`B-*`,
+  `P-*`) have none, on purpose, since no route sends them (R504).
 - A translation never changes a number or a verdict, and never carries a number of its
   own. The loader refuses an entry whose digits differ from the English.
 - Translate with the terms of `docs/glossary.md`; a term changed there is changed in
@@ -2151,6 +2161,10 @@ both sides on every push.
   - A sentence the frontend says in the server's words is held to `mock/words.json` by a test
     ("Publishing is turned off on this service."), so export the words after a catalog of the
     server changes.
+  - The words around a list of broken rules are `violationWords.ts` in `src/pages/planning`,
+    read when `ViolationList` and `Rules` render, so they are worded wherever they stand.
+    The day and time before a rule are an entry of it, never joined by code. Its "New" and
+    "None." agree with a rule: do not use them for another thing.
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
