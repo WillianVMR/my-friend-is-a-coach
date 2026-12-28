@@ -1,10 +1,11 @@
 import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type { GoalBounds } from '../../api/goals'
+import { useWords } from '../../words/useLanguage'
 import { markerChoice, TEST_WEEK_HINT } from './goalWords'
 import type { MarkerDraft } from './markerDraft'
 import styles from './settings.module.css'
-import { isPace, typingHint, UNITS } from './thresholdWords'
+import { isPace, thresholdUnitWords, typingHintNow } from './thresholdWords'
 
 /**
  * The one form a marker goal is set or changed in. It checks nothing itself:
@@ -37,6 +38,7 @@ export function MarkerForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const units = useWords(thresholdUnitWords)
   const markerName = useId()
   const weeksName = useId()
   const dayId = useId()
@@ -119,7 +121,7 @@ export function MarkerForm({
       </div>
       <div className={styles.field}>
         <label htmlFor={targetId}>
-          Target (optional), {UNITS[draft.marker]}
+          Target (optional), {units[draft.marker]}
         </label>
         {isPace(draft.marker) ? (
           // Text, sent as typed: the server reads a pace, as in the
@@ -150,7 +152,7 @@ export function MarkerForm({
         )}
         {chosen && (
           <p id={targetHintId} className={styles.hint}>
-            {typingHint(chosen.marker, chosen.lowest, chosen.highest)}
+            {typingHintNow(chosen.marker, chosen.lowest, chosen.highest)}
           </p>
         )}
       </div>

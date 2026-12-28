@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type { Weekday } from '../../api/types'
+import { useWords } from '../../words/useLanguage'
+import { decimalHintWords } from './decimalHintWords'
 import styles from './settings.module.css'
 import { weekHasEmptyTime, type WeekDraft } from './weekDraft'
 import { WEEKDAY_NAMES } from './weekdays'
@@ -29,6 +31,7 @@ export function WeekForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const hints = useWords(decimalHintWords)
   const form = useRef<HTMLFormElement>(null)
   const hoursId = useId()
   const hoursHintId = useId()
@@ -102,7 +105,7 @@ export function WeekForm({
           onChange={(event) => onType({ weeklyHours: event.target.value })}
         />
         <p id={hoursHintId} className={styles.hint}>
-          In half hours, like 7.5. Empty: the windows are the limit.
+          {hints.weeklyHours}
         </p>
       </div>
       <div className={styles.confirmingButtons}>

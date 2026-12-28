@@ -6,6 +6,8 @@ import type {
   GoalPriority,
   TriathlonFormatLegs,
 } from '../../api/goals'
+import { useWords } from '../../words/useLanguage'
+import { decimalHintWords } from './decimalHintWords'
 import type { EventDraft } from './eventDraft'
 import { DISCIPLINE_NAMES, FORMAT_NAMES, LEG_NAMES } from './goalWords'
 import { Legs } from './Legs'
@@ -52,6 +54,7 @@ export function EventForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const hints = useWords(decimalHintWords)
   const nameId = useId()
   const dayId = useId()
   const distanceId = useId()
@@ -187,7 +190,7 @@ export function EventForm({
             )
           })}
           <p id={legHintId} className={`${styles.hint} ${styles.whole}`}>
-            Decimals with a point, like 1.5.
+            {hints.leg}
           </p>
         </>
       )}
@@ -206,7 +209,7 @@ export function EventForm({
             onChange={(event) => onType({ distance: event.target.value })}
           />
           <p id={distanceHintId} className={styles.hint}>
-            A distance, a duration, or both. Decimals with a point, like 120.5.
+            {hints.distance}
           </p>
         </div>
       )}
