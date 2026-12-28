@@ -51,7 +51,7 @@ import {
 } from './planWords'
 import { SECTIONS, sectionName, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
-import { sessionSportWords } from './sessionWords'
+import { sessionMarkWords, sessionSportWords } from './sessionWords'
 import { ViolationList } from './violations'
 import { violationWords } from './violationWords'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
@@ -60,7 +60,7 @@ import {
   doublePlaceNow,
   doublesLeftOutSentenceNow,
   leftOutSentenceNow,
-  sessionMarksNow,
+  sessionMarkCodes,
   standingAlone,
   testWeekLineNow,
   weekEventSentenceNow,
@@ -758,7 +758,8 @@ function Session({
   const words = useWords(weekWords)
   const shared = useWords(sharedCalendarWords)
   const sports = useWords(sessionSportWords)
-  const marks = sessionMarksNow(session)
+  const markNames = useWords(sessionMarkWords)
+  const marks = sessionMarkCodes(session)
   return (
     <li className={session.key ? styles.keySession : styles.session}>
       <p className={styles.sessionTitle}>
@@ -771,7 +772,7 @@ function Session({
         <p className={styles.marks}>
           {marks.map((mark) => (
             <span key={mark} className={styles.mark}>
-              {mark}
+              {markNames[mark]}
             </span>
           ))}
         </p>

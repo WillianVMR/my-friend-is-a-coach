@@ -11,13 +11,20 @@ export const changeWords = catalog({
     previewing: 'Previewing…',
     /** The button that closes what a button of the week opened. */
     close: 'Close',
+    /** The two sides of a change: over its sessions, figures, thresholds and zones. */
+    now: 'Now',
+    after: 'After',
   },
   pt: {
     previewing: 'Pré-visualizando…',
     close: 'Fechar',
+    now: 'Agora',
+    after: 'Depois',
   },
   es: {
     previewing: 'Previsualizando…',
     close: 'Cerrar',
+    now: 'Ahora',
+    after: 'Después',
   },
 })

@@ -225,7 +225,10 @@ export const levelInLineNow = (index: number) =>
  */
 export const SESSION_MARKS = sessionMarkWords.en
 
-type MarkWords = Record<keyof typeof SESSION_MARKS, string>
+/** A mark by its code, the name of its entry. */
+export type SessionMark = keyof typeof SESSION_MARKS
+
+type MarkWords = Record<SessionMark, string>
 
 /**
  * The same marks on the month's small card, short enough to fit its narrowest
@@ -261,14 +264,18 @@ export function sessionMarksNow(session: Marked, short = false): string[] {
   )
 }
 
-function marksOf(session: Marked, words: MarkWords): string[] {
-  const marks: string[] = []
-  if (session.origin === 'manual') marks.push(words.manual)
-  if (session.locked) marks.push(words.locked)
-  if (session.skipped) marks.push(words.skipped)
-  if (session.warned) marks.push(words.warned)
-  if (session.edited_outside !== null) marks.push(words.outside)
-  if (session.written) marks.push(words.written)
+const marksOf = (session: Marked, words: MarkWords): string[] =>
+  sessionMarkCodes(session).map((mark) => words[mark])
+
+/** The same marks by their codes, for a list that keys them and words each by `sessionMarkWords`. */
+export function sessionMarkCodes(session: Marked): SessionMark[] {
+  const marks: SessionMark[] = []
+  if (session.origin === 'manual') marks.push('manual')
+  if (session.locked) marks.push('locked')
+  if (session.skipped) marks.push('skipped')
+  if (session.warned) marks.push('warned')
+  if (session.edited_outside !== null) marks.push('outside')
+  if (session.written) marks.push('written')
   return marks
 }
 
