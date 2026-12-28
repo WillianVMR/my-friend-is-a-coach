@@ -8,12 +8,12 @@ Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each a
 Step 5 was pushed with its Portuguese read twice by models (the blind reading back) and not yet
 by the athlete, who reads it on the pull request or after; what the athlete changes goes into
 the next step. Step 6 was pushed the same way on 2026-12-28, with step 5 still not read by the
-athlete. A row marked **?** (96 of them) is one the drafter was least sure of, and the
+athlete. A row marked **?** (99 of them) is one the drafter was least sure of, and the
 first to look at again. The translations come from a model's knowledge of the two languages, with
 no outside source, and Spanish has had no reader (R443): remarks on what is said in one country
 or another are for a speaker to judge.
 
-It holds 409 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 426 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2 to 5 of the languages were true on 2026-12-23, and those of step 6 on
@@ -26,8 +26,8 @@ and nobody has read them yet.
 The eight rows with the path of `recordingWords.ts` and a line above 100 were added on 2026-12-28
 with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
 Portuguese by a model; the athlete has not read them yet.
-The 29 last rows under Statistics, of the section Intensity, were added on 2026-12-28 and were
-true then; the athlete has not read them either.
+The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
+signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
 
 ## 1. How the app speaks
 
@@ -559,6 +559,23 @@ Rules for every translator.
 | Notes | "Notes" `P/statistics/distributionWords.ts:59` | Observações | Notas | The head of a column of sentences. |
 | View (a way of counting) | "beside the view by power and pace" `B/words/catalogs/statistics.yaml:10` | Visão | Vista |  |
 | The week's aim | "the plan and its aim" `B/words/catalogs/statistics.yaml:10` | O alvo da semana | El objetivo de la semana | The English says "its aim", the plan's. |
+| Recovery signals | "Recovery signals" `P/statistics/recoveryWords.ts:11` | Sinais de recuperação | Señales de recuperación | The heading: HRV, resting heart rate and sleep over time. |
+| Signal | "Signal" `P/statistics/recoveryWords.ts:13` | Sinal | Señal | Before the choice between the three. |
+| HRV | "HRV" `P/statistics/recoveryWords.ts:14` | HRV | HRV | As in the sentences of readiness. |
+| Sleep | "Sleep" `P/statistics/recoveryWords.ts:16` | Sono | Sueño |  |
+| 3 months | "months" `P/statistics/recoveryWords.ts:17` | meses (um: mês) | meses (uno: mes) | A period, after its number. |
+| Night shown | "Night shown" `P/statistics/recoveryWords.ts:19` | Noite mostrada | Noche mostrada | Follows Week shown. |
+| Back to the newest night | "Back to the newest night" `P/statistics/recoveryWords.ts:21` | Voltar à noite mais recente | Volver a la noche más reciente |  |
+| Day | "Day" `P/statistics/recoveryWords.ts:22` | Dia | Día | The name of a figure and the head of a column. |
+| 7-day average | "-day average" `P/statistics/recoveryWords.ts:23` | Média de 7 dias | Media de 7 días |  |
+| Short under | "Short under" `P/statistics/recoveryWords.ts:26` | Sono curto abaixo de | Sueño corto por debajo de | **?** The name of a figure and of a line: a night under it is short. |
+| Not recorded | "Not recorded" `P/statistics/recoveryWords.ts:27` | Sem registro | Sin registro | Of a night. Follows Recording. |
+| No night has this signal | "No night in this period has this signal." `P/statistics/recoveryWords.ts:28` | Nenhuma noite deste período tem este sinal. | Ninguna noche de este periodo tiene esta señal. |  |
+| The shaded area | "the shaded area is your usual range, from the" `P/statistics/recoveryWords.ts:30` | a área sombreada é a sua faixa habitual, com base nos 60 dias anteriores | el área sombreada es tu rango habitual, a partir de los 60 días anteriores | **?** The ending: what the range is worked out from. The number is the server's. |
+| The upper line / the lower line | "the upper line is your average" `P/statistics/recoveryWords.ts:32` | a linha de cima / a linha de baixo | la línea de arriba / la línea de abajo | Sleep's two lines. |
+| By night | "by night" `P/statistics/recoveryWords.ts:34` | por noite | por noche | The table's caption, after the signal's name. |
+| Sleep below your usual (any night) | "Sleep more than 90 minutes below your usual." `B/words/catalogs/statistics.yaml:16` | Sono mais de 90 minutos abaixo do seu habitual. | Sueño más de 90 minutos por debajo de lo habitual en ti. | Readiness says "Last night's sleep" of last night alone. |
+| Not enough nights for an average | "Not enough nights for an average: it needs 4 of the 7 that end with this one." `B/words/catalogs/statistics.yaml:19` | Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta. | No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta. | **?** The ending: this one is the night shown. |
 
 ## 3. The methodology and template names
 
@@ -685,6 +702,12 @@ rides by power, "por voltas" / "por vueltas" for pool swims, "Não contado desta
 de esta forma", the sentence of too little time counted, "sem potência registrada" / "sin potencia
 registrada", "ainda sem cálculo" / "aún sin calcular", and "traços curtos" / "líneas cortas" for the
 lines of the aim.
+
+The 17 rows of Recovery signals, the last under Statistics, were written by the builders of that section
+and of its route on 2026-12-28 (spec 4.3), and the athlete has not read them yet. The Spanish has no
+reader. The 3 marked **?** are the first to look at: "Sono curto abaixo de" / "Sueño corto por debajo
+de" for Short under; the endings "com base nos 60 dias anteriores" / "a partir de los 60 días
+anteriores"; and "que terminam com esta" / "que terminan con esta".
 
 Step 5 of the languages, the rules a week breaks, added these. All are open: the athlete had not
 read the step's Portuguese when it was pushed, and for each the wording in the catalogs stands
