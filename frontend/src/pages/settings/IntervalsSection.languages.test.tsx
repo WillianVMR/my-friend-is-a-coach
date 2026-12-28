@@ -5,6 +5,7 @@ import type { Backfill, SyncStatus } from '../../api/types'
 import { stubBackend } from '../../test/backend'
 import {
   syncBackfillExample,
+  syncRefusedExample,
   syncRunExample,
   syncStatusExample,
 } from '../../test/examples'
@@ -15,15 +16,30 @@ import { settingsRoutes } from '../../test/settings'
 
 /**
  * The Intervals.icu section of Settings in Portuguese and Spanish: how the
- * connection stands, a sync and a history import. Every count and day is the
- * examples' or made up, and the server's sentences are as the stubbed server
- * sends them. The key, what waits, the missing days and Garmin have tests of
- * their own.
+ * connection stands, a sync, a history import and the question about missing
+ * activities. Every count and day is the examples' or made up, and the
+ * server's sentences are as the stubbed server sends them. The key, what waits
+ * and Garmin have tests of their own.
  */
 
 const SAID = [
   {
     language: 'pt',
+    refused: {
+      many: 'A última sincronização foi recusada em 29 de nov. de 2026, 06:10. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A primeira que falta é de 3 de mar. de 2025, e a última, de 28 de jun. de 2025. Enquanto elas faltarem, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que elas não existem mais.',
+      one: 'A última sincronização foi recusada. Motivo: Made-up refusal. O período consultado foi 30 de nov. de 2024 – 30 de nov. de 2026. A que falta é de 3 de mar. de 2025. Enquanto ela faltar, toda sincronização é recusada e não traz nada. Use “Importar histórico”, abaixo: a importação pergunta antes de aceitar que ela não existe mais.',
+    },
+    question: {
+      heading: 'Faltam atividades no Intervals.icu',
+      many: 'O período consultado pela importação foi 30 de nov. de 2024 – 30 de nov. de 2026. A primeira que falta é de 3 de mar. de 2025, e a última, de 28 de jun. de 2025.',
+      one: 'O período consultado pela importação foi 30 de nov. de 2024 – 30 de nov. de 2026. A que falta é de 3 de mar. de 2025.',
+      explained:
+        'Se você removeu do Intervals.icu o que falta, aceite: isso é marcado aqui como excluído e sai do Calendário, das cargas e do condicionamento. Se uma atividade voltar ao Intervals.icu, a próxima importação a traz de volta. Se não foi você que removeu, deixe como está: nada muda, e a próxima importação pergunta de novo.',
+      acceptMany: 'Aceitar a exclusão de 12 atividades',
+      acceptOne: 'Aceitar a exclusão de 1 atividade',
+      leave: 'Deixar como está',
+      left: 'Nada foi alterado.',
+    },
     lede: 'De onde vêm seus treinos. Uma sincronização consulta os dias a partir de duas semanas antes da última, busca os registros do que é novo e calcula os números.',
     connection: 'Conexão',
     standing: {
@@ -100,6 +116,21 @@ const SAID = [
   },
   {
     language: 'es',
+    refused: {
+      many: 'La última sincronización se rechazó el 29 nov 2026, 06:10. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La primera que falta es del 3 mar 2025, y la última, del 28 jun 2025. Mientras falten, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existen.',
+      one: 'La última sincronización se rechazó. Motivo: Made-up refusal. El período consultado fue 30 nov 2024 – 30 nov 2026. La que falta es del 3 mar 2025. Mientras falte, toda sincronización se rechaza y no trae nada. Usa «Importar historial», más abajo: la importación pregunta antes de aceptar que ya no existe.',
+    },
+    question: {
+      heading: 'Faltan actividades en Intervals.icu',
+      many: 'El período consultado por la importación fue 30 nov 2024 – 30 nov 2026. La primera que falta es del 3 mar 2025, y la última, del 28 jun 2025.',
+      one: 'El período consultado por la importación fue 30 nov 2024 – 30 nov 2026. La que falta es del 3 mar 2025.',
+      explained:
+        'Si quitaste de Intervals.icu lo que falta, acéptalo: se marca aquí como eliminado y sale del Calendario, de las cargas y de la condición física. Si una actividad vuelve a Intervals.icu, la próxima importación la trae de nuevo. Si no lo quitaste tú, déjalo como está: nada cambia, y la próxima importación vuelve a preguntar.',
+      acceptMany: 'Aceptar la eliminación de 12 actividades',
+      acceptOne: 'Aceptar la eliminación de 1 actividad',
+      leave: 'Dejar como está',
+      left: 'No se modificó nada.',
+    },
     lede: 'De dónde vienen tus entrenamientos. Una sincronización consulta los días a partir de dos semanas antes de la última, descarga los registros de lo nuevo y calcula los números.',
     connection: 'Conexión',
     standing: {
@@ -179,6 +210,9 @@ const STATUS = 'GET /api/v1/sync/status'
 const RUN = 'POST /api/v1/sync/run'
 const BACKFILL = 'POST /api/v1/sync/backfill?months=24'
 const STREAMS = 'POST /api/v1/sync/streams'
+
+const MISSING = syncRefusedExample.deletions
+const FIRST_DAY = { pt: '3 de mar. de 2025', es: '3 mar 2025' }
 
 type Routes = Parameters<typeof stubBackend>[0]
 
@@ -297,6 +331,56 @@ describe.each(SAID)('the Intervals.icu section in $language', (said) => {
     })
 
     expect(section.getByText(said.failed)).toBeInTheDocument()
+  })
+
+  it.each<['many' | 'one', Partial<SyncStatus>]>([
+    ['many', { refused: MISSING }],
+    ['one', { refused: { ...MISSING, gone: 1 }, last_failed_at: null }],
+  ])('says that the last sync was refused: %s', async (of, changes) => {
+    const { section } = await open({
+      [STATUS]: status({ last_error: 'Made-up refusal.', ...changes }),
+    })
+
+    const day = section.getByRole('link', { name: FIRST_DAY[said.language] })
+    expect(day).toHaveAttribute('href', '/calendar?day=2025-03-03')
+    expect(day.closest('p')).toHaveTextContent(said.refused[of])
+  })
+
+  it.each<['many' | 'one', 'acceptMany' | 'acceptOne', number]>([
+    ['many', 'acceptMany', 12],
+    ['one', 'acceptOne', 1],
+  ])('asks whether what is missing is gone: %s', async (of, accept, gone) => {
+    const { section, user } = await open({
+      [BACKFILL]: () =>
+        Response.json(
+          { ...syncRefusedExample, deletions: { ...MISSING, gone } },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(section.getByRole('button', { name: said.import }))
+    const question = await section.findByRole('group', {
+      name: said.question.heading,
+    })
+    expect(question).toHaveAccessibleDescription(
+      `${syncRefusedExample.detail}.`,
+    )
+    expect(
+      within(question)
+        .getByRole('link', { name: FIRST_DAY[said.language] })
+        .closest('p'),
+    ).toHaveTextContent(said.question[of])
+    expect(
+      within(question).getByText(said.question.explained),
+    ).toBeInTheDocument()
+    expect(
+      within(question).getByRole('button', { name: said.question[accept] }),
+    ).toBeEnabled()
+
+    await user.click(
+      within(question).getByRole('button', { name: said.question.leave }),
+    )
+    expect(section.getByText(said.question.left)).toHaveRole('status')
   })
 
   it('syncs, and says so', async () => {

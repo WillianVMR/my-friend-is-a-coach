@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import type { Deletions } from '../../api/types'
-import { countOf, formatDays } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { MissingDays } from './MissingDays'
+import { missingWords } from './missingWords'
 import styles from './settings.module.css'
 
 /**
@@ -30,6 +31,7 @@ export function MissingQuestion({
   onAccept: (gone: number) => void
   onLeave: () => void
 }) {
+  const words = useWords(missingWords)
   const headingId = useId()
   const saidId = useId()
   const group = useRef<HTMLDivElement>(null)
@@ -46,20 +48,14 @@ export function MissingQuestion({
       className={styles.question}
     >
       <h4 id={headingId} className={styles.subheading}>
-        Activities are missing from Intervals.icu
+        {words.heading}
       </h4>
       <p id={saidId}>{said}</p>
       <p>
-        The import asked about {formatDays(deletions.oldest, deletions.newest)}.{' '}
+        {words.askedAbout(deletions.oldest, deletions.newest)}{' '}
         <MissingDays deletions={deletions} />
       </p>
-      <p>
-        If you removed them at Intervals.icu, accept it: they are marked as
-        deleted here and leave the Calendar, the loads and the fitness. If one
-        returns at Intervals.icu, the next import brings it back. If you did not
-        remove them, leave them: nothing changes, and the next import asks
-        again.
-      </p>
+      <p>{words.explained}</p>
       <div className={styles.confirmingButtons}>
         <button
           type="button"
@@ -67,10 +63,10 @@ export function MissingQuestion({
           disabled={held}
           onClick={() => onAccept(gone)}
         >
-          {`Accept that ${countOf(gone, 'activity', 'activities')} ${gone === 1 ? 'is' : 'are'} gone`}
+          {words.accept(gone)}
         </button>
         <button type="button" className={styles.quiet} onClick={onLeave}>
-          Leave them
+          {words.leave}
         </button>
       </div>
     </div>
