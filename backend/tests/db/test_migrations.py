@@ -2637,3 +2637,32 @@ def _store_an_athlete(engine: Engine) -> uuid.UUID:
             text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
         )
     return athlete_id
+
+
+# --- the time at each power and at each speed --------------------------------------------------
+
+BEFORE_ZONE_TIMES, ZONE_TIMES = "0045", "0046"
+
+
+def test_the_zone_times_arrive_empty_and_the_downgrade_drops_them(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_ZONE_TIMES)
+    _store_activities_at_0009(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), ZONE_TIMES)
+
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("activity")
+    }
+    assert columns["power_time"] == columns["speed_time"] == ("BYTEA", True)
+    # The pass fills them, once the new formula version makes every activity due again.
+    with engine.connect() as connection:
+        times = connection.execute(text("select power_time, speed_time from activity")).all()
+    assert times == [(None, None)] * 5
+
+    command.downgrade(alembic_config(migrated_database), BEFORE_ZONE_TIMES)
+
+    assert _activity_table(engine) == before

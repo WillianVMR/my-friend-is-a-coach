@@ -110,11 +110,16 @@ def jumps(time: Sequence[float]) -> list[int]:
     return [index for index, step in enumerate(steps) if step > limit]
 
 
+def is_spike(sample: float) -> bool:
+    """Whether a power sample is above the ceiling. A missing sample is not a spike."""
+    return not math.isnan(sample) and sample > POWER_CEILING_WATTS
+
+
 def power_spikes(time: Sequence[float], power: Sequence[float]) -> list[Flag]:
     """Every run of samples above the ceiling, from its first sample to its last."""
     return [
         Flag("power_spike", time[first], time[last])
-        for first, last in _runs([_is_spike(sample) for sample in power])
+        for first, last in _runs([is_spike(sample) for sample in power])
     ]
 
 
@@ -124,7 +129,7 @@ def without_spikes(power: Sequence[float]) -> list[float]:
     This is how a spike leaves the power curve. As a pause does there, it
     lowers whatever effort holds it and can raise none.
     """
-    return [0.0 if _is_spike(sample) else sample for sample in power]
+    return [0.0 if is_spike(sample) else sample for sample in power]
 
 
 def heart_rate_dropouts(time: Sequence[float], heart_rate: Sequence[float]) -> list[Flag]:
@@ -176,10 +181,6 @@ def gaps(time: Sequence[float], distance: Sequence[float]) -> list[Flag]:
         if moved >= GAP_METRES and moved / lasted >= GAP_METRES_PER_SECOND:
             found.append(Flag("gap", time[index], time[index + 1]))
     return found
-
-
-def _is_spike(sample: float) -> bool:
-    return not math.isnan(sample) and sample > POWER_CEILING_WATTS
 
 
 def _runs(marked: Sequence[bool]) -> list[tuple[int, int]]:
