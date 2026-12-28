@@ -1025,6 +1025,21 @@
     "es": "Intervals.icu no entregó el registro de esta actividad."
   },
   {
+    "en": "No plan was generated for this week, so it has no aim.",
+    "pt": "Nenhum plano foi gerado para esta semana, por isso ela não tem alvo.",
+    "es": "No se generó ningún plan para esta semana, por eso no tiene objetivo."
+  },
+  {
+    "en": "These four weeks do not share one aim.",
+    "pt": "Estas quatro semanas não têm um mesmo alvo.",
+    "es": "Estas cuatro semanas no comparten un mismo objetivo."
+  },
+  {
+    "en": "Heart rate reads less time in the high zone than a plan counts, so the plan and its aim are not shown beside it.",
+    "pt": "A frequência cardíaca registra menos tempo na zona alta do que um plano conta, por isso o plano e o alvo dele não são mostrados ao lado.",
+    "es": "La frecuencia cardíaca registra menos tiempo en la zona alta del que cuenta un plan, por eso el plan y su objetivo no se muestran al lado."
+  },
+  {
     "en": "More easy riding would take the week over its target load.",
     "pt": "Mais pedal leve faria a semana passar da carga-alvo.",
     "es": "Más pedaleo suave haría que la semana superara su carga objetivo."

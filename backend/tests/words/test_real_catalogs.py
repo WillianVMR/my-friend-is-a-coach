@@ -19,7 +19,14 @@ from app.validation.violation import InvariantId
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_rules, planning_week, recording
+from tests.words import (
+    calendar,
+    frame,
+    planning_rules,
+    planning_week,
+    recording,
+    statistics,
+)
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
@@ -27,6 +34,7 @@ LISTED: tuple[str, ...] = (
     *planning_week.SENTENCES,
     *planning_rules.SENTENCES,
     *recording.SENTENCES,
+    *statistics.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries

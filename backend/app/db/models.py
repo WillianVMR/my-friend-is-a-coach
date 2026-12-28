@@ -1215,12 +1215,13 @@ class Activity(Base):
     # `app.ingestion.encoding.encode_samples`. Filled by the pass from the
     # streams (`app.athlete.compute`) for a ride with measured power. Empty
     # means not worked out yet or nothing to work it out from; no time at any
-    # power is an empty list, not empty. Nothing reads it yet.
+    # power is an empty list, not empty. The time in the zones is read from it
+    # (`app.api.stats_weeks`).
     power_time: Mapped[bytes | None] = mapped_column(LargeBinary)
     # The seconds at each hundredth of a metre per second, from 0 to the
     # fastest with time (`app.athlete.zone_time.time_at_speed`), a run's
-    # outdoors worth its slope. Packed, filled and empty as `power_time`, for a
-    # run with a speed stream. Nothing reads it yet.
+    # outdoors worth its slope. Packed, filled, empty and read as `power_time`,
+    # for a run with a speed stream.
     speed_time: Mapped[bytes | None] = mapped_column(LargeBinary)
     # Our grade factor of a run (spec 8.3): the distance it would have covered on
     # the flat for the same cost, over the distance it covered

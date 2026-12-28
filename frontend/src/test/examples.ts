@@ -22,6 +22,7 @@ import type {
   CssFromTest,
   DataCheck,
   DeletionsRefused,
+  Distribution,
   EditOptions,
   FileStored,
   Goals,
@@ -112,6 +113,7 @@ import raceDayHalf from './examples/race-day-half.json'
 import compliance from './examples/stats-compliance.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
+import distribution from './examples/stats-distribution.json'
 import load from './examples/stats-load.json'
 import powerCurve from './examples/stats-power-curve.json'
 import volume from './examples/stats-volume.json'
@@ -150,6 +152,7 @@ const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedVolume: AsJson<Volume> = volume
 const checkedCompliance: AsJson<Compliance> = compliance
+const checkedDistribution: AsJson<Distribution> = distribution
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedIntervalsConnection: AsJson<IntervalsConnection> =
   intervalsConnection
@@ -230,6 +233,11 @@ export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
 export const volumeExample = checkedVolume as Volume
 /** Three weeks: one no plan generated, one whole, and the one under way, most of it open. */
 export const complianceExample = checkedCompliance as Compliance
+/**
+ * The same three weeks as the volume's: one no plan generated, one whole beside its plan and
+ * its aim with a run not counted by pace, and the one under way, thin by power and pace.
+ */
+export const distributionExample = checkedDistribution as Distribution
 export const syncStatusExample = checkedSyncStatus as SyncStatus
 /** An account connected with a key saved on Settings (step D2 of stage 5). */
 export const intervalsConnectionExample =

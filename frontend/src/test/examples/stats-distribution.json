@@ -1,0 +1,1019 @@
+{
+  "today": "2026-11-25",
+  "sports": ["bike", "run"],
+  "boundaries": {
+    "ftp_low_up_to": 0.75,
+    "ftp_moderate_up_to": 1.0,
+    "pace_low_up_to": 0.88,
+    "pace_moderate_up_to": 1.0,
+    "lthr_low_under": 0.9,
+    "lthr_moderate_under": 1.0,
+    "css_low_above_seconds": 6.0,
+    "css_high_under_seconds": 0.0
+  },
+  "heart_rate_no_aim": "Heart rate reads less time in the high zone than a plan counts, so the plan and its aim are not shown beside it.",
+  "weeks": [
+    {
+      "first_day": "2026-11-09",
+      "last_day": "2026-11-15",
+      "under_way": false,
+      "other": {
+        "activities": 0,
+        "seconds": 0
+      },
+      "power_pace": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 16320,
+            "moderate": 570,
+            "high": 480,
+            "counted_seconds": 17370,
+            "of_seconds": 18000,
+            "shares": {
+              "low": 0.939551,
+              "moderate": 0.032815,
+              "high": 0.027634
+            },
+            "activities": 5,
+            "on_intervals": 2,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "bike",
+            "low": 11280,
+            "moderate": 420,
+            "high": 480,
+            "counted_seconds": 12180,
+            "of_seconds": 12600,
+            "shares": {
+              "low": 0.926108,
+              "moderate": 0.034483,
+              "high": 0.039409
+            },
+            "activities": 3,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "run",
+            "low": 5040,
+            "moderate": 150,
+            "high": 0,
+            "counted_seconds": 5190,
+            "of_seconds": 5400,
+            "shares": {
+              "low": 0.971098,
+              "moderate": 0.028902,
+              "high": 0.0
+            },
+            "activities": 2,
+            "on_intervals": 2,
+            "left_out": [],
+            "thin": false
+          }
+        ]
+      },
+      "heart_rate": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 13260,
+            "moderate": 660,
+            "high": 60,
+            "counted_seconds": 13980,
+            "of_seconds": 18000,
+            "shares": {
+              "low": 0.948498,
+              "moderate": 0.04721,
+              "high": 0.004292
+            },
+            "activities": 4,
+            "on_intervals": 2,
+            "left_out": [
+              {
+                "reason": "no_heart_rate",
+                "activities": 1,
+                "seconds": 3600
+              }
+            ],
+            "thin": true
+          },
+          {
+            "scope": "bike",
+            "low": 8340,
+            "moderate": 360,
+            "high": 60,
+            "counted_seconds": 8760,
+            "of_seconds": 12600,
+            "shares": {
+              "low": 0.952055,
+              "moderate": 0.041096,
+              "high": 0.006849
+            },
+            "activities": 2,
+            "on_intervals": 0,
+            "left_out": [
+              {
+                "reason": "no_heart_rate",
+                "activities": 1,
+                "seconds": 3600
+              }
+            ],
+            "thin": true
+          },
+          {
+            "scope": "run",
+            "low": 4920,
+            "moderate": 300,
+            "high": 0,
+            "counted_seconds": 5220,
+            "of_seconds": 5400,
+            "shares": {
+              "low": 0.942529,
+              "moderate": 0.057471,
+              "high": 0.0
+            },
+            "activities": 2,
+            "on_intervals": 2,
+            "left_out": [],
+            "thin": false
+          }
+        ]
+      },
+      "planned": [],
+      "aim": null,
+      "no_aim": {
+        "case": "no_plan",
+        "sentence": "No plan was generated for this week, so it has no aim."
+      },
+      "four_weeks": {
+        "power_pace": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 64920,
+              "moderate": 2190,
+              "high": 2640,
+              "counted_seconds": 69750,
+              "of_seconds": 72000,
+              "shares": {
+                "low": 0.930753,
+                "moderate": 0.031398,
+                "high": 0.037849
+              },
+              "activities": 11,
+              "on_intervals": 5,
+              "left_out": [],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 50160,
+              "moderate": 1500,
+              "high": 2640,
+              "counted_seconds": 54300,
+              "of_seconds": 55800,
+              "shares": {
+                "low": 0.923757,
+                "moderate": 0.027624,
+                "high": 0.048619
+              },
+              "activities": 6,
+              "on_intervals": 0,
+              "left_out": [],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 14760,
+              "moderate": 690,
+              "high": 0,
+              "counted_seconds": 15450,
+              "of_seconds": 16200,
+              "shares": {
+                "low": 0.95534,
+                "moderate": 0.04466,
+                "high": 0.0
+              },
+              "activities": 5,
+              "on_intervals": 5,
+              "left_out": [],
+              "thin": false
+            }
+          ]
+        },
+        "heart_rate": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 62940,
+              "moderate": 3540,
+              "high": 600,
+              "counted_seconds": 67080,
+              "of_seconds": 72000,
+              "shares": {
+                "low": 0.938283,
+                "moderate": 0.052773,
+                "high": 0.008945
+              },
+              "activities": 10,
+              "on_intervals": 5,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 48840,
+              "moderate": 1980,
+              "high": 600,
+              "counted_seconds": 51420,
+              "of_seconds": 55800,
+              "shares": {
+                "low": 0.949825,
+                "moderate": 0.038506,
+                "high": 0.011669
+              },
+              "activities": 5,
+              "on_intervals": 0,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 14100,
+              "moderate": 1560,
+              "high": 0,
+              "counted_seconds": 15660,
+              "of_seconds": 16200,
+              "shares": {
+                "low": 0.900383,
+                "moderate": 0.099617,
+                "high": 0.0
+              },
+              "activities": 5,
+              "on_intervals": 5,
+              "left_out": [],
+              "thin": false
+            }
+          ]
+        },
+        "planned": [],
+        "aim": null,
+        "no_aim": {
+          "case": "not_one_aim",
+          "sentence": "These four weeks do not share one aim."
+        }
+      }
+    },
+    {
+      "first_day": "2026-11-16",
+      "last_day": "2026-11-22",
+      "under_way": false,
+      "other": {
+        "activities": 0,
+        "seconds": 0
+      },
+      "power_pace": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 14460,
+            "moderate": 480,
+            "high": 780,
+            "counted_seconds": 15720,
+            "of_seconds": 18900,
+            "shares": {
+              "low": 0.919847,
+              "moderate": 0.030534,
+              "high": 0.049618
+            },
+            "activities": 3,
+            "on_intervals": 0,
+            "left_out": [
+              {
+                "reason": "no_pace",
+                "activities": 1,
+                "seconds": 2700
+              }
+            ],
+            "thin": false
+          },
+          {
+            "scope": "bike",
+            "low": 14460,
+            "moderate": 480,
+            "high": 780,
+            "counted_seconds": 15720,
+            "of_seconds": 16200,
+            "shares": {
+              "low": 0.919847,
+              "moderate": 0.030534,
+              "high": 0.049618
+            },
+            "activities": 3,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "run",
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "counted_seconds": 0,
+            "of_seconds": 2700,
+            "shares": null,
+            "activities": 0,
+            "on_intervals": 0,
+            "left_out": [
+              {
+                "reason": "no_pace",
+                "activities": 1,
+                "seconds": 2700
+              }
+            ],
+            "thin": true
+          }
+        ]
+      },
+      "heart_rate": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 17490,
+            "moderate": 840,
+            "high": 60,
+            "counted_seconds": 18390,
+            "of_seconds": 18900,
+            "shares": {
+              "low": 0.95106,
+              "moderate": 0.045677,
+              "high": 0.003263
+            },
+            "activities": 4,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "bike",
+            "low": 15060,
+            "moderate": 660,
+            "high": 60,
+            "counted_seconds": 15780,
+            "of_seconds": 16200,
+            "shares": {
+              "low": 0.954373,
+              "moderate": 0.041825,
+              "high": 0.003802
+            },
+            "activities": 3,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "run",
+            "low": 2430,
+            "moderate": 180,
+            "high": 0,
+            "counted_seconds": 2610,
+            "of_seconds": 2700,
+            "shares": {
+              "low": 0.931034,
+              "moderate": 0.068966,
+              "high": 0.0
+            },
+            "activities": 1,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          }
+        ]
+      },
+      "planned": [
+        {
+          "scope": "all",
+          "low": 18180,
+          "moderate": 0,
+          "high": 1620,
+          "seconds": 19800,
+          "shares": {
+            "low": 0.918182,
+            "moderate": 0.0,
+            "high": 0.081818
+          }
+        },
+        {
+          "scope": "bike",
+          "low": 14580,
+          "moderate": 0,
+          "high": 1620,
+          "seconds": 16200,
+          "shares": {
+            "low": 0.9,
+            "moderate": 0.0,
+            "high": 0.1
+          }
+        },
+        {
+          "scope": "run",
+          "low": 3600,
+          "moderate": 0,
+          "high": 0,
+          "seconds": 3600,
+          "shares": {
+            "low": 1.0,
+            "moderate": 0.0,
+            "high": 0.0
+          }
+        }
+      ],
+      "aim": {
+        "zones": [
+          {
+            "zone": "low",
+            "target": 0.93,
+            "min": 0.85,
+            "max": 0.97
+          },
+          {
+            "zone": "moderate",
+            "target": 0.0,
+            "min": 0.0,
+            "max": 0.05
+          },
+          {
+            "zone": "high",
+            "target": 0.07,
+            "min": 0.03,
+            "max": 0.15
+          }
+        ],
+        "marks": [0.93, 0.93]
+      },
+      "no_aim": null,
+      "four_weeks": {
+        "power_pace": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 63180,
+              "moderate": 2130,
+              "high": 2700,
+              "counted_seconds": 68010,
+              "of_seconds": 72900,
+              "shares": {
+                "low": 0.928981,
+                "moderate": 0.031319,
+                "high": 0.0397
+              },
+              "activities": 12,
+              "on_intervals": 4,
+              "left_out": [
+                {
+                  "reason": "no_pace",
+                  "activities": 1,
+                  "seconds": 2700
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 51660,
+              "moderate": 1620,
+              "high": 2700,
+              "counted_seconds": 55980,
+              "of_seconds": 57600,
+              "shares": {
+                "low": 0.92283,
+                "moderate": 0.028939,
+                "high": 0.048232
+              },
+              "activities": 8,
+              "on_intervals": 0,
+              "left_out": [],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 11520,
+              "moderate": 510,
+              "high": 0,
+              "counted_seconds": 12030,
+              "of_seconds": 15300,
+              "shares": {
+                "low": 0.957606,
+                "moderate": 0.042394,
+                "high": 0.0
+              },
+              "activities": 4,
+              "on_intervals": 4,
+              "left_out": [
+                {
+                  "reason": "no_pace",
+                  "activities": 1,
+                  "seconds": 2700
+                }
+              ],
+              "thin": true
+            }
+          ]
+        },
+        "heart_rate": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 63870,
+              "moderate": 3420,
+              "high": 480,
+              "counted_seconds": 67770,
+              "of_seconds": 72900,
+              "shares": {
+                "low": 0.942452,
+                "moderate": 0.050465,
+                "high": 0.007083
+              },
+              "activities": 12,
+              "on_intervals": 4,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 50400,
+              "moderate": 2100,
+              "high": 480,
+              "counted_seconds": 52980,
+              "of_seconds": 57600,
+              "shares": {
+                "low": 0.951302,
+                "moderate": 0.039638,
+                "high": 0.00906
+              },
+              "activities": 7,
+              "on_intervals": 0,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 13470,
+              "moderate": 1320,
+              "high": 0,
+              "counted_seconds": 14790,
+              "of_seconds": 15300,
+              "shares": {
+                "low": 0.910751,
+                "moderate": 0.089249,
+                "high": 0.0
+              },
+              "activities": 5,
+              "on_intervals": 4,
+              "left_out": [],
+              "thin": false
+            }
+          ]
+        },
+        "planned": [
+          {
+            "scope": "all",
+            "low": 18180,
+            "moderate": 0,
+            "high": 1620,
+            "seconds": 19800,
+            "shares": {
+              "low": 0.918182,
+              "moderate": 0.0,
+              "high": 0.081818
+            }
+          },
+          {
+            "scope": "bike",
+            "low": 14580,
+            "moderate": 0,
+            "high": 1620,
+            "seconds": 16200,
+            "shares": {
+              "low": 0.9,
+              "moderate": 0.0,
+              "high": 0.1
+            }
+          },
+          {
+            "scope": "run",
+            "low": 3600,
+            "moderate": 0,
+            "high": 0,
+            "seconds": 3600,
+            "shares": {
+              "low": 1.0,
+              "moderate": 0.0,
+              "high": 0.0
+            }
+          }
+        ],
+        "aim": null,
+        "no_aim": {
+          "case": "not_one_aim",
+          "sentence": "These four weeks do not share one aim."
+        }
+      }
+    },
+    {
+      "first_day": "2026-11-23",
+      "last_day": "2026-11-29",
+      "under_way": true,
+      "other": {
+        "activities": 0,
+        "seconds": 0
+      },
+      "power_pace": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "counted_seconds": 0,
+            "of_seconds": 3600,
+            "shares": null,
+            "activities": 0,
+            "on_intervals": 0,
+            "left_out": [
+              {
+                "reason": "no_power",
+                "activities": 1,
+                "seconds": 3600
+              }
+            ],
+            "thin": true
+          },
+          {
+            "scope": "bike",
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "counted_seconds": 0,
+            "of_seconds": 3600,
+            "shares": null,
+            "activities": 0,
+            "on_intervals": 0,
+            "left_out": [
+              {
+                "reason": "no_power",
+                "activities": 1,
+                "seconds": 3600
+              }
+            ],
+            "thin": true
+          },
+          {
+            "scope": "run",
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "counted_seconds": 0,
+            "of_seconds": 0,
+            "shares": null,
+            "activities": 0,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          }
+        ]
+      },
+      "heart_rate": {
+        "scopes": [
+          {
+            "scope": "all",
+            "low": 3360,
+            "moderate": 120,
+            "high": 0,
+            "counted_seconds": 3480,
+            "of_seconds": 3600,
+            "shares": {
+              "low": 0.965517,
+              "moderate": 0.034483,
+              "high": 0.0
+            },
+            "activities": 1,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "bike",
+            "low": 3360,
+            "moderate": 120,
+            "high": 0,
+            "counted_seconds": 3480,
+            "of_seconds": 3600,
+            "shares": {
+              "low": 0.965517,
+              "moderate": 0.034483,
+              "high": 0.0
+            },
+            "activities": 1,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          },
+          {
+            "scope": "run",
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "counted_seconds": 0,
+            "of_seconds": 0,
+            "shares": null,
+            "activities": 0,
+            "on_intervals": 0,
+            "left_out": [],
+            "thin": false
+          }
+        ]
+      },
+      "planned": [
+        {
+          "scope": "all",
+          "low": 20340,
+          "moderate": 0,
+          "high": 1260,
+          "seconds": 21600,
+          "shares": {
+            "low": 0.941667,
+            "moderate": 0.0,
+            "high": 0.058333
+          }
+        },
+        {
+          "scope": "bike",
+          "low": 16740,
+          "moderate": 0,
+          "high": 1260,
+          "seconds": 18000,
+          "shares": {
+            "low": 0.93,
+            "moderate": 0.0,
+            "high": 0.07
+          }
+        },
+        {
+          "scope": "run",
+          "low": 3600,
+          "moderate": 0,
+          "high": 0,
+          "seconds": 3600,
+          "shares": {
+            "low": 1.0,
+            "moderate": 0.0,
+            "high": 0.0
+          }
+        }
+      ],
+      "aim": {
+        "zones": [
+          {
+            "zone": "low",
+            "target": 0.93,
+            "min": 0.85,
+            "max": 0.97
+          },
+          {
+            "zone": "moderate",
+            "target": 0.0,
+            "min": 0.0,
+            "max": 0.05
+          },
+          {
+            "zone": "high",
+            "target": 0.07,
+            "min": 0.03,
+            "max": 0.15
+          }
+        ],
+        "marks": [0.93, 0.93]
+      },
+      "no_aim": null,
+      "four_weeks": {
+        "power_pace": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 46980,
+              "moderate": 1590,
+              "high": 1980,
+              "counted_seconds": 50550,
+              "of_seconds": 58500,
+              "shares": {
+                "low": 0.929377,
+                "moderate": 0.031454,
+                "high": 0.039169
+              },
+              "activities": 10,
+              "on_intervals": 3,
+              "left_out": [
+                {
+                  "reason": "no_power",
+                  "activities": 1,
+                  "seconds": 3600
+                },
+                {
+                  "reason": "no_pace",
+                  "activities": 1,
+                  "seconds": 2700
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 38700,
+              "moderate": 1260,
+              "high": 1980,
+              "counted_seconds": 41940,
+              "of_seconds": 46800,
+              "shares": {
+                "low": 0.922747,
+                "moderate": 0.030043,
+                "high": 0.04721
+              },
+              "activities": 7,
+              "on_intervals": 0,
+              "left_out": [
+                {
+                  "reason": "no_power",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 8280,
+              "moderate": 330,
+              "high": 0,
+              "counted_seconds": 8610,
+              "of_seconds": 11700,
+              "shares": {
+                "low": 0.961672,
+                "moderate": 0.038328,
+                "high": 0.0
+              },
+              "activities": 3,
+              "on_intervals": 3,
+              "left_out": [
+                {
+                  "reason": "no_pace",
+                  "activities": 1,
+                  "seconds": 2700
+                }
+              ],
+              "thin": true
+            }
+          ]
+        },
+        "heart_rate": {
+          "scopes": [
+            {
+              "scope": "all",
+              "low": 50670,
+              "moderate": 2580,
+              "high": 300,
+              "counted_seconds": 53550,
+              "of_seconds": 58500,
+              "shares": {
+                "low": 0.946218,
+                "moderate": 0.048179,
+                "high": 0.005602
+              },
+              "activities": 11,
+              "on_intervals": 3,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "bike",
+              "low": 40260,
+              "moderate": 1680,
+              "high": 300,
+              "counted_seconds": 42240,
+              "of_seconds": 46800,
+              "shares": {
+                "low": 0.953125,
+                "moderate": 0.039773,
+                "high": 0.007102
+              },
+              "activities": 7,
+              "on_intervals": 0,
+              "left_out": [
+                {
+                  "reason": "no_heart_rate",
+                  "activities": 1,
+                  "seconds": 3600
+                }
+              ],
+              "thin": false
+            },
+            {
+              "scope": "run",
+              "low": 10410,
+              "moderate": 900,
+              "high": 0,
+              "counted_seconds": 11310,
+              "of_seconds": 11700,
+              "shares": {
+                "low": 0.920424,
+                "moderate": 0.079576,
+                "high": 0.0
+              },
+              "activities": 4,
+              "on_intervals": 3,
+              "left_out": [],
+              "thin": false
+            }
+          ]
+        },
+        "planned": [
+          {
+            "scope": "all",
+            "low": 38520,
+            "moderate": 0,
+            "high": 2880,
+            "seconds": 41400,
+            "shares": {
+              "low": 0.930435,
+              "moderate": 0.0,
+              "high": 0.069565
+            }
+          },
+          {
+            "scope": "bike",
+            "low": 31320,
+            "moderate": 0,
+            "high": 2880,
+            "seconds": 34200,
+            "shares": {
+              "low": 0.915789,
+              "moderate": 0.0,
+              "high": 0.084211
+            }
+          },
+          {
+            "scope": "run",
+            "low": 7200,
+            "moderate": 0,
+            "high": 0,
+            "seconds": 7200,
+            "shares": {
+              "low": 1.0,
+              "moderate": 0.0,
+              "high": 0.0
+            }
+          }
+        ],
+        "aim": null,
+        "no_aim": {
+          "case": "not_one_aim",
+          "sentence": "These four weeks do not share one aim."
+        }
+      }
+    }
+  ]
+}

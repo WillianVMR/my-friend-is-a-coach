@@ -430,6 +430,148 @@ export interface Compliance {
   weeks: ComplianceWeek[]
 }
 
+/** One of the three sports a plan can hold, which have thresholds of their own. */
+export type ZonedSport = 'bike' | 'run' | 'swim'
+
+/** The three sports together, or one alone. */
+export type DistributionScopeName = 'all' | ZonedSport
+
+/** Each zone's part of the time, as fractions. */
+export interface DistributionShares {
+  low: number
+  moderate: number
+  high: number
+}
+
+/** Why a way of counting leaves an activity out. */
+export type LeftOutReason =
+  | 'no_power'
+  | 'no_pace'
+  | 'no_laps'
+  | 'no_heart_rate'
+  | 'no_threshold'
+  | 'not_worked_out'
+  | 'nothing_counted'
+
+export interface DistributionLeftOut {
+  reason: LeftOutReason
+  activities: number
+  seconds: number
+}
+
+/** What one way of counting gives of all three sports together, or of one. */
+export interface DistributionScope {
+  scope: DistributionScopeName
+  /** Whole seconds in each zone. */
+  low: number
+  moderate: number
+  high: number
+  /** The three added up. */
+  counted_seconds: number
+  /** The time of every activity of the scope, counted this way or not. */
+  of_seconds: number
+  /** Null when nothing was counted. */
+  shares: DistributionShares | null
+  /** The activities counted. */
+  activities: number
+  /** Those of them read against the thresholds of Intervals.icu. */
+  on_intervals: number
+  /** Only the reasons that left an activity out, always in the same order. */
+  left_out: DistributionLeftOut[]
+  /** Too little of the time was counted to read the shares by. */
+  thin: boolean
+}
+
+export interface DistributionView {
+  /** `all`, then the answer's `sports` in that order, zeros included. */
+  scopes: DistributionScope[]
+}
+
+/** The planned seconds in each zone of a generated week's sessions that stand. */
+export interface PlannedScope {
+  scope: DistributionScopeName
+  low: number
+  moderate: number
+  high: number
+  seconds: number
+  shares: DistributionShares
+}
+
+/** What the methodology sets for the three sports together. Nothing is judged by it. */
+export interface DistributionAim {
+  /** Low, moderate, high: fractions of the week's time. */
+  zones: {
+    zone: 'low' | 'moderate' | 'high'
+    target: number
+    min: number
+    max: number
+  }[]
+  /** The two places where the aim's split falls on a bar of shares. */
+  marks: number[]
+}
+
+/** A week and the three before it, added up. */
+export interface FourWeekDistribution {
+  power_pace: DistributionView
+  heart_rate: DistributionView
+  planned: PlannedScope[]
+  /** The one aim the four weeks share. Exactly one of this and `no_aim` is null. */
+  aim: DistributionAim | null
+  no_aim: { case: 'not_one_aim'; sentence: string } | null
+}
+
+export interface DistributionWeek {
+  first_day: string
+  last_day: string
+  /** The week that holds today. */
+  under_way: boolean
+  /** The activities of any other sport, which neither way counts. */
+  other: { activities: number; seconds: number }
+  /** The two ways of counting the same activities, never added together. */
+  power_pace: DistributionView
+  heart_rate: DistributionView
+  /**
+   * Beside `power_pace` alone, and so is the aim. Only the scopes with planned time, a
+   * sport that is not in the answer's `sports` included; empty when there are none.
+   */
+  planned: PlannedScope[]
+  /** Of `all` alone. Exactly one of this and `no_aim` is null. */
+  aim: DistributionAim | null
+  no_aim: { case: 'no_plan' | 'changed' | 'gone'; sentence: string } | null
+  four_weeks: FourWeekDistribution
+}
+
+/** Where the zones meet, for the screen to say. */
+export interface ZoneBoundaries {
+  /** Fractions of FTP, and of threshold speed: a value on one is in the zone below it. */
+  ftp_low_up_to: number
+  ftp_moderate_up_to: number
+  pace_low_up_to: number
+  pace_moderate_up_to: number
+  /** Fractions of LTHR: a value on one is in the zone above it. */
+  lthr_low_under: number
+  lthr_moderate_under: number
+  /** Seconds per 100 m from the CSS pace, a larger one slower. */
+  css_low_above_seconds: number
+  css_high_under_seconds: number
+}
+
+/** The time of each week in the three zones, beside what was planned and its aim. */
+export interface Distribution {
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /**
+   * The sports of the three with an activity in any week read, those before the first
+   * week answered included.
+   */
+  sports: ZonedSport[]
+  boundaries: ZoneBoundaries
+  /** Why no plan and no aim stand beside `heart_rate`. */
+  heart_rate_no_aim: string
+  /** Oldest first. */
+  weeks: DistributionWeek[]
+}
+
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
 export interface SyncCounts {
   activities_created: number
