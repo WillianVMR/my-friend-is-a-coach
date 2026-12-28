@@ -27768,8 +27768,12 @@ PostgreSQL 18; ruff, format and mypy (757 source files); the frontend's 2,508 te
 format, type check and build. The checker looked at the section in the mock at desktop width in
 English and at phone width in Portuguese and English, by power and pace and by heart rate; the
 table, a sport alone, 26 weeks and a week with nothing counted were not looked at, and tests hold
-them. Not run: any command against real training, and the real-call check of the coach, since
-no tool, schema or prompt changed.
+them. Step 6 of the languages (pull request 124) merged as this one was opened, and `main` was
+merged in again: on that head (`9b2e9a4e`) the checker ran the tests of the backend files this
+change touches and `tests/words`, 1,374 passed, the same with no database reachable, ruff, format
+and mypy (761 source files), and the frontend's 2,598 tests, lint, format, type check and build;
+the whole backend suite was not run again on it. Not run: any command against real training,
+and the real-call check of the coach, since no tool, schema or prompt changed.
 
 ### The page of an activity
 
