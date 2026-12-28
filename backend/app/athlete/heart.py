@@ -43,6 +43,28 @@ MIN_HEART_RATE = 30.0
 _SCALE = 0.64
 
 
+def counted_seconds(
+    times: Sequence[float], distance: Sequence[float] | None, n: int
+) -> list[float]:
+    """The seconds each of the first `n` samples stands for: its step, 0 where it does not count.
+
+    The one rule of which seconds of a recording count, read by the time at each heart
+    rate, at each power and at each speed (`zone_time.py`), so they cover the same
+    seconds. `n` is at most the number of times.
+
+    - A sample's step is the time to the next of these samples with a time, at most
+      `MAX_STEP_SECONDS`; the last one, one without a time, and one followed by a step
+      back have none.
+    - With a distance, a sample that did not move counts nothing: only the first sample
+      and one whose distance rose above the last distance seen before it do.
+    """
+    steps = _steps(times[:n])
+    if distance is None:
+        return steps
+    moving = _moving(distance, len(steps))
+    return [step if moved else 0.0 for step, moved in zip(steps, moving, strict=True)]
+
+
 def time_at_heart_rate(
     times: Sequence[float], heart: Sequence[float], distance: Sequence[float] | None
 ) -> list[float]:
@@ -68,20 +90,19 @@ def time_at_heart_rate(
     - A heart rate is put at its nearest whole beat, a half going up.
     """
     n = min(len(times), len(heart))
-    steps = _steps(times[:n])
-    moving = [True] * n if distance is None else _moving(distance, n)
+    counted = counted_seconds(times, distance, n)
 
     seconds: list[float] = []
     for i in range(n):
         rate = heart[i]
-        if steps[i] <= 0 or not moving[i]:
+        if counted[i] <= 0:
             continue
         if not math.isfinite(rate) or rate < MIN_HEART_RATE:
             continue
         beat = math.floor(rate + 0.5)
         if beat >= len(seconds):
             seconds.extend([0.0] * (beat + 1 - len(seconds)))
-        seconds[beat] += steps[i]
+        seconds[beat] += counted[i]
     return seconds
 
 

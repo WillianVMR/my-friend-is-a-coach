@@ -1210,6 +1210,18 @@ class Activity(Base):
     # worked out from it. Empty means not worked out yet or no heart-rate
     # stream; no time at any heart rate is an empty list, not empty.
     hr_time: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # The seconds at each whole watt, from 0 to the highest with time
+    # (`app.athlete.zone_time.time_at_power`), packed by
+    # `app.ingestion.encoding.encode_samples`. Filled by the pass from the
+    # streams (`app.athlete.compute`) for a ride with measured power. Empty
+    # means not worked out yet or nothing to work it out from; no time at any
+    # power is an empty list, not empty. Nothing reads it yet.
+    power_time: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # The seconds at each hundredth of a metre per second, from 0 to the
+    # fastest with time (`app.athlete.zone_time.time_at_speed`), a run's
+    # outdoors worth its slope. Packed, filled and empty as `power_time`, for a
+    # run with a speed stream. Nothing reads it yet.
+    speed_time: Mapped[bytes | None] = mapped_column(LargeBinary)
     # Our grade factor of a run (spec 8.3): the distance it would have covered on
     # the flat for the same cost, over the distance it covered
     # (`app.athlete.grade`). Filled by the pass from the streams
