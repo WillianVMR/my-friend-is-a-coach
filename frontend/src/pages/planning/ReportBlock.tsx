@@ -11,36 +11,34 @@ import { ApiError } from '../../api/http'
 import type {
   AdaptationPlanning,
   AdaptationReport,
+  ReportCarried,
   ReportChange,
   ReportSession,
   ReportUnplanned,
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
-import {
-  formatDateTime,
-  formatDay,
-  formatDayOfWeek,
-  formatDays,
-  formatDuration,
-  formatNumber,
-  formatWatts,
-  formatWeekdayAndDay,
-} from '../../format'
+import { formatDayOfWeek, formatDuration } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import type { WordsOf } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import { ratioWords } from '../calendar/match'
 import { ReadinessLine } from '../calendar/Readiness'
+import { sharedCalendarWords } from '../calendar/sharedCalendarWords'
 import { useWide } from '../calendar/useWide'
 import { type SectionId } from '../settings/sections'
-import { written } from '../settings/thresholdWords'
 import styles from './planning.module.css'
 import { SECTIONS, sectionName } from './sections'
 import own from './report.module.css'
 import {
-  classWords,
-  LOAD_UNJUDGED_WORDS,
-  LOAD_VERDICT_WORDS,
-  levelsInWords,
-} from './reportWords'
-import { SESSION_SPORTS } from './words'
+  doneLineWords,
+  loadLineWords,
+  loadUnjudgedWords,
+  loadVerdictWords,
+  reportBlockWords,
+  unplannedLineWords,
+} from './reportBlockWords'
+import { classWords, levelsInWordsNow } from './reportWords'
+import { sessionSportWords } from './sessionWords'
 
 type Writing =
   { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; error: unknown }
@@ -89,6 +87,7 @@ export function ReportBlock() {
 }
 
 function Shown({ planning }: { planning: AdaptationPlanning }) {
+  const words = useWords(reportBlockWords)
   const { report, nothing, next } = planning
   return (
     <>
@@ -106,13 +105,13 @@ function Shown({ planning }: { planning: AdaptationPlanning }) {
       </div>
       {report !== null ? (
         <WriteAgain
-          written={`Written ${formatDateTime(report.made_at)}.`}
-          label="Write it again now"
+          written={words.writtenOn(report.made_at)}
+          label={words.writeAgain}
         />
       ) : (
         // Only a week generated and not reported on can have its report written.
         nothing?.case === 'not_written' && (
-          <WriteAgain written={null} label="Write it now" />
+          <WriteAgain written={null} label={words.write} />
         )
       )}
     </>
@@ -120,16 +119,17 @@ function Shown({ planning }: { planning: AdaptationPlanning }) {
 }
 
 function Report({ report }: { report: AdaptationReport }) {
+  const words = useWords(reportBlockWords)
   const wide = useWide()
   return (
     <>
       <p className={styles.says}>
-        The week of {formatDays(report.week_start, report.week_end)}.
+        {words.weekOf(report.week_start, report.week_end)}
       </p>
       <LoadLine report={report} />
       {/* A week's sessions fold on a phone, and stand open on a wide screen. */}
       <details className={own.week} open={wide}>
-        <summary className={own.summary}>Planned and done</summary>
+        <summary className={own.summary}>{words.plannedAndDone}</summary>
         <ul className={own.sessions}>
           {report.sessions.map((one) => (
             <SessionLine key={one.id} session={one} />
@@ -137,7 +137,7 @@ function Report({ report }: { report: AdaptationReport }) {
         </ul>
         {report.unplanned.length > 0 && (
           <>
-            <h3 className={own.subheading}>Not planned</h3>
+            <h3 className={own.subheading}>{words.notPlanned}</h3>
             <ul className={own.sessions}>
               {report.unplanned.map((one) => (
                 <UnplannedLine key={one.id} activity={one} />
@@ -146,7 +146,7 @@ function Report({ report }: { report: AdaptationReport }) {
           </>
         )}
       </details>
-      <h3 className={own.subheading}>Changes for next week</h3>
+      <h3 className={own.subheading}>{words.nextWeek}</h3>
       <ul className={own.changes}>
         {report.changes.map((one) => (
           <ChangeLine key={changeKey(one)} change={one} />
@@ -162,80 +162,119 @@ function Report({ report }: { report: AdaptationReport }) {
 
 /** The week's load done against its target, the server's ratio, and its verdict in words. */
 function LoadLine({ report }: { report: AdaptationReport }) {
+  const words = useWords(loadLineWords)
+  const verdicts = useWords(loadVerdictWords)
+  const unjudgeds = useWords(loadUnjudgedWords)
   const { target, done, ratio, verdict, unjudged } = report.load
   const percent = ratioWords(ratio)
   return (
     <p className={styles.says}>
-      <span className={own.name}>Load</span>{' '}
-      {done === null ? 'Not known yet' : formatNumber(done)}
-      {target !== null && ` of a target of ${formatNumber(target)}`}
-      {percent !== null && `, ${percent}`}.{' '}
+      {done === null
+        ? target === null
+          ? words.unknown()
+          : words.unknownOfTarget(target)
+        : target === null
+          ? words.alone(done)
+          : percent === null
+            ? words.ofTargetAlone(done, target)
+            : words.ofTarget(done, target, percent)}{' '}
       <strong>
         {verdict !== null
-          ? LOAD_VERDICT_WORDS[verdict]
-          : unjudged !== null && LOAD_UNJUDGED_WORDS[unjudged]}
+          ? verdicts[verdict]
+          : unjudged !== null && unjudgeds[unjudged]}
       </strong>
     </p>
   )
 }
 
-/** "of 1 h planned, 101.7%": the planned number, and the server's ratio when it gave one. */
-function ofPlanned(planned: string, ratio: number | null): string {
-  const percent = ratioWords(ratio)
-  return `of ${planned} planned${percent === null ? '' : `, ${percent}`}`
-}
-
 function SessionLine({ session }: { session: ReportSession }) {
+  const { keySession } = useWords(sharedCalendarWords)
   const { done } = session
   return (
     <li className={own.session}>
       <span>
         {formatDayOfWeek(session.day)}, {session.start}{' '}
         <Link to={`/calendar/planned/${session.id}`}>{session.title}</Link>
-        {session.key && <span className={own.mark}>Key session</span>}
+        {session.key && <span className={own.mark}>{keySession}</span>}
       </span>{' '}
       <strong>{classWords(session.kind, done !== null)}</strong>
       {done !== null && (
         <span className={own.done}>
-          <Link to={`/calendar/activity/${done.id}`}>
-            The activity of {formatWeekdayAndDay(done.day)}
-          </Link>
-          {done.adjacent && ', not on the day it was planned for'}:{' '}
-          {done.seconds === null
-            ? 'time not recorded'
-            : `${formatDuration(done.seconds)} ${ofPlanned(formatDuration(session.seconds), done.time_ratio)}`}
-          ;{' '}
-          {done.load === null
-            ? 'no load'
-            : `load ${formatNumber(done.load)} ${ofPlanned(formatNumber(session.load), done.load_ratio)}`}
-          .
+          <DoneLine session={session} done={done} />
         </span>
       )}
     </li>
   )
 }
 
+/** The activity that carried a session out, its time and its load, each beside the planned one with the server's ratio. */
+function DoneLine({
+  session,
+  done,
+}: {
+  session: ReportSession
+  done: ReportCarried
+}) {
+  const words = useWords(doneLineWords)
+  const link = (
+    <Link to={`/calendar/activity/${done.id}`}>
+      {words.activityOf(done.day)}
+    </Link>
+  )
+  return words.line(
+    done.adjacent ? words.onAnotherDay(link) : link,
+    timeDone(session, done, words),
+    loadDone(session, done, words),
+  )
+}
+
+type DoneLineWords = WordsOf<typeof doneLineWords.en>
+
+function timeDone(
+  session: ReportSession,
+  done: ReportCarried,
+  words: DoneLineWords,
+): string {
+  if (done.seconds === null) return words.noTime
+  const time = formatDuration(done.seconds)
+  const planned = formatDuration(session.seconds)
+  const percent = ratioWords(done.time_ratio)
+  return percent === null
+    ? words.timeOfAlone(time, planned)
+    : words.timeOf(time, planned, percent)
+}
+
+function loadDone(
+  session: ReportSession,
+  done: ReportCarried,
+  words: DoneLineWords,
+): string {
+  if (done.load === null) return words.noLoad
+  const percent = ratioWords(done.load_ratio)
+  return percent === null
+    ? words.loadOfAlone(done.load, session.load)
+    : words.loadOf(done.load, session.load, percent)
+}
+
 function UnplannedLine({ activity }: { activity: ReportUnplanned }) {
-  const sport =
-    SESSION_SPORTS[activity.sport as keyof typeof SESSION_SPORTS] ??
-    activity.sport
+  const words = useWords(unplannedLineWords)
+  const sports = useWords(sessionSportWords)
+  const { seconds, load } = activity
   return (
     <li className={own.session}>
       <span>
         {formatDayOfWeek(activity.day)}{' '}
-        <Link to={`/calendar/activity/${activity.id}`}>{sport}</Link>
+        <Link to={`/calendar/activity/${activity.id}`}>
+          {sports[activity.sport as keyof typeof sports] ?? activity.sport}
+        </Link>
       </span>
-      {(activity.seconds !== null || activity.load !== null) && (
+      {(seconds !== null || load !== null) && (
         <span className={own.done}>
-          {[
-            activity.seconds === null ? null : formatDuration(activity.seconds),
-            activity.load === null
-              ? null
-              : `load ${formatNumber(activity.load)}`,
-          ]
-            .filter((part) => part !== null)
-            .join(', ')}
-          .
+          {seconds === null
+            ? load !== null && words.loadAlone(load)
+            : load === null
+              ? words.timeAlone(formatDuration(seconds))
+              : words.timeAndLoad(formatDuration(seconds), load)}
         </span>
       )}
     </li>
@@ -247,14 +286,13 @@ const changeKey = (change: ReportChange) =>
 
 /** A change for the next week: what it is, with its numbers, then its rule's sentence as sent. */
 function ChangeLine({ change }: { change: ReportChange }) {
+  const words = useWords(reportBlockWords)
   switch (change.part) {
     case 'basis':
       return (
         <li>
           <span className={own.what}>
-            Next week&apos;s load starts from{' '}
-            {formatNumber(change.reference_load)}, the load of the week of{' '}
-            {formatDay(change.reference_monday)}.
+            {words.basis(change.reference_load, change.reference_monday)}
           </span>{' '}
           {change.sentence}
         </li>
@@ -262,12 +300,9 @@ function ChangeLine({ change }: { change: ReportChange }) {
     case 'template':
       return (
         <li>
-          <span className={own.what}>{levelsInWords(change)}</span>{' '}
+          <span className={own.what}>{levelsInWordsNow(change)}</span>{' '}
           {change.rule !== 'at_top' && (
-            <>
-              Sessions that count towards the next level: {change.counted} of{' '}
-              {change.needed}.{' '}
-            </>
+            <>{words.counted(change.counted, change.needed)} </>
           )}
           {change.sentence}
         </li>
@@ -276,8 +311,7 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            FTP proposed: {formatWatts(change.value)}, in force{' '}
-            {formatWatts(change.in_force)}.
+            {words.ftpProposed(change.value, change.in_force)}
           </span>{' '}
           {change.sentence} <InSettings />
         </li>
@@ -286,8 +320,7 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            Threshold pace proposed: {written('threshold_pace', change.value)},
-            in force {written('threshold_pace', change.in_force)}.
+            {words.paceProposed(change.value, change.in_force)}
           </span>{' '}
           {change.sentence} <InSettings />
         </li>
@@ -296,8 +329,7 @@ function ChangeLine({ change }: { change: ReportChange }) {
       return (
         <li>
           <span className={own.what}>
-            CSS proposed: {written('css', change.value)}, in force{' '}
-            {written('css', change.in_force)}.
+            {words.cssProposed(change.value, change.in_force)}
           </span>{' '}
           {change.sentence} <InSettings />
         </li>
@@ -307,10 +339,12 @@ function ChangeLine({ change }: { change: ReportChange }) {
 
 /** A proposal's way to the thresholds in Settings, where only the athlete confirms one. */
 function InSettings() {
+  const words = useWords(reportBlockWords)
+  const { settings } = useWords(frameWords)
   return (
     <>
       <Link to={`/settings#${'thresholds' satisfies SectionId}`}>
-        Look at it in Settings
+        {words.lookAtIt(settings)}
       </Link>
       .
     </>
@@ -329,6 +363,7 @@ function WriteAgain({
   written: string | null
   label: string
 }) {
+  const words = useWords(reportBlockWords)
   const client = useQueryClient()
   const [state, setState] = useState<Writing>({ phase: 'idle' })
 
@@ -358,7 +393,7 @@ function WriteAgain({
         disabled={state.phase === 'sending'}
         onClick={() => void write()}
       >
-        {state.phase === 'sending' ? 'Writing…' : label}
+        {state.phase === 'sending' ? words.writing : label}
       </button>
       {state.phase === 'failed' && (
         <p role="alert" className={styles.failure}>

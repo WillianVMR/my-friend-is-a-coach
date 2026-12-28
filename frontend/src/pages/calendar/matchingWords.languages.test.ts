@@ -40,7 +40,7 @@ it.each([
   },
 )
 
-it('keeps the names the weekly report reads in English, whatever is spoken', () => {
+it('keeps the names of `match.ts` in English, whatever is spoken', () => {
   speaking('pt')
   expect(MATCH_WORDS).toEqual({
     done_as_planned: 'Done as planned',

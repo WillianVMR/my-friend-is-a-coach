@@ -2,8 +2,7 @@ import { catalog } from '../../words/catalog'
 
 /**
  * What a planned session and the activity that carried it out are called.
- * `match.ts` reads these; it also keeps their English under the names the
- * weekly report reads.
+ * `match.ts` reads these; it also keeps their English under names of its own.
  */
 
 /** The class of a pair, by the server's code; `none` is a pair with no ratio to judge by. */
