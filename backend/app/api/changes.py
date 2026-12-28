@@ -89,7 +89,7 @@ class ChangeEntry(BaseModel):
     # Why, as stored with it: the coach's reason for its draft, or the engine's rule's
     # fixed sentence; null for the athlete's own change and for a change stored before
     # reasons were (step 8 of stage 4).
-    why: str | None
+    why: Sentence | None
     # The commands' own `type`s, in the order they were sent.
     kinds: list[str]
     # For a revert, the change it reverts; null for any other change.

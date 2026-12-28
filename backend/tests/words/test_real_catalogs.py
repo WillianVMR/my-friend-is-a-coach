@@ -81,11 +81,12 @@ def test_the_rules_of_the_outline_have_no_words_and_nothing_says_them() -> None:
     assert asks == []
 
 
-def test_the_rest_of_planning_says_27_sentences_each_an_entry_of_its_own() -> None:
+def test_the_rest_of_planning_says_49_sentences_each_an_entry_of_its_own() -> None:
     """Each is an entry to the letter, its last stop included, and none from a template."""
     fixed = {one.en for one in ENTRIES if not one.is_template}
 
     assert len(planning_rest.EDITOR) == 27
+    assert len(planning_rest.ADAPT) == 22
     assert set(planning_rest.SENTENCES) <= fixed
 
 

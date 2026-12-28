@@ -5,6 +5,8 @@ Built from the application's own tables, so that a new case of one is listed her
 until it has words, unless it is named below as one with none.
 """
 
+from app.adaptation import inweek
+from app.api import adapt_week
 from app.editing import commands, store
 
 # The cases of a command that no route says: the builder's own sentence, or the coach's
@@ -22,4 +24,12 @@ EDITOR = (
     store.NOT_AS_PREVIEWED,
 )
 
-SENTENCES = (*EDITOR,)
+ADAPT = (
+    *inweek.CHANGE_SENTENCES.values(),
+    *inweek.NOTE_SENTENCES.values(),
+    inweek.NOTHING,
+    inweek.AGAIN,
+    adapt_week.NOT_THIS_WEEK,
+)
+
+SENTENCES = (*EDITOR, *ADAPT)
