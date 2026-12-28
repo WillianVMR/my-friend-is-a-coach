@@ -554,8 +554,9 @@ both sides on every push.
 - A pace is text on the way in (`4:05`) and seconds when stored and answered:
   whole seconds per kilometre for a threshold pace, seconds per 100 m for a CSS,
   whole or half. Reading a text into seconds is `app/athlete/pace.py`'s alone;
-  the frontend formats seconds into a pace (`formatPace`) and never reads a text
-  into a number (D1, D2). `held_at_intervals` reads Intervals.icu's threshold pace
+  it takes a decimal point whatever the language. The frontend formats seconds into a
+  pace (`formatPace`, `formatPaceForRequest`) and never reads a text into a number (D1,
+  D2). `held_at_intervals` reads Intervals.icu's threshold pace
   as a speed in metres per second, a unit settled for the swim on 2026-12-07 and
   still **Verify** for the run (spec 7.1, R49), leaves out a pace outside its
   bounds, and offers the swim's LTHR and maximum heart rate from the swims' group.
@@ -1925,6 +1926,12 @@ both sides on every push.
   a sentence the report stores for a translation's sake: `same_report` compares it (R437).
 - `ChangeEntry.why` is a `Sentence` that may hold the coach's free text: it is worded when
   it is exactly an entry's English, and stays as written otherwise (R541).
+- A sentence the code builds from its own tables, like a threshold's bounds, is a fixed
+  entry all the same: the step's list produces it by calling the code
+  (`tests/words/settings_one.py`), so a changed bound fails until its entry follows (R577).
+- A stored text that may hold technical English (`SyncStatus.last_error`) is typed
+  `Sentence`, and what no catalog knows leaves as stored (R567). A screen shows it after a
+  colon or at the end of a sentence, never inside a clause.
 - A translation never changes a number or a verdict, and never carries a number of its
   own. The loader refuses an entry whose digits differ from the English.
 - Translate with the terms of `docs/glossary.md`; a term changed there is changed in
@@ -2149,8 +2156,11 @@ both sides on every push.
     read with `useWords`, or `wordsNow` outside a component.
   - A formatter never names a locale: it asks `inEachLanguage` (`intl.ts`). Do not
     keep a formatted text or a word in a module's constant: it would keep its language.
-  - `formatPace` keeps its point in every language until typed numbers follow the
-    language, in the step of Settings (R441).
+  - `formatPace` shows a pace with the language's decimal mark and is for the screen;
+    `formatPaceForRequest` always writes a point. A typed decimal crosses the API in one
+    form, with a point: a field is filled by `asTyped` and sent by `asSent`
+    (`src/words/typed.ts`), and nothing judges it here. Only the CSS and a marker goal's
+    pace do so until step 8 of the languages (R569).
   - Every request carries `Accept-Language`, from `src/api/http.ts`; send none around it.
   - An account's language is saved through `useAccount().saveLanguage`, which also
     speaks it. A change mounts the tree again, and the login's query client goes with it;
@@ -2164,7 +2174,8 @@ both sides on every push.
     component renders. A React key is a code, never a word.
   - A sentence is one entry, never joined from pieces by code. A list in it goes through
     `listOf` and a count through `plural`, in English too, but for an English entry that an
-    English export reads: it uses neither, since both follow the language spoken. One
+    English export reads: it uses neither, since both follow the language spoken. `countOf`
+    is English only: a worded part does not use it. One
     English word with two uses is two entries: in the history a kind of change agrees with
     the session ("Movido"), and the mark "Reverted" names the change. The report's line of
     what was done is three whole clauses and an entry that orders them (`doneLineWords` in
@@ -2181,9 +2192,12 @@ both sides on every push.
     read when `ViolationList` and `Rules` render, so they are worded wherever they stand.
     The day and time before a rule are an entry of it, never joined by code. Its "New" and
     "None." agree with a rule: do not use them for another thing.
-  - The editor's words for a window (`windowWords`) and the preview's names of the
-    thresholds (`snapshotThresholdWords`) are its own until Settings is worded, which must
-    bring them together with its own (R545).
+  - A threshold is named by the catalogs of `src/pages/settings/thresholdWords.ts`, by
+    sport and kind (`thresholdKey`), in the form its place needs: never a possessive or an
+    article built by code. The English exports there stay while Statistics, the goal and
+    the marker goal's form read them (R572).
+  - The editor's words for a window (`windowWords`) are its own until step 8 of the
+    languages, which must bring them together with those of Settings (R545).
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
@@ -2654,8 +2668,8 @@ both sides on every push.
   Statistics screen, the Calendar and the pages of activities. How
   many loads changed is the server's `loads_changed`, said inside the
   announcement of "Confirmed."; the screen counts nothing itself.
-- The sections of Settings are listed once, in `src/pages/settings/sections.ts`:
-  the links under the title come from it, and `useArrival`
+- The sections of Settings are listed once, by id, in `src/pages/settings/sections.ts`:
+  the links under the title come from it, a name is `sectionName(id)`, and `useArrival`
   (`src/components/arrival.ts`) brings
   the section an address names (`/settings#goal`) into view and focuses its
   heading once nothing is still being fetched. It acts when the page is opened,
