@@ -113,6 +113,7 @@ def test_the_two_views_never_share_time() -> None:
 
 
 def test_each_reason_is_counted_with_its_time_in_the_fixed_order() -> None:
+    assert REASONS[0] == "no_recording"
     in_view = [reason for reason in REASONS if reason != "no_heart_rate"]
     # Each reason leaves out one activity more than the one before it, the last given first.
     activities = [
@@ -126,7 +127,7 @@ def test_each_reason_is_counted_with_its_time_in_the_fixed_order() -> None:
     assert found.power_pace["bike"].left_out == tuple(
         LeftOut(reason, at, 60 * at) for at, reason in enumerate(in_view, start=1)
     )
-    assert found.heart_rate["bike"].left_out == (LeftOut("no_heart_rate", 21, 21 * 60),)
+    assert found.heart_rate["bike"].left_out == (LeftOut("no_heart_rate", 28, 28 * 60),)
     assert found.power_pace["run"].left_out == ()
 
 

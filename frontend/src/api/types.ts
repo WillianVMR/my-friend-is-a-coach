@@ -445,11 +445,14 @@ export interface DistributionShares {
 
 /** Why a way of counting leaves an activity out. */
 export type LeftOutReason =
+  /** No recording was read, and none is waited for. */
+  | 'no_recording'
   | 'no_power'
   | 'no_pace'
   | 'no_laps'
   | 'no_heart_rate'
   | 'no_threshold'
+  /** Its recording is still to be read or worked through by a sync. */
   | 'not_worked_out'
   | 'nothing_counted'
 

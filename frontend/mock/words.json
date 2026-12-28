@@ -1035,9 +1035,9 @@
     "es": "Estas cuatro semanas no comparten un mismo objetivo."
   },
   {
-    "en": "Heart rate reads less time in the high zone than a plan counts, so the plan and its aim are not shown beside it.",
-    "pt": "A frequência cardíaca registra menos tempo na zona alta do que um plano conta, por isso o plano e o alvo dele não são mostrados ao lado.",
-    "es": "La frecuencia cardíaca registra menos tiempo en la zona alta del que cuenta un plan, por eso el plan y su objetivo no se muestran al lado."
+    "en": "A plan counts time by the targets of its steps, which may be power, pace or heart rate, so the plan and its aim are shown only beside the view by power and pace.",
+    "pt": "Um plano conta o tempo pelos alvos das etapas, que podem ser de potência, ritmo ou frequência cardíaca, por isso o plano e o alvo da semana só são mostrados ao lado da visão por potência e ritmo.",
+    "es": "Un plan cuenta el tiempo por los objetivos de los pasos, que pueden ser de potencia, ritmo o frecuencia cardíaca, por eso el plan y el objetivo de la semana solo se muestran junto a la vista por potencia y ritmo."
   },
   {
     "en": "More easy riding would take the week over its target load.",

@@ -3,17 +3,20 @@
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import product
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, select
+from sqlalchemy import Engine, and_, event, or_, select
 from sqlalchemy.orm import Session
 
-from app.athlete.compute import MODEL_VERSION
+from app.api.stats_weeks import why_unread
+from app.athlete.compute import MODEL_VERSION, to_compute
 from app.db.base import Base
-from app.db.models import ActivityLap, Athlete, Threshold
+from app.db.models import Activity, ActivityLap, Athlete, Threshold
 from app.ingestion.encoding import encode_hr_time, encode_samples
+from app.ingestion.streams import to_fetch
 from app.methodology.loader import Installed
 from app.planner.model import PlannedStep
 from tests.api import test_calendar
@@ -193,7 +196,7 @@ def test_no_athlete_answers_no_weeks(api: TestClient) -> None:
         "css_low_above_seconds": 6.0,
         "css_high_under_seconds": 0.0,
     }
-    assert body["heart_rate_no_aim"].startswith("Heart rate reads less time in the high zone")
+    assert body["heart_rate_no_aim"].startswith("A plan counts time by the targets of its steps")
 
 
 @pytest.mark.parametrize("weeks", [0, 53])
@@ -355,15 +358,21 @@ def test_each_reason_an_activity_is_left_out(
         intervals_lthr=160.0,
     )
     ride(engine, athlete, MONDAY, 800, model_version=None, sport="swim", type="OpenWaterSwim")
+    # Its streams read and still to be worked through, and refused with nothing to wait for.
+    ride(engine, athlete, MONDAY, 900, model_version=None, streams_fetched_at=MADE_AT)
+    refused = {"model_version": None, "streams_error": "422"}
+    ride(engine, athlete, MONDAY, 1000, **refused)
+    ride(engine, athlete, MONDAY, 1100, **refused, sport="swim", type="OpenWaterSwim")
 
     week = before_this_one(api)
 
     assert reasons(scope(week["power_pace"])) == [
+        ("no_recording", 1, 1000),
         ("no_power", 1, 100),
         ("no_pace", 1, 400),
-        ("no_laps", 2, 1400),
+        ("no_laps", 3, 2500),
         ("no_threshold", 2, 700),
-        ("not_worked_out", 1, 700),
+        ("not_worked_out", 2, 1600),
         ("nothing_counted", 1, 300),
     ]
     assert reasons(scope(week["power_pace"], "run")) == [
@@ -371,14 +380,59 @@ def test_each_reason_an_activity_is_left_out(
         ("no_threshold", 1, 500),
     ]
     assert reasons(scope(week["heart_rate"])) == [
+        ("no_recording", 2, 2100),
         ("no_heart_rate", 4, 1600),
         ("no_threshold", 1, 200),
-        ("not_worked_out", 2, 1500),
+        ("not_worked_out", 3, 2400),
         ("nothing_counted", 1, 300),
     ]
     for view in (week["power_pace"], week["heart_rate"]):
-        assert (scope(view)["activities"], scope(view)["of_seconds"]) == (0, 3600)
+        assert (scope(view)["activities"], scope(view)["of_seconds"]) == (0, 6600)
         assert scope(view)["shares"] is None
+
+
+def test_waiting_is_what_the_sync_would_still_get_to(engine: Engine, athlete: Athlete) -> None:
+    """The reading in Python is the sync's two conditions, on every mix of what they read."""
+    stored = [
+        add(
+            engine,
+            athlete,
+            MONDAY,
+            origin=origin,
+            intervals_id=f"i{at}" if origin == "intervals" else None,
+            origin_id=None if origin == "intervals" else f"{at}:1",
+            streams_fetched_at=fetched,
+            streams_error=error,
+            model_version=version,
+        )
+        for at, (origin, fetched, error, version) in enumerate(
+            product(
+                ("intervals", "file", "garmin"),
+                (None, MADE_AT),
+                (None, "422"),
+                (None, MODEL_VERSION - 1, MODEL_VERSION),
+            )
+        )
+    ]
+    with Session(engine) as session:
+        waiting = set(
+            session.scalars(select(Activity.id).where(or_(and_(*to_fetch()), and_(*to_compute()))))
+        )
+
+    says = {
+        one.id: why_unread(
+            origin=one.origin,
+            streams_fetched_at=one.streams_fetched_at,
+            streams_error=one.streams_error,
+            model_version=one.model_version,
+        )
+        for one in stored
+    }
+    # One of the current formulas is read, even while its streams wait to be fetched again.
+    current = {one.id for one in stored if one.model_version == MODEL_VERSION}
+    assert {one for one, why in says.items() if why is None} == current
+    assert {one for one, why in says.items() if why == "not_worked_out"} == waiting - current
+    assert set(says.values()) == {None, "not_worked_out", "no_recording"}
 
 
 def test_the_athletes_own_threshold_of_the_day_wins_and_a_later_one_moves_the_zones(
@@ -661,7 +715,7 @@ def test_the_sentences_are_worded_in_the_language_asked_for(
 ) -> None:
     body = api.get(DISTRIBUTION, params={"weeks": 1}, headers={"Accept-Language": "pt"}).json()
 
-    assert body["heart_rate_no_aim"].startswith("A frequência cardíaca")
+    assert body["heart_rate_no_aim"].startswith("Um plano conta o tempo")
     week = body["weeks"][0]
     assert week["no_aim"]["sentence"].startswith("Nenhum plano foi gerado")
     assert week["four_weeks"]["no_aim"]["sentence"].startswith("Estas quatro semanas")

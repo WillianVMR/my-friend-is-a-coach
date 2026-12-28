@@ -11,7 +11,7 @@
     "css_low_above_seconds": 6.0,
     "css_high_under_seconds": 0.0
   },
-  "heart_rate_no_aim": "Heart rate reads less time in the high zone than a plan counts, so the plan and its aim are not shown beside it.",
+  "heart_rate_no_aim": "A plan counts time by the targets of its steps, which may be power, pace or heart rate, so the plan and its aim are shown only beside the view by power and pace.",
   "weeks": [
     {
       "first_day": "2026-11-09",

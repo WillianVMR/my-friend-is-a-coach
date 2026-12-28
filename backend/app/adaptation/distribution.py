@@ -33,6 +33,7 @@ SCOPES: tuple[Scope, ...] = ("all", *SPORTS)
 
 # Why a view leaves an activity out. In the order answered.
 Reason = Literal[
+    "no_recording",
     "no_power",
     "no_pace",
     "no_laps",
@@ -42,6 +43,7 @@ Reason = Literal[
     "nothing_counted",
 ]
 REASONS: tuple[Reason, ...] = (
+    "no_recording",
     "no_power",
     "no_pace",
     "no_laps",

@@ -82,11 +82,12 @@ NO_AIM: dict[distribution.NoAimCase, str] = {
 # The fixed sentence of four weeks one of which has no aim, or whose aims differ.
 NOT_ONE_AIM = "These four weeks do not share one aim."
 
-# The fixed sentence of why the view by heart rate stands alone. A plan counts by power
-# and pace, and heart rate follows a hard effort late.
+# The fixed sentence of why the plan and its aim stand beside the view by power and pace
+# alone. A plan's time in the zones is that of its steps' targets: power on the trainer,
+# pace in a run and a swim, heart rate in a ride outdoors.
 HEART_RATE_NO_AIM = (
-    "Heart rate reads less time in the high zone than a plan counts,"
-    " so the plan and its aim are not shown beside it."
+    "A plan counts time by the targets of its steps, which may be power, pace or heart rate,"
+    " so the plan and its aim are shown only beside the view by power and pace."
 )
 
 
@@ -709,6 +710,9 @@ def _done_in_zones(
             Activity.moving_seconds,
             Activity.elapsed_seconds,
             Activity.model_version,
+            Activity.origin,
+            Activity.streams_fetched_at,
+            Activity.streams_error,
             Activity.power_time,
             Activity.speed_time,
             Activity.hr_time,
@@ -718,8 +722,12 @@ def _done_in_zones(
         ).where(*within)
     ):
         in_a_view = row.sport in SPORTS
-        # The seconds at each value are read only as the current formulas give them.
-        current = row.model_version == MODEL_VERSION
+        unread = why_unread(
+            origin=row.origin,
+            streams_fetched_at=row.streams_fetched_at,
+            streams_error=row.streams_error,
+            model_version=row.model_version,
+        )
         done.append(
             distribution.Done(
                 day=row.local_date,
@@ -734,7 +742,7 @@ def _done_in_zones(
                         held,
                         row.sport,
                         row.local_date,
-                        current=current,
+                        unread=unread,
                         power_time=row.power_time,
                         speed_time=row.speed_time,
                         laps=laps.get(row.id),
@@ -749,7 +757,7 @@ def _done_in_zones(
                         held,
                         row.sport,
                         row.local_date,
-                        current=current,
+                        unread=unread,
                         hr_time=row.hr_time,
                         intervals_lthr=row.intervals_lthr,
                     )
@@ -759,12 +767,35 @@ def _done_in_zones(
     return done
 
 
+def why_unread(
+    *,
+    origin: str,
+    streams_fetched_at: datetime | None,
+    streams_error: str | None,
+    model_version: int | None,
+) -> Literal["no_recording", "not_worked_out"] | None:
+    """Why an activity that counts has no seconds at each value from the current formulas.
+
+    None when it has been through them. `not_worked_out` while a sync will still get to it,
+    by the sync's own two conditions, `app.ingestion.streams.to_fetch` and
+    `app.athlete.compute.to_compute`, repeated here over the columns already read: change
+    them there and change them here. `no_recording` when it waits for neither, its streams
+    refused or a file that never brought any. An activity that counts is not deleted, which
+    is the condition of theirs not asked again.
+    """
+    if model_version == MODEL_VERSION:
+        return None
+    to_fetch = origin == INTERVALS and streams_fetched_at is None and streams_error is None
+    to_compute = streams_fetched_at is not None
+    return "not_worked_out" if to_fetch or to_compute else "no_recording"
+
+
 def _by_power_or_pace(
     held: _Thresholds,
     sport: str,
     day: date,
     *,
-    current: bool,
+    unread: Literal["no_recording", "not_worked_out"] | None,
     power_time: bytes | None,
     speed_time: bytes | None,
     laps: Sequence[Lap] | None,
@@ -775,7 +806,7 @@ def _by_power_or_pace(
     and a pool swim by its laps against the CSS, the ones a load of the day is worked out
     with; or why it is not counted."""
     if sport == "swim":
-        # Read whatever `current` says: laps are stored as they came, not by the pass, so
+        # Read whatever `unread` says: laps are stored as they came, not by the pass, so
         # no formulas' version is behind them.
         if laps is None:
             return "no_laps"
@@ -783,8 +814,8 @@ def _by_power_or_pace(
         if css is None:
             return "no_threshold"
         return counted_or_why(swim_zone_seconds(laps, css.pace), css.source)
-    if not current:
-        return "not_worked_out"
+    if unread is not None:
+        return unread
     if sport == "bike":
         if power_time is None:
             return "no_power"
@@ -805,13 +836,13 @@ def _by_heart_rate(
     sport: str,
     day: date,
     *,
-    current: bool,
+    unread: Literal["no_recording", "not_worked_out"] | None,
     hr_time: bytes | None,
     intervals_lthr: float | None,
 ) -> Counted | Reason:
     """An activity by its heart rate against the LTHR of its sport; or why it is not counted."""
-    if not current:
-        return "not_worked_out"
+    if unread is not None:
+        return unread
     if hr_time is None:
         return "no_heart_rate"
     lthr = zone_lthr(held.lthr[heart_rate_sport(sport)], day, intervals_lthr=intervals_lthr)
