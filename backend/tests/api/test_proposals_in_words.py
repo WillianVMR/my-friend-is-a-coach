@@ -30,14 +30,14 @@ RIDES_ASSUME = {
         " that long; if some were not, it can be too high or too low."
     ),
     "pt": (
-        "Este FTP vem dos seus melhores esforços de 3 a 15 minutos dos últimos 90 dias, lido"
-        " como 95% da potência que eles indicam. Ele presume que cada um foi feito na maior"
-        " intensidade que você conseguia manter por esse tempo; se alguns não foram, ele pode"
-        " ser alto demais ou baixo demais."
+        "Este FTP vem dos seus melhores esforços de 3 a 15 minutos dos últimos 90 dias,"
+        " calculado como 95% da potência que eles indicam. Ele presume que cada um foi feito na"
+        " maior intensidade que você conseguia manter por esse tempo; se alguns não foram, ele"
+        " pode ser alto demais ou baixo demais."
     ),
     "es": (
         "Este FTP proviene de tus mejores esfuerzos de 3 a 15 minutos de los últimos 90 días,"
-        " leído como el 95\u00a0% de la potencia que indican. Da por supuesto que cada uno se"
+        " calculado como el 95\u00a0% de la potencia que indican. Da por supuesto que cada uno se"
         " hizo a la mayor intensidad que podías mantener durante ese tiempo; si algunos no se"
         " hicieron así, puede ser demasiado alto o demasiado bajo."
     ),
@@ -73,13 +73,13 @@ SWIMS_ASSUME = {
         "Este CSS vem das suas voltas mais rápidas de 400 m e 200 m na piscina nos últimos 90"
         " dias, pela fórmula do teste de CSS. Ele presume que as duas foram nadadas na maior"
         " intensidade que você conseguia manter por essa distância. As séries dos treinos"
-        " raramente são nadadas assim, por isso ele é lento demais com mais frequência do que"
+        " raramente são nadadas assim, por isso é mais comum ele ser lento demais do que"
         " rápido demais, e um CSS mais lento nunca é proposto."
     ),
     "es": (
         "Este CSS proviene de tus vueltas más rápidas de 400 m y 200 m en piscina de los últimos"
         " 90 días, según la fórmula del test de CSS. Da por supuesto que las dos se nadaron a la"
-        " mayor intensidad que podías mantener durante esa distancia. Las series de los"
+        " mayor intensidad que podías mantener en esa distancia. Las series de los"
         " entrenamientos rara vez se nadan así, por eso es demasiado lento con más frecuencia que"
         " demasiado rápido, y nunca se propone un CSS más lento."
     ),

@@ -246,7 +246,7 @@ def test_a_goal_whose_test_week_ends_today_has_not_passed() -> None:
         ),
         (
             "es",
-            "Después del test, sincroniza y mira Lo que muestran las salidas en bici, en"
+            "Después del test, sincroniza y mira Lo que muestran las sesiones en bici, en"
             " Configuración: solo tú confirmas un umbral.",
         ),
     ],

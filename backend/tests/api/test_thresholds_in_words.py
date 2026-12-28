@@ -112,7 +112,7 @@ def test_a_threshold_that_cannot_be(
                 "pt": ("Essa não é mais a nossa estimativa. Veja de novo o que os pedais mostram"),
                 "es": (
                     "Esa ya no es nuestra estimación."
-                    " Mira de nuevo lo que muestran las salidas en bici"
+                    " Mira de nuevo lo que muestran las sesiones en bici"
                 ),
             },
             id="bike",
@@ -124,11 +124,11 @@ def test_a_threshold_that_cannot_be(
                     "That is not a pace your runs propose now. Look at what your runs show again"
                 ),
                 "pt": (
-                    "Esse não é um ritmo proposto agora pelas suas corridas."
+                    "Suas corridas não propõem mais esse ritmo."
                     " Veja de novo o que as corridas mostram"
                 ),
                 "es": (
-                    "Ese no es un ritmo propuesto ahora por tus sesiones de carrera."
+                    "Tus sesiones de carrera ya no proponen ese ritmo."
                     " Mira de nuevo lo que muestran las sesiones de carrera"
                 ),
             },
@@ -141,11 +141,11 @@ def test_a_threshold_that_cannot_be(
                     "That is not a CSS your swims propose now. Look at what your swims show again"
                 ),
                 "pt": (
-                    "Esse não é um CSS proposto agora pelos seus treinos de natação."
+                    "Seus treinos de natação não propõem mais esse CSS."
                     " Veja de novo o que os treinos de natação mostram"
                 ),
                 "es": (
-                    "Ese no es un CSS propuesto ahora por tus sesiones de natación."
+                    "Tus sesiones de natación ya no proponen ese CSS."
                     " Mira de nuevo lo que muestran las sesiones de natación"
                 ),
             },

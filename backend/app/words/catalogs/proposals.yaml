@@ -5,16 +5,16 @@
 
 # app/athlete/ftp.py
 - en: "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low."
-  pt: "Este FTP vem dos seus melhores esforços de 3 a 15 minutos dos últimos 90 dias, lido como 95% da potência que eles indicam. Ele presume que cada um foi feito na maior intensidade que você conseguia manter por esse tempo; se alguns não foram, ele pode ser alto demais ou baixo demais."
-  es: "Este FTP proviene de tus mejores esfuerzos de 3 a 15 minutos de los últimos 90 días, leído como el 95\u00A0% de la potencia que indican. Da por supuesto que cada uno se hizo a la mayor intensidad que podías mantener durante ese tiempo; si algunos no se hicieron así, puede ser demasiado alto o demasiado bajo."
+  pt: "Este FTP vem dos seus melhores esforços de 3 a 15 minutos dos últimos 90 dias, calculado como 95% da potência que eles indicam. Ele presume que cada um foi feito na maior intensidade que você conseguia manter por esse tempo; se alguns não foram, ele pode ser alto demais ou baixo demais."
+  es: "Este FTP proviene de tus mejores esfuerzos de 3 a 15 minutos de los últimos 90 días, calculado como el 95\u00A0% de la potencia que indican. Da por supuesto que cada uno se hizo a la mayor intensidad que podías mantener durante ese tiempo; si algunos no se hicieron así, puede ser demasiado alto o demasiado bajo."
 
 # app/athlete/critical_speed.py
 - en: "No outdoor run of the last 90 days with an altitude profile lasts 3 minutes, so there is no pace to propose"
   pt: "Nenhuma corrida ao ar livre dos últimos 90 dias com perfil de altitude chega a 3 minutos, por isso não há ritmo para propor"
   es: "Ninguna sesión de carrera al aire libre de los últimos 90 días con perfil de altitud llega a 3 minutos, por eso no hay ningún ritmo que proponer"
 - en: "Your outdoor runs of the last 90 days reach fewer than 3 of the durations from 3 to 30 minutes, so there is no pace to propose"
-  pt: "Suas corridas ao ar livre dos últimos 90 dias alcançam menos de 3 das durações de 3 a 30 minutos, por isso não há ritmo para propor"
-  es: "Tus sesiones de carrera al aire libre de los últimos 90 días alcanzan menos de 3 de las duraciones de 3 a 30 minutos, por eso no hay ningún ritmo que proponer"
+  pt: "Suas corridas ao ar livre dos últimos 90 dias cobrem menos de 3 das durações entre 3 e 30 minutos, por isso não há ritmo para propor"
+  es: "Tus sesiones de carrera al aire libre de los últimos 90 días cubren menos de 3 de las duraciones entre 3 y 30 minutos, por eso no hay ningún ritmo que proponer"
 - en: "Your shortest best effort of the last 90 days is longer than 6 minutes, so there is no pace to propose"
   pt: "O mais curto dos seus melhores esforços dos últimos 90 dias dura mais de 6 minutos, por isso não há ritmo para propor"
   es: "El más corto de tus mejores esfuerzos de los últimos 90 días dura más de 6 minutos, por eso no hay ningún ritmo que proponer"
@@ -48,5 +48,5 @@
   pt: "Suas voltas mais rápidas de 400 m e 200 m dos últimos 90 dias dão um CSS fora da faixa de 0:50 a 5:00 por 100 m, por isso não há CSS para propor"
   es: "Tus vueltas más rápidas de 400 m y 200 m de los últimos 90 días dan un CSS fuera del rango de 0:50 a 5:00 por 100 m, por eso no hay ningún CSS que proponer"
 - en: "This CSS comes from your fastest 400 m and 200 m laps in the pool of the last 90 days, by the CSS test's formula. It assumes both were swum as hard as you could hold for that distance. Sets in training rarely are, so it is more often too slow than too fast, and a slower CSS is never proposed."
-  pt: "Este CSS vem das suas voltas mais rápidas de 400 m e 200 m na piscina nos últimos 90 dias, pela fórmula do teste de CSS. Ele presume que as duas foram nadadas na maior intensidade que você conseguia manter por essa distância. As séries dos treinos raramente são nadadas assim, por isso ele é lento demais com mais frequência do que rápido demais, e um CSS mais lento nunca é proposto."
-  es: "Este CSS proviene de tus vueltas más rápidas de 400 m y 200 m en piscina de los últimos 90 días, según la fórmula del test de CSS. Da por supuesto que las dos se nadaron a la mayor intensidad que podías mantener durante esa distancia. Las series de los entrenamientos rara vez se nadan así, por eso es demasiado lento con más frecuencia que demasiado rápido, y nunca se propone un CSS más lento."
+  pt: "Este CSS vem das suas voltas mais rápidas de 400 m e 200 m na piscina nos últimos 90 dias, pela fórmula do teste de CSS. Ele presume que as duas foram nadadas na maior intensidade que você conseguia manter por essa distância. As séries dos treinos raramente são nadadas assim, por isso é mais comum ele ser lento demais do que rápido demais, e um CSS mais lento nunca é proposto."
+  es: "Este CSS proviene de tus vueltas más rápidas de 400 m y 200 m en piscina de los últimos 90 días, según la fórmula del test de CSS. Da por supuesto que las dos se nadaron a la mayor intensidad que podías mantener en esa distancia. Las series de los entrenamientos rara vez se nadan así, por eso es demasiado lento con más frecuencia que demasiado rápido, y nunca se propone un CSS más lento."
