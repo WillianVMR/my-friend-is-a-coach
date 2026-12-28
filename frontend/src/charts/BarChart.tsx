@@ -51,6 +51,21 @@ interface BarChartProps {
    * ends (never 0); without them, d3's. One outside the axis is not drawn.
    */
   tickValues?: (highest: number) => number[]
+  /**
+   * Where the values' axis ends, such as 1 for shares of a whole, which can add
+   * up to a hair more; without it, a round number at or above the tallest bar.
+   */
+  highest?: number
+  /**
+   * For each bar, the values a short line is drawn at across it; without them,
+   * none. The caller says them in words too.
+   */
+  marks?: number[][]
+  /**
+   * For each bar, whether it is drawn fainter than the others; without it, none
+   * is. The caller says in words what that means.
+   */
+  faint?: boolean[]
 }
 
 const NARROW = 480
@@ -78,6 +93,9 @@ const BAR = {
   /** Of the corners of its top; the stylesheet has it too. */
   radius: 4,
 }
+
+/** How far a mark goes past the bar on each side, where there is room. */
+const MARK_BESIDE = 3
 
 /** How far the column behind the bar shown goes past it, where there is room. */
 const COLUMN_BESIDE = 8
@@ -163,22 +181,25 @@ export function BarChart({
   describe,
   formatTick,
   tickValues,
+  highest,
+  marks,
+  faint,
 }: BarChartProps): JSX.Element {
   const frame = useRef<HTMLDivElement>(null)
   const width = useWidth(frame)
   const height = width < NARROW ? 220 : 280
 
-  const { ticks, left, slot, barWidth, centers, segments, names } =
+  const { y, ticks, left, slot, barWidth, centers, segments, names } =
     useMemo(() => {
-      const highest =
+      const tallest =
         max(weeks, (_, bar) =>
           series.reduce((sum, one) => sum + (one.values[bar] ?? 0), 0),
         ) ?? 0
       const y = scaleLinear()
         // Room for an axis even when there is nothing to draw on it.
-        .domain([0, highest > 0 ? highest : 1])
-        .nice(5)
+        .domain([0, highest ?? (tallest > 0 ? tallest : 1)])
         .range([height - MARGIN.bottom, MARGIN.top])
+      if (highest === undefined) y.nice(5)
       const end = y.domain()[1]!
       const values = tickValues
         ? tickValues(end).filter((value) => value >= 0 && value <= end)
@@ -211,6 +232,7 @@ export function BarChart({
       )
       const centers = weeks.map((_, bar) => x(bar)! + x.bandwidth() / 2)
       return {
+        y,
         ticks,
         left,
         slot,
@@ -219,10 +241,12 @@ export function BarChart({
         segments: weeks.flatMap((_, bar) => stack(series, bar, y, barWidth)),
         names: nameWeeks(weeks, centers, slot, width),
       }
-    }, [weeks, series, width, height, formatTick, tickValues])
+    }, [weeks, series, width, height, formatTick, tickValues, highest])
 
   const last = weeks.length - 1
   const columnWidth = Math.min(slot, barWidth + 2 * COLUMN_BESIDE)
+  // On narrow bars a gap stays between one mark and the next.
+  const markWidth = Math.min(slot - 1, barWidth + 2 * MARK_BESIDE)
   const shownAt = centers[shown]
 
   function barAt(event: PointerEvent<SVGSVGElement>): number {
@@ -315,6 +339,7 @@ export function BarChart({
             data-series={one.name}
             data-bar={one.bar}
             data-rounded={one.rounded || undefined}
+            data-faint={faint?.[one.bar] || undefined}
             className={styles.segment}
             fill={one.color}
             x={centers[one.bar]! - barWidth / 2}
@@ -323,6 +348,23 @@ export function BarChart({
             height={one.height}
           />
         ))}
+        {marks?.flatMap((values, bar) =>
+          // Two marks at one value are one line.
+          [...new Set(values)].map((value) => {
+            const place = {
+              x1: centers[bar]! - markWidth / 2,
+              x2: centers[bar]! + markWidth / 2,
+              y1: y(value),
+              y2: y(value),
+            }
+            return (
+              <g key={`${bar} ${value}`}>
+                <line className={styles.markEdge} {...place} />
+                <line className={styles.mark} data-mark={bar} {...place} />
+              </g>
+            )
+          }),
+        )}
       </svg>
     </div>
   )
