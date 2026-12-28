@@ -188,7 +188,7 @@ const SAID = [
     history: 'Historial',
     applyThresholds: 'Aplicar los umbrales',
     oneAtATime:
-      'Un cambio a la vez: primero aplica o cancela el que está en la previsualización.',
+      'Un cambio a la vez: primero aplica o cancela el que está en la vista previa.',
     broken: [
       'Made-up rule.',
       'miércoles, 16 dic: Made-up rule.',

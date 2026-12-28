@@ -50,8 +50,8 @@ export const reportBlockWords = catalog({
   },
   pt: {
     writtenOn: (instant) => `Escrito em ${formatDateTime(instant)}.`,
-    writeAgain: 'Escrever de novo agora',
-    write: 'Escrever agora',
+    writeAgain: 'Escrever o relatório de novo agora',
+    write: 'Escrever o relatório agora',
     writing: 'Escrevendo…',
     weekOf: (first, last) => `A semana de ${formatDays(first, last)}.`,
     plannedAndDone: 'Planejado e feito',
@@ -71,8 +71,8 @@ export const reportBlockWords = catalog({
   },
   es: {
     writtenOn: (instant) => `Escrito el ${formatDateTime(instant)}.`,
-    writeAgain: 'Escribir de nuevo ahora',
-    write: 'Escribir ahora',
+    writeAgain: 'Escribir el informe de nuevo ahora',
+    write: 'Escribir el informe ahora',
     writing: 'Escribiendo…',
     weekOf: (first, last) => `La semana del ${formatDays(first, last)}.`,
     plannedAndDone: 'Planificado y hecho',
@@ -147,8 +147,7 @@ export const loadLineWords = catalog({
     ),
     unknownOfTarget: (target) => (
       <>
-        {name('Carga')} ainda desconhecida, de um alvo de {formatNumber(target)}
-        .
+        {name('Carga')} ainda desconhecida; alvo de {formatNumber(target)}.
       </>
     ),
     unknown: () => <>{name('Carga')} ainda desconhecida.</>,
@@ -173,8 +172,7 @@ export const loadLineWords = catalog({
     ),
     unknownOfTarget: (target) => (
       <>
-        {name('Carga')} aún desconocida, de un objetivo de{' '}
-        {formatNumber(target)}.
+        {name('Carga')} aún desconocida; objetivo de {formatNumber(target)}.
       </>
     ),
     unknown: () => <>{name('Carga')} aún desconocida.</>,
@@ -265,7 +263,7 @@ export const doneLineWords = catalog({
 
     activityOf: (day) => `A atividade de ${formatWeekdayAndDay(day)}`,
     onAnotherDay: (activity) => (
-      <>{activity}, não no dia para o qual o treino foi planejado</>
+      <>{activity}, em um dia diferente do planejado</>
     ),
 
     timeOf: (done, planned, percent) =>
@@ -288,7 +286,7 @@ export const doneLineWords = catalog({
 
     activityOf: (day) => `La actividad del ${formatWeekdayAndDay(day)}`,
     onAnotherDay: (activity) => (
-      <>{activity}, no el día para el que estaba planificada la sesión</>
+      <>{activity}, en un día distinto del planificado</>
     ),
 
     timeOf: (done, planned, percent) =>

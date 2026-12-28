@@ -53,7 +53,7 @@ export const historyWords = catalog({
     changes: 'Alterações',
     revertedChangeOf: (instant) =>
       `Reversão da alteração de ${formatDateTime(instant)}`,
-    reverted: 'Revertida',
+    reverted: 'Alteração revertida',
     undo: 'Desfazer',
     revert: 'Reverter',
     undoChangeOf: (instant) =>
@@ -75,7 +75,7 @@ export const historyWords = catalog({
     changes: 'Cambios',
     revertedChangeOf: (instant) =>
       `Reversión del cambio del ${formatDateTime(instant)}`,
-    reverted: 'Revertido',
+    reverted: 'Cambio revertido',
     undo: 'Deshacer',
     revert: 'Revertir',
     undoChangeOf: (instant) =>
@@ -128,7 +128,7 @@ export const changeKindWords = catalog({
     add_session: 'Adicionado',
     regenerate_week: 'Semana refeita',
     apply_threshold: 'Limiares aplicados',
-    write_sessions: 'Treinos do treinador usados',
+    write_sessions: 'Treinos do treinador aplicados',
   },
   es: {
     move_session: 'Movida',
@@ -143,17 +143,20 @@ export const changeKindWords = catalog({
     add_session: 'Añadida',
     regenerate_week: 'Semana rehecha',
     apply_threshold: 'Umbrales aplicados',
-    write_sessions: 'Sesiones del entrenador usadas',
+    write_sessions: 'Sesiones del entrenador aplicadas',
   },
 })
 
 /** Who drafted a change that the athlete confirmed, by the server's code. */
 export const draftedByWords = catalog({
   en: { coach: 'Drafted by the coach.', engine: 'Proposed by the rules.' },
-  pt: { coach: 'Rascunho do treinador.', engine: 'Proposta pelas regras.' },
+  pt: {
+    coach: 'Alteração redigida pelo treinador.',
+    engine: 'Alteração proposta pelas regras.',
+  },
   es: {
-    coach: 'Borrador del entrenador.',
-    engine: 'Propuesto por las reglas.',
+    coach: 'Cambio redactado por el entrenador.',
+    engine: 'Cambio propuesto por las reglas.',
   },
 })
 

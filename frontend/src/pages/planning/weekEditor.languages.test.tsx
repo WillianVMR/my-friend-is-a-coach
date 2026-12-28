@@ -142,7 +142,7 @@ const SAID = [
       'Las sesiones de días que ya pasaron permanecen.',
       'Si una sesión se publicó, su evento se quita de Intervals.icu en la próxima publicación.',
     ],
-    previewRemoval: 'Previsualizar la eliminación',
+    previewRemoval: 'Previsualizar lo que se quita',
     keep: 'Mantener la semana',
   },
 ] as const

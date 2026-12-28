@@ -141,11 +141,11 @@ export const editorWords = catalog({
     passedStay: 'Las sesiones de días que ya pasaron permanecen.',
     removePublished:
       'Si una sesión se publicó, su evento se quita de Intervals.icu en la próxima publicación.',
-    previewRemoval: 'Previsualizar la eliminación',
+    previewRemoval: 'Previsualizar lo que se quita',
     keepWeek: 'Mantener la semana',
 
     oneAtATime:
-      'Un cambio a la vez: primero aplica o cancela el que está en la previsualización.',
+      'Un cambio a la vez: primero aplica o cancela el que está en la vista previa.',
     changed: 'Cambio aplicado.',
   },
 })
