@@ -14744,11 +14744,10 @@ calendar. The rulings are the checker's, approved by the athlete with the plan o
   neither, since the matching never reads them.
 - Each page reads the matching of its day and the day on each side, so both halves
   of a pair with a half on its day are in it.
-- **The coach** reads none of it yet (step 10's, with its own real-call check): its
-  tools read the same reads, `get_week` selecting the Calendar's fields it always
-  did and the two pages' reads called without a clock, which leaves `done` and
-  `planned` null. A draft of the coach that removes a session already trained is
-  refused with `trained_session` (10.2, 15.3; R265).
+- **The coach** reads it since step 10 of stage 4 (15.3): `get_week` copies the match from
+  the Calendar's answer, and `get_planned_session` and `get_activity` from the pages'
+  reads, called with the clock. A draft of the coach that removes a session already
+  trained is refused with `trained_session` (10.2, 15.3; R265).
 
 **Key sessions measured** (step 3 of stage 4, 2026-12-16; 16). The share of a key
 session's work time inside its target range, and its heart rate ceiling checked,
