@@ -20,7 +20,15 @@ from app.validation.violation import InvariantId
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_rest, planning_rules, planning_week, recording
+from tests.words import (
+    calendar,
+    frame,
+    planning_rest,
+    planning_rules,
+    planning_week,
+    recording,
+    settings_one,
+)
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
@@ -29,6 +37,7 @@ LISTED: tuple[str, ...] = (
     *planning_rules.SENTENCES,
     *planning_rest.SENTENCES,
     *recording.SENTENCES,
+    *settings_one.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries
@@ -124,6 +133,16 @@ def test_what_has_no_words_on_purpose_is_known_to_no_catalog() -> None:
         for one in (*planning_rest.NEVER_LEAVE, *planning_rest.OF_THE_COACHS_DRAFTS)
         if is_known(one)
     ] == []
+
+
+def test_the_thresholds_of_settings_say_24_sentences_each_an_entry_of_its_own() -> None:
+    """The five bounds and the five forms are what the application says today: one that
+    changes fails here until its entry follows."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert (len(settings_one.BOUNDS), len(settings_one.FORMS)) == (5, 5)
+    assert len(settings_one.THRESHOLDS) == 24
+    assert set(settings_one.THRESHOLDS) <= fixed
 
 
 # --- what is in the way -----------------------------------------------------------------------

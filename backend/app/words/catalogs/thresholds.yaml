@@ -1,0 +1,88 @@
+# A threshold typed in Settings, a pace as text, an estimate claimed that is gone, and the
+# CSS from two test times: why each is refused. The target of a marker goal is refused with
+# the same sentences, so each is general and reads right said of a goal's target too. None
+# has a full stop: the screen adds it.
+
+# app/athlete/thresholds.py: what a value may be. Built there for each kind of threshold; a
+# bound that changes there is another English, which needs its entry here.
+- en: "An FTP is between 50 and 600 watts"
+  pt: "Um FTP fica entre 50 e 600 watts"
+  es: "Un FTP está entre 50 y 600 vatios"
+- en: "An LTHR is between 80 and 220 beats per minute"
+  pt: "Um LTHR fica entre 80 e 220 batimentos por minuto"
+  es: "Un LTHR está entre 80 y 220 latidos por minuto"
+- en: "A maximum heart rate is between 100 and 240 beats per minute"
+  pt: "Uma frequência cardíaca máxima fica entre 100 e 240 batimentos por minuto"
+  es: "Una frecuencia cardíaca máxima está entre 100 y 240 latidos por minuto"
+- en: "A threshold pace is between 2:30 and 10:00 per kilometre"
+  pt: "Um ritmo de limiar fica entre 2:30 e 10:00 por quilômetro"
+  es: "Un ritmo umbral está entre 2:30 y 10:00 por kilómetro"
+- en: "A CSS is between 0:50 and 5:00 per 100 m"
+  pt: "Um CSS fica entre 0:50 e 5:00 por 100 m"
+  es: "Un CSS está entre 0:50 y 5:00 por 100 m"
+- en: "An FTP is a whole number of watts"
+  pt: "Um FTP é um número inteiro de watts"
+  es: "Un FTP es un número entero de vatios"
+- en: "An LTHR is a whole number of beats per minute"
+  pt: "Um LTHR é um número inteiro de batimentos por minuto"
+  es: "Un LTHR es un número entero de latidos por minuto"
+- en: "A maximum heart rate is a whole number of beats per minute"
+  pt: "Uma frequência cardíaca máxima é um número inteiro de batimentos por minuto"
+  es: "Una frecuencia cardíaca máxima es un número entero de latidos por minuto"
+- en: "A threshold pace is a whole number of seconds per kilometre"
+  pt: "Um ritmo de limiar é um número inteiro de segundos por quilômetro"
+  es: "Un ritmo umbral es un número entero de segundos por kilómetro"
+- en: "A CSS is a whole or a half number of seconds per 100 m"
+  pt: "Um CSS é um número de segundos por 100 m, inteiro ou com meio segundo"
+  es: "Un CSS es un número de segundos por 100 m, entero o con medio segundo"
+
+# app/athlete/thresholds.py: the day it holds from, and the two heart rates of a sport.
+- en: "A threshold cannot hold from a day that is still to come"
+  pt: "Um limiar não pode entrar em vigor em um dia que ainda não chegou"
+  es: "Un umbral no puede entrar en vigor en un día que aún no ha llegado"
+- en: "The LTHR has to be below the maximum heart rate that holds on that day"
+  pt: "O LTHR precisa estar abaixo da frequência cardíaca máxima em vigor nesse dia"
+  es: "El LTHR debe estar por debajo de la frecuencia cardíaca máxima vigente ese día"
+- en: "The maximum heart rate has to be above the LTHR that holds on that day"
+  pt: "A frequência cardíaca máxima precisa estar acima do LTHR em vigor nesse dia"
+  es: "La frecuencia cardíaca máxima debe estar por encima del LTHR vigente ese día"
+
+# app/athlete/thresholds.py: what is no threshold, and what is no estimate of ours. "What
+# your rides show", "What your runs show" and "What your swims show" are parts of Settings,
+# whose headings must say the same words.
+- en: "That sport has no such threshold"
+  pt: "Esse esporte não tem esse limiar"
+  es: "Ese deporte no tiene ese umbral"
+- en: "Only the FTP, the run's threshold pace and the swim's CSS have an estimate of ours"
+  pt: "Só o FTP, o ritmo de limiar da corrida e o CSS da natação têm uma estimativa nossa"
+  es: "Solo el FTP, el ritmo umbral de la carrera a pie y el CSS de la natación tienen una estimación nuestra"
+- en: "That is not our estimate any more. Look at what your rides show again"
+  pt: "Essa não é mais a nossa estimativa. Veja de novo o que os pedais mostram"
+  es: "Esa ya no es nuestra estimación. Mira de nuevo lo que muestran las salidas en bici"
+- en: "That is not a pace your runs propose now. Look at what your runs show again"
+  pt: "Esse não é um ritmo proposto agora pelas suas corridas. Veja de novo o que as corridas mostram"
+  es: "Ese no es un ritmo propuesto ahora por tus sesiones de carrera. Mira de nuevo lo que muestran las sesiones de carrera"
+- en: "That is not a CSS your swims propose now. Look at what your swims show again"
+  pt: "Esse não é um CSS proposto agora pelos seus treinos de natação. Veja de novo o que os treinos de natação mostram"
+  es: "Ese no es un CSS propuesto ahora por tus sesiones de natación. Mira de nuevo lo que muestran las sesiones de natación"
+
+# app/athlete/pace.py: how a pace and a time are written. A half second has the decimal mark
+# its field takes in each language.
+- en: "A pace is written as minutes and two digits of seconds, like 4:05"
+  pt: "Um ritmo é escrito com os minutos e dois dígitos de segundos, como 4:05"
+  es: "Un ritmo se escribe con los minutos y dos dígitos de segundos, como 4:05"
+- en: "A CSS is written as minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5"
+  pt: "Um CSS é escrito com os minutos e dois dígitos de segundos, como 1:40, ou com meio segundo, como 1:40,5"
+  es: "Un CSS se escribe con los minutos y dos dígitos de segundos, como 1:40, o con medio segundo, como 1:40,5"
+- en: "A test time is written as minutes and two digits of seconds, like 6:40"
+  pt: "Um tempo de teste é escrito com os minutos e dois dígitos de segundos, como 6:40"
+  es: "Un tiempo de test se escribe con los minutos y dos dígitos de segundos, como 6:40"
+- en: "A test time has to be above zero"
+  pt: "Um tempo de teste precisa ser maior que zero"
+  es: "Un tiempo de test debe ser mayor que cero"
+- en: "The 400 m time has to be slower than the 200 m time"
+  pt: "O tempo dos 400 m precisa ser maior que o tempo dos 200 m"
+  es: "El tiempo de los 400 m debe ser mayor que el tiempo de los 200 m"
+- en: "Those test times give a CSS outside 0:50 to 5:00 per 100 m"
+  pt: "Esses tempos de teste dão um CSS fora da faixa de 0:50 a 5:00 por 100 m"
+  es: "Esos tiempos de test dan un CSS fuera del rango de 0:50 a 5:00 por 100 m"
