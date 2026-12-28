@@ -27241,7 +27241,18 @@ Not built here: a route, a screen, which threshold holds on an activity's day, t
 of a week with little counted, and pool swims by their laps. They are C's. No new dependency.
 The coach reads none of it. Risks R520 to R529.
 
-Checked on 2026-12-23: CHECKS_TO_FILL
+Checked by the checker's own runs. On 2026-12-23, task by task: each diff read whole, expected
+values redone by hand, the tests of the files touched, ruff, format and mypy. The athlete ran
+`zones_check` that day on the local copy; no test, check or other run read real training. `main`
+was merged in three times, as pull requests 119, 120 and 121 landed: the migration became 0046
+after Garmin's 0045, and the risks R520 to R529. On 2026-12-28, on `69fa6009` (with `main` up to
+pull request 120): the whole backend suite, 12,861 passed, and its database-free part with no
+database reachable, 8,914 passed, on PostgreSQL 18. On `8b44d194` (with pull request 121, step 5
+of the languages, merged in without a conflict): the tests of the files this change touches,
+of the migrations and of `tests/words`, 1,296 passed, the same with no database reachable, and
+ruff, format and mypy (748 source files); the whole suite was not run again on it. No file of the
+frontend changed, so none of its checks ran here. Not run: the real-call check of the coach,
+since no tool, schema or prompt changed.
 
 ### The page of an activity
 
