@@ -30,6 +30,7 @@ from tests.words import (
     planning_week,
     recording,
     settings_one,
+    settings_two,
     statistics,
 )
 
@@ -41,6 +42,7 @@ LISTED: tuple[str, ...] = (
     *planning_rest.SENTENCES,
     *recording.SENTENCES,
     *settings_one.SENTENCES,
+    *settings_two.SENTENCES,
     *statistics.SENTENCES,
 )
 
@@ -166,6 +168,17 @@ def test_the_files_of_settings_say_8_sentences_each_an_entry_of_its_own() -> Non
     assert len(settings_one.FILES) == 8
     assert set(settings_one.FILES) <= fixed
     assert len(settings_one.SENTENCES) == 24 + 14 + 8 + 2
+
+
+def test_the_goals_of_settings_say_26_sentences_each_an_entry_of_its_own() -> None:
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(settings_two.EVENTS) == 13
+    assert len(settings_two.LEGS) == 5
+    assert len(settings_two.MARKER_GOALS) == 4
+    assert len(settings_two.NOTES) == 4
+    assert len(settings_two.GOALS) == 26
+    assert set(settings_two.GOALS) <= fixed
 
 
 # --- a sync or an import refused over deletions -----------------------------------------------

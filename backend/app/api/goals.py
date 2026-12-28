@@ -34,6 +34,7 @@ from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
 from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import store
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1", tags=["goals"], dependencies=[Depends(require_session)])
 
@@ -110,12 +111,12 @@ class Goal(BaseModel):
     # makes now does not plan it yet, a fixed sentence (`store.not_planned_yet`;
     # step 17 of stage 3, part 1); null when it is planned or nothing is to say,
     # for an earlier goal, and the base.
-    not_planned_yet: str | None
+    not_planned_yet: Sentence | None
     # Worked out when read, for the marker goal a plan with an A event reads: what
     # its test week is in the plan towards that event, a fixed sentence
     # (`store.test_week_note`; step 17 of stage 3, part 2, ruling 10); null when
     # nothing is to say, for an event, an earlier goal and the base.
-    test_week_note: str | None
+    test_week_note: Sentence | None
 
 
 class Range(BaseModel):
