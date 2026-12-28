@@ -439,3 +439,153 @@ export const runVerdictWords = catalog({
       `Este ritmo es más lento que tu ritmo umbral de ${held}: ${formatShareChange(difference)} en el tiempo por kilómetro. No se propone: el mejor esfuerzo muestra lo que corriste, no lo que podrías haber corrido.`,
   },
 })
+
+export const swimsShowWords = catalog({
+  en: {
+    heading: 'What your swims show',
+    /** With no CSS. The count may be 0. */
+    read: (count: number, first: string, last: string) =>
+      plural(count, {
+        one: `Between ${formatDay(first)} and ${formatDay(last)}, ${count} pool swim was read.`,
+        other: `Between ${formatDay(first)} and ${formatDay(last)}, ${count} pool swims were read.`,
+      }),
+    /** Pool swims still waiting for their laps, with no CSS and with one. Never of none. */
+    waitingForOne: (count: number) =>
+      plural(count, {
+        one: `${count} pool swim of these days still waits for its laps, and may bring one.`,
+        other: `${count} pool swims of these days still wait for their laps, and may bring one.`,
+      }),
+    waitingToChange: (count: number) =>
+      plural(count, {
+        one: `${count} pool swim of these days still waits for its laps, and may change it.`,
+        other: `${count} pool swims of these days still wait for their laps, and may change it.`,
+      }),
+    pointTo: (
+      count: number,
+      first: string,
+      last: string,
+      css: string,
+      strong: Mark,
+    ) =>
+      plural(count, {
+        one: (
+          <>
+            The fastest 400 m and the fastest 200 m laps of your {count} pool
+            swim between {formatDay(first)} and {formatDay(last)} point to a CSS
+            of {strong(css)}.
+          </>
+        ),
+        other: (
+          <>
+            The fastest 400 m and the fastest 200 m laps of your {count} pool
+            swims between {formatDay(first)} and {formatDay(last)} point to a
+            CSS of {strong(css)}.
+          </>
+        ),
+      }),
+    behindIt: 'The laps behind it',
+    fastest: 'Your fastest 400 m and 200 m laps in the pool',
+  },
+  pt: {
+    heading: 'O que os treinos de natação mostram',
+    // The count stands last, so that 0 meets no singular.
+    read: (count, first, last) =>
+      `Treinos de natação na piscina lidos entre ${formatDay(first)} e ${formatDay(last)}: ${count}.`,
+    waitingForOne: (count) =>
+      plural(count, {
+        one: `${count} treino de natação na piscina destes dias ainda aguarda as voltas e pode trazer um CSS.`,
+        other: `${count} treinos de natação na piscina destes dias ainda aguardam as voltas e podem trazer um CSS.`,
+      }),
+    waitingToChange: (count) =>
+      plural(count, {
+        one: `${count} treino de natação na piscina destes dias ainda aguarda as voltas e pode alterar o CSS.`,
+        other: `${count} treinos de natação na piscina destes dias ainda aguardam as voltas e podem alterar o CSS.`,
+      }),
+    pointTo: (count, first, last, css, strong) =>
+      plural(count, {
+        // "Your 1 session" is not said: the only one is.
+        one: (
+          <>
+            As voltas mais rápidas de 400 m e 200 m do seu único treino de
+            natação na piscina entre {formatDay(first)} e {formatDay(last)}{' '}
+            indicam um CSS de {strong(css)}.
+          </>
+        ),
+        other: (
+          <>
+            As voltas mais rápidas de 400 m e 200 m dos seus {count} treinos de
+            natação na piscina entre {formatDay(first)} e {formatDay(last)}{' '}
+            indicam um CSS de {strong(css)}.
+          </>
+        ),
+      }),
+    behindIt: 'As voltas em que isso se baseia',
+    fastest: 'Suas voltas mais rápidas de 400 m e 200 m na piscina',
+  },
+  es: {
+    heading: 'Lo que muestran las sesiones de natación',
+    read: (count, first, last) =>
+      `Sesiones de natación en piscina leídas entre el ${formatDay(first)} y el ${formatDay(last)}: ${count}.`,
+    waitingForOne: (count) =>
+      plural(count, {
+        one: `${count} sesión de natación en piscina de estos días aún espera sus vueltas y puede traer un CSS.`,
+        other: `${count} sesiones de natación en piscina de estos días aún esperan sus vueltas y pueden traer un CSS.`,
+      }),
+    waitingToChange: (count) =>
+      plural(count, {
+        one: `${count} sesión de natación en piscina de estos días aún espera sus vueltas y puede modificar el CSS.`,
+        other: `${count} sesiones de natación en piscina de estos días aún esperan sus vueltas y pueden modificar el CSS.`,
+      }),
+    pointTo: (count, first, last, css, strong) =>
+      plural(count, {
+        one: (
+          <>
+            Las vueltas más rápidas de 400 m y 200 m de tu única sesión de
+            natación en piscina entre el {formatDay(first)} y el{' '}
+            {formatDay(last)} indican un CSS de {strong(css)}.
+          </>
+        ),
+        other: (
+          <>
+            Las vueltas más rápidas de 400 m y 200 m de tus {count} sesiones de
+            natación en piscina entre el {formatDay(first)} y el{' '}
+            {formatDay(last)} indican un CSS de {strong(css)}.
+          </>
+        ),
+      }),
+    behindIt: 'Las vueltas en las que se basa esto',
+    fastest: 'Tus vueltas más rápidas de 400 m y 200 m en piscina',
+  },
+})
+
+/** What the CSS makes of the one in force, by the verdict's code. A CSS is already written. */
+export const swimVerdictWords = catalog({
+  en: {
+    candidate: 'No CSS is set yet. This one can be your first.',
+    in_line: (held: string, margin: number) =>
+      `It is in line with your CSS of ${held}: within ${formatShare(margin)}. There is nothing to take.`,
+    faster: (held: string, difference: number) =>
+      `It is faster than your CSS of ${held}: ${formatShareChange(difference)} in time per 100 m. A new CSS is proposed.`,
+    slower: (held: string, difference: number) =>
+      `It is slower than your CSS of ${held}: ${formatShareChange(difference)} in time per 100 m. It is not proposed: a lap in training shows what you swam, not what you could have.`,
+  },
+  pt: {
+    candidate:
+      'Ainda não há nenhum CSS definido. Este pode ser seu primeiro CSS.',
+    in_line: (held, margin) =>
+      `Este CSS condiz com seu CSS de ${held}: a diferença não passa de ${formatShare(margin)}. Não há nada para adotar.`,
+    faster: (held, difference) =>
+      `Este CSS é mais rápido que seu CSS de ${held}: ${formatShareChange(difference)} no tempo por 100 m. Um novo CSS é proposto.`,
+    slower: (held, difference) =>
+      `Este CSS é mais lento que seu CSS de ${held}: ${formatShareChange(difference)} no tempo por 100 m. Ele não é proposto: uma volta em um treino mostra o que você nadou, não o que poderia ter nadado.`,
+  },
+  es: {
+    candidate: 'Aún no hay ningún CSS definido. Este puede ser tu primer CSS.',
+    in_line: (held, margin) =>
+      `Este CSS concuerda con tu CSS de ${held}: la diferencia no pasa del ${formatShare(margin)}. No hay nada que adoptar.`,
+    faster: (held, difference) =>
+      `Este CSS es más rápido que tu CSS de ${held}: ${formatShareChange(difference)} en el tiempo por 100 m. Se propone un nuevo CSS.`,
+    slower: (held, difference) =>
+      `Este CSS es más lento que tu CSS de ${held}: ${formatShareChange(difference)} en el tiempo por 100 m. No se propone: una vuelta en un entrenamiento muestra lo que nadaste, no lo que podrías haber nadado.`,
+  },
+})

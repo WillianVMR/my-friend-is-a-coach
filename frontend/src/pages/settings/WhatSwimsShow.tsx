@@ -8,15 +8,19 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
-  countOf,
   formatDay,
   formatDurationToTheSecond,
   formatMetres,
-  formatShare,
-  formatShareChange,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './settings.module.css'
 import { written } from './thresholdWords'
+import { UseThis } from './UseThis'
+import {
+  shownTableWords,
+  swimsShowWords,
+  swimVerdictWords,
+} from './whatTrainingShowsWords'
 
 /** Where the block stands on the page. */
 export const SWIMS_SHOW_ID = 'what-your-swims-show'
@@ -37,6 +41,7 @@ export function WhatSwimsShow({
   /** Put the CSS, in seconds per 100 m, into the CSS's form, to be confirmed there. */
   onUse: (css: number) => void
 }) {
+  const words = useWords(swimsShowWords)
   const headingId = useId()
   const asked = useThresholdProposals()
   const swim = swimProposal(asked.data)
@@ -50,7 +55,7 @@ export function WhatSwimsShow({
     >
       {/* Under the swim's sub-heading in the Thresholds section. */}
       <h4 id={headingId} className={styles.subheading}>
-        What your swims show
+        {words.heading}
       </h4>
       {asked.isPending ? (
         <Pending />
@@ -72,16 +77,13 @@ export function WhatSwimsShow({
 
 /** No CSS stands: why, in the server's sentence, what was read, and the laps there are. */
 function NoFit({ proposal }: { proposal: SwimThresholdProposal }) {
+  const words = useWords(swimsShowWords)
   const { swims, laps } = proposal
   return (
     <>
       {proposal.why !== null && <p>{proposal.why}.</p>}
-      <p>
-        Between {formatDay(proposal.first_day)} and{' '}
-        {formatDay(proposal.last_day)},{' '}
-        {countOf(swims, 'pool swim was', 'pool swims were')} read.
-      </p>
-      <Waiting waiting={proposal.waiting} ending="may bring one" />
+      <p>{words.read(swims, proposal.first_day, proposal.last_day)}</p>
+      <Waiting waiting={proposal.waiting} sentence={words.waitingForOne} />
       {laps.length > 0 && <Laps laps={laps} />}
     </>
   )
@@ -97,25 +99,29 @@ function Proposed({
   css: number
   onUse: (css: number) => void
 }) {
+  const words = useWords(swimsShowWords)
   const { verdict } = proposal
   const mayBeTaken = verdict === 'candidate' || verdict === 'faster'
   return (
     <>
       <p>
-        The fastest 400 m and the fastest 200 m laps of your{' '}
-        {countOf(proposal.swims, 'pool swim', 'pool swims')} between{' '}
-        {formatDay(proposal.first_day)} and {formatDay(proposal.last_day)} point
-        to a CSS of <strong>{written('css', css)}</strong>.
+        {words.pointTo(
+          proposal.swims,
+          proposal.first_day,
+          proposal.last_day,
+          written('css', css),
+          (text) => (
+            <strong>{text}</strong>
+          ),
+        )}
       </p>
-      <Waiting waiting={proposal.waiting} ending="may change it" />
+      <Waiting waiting={proposal.waiting} sentence={words.waitingToChange} />
       <Verdict proposal={proposal} />
       <p className={styles.aside}>{proposal.assumes}</p>
       <Laps laps={proposal.laps} />
       {mayBeTaken && (
         <button type="button" className="button" onClick={() => onUse(css)}>
-          {/* The space stands outside the hidden part, or the words run together. */}
-          {'Use this '}
-          <span className={styles.unseen}>as the swim’s CSS</span>
+          <UseThis which="swim_css" />
         </button>
       )}
     </>
@@ -124,58 +130,37 @@ function Proposed({
 
 /** What the CSS makes of the one in force, as the server's verdict says. */
 function Verdict({ proposal }: { proposal: SwimThresholdProposal }) {
-  const { verdict, in_force_s_per_100m: held, difference } = proposal
+  const words = useWords(swimVerdictWords)
+  const { verdict, in_force_s_per_100m, difference } = proposal
   if (verdict === 'candidate') {
-    return (
-      <p className={styles.verdict}>
-        No CSS is set yet. This one can be your first.
-      </p>
-    )
+    return <p className={styles.verdict}>{words.candidate}</p>
   }
-  if (held === null) return null
-  const yours = `your CSS of ${written('css', held)}`
+  if (verdict === 'no_fit' || in_force_s_per_100m === null) return null
+  const held = written('css', in_force_s_per_100m)
   if (verdict === 'in_line') {
     return (
-      <p className={styles.verdict}>
-        It is in line with {yours}: within {formatShare(proposal.margin)}. There
-        is nothing to take.
-      </p>
+      <p className={styles.verdict}>{words.in_line(held, proposal.margin)}</p>
     )
   }
   if (difference === null) return null
-  const by = `${formatShareChange(difference)} in time per 100 m`
-  switch (verdict) {
-    case 'faster':
-      return (
-        <p className={styles.verdict}>
-          It is faster than {yours}: {by}. A new CSS is proposed.
-        </p>
-      )
-    case 'slower':
-      return (
-        <p className={styles.verdict}>
-          It is slower than {yours}: {by}. It is not proposed: a lap in training
-          shows what you swam, not what you could have.
-        </p>
-      )
-    default:
-      return null
-  }
+  return <p className={styles.verdict}>{words[verdict](held, difference)}</p>
 }
 
 /** The laps the CSS is read from, in a table folded away. */
 function Laps({ laps }: { laps: SwimProposalLap[] }) {
+  const words = useWords(swimsShowWords)
+  const heads = useWords(shownTableWords)
   return (
     <details className={styles.earlier}>
-      <summary>The laps behind it</summary>
+      <summary>{words.behindIt}</summary>
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>Your fastest 400 m and 200 m laps in the pool</caption>
+          <caption>{words.fastest}</caption>
           <thead>
             <tr>
-              <th scope="col">Distance</th>
-              <th scope="col">Time</th>
-              <th scope="col">Day</th>
+              <th scope="col">{heads.distance}</th>
+              <th scope="col">{heads.time}</th>
+              <th scope="col">{heads.day}</th>
             </tr>
           </thead>
           <tbody>
@@ -194,13 +179,13 @@ function Laps({ laps }: { laps: SwimProposalLap[] }) {
 }
 
 /** The pool swims of the period still waiting for their laps, if any are. */
-function Waiting({ waiting, ending }: { waiting: number; ending: string }) {
+function Waiting({
+  waiting,
+  sentence,
+}: {
+  waiting: number
+  sentence: (count: number) => string
+}) {
   if (waiting === 0) return null
-  return (
-    <p className={styles.aside}>
-      {countOf(waiting, 'pool swim', 'pool swims')} of these days still{' '}
-      {waiting === 1 ? 'waits for its laps' : 'wait for their laps'}, and{' '}
-      {ending}.
-    </p>
-  )
+  return <p className={styles.aside}>{sentence(waiting)}</p>
 }
