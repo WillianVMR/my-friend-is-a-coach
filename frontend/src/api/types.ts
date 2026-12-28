@@ -631,6 +631,8 @@ export interface WellnessTrend {
   label: string
   /** The server's sentence for each signal, shown as sent on a day it is flagged. */
   flagged: { hrv: string; resting_hr: string; sleep: string }
+  /** The server's sentence for a day with too few values for a line, shown as sent. */
+  not_enough: string
   rules: WellnessRules
   /** Every day of the period, oldest first, those with no record included. */
   days: WellnessDay[]

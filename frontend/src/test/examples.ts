@@ -155,7 +155,7 @@ const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedVolume: AsJson<Volume> = volume
 const checkedCompliance: AsJson<Compliance> = compliance
 const checkedDistribution: AsJson<Distribution> = distribution
-const checkedWellness: AsJson<WellnessTrend> = wellness
+const checkedWellness: AsJson<Omit<WellnessTrend, 'not_enough'>> = wellness
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedIntervalsConnection: AsJson<IntervalsConnection> =
   intervalsConnection
@@ -244,9 +244,12 @@ export const distributionExample = checkedDistribution as Distribution
 /**
  * Fourteen days up to today: the first two with too few values for a line, a night flagged
  * for its sleep, HRV flagged for a week with a day of no record in it, and resting heart
- * rate flagged on the last three.
+ * rate flagged on the last three. `not_enough` stands here until the example itself has it.
  */
-export const wellnessExample = checkedWellness as WellnessTrend
+export const wellnessExample = {
+  ...checkedWellness,
+  not_enough: 'Not enough data yet: a signal needs 21 days.',
+} as WellnessTrend
 export const syncStatusExample = checkedSyncStatus as SyncStatus
 /** An account connected with a key saved on Settings (step D2 of stage 5). */
 export const intervalsConnectionExample =
