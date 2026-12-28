@@ -32,7 +32,9 @@ import { sharedCalendarWords } from '../calendar/sharedCalendarWords'
 import { AdaptPanel, AdaptWeek } from './AdaptWeek'
 import { AddSession } from './AddSession'
 import { briefLinesNow, splitInWordsNow } from './briefLines'
+import { changeWords } from './changeWords'
 import { sessionNameNow } from './editDraft'
+import { editorWords } from './editorWords'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
@@ -49,7 +51,7 @@ import {
 } from './planWords'
 import { SECTIONS, sectionName, weekSection } from './sections'
 import { ChangeButton, SessionActions } from './SessionActions'
-import { sessionSportWords } from './sessionWords'
+import { sessionMarkWords, sessionSportWords } from './sessionWords'
 import { ViolationList } from './violations'
 import { violationWords } from './violationWords'
 import { EditorContext, useEditor, useWeekEditor } from './weekEditor'
@@ -58,7 +60,7 @@ import {
   doublePlaceNow,
   doublesLeftOutSentenceNow,
   leftOutSentenceNow,
-  sessionMarksNow,
+  sessionMarkCodes,
   standingAlone,
   testWeekLineNow,
   weekEventSentenceNow,
@@ -188,6 +190,7 @@ function WeekSection({
   onFocused: () => void
 }) {
   const headingId = useId()
+  const words = useWords(editorWords)
   const section = weekSection(week)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -251,10 +254,10 @@ function WeekSection({
       </EditorContext.Provider>
       {/* Hidden, so it is read only as the description of a button that waits. */}
       <p id={editor.waitsId} hidden>
-        One change at a time: apply or cancel the change previewed first.
+        {words.oneAtATime}
       </p>
       <p role="status" className={styles.done}>
-        {editor.announced}
+        {editor.changed && words.changed}
       </p>
     </section>
   )
@@ -441,6 +444,8 @@ function GoalChanged({ isNext }: { isNext: boolean }) {
  */
 function ThresholdsNotice({ event }: { event: ReactNode }) {
   const words = useWords(weekWords)
+  const { applyThresholds } = useWords(editorWords)
+  const { previewing } = useWords(changeWords)
   const editor = useEditor()
   const offered = editor?.options?.applies_thresholds === true
   const isThis = editor?.opened?.kind === 'thresholds'
@@ -461,8 +466,8 @@ function ThresholdsNotice({ event }: { event: ReactNode }) {
           onClick={(event) => editor.applyThresholds(event.currentTarget)}
         >
           {isThis && editor.pressed === 'thresholds'
-            ? 'Previewing…'
-            : 'Apply thresholds'}
+            ? previewing
+            : applyThresholds}
         </button>
       )}
       {editor !== null && isThis && editor.refused !== null && (
@@ -524,7 +529,9 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
   const words = useWords(weekWords)
   const by = useWords(briefByWords)
   const lines = briefLinesNow(brief)
-  if (brief.why !== null) lines.push({ name: words.why, value: brief.why })
+  if (brief.why !== null) {
+    lines.push({ code: 'why', name: words.why, value: brief.why })
+  }
 
   return (
     <div className={styles.briefSet}>
@@ -532,8 +539,8 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
         {by[brief.by]}
       </h3>
       <ul aria-labelledby={headingId} className={styles.briefSetList}>
-        {lines.map(({ name, value }) => (
-          <li key={name}>
+        {lines.map(({ code, name, value }) => (
+          <li key={code}>
             <span className={styles.briefSetName}>{words.briefLine(name)}</span>{' '}
             {value}
           </li>
@@ -753,7 +760,8 @@ function Session({
   const words = useWords(weekWords)
   const shared = useWords(sharedCalendarWords)
   const sports = useWords(sessionSportWords)
-  const marks = sessionMarksNow(session)
+  const markNames = useWords(sessionMarkWords)
+  const marks = sessionMarkCodes(session)
   return (
     <li className={session.key ? styles.keySession : styles.session}>
       <p className={styles.sessionTitle}>
@@ -766,7 +774,7 @@ function Session({
         <p className={styles.marks}>
           {marks.map((mark) => (
             <span key={mark} className={styles.mark}>
-              {mark}
+              {markNames[mark]}
             </span>
           ))}
         </p>

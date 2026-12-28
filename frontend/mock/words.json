@@ -1,5 +1,115 @@
 [
   {
+    "en": "Sessions stand on days you have no window, so the rest of the week is made again around what you keep.",
+    "pt": "Há treinos em dias em que você não tem janela, por isso o resto da semana é refeito em torno do que você mantém.",
+    "es": "Hay sesiones en días en los que no tienes ninguna franja, por eso el resto de la semana se rehace en torno a lo que conservas."
+  },
+  {
+    "en": "Readiness is red, so the next key session moves later in the week.",
+    "pt": "A prontidão está vermelha, por isso o próximo treino-chave passa para mais adiante na semana.",
+    "es": "La disposición está en rojo, por eso la próxima sesión clave pasa a más adelante en la semana."
+  },
+  {
+    "en": "Readiness is red and the next key session cannot move, so it becomes an easy session of the same sport and length.",
+    "pt": "A prontidão está vermelha e o próximo treino-chave não pode ser movido, por isso ele vira um treino leve do mesmo esporte e da mesma duração.",
+    "es": "La disposición está en rojo y la próxima sesión clave no se puede mover, por eso se convierte en una sesión suave del mismo deporte y de la misma duración."
+  },
+  {
+    "en": "A key session was not done, so it is marked skipped and made up on a free day later in the week.",
+    "pt": "Um treino-chave não foi feito, por isso ele é marcado como pulado e reposto em um dia livre mais adiante na semana.",
+    "es": "Una sesión clave no se hizo, por eso se marca como omitida y se recupera la sesión en un día libre más adelante en la semana."
+  },
+  {
+    "en": "A key session was not done, so it is marked skipped and takes the place of an easy session later in the week.",
+    "pt": "Um treino-chave não foi feito, por isso ele é marcado como pulado e ocupa o lugar de um treino leve mais adiante na semana.",
+    "es": "Una sesión clave no se hizo, por eso se marca como omitida y ocupa el lugar de una sesión suave más adelante en la semana."
+  },
+  {
+    "en": "This session stands on a day you have no window.",
+    "pt": "Este treino está em um dia em que você não tem janela.",
+    "es": "Esta sesión está en un día en el que no tienes ninguna franja."
+  },
+  {
+    "en": "This session is locked, so it stays on a day you have no window.",
+    "pt": "Este treino está travado, por isso continua em um dia em que você não tem janela.",
+    "es": "Esta sesión está bloqueada, por eso sigue en un día en el que no tienes ninguna franja."
+  },
+  {
+    "en": "This session was already trained, so it stays on a day you have no window.",
+    "pt": "Este treino já foi feito, por isso continua em um dia em que você não tem janela.",
+    "es": "Esta sesión ya se hizo, por eso sigue en un día en el que no tienes ninguna franja."
+  },
+  {
+    "en": "Readiness is red and this is the next key session.",
+    "pt": "A prontidão está vermelha e este é o próximo treino-chave.",
+    "es": "La disposición está en rojo y esta es la próxima sesión clave."
+  },
+  {
+    "en": "This key session is locked, so it is left as it is.",
+    "pt": "Este treino-chave está travado, por isso fica como está.",
+    "es": "Esta sesión clave está bloqueada, por eso se queda como está."
+  },
+  {
+    "en": "This key session was already trained, so it is left as it is.",
+    "pt": "Este treino-chave já foi feito, por isso fica como está.",
+    "es": "Esta sesión clave ya se hizo, por eso se queda como está."
+  },
+  {
+    "en": "The coach wrote this key session and it cannot move, so it is left as it is.",
+    "pt": "O treinador escreveu este treino-chave e ele não pode ser movido, por isso fica como está.",
+    "es": "El entrenador escribió esta sesión clave y no se puede mover, por eso se queda como está."
+  },
+  {
+    "en": "This key session can neither move nor become an easy session, so it is left as it is.",
+    "pt": "Este treino-chave não pode ser movido nem virar um treino leve, por isso fica como está.",
+    "es": "Esta sesión clave no se puede mover ni convertir en una sesión suave, por eso se queda como está."
+  },
+  {
+    "en": "Readiness is red, and no key session is planned for today or tomorrow.",
+    "pt": "A prontidão está vermelha, e nenhum treino-chave está planejado para hoje ou amanhã.",
+    "es": "La disposición está en rojo, y no hay ninguna sesión clave planificada para hoy ni para mañana."
+  },
+  {
+    "en": "This key session was not done.",
+    "pt": "Este treino-chave não foi feito.",
+    "es": "Esta sesión clave no se hizo."
+  },
+  {
+    "en": "Another key session is made up this week, so this one is dropped.",
+    "pt": "Outro treino-chave é reposto nesta semana, por isso este é descartado.",
+    "es": "Esta semana se recupera otra sesión clave, por eso esta se descarta."
+  },
+  {
+    "en": "A key session was already made up this week, so this one is dropped.",
+    "pt": "Um treino-chave já foi reposto nesta semana, por isso este é descartado.",
+    "es": "Esta semana ya se recuperó una sesión clave, por eso esta se descarta."
+  },
+  {
+    "en": "No day left this week can take this key session, so it is dropped.",
+    "pt": "Nenhum dos dias que restam nesta semana pode receber este treino-chave, por isso ele é descartado.",
+    "es": "Ningún día de los que quedan esta semana admite esta sesión clave, por eso se descarta."
+  },
+  {
+    "en": "The coach wrote this key session, so it is not made up and is dropped.",
+    "pt": "O treinador escreveu este treino-chave, por isso ele não é reposto e é descartado.",
+    "es": "El entrenador escribió esta sesión clave, por eso no se recupera la sesión y se descarta."
+  },
+  {
+    "en": "Nothing in this week needs adapting now.",
+    "pt": "Nada nesta semana precisa ser adaptado agora.",
+    "es": "Nada de esta semana necesita adaptarse ahora."
+  },
+  {
+    "en": "Something else was found: apply this change, then adapt the week again.",
+    "pt": "Algo mais foi encontrado: aplique esta alteração e depois adapte a semana de novo.",
+    "es": "Se encontró algo más: aplica este cambio y después adapta la semana de nuevo."
+  },
+  {
+    "en": "Only the week under way can be adapted",
+    "pt": "Só a semana em andamento pode ser adaptada",
+    "es": "Solo se puede adaptar la semana en curso"
+  },
+  {
     "en": "A day of the brief names at least one sport",
     "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
     "es": "Cada día de las indicaciones debe incluir al menos un deporte"
@@ -208,6 +318,141 @@
     "en": "No such activity. It may be gone from Intervals.icu",
     "pt": "Atividade não encontrada. Talvez não esteja mais no Intervals.icu",
     "es": "Actividad no encontrada. Puede que ya no esté en Intervals.icu"
+  },
+  {
+    "en": "There is no such session in this week",
+    "pt": "Esse treino não existe nesta semana",
+    "es": "Esa sesión no existe en esta semana"
+  },
+  {
+    "en": "A skipped session is not changed",
+    "pt": "Um treino pulado não é alterado",
+    "es": "Una sesión omitida no se modifica"
+  },
+  {
+    "en": "A session of a day that has passed is not changed",
+    "pt": "Um treino de um dia que já passou não é alterado",
+    "es": "Una sesión de un día que ya pasó no se modifica"
+  },
+  {
+    "en": "A session stays in its own week",
+    "pt": "Um treino permanece na própria semana",
+    "es": "Una sesión permanece en su propia semana"
+  },
+  {
+    "en": "A session is not moved to a day that has passed",
+    "pt": "Um treino não é movido para um dia que já passou",
+    "es": "Una sesión no se mueve a un día que ya pasó"
+  },
+  {
+    "en": "A session is not swapped with itself",
+    "pt": "Um treino não é trocado consigo mesmo",
+    "es": "Una sesión no se intercambia consigo misma"
+  },
+  {
+    "en": "This week's methodology has no such template",
+    "pt": "A metodologia desta semana não tem esse modelo de treino",
+    "es": "La metodología de esta semana no tiene esa plantilla de sesión"
+  },
+  {
+    "en": "That sport is not in this week's plan",
+    "pt": "Esse esporte não está no plano desta semana",
+    "es": "Ese deporte no está en el plan de esta semana"
+  },
+  {
+    "en": "The thresholds this week was made with cannot make that session",
+    "pt": "Não é possível criar esse treino com os limiares com que esta semana foi feita",
+    "es": "No se puede crear esa sesión con los umbrales con los que se hizo esta semana"
+  },
+  {
+    "en": "That template has no levels",
+    "pt": "Esse modelo de treino não tem níveis",
+    "es": "Esa plantilla de sesión no tiene niveles"
+  },
+  {
+    "en": "That template has no such level",
+    "pt": "Esse modelo de treino não tem esse nível",
+    "es": "Esa plantilla de sesión no tiene ese nivel"
+  },
+  {
+    "en": "A key session's length follows its level",
+    "pt": "A duração de um treino-chave é definida pelo nível dele",
+    "es": "La duración de una sesión clave la define su nivel"
+  },
+  {
+    "en": "A session lasts a whole number of minutes, within one day",
+    "pt": "Um treino dura um número inteiro de minutos, no máximo um dia",
+    "es": "Una sesión dura un número entero de minutos, un día como máximo"
+  },
+  {
+    "en": "Ask the coach to change this session",
+    "pt": "Peça ao treinador para alterar este treino",
+    "es": "Pide al entrenador que modifique esta sesión"
+  },
+  {
+    "en": "A change is reverted on its own",
+    "pt": "A reversão de uma alteração é feita em uma alteração separada",
+    "es": "La reversión de un cambio se hace en un cambio aparte"
+  },
+  {
+    "en": "There is no such change of this week",
+    "pt": "Essa alteração não existe nesta semana",
+    "es": "Ese cambio no existe en esta semana"
+  },
+  {
+    "en": "The sessions of that change are already as they were before it",
+    "pt": "Os treinos dessa alteração já estão como eram antes dela",
+    "es": "Las sesiones de ese cambio ya están como estaban antes de él"
+  },
+  {
+    "en": "A change that reaches a day that has passed is not reverted",
+    "pt": "Uma alteração que inclui um dia que já passou não é revertida",
+    "es": "Un cambio que incluye un día que ya pasó no se revierte"
+  },
+  {
+    "en": "A week is made again in a change of its own",
+    "pt": "Uma semana é refeita em uma alteração separada",
+    "es": "Una semana se rehace en un cambio aparte"
+  },
+  {
+    "en": "That week has no day left to plan",
+    "pt": "Não restam dias para planejar nessa semana",
+    "es": "En esa semana ya no quedan días que se puedan planificar"
+  },
+  {
+    "en": "Thresholds are applied in a change of their own",
+    "pt": "Os limiares são aplicados em uma alteração separada",
+    "es": "Los umbrales se aplican en un cambio aparte"
+  },
+  {
+    "en": "The thresholds in force cannot make a session of this week",
+    "pt": "Não é possível criar um dos treinos desta semana com os limiares em vigor",
+    "es": "No se puede crear una de las sesiones de esta semana con los umbrales vigentes"
+  },
+  {
+    "en": "This week is already on the thresholds in force",
+    "pt": "Esta semana já usa os limiares em vigor",
+    "es": "Esta semana ya usa los umbrales vigentes"
+  },
+  {
+    "en": "This change leaves the week as it was",
+    "pt": "Esta alteração deixa a semana como estava",
+    "es": "Este cambio deja la semana como estaba"
+  },
+  {
+    "en": "That week has not been generated.",
+    "pt": "Essa semana não foi gerada.",
+    "es": "Esa semana no se ha generado."
+  },
+  {
+    "en": "This week was made with a methodology file that is no longer installed. It cannot be edited.",
+    "pt": "Esta semana foi feita com um arquivo de metodologia que não está mais instalado. Ela não pode ser editada.",
+    "es": "Esta semana se hizo con un archivo de metodología que ya no está instalado. La semana no se puede editar."
+  },
+  {
+    "en": "The week is no longer as it was previewed. Preview the change again.",
+    "pt": "A semana não está mais como na pré-visualização. Pré-visualize a alteração de novo.",
+    "es": "La semana ya no está como en la vista previa. Previsualiza el cambio de nuevo."
   },
   {
     "en": "The last sync with Intervals.icu is too old to plan from. Sync first.",
@@ -503,6 +748,101 @@
     "en": "There is no race day for that goal",
     "pt": "Não há dia da prova para esse objetivo",
     "es": "No hay día de la prueba para ese objetivo"
+  },
+  {
+    "en": "The week before was below 85% of its target. Nothing is added to catch up: every week starts from the load done.",
+    "pt": "A semana anterior ficou abaixo de 85% do alvo. Nada é acrescentado para compensar: toda semana parte da carga já feita.",
+    "es": "La semana anterior quedó por debajo del 85 % de su objetivo. No se añade nada para compensar: cada semana parte de la carga ya hecha."
+  },
+  {
+    "en": "The week before was between 85% and 115% of its target, so the next week's load is worked out as usual.",
+    "pt": "A semana anterior ficou entre 85% e 115% do alvo, por isso a carga da próxima semana é calculada normalmente.",
+    "es": "La semana anterior quedó entre el 85 % y el 115 % de su objetivo, por eso la carga de la próxima semana se calcula con normalidad."
+  },
+  {
+    "en": "The load of the week before is not judged, so the next week's load is worked out as usual.",
+    "pt": "A carga da semana anterior não é avaliada, por isso a carga da próxima semana é calculada normalmente.",
+    "es": "La carga de la semana anterior no se evalúa, por eso la carga de la próxima semana se calcula con normalidad."
+  },
+  {
+    "en": "The level stays the same until enough sessions count.",
+    "pt": "O nível continua o mesmo até haver treinos suficientes que contem.",
+    "es": "El nivel sigue igual hasta que cuenten suficientes sesiones."
+  },
+  {
+    "en": "This is the top level, so the level stays the same.",
+    "pt": "Este é o nível mais alto, por isso o nível continua o mesmo.",
+    "es": "Este es el nivel más alto, por eso el nivel sigue igual."
+  },
+  {
+    "en": "A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
+    "pt": "Um treino conta quando foi feito como planejado ou acima do planejado, a menos que a maior parte do esforço tenha ficado abaixo do alvo ou que o treino tenha passado do teto de frequência cardíaca.",
+    "es": "Una sesión cuenta cuando se hizo según lo planificado o por encima de lo planificado, salvo que la mayor parte del trabajo haya quedado por debajo del objetivo o que la sesión haya superado su techo de frecuencia cardíaca."
+  },
+  {
+    "en": "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.",
+    "pt": "Há uma proposta de FTP, a partir dos seus melhores vinte minutos. Só você confirma um limiar.",
+    "es": "Hay una propuesta de FTP, a partir de tus mejores veinte minutos. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "An FTP proposal stands, from your efforts shorter than twenty minutes. Only you confirm a threshold.",
+    "pt": "Há uma proposta de FTP, a partir dos seus esforços de menos de vinte minutos. Só você confirma um limiar.",
+    "es": "Hay una propuesta de FTP, a partir de tus esfuerzos de menos de veinte minutos. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold.",
+    "pt": "Há uma proposta de ritmo de limiar, a partir dos seus melhores esforços de corrida. Só você confirma um limiar.",
+    "es": "Hay una propuesta de ritmo umbral, a partir de tus mejores esfuerzos de carrera. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold.",
+    "pt": "Há uma proposta de CSS, a partir das suas voltas mais rápidas de 400 m e 200 m. Só você confirma um limiar.",
+    "es": "Hay una propuesta de CSS, a partir de tus vueltas más rápidas de 400 m y 200 m. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "There is no adaptation report for that week",
+    "pt": "Não há relatório de adaptação para essa semana",
+    "es": "No hay ningún informe de adaptación para esa semana"
+  },
+  {
+    "en": "A week is named by its Monday",
+    "pt": "Uma semana é indicada pela segunda-feira dela",
+    "es": "Una semana se indica por su lunes"
+  },
+  {
+    "en": "No methodology is chosen, so there is no report to write.",
+    "pt": "Nenhuma metodologia foi escolhida, por isso não há relatório para escrever.",
+    "es": "No se ha elegido ninguna metodología, por eso no hay ningún informe que escribir."
+  },
+  {
+    "en": "The week to judge was not generated, so there is no report to write.",
+    "pt": "A semana a avaliar não foi gerada, por isso não há relatório para escrever.",
+    "es": "La semana que hay que evaluar no se generó, por eso no hay ningún informe que escribir."
+  },
+  {
+    "en": "The week to judge was generated, and its report is not written yet.",
+    "pt": "A semana a avaliar foi gerada, e o relatório dela ainda não foi escrito.",
+    "es": "La semana que hay que evaluar se generó, y su informe todavía no se ha escrito."
+  },
+  {
+    "en": "Generate makes the week after it now, and follows this report.",
+    "pt": "“Gerar” cria agora a semana seguinte e segue este relatório.",
+    "es": "«Generar» crea ahora la semana siguiente y sigue este informe."
+  },
+  {
+    "en": "The week after it was generated from this report.",
+    "pt": "A semana seguinte foi gerada a partir deste relatório.",
+    "es": "La semana siguiente se generó a partir de este informe."
+  },
+  {
+    "en": "The week after it is planned and has begun, so this report changes nothing in it.",
+    "pt": "A semana seguinte está planejada e já começou, por isso este relatório não muda nada nela.",
+    "es": "La semana siguiente está planificada y ya empezó, por eso este informe no cambia nada en ella."
+  },
+  {
+    "en": "The week after it is under way and was never generated, so this report changes nothing in it.",
+    "pt": "A semana seguinte está em andamento e nunca foi gerada, por isso este relatório não muda nada nela.",
+    "es": "La semana siguiente está en curso y nunca se generó, por eso este informe no cambia nada en ella."
   },
   {
     "en": "No week that the windows can hold passes the methodology's rules. In the way: {rules}.",

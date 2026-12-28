@@ -4,11 +4,13 @@ import type {
   PlanSession,
   SessionCommand,
 } from '../../api/types'
+import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
 import {
   type EditDraft,
   asksLevel,
   sessionCommand,
-  sessionName,
+  sessionNameNow,
   templateOf,
   WITHOUT_FORM,
 } from './editDraft'
@@ -22,9 +24,9 @@ import {
   StartField,
   TemplateField,
 } from './editFields'
+import { actionFormWords, actionWords, editorWords } from './editorWords'
 import styles from './planning.module.css'
 import { type Editor, useEditor } from './weekEditor'
-import { ACTION_NAMES } from './words'
 
 /**
  * A session's "Change" and, under its line once pressed, the actions it takes
@@ -37,9 +39,10 @@ import { ACTION_NAMES } from './words'
  * What a session the coach wrote says in place of Resize and Change level,
  * which have no template to scale from (step C4 of the coach). The server's
  * options leave both out for it; the screen says why from the session's own
- * `written`, and offers nothing the options do not list.
+ * `written`, and offers nothing the options do not list. The English of it:
+ * the screen reads `editorWords`.
  */
-export const ASK_THE_COACH = 'Ask the coach to change this session.'
+export const ASK_THE_COACH = editorWords.en.askTheCoach
 
 /** What the options say the session takes, or nothing outside an editor or a week that takes no edit. */
 function optionsOf(editor: Editor | null, session: PlanSession) {
@@ -48,6 +51,7 @@ function optionsOf(editor: Editor | null, session: PlanSession) {
 
 export function ChangeButton({ session }: { session: PlanSession }) {
   const editor = useEditor()
+  const words = useWords(editorWords)
   const options = optionsOf(editor, session)
   if (editor === null || options === undefined || options.takes.length === 0) {
     return null
@@ -62,19 +66,22 @@ export function ChangeButton({ session }: { session: PlanSession }) {
       id={editor.changeButtonId(session.id)}
       type="button"
       className={styles.quiet}
-      aria-label={`Change ${sessionName(session)}`}
+      aria-label={words.changeSession(sessionNameNow(session))}
       aria-expanded={isOpen}
       aria-describedby={waits ? editor.waitsId : undefined}
       disabled={waits}
       onClick={() => editor.toggleSession(session.id)}
     >
-      Change
+      {words.change}
     </button>
   )
 }
 
 export function SessionActions({ session }: { session: PlanSession }) {
   const editor = useEditor()
+  const words = useWords(editorWords)
+  const shared = useWords(changeWords)
+  const names = useWords(actionWords)
   const options = optionsOf(editor, session)
   if (
     editor === null ||
@@ -88,7 +95,7 @@ export function SessionActions({ session }: { session: PlanSession }) {
   return (
     <div
       role="group"
-      aria-label={`Actions for ${sessionName(session)}`}
+      aria-label={words.actionsFor(sessionNameNow(session))}
       className={styles.actions}
     >
       <div className={styles.actionButtons}>
@@ -105,14 +112,14 @@ export function SessionActions({ session }: { session: PlanSession }) {
               editor.choose(one, session, event.currentTarget)
             }
           >
-            {editor.pressed === one ? 'Previewing…' : ACTION_NAMES[one]}
+            {editor.pressed === one ? shared.previewing : names[one]}
           </button>
         ))}
       </div>
       {session.written &&
         !options.takes.includes('resize_session') &&
         !options.takes.includes('change_level') && (
-          <p className={styles.says}>{ASK_THE_COACH}</p>
+          <p className={styles.says}>{words.askTheCoach}</p>
         )}
       {action !== null && WITHOUT_FORM.includes(action) && <Refusal />}
       {action !== null && !WITHOUT_FORM.includes(action) && (
@@ -129,7 +136,7 @@ export function SessionActions({ session }: { session: PlanSession }) {
         disabled={editor.pressed !== null}
         onClick={editor.close}
       >
-        Close
+        {shared.close}
       </button>
     </div>
   )
@@ -154,18 +161,20 @@ function ActionForm({
 }) {
   const helpId = useId()
   const windowsId = useId()
+  const words = useWords(editorWords)
+  const forms = useWords(actionFormWords)
   const { draft } = editor
   const all = editor.options
   if (all === null) return null
   const set = (changes: Partial<EditDraft>) =>
     editor.setDraft({ ...draft, ...changes })
-  const label = `${ACTION_NAMES[action]} ${sessionName(session)}`
+  const name = sessionNameNow(session)
   const command = sessionCommand(action, session.id, draft, all.templates)
 
   switch (action) {
     case 'move_session':
       return (
-        <PreviewForm label={label} command={command}>
+        <PreviewForm label={forms.move_session(name)} command={command}>
           <DayField
             days={all.days}
             value={draft.day}
@@ -191,10 +200,10 @@ function ActionForm({
           const found = editor.week.sessions.find((each) => each.id === one.id)
           return found === undefined
             ? []
-            : [{ value: found.id, name: sessionName(found) }]
+            : [{ value: found.id, name: sessionNameNow(found) }]
         })
       return (
-        <PreviewForm label={label} command={command}>
+        <PreviewForm label={forms.swap_sessions(name)} command={command}>
           <SessionField
             sessions={others}
             value={draft.other}
@@ -206,7 +215,7 @@ function ActionForm({
     case 'replace_session': {
       const template = templateOf(all.templates, draft)
       return (
-        <PreviewForm label={label} command={command}>
+        <PreviewForm label={forms.replace_session(name)} command={command}>
           <TemplateField
             templates={all.templates}
             value={draft.template}
@@ -222,15 +231,14 @@ function ActionForm({
             />
           )}
           <p id={helpId} className={styles.editHelp}>
-            An easy session keeps this one&rsquo;s length; a key session&rsquo;s
-            length is set by its template and level.
+            {words.replaceHelp}
           </p>
         </PreviewForm>
       )
     }
     case 'resize_session':
       return (
-        <PreviewForm label={label} command={command}>
+        <PreviewForm label={forms.resize_session(name)} command={command}>
           <LengthField
             lengths={options.lengths ?? []}
             value={draft.seconds}
@@ -240,7 +248,7 @@ function ActionForm({
       )
     case 'change_level':
       return (
-        <PreviewForm label={label} command={command}>
+        <PreviewForm label={forms.change_level(name)} command={command}>
           <LevelField
             levels={options.levels ?? 0}
             value={draft.level}

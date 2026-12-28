@@ -7,6 +7,7 @@ import {
   matchClassWords,
   unpairedWords,
 } from '../calendar/matchingWords'
+import { changedSessionMarkWords } from './previewWords'
 import {
   brickWords,
   sessionMarkShortWords,
@@ -162,6 +163,16 @@ describe('the marks a card may carry', () => {
       expect(new Set(words).size).toBe(words.length)
     }
   })
+
+  it.each(LANGUAGES)(
+    'never read as the marks of a session a change adds or deletes, in %s',
+    (language) => {
+      const words = [sessionMarkWords, changedSessionMarkWords].flatMap((one) =>
+        Object.values<string>(one[language]),
+      )
+      expect(new Set(words).size).toBe(words.length)
+    },
+  )
 
   it.each(['pt', 'es'] as const)(
     'are 14 letters at most in the month in %s',

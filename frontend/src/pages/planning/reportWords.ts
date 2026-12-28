@@ -5,46 +5,49 @@ import type {
   ReportClass,
   TemplateChange,
 } from '../../api/types'
-import { MATCH_WORDS, MISSED, UNPLANNED } from '../calendar/match'
+import { matchWords } from '../calendar/match'
+import { unpairedWords } from '../calendar/matchingWords'
 import { wordsNow, type WordsOf } from '../../words/catalog'
 import { planWords } from './planWords'
+import {
+  loadUnjudgedWords,
+  loadVerdictWords,
+  notClassedWords,
+} from './reportBlockWords'
 
 /**
  * The weekly report's codes in the screen's words (spec 13.3, stage 4 step
  * 7). Only words: every verdict, number and rule's sentence is the server's.
+ * The words themselves are in `reportBlockWords.tsx`, in every language; the
+ * constants here are their English.
  */
 
 /** The server's verdict on the week's load, in words. */
-export const LOAD_VERDICT_WORDS: Record<LoadVerdict, string> = {
-  below: 'Below its target.',
-  within: 'Within its target.',
-  above: 'Above its target.',
-}
+export const LOAD_VERDICT_WORDS: Record<LoadVerdict, string> =
+  loadVerdictWords.en
 
 /** Why the server gave the week's load no verdict, in words. */
-export const LOAD_UNJUDGED_WORDS: Record<LoadUnjudged, string> = {
-  not_generated: 'Not judged: the week was not generated.',
-  no_target: 'Not judged: the week had no load to aim at.',
-  series_short: 'Not judged yet: the load series does not reach its Sunday.',
-}
+export const LOAD_UNJUDGED_WORDS: Record<LoadUnjudged, string> =
+  loadUnjudgedWords.en
 
 /** A session the matching has not classed yet. */
-export const NOT_CLASSED = 'Not judged yet'
+export const NOT_CLASSED = notClassedWords.en.notClassed
 
 /**
  * The class of a planned session of the week judged, in the words the
- * Calendar says it with: a pair with no class is "Done", as there.
+ * Calendar says it with, in the language spoken: a pair with no class is
+ * "Done", as there.
  */
 export function classWords(kind: ReportClass | null, carried: boolean): string {
   switch (kind) {
     case 'missed':
-      return MISSED
+      return wordsNow(unpairedWords).missed
     case 'unplanned':
-      return UNPLANNED
+      return wordsNow(unpairedWords).unplanned
     case null:
-      return carried ? MATCH_WORDS.none : NOT_CLASSED
+      return carried ? matchWords(null) : wordsNow(notClassedWords).notClassed
     default:
-      return MATCH_WORDS[kind]
+      return matchWords(kind)
   }
 }
 
@@ -56,7 +59,7 @@ export function classWords(kind: ReportClass | null, carried: boolean): string {
 export const levelsInWords = (change: LevelChange): string =>
   levelsIn(change, planWords.en)
 
-/** `levelsInWords` in the language spoken; the report's own words are English still. */
+/** `levelsInWords` in the language spoken. */
 export const levelsInWordsNow = (change: LevelChange): string =>
   levelsIn(change, wordsNow(planWords))
 

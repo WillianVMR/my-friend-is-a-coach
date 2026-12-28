@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import app
+from app.api import adaptation
 from app.planner import race
 from app.planner.plan import refusal_text
 from app.planner.ready import MISSING
@@ -19,13 +20,14 @@ from app.validation.violation import InvariantId
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_rules, planning_week, recording
+from tests.words import calendar, frame, planning_rest, planning_rules, planning_week, recording
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
     *planning_week.SENTENCES,
     *planning_rules.SENTENCES,
+    *planning_rest.SENTENCES,
     *recording.SENTENCES,
 )
 
@@ -78,6 +80,50 @@ def test_the_rules_of_the_outline_have_no_words_and_nothing_says_them() -> None:
         if file != its_own and "validate_outline" in file.read_text(encoding="utf-8")
     ]
     assert asks == []
+
+
+def test_the_rest_of_planning_says_68_sentences_each_an_entry_of_its_own() -> None:
+    """Each is an entry to the letter, its last stop included, and none from a template."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(planning_rest.EDITOR) == 27
+    assert len(planning_rest.ADAPT) == 22
+    assert len(planning_rest.REPORT) == 19
+    assert len(planning_rest.SENTENCES) == 68
+    assert set(planning_rest.SENTENCES) <= fixed
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_refusal_of_the_editor_leaves_with_no_mark_at_its_end(language: Language) -> None:
+    """The screen closes it with a full stop itself."""
+    for sentence in planning_rest.EDITOR:
+        said = in_language(sentence.removesuffix("."), language)
+        assert said[-1].isalpha(), said
+
+
+def test_the_two_refusals_of_a_report_that_cannot_be_written_are_the_entries_of_its_block() -> None:
+    """One entry each, with its last stop: on Planning it is said with it, and refused
+    without."""
+    on_planning = adaptation.PLANNING_NOTHING
+    # Not the editor's own `NOT_GENERATED`, which is another sentence.
+    for refusal, said in (
+        (adaptation.NO_METHODOLOGY, on_planning["no_methodology"]),
+        (adaptation.NOT_GENERATED, on_planning["not_generated"]),
+    ):
+        assert said == f"{refusal}."
+        for language in LANGUAGES:
+            assert in_language(refusal, language) == in_language(said, language).removesuffix(".")
+
+
+def test_what_has_no_words_on_purpose_is_known_to_no_catalog() -> None:
+    """The day one of these leaves by a route, it gets words and moves to the list above."""
+    assert len(planning_rest.NEVER_LEAVE) == 14
+    assert len(planning_rest.OF_THE_COACHS_DRAFTS) == 13
+    assert [
+        one
+        for one in (*planning_rest.NEVER_LEAVE, *planning_rest.OF_THE_COACHS_DRAFTS)
+        if is_known(one)
+    ] == []
 
 
 # --- what is in the way -----------------------------------------------------------------------

@@ -1,11 +1,21 @@
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { explain } from '../../api/explain'
-import type { CommandSent, EditDay, EditTemplate } from '../../api/types'
+import type {
+  AvailabilityWindow,
+  CommandSent,
+  EditDay,
+  EditTemplate,
+} from '../../api/types'
 import { formatDuration, formatWeekdayAndDay } from '../../format'
-import { windowInWords } from '../settings/windows'
+import { wordsNow } from '../../words/catalog'
+import { listOf } from '../../words/intl'
+import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
+import { editorWords, windowWords } from './editorWords'
+import { planSportInLineWords } from './planWords'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
-import { levelName, SPORT_NAMES } from './words'
+import { levelNameNow } from './words'
 
 /**
  * The fields of the forms that change a generated week on Planning (step 12
@@ -94,11 +104,12 @@ export function DayField({
   onChange: (day: string) => void
   windowsId: string
 }) {
+  const words = useWords(editorWords)
   const said = days.some((one) => one.date === value)
   return (
     <Choice
-      label="Day"
-      none="Choose a day"
+      label={words.day}
+      none={words.chooseDay}
       value={value}
       choices={days
         .filter((one) => one.open)
@@ -132,9 +143,10 @@ export function StartField({
   windowsId: string
 }) {
   const id = useId()
+  const words = useWords(editorWords)
   const chosen = days.find((one) => one.date === day)
   return (
-    <Field id={id} label="Start">
+    <Field id={id} label={words.start}>
       <input
         id={id}
         className={styles.briefInput}
@@ -146,17 +158,28 @@ export function StartField({
       {chosen !== undefined && (
         <p id={windowsId} className={styles.briefHint}>
           {chosen.windows.length === 0
-            ? 'No window that day.'
-            : `Windows that day: ${chosen.windows.map(windowInWords).join('; ')}.`}
+            ? words.noWindow
+            : words.windows(chosen.windows.map(windowNow).join('; '))}
         </p>
       )}
     </Field>
   )
 }
 
-/** A template the options list, named with its sport: "Short intervals, bike". */
-const templateName = (template: EditTemplate) =>
-  `${template.name}, ${SPORT_NAMES[template.sport].toLowerCase()}`
+/** A window of the day: "06:00 to 07:15, any sport", "17:00 to 20:00, bike and run". */
+function windowNow({ start, end, sports }: AvailabilityWindow): string {
+  const words = wordsNow(windowWords)
+  const names = wordsNow(planSportInLineWords)
+  const [first, ...others] = sports ?? []
+  if (first === undefined) return words.window(start, end, words.anySport)
+  return words.window(
+    start,
+    end,
+    others.length === 0
+      ? words.onlySport(names[first])
+      : listOf([first, ...others].map((one) => names[one])),
+  )
+}
 
 export function TemplateField({
   templates,
@@ -169,14 +192,17 @@ export function TemplateField({
   onChange: (template: string) => void
   describedBy?: string
 }) {
+  const words = useWords(editorWords)
+  const sports = useWords(planSportInLineWords)
   return (
     <Choice
-      label="Template"
-      none="Choose a template"
+      label={words.template}
+      none={words.chooseTemplate}
       value={value}
       choices={templates.map((one) => ({
         value: one.id,
-        name: templateName(one),
+        // Named with its sport: "Short intervals, bike".
+        name: words.templateOfSport(one.name, sports[one.sport]),
       }))}
       onChange={onChange}
       describedBy={describedBy}
@@ -195,14 +221,15 @@ export function LevelField({
   value: string
   onChange: (level: string) => void
 }) {
+  const words = useWords(editorWords)
   return (
     <Choice
-      label="Level"
-      none="Choose a level"
+      label={words.level}
+      none={words.chooseLevel}
       value={value}
       choices={Array.from({ length: levels }, (_, index) => ({
         value: String(index),
-        name: levelName(index),
+        name: levelNameNow(index),
       }))}
       onChange={onChange}
     />
@@ -219,10 +246,11 @@ export function LengthField({
   value: string
   onChange: (seconds: string) => void
 }) {
+  const words = useWords(editorWords)
   return (
     <Choice
-      label="Length"
-      none="Choose a length"
+      label={words.length}
+      none={words.chooseLength}
       value={value}
       choices={lengths.map((seconds) => ({
         value: String(seconds),
@@ -243,10 +271,11 @@ export function SessionField({
   value: string
   onChange: (session: string) => void
 }) {
+  const words = useWords(editorWords)
   return (
     <Choice
-      label="Swap with"
-      none="Choose a session"
+      label={words.swapWith}
+      none={words.chooseSession}
       value={value}
       choices={sessions}
       onChange={onChange}
@@ -270,6 +299,8 @@ export function PreviewForm({
   children: ReactNode
 }) {
   const editor = useEditor()
+  const words = useWords(editorWords)
+  const { previewing } = useWords(changeWords)
   if (editor === null) return null
   const sending = editor.pressed === 'preview'
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -289,7 +320,7 @@ export function PreviewForm({
         className={`button ${styles.editPreview}`}
         disabled={command === null || editor.pressed !== null}
       >
-        {sending ? 'Previewing…' : 'Preview'}
+        {sending ? previewing : words.preview}
       </button>
       <Refusal />
     </form>

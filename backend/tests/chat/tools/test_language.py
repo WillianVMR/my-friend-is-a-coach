@@ -12,6 +12,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
+from app.adaptation.weekly import (
+    CSS_PROPOSAL_SENTENCE,
+    PACE_PROPOSAL_SENTENCE,
+    PROPOSAL_SENTENCES,
+    CssProposal,
+    PaceProposal,
+    Proposal,
+)
+from app.api.adaptation import NO_REPORT
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import NO_TARGET
 from app.api.matched import CEILING_UNCHECKED, WORK_UNMEASURED
@@ -20,11 +29,13 @@ from app.api.race_day import BASIS
 from app.athlete.recovery import LABEL, STATE_SENTENCES
 from app.athlete.week import week_of
 from app.chat.tool import Tool
+from app.chat.tools.adaptation_report import GET_ADAPTATION_REPORT
 from app.chat.tools.athlete_state import GET_ATHLETE_STATE
 from app.chat.tools.brief_options import GET_BRIEF_OPTIONS
 from app.chat.tools.plan import GET_PLAN
 from app.chat.tools.planned_session import GET_PLANNED_SESSION
 from app.chat.tools.propose_brief import PROPOSE_BRIEF
+from app.chat.tools.propose_changes import PROPOSE_CHANGES
 from app.chat.tools.propose_sessions import PROPOSE_SESSIONS
 from app.chat.tools.race_day import GET_RACE_DAY
 from app.chat.tools.week import GET_WEEK
@@ -37,7 +48,10 @@ from app.db.models import (
     PlanPhase,
     Threshold,
 )
+from app.editing.commands import SENTENCES as COMMANDS
+from app.editing.store import NOT_GENERATED
 from app.methodology.loader import Installed
+from app.planner import written
 from app.planner.brief import SENTENCES as BRIEF
 from app.planner.focus import TEST_LEFT_OUT
 from app.planner.model import REASONS
@@ -48,12 +62,13 @@ from app.planner.week import LIMITED_BY
 from app.planner.week import SENTENCES as REFUSED
 from app.validation.violation import case_of
 from app.words.languages import LANGUAGES, Language
-from app.words.wording import in_language, speaking
+from app.words.wording import in_language, is_known, speaking
 from tests.api import test_matched as matched
 from tests.api.test_measured_session import stored, work
 from tests.api.test_plan import a_ready_athlete
 from tests.api.test_race_day import add_event
 from tests.api.test_week_marks import one_of, preview_and_apply, the_week
+from tests.chat.tools.test_adaptation_report import a_report
 from tests.chat.tools.test_propose_brief import A_DRAFT, NOTHING, WHY, above_the_most
 from tests.chat.tools.test_propose_sessions import arguments as sessions_draft
 from tests.chat.tools.test_propose_sessions import generated
@@ -290,3 +305,61 @@ def test_a_week_refused_for_a_rule_is_read_in_english_by_every_tool_that_plans(
         partial(refusal, engine, installed, rows.athlete_id, PROPOSE_SESSIONS, sessions_draft()),
         said("W-HOURS"),
     )
+
+
+# --- the report and the refusals of a draft (step 6 of the languages) ----------------------------
+
+
+def test_the_weekly_report_is_read_in_english(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    ask = partial(call, engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT)
+    newest: dict[str, Any] = {"week": None}
+    the_same_in_every_language(
+        partial(refusal, engine, installed, rows.athlete_id, GET_ADAPTATION_REPORT, newest),
+        {NO_REPORT},
+    )
+    a_report(
+        engine,
+        rows.athlete_id,
+        proposal=Proposal(value=262, in_force=250.0, basis="twenty_minutes"),
+        run_proposal=PaceProposal(value=278, in_force=285),
+        swim_proposal=CssProposal(value=99.5, in_force=104.5),
+    )
+
+    # Every change of the report, the raise held and the level that goes up among them.
+    said = {one["sentence"] for one in ask(newest)["changes"]}
+    assert said >= {
+        PROPOSAL_SENTENCES["proposal_stands"],
+        PACE_PROPOSAL_SENTENCE,
+        CSS_PROPOSAL_SENTENCE,
+    }
+    the_same_in_every_language(partial(ask, newest), said)
+
+
+def test_a_change_refused_is_read_in_english(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    ask = partial(call, engine, installed, rows.athlete_id, PROPOSE_CHANGES)
+    draft = {
+        "week_start": MONDAY.isoformat(),
+        "why": "A made-up reason.",
+        "commands": [one_of("skip_session", uuid.uuid7())],
+    }
+    # A week not generated, then a session that is not in it.
+    the_same_in_every_language(partial(ask, draft), {NOT_GENERATED.removesuffix(".")})
+    generated(api)
+    the_same_in_every_language(partial(ask, draft), {COMMANDS["no_such_session"]})
+
+
+def test_a_written_session_refused_is_read_in_english(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    ask = partial(call, engine, installed, rows.athlete_id, PROPOSE_SESSIONS)
+    draft = sessions_draft(remove=[str(uuid.uuid7())], add=[])
+    sentence = written.SENTENCES["no_such_session"]
+
+    # It has no words on purpose, so the door would leave it as it is too.
+    assert not is_known(sentence)
+    assert ask(draft)["refused"]["sentence"] == sentence
+    the_same_in_every_language(partial(ask, draft), set())

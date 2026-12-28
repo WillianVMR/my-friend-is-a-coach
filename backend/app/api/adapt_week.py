@@ -54,6 +54,7 @@ from app.editing.commands import (
 )
 from app.editing.store import Previewed, WeekToEdit, previewed, read_week, use_engine
 from app.planner import store as planner_store
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1/adaptation/week",
@@ -86,7 +87,7 @@ class WeekFound(BaseModel):
 
     rule: Rule
     case: Note
-    sentence: str
+    sentence: Sentence
     # The session it speaks of, its day and its title; all three null for a note of
     # no session (`red_no_key`).
     session: uuid.UUID | None
@@ -100,7 +101,7 @@ class WeekProposal(BaseModel):
     rule: Rule
     case: Change
     # The change's fixed sentence, stored as its reason when it is applied.
-    sentence: str
+    sentence: Sentence
     # As `POST /commands/preview` takes them; at least one.
     commands: Annotated[list[CommandSent], Field(min_length=1)]
     # As `POST /commands/preview` answers them; its token is the one the apply sends.
@@ -121,12 +122,12 @@ class WeekAdaptation(BaseModel):
     # The first change a rule proposes, in the order of the rules; null when none does.
     proposal: WeekProposal | None
     # The fixed sentence said when there is no proposal; null when there is one.
-    nothing: str | None
+    nothing: Sentence | None
     # The rules after the proposal's that would propose a change too, in their order;
     # empty with no proposal.
     waiting: list[Rule]
     # The fixed sentence that says to adapt again; null when `waiting` is empty.
-    again: str | None
+    again: Sentence | None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {

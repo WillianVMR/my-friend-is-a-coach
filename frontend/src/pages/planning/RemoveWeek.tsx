@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
 import type { CommandSent } from '../../api/types'
-import { formatDay } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
 import { Refusal } from './editFields'
+import { editorWords } from './editorWords'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
 
@@ -22,6 +24,7 @@ import { useEditor } from './weekEditor'
  */
 export function RemoveWeek() {
   const editor = useEditor()
+  const words = useWords(editorWords)
   const options = editor?.options
   if (editor === null || options == null) return null
   const commands: CommandSent[] = options.sessions
@@ -47,11 +50,14 @@ export function RemoveWeek() {
         disabled={waits}
         onClick={editor.toggleRemove}
       >
-        Remove this week
+        {words.removeWeek}
       </button>
       {isOpen && (
         <RemoveQuestion
-          week={`the week of ${formatDay(editor.week.week_start)} to ${formatDay(editor.week.week_end)}`}
+          question={words.removeQuestion(
+            editor.week.week_start,
+            editor.week.week_end,
+          )}
           passedStay={passedStay}
           sending={editor.pressed === 'remove'}
           waits={editor.pressed !== null}
@@ -69,14 +75,14 @@ export function RemoveWeek() {
  * the question before a week is replaced does.
  */
 function RemoveQuestion({
-  week,
+  question,
   passedStay,
   sending,
   waits,
   onPreview,
   onKeep,
 }: {
-  week: string
+  question: string
   /** A listed session takes no delete: the server keeps it. */
   passedStay: boolean
   sending: boolean
@@ -84,6 +90,8 @@ function RemoveQuestion({
   onPreview: (from: HTMLElement) => void
   onKeep: () => void
 }) {
+  const words = useWords(editorWords)
+  const { previewing } = useWords(changeWords)
   const questionId = useId()
   const howId = useId()
   const passedId = useId()
@@ -104,23 +112,15 @@ function RemoveQuestion({
       tabIndex={-1}
       className={styles.question}
     >
-      <p id={questionId}>Remove the sessions of {week}?</p>
-      <p id={howId}>
-        Every session from today on is deleted, as one change. You see what it
-        changes before it is applied.
-      </p>
-      {passedStay && (
-        <p id={passedId}>Sessions of days that have passed stay.</p>
-      )}
+      <p id={questionId}>{question}</p>
+      <p id={howId}>{words.removeHow}</p>
+      {passedStay && <p id={passedId}>{words.passedStay}</p>}
       {/*
        * As when a week is replaced (decided by the athlete on 2026-12-04,
        * step 13 of stage 2): a deleted session's event is removed at the next
        * Publish. Always said: the screen does not look up what was published.
        */}
-      <p id={publishedId}>
-        If a session was published, its event is removed from Intervals.icu at
-        the next Publish.
-      </p>
+      <p id={publishedId}>{words.removePublished}</p>
       <div className={styles.questionButtons}>
         <button
           type="button"
@@ -128,7 +128,7 @@ function RemoveQuestion({
           disabled={waits}
           onClick={(event) => onPreview(event.currentTarget)}
         >
-          {sending ? 'Previewing…' : 'Preview the removal'}
+          {sending ? previewing : words.previewRemoval}
         </button>
         <button
           type="button"
@@ -136,7 +136,7 @@ function RemoveQuestion({
           disabled={waits}
           onClick={onKeep}
         >
-          Keep the week
+          {words.keepWeek}
         </button>
       </div>
       <Refusal />

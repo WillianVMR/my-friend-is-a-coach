@@ -34,8 +34,9 @@ export type BriefParts = Pick<
   'load' | 'split' | 'bricks' | 'days' | 'keys' | 'long'
 >
 
-/** A line of a brief: the part's name and what it set. */
+/** A line of a brief: the part's code, its name and what it set. */
 export interface BriefLine {
+  code: string
   name: string
   value: string
 }
@@ -120,10 +121,15 @@ export const briefLinesNow = (brief: BriefParts): BriefLine[] =>
 function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   const lines: BriefLine[] = []
   if (brief.load !== null) {
-    lines.push({ name: says.part.load, value: formatNumber(brief.load) })
+    lines.push({
+      code: 'load',
+      name: says.part.load,
+      value: formatNumber(brief.load),
+    })
   }
   if (brief.split !== null) {
     lines.push({
+      code: 'split',
       name: says.part.split,
       value: says.value.shares(
         brief.split.map((one) =>
@@ -134,6 +140,7 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   }
   if (brief.bricks !== null) {
     lines.push({
+      code: 'bricks',
       name: says.part.bricks,
       value:
         brief.bricks.length === 0
@@ -145,6 +152,7 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   }
   if (brief.days !== null) {
     lines.push({
+      code: 'days',
       name: says.part.days,
       value: brief.days
         .map((one) => {
@@ -156,6 +164,7 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   }
   if (brief.keys !== null) {
     lines.push({
+      code: 'keys',
       name: says.part.keys,
       value:
         brief.keys.length === 0
@@ -171,6 +180,7 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   }
   for (const one of brief.long ?? []) {
     lines.push({
+      code: `long ${one.sport}`,
       name: says.long[one.sport],
       value: formatDuration(one.seconds),
     })

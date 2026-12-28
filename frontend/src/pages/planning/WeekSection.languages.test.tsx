@@ -104,6 +104,10 @@ const SAID = [
       'Esta semana já começou, por isso não pode ser gerada de novo. Adicione treinos à mão.',
     rules: 'Regras que esta semana quebra',
     weekStays: 'Uma regra quebrada é um aviso: a semana fica como você a fez.',
+    history: 'Histórico',
+    applyThresholds: 'Aplicar os limiares',
+    oneAtATime:
+      'Uma alteração de cada vez: primeiro aplique ou cancele a que está na pré-visualização.',
     broken: [
       'Made-up rule.',
       'quarta-feira, 16 de dez.: Made-up rule.',
@@ -181,6 +185,10 @@ const SAID = [
     rules: 'Reglas que incumple esta semana',
     weekStays:
       'Una regla incumplida es un aviso: la semana queda como la hiciste.',
+    history: 'Historial',
+    applyThresholds: 'Aplicar los umbrales',
+    oneAtATime:
+      'Un cambio a la vez: primero aplica o cancela el que está en la vista previa.',
     broken: [
       'Made-up rule.',
       'miércoles, 16 dic: Made-up rule.',
@@ -451,7 +459,7 @@ describe.each(SAID)('Planning in $language', (said) => {
     expect(paragraph(region, said.weekStays)).toBe(1)
   })
 
-  it('leaves in English the buttons that change a week, which have a step of their own', async () => {
+  it('offers the thresholds in force, and says why a button waits; the history is under it', async () => {
     const region = await openWeek({
       plan: planOf({ thresholds_changed: true }),
       routes: {
@@ -463,16 +471,13 @@ describe.each(SAID)('Planning in $language', (said) => {
     })
 
     expect(
-      await within(region).findByRole('button', { name: 'Apply thresholds' }),
+      await within(region).findByRole('button', {
+        name: said.applyThresholds,
+      }),
     ).toBeInTheDocument()
+    expect(paragraph(region, said.oneAtATime)).toBe(1)
     expect(
-      paragraph(
-        region,
-        'One change at a time: apply or cancel the change previewed first.',
-      ),
-    ).toBe(1)
-    expect(
-      within(region).getByRole('button', { name: 'History' }),
+      within(region).getByRole('button', { name: said.history }),
     ).toBeInTheDocument()
   })
 

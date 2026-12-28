@@ -25,9 +25,10 @@ import { violationWords } from './violationWords'
 
 /**
  * The rules broken in the preview of a change and in the history of a week, in
- * Portuguese and Spanish. The page around them is English until its own step,
- * and a rule's sentence is as the stubbed server sends it, in English. The
- * rules of a week as it stands are in `WeekSection.languages.test.tsx`.
+ * Portuguese and Spanish. A rule's sentence is as the stubbed server sends it,
+ * in English. The rules of a week as it stands are in
+ * `WeekSection.languages.test.tsx`, the rest of the history in
+ * `HistoryPart.languages.test.tsx`.
  */
 
 const OUTSIDE = "This session does not lie inside one of the day's windows."
@@ -36,6 +37,12 @@ const SAID = [
   {
     language: 'pt',
     week: 'Semana de 18 de jan. de 2027 a 24 de jan. de 2027',
+    change: /^Alterar: /,
+    skip: 'Pular',
+    preview: 'O que esta alteração muda',
+    sessions: 'Treinos',
+    noSessions: 'Nenhum.',
+    apply: 'Aplicar',
     after: 'Regras quebradas depois da alteração',
     now: 'Regras quebradas agora',
     canApply:
@@ -46,12 +53,19 @@ const SAID = [
     ],
     new: 'Nova',
     none: 'Nenhuma.',
-    history: 'Regras quebradas depois desta alteração',
+    history: 'Histórico',
+    inHistory: 'Regras quebradas depois desta alteração',
     changed: `sexta-feira, 12 de mar., 19:30: ${OUTSIDE}`,
   },
   {
     language: 'es',
     week: 'Semana del 18 ene 2027 al 24 ene 2027',
+    change: /^Modificar: /,
+    skip: 'Omitir',
+    preview: 'Lo que modifica este cambio',
+    sessions: 'Sesiones',
+    noSessions: 'Ninguna.',
+    apply: 'Aplicar',
     after: 'Reglas incumplidas después del cambio',
     now: 'Reglas incumplidas ahora',
     canApply:
@@ -62,7 +76,8 @@ const SAID = [
     ],
     new: 'Nueva',
     none: 'Ninguna.',
-    history: 'Reglas incumplidas después de este cambio',
+    history: 'Historial',
+    inHistory: 'Reglas incumplidas después de este cambio',
     changed: `viernes, 12 mar, 19:30: ${OUTSIDE}`,
   },
 ] as const
@@ -125,16 +140,16 @@ describe.each(SAID)('the rules broken, in $language', (said) => {
     return await screen.findByRole('region', { name: said.week })
   }
 
-  /** Skip a session of the week, whose buttons are English, and read the preview. */
+  /** Skip a session of the week and read the preview. */
   async function openPreview(preview: CommandsPreview) {
     const user = userEvent.setup()
     const region = within(await openWeek(preview))
-    const [change] = await region.findAllByRole('button', { name: /^Change / })
+    const [change] = await region.findAllByRole('button', {
+      name: said.change,
+    })
     await user.click(change!)
-    await user.click(region.getByRole('button', { name: 'Skip' }))
-    return within(
-      await region.findByRole('region', { name: 'What this changes' }),
-    )
+    await user.click(region.getByRole('button', { name: said.skip }))
+    return within(await region.findByRole('region', { name: said.preview }))
   }
 
   const lines = (list: HTMLElement) =>
@@ -151,9 +166,10 @@ describe.each(SAID)('the rules broken, in $language', (said) => {
       said.broken[1],
     ])
     expect(panel.getByText(said.canApply)).toBeInTheDocument()
-    // The rest of the panel is English still.
-    expect(panel.getByRole('group', { name: 'Sessions' })).toBeInTheDocument()
-    expect(panel.getByRole('button', { name: 'Apply' })).toBeInTheDocument()
+    expect(
+      panel.getByRole('group', { name: said.sessions }),
+    ).toBeInTheDocument()
+    expect(panel.getByRole('button', { name: said.apply })).toBeInTheDocument()
   })
 
   it('says there is none after a change, which is not the "None." of its sessions', async () => {
@@ -169,21 +185,24 @@ describe.each(SAID)('the rules broken, in $language', (said) => {
     ).toHaveTextContent(said.none)
     expect(panel.queryByRole('heading', { name: said.now })).toBeNull()
     expect(
-      within(panel.getByRole('group', { name: 'Sessions' })).getByText('None.'),
+      within(panel.getByRole('group', { name: said.sessions })).getByText(
+        said.noSessions,
+      ),
     ).toBeInTheDocument()
   })
 
   it('says those after a change in the history', async () => {
     const user = userEvent.setup()
     const region = within(await openWeek())
-    await user.click(region.getByRole('button', { name: 'History' }))
-    const history = within(region.getByRole('group', { name: 'History' }))
+    await user.click(region.getByRole('button', { name: said.history }))
+    const history = within(region.getByRole('group', { name: said.history }))
 
-    const [rules] = await history.findAllByRole('list', { name: said.history })
+    const [rules] = await history.findAllByRole('list', {
+      name: said.inHistory,
+    })
     expect(lines(rules!)).toEqual([said.changed])
-    // The rest of the history is English still.
     expect(
-      history.getAllByRole('list', { name: 'Sessions' })[0],
+      history.getAllByRole('list', { name: said.sessions })[0],
     ).toBeInTheDocument()
   })
 })
