@@ -169,7 +169,11 @@ import type {
   Compliance,
   ComplianceWeek,
   SessionCounts,
+  BandedSignalDay,
+  SleepSignalDay,
   Volume,
+  WellnessRules,
+  WellnessTrend,
   VolumeWeek,
   WindowSport,
   Zone,
@@ -1152,6 +1156,167 @@ function distribution(weeks: number): Distribution {
     weeks: Array.from({ length: weeks }, (_, index) =>
       distributionWeek(weeks - 1 - index),
     ),
+  }
+}
+
+// --- the recovery signals (Statistics) -------------------------------------------------------
+
+/*
+ * An invented year of nights, counted back from today, 0 being today:
+ *   350         the first night recorded; before it there is none, and up to about 330
+ *               no usual range and no average of sleep (choose 1 year)
+ *   116 to 121  six nights not recorded, so the 7-day average breaks (6 months)
+ *   26 to 38    HRV low: flagged on some of those days
+ *   24 to 33    resting heart rate high: flagged on some of those days
+ *   9, 47, 71   a short night, flagged for sleep
+ *   and one night in 23, from the 13th back, not recorded
+ */
+const FIRST_NIGHT = 350
+const SHORT_NIGHTS = [9, 47, 71]
+const WELLNESS_RULES: WellnessRules = {
+  baseline_days: 60,
+  sleep_baseline_days: 30,
+  baseline_least: 21,
+  recent_days: 7,
+  recent_least: 4,
+  band_deviations: 1,
+  sleep_shortfall_minutes: 90,
+}
+
+interface Night {
+  hrv: number
+  resting_hr: number
+  sleep: number
+}
+
+const toOneDecimal = (value: number) => Math.round(value * 10) / 10
+const between = (back: number, from: number, to: number) =>
+  back >= from && back <= to
+
+/** What the watch recorded of the night `back` days before today, if it did. */
+function nightOf(back: number): Night | null {
+  if (
+    back < 0 ||
+    back > FIRST_NIGHT ||
+    back % 23 === 13 ||
+    between(back, 116, 121)
+  ) {
+    return null
+  }
+  // Two waves that do not repeat together, for a night unlike the one before.
+  const uneven = (by: number) =>
+    0.6 * Math.sin(back * 2.4 + by) + 0.4 * Math.sin(back * 5.3 + 2 * by)
+  return {
+    // With the decimals some watches send.
+    hrv:
+      61 +
+      3 * Math.sin(back / 40) +
+      7 * uneven(1) -
+      (between(back, 26, 38) ? 11 : 0),
+    resting_hr: Math.round(
+      49 -
+        Math.sin(back / 45) +
+        2 * uneven(3) +
+        (between(back, 24, 33) ? 4 : 0),
+    ),
+    sleep:
+      60 *
+      Math.round(
+        SHORT_NIGHTS.includes(back) ? 318 : 455 + 38 * uneven(5) + (back % 7),
+      ),
+  }
+}
+
+/** The values recorded of the nights from `newest` to `oldest` days back. */
+const nightsOf = (
+  signal: keyof Night,
+  newest: number,
+  oldest: number,
+): number[] =>
+  Array.from(
+    { length: oldest - newest + 1 },
+    (_, index) => nightOf(newest + index)?.[signal],
+  ).filter((value) => value !== undefined)
+
+const meanOf = (values: number[]) =>
+  values.reduce((sum, one) => sum + one, 0) / values.length
+
+/** One of the two signals held against a range, HRV on its logarithm. */
+function bandedOn(back: number, signal: 'hrv' | 'resting_hr'): BandedSignalDay {
+  const inward = signal === 'hrv' ? Math.log : (value: number) => value
+  const outward = signal === 'hrv' ? Math.exp : (value: number) => value
+  const rules = WELLNESS_RULES
+  const recent = nightsOf(signal, back, back + rules.recent_days - 1).map(
+    inward,
+  )
+  const before = nightsOf(signal, back + 1, back + rules.baseline_days).map(
+    inward,
+  )
+  const average = recent.length < rules.recent_least ? null : meanOf(recent)
+  let range: { low: number; high: number } | null = null
+  if (before.length >= rules.baseline_least) {
+    const middle = meanOf(before)
+    const deviation = Math.sqrt(
+      before.reduce((sum, one) => sum + (one - middle) ** 2, 0) /
+        (before.length - 1),
+    )
+    range = { low: middle - deviation, high: middle + deviation }
+  }
+  return {
+    value: nightOf(back)?.[signal] ?? null,
+    recent: average === null ? null : toOneDecimal(outward(average)),
+    low: range && toOneDecimal(outward(range.low)),
+    high: range && toOneDecimal(outward(range.high)),
+    state:
+      average === null || range === null
+        ? 'not_enough_data'
+        : (signal === 'hrv' ? average < range.low : average > range.high)
+          ? 'flagged'
+          : 'fine',
+  }
+}
+
+function sleepOn(back: number): SleepSignalDay {
+  const { sleep_baseline_days, baseline_least, sleep_shortfall_minutes } =
+    WELLNESS_RULES
+  const seconds = nightOf(back)?.sleep ?? null
+  const before = nightsOf('sleep', back + 1, back + sleep_baseline_days)
+  const usual =
+    before.length < baseline_least ? null : Math.round(meanOf(before))
+  const under = usual === null ? null : usual - sleep_shortfall_minutes * 60
+  return {
+    seconds,
+    usual,
+    short_under: under,
+    state:
+      seconds === null || under === null
+        ? 'not_enough_data'
+        : seconds < under
+          ? 'flagged'
+          : 'fine',
+  }
+}
+
+function wellnessTrend(days: number): WellnessTrend {
+  return {
+    today: dayBefore(0),
+    label: 'Decision support, not a medical judgment.',
+    flagged: {
+      hrv: 'HRV below your usual range.',
+      resting_hr: 'Resting heart rate above your usual range.',
+      sleep: "Last night's sleep more than 90 minutes below your usual.",
+    },
+    not_enough: 'Not enough data yet: a signal needs 21 days.',
+    rules: WELLNESS_RULES,
+    days: Array.from({ length: days }, (_, index) => {
+      const back = days - 1 - index
+      return {
+        day: dayBefore(back),
+        hrv: bandedOn(back, 'hrv'),
+        resting_hr: bandedOn(back, 'resting_hr'),
+        sleep: sleepOn(back),
+      }
+    }),
   }
 }
 
@@ -18424,6 +18589,12 @@ function answer(
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
         ? { status: 200, body: distribution(weeks) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
+    }
+    case 'GET /api/v1/stats/wellness': {
+      const days = Number(url.searchParams.get('days') ?? 90)
+      return Number.isInteger(days) && days >= 1 && days <= 366
+        ? { status: 200, body: wellnessTrend(days) }
+        : { status: 422, body: { detail: 'Not a number of days' } }
     }
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
