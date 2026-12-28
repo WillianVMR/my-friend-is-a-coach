@@ -7,16 +7,16 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import {
-  countOf,
-  formatDay,
-  formatDuration,
-  formatMetres,
-  formatShare,
-  formatShareChange,
-} from '../../format'
+import { formatDay, formatDuration, formatMetres } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './settings.module.css'
 import { written } from './thresholdWords'
+import { UseThis } from './UseThis'
+import {
+  runsShowWords,
+  runVerdictWords,
+  shownTableWords,
+} from './whatTrainingShowsWords'
 
 /** Where the block stands on the page. */
 export const RUNS_SHOW_ID = 'what-your-runs-show'
@@ -37,6 +37,7 @@ export function WhatRunsShow({
   /** Put the pace, in seconds per kilometre, into the threshold pace's form, to be confirmed there. */
   onUse: (pace: number) => void
 }) {
+  const words = useWords(runsShowWords)
   const headingId = useId()
   const asked = useThresholdProposals()
   const run = runProposal(asked.data)
@@ -50,7 +51,7 @@ export function WhatRunsShow({
     >
       {/* Under the run's sub-heading in the Thresholds section. */}
       <h4 id={headingId} className={styles.subheading}>
-        What your runs show
+        {words.heading}
       </h4>
       {asked.isPending ? (
         <Pending />
@@ -72,16 +73,13 @@ export function WhatRunsShow({
 
 /** No pace stands: why, in the server's sentence, what was read, and the efforts there are. */
 function NoFit({ proposal }: { proposal: RunThresholdProposal }) {
+  const words = useWords(runsShowWords)
   const { runs, efforts } = proposal
   return (
     <>
       {proposal.why !== null && <p>{proposal.why}.</p>}
-      <p>
-        Between {formatDay(proposal.first_day)} and{' '}
-        {formatDay(proposal.last_day)},{' '}
-        {countOf(runs, 'outdoor run was', 'outdoor runs were')} read.
-      </p>
-      <Waiting waiting={proposal.waiting} ending="may bring one" />
+      <p>{words.read(runs, proposal.first_day, proposal.last_day)}</p>
+      <Waiting waiting={proposal.waiting} sentence={words.waitingForOne} />
       {efforts.length > 0 && <Efforts efforts={efforts} />}
     </>
   )
@@ -97,26 +95,29 @@ function Proposed({
   pace: number
   onUse: (pace: number) => void
 }) {
+  const words = useWords(runsShowWords)
   const { verdict } = proposal
   const mayBeTaken = verdict === 'candidate' || verdict === 'faster'
   return (
     <>
       <p>
-        Your best efforts on{' '}
-        {countOf(proposal.runs, 'outdoor run', 'outdoor runs')} between{' '}
-        {formatDay(proposal.first_day)} and {formatDay(proposal.last_day)},
-        hills corrected, point to a threshold pace of{' '}
-        <strong>{written('threshold_pace', pace)}</strong>.
+        {words.pointTo(
+          proposal.runs,
+          proposal.first_day,
+          proposal.last_day,
+          written('threshold_pace', pace),
+          (text) => (
+            <strong>{text}</strong>
+          ),
+        )}
       </p>
-      <Waiting waiting={proposal.waiting} ending="may change it" />
+      <Waiting waiting={proposal.waiting} sentence={words.waitingToChange} />
       <Verdict proposal={proposal} />
       <p className={styles.aside}>{proposal.assumes}</p>
       <Efforts efforts={proposal.efforts} />
       {mayBeTaken && (
         <button type="button" className="button" onClick={() => onUse(pace)}>
-          {/* The space stands outside the hidden part, or the words run together. */}
-          {'Use this '}
-          <span className={styles.unseen}>as the run’s threshold pace</span>
+          <UseThis which="run_threshold_pace" />
         </button>
       )}
     </>
@@ -125,60 +126,37 @@ function Proposed({
 
 /** What the pace makes of the one in force, as the server's verdict says. */
 function Verdict({ proposal }: { proposal: RunThresholdProposal }) {
-  const { verdict, in_force_s_per_km: held, difference } = proposal
+  const words = useWords(runVerdictWords)
+  const { verdict, in_force_s_per_km, difference } = proposal
   if (verdict === 'candidate') {
-    return (
-      <p className={styles.verdict}>
-        No threshold pace is set yet. This one can be your first.
-      </p>
-    )
+    return <p className={styles.verdict}>{words.candidate}</p>
   }
-  if (held === null) return null
-  const yours = `your threshold pace of ${written('threshold_pace', held)}`
+  if (verdict === 'no_fit' || in_force_s_per_km === null) return null
+  const held = written('threshold_pace', in_force_s_per_km)
   if (verdict === 'in_line') {
     return (
-      <p className={styles.verdict}>
-        It is in line with {yours}: within {formatShare(proposal.margin)}. There
-        is nothing to take.
-      </p>
+      <p className={styles.verdict}>{words.in_line(held, proposal.margin)}</p>
     )
   }
   if (difference === null) return null
-  const by = `${formatShareChange(difference)} in time per kilometre`
-  switch (verdict) {
-    case 'faster':
-      return (
-        <p className={styles.verdict}>
-          It is faster than {yours}: {by}. A new threshold pace is proposed.
-        </p>
-      )
-    case 'slower':
-      return (
-        <p className={styles.verdict}>
-          It is slower than {yours}: {by}. It is not proposed: a best effort
-          shows what you ran, not what you could have.
-        </p>
-      )
-    default:
-      return null
-  }
+  return <p className={styles.verdict}>{words[verdict](held, difference)}</p>
 }
 
 /** The best efforts the pace is read from, in a table folded away. */
 function Efforts({ efforts }: { efforts: RunProposalEffort[] }) {
+  const words = useWords(runsShowWords)
+  const heads = useWords(shownTableWords)
   return (
     <details className={styles.earlier}>
-      <summary>The best efforts behind it</summary>
+      <summary>{words.behindIt}</summary>
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>
-            Your furthest distance from 3 to 30 minutes, hills corrected
-          </caption>
+          <caption>{words.furthest}</caption>
           <thead>
             <tr>
-              <th scope="col">Duration</th>
-              <th scope="col">Distance</th>
-              <th scope="col">Day</th>
+              <th scope="col">{heads.duration}</th>
+              <th scope="col">{heads.distance}</th>
+              <th scope="col">{heads.day}</th>
             </tr>
           </thead>
           <tbody>
@@ -197,13 +175,13 @@ function Efforts({ efforts }: { efforts: RunProposalEffort[] }) {
 }
 
 /** The runs of the period still waiting for their numbers, if any are. */
-function Waiting({ waiting, ending }: { waiting: number; ending: string }) {
+function Waiting({
+  waiting,
+  sentence,
+}: {
+  waiting: number
+  sentence: (count: number) => string
+}) {
   if (waiting === 0) return null
-  return (
-    <p className={styles.aside}>
-      {countOf(waiting, 'run', 'runs')} of these days still{' '}
-      {waiting === 1 ? 'waits for its numbers' : 'wait for their numbers'}, and{' '}
-      {ending}.
-    </p>
-  )
+  return <p className={styles.aside}>{sentence(waiting)}</p>
 }

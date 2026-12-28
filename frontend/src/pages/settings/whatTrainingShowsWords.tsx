@@ -287,3 +287,155 @@ export const rideVerdictWords = catalog({
       `La diferencia de esta estimación respecto a tu FTP de ${formatWatts(held)} es de ${formatShareChange(difference)}. La estimación no se propone: el mejor esfuerzo muestra lo que pedaleaste, no lo que podrías haber pedaleado.`,
   },
 })
+
+export const runsShowWords = catalog({
+  en: {
+    heading: 'What your runs show',
+    /** With no pace. The count may be 0. */
+    read: (count: number, first: string, last: string) =>
+      plural(count, {
+        one: `Between ${formatDay(first)} and ${formatDay(last)}, ${count} outdoor run was read.`,
+        other: `Between ${formatDay(first)} and ${formatDay(last)}, ${count} outdoor runs were read.`,
+      }),
+    /** Runs still waiting for their numbers, with no pace and with one. Never of none. */
+    waitingForOne: (count: number) =>
+      plural(count, {
+        one: `${count} run of these days still waits for its numbers, and may bring one.`,
+        other: `${count} runs of these days still wait for their numbers, and may bring one.`,
+      }),
+    waitingToChange: (count: number) =>
+      plural(count, {
+        one: `${count} run of these days still waits for its numbers, and may change it.`,
+        other: `${count} runs of these days still wait for their numbers, and may change it.`,
+      }),
+    pointTo: (
+      count: number,
+      first: string,
+      last: string,
+      pace: string,
+      strong: Mark,
+    ) =>
+      plural(count, {
+        one: (
+          <>
+            Your best efforts on {count} outdoor run between {formatDay(first)}{' '}
+            and {formatDay(last)}, hills corrected, point to a threshold pace of{' '}
+            {strong(pace)}.
+          </>
+        ),
+        other: (
+          <>
+            Your best efforts on {count} outdoor runs between {formatDay(first)}{' '}
+            and {formatDay(last)}, hills corrected, point to a threshold pace of{' '}
+            {strong(pace)}.
+          </>
+        ),
+      }),
+    behindIt: 'The best efforts behind it',
+    furthest: 'Your furthest distance from 3 to 30 minutes, hills corrected',
+  },
+  pt: {
+    heading: 'O que as corridas mostram',
+    // The count stands last, so that 0 meets no singular.
+    read: (count, first, last) =>
+      `Corridas ao ar livre lidas entre ${formatDay(first)} e ${formatDay(last)}: ${count}.`,
+    waitingForOne: (count) =>
+      plural(count, {
+        one: `${count} corrida destes dias ainda aguarda o cálculo dos números e pode trazer um ritmo.`,
+        other: `${count} corridas destes dias ainda aguardam o cálculo dos números e podem trazer um ritmo.`,
+      }),
+    waitingToChange: (count) =>
+      plural(count, {
+        one: `${count} corrida destes dias ainda aguarda o cálculo dos números e pode alterar o ritmo.`,
+        other: `${count} corridas destes dias ainda aguardam o cálculo dos números e podem alterar o ritmo.`,
+      }),
+    pointTo: (count, first, last, pace, strong) =>
+      plural(count, {
+        one: (
+          <>
+            Seus melhores esforços em {count} corrida ao ar livre entre{' '}
+            {formatDay(first)} e {formatDay(last)}, com as subidas e descidas
+            corrigidas, indicam um ritmo de limiar de {strong(pace)}.
+          </>
+        ),
+        other: (
+          <>
+            Seus melhores esforços em {count} corridas ao ar livre entre{' '}
+            {formatDay(first)} e {formatDay(last)}, com as subidas e descidas
+            corrigidas, indicam um ritmo de limiar de {strong(pace)}.
+          </>
+        ),
+      }),
+    behindIt: 'Os melhores esforços em que isso se baseia',
+    furthest:
+      'Sua maior distância em cada duração, de 3 a 30 minutos, com as subidas e descidas corrigidas',
+  },
+  es: {
+    heading: 'Lo que muestran las sesiones de carrera',
+    read: (count, first, last) =>
+      `Sesiones de carrera al aire libre leídas entre el ${formatDay(first)} y el ${formatDay(last)}: ${count}.`,
+    waitingForOne: (count) =>
+      plural(count, {
+        one: `${count} sesión de carrera de estos días aún espera el cálculo de sus números y puede traer un ritmo.`,
+        other: `${count} sesiones de carrera de estos días aún esperan el cálculo de sus números y pueden traer un ritmo.`,
+      }),
+    waitingToChange: (count) =>
+      plural(count, {
+        one: `${count} sesión de carrera de estos días aún espera el cálculo de sus números y puede modificar el ritmo.`,
+        other: `${count} sesiones de carrera de estos días aún esperan el cálculo de sus números y pueden modificar el ritmo.`,
+      }),
+    pointTo: (count, first, last, pace, strong) =>
+      plural(count, {
+        one: (
+          <>
+            Tus mejores esfuerzos en {count} sesión de carrera al aire libre
+            entre el {formatDay(first)} y el {formatDay(last)}, con las subidas
+            y bajadas corregidas, indican un ritmo umbral de {strong(pace)}.
+          </>
+        ),
+        other: (
+          <>
+            Tus mejores esfuerzos en {count} sesiones de carrera al aire libre
+            entre el {formatDay(first)} y el {formatDay(last)}, con las subidas
+            y bajadas corregidas, indican un ritmo umbral de {strong(pace)}.
+          </>
+        ),
+      }),
+    behindIt: 'Los mejores esfuerzos en los que se basa esto',
+    furthest:
+      'Tu mayor distancia en cada duración, de 3 a 30 minutos, con las subidas y bajadas corregidas',
+  },
+})
+
+/** What the pace makes of the one in force, by the verdict's code. A pace is already written. */
+export const runVerdictWords = catalog({
+  en: {
+    candidate: 'No threshold pace is set yet. This one can be your first.',
+    in_line: (held: string, margin: number) =>
+      `It is in line with your threshold pace of ${held}: within ${formatShare(margin)}. There is nothing to take.`,
+    faster: (held: string, difference: number) =>
+      `It is faster than your threshold pace of ${held}: ${formatShareChange(difference)} in time per kilometre. A new threshold pace is proposed.`,
+    slower: (held: string, difference: number) =>
+      `It is slower than your threshold pace of ${held}: ${formatShareChange(difference)} in time per kilometre. It is not proposed: a best effort shows what you ran, not what you could have.`,
+  },
+  pt: {
+    candidate:
+      'Ainda não há nenhum ritmo de limiar definido. Este pode ser seu primeiro ritmo de limiar.',
+    in_line: (held, margin) =>
+      `Este ritmo condiz com seu ritmo de limiar de ${held}: a diferença não passa de ${formatShare(margin)}. Não há nada para adotar.`,
+    faster: (held, difference) =>
+      `Este ritmo é mais rápido que seu ritmo de limiar de ${held}: ${formatShareChange(difference)} no tempo por quilômetro. Um novo ritmo de limiar é proposto.`,
+    slower: (held, difference) =>
+      `Este ritmo é mais lento que seu ritmo de limiar de ${held}: ${formatShareChange(difference)} no tempo por quilômetro. Ele não é proposto: o melhor esforço mostra o que você correu, não o que poderia ter corrido.`,
+  },
+  es: {
+    candidate:
+      'Aún no hay ningún ritmo umbral definido. Este puede ser tu primer ritmo umbral.',
+    in_line: (held, margin) =>
+      `Este ritmo concuerda con tu ritmo umbral de ${held}: la diferencia no pasa del ${formatShare(margin)}. No hay nada que adoptar.`,
+    faster: (held, difference) =>
+      `Este ritmo es más rápido que tu ritmo umbral de ${held}: ${formatShareChange(difference)} en el tiempo por kilómetro. Se propone un nuevo ritmo umbral.`,
+    slower: (held, difference) =>
+      `Este ritmo es más lento que tu ritmo umbral de ${held}: ${formatShareChange(difference)} en el tiempo por kilómetro. No se propone: el mejor esfuerzo muestra lo que corriste, no lo que podrías haber corrido.`,
+  },
+})
