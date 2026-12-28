@@ -16,16 +16,18 @@ nothing. No clock is read here: `today` is the caller's.
   read alone and the same week cut out of a month agree.
 
 `channels` reads one activity's stored channels, for a key session whose work is
-measured (step 3 of stage 4): one query more. `key_work` is the one place that decides
-whether and how a key session's work is measured: the page of a planned session
-(`app.api.matched`) and the weekly rules (`adaptation`, step 5 of stage 4) both ask it.
+measured (step 3 of stage 4): one query more. Whether and how a key session's work is
+measured is decided in one place, `_decided`, which has two doors: `key_work`, which reads
+the channels itself, for the page of a planned session (`app.api.matched`) and the weekly
+rules (`adaptation`, step 5 of stage 4); and `key_work_laid`, which takes the channels
+already read, for the recording of an activity, and gives the recording's seconds too.
 
 `adaptation` gathers what the weekly rules (`app.adaptation.weekly`) take for a week to
 be made, and writes nothing.
 """
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import cast
@@ -40,8 +42,11 @@ from app.adaptation.measured import (
     Measured,
     PaceReadCase,
     WorkUnmeasuredCase,
+    laid,
     measure,
+    on_seconds,
 )
+from app.adaptation.thinned import moments
 from app.adaptation.weekly import (
     Adaptation,
     CssProposal,
@@ -151,6 +156,20 @@ class KeyWork:
         )
 
 
+@dataclass(frozen=True)
+class WorkLaid:
+    """The recording a key session's work was measured on, on its own seconds (rule 1 of
+    `app.adaptation.measured`): every list is as long as the others."""
+
+    # Where each second is on the recording's clock (`app.adaptation.thinned.moments`).
+    moments: Sequence[float]
+    # The samples `measure` was given: a run's speeds already multiplied by the cost
+    # ratios where it was read by grade-adjusted pace.
+    effort: Sequence[float]
+    # None when the activity has no heart rate.
+    heart_rate: Sequence[float] | None
+
+
 def key_work(
     session: Session,
     activity_id: uuid.UUID,
@@ -162,7 +181,71 @@ def key_work(
     indoor: bool | None,
 ) -> KeyWork | None:
     """Whether and how the work of a key session carried out by the activity `activity_id`
-    is measured: the one place that decides it (steps 3 and 5 of stage 4). None for a
+    is measured (steps 3 and 5 of stage 4), as `_decided` decides it. None for a session
+    with no work step. The activity's channels are read, in one query, only when every case
+    before the channel's has passed.
+    """
+    decided = _decided(
+        lambda names: channels(session, activity_id, names),
+        sport=sport,
+        steps=steps,
+        fetched=fetched,
+        measured_power=measured_power,
+        indoor=indoor,
+    )
+    return None if decided is None else decided[0]
+
+
+def key_work_laid(
+    stored: Mapping[str, Sequence[float]],
+    *,
+    sport: str,
+    steps: Sequence[Item],
+    measured_power: bool,
+    indoor: bool | None,
+) -> tuple[KeyWork, WorkLaid | None] | None:
+    """As `key_work`, on a recording whose channels are already read, with that recording
+    on seconds; None in its place when the work is not measured. No query.
+
+    `stored` are the activity's channels, decoded (NaN for a missing sample), at least
+    those `_decided` can ask for. One not as long as the time channel counts as not
+    stored, so none is refused for its length.
+    """
+    length = len(stored.get("time", ()))
+    whole = {name: samples for name, samples in stored.items() if len(samples) == length}
+    decided = _decided(
+        lambda names: {name: whole[name] for name in names if name in whole},
+        sport=sport,
+        steps=steps,
+        fetched=True,
+        measured_power=measured_power,
+        indoor=indoor,
+    )
+    if decided is None:
+        return None
+    work, effort = decided
+    if effort is None:
+        return work, None
+    spans = on_seconds(whole["time"])
+    heart_rate = whole.get("heart_rate")
+    return work, WorkLaid(
+        moments=moments(whole["time"]),
+        effort=laid(effort, spans),
+        heart_rate=None if heart_rate is None else laid(heart_rate, spans),
+    )
+
+
+def _decided(
+    read_channels: Callable[[Collection[str]], Mapping[str, Sequence[float]]],
+    *,
+    sport: str,
+    steps: Sequence[Item],
+    fetched: bool,
+    measured_power: bool,
+    indoor: bool | None,
+) -> tuple[KeyWork, Sequence[float] | None] | None:
+    """Whether and how a key session's work is measured, and the samples of the effort
+    `measure` was given, None when it is not: the one place that decides it. None for a
     session with no work step.
 
     `sport` and `steps` are the session's; `fetched` whether the activity's recording is
@@ -174,8 +257,9 @@ def key_work(
     slope there, 1 where it cannot be told (step A1 of stage 5); as recorded
     otherwise. The cases are
     tried in the order of `WorkUnmeasuredCase` and `CeilingUncheckedCase`, and the first
-    that holds is answered. The activity's channels are read, in one query, only when
-    every case before the channel's has passed.
+    that holds is answered. `read_channels` gives the stored channels of the names it is
+    asked, decoded, leaving out those not stored; it is asked once, and only when every
+    case before the channel's has passed.
     """
     work_items = [step for step in flat_steps(steps) if step.kind == "work"]
     if not work_items:
@@ -188,6 +272,7 @@ def key_work(
     unmeasured: WorkUnmeasuredCase | None = None
     measured = None
     pace_read: PaceReadCase | None = None
+    given: Sequence[float] | None = None
     if sport == "swim":
         unmeasured = "swim"
     elif len(anchors) > 1:
@@ -203,9 +288,7 @@ def key_work(
         graded = anchor == "threshold_pace" and sport == "run" and not indoor
         if graded:
             wanted |= {"distance", "altitude"}
-        read = (
-            {} if anchor == "ftp" and not measured_power else channels(session, activity_id, wanted)
-        )
+        read = {} if anchor == "ftp" and not measured_power else read_channels(wanted)
         if "time" not in read or effort not in read:
             unmeasured = _NO_CHANNEL[anchor]
         else:
@@ -225,6 +308,7 @@ def key_work(
                 pace_read = "recorded" if ratios is None else "grade_adjusted"
                 if ratios is not None:
                     samples = [speed * ratio for speed, ratio in zip(samples, ratios, strict=False)]
+            given = samples
             measured = measure(
                 steps,
                 time=read["time"],
@@ -243,12 +327,15 @@ def key_work(
         unchecked = "work_not_found"
     elif measured.ceiling is None:
         unchecked = "no_heart_rate"
-    return KeyWork(
-        measured=measured,
-        unmeasured=unmeasured,
-        ceilings=bool(ceilings),
-        unchecked=unchecked,
-        pace_read=pace_read,
+    return (
+        KeyWork(
+            measured=measured,
+            unmeasured=unmeasured,
+            ceilings=bool(ceilings),
+            unchecked=unchecked,
+            pace_read=pace_read,
+        ),
+        given,
     )
 
 

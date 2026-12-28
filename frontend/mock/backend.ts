@@ -24,6 +24,9 @@ import type {
   ActivityOrigin,
   Recording,
   RecordingState,
+  RecordingWork,
+  RepeatRow,
+  WorkChannel,
   Availability,
   AvailabilityDay,
   AvailabilityOverride,
@@ -2729,6 +2732,7 @@ function activity(
   sports: SportScene = 'bike',
   weighted = false,
   planScene: PlanScene = 'planned',
+  recordingScene: RecordingScene = 'drawn',
 ): ActivityDetail | undefined {
   const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
   if (Number.isNaN(serial)) return undefined
@@ -2739,6 +2743,7 @@ function activity(
   if (!found) return undefined
   const { card: listed, one, paced, heart } = found
   const seconds = listed.seconds
+  const elapsed = seconds === null ? null : seconds + Math.round(seconds * 0.04)
   const watts = one.ours ? 150 + (serial % 60) : null
   // The Saturday ride has a power meter too, and its numbers of ours are still
   // to be worked out. With a heart-rate load of ours it has none: a ride with
@@ -2781,8 +2786,7 @@ function activity(
         : (one.indoor ?? null),
     device: deviceOf(one),
     moving_seconds: listed.seconds,
-    elapsed_seconds:
-      seconds === null ? null : seconds + Math.round(seconds * 0.04),
+    elapsed_seconds: elapsed,
     distance_m: listed.distance_m,
     // The server's work, done here as the stand-in for it: a run's moving time
     // over its distance, and that over its grade factor outdoors.
@@ -2827,7 +2831,25 @@ function activity(
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
     copies,
-    flags: flagged(serial, one),
+    flags: [
+      ...flagged(serial, one),
+      ...(recordingScene !== 'flagged' || seconds === null || elapsed === null
+        ? []
+        : flaggedInWork(
+            keyWorkOf(
+              id,
+              one,
+              day,
+              recordedSeconds(one, seconds, elapsed),
+              planScene,
+              sports,
+              weighted,
+              scene,
+              recordingScene,
+            ),
+            recordingScene,
+          )),
+    ],
     ...plannedOf(id, day, planScene, sports, weighted, scene),
     // An upload and a workout from Garmin have nothing of Intervals.icu's.
     ...(originOf(one) !== 'intervals' && {
@@ -2854,18 +2876,42 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
 // --- the recording of one activity -----------------------------------------------------------
 
 /**
- * Scenes of a recording that is not drawn, on the page of an activity. Open
- * one with a scene in the address, `/calendar/activity/<id>?recording=refused`;
- * it is read like `rides=`, holds for every activity and goes with any of the
- * other scenes.
+ * Scenes of the recording on the page of an activity. Open one with a scene
+ * in the address, `/calendar/activity/<id>?recording=refused`; it is read like
+ * `rides=`, holds for every activity and goes with any of the other scenes.
  *
  *   (none)        what was recorded of it is drawn; of an entry typed in by
  *                 hand, "Ride to work", there is nothing
  *   not-fetched   it is still to be fetched
  *   refused       Intervals.icu did not give it
  *   none          there is no recording
+ *   short         a key session was one of six repeats of three minutes, too
+ *                 short for a rise of heart rate
+ *   flagged       no heart rate was read in part of a key session's second
+ *                 repeat; the page lists it among what a check flagged
+ *
+ * The planned work stands on the recording of an activity that carried out a
+ * key session. An activity's id changes with the week, so the four of the week
+ * two weeks before this one have an address of their own that does not
+ * (`KEY_ACTIVITIES`), and every look at the repeats is one of these:
+ *
+ *   /calendar/activity/key-ride                     four times 8 minutes by
+ *                                                   power, with rises
+ *   /calendar/activity/key-run                      four times 6 minutes, read
+ *                                                   by grade-adjusted pace
+ *   /calendar/activity/key-ride?recording=short     short repeats, no rise
+ *   /calendar/activity/cut-short                    the fourth not found
+ *   /calendar/activity/key-ride?recording=flagged   the second one flagged
+ *   /calendar/activity/key-swim                     not measured
  */
-const RECORDING_SCENES = ['drawn', 'not-fetched', 'refused', 'none'] as const
+const RECORDING_SCENES = [
+  'drawn',
+  'not-fetched',
+  'refused',
+  'none',
+  'short',
+  'flagged',
+] as const
 type RecordingScene = (typeof RECORDING_SCENES)[number]
 
 function recordingSceneOf(referer: string | undefined): RecordingScene {
@@ -2877,6 +2923,24 @@ function recordingSceneOf(referer: string | undefined): RecordingScene {
     // Not an address: the default scene.
   }
   return RECORDING_SCENES.find((one) => one === asked) ?? 'drawn'
+}
+
+/** The activities of key sessions that have an address of their own: days from this week's Monday, and what was done. */
+const KEY_ACTIVITIES: Record<string, { after: number; name: string }> = {
+  'key-ride': { after: -9, name: 'Evening threshold repeats' },
+  'key-run': { after: -12, name: 'Easy run' },
+  'cut-short': { after: -14, name: 'Threshold repeats, cut short' },
+  'key-swim': { after: -14, name: 'Squad swim' },
+}
+
+/** The id an address names: that of a key activity, or the address's own. */
+function activityIdOf(named: string): string {
+  const key = Object.hasOwn(KEY_ACTIVITIES, named)
+    ? KEY_ACTIVITIES[named]
+    : undefined
+  if (key === undefined) return named
+  const day = daysAfter(mondayOf(dayBefore(0)), key.after)
+  return doneOn(day).find(({ one }) => one.name === key.name)?.card.id ?? named
 }
 
 /** What the server answers when there is nothing to draw, in its own sentences. */
@@ -2895,6 +2959,7 @@ function notDrawn(
     heart_rate: null,
     pace: null,
     altitude: null,
+    work: null,
   }
 }
 
@@ -2968,6 +3033,274 @@ function altitudeAt(one: Invented, second: number, total: number): number {
   return low + 410 * climbed
 }
 
+/** One step of a key session as it was done, and where: whole seconds from the start of the recording. */
+interface StepDone {
+  kind: SessionStep['kind']
+  seconds: number
+  target: [number, number]
+  /** Its place in a repeat, as the server counts it; null outside one. */
+  place: Pick<RepeatRow, 'block' | 'number' | 'of'>
+  /** Null for a step the ride or the run was over before. */
+  from: number | null
+}
+
+/** The key session an activity carried out, and how it was done. */
+interface KeyWorkDone {
+  session: PlanSession
+  /** Null when the work is not measured, `unmeasured` then saying why. */
+  channel: WorkChannel | null
+  unmeasured: SessionWorkUnmeasured | null
+  steps: StepDone[]
+}
+
+const CHANNELS: Partial<Record<SessionStep['anchor'], WorkChannel>> = {
+  ftp: 'power',
+  threshold_pace: 'pace',
+  lthr: 'heart_rate',
+}
+
+/** The `short` scene's work: six times 3 minutes at the session's own target, with 1 minute easy. */
+function shortRepeats(
+  steps: PlannedSessionDetail['steps'],
+): PlannedSessionDetail['steps'] {
+  const work = workSteps(steps)[0]
+  return work === undefined
+    ? steps
+    : [
+        {
+          count: 6,
+          steps: [
+            { ...work, seconds: 180 },
+            { ...work, kind: 'recovery', seconds: 60 },
+          ],
+        },
+      ]
+}
+
+/**
+ * The key session an activity of `total` seconds carried out, its steps laid
+ * on it one after another; null when it carried out none. What comes before
+ * the work is as long as planned where there is room for it, and shorter in an
+ * activity shorter than its session. The ride cut short had time for three
+ * repeats.
+ */
+function keyWorkOf(
+  id: string,
+  one: Invented,
+  day: string,
+  total: number,
+  planScene: PlanScene,
+  sports: SportScene,
+  weighted: boolean,
+  scene: Scene,
+  recordingScene: RecordingScene,
+): KeyWorkDone | null {
+  const session = matching(
+    day,
+    day,
+    planScene,
+    sports,
+    weighted,
+    scene,
+  ).pairs.find((pair) => pair.activity.card.id === id)?.session
+  if (session === undefined || !session.key) return null
+  const twoKinds = twoKindsOf(planScene, mondayOf(session.day), session)
+  const planned = stepsOf(session, twoKinds).steps
+  const anchor = workSteps(planned)[0]?.anchor
+  if (anchor === undefined) return null
+  const channel = CHANNELS[anchor] ?? null
+  if (channel === null || twoKinds) {
+    return {
+      session,
+      channel: null,
+      unmeasured: twoKinds ? WORK_UNMEASURED.two_anchors : WORK_UNMEASURED.swim,
+      steps: [],
+    }
+  }
+
+  const nowhere = { block: null, number: null, of: null }
+  let block = 0
+  const unrolled = (
+    recordingScene === 'short' ? shortRepeats(planned) : planned
+  ).flatMap((item): Omit<StepDone, 'from'>[] => {
+    if (!('count' in item)) return [{ ...item, place: nowhere }]
+    const of =
+      item.count * item.steps.filter((step) => step.kind === 'work').length
+    if (of > 0) block += 1
+    let number = 0
+    return Array.from({ length: item.count }, () => item.steps)
+      .flat()
+      .map((step) => ({
+        ...step,
+        place: step.kind === 'work' ? { block, number: ++number, of } : nowhere,
+      }))
+  })
+  const first = unrolled.findIndex((step) => step.kind === 'work')
+  const last = unrolled.findLastIndex((step) => step.kind === 'work')
+  let left = one === CUT_SHORT ? 3 : Infinity
+  const doing = unrolled.slice(first, last + 1).map((step) => ({
+    step,
+    done: step.kind === 'work' ? left-- > 0 : left > 0,
+  }))
+  const lengthOf = (steps: { seconds: number }[]) =>
+    steps.reduce((sum, step) => sum + step.seconds, 0)
+  const room =
+    total - lengthOf(doing.flatMap(({ step, done }) => (done ? [step] : [])))
+  let at = Math.max(
+    0,
+    Math.min(lengthOf(unrolled.slice(0, first)) || 600, Math.round(0.6 * room)),
+  )
+  return {
+    session,
+    channel,
+    unmeasured: null,
+    steps: doing.map(({ step, done }): StepDone => {
+      const from = at
+      if (!done || from + step.seconds > total) return { ...step, from: null }
+      at += step.seconds
+      return { ...step, from }
+    }),
+  }
+}
+
+/**
+ * Where in its range each repeat of a session of the earlier week was held, 0
+ * at the easy end and 1 at the hard one, by the session's serial past the
+ * week's first: near what `MEASURED_EARLIER` says of the same session.
+ */
+const HELD_AT: Record<number, number[]> = {
+  2: [0.3, 0.6, 0.4],
+  3: [1.5, 1.3, 1.7, 0.6],
+  4: [0.4, 0.5, 0.7, 1.4],
+  6: [0.6, 0.4, 0.7, -0.4],
+}
+
+/** What a work step was held at, in its target's unit: the `turn`th of its session. */
+function heldAt({ target }: StepDone, turn: number, work: KeyWorkDone): number {
+  const early = (startOf(daysAfter(mondayOf(dayBefore(0)), -14)) / DAY_MS) * 10
+  const serial = Number(AN_INVENTED_SESSION.exec(work.session.id)?.[1]) - early
+  const places = HELD_AT[serial] ?? [0.4, 0.6, 0.5, 0.7]
+  const share = places[turn % places.length]!
+  const [low, high] = target
+  return work.channel === 'pace'
+    ? high - share * (high - low)
+    : low + share * (high - low)
+}
+
+/** What the server says beside a repeat's numbers (`app/adaptation/repeats.py`). */
+const HR_END_SECONDS = 30
+const HR_RISE_MIN_SECONDS = 240
+
+/**
+ * The work found on the recording, a row a repeat, from the samples the charts
+ * are thinned from: `effort` in watts, metres a second or beats. The server
+ * works all of this out (`app/adaptation/repeats.py`), never the app; the
+ * stand-in does it in the server's place, so that the table and the charts
+ * agree.
+ */
+function recordingWork(
+  work: KeyWorkDone,
+  effort: Samples | null,
+  heart: Samples,
+  flags: FlaggedStretch[],
+  paceRead: PaceRead | null,
+): RecordingWork {
+  const { channel } = work
+  const meanOf = (samples: Samples, from: number, to: number) => {
+    const readings = samples.slice(from, to).filter((one) => one !== null)
+    return readings.length === 0
+      ? null
+      : readings.reduce((sum, one) => sum + one, 0) / readings.length
+  }
+  const firstOfBlock = new Map<number, number | null>()
+  const row = (step: StepDone): RepeatRow => {
+    const [low, high] = step.target
+    const planned = { ...step.place, seconds: step.seconds, low, high }
+    if (step.from === null || effort === null) {
+      return {
+        ...planned,
+        found: false,
+        starts_at: null,
+        ends_at: null,
+        held: null,
+        verdict: null,
+        hr_end: null,
+        hr_rise: null,
+        flagged: false,
+      }
+    }
+    const { from } = step
+    const to = from + step.seconds
+    const mean = meanOf(effort, from, to)
+    const held = mapNull(mean, (value) =>
+      Math.round(channel === 'pace' ? 1_000 / value : value),
+    )
+    const hrEnd = mapNull(meanOf(heart, to - HR_END_SECONDS, to), Math.round)
+    const { block } = step.place
+    const firstOne = block === null ? undefined : firstOfBlock.get(block)
+    if (block !== null && firstOne === undefined) {
+      firstOfBlock.set(block, hrEnd)
+    }
+    return {
+      ...planned,
+      found: true,
+      starts_at: from,
+      ends_at: to,
+      held,
+      verdict: mapNull(held, (value) =>
+        value >= low && value <= high
+          ? 'in'
+          : value > high !== (channel === 'pace')
+            ? 'above'
+            : 'below',
+      ),
+      hr_end: hrEnd,
+      hr_rise:
+        firstOne === undefined ||
+        firstOne === null ||
+        hrEnd === null ||
+        step.seconds < HR_RISE_MIN_SECONDS
+          ? null
+          : hrEnd - firstOne,
+      flagged: flags.some(
+        (flag) => from <= flag.end_seconds && flag.start_seconds < to,
+      ),
+    }
+  }
+  return {
+    session_id: work.session.id,
+    channel,
+    unmeasured: work.unmeasured,
+    pace_read: paceRead,
+    repeats: work.steps.filter((step) => step.kind === 'work').map(row),
+    hr_end_seconds: HR_END_SECONDS,
+    hr_rise_min_seconds: HR_RISE_MIN_SECONDS,
+  }
+}
+
+/** Under `flagged`, the heart rate that dropped out inside the second repeat; else nothing. */
+function flaggedInWork(
+  work: KeyWorkDone | null,
+  recordingScene: RecordingScene,
+): FlaggedStretch[] {
+  const second = work?.steps.filter((step) => step.kind === 'work')[1]
+  if (recordingScene !== 'flagged' || !second || second.from === null) return []
+  return [
+    {
+      kind: 'hr_dropout',
+      start_seconds: second.from + 120,
+      end_seconds: second.from + 210,
+      left_out_of: [],
+    },
+  ]
+}
+
+/** The length of the recording: a ride outdoors and a run hold their pauses. */
+const recordedSeconds = (one: Invented, moving: number, elapsed: number) =>
+  (one.sport === 'bike' && !isOnTheTrainer(one)) || one.sport === 'run'
+    ? elapsed
+    : moving
+
 /**
  * What was recorded of the invented activity with this id, second by second
  * and then thinned the way the server does it; undefined when there is no such
@@ -2980,6 +3313,10 @@ function altitudeAt(one: Invented, second: number, total: number): number {
  *   a gravel ride         the same without power
  *   a run                 pace, heart rate, distance, altitude outdoors, with a stop
  *   anything else         the heart rate alone
+ *
+ * One that carried out a key session is laid out as that session: its work
+ * where the steps have it, near its targets, with a heart rate that drifts up,
+ * and the rest as easy as the activity's own averages ask.
  */
 function recording(
   id: string,
@@ -2987,8 +3324,16 @@ function recording(
   sports: SportScene,
   weighted: boolean,
   recordingScene: RecordingScene,
+  planScene: PlanScene,
 ): Recording | undefined {
-  const detail = activity(id, scene, sports, weighted)
+  const detail = activity(
+    id,
+    scene,
+    sports,
+    weighted,
+    planScene,
+    recordingScene,
+  )
   if (detail === undefined) return undefined
   if (recordingScene === 'not-fetched') return NOT_FETCHED
   if (recordingScene === 'refused') return RECORDING_REFUSED
@@ -3002,8 +3347,26 @@ function recording(
   const outdoors = one.sport === 'bike' && !isOnTheTrainer(one)
   const run = one.sport === 'run'
   // What is not moving time is one stop, at the top of the ride's climb.
-  const total = outdoors || run ? elapsed : moving
-  const stopFrom = Math.round(total * 0.55)
+  const total = recordedSeconds(one, moving, elapsed)
+  const work = keyWorkOf(
+    id,
+    one,
+    detail.day,
+    total,
+    planScene,
+    sports,
+    weighted,
+    scene,
+    recordingScene,
+  )
+  const done = (work?.steps ?? []).flatMap((step) =>
+    step.from === null ? [] : [{ ...step, from: step.from }],
+  )
+  // Or once the work of a key session is done, so that no repeat holds it.
+  const lastDone = done.at(-1)
+  const stopFrom = lastDone
+    ? Math.min(lastDone.from + lastDone.seconds + 60, moving)
+    : Math.round(total * 0.55)
   const stopped = (second: number) =>
     second >= stopFrom && second < stopFrom + total - moving
   const inFlag = (second: number, ...kinds: FlagKind[]) =>
@@ -3015,8 +3378,38 @@ function recording(
     )
 
   const clock = Array.from({ length: total }, (_, second) => second)
+  const averageSpeed = (detail.distance_m ?? 0) / moving
+  const grade = one.grade ?? 1
+  // The work of a key session against the activity's average, by its second.
+  const worked: (number | undefined)[] = []
+  let turn = 0
+  for (const step of done) {
+    if (work === null || step.kind !== 'work') continue
+    const held = heldAt(step, turn, work)
+    turn += 1
+    const effort =
+      work.channel === 'power'
+        ? held / (detail.average_watts ?? held)
+        : work.channel === 'pace'
+          ? 1_000 / (held * grade) / averageSpeed
+          : 1.1
+    for (let at = step.from; at < step.from + step.seconds; at += 1) {
+      worked[at] = effort
+    }
+  }
+  const workedFor = worked.filter((effort) => effort !== undefined)
+  // What is left for the rest of the moving time, and no less than very easy.
+  const easy = Math.max(
+    0.45,
+    (moving - workedFor.reduce((sum, effort) => sum + effort, 0)) /
+      Math.max(1, moving - workedFor.length),
+  )
   const efforts = clock.map((second) =>
-    stopped(second) ? 0 : effortAt(one, second, total),
+    stopped(second)
+      ? 0
+      : workedFor.length > 0
+        ? (worked[second] ?? easy)
+        : effortAt(one, second, total),
   )
   // As a share of the whole way, then in metres: it ends where the activity does.
   const wayTotal = efforts.reduce((sum, effort) => sum + effort, 0)
@@ -3026,8 +3419,12 @@ function recording(
   let gone = 0
   const metres = speeds.map((speed) => (gone += speed))
   let beats = 92
-  const heartRates = efforts.map((effort) => {
-    const aim = (detail.average_heartrate ?? 130) + 45 * (effort - 1)
+  const heartRates = efforts.map((effort, second) => {
+    const aim =
+      workedFor.length > 0
+        ? // A beat more every five minutes, as a heart rate drifts at one effort.
+          (worked[second] === undefined ? 122 : 149) + second / 300
+        : (detail.average_heartrate ?? 130) + 45 * (effort - 1)
     beats += (Math.max(88, aim) - beats) / 50
     return beats
   })
@@ -3041,7 +3438,9 @@ function recording(
   const watts =
     detail.average_watts === null
       ? null
-      : (detail.average_watts * moving) / wayTotal
+      : workedFor.length > 0
+        ? detail.average_watts
+        : (detail.average_watts * moving) / wayTotal
   const power =
     watts === null
       ? null
@@ -3126,6 +3525,23 @@ function recording(
             mean,
           )
         : null,
+    work:
+      work &&
+      recordingWork(
+        work,
+        work.channel === 'power'
+          ? power
+          : work.channel === 'heart_rate'
+            ? heart
+            : ran.map((speed) => mapNull(speed, (value) => value * grade)),
+        heart,
+        detail.flags,
+        work.channel !== 'pace'
+          ? null
+          : one.grade === undefined
+            ? PACE_READ.recorded
+            : PACE_READ.grade_adjusted,
+      ),
   }
 }
 
@@ -17816,22 +18232,24 @@ function answer(
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
     const found = activity(
-      asked[1] ?? '',
+      activityIdOf(asked[1] ?? ''),
       scene,
       sportScene,
       weightingSet(inputs, sportScene, history),
       planScene,
+      recordingScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
   const recorded = A_RECORDING.exec(route)
   if (recorded) {
     const found = recording(
-      recorded[1] ?? '',
+      activityIdOf(recorded[1] ?? ''),
       scene,
       sportScene,
       weightingSet(inputs, sportScene, history),
       recordingScene,
+      planScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }

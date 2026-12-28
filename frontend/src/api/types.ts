@@ -1186,6 +1186,64 @@ export interface Recording {
   pace: PaceDrawn | null
   /** Whole metres, the mean of each point. Null on a swim and indoors. */
   altitude: (number | null)[] | null
+  /**
+   * The work of the key session the activity carried out, step by step. Null unless
+   * drawn, and for an activity that carried out no key session with a work step.
+   */
+  work: RecordingWork | null
+}
+
+/** The work of a key session on the recording of the activity that carried it out. */
+export interface RecordingWork {
+  session_id: string
+  /** What the work is read on, so on which chart it stands. Null when not measured. */
+  channel: WorkChannel | null
+  /** Why the work is not measured; null when it is. */
+  unmeasured: SessionWorkUnmeasured | null
+  /** Work read against a pace range: by which pace. Null on any other channel. */
+  pace_read: PaceRead | null
+  /** One a work step, in the order they are done. Empty when the work is not measured. */
+  repeats: RepeatRow[]
+  /** How many seconds a repeat's `hr_end` is the mean of. */
+  hr_end_seconds: number
+  /** The shortest repeat, in planned seconds, that is given a rise. */
+  hr_rise_min_seconds: number
+}
+
+/**
+ * One work step as the recording holds it. One not found has its place and its target,
+ * and null in the rest.
+ */
+export interface RepeatRow {
+  /**
+   * Its repeat among the session's, its number in it and how many they are, from 1. All
+   * three null for a work step outside a repeat.
+   */
+  block: number | null
+  number: number | null
+  of: number | null
+  /** As planned; on the clock it lasts longer across a pause. */
+  seconds: number
+  /**
+   * The two ends of the target, the smaller first: whole watts, seconds per kilometre (so
+   * the faster end first) or beats per minute.
+   */
+  low: number
+  high: number
+  found: boolean
+  /** Whole seconds on the recording's clock, which its points and its flags count on. */
+  starts_at: number | null
+  ends_at: number | null
+  /** What it held, in the unit of its target. */
+  held: number | null
+  /** That against the target: below is less effort, so a slower pace. */
+  verdict: 'below' | 'in' | 'above' | null
+  /** Beats per minute at its end. */
+  hr_end: number | null
+  /** The beats at its end above those of the first of its repeat; below 0 when fewer. */
+  hr_rise: number | null
+  /** Whether a flagged stretch touches it. */
+  flagged: boolean
 }
 
 /** The planned session an activity carried out, as the activity's page shows it. */

@@ -12,7 +12,7 @@ import json
 import math
 import os
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -32,6 +32,8 @@ from app.adaptation.inweek import (
     NOTHING,
     RULES,
 )
+from app.adaptation.measured import measure
+from app.adaptation.repeats import HR_END_SECONDS, HR_RISE_MIN_SECONDS, repeats
 from app.adaptation.weekly import (
     BASIS_SENTENCES,
     COUNTS_SENTENCE,
@@ -65,7 +67,7 @@ from app.api import (
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
-from app.api.matched import PACE_READ
+from app.api.matched import PACE_READ, touches
 from app.athlete import availability as rules
 from app.athlete import critical_speed, css_laps
 from app.athlete.availability import WEEKDAYS
@@ -257,6 +259,36 @@ def test_the_recordings_example_is_one_of_12_points() -> None:
     assert drawn["point_seconds"] == 1
     assert drawn["power"]["mean"] == drawn["power"]["highest"]
     assert drawn["heart_rate"]["mean"] == drawn["heart_rate"]["highest"]
+
+
+def test_the_recordings_example_has_the_work_its_own_points_hold() -> None:
+    """3 x 2 s of work at 211 to 225 W on its one point a second."""
+    drawn = json.loads((_examples() / "activity-recording.json").read_text())
+    planned = PlannedStep(
+        kind="work",
+        seconds=2,
+        anchor="ftp",
+        range=(0.844, 0.9),
+        power_equivalent=None,
+        resolved=(211, 225),
+    )
+    steps = (PlannedRepeat(count=3, steps=(planned,)),)
+    time = [float(one) for one in drawn["seconds"]]
+    power = [math.nan if one is None else float(one) for one in drawn["power"]["mean"]]
+    found = repeats(
+        steps,
+        starts=measure(steps, time=time, effort=power).starts,
+        moments=time,
+        effort=power,
+        heart_rate=[float(one) for one in drawn["heart_rate"]["mean"]],
+    )
+    flags = [(one["start_seconds"], one["end_seconds"]) for one in drawn["flags"]]
+
+    assert drawn["work"]["repeats"] == [
+        {**asdict(one), "flagged": touches(one.starts_at, one.ends_at, flags)} for one in found
+    ]
+    assert drawn["work"]["hr_end_seconds"] == HR_END_SECONDS
+    assert drawn["work"]["hr_rise_min_seconds"] == HR_RISE_MIN_SECONDS
 
 
 def test_the_distributions_example_adds_up() -> None:

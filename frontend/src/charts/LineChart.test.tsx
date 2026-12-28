@@ -488,6 +488,18 @@ describe('boxes behind the lines', () => {
   })
 })
 
+it('draws a box in a style of its own, not that of a band', () => {
+  const { chart } = record([0, 100, 200], [100, 200, 100], {
+    band: { low: 100, high: 150 },
+    boxes: [{ from: 0, to: 100, low: 150, high: 200 }],
+  })
+
+  const [band, box] = chart.querySelectorAll('rect')
+  expect(box!.hasAttribute('data-box')).toBe(true)
+  expect(box!.getAttribute('class')).toBeTruthy()
+  expect(box!.getAttribute('class')).not.toBe(band!.getAttribute('class'))
+})
+
 describe('marked stretches', () => {
   it('fill the height of the plot with a hatch of the same picture', () => {
     const { chart, rects, corners } = record([0, 100, 200], [1, 2, 3], {

@@ -12,16 +12,20 @@ first to look at again. The translations come from a model's knowledge of the tw
 no outside source, and Spanish has had no reader (R443): remarks on what is said in one country
 or another are for a speaker to judge.
 
-It holds 347 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 355 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2 to 5 of the languages were true on 2026-12-23. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
-The eight rows whose path is `P/calendar/recordingWords.ts` were added the same day with the
+The eight rows whose path is `P/calendar/recordingWords.ts` with a line below 100 were added the same day with the
 section Recording of that page (spec 4.1); the athlete has not read their Portuguese yet.
 The rows under Statistics were added that day with its two sections of a bar a week (spec 4.3),
-and nobody has read them yet. The 29 last ones there, of the section Intensity, were added on
-2026-12-28 and were true then; the athlete has not read them either.
+and nobody has read them yet.
+The eight rows with the path of `recordingWords.ts` and a line above 100 were added on 2026-12-28
+with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
+Portuguese by a model; the athlete has not read them yet.
+The 29 last rows under Statistics, of the section Intensity, were added on 2026-12-28 and were
+true then; the athlete has not read them either.
 
 ## 1. How the app speaks
 
@@ -209,6 +213,8 @@ Rules for every translator.
 | Cool-down | "Cool-down" `P/calendar/Steps.tsx:57` | Desaquecimento | Enfriamiento | **?** PT: "volta à calma", "soltura" (swim). ES: "vuelta a la calma" is the usual term in Spain; "enfriamiento" is short and understood everywhere. Also sent to Intervals.icu. |
 | Intervals | "Short intervals" `B/methodology/files/polarized_80_20.yaml:172` | Intervalos | Intervalos | PT: "intervalado" for the whole session. ES: "series" in Spain. |
 | Repeats | "One more repeat at each level" `B/methodology/files/polarized_80_20.yaml:201` | Tiros | Series | **?** PT: "repetições" is safer but not what is said; to some "tiro" suggests going all out, which a threshold repeat is not. ES: "repeticiones" in parts of Latin America. |
+| Repeat (one, a row's head) | "Repeat" `P/calendar/recordingWords.ts:113` | Tiro | Serie | The singular of Repeats: what changes there changes here. A row says "1 de 4". |
+| Block (of repeats) | "Block 2, repeat 1 of 4" `P/calendar/recordingWords.ts:122` | Bloco 2, tiro 1 de 4 | Bloque 2, serie 1 de 4 | Only in a session with more than one block of repeats. |
 | Level (of a session) | "Level 1" `P/planning/words.ts:157` | Nível | Nivel | Small letters inside a line: "nível 2". |
 | First level (of a template) | "above its template's first level" `B/words/catalogs/rules.yaml:70` | Primeiro nível | Primer nivel |  |
 | Template | "moves to its next level" `B/adaptation/weekly.py:228` | Modelo de treino | Plantilla | ES: "plantilla de sesión" when alone. |
@@ -248,6 +254,9 @@ Rules for every translator.
 | Not checked | "Not checked." `P/calendar/matchedWords.tsx:49` | Não verificado | No comprobado |  |
 | Held (a ceiling) | "Held." `P/calendar/matchedWords.tsx:50` | Respeitado | Respetado | **?** Agrees with "teto" / "techo". "Mantido" / "Mantenido" weighed. |
 | Over (a ceiling) | "Over." `P/calendar/matchedWords.tsx:51` | Ultrapassado | Superado | **?** PT: it also means out of date. "Acima" / "Por encima" would repeat in the next line. |
+| Held (what a repeat held against its target) | "Held" `P/calendar/recordingWords.ts:114` | Média | Media | The head of a column: the mean of the whole repeat. "Mantido" / "Mantenido" weighed: alone as a column's head it read as a status. Apart from Held of a ceiling, "Respeitado" / "Respetado". |
+| Heart rate since the first (repeat) | "Heart rate since the first" `P/calendar/recordingWords.ts:115` | FC desde o 1º tiro | FC desde la 1.ª serie | The rise in a sentence: "a subida da FC" / "la subida de la FC". "Subida" alone is a climb. |
+| Heart rate at the end (of a repeat) | "Heart rate at the end" `P/calendar/recordingWords.ts:116` | FC no fim | FC al final |  |
 | Read by (a pace) | "Read by the pace as recorded." `B/words/catalogs/sessions.yaml:55` | Leitura pelo ritmo | Lectura por el ritmo | A noun, to avoid agreement. |
 
 ### The week and the plan
@@ -380,6 +389,8 @@ Rules for every translator.
 | Hatched (a flagged stretch on a chart) | "Hatched stretches" `P/calendar/recordingWords.ts:28` | Hachurado | Rayado |  |
 | No reading | "no reading" `P/calendar/recordingWords.ts:20` | Sem leitura | Sin lectura | Where a sensor gave nothing. |
 | Pause (in a recording) | "is a pause or a stretch" `P/calendar/recordingWords.ts:27` | Pausa | Pausa |  |
+| Not found on the recording | "Not found on the recording." `P/calendar/recordingWords.ts:129` | Não encontrado no registro. | No se encontró en el registro. | Of a repeat. ES: a verb, to avoid agreement. |
+| Shaded boxes (the planned work on a chart) | "The shaded boxes" `P/calendar/recordingWords.ts:141` | Áreas sombreadas | Áreas sombreadas | "Caixas" / "recuadros" weighed. Not "hachurado" / "rayado", which is a flagged stretch. |
 | What the rides show (a section of Settings) | "What the rides show in Settings" `B/words/catalogs/sessions.yaml:64` | O que os pedais mostram | Lo que muestran las salidas en bici | **?** PT: "pedais" is first the bike's pedals; "pedaladas" weighed. The heading in Settings, "What your rides show", must agree with it when Settings is worded. |
 
 ### Days and time
@@ -394,6 +405,7 @@ Rules for every translator.
 | Planned time | "The week's planned time is more than" `B/words/catalogs/rules.yaml:103` | Tempo planejado | Tiempo planificado | Follows Time planned. |
 | At / From … to … (a moment of a recording) | "No heart rate was read at" `P/calendar/activityPageWords.ts:182` | Aos 0:10:15 / de … a … | A los 0:10:15 / de … a … | Counted from the start of the recording. Not "em" / "en". |
 | Time (on a recording's clock) | "Time" `P/calendar/recordingWords.ts:33` | Tempo | Tiempo | The head of a table's column. Not the time of day, "hora" in both. |
+| Start and end (of a repeat) | "Start and end" `P/calendar/recordingWords.ts:118` | Início e fim | Inicio y fin | On the recording's clock. "No relógio" / "en el reloj" weighed: it reads as the watch. |
 | Done on (a weekday) | "Done on" `P/calendar/cardWords.tsx:28` | Feito na quinta, Feito no sábado | Hecha el jueves | The weekday is whole, without "-feira" in PT on a card. ES: "el mar" would be the sea. "Planned for": "Planejado para quinta" / "Planificada para el jueves". |
 | No activity | "No activity" `P/calendar/sharedCalendarWords.ts:27` | Nenhuma atividade | Ninguna actividad | **?** Of a day or a week. "Sem atividades" / "Sin actividades" weighed. |
 

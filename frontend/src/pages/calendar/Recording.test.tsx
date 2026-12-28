@@ -1,7 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { FlaggedStretch, Recording } from '../../api/types'
+import type {
+  FlaggedStretch,
+  Recording,
+  RecordingWork,
+  RepeatRow,
+} from '../../api/types'
 import { loggedIn, stubBackend } from '../../test/backend'
 import { coachOffRoutes } from '../../test/coach'
 import {
@@ -455,5 +460,369 @@ describe('the numbers of the page', () => {
 
     expect(await slider()).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+})
+
+/**
+ * The planned work on the recording. The numbers do not add up, on purpose: a
+ * rise that is not the difference of the heart rates shown and a verdict that
+ * is not the held value's show that the screen works nothing out.
+ */
+
+const REPEAT: RepeatRow = {
+  block: 1,
+  number: 1,
+  of: 2,
+  seconds: 480,
+  low: 250,
+  high: 265,
+  found: true,
+  starts_at: 0,
+  ends_at: 5,
+  held: 258,
+  verdict: 'in',
+  hr_end: 158,
+  hr_rise: null,
+  flagged: false,
+}
+
+const NOT_FOUND: RepeatRow = {
+  ...REPEAT,
+  found: false,
+  starts_at: null,
+  ends_at: null,
+  held: null,
+  verdict: null,
+  hr_end: null,
+}
+
+const WORK: RecordingWork = {
+  session_id: '019ab2c0-0000-7000-8000-000000000101',
+  channel: 'power',
+  unmeasured: null,
+  pace_read: null,
+  repeats: [REPEAT],
+  hr_end_seconds: 30,
+  hr_rise_min_seconds: 240,
+}
+
+const worked = (repeats: RepeatRow[], more: Partial<RecordingWork> = {}) => ({
+  ...WORK,
+  repeats,
+  ...more,
+})
+
+const BOXES =
+  'The shaded boxes are the planned work: each as tall as its target range, placed where the work was done.'
+const AT_END =
+  'Heart rate at the end is the average of the last 30 seconds of each repeat.'
+const RISE =
+  'The rise in heart rate since the first repeat is given for repeats of 4 min or longer.'
+const FLAGGED_REPEAT =
+  'Flagged: a check does not trust part of that repeat. Its numbers are as recorded.'
+
+/** How many boxes each chart has, from the top. */
+const boxes = async () =>
+  pictures(await section()).map(
+    (chart) => chart.querySelectorAll('rect[data-box]').length,
+  )
+
+const repeatsTable = () => screen.findByRole('table', { name: 'Repeats' })
+const HEADS = [
+  'Repeat',
+  'Held',
+  'Heart rate since the first',
+  'Heart rate at the end',
+  'Target',
+  'Start and end',
+]
+const cellsOf = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .map((row) => [...row.children].map((cell) => cell.textContent))
+
+describe('the planned work behind the charts', () => {
+  it('stands on the power alone, one box a repeat with a place on the clock', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([
+        REPEAT,
+        { ...REPEAT, number: 2, starts_at: null, ends_at: null },
+        NOT_FOUND,
+        { ...REPEAT, starts_at: 10, ends_at: 15 },
+      ]),
+    })
+
+    await slider()
+    expect(await boxes()).toEqual([2, 0, 0])
+    expect(screen.getByText(BOXES)).toBeInTheDocument()
+  })
+
+  it('is clipped at the slow end of a pace', async () => {
+    openWith(
+      {
+        ...RUN,
+        work: worked(
+          [
+            { ...REPEAT, low: 290, high: 300 },
+            { ...REPEAT, low: 590, high: 700, starts_at: 5, ends_at: 10 },
+          ],
+          { channel: 'pace' },
+        ),
+      },
+      activityRunExample,
+    )
+
+    await slider()
+    expect(await boxes()).toEqual([2, 0])
+    const [pace] = pictures(await section())
+    const [fast, slow] = [...pace!.querySelectorAll('rect[data-box]')].map(
+      (box) => {
+        const top = Number(box.getAttribute('y'))
+        return { top, bottom: top + Number(box.getAttribute('height')) }
+      },
+    )
+    // Slower is lower, and nothing goes below the plot, 28 pixels from the foot.
+    expect(fast!.bottom).toBeLessThan(slow!.top)
+    expect(slow!.bottom).toBeCloseTo(Number(pace!.getAttribute('height')) - 28)
+  })
+
+  it('stands on the heart rate when that is what the work is read on', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([{ ...REPEAT, low: 120, high: 130 }], {
+        channel: 'heart_rate',
+      }),
+    })
+
+    await slider()
+    expect(await boxes()).toEqual([0, 1, 0])
+  })
+
+  it('is not there, nor its note, when no repeat was found', async () => {
+    openWith({ ...RIDE, work: worked([NOT_FOUND]) })
+
+    await repeatsTable()
+    expect(await boxes()).toEqual([0, 0, 0])
+    expect(screen.queryByText(BOXES)).toBeNull()
+  })
+
+  it('changes nothing of the moment shown', async () => {
+    openWith({ ...RIDE, work: WORK })
+
+    expect(await slider()).toHaveAttribute(
+      'aria-valuetext',
+      'At 0:00:00: power 200 W, highest 230 W; heart rate 120 bpm, highest 122 bpm; altitude 742 m; distance 0.0 km',
+    )
+  })
+})
+
+describe('the repeats', () => {
+  it('are a table, the finding before the detail, every number and verdict as sent', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([
+        { ...REPEAT, of: 5, starts_at: 720, ends_at: 1200 },
+        // Inside its range by the numbers, below it by the server.
+        { ...REPEAT, number: 2, of: 5, verdict: 'below', hr_rise: 5 },
+        {
+          ...REPEAT,
+          number: 3,
+          of: 5,
+          held: 1204,
+          verdict: 'above',
+          hr_rise: 0,
+        },
+        { ...REPEAT, number: 4, of: 5, hr_rise: -2, flagged: true },
+        { ...NOT_FOUND, number: 5, of: 5 },
+      ]),
+    })
+
+    const table = await repeatsTable()
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((one) => one.textContent),
+    ).toEqual(HEADS)
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((one) => one.textContent),
+    ).toEqual(['1 of 5', '2 of 5', '3 of 5', '4 of 5 Flagged', '5 of 5'])
+    expect(cellsOf(table)).toEqual([
+      HEADS,
+      ['1 of 5', '258 W', '—', '158 bpm', '250–265 W', '0:12:00–0:20:00'],
+      [
+        '2 of 5',
+        '258 W Below the range',
+        '+5 bpm',
+        '158 bpm',
+        '250–265 W',
+        '0:00:00–0:00:05',
+      ],
+      [
+        '3 of 5',
+        '1,204 W Above the range',
+        '0 bpm',
+        '158 bpm',
+        '250–265 W',
+        '0:00:00–0:00:05',
+      ],
+      [
+        '4 of 5 Flagged',
+        '258 W',
+        '\u22122 bpm',
+        '158 bpm',
+        '250–265 W',
+        '0:00:00–0:00:05',
+      ],
+      ['5 of 5', 'Not found on the recording.', '250–265 W', '—'],
+    ])
+    // The dash is a word to a screen reader.
+    expect(within(table).getAllByRole('img', { name: 'none' })).toHaveLength(2)
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Repeats' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(FLAGGED_REPEAT)).toBeInTheDocument()
+    expect(screen.getByText(AT_END)).toBeInTheDocument()
+    expect(screen.queryByText(RISE)).toBeNull()
+  })
+
+  it('say their block when there are more than one, and Work outside one', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([
+        { ...REPEAT, block: null, number: null, of: null },
+        REPEAT,
+        { ...REPEAT, block: 2, number: 1, of: 4 },
+      ]),
+    })
+
+    expect(
+      within(await repeatsTable())
+        .getAllByRole('rowheader')
+        .map((one) => one.textContent),
+    ).toEqual(['Work', 'Block 1, repeat 1 of 2', 'Block 2, repeat 1 of 4'])
+  })
+
+  it('of a run are paces, with the sentence of the pace they were read by', async () => {
+    const sentence = 'Read by the pace as recorded.'
+    openWith(
+      {
+        ...RUN,
+        work: worked([{ ...REPEAT, low: 234, high: 245, held: 240 }], {
+          channel: 'pace',
+          pace_read: { case: 'recorded', sentence },
+        }),
+      },
+      activityRunExample,
+    )
+
+    expect(cellsOf(await repeatsTable())[1]).toEqual([
+      '1 of 2',
+      '4:00/km',
+      '—',
+      '158 bpm',
+      '3:54–4:05/km',
+      '0:00:00–0:00:05',
+    ])
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+  })
+
+  it('against a heart rate are beats, and say what had no reading', async () => {
+    openWith({
+      ...RIDE,
+      work: worked(
+        [
+          {
+            ...REPEAT,
+            low: 150,
+            high: 160,
+            held: null,
+            verdict: null,
+            hr_end: null,
+          },
+        ],
+        { channel: 'heart_rate' },
+      ),
+    })
+
+    expect(cellsOf(await repeatsTable())[1]).toEqual([
+      '1 of 2',
+      'no reading',
+      '—',
+      'no reading',
+      '150–160 bpm',
+      '0:00:00–0:00:05',
+    ])
+    expect(screen.queryByText(AT_END)).toBeNull()
+    expect(screen.queryByText(FLAGGED_REPEAT)).toBeNull()
+  })
+
+  it("say how long a repeat needs a rise, and what its end is, in the server's seconds", async () => {
+    openWith({
+      ...RIDE,
+      work: worked([{ ...REPEAT, seconds: 299 }], {
+        hr_end_seconds: 20,
+        hr_rise_min_seconds: 300,
+      }),
+    })
+
+    expect(
+      await screen.findByText(
+        'The rise in heart rate since the first repeat is given for repeats of 5 min or longer.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Heart rate at the end is the average of the last 20 seconds of each repeat.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('say nothing of a rise for a short work step outside a block', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([
+        { ...REPEAT, block: null, number: null, of: null, seconds: 60 },
+      ]),
+    })
+
+    await repeatsTable()
+    expect(screen.queryByText(RISE)).toBeNull()
+  })
+
+  it('say why when the work was not measured, with no table and no box', async () => {
+    openWith({
+      ...RIDE,
+      work: worked([], {
+        channel: null,
+        unmeasured: {
+          case: 'two_anchors',
+          sentence: 'Work with two kinds of target is not measured.',
+        },
+      }),
+    })
+
+    expect(
+      await screen.findByText(
+        'Not measured. Work with two kinds of target is not measured.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Repeats' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(await boxes()).toEqual([0, 0, 0])
+    expect(screen.queryByText(AT_END)).toBeNull()
+  })
+
+  it('are not spoken of on an activity that carried out no key session', async () => {
+    openWith(RIDE)
+
+    await slider()
+    expect(screen.queryByRole('heading', { name: 'Repeats' })).toBeNull()
+    expect(await boxes()).toEqual([0, 0, 0])
+    expect(screen.queryByText(BOXES)).toBeNull()
   })
 })

@@ -49,6 +49,7 @@ NOTHING_DRAWN = {
     "heart_rate": None,
     "pace": None,
     "altitude": None,
+    "work": None,
 }
 
 
@@ -179,6 +180,7 @@ def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> N
         "heart_rate": {"mean": [130, 131, 132, 133], "highest": [130, 131, 132, 133]},
         "pace": None,
         "altitude": [700, 700, 701, 702],
+        "work": None,
     }
 
 
@@ -377,7 +379,8 @@ def test_the_statements_of_each_state(api: TestClient, engine: Engine, athlete: 
 
     # Whose the session is, as on every route, is the first four: the account by its name,
     # whether there is a table of accounts, the athlete of the owner's account, the
-    # athlete. Then the activity, all its channels, its flags.
+    # athlete. Then the activity, all its channels, its flags; and the matching of its day
+    # and the days beside it, with no week generated: the plans and the activities.
     assert _read_from(drawing) == [
         "account",
         "to_regclass",
@@ -386,6 +389,8 @@ def test_the_statements_of_each_state(api: TestClient, engine: Engine, athlete: 
         "activity",
         "activity_stream",
         "activity_flag",
+        "plan",
+        "activity",
     ]
     # No channel is read for a recording that is not drawn, nor its flags.
     assert _read_from(waiting) == ["account", "to_regclass", "account", "athlete", "activity"]
