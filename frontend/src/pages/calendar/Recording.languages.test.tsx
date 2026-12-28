@@ -155,11 +155,11 @@ const REPEATS = [
     table: 'Tiros',
     heads: [
       'Tiro',
-      'Mantido',
-      'Desde o primeiro',
+      'Média',
+      'FC desde o 1º tiro',
       'FC no fim',
       'Alvo',
-      'No relógio',
+      'Início e fim',
     ],
     rows: [
       '1 de 3 210 W Abaixo da faixa — 123 bpm 211–225 W 0:00:03–0:00:05',
@@ -167,23 +167,23 @@ const REPEATS = [
       '3 de 3 Não encontrado no registro. 211–225 W —',
     ],
     notes: [
-      'As caixas sombreadas são o esforço planejado: cada uma tem a altura da faixa do alvo e fica onde o esforço foi feito.',
+      'As áreas sombreadas mostram o esforço planejado: a altura é a faixa do alvo, e a posição é o momento em que o esforço foi feito.',
       'Sinalizado: uma verificação não confia em parte desse tiro. Os números estão como foram registrados.',
-      'A frequência cardíaca no fim é a média dos últimos 30 segundos de cada tiro.',
-      'A subida desde o primeiro tiro é dada para tiros de 4 min ou mais.',
+      'A FC no fim é a média dos últimos 30 segundos de cada tiro.',
+      'A subida da FC desde o primeiro tiro só aparece em tiros de 4 min ou mais.',
     ],
-    words: ['Bloco 2, 1 de 4', 'Esforço', 'sem valor'],
+    words: ['Bloco 2, tiro 1 de 4', 'Esforço', 'sem valor'],
   },
   {
     language: 'es',
     table: 'Series',
     heads: [
       'Serie',
-      'Mantenido',
-      'Desde la primera',
+      'Media',
+      'FC desde la 1.ª serie',
       'FC al final',
       'Objetivo',
-      'En el reloj',
+      'Inicio y fin',
     ],
     rows: [
       '1 de 3 210 W Por debajo del rango — 123 bpm 211–225 W 0:00:03–0:00:05',
@@ -191,12 +191,12 @@ const REPEATS = [
       '3 de 3 No se encontró en el registro. 211–225 W —',
     ],
     notes: [
-      'Los recuadros sombreados son el trabajo planificado: cada uno tiene la altura de su rango objetivo y está donde se hizo el trabajo.',
+      'Las áreas sombreadas muestran el trabajo planificado: la altura es el rango objetivo y la posición es el momento en que se hizo el trabajo.',
       'Señalada: una comprobación no confía en parte de esa serie. Sus números están como se registraron.',
-      'La frecuencia cardíaca al final es la media de los últimos 30 segundos de cada serie.',
-      'La subida desde la primera serie se da para series de 4 min o más.',
+      'La FC al final es la media de los últimos 30 segundos de cada serie.',
+      'La subida de la FC desde la primera serie solo aparece en series de 4 min o más.',
     ],
-    words: ['Bloque 2, 1 de 4', 'Trabajo', 'sin valor'],
+    words: ['Bloque 2, serie 1 de 4', 'Trabajo', 'sin valor'],
   },
 ] as const
 

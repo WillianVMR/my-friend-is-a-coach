@@ -517,7 +517,7 @@ const BOXES =
 const AT_END =
   'Heart rate at the end is the average of the last 30 seconds of each repeat.'
 const RISE =
-  'The rise since the first repeat is given for repeats of 4 min or longer.'
+  'The rise in heart rate since the first repeat is given for repeats of 4 min or longer.'
 const FLAGGED_REPEAT =
   'Flagged: a check does not trust part of that repeat. Its numbers are as recorded.'
 
@@ -531,10 +531,10 @@ const repeatsTable = () => screen.findByRole('table', { name: 'Repeats' })
 const HEADS = [
   'Repeat',
   'Held',
-  'Since the first',
+  'Heart rate since the first',
   'Heart rate at the end',
   'Target',
-  'On the clock',
+  'Start and end',
 ]
 const cellsOf = (table: HTMLElement) =>
   within(table)
@@ -702,7 +702,7 @@ describe('the repeats', () => {
       within(await repeatsTable())
         .getAllByRole('rowheader')
         .map((one) => one.textContent),
-    ).toEqual(['Work', 'Block 1, 1 of 2', 'Block 2, 1 of 4'])
+    ).toEqual(['Work', 'Block 1, repeat 1 of 2', 'Block 2, repeat 1 of 4'])
   })
 
   it('of a run are paces, with the sentence of the pace they were read by', async () => {
@@ -770,7 +770,7 @@ describe('the repeats', () => {
 
     expect(
       await screen.findByText(
-        'The rise since the first repeat is given for repeats of 5 min or longer.',
+        'The rise in heart rate since the first repeat is given for repeats of 5 min or longer.',
       ),
     ).toBeInTheDocument()
     expect(

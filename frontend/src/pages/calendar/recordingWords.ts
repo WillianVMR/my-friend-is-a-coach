@@ -112,14 +112,14 @@ export const repeatsWords = catalog({
     /** The heads of the columns. */
     repeat: 'Repeat',
     held: 'Held',
-    sinceTheFirst: 'Since the first',
+    sinceTheFirst: 'Heart rate since the first',
     heartRateAtEnd: 'Heart rate at the end',
     target: 'Target',
-    onTheClock: 'On the clock',
+    onTheClock: 'Start and end',
     /** Which repeat a row is, and the same where the session has more than one block. */
     place: (number: number, of: number) => `${number} of ${of}`,
     placeInBlock: (block: number, number: number, of: number) =>
-      `Block ${block}, ${number} of ${of}`,
+      `Block ${block}, repeat ${number} of ${of}`,
     /** A work step outside a block. */
     work: 'Work',
     /** A moment to another, as the charts' clock writes them. */
@@ -135,7 +135,7 @@ export const repeatsWords = catalog({
       `Heart rate at the end is the average of the last ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })} of each repeat.`,
     /** `length` is the shortest repeat that is given a rise. */
     riseNote: (length: string) =>
-      `The rise since the first repeat is given for repeats of ${length} or longer.`,
+      `The rise in heart rate since the first repeat is given for repeats of ${length} or longer.`,
     /** Under the charts, when boxes are drawn. */
     boxes:
       'The shaded boxes are the planned work: each as tall as its target range, placed where the work was done.',
@@ -143,13 +143,14 @@ export const repeatsWords = catalog({
   pt: {
     repeats: 'Tiros',
     repeat: 'Tiro',
-    held: 'Mantido',
-    sinceTheFirst: 'Desde o primeiro',
+    held: 'Média',
+    sinceTheFirst: 'FC desde o 1º tiro',
     heartRateAtEnd: 'FC no fim',
     target: 'Alvo',
-    onTheClock: 'No relógio',
+    onTheClock: 'Início e fim',
     place: (number, of) => `${number} de ${of}`,
-    placeInBlock: (block, number, of) => `Bloco ${block}, ${number} de ${of}`,
+    placeInBlock: (block, number, of) =>
+      `Bloco ${block}, tiro ${number} de ${of}`,
     work: 'Esforço',
     fromTo: (start, end) => `${start}–${end}`,
     none: 'sem valor',
@@ -158,22 +159,23 @@ export const repeatsWords = catalog({
     flaggedNote:
       'Sinalizado: uma verificação não confia em parte desse tiro. Os números estão como foram registrados.',
     atEndNote: (seconds) =>
-      `A frequência cardíaca no fim é a média ${plural(seconds, { one: 'do último segundo', other: `dos últimos ${seconds} segundos` })} de cada tiro.`,
+      `A FC no fim é a média ${plural(seconds, { one: 'do último segundo', other: `dos últimos ${seconds} segundos` })} de cada tiro.`,
     riseNote: (length) =>
-      `A subida desde o primeiro tiro é dada para tiros de ${length} ou mais.`,
+      `A subida da FC desde o primeiro tiro só aparece em tiros de ${length} ou mais.`,
     boxes:
-      'As caixas sombreadas são o esforço planejado: cada uma tem a altura da faixa do alvo e fica onde o esforço foi feito.',
+      'As áreas sombreadas mostram o esforço planejado: a altura é a faixa do alvo, e a posição é o momento em que o esforço foi feito.',
   },
   es: {
     repeats: 'Series',
     repeat: 'Serie',
-    held: 'Mantenido',
-    sinceTheFirst: 'Desde la primera',
+    held: 'Media',
+    sinceTheFirst: 'FC desde la 1.ª serie',
     heartRateAtEnd: 'FC al final',
     target: 'Objetivo',
-    onTheClock: 'En el reloj',
+    onTheClock: 'Inicio y fin',
     place: (number, of) => `${number} de ${of}`,
-    placeInBlock: (block, number, of) => `Bloque ${block}, ${number} de ${of}`,
+    placeInBlock: (block, number, of) =>
+      `Bloque ${block}, serie ${number} de ${of}`,
     work: 'Trabajo',
     fromTo: (start, end) => `${start}–${end}`,
     none: 'sin valor',
@@ -182,10 +184,10 @@ export const repeatsWords = catalog({
     flaggedNote:
       'Señalada: una comprobación no confía en parte de esa serie. Sus números están como se registraron.',
     atEndNote: (seconds) =>
-      `La frecuencia cardíaca al final es la media ${plural(seconds, { one: 'del último segundo', other: `de los últimos ${seconds} segundos` })} de cada serie.`,
+      `La FC al final es la media ${plural(seconds, { one: 'del último segundo', other: `de los últimos ${seconds} segundos` })} de cada serie.`,
     riseNote: (length) =>
-      `La subida desde la primera serie se da para series de ${length} o más.`,
+      `La subida de la FC desde la primera serie solo aparece en series de ${length} o más.`,
     boxes:
-      'Los recuadros sombreados son el trabajo planificado: cada uno tiene la altura de su rango objetivo y está donde se hizo el trabajo.',
+      'Las áreas sombreadas muestran el trabajo planificado: la altura es el rango objetivo y la posición es el momento en que se hizo el trabajo.',
   },
 })
