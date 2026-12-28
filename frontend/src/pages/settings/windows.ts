@@ -1,4 +1,7 @@
 import type { AvailabilityWindow, WindowSport } from '../../api/types'
+import { catalog, wordsNow } from '../../words/catalog'
+import { listOf } from '../../words/intl'
+import { planSportInLineWords } from '../planning/planWords'
 
 /**
  * The windows of a day: how they read, and how they stand in a form. They
@@ -9,17 +12,49 @@ import type { AvailabilityWindow, WindowSport } from '../../api/types'
 /** The sports a window can be for, in the order the server answers them and the form shows them. */
 export const WINDOW_SPORTS: readonly WindowSport[] = ['bike', 'run', 'swim']
 
-/** "any sport", "swim only", "bike and run", "bike, run and swim". */
-export function sportsInWords(sports: WindowSport[] | null): string {
-  if (sports === null) return 'any sport'
-  if (sports.length === 1) return `${sports[0]} only`
-  const last = sports[sports.length - 1]
-  return `${sports.slice(0, -1).join(', ')} and ${last}`
+/** A window of a day and the sports it is for. Settings and Planning's editor say it alike. */
+export const windowWords = catalog({
+  en: {
+    /** Its times as the server writes them, and the sports it is for. */
+    window: (start: string, end: string, sports: string) =>
+      `${start} to ${end}, ${sports}`,
+    anySport: 'any sport',
+    /** It takes the sport inside a line. Several are joined by `listOf`. */
+    onlySport: (sport: string) => `${sport} only`,
+  },
+  pt: {
+    window: (start, end, sports) => `${start} a ${end}, ${sports}`,
+    anySport: 'qualquer esporte',
+    onlySport: (sport) => `só ${sport}`,
+  },
+  es: {
+    window: (start, end, sports) => `${start} a ${end}, ${sports}`,
+    anySport: 'cualquier deporte',
+    onlySport: (sport) => `solo ${sport}`,
+  },
+})
+
+/** "any sport", "swim only", "bike and run", "bike, run and swim". None named is any sport. */
+function sportsInWords(sports: WindowSport[] | null): string {
+  const words = wordsNow(windowWords)
+  const names = wordsNow(planSportInLineWords)
+  const [first, ...others] = sports ?? []
+  if (first === undefined) return words.anySport
+  return others.length === 0
+    ? words.onlySport(names[first])
+    : listOf([first, ...others].map((one) => names[one]))
 }
 
-/** "06:00 to 07:15, any sport": the times as the server writes them. */
-export function windowInWords(window: AvailabilityWindow): string {
-  return `${window.start} to ${window.end}, ${sportsInWords(window.sports)}`
+/**
+ * "06:00 to 07:15, any sport", in the language spoken: the times as the server
+ * writes them. Call it as a component renders.
+ */
+export function windowInWords({
+  start,
+  end,
+  sports,
+}: AvailabilityWindow): string {
+  return wordsNow(windowWords).window(start, end, sportsInWords(sports))
 }
 
 /** A window as it stands in a form: the times as typed, the sports as ticked. */
