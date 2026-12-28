@@ -19,6 +19,7 @@ import {
 } from '../test/examples'
 import { figures } from '../test/read'
 import { shown } from '../test/read'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 import { MATCH_WORDS, MISSED, UNPLANNED, matchWords } from './calendar/match'
@@ -45,7 +46,12 @@ const ACTIVITY_PAGE = `/calendar/activity/${ACTIVITY_ID}`
 const json = (body: unknown) => () => Response.json(body)
 
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
-  return stubBackend({ [ME]: loggedIn, ...coachOffRoutes, ...routes })
+  return stubBackend({
+    [ME]: loggedIn,
+    ...coachOffRoutes,
+    ...recordingRoute(ACTIVITY_ID),
+    ...routes,
+  })
 }
 
 const [PAIR] = calendarExample.matches as [CalendarMatch]

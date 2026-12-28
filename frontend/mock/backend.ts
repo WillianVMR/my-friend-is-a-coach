@@ -22,6 +22,8 @@ import type {
   SessionStatus,
   ActivityDetail,
   ActivityOrigin,
+  Recording,
+  RecordingState,
   Availability,
   AvailabilityDay,
   AvailabilityOverride,
@@ -2421,6 +2423,11 @@ function activity(
   const { card: listed, one, paced, heart } = found
   const seconds = listed.seconds
   const watts = one.ours ? 150 + (serial % 60) : null
+  // The Saturday ride has a power meter too, and its numbers of ours are still
+  // to be worked out. With a heart-rate load of ours it has none: a ride with
+  // measured power never has that load.
+  const metered =
+    one.type === 'Ride' && one !== watchCopy && heart === undefined
   // The athlete's FTP from the first day of the one in force, and before it
   // the one Intervals.icu recorded on the ride.
   const held = ftpInForce(scene)
@@ -2471,7 +2478,7 @@ function activity(
           ),
     // Nothing recorded of an entry typed in by hand.
     average_heartrate: seconds === null ? null : 118 + (serial % 30),
-    average_watts: watts,
+    average_watts: metered ? 172 : watts,
     normalized_watts: watts === null ? null : watts + 12.4,
     intervals_normalized_watts: watts === null ? null : watts + 13,
     load: listed.load,
@@ -2527,6 +2534,284 @@ function paceOf(
 const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
   value === null ? null : then(value)
 
+// --- the recording of one activity -----------------------------------------------------------
+
+/**
+ * Scenes of a recording that is not drawn, on the page of an activity. Open
+ * one with a scene in the address, `/calendar/activity/<id>?recording=refused`;
+ * it is read like `rides=`, holds for every activity and goes with any of the
+ * other scenes.
+ *
+ *   (none)        what was recorded of it is drawn; of an entry typed in by
+ *                 hand, "Ride to work", there is nothing
+ *   not-fetched   it is still to be fetched
+ *   refused       Intervals.icu did not give it
+ *   none          there is no recording
+ */
+const RECORDING_SCENES = ['drawn', 'not-fetched', 'refused', 'none'] as const
+type RecordingScene = (typeof RECORDING_SCENES)[number]
+
+function recordingSceneOf(referer: string | undefined): RecordingScene {
+  if (referer === undefined) return 'drawn'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('recording')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return RECORDING_SCENES.find((one) => one === asked) ?? 'drawn'
+}
+
+/** What the server answers when there is nothing to draw, in its own sentences. */
+function notDrawn(
+  state: Exclude<RecordingState, 'drawn'>,
+  sentence: string,
+): Recording {
+  return {
+    state,
+    sentence,
+    flags: [],
+    point_seconds: 1,
+    seconds: [],
+    distance_m: null,
+    power: null,
+    heart_rate: null,
+    pace: null,
+    altitude: null,
+  }
+}
+
+const NOT_FETCHED = notDrawn(
+  'not_fetched',
+  "The activity's recording is not fetched yet.",
+)
+const RECORDING_REFUSED = notDrawn(
+  'refused',
+  "Intervals.icu did not give this activity's recording.",
+)
+const NOT_RECORDED = notDrawn('none', 'This activity has no recording.')
+
+/** The most points a recording is drawn with, and the most watts that are no spike, as on the server. */
+const MOST_POINTS = 600
+const REAL_WATTS = 2_000
+
+/** One reading a second, null where there is none. */
+type Samples = (number | null)[]
+
+/** From -1 to 1 and back once in `period` seconds. */
+const swing = (second: number, period: number) =>
+  Math.sin((second / period) * 2 * Math.PI)
+
+/** From -0.5 to 0.5, jumping about from one second to the next, the same every time. */
+const jitter = (second: number) => ((second * 7_919) % 101) / 100 - 0.5
+
+/** How hard a second of the workout is, 1 being its average or near it. */
+function effortAt(one: Invented, second: number, total: number): number {
+  if (one.sport === 'swim') return second % 270 < 240 ? 1.1 : 0.7
+  if (one.sport === 'bike' && isOnTheTrainer(one)) {
+    // Ten minutes easy, four times eight minutes hard and three easy, then easy.
+    const into = second - 600
+    if (into < 0) return 0.65 + second / 6_000
+    if (into >= 4 * 660) return 0.6
+    return into % 660 < 480 ? 1.35 : 0.65
+  }
+  if (one.sport === 'bike') {
+    const climb = onTheClimb(second / total)
+    return (
+      (climb === 'up' ? 1.35 : climb === 'down' ? 0.45 : 0.95) +
+      0.2 * swing(second, 840) +
+      0.12 * swing(second, 130)
+    )
+  }
+  return 1 + 0.06 * swing(second, 1_260) + 0.04 * swing(second, 170)
+}
+
+const isOnTheTrainer = (one: Invented) =>
+  one.type === 'VirtualRide' || one === watchCopy
+
+/** A ride outdoors has one long climb, and stops at its top. */
+function onTheClimb(share: number): 'up' | 'down' | null {
+  if (share >= 0.35 && share < 0.55) return 'up'
+  return share >= 0.6 && share < 0.75 ? 'down' : null
+}
+
+/** Metres above the sea, on a ride with the climb or a run over low hills. */
+function altitudeAt(one: Invented, second: number, total: number): number {
+  const low = 740 + 9 * swing(second, 900)
+  if (one.sport === 'run') return low + 14 * swing(second, 1_500)
+  const share = second / total
+  const climbed =
+    share < 0.35 || share >= 0.75
+      ? 0
+      : share < 0.55
+        ? (share - 0.35) / 0.2
+        : share < 0.6
+          ? 1
+          : (0.75 - share) / 0.15
+  return low + 410 * climbed
+}
+
+/**
+ * What was recorded of the invented activity with this id, second by second
+ * and then thinned the way the server does it; undefined when there is no such
+ * activity. No draw of it differs from another: nothing here is random.
+ *
+ *   on the trainer        power in blocks, a heart rate that follows it, a distance
+ *   the Saturday ride     power, heart rate, distance and altitude over a climb,
+ *                         with a pause in which nothing was recorded; no power
+ *                         once a weighting gives it a heart-rate load of ours
+ *   a gravel ride         the same without power
+ *   a run                 pace, heart rate, distance, altitude outdoors, with a stop
+ *   anything else         the heart rate alone
+ */
+function recording(
+  id: string,
+  scene: Scene,
+  sports: SportScene,
+  weighted: boolean,
+  recordingScene: RecordingScene,
+): Recording | undefined {
+  const detail = activity(id, scene, sports, weighted)
+  if (detail === undefined) return undefined
+  if (recordingScene === 'not-fetched') return NOT_FETCHED
+  if (recordingScene === 'refused') return RECORDING_REFUSED
+  if (recordingScene === 'none') return NOT_RECORDED
+  const one = doneOn(detail.day).find((done) => done.card.id === id)?.one
+  const { moving_seconds: moving, elapsed_seconds: elapsed } = detail
+  if (one === undefined || moving === null || elapsed === null) {
+    return NOT_RECORDED
+  }
+
+  const outdoors = one.sport === 'bike' && !isOnTheTrainer(one)
+  const run = one.sport === 'run'
+  // What is not moving time is one stop, at the top of the ride's climb.
+  const total = outdoors || run ? elapsed : moving
+  const stopFrom = Math.round(total * 0.55)
+  const stopped = (second: number) =>
+    second >= stopFrom && second < stopFrom + total - moving
+  const inFlag = (second: number, ...kinds: FlagKind[]) =>
+    detail.flags.some(
+      (flag) =>
+        kinds.includes(flag.kind) &&
+        second >= flag.start_seconds &&
+        second <= flag.end_seconds,
+    )
+
+  const clock = Array.from({ length: total }, (_, second) => second)
+  const efforts = clock.map((second) =>
+    stopped(second) ? 0 : effortAt(one, second, total),
+  )
+  // As a share of the whole way, then in metres: it ends where the activity does.
+  const wayTotal = efforts.reduce((sum, effort) => sum + effort, 0)
+  const speeds = efforts.map(
+    (effort) => (effort / wayTotal) * (detail.distance_m ?? 0),
+  )
+  let gone = 0
+  const metres = speeds.map((speed) => (gone += speed))
+  let beats = 92
+  const heartRates = efforts.map((effort) => {
+    const aim = (detail.average_heartrate ?? 130) + 45 * (effort - 1)
+    beats += (Math.max(88, aim) - beats) / 50
+    return beats
+  })
+  // Nothing at all is recorded in a ride's pause, nor in a flagged gap.
+  const silent = (second: number) =>
+    (outdoors && stopped(second)) || inFlag(second, 'gap')
+  const kept = (read: (second: number) => number): Samples =>
+    clock.map((second) => (silent(second) ? null : read(second)))
+
+  // Per unit of effort, so that the moving time averages what the activity says.
+  const watts =
+    detail.average_watts === null
+      ? null
+      : (detail.average_watts * moving) / wayTotal
+  const power =
+    watts === null
+      ? null
+      : kept((second) =>
+          inFlag(second, 'power_spike')
+            ? 2_400
+            : Math.max(
+                0,
+                watts *
+                  (efforts[second]! + jitter(second) * (outdoors ? 0.5 : 0.12)),
+              ),
+        )
+  const pointSeconds = Math.ceil(total / MOST_POINTS)
+  const mean = (samples: number[]) =>
+    samples.reduce((sum, sample) => sum + sample, 0) / samples.length
+  /** One number of each point, from the readings it has; null where it has none. */
+  const thinned = (
+    samples: Samples,
+    of: (readings: number[]) => number | null,
+  ): Samples => {
+    const points: Samples = []
+    for (let from = 0; from < total; from += pointSeconds) {
+      const readings = samples
+        .slice(from, from + pointSeconds)
+        .filter((sample) => sample !== null)
+      const number = readings.length === 0 ? null : of(readings)
+      points.push(number === null ? null : Math.round(number))
+    }
+    return points
+  }
+  const highest = (samples: number[]) => Math.max(...samples)
+  const aPace = (speed: number) => (speed <= 0 ? null : 1_000 / speed)
+  const heart = clock.map((second) =>
+    silent(second) || inFlag(second, 'hr_dropout')
+      ? null
+      : heartRates[second]! + 3 * jitter(second),
+  )
+  const ran = kept((second) => speeds[second]! * (1 + 0.12 * jitter(second)))
+  return {
+    state: 'drawn',
+    sentence: null,
+    flags: detail.flags,
+    point_seconds: pointSeconds,
+    seconds: clock.filter((second) => second % pointSeconds === 0),
+    distance_m:
+      (one.sport === 'bike' || run) && detail.distance_m
+        ? thinned(
+            kept((second) => metres[second]!),
+            (readings) => readings.at(-1) ?? null,
+          )
+        : null,
+    power: power && {
+      mean: thinned(power, mean),
+      highest: thinned(power, highest),
+      axis_highest: Math.round(
+        power.reduce<number>(
+          (most, sample) =>
+            sample !== null && sample <= REAL_WATTS
+              ? Math.max(most, sample)
+              : most,
+          0,
+        ),
+      ),
+    },
+    heart_rate: {
+      mean: thinned(heart, mean),
+      highest: thinned(heart, highest),
+    },
+    pace: run
+      ? {
+          mean: thinned(ran, (readings) => aPace(mean(readings))),
+          fastest: thinned(ran, (readings) => aPace(highest(readings))),
+          axis_slowest: Math.round(
+            (1_500 * moving) / (detail.distance_m ?? moving),
+          ),
+        }
+      : null,
+    altitude:
+      outdoors || (run && detail.indoor !== true)
+        ? thinned(
+            kept((second) => altitudeAt(one, second, total)),
+            mean,
+          )
+        : null,
+  }
+}
+
 /** The planned session an invented activity carried out, or whether it is unplanned. */
 function plannedOf(
   id: string,
@@ -2565,6 +2850,7 @@ function plannedOf(
   }
 }
 
+const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
 const A_REMOVAL = /^DELETE \/api\/v1\/activities\/([^/]+)$/
@@ -17205,6 +17491,7 @@ function answer(
   keyScene: KeyScene,
   garminScene: GarminScene,
   filesScene: FilesScene,
+  recordingScene: RecordingScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -17217,6 +17504,17 @@ function answer(
       sportScene,
       weightingSet(inputs, sportScene, history),
       planScene,
+    )
+    return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+  }
+  const recorded = A_RECORDING.exec(route)
+  if (recorded) {
+    const found = recording(
+      recorded[1] ?? '',
+      scene,
+      sportScene,
+      weightingSet(inputs, sportScene, history),
+      recordingScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
@@ -17592,6 +17890,7 @@ export function mockBackend(): Plugin {
             keySceneOf(request.headers.referer),
             garminSceneOf(request.headers.referer),
             filesSceneOf(request.headers.referer),
+            recordingSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

@@ -620,6 +620,16 @@
     "es": "Una publicación ya no envía esa sesión, por eso no admite respuesta"
   },
   {
+    "en": "This activity has no recording.",
+    "pt": "Esta atividade não tem registro.",
+    "es": "Esta actividad no tiene registro."
+  },
+  {
+    "en": "Intervals.icu did not give this activity's recording.",
+    "pt": "Intervals.icu não entregou o registro desta atividade.",
+    "es": "Intervals.icu no entregó el registro de esta actividad."
+  },
+  {
     "en": "More easy riding would take the week over its target load.",
     "pt": "Mais pedal leve faria a semana passar da carga-alvo.",
     "es": "Más pedaleo suave haría que la semana superara su carga objetivo."

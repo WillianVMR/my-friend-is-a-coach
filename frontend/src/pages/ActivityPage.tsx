@@ -34,6 +34,7 @@ import { PlannedAs } from './calendar/Matched'
 import { garminWords } from './calendar/garminWords'
 import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
+import { Recording } from './calendar/Recording'
 import { RemoveUpload } from './calendar/RemoveUpload'
 import { sharedCalendarWords } from './calendar/sharedCalendarWords'
 import { uploadWords } from './calendar/uploadWords'
@@ -212,6 +213,13 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       {/* The planned session it carried out (spec 13.1); nothing when none. */}
       {activity.planned !== null && <PlannedAs planned={activity.planned} />}
+
+      {/* A key of its own: Remove this upload, beside it, has the id alone. */}
+      <Recording
+        key={`recording ${activity.id}`}
+        id={activity.id}
+        sport={activity.sport}
+      />
 
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>

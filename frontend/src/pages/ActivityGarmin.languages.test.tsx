@@ -5,6 +5,7 @@ import { loggedIn, stubBackend } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
 import { activityGarminExample } from '../test/examples'
 import { accountLanguageRoutes, speaking } from '../test/language'
+import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /** The page of an activity from Garmin in Portuguese and Spanish: what only it says. */
@@ -40,6 +41,7 @@ it.each(SAID)(
       'GET /api/v1/auth/me': loggedIn,
       ...accountLanguageRoutes(said.language),
       ...coachOffRoutes,
+      ...recordingRoute(activityGarminExample.id),
       [`GET /api/v1/activities/${activityGarminExample.id}`]: () =>
         Response.json({
           ...activityGarminExample,

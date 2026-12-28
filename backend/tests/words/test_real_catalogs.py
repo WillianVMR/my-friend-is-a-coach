@@ -13,12 +13,13 @@ from app.planner.week import Refusal
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_week
+from tests.words import calendar, frame, planning_week, recording
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
     *planning_week.SENTENCES,
+    *recording.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries
