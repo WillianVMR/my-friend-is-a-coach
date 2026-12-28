@@ -2,20 +2,22 @@ import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type {
   GoalBounds,
-  GoalDiscipline,
   GoalPriority,
   TriathlonFormatLegs,
 } from '../../api/goals'
 import { useWords } from '../../words/useLanguage'
 import { decimalHintWords } from './decimalHintWords'
 import type { EventDraft } from './eventDraft'
-import { DISCIPLINE_NAMES, FORMAT_NAMES, LEG_NAMES } from './goalWords'
+import {
+  DISCIPLINES,
+  disciplineWords,
+  triathlonFormatWords,
+} from './eventWords'
+import { LEG_NAMES } from './goalWords'
 import { Legs } from './Legs'
 import styles from './settings.module.css'
 
 const PRIORITIES: GoalPriority[] = ['A', 'B', 'C']
-
-const DISCIPLINES = Object.keys(DISCIPLINE_NAMES) as GoalDiscipline[]
 
 /** Where each leg of a custom triathlon is typed in the draft. */
 const LEG_FIELDS = {
@@ -55,6 +57,8 @@ export function EventForm({
   onCancel: () => void
 }) {
   const hints = useWords(decimalHintWords)
+  const disciplineNames = useWords(disciplineWords)
+  const formatNames = useWords(triathlonFormatWords)
   const nameId = useId()
   const dayId = useId()
   const distanceId = useId()
@@ -121,7 +125,7 @@ export function EventForm({
                 checked={draft.discipline === discipline}
                 onChange={() => onType({ discipline })}
               />
-              {DISCIPLINE_NAMES[discipline]}
+              {disciplineNames[discipline]}
             </label>
           ))}
         </div>
@@ -141,7 +145,7 @@ export function EventForm({
                 />
                 <span>
                   <span className={styles.formatName}>
-                    {FORMAT_NAMES[one.id]}
+                    {formatNames[one.id]}
                   </span>{' '}
                   <span className={styles.formatLegs}>
                     <Legs legs={one} />
@@ -158,7 +162,7 @@ export function EventForm({
                 onChange={() => onType({ format: 'custom' })}
               />
               <span>
-                <span className={styles.formatName}>{FORMAT_NAMES.custom}</span>{' '}
+                <span className={styles.formatName}>{formatNames.custom}</span>{' '}
                 <span className={styles.formatLegs}>
                   Your own distance for each leg
                 </span>

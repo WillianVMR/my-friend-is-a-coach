@@ -26,6 +26,8 @@ import { Figures, type Figure } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDay, formatDayInFull, formatKilometres } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
 import { EventForm } from './EventForm'
 import {
   givenBack,
@@ -34,10 +36,9 @@ import {
   storedEvent,
   type EventDraft,
 } from './eventDraft'
+import { disciplineWords, triathlonFormatWords } from './eventWords'
 import {
-  DISCIPLINE_NAMES,
   focusBlockSentence,
-  FORMAT_NAMES,
   LEG_NAMES,
   lighterDaysInWords,
   markerName,
@@ -539,6 +540,8 @@ function InForce({
  * 3, part 1), as given, with its own full stop.
  */
 function EventDetails({ event }: { event: Goal }) {
+  const disciplines = useWords(disciplineWords)
+  const formats = useWords(triathlonFormatWords)
   const figures: Figure[] = []
   if (event.date !== null) {
     figures.push({ name: 'Day', value: formatDayInFull(event.date) })
@@ -546,11 +549,11 @@ function EventDetails({ event }: { event: Goal }) {
   if (event.discipline !== null) {
     figures.push({
       name: 'Discipline',
-      value: DISCIPLINE_NAMES[event.discipline],
+      value: disciplines[event.discipline],
     })
   }
   if (event.format !== null) {
-    figures.push({ name: 'Format', value: FORMAT_NAMES[event.format] })
+    figures.push({ name: 'Format', value: formats[event.format] })
   }
   // A triathlon's legs, in race order, then its distance: the legs added up by the server.
   for (const { leg, name } of LEG_NAMES) {
@@ -674,11 +677,11 @@ function whatItWas(goal: Goal): ReactNode {
     return sport === undefined ? '' : `${sportName(sport)}, `
   }
   if (goal.discipline === null) return ''
-  const discipline = DISCIPLINE_NAMES[goal.discipline]
+  const discipline = wordsNow(disciplineWords)[goal.discipline]
   if (goal.format === null) return `${discipline}, `
   return (
     <>
-      {`${discipline}, ${FORMAT_NAMES[goal.format]}`}
+      {`${discipline}, ${wordsNow(triathlonFormatWords)[goal.format]}`}
       {goal.legs !== null && (
         <>
           {' ('}

@@ -1,32 +1,16 @@
-import type {
-  Goal,
-  GoalDiscipline,
-  GoalMarker,
-  TriathlonFormat,
-  TriathlonLegs,
-} from '../../api/types'
+import type { Goal, GoalMarker, TriathlonLegs } from '../../api/types'
 import { formatDay, formatKilometres } from '../../format'
-import { disciplineWords, triathlonFormatWords } from './eventWords'
 import { NAMES, SPOKEN, SPORT_NAMES, written } from './thresholdWords'
 
 /**
- * The codes of a goal in the screen's words (spec 3.2): an event's
- * discipline, a triathlon's format and its legs, and a marker goal's
- * threshold and what is said of it. The Goal section and its forms read them
- * from here.
+ * The codes of a goal in the screen's words (spec 3.2): a triathlon's legs,
+ * and a marker goal's threshold and what is said of it. The Goal section and
+ * its forms read them from here.
  *
  * They are English, whatever language is spoken: Settings is not worded in the
  * others yet. The disciplines and the formats, which the page of a race day
  * says too, are worded in `eventWords.ts`.
  */
-
-/** The disciplines, in the order the form offers them. */
-export const DISCIPLINE_NAMES: Record<GoalDiscipline, string> =
-  disciplineWords.en
-
-/** A triathlon's formats, the named ones in the server's order, then custom. */
-export const FORMAT_NAMES: Record<TriathlonFormat, string> =
-  triathlonFormatWords.en
 
 /** A triathlon's legs in race order, each by the name the screen gives it. */
 export const LEG_NAMES: { leg: keyof TriathlonLegs; name: string }[] = [
