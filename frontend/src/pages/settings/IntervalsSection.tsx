@@ -9,7 +9,7 @@ import { ApiKey } from './ApiKey'
 import { GarminDoor } from './GarminDoor'
 import { ImportHistory } from './ImportHistory'
 import { MissingDays } from './MissingDays'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
 import { waits } from './waits'
@@ -29,7 +29,7 @@ export function IntervalsSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        Intervals.icu
+        {sectionName('intervals')}
       </h2>
       <p className={styles.lede}>
         Where your training comes from. A sync asks about every day since two

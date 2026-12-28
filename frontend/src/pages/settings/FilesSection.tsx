@@ -16,8 +16,12 @@ import {
   type StoredFromFile,
 } from '../../api/files'
 import { ApiError } from '../../api/http'
+import { sharedWords } from '../../components/sharedWords'
 import { formatActivityType, formatDay } from '../../format'
-import type { SectionId } from './sections'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { becameWords, filesWords } from './filesWords'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
 type State =
@@ -42,6 +46,8 @@ interface Chosen {
 export function FilesSection() {
   const headingId = useId()
   const client = useQueryClient()
+  const words = useWords(filesWords)
+  const { tryAgain: tryAgainWord } = useWords(sharedWords)
   const [chosen, setChosen] = useState<Chosen[]>([])
   const lastId = useRef(0)
   // The files still to send, in order. The one being read is no longer here.
@@ -109,16 +115,13 @@ export function FilesSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        Files
+        {sectionName('files')}
       </h2>
-      <p className={styles.lede}>
-        Add a workout from a FIT file, such as one exported from Garmin Connect.
-        The file itself is not kept, and neither is where you were.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
       {/* The label is the button: the browser's own box would go on saying
           that no file was chosen, since it is emptied after each choice. */}
       <label className={`button ${styles.chooseFiles}`}>
-        Choose FIT files
+        {words.choose}
         <input
           type="file"
           multiple
@@ -141,7 +144,7 @@ export function FilesSection() {
                   className={styles.quiet}
                   onClick={(event) => tryAgain(event, one)}
                 >
-                  Try again
+                  {tryAgainWord}
                   <span className={styles.unseen}>: {one.file.name}</span>
                 </button>
               )}
@@ -155,12 +158,13 @@ export function FilesSection() {
 
 /** A file's name and how it goes, announced together: there may be many files. */
 function Outcome({ name, state }: { name: string; state: State }) {
+  const words = useWords(filesWords)
   const failed = state.phase === 'failed'
   return (
     <div key={failed ? 'failed' : 'going'} role={failed ? 'alert' : 'status'}>
       <span className={styles.fileName}>{name}</span>{' '}
-      {state.phase === 'waiting' && <p>Waiting.</p>}
-      {state.phase === 'reading' && <p>Reading…</p>}
+      {state.phase === 'waiting' && <p>{words.waiting}</p>}
+      {state.phase === 'reading' && <p>{words.reading}</p>}
       {state.phase === 'failed' && (
         <p className={styles.failure}>{explain(state.error)}</p>
       )}
@@ -174,9 +178,7 @@ function Outcome({ name, state }: { name: string; state: State }) {
               </Link>
             </p>
           ))}
-          {state.stored.numbers_pending > 0 && (
-            <p>Some numbers follow at the next sync.</p>
-          )}
+          {state.stored.numbers_pending > 0 && <p>{words.numbersFollow}</p>}
         </>
       )}
     </div>
@@ -185,8 +187,7 @@ function Outcome({ name, state }: { name: string; state: State }) {
 
 /** What became of one activity of a file, by the server's word. */
 function became({ created, counts }: StoredFromFile): string {
-  if (!created) return 'Already here.'
-  return counts
-    ? 'Added.'
-    : 'Added, not counted: another recording of this workout is.'
+  const words = wordsNow(becameWords)
+  if (!created) return words.alreadyHere
+  return counts ? words.added : words.notCounted
 }
