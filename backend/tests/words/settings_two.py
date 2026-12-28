@@ -1,11 +1,14 @@
 """The sentences of step 8 of the languages: the second half of Settings. The goal, that is
-its events, their legs, the marker goals and the notes under a goal in force.
+its events, their legs, the marker goals and the notes under a goal in force; availability,
+that is the weekly hours, single days and windows; and preferences.
 
-Built from the application's own constants. The eight refusals of a marker goal's target are
-the thresholds' (`tests/words/settings_one.py`).
+Built from the application's own constants and functions. Entries of earlier steps are not
+listed again: the eight refusals of a marker goal's target are the thresholds'
+(`tests/words/settings_one.py`), three of a brick and three of the split the brief's
+(`tests/words/planning_week.py`).
 """
 
-from app.athlete import goals
+from app.athlete import availability, goals, preferences
 from app.planner import store
 
 EVENTS = (
@@ -48,4 +51,31 @@ NOTES = (
 
 GOALS = (*EVENTS, *LEGS, *MARKER_GOALS, *NOTES)
 
-SENTENCES = GOALS
+DAYS = (
+    availability.WEEKLY_HOURS_OUT_OF_BOUNDS,
+    availability.OVERRIDE_DAY_HAS_PASSED,
+    availability.OVERRIDE_TOO_FAR_AHEAD,
+)
+
+# The faults of a day's windows, as the code says them of a single day and of a weekday.
+OF_A_SINGLE_DAY = tuple(availability.on_its_own(tail) for tail in availability.DAY_FAULTS)
+OF_A_WEEKDAY = tuple(
+    availability.on_day(day, tail)
+    for tail in availability.DAY_FAULTS
+    for day in availability.WEEKDAYS
+)
+
+AVAILABILITY = (*DAYS, *OF_A_SINGLE_DAY, *OF_A_WEEKDAY)
+
+PREFERENCES = (
+    preferences.SAME_DAY,
+    preferences.LONG_RUN_ON_REST_DAY,
+    preferences.LONG_RUN_ON_LONG_RIDE_DAY,
+    preferences.LONG_RUN_AFTER_LONG_RIDE,
+    preferences.DOUBLE_ON_REST_DAY,
+    preferences.DOUBLE_ON_LONG_RIDE_DAY,
+    preferences.DOUBLE_ON_LONG_RUN_DAY,
+    preferences.DOUBLE_ON_BRICK_DAY,
+)
+
+SENTENCES = (*GOALS, *AVAILABILITY, *PREFERENCES)

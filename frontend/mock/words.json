@@ -110,6 +110,221 @@
     "es": "Solo se puede adaptar la semana en curso"
   },
   {
+    "en": "The weekly hours have to be between 1 and 40, in half hours",
+    "pt": "As horas semanais precisam estar entre 1 e 40, de meia em meia hora",
+    "es": "Las horas semanales deben estar entre 1 y 40, de media en media hora"
+  },
+  {
+    "en": "A day that has passed cannot be changed",
+    "pt": "Um dia que já passou não pode ser alterado",
+    "es": "Un día que ya pasó no se puede modificar"
+  },
+  {
+    "en": "A day can be set at most 365 days ahead",
+    "pt": "Um dia pode ser definido com no máximo 365 dias de antecedência",
+    "es": "Un día se puede definir con 365 días de antelación como máximo"
+  },
+  {
+    "en": "A day can have at most 4 windows",
+    "pt": "Um dia pode ter no máximo 4 janelas",
+    "es": "Un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "A window has to end after it starts",
+    "pt": "Uma janela precisa terminar depois de começar",
+    "es": "Una franja debe terminar después de empezar"
+  },
+  {
+    "en": "A window has to be at least 15 minutes long",
+    "pt": "Uma janela precisa durar pelo menos 15 minutos",
+    "es": "Una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "A window that names sports has to name at least one",
+    "pt": "Uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "Una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "Two windows overlap",
+    "pt": "Duas janelas se sobrepõem",
+    "es": "Dos franjas se superponen"
+  },
+  {
+    "en": "On Monday, a day can have at most 4 windows",
+    "pt": "Na segunda-feira, um dia pode ter no máximo 4 janelas",
+    "es": "El lunes, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Tuesday, a day can have at most 4 windows",
+    "pt": "Na terça-feira, um dia pode ter no máximo 4 janelas",
+    "es": "El martes, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Wednesday, a day can have at most 4 windows",
+    "pt": "Na quarta-feira, um dia pode ter no máximo 4 janelas",
+    "es": "El miércoles, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Thursday, a day can have at most 4 windows",
+    "pt": "Na quinta-feira, um dia pode ter no máximo 4 janelas",
+    "es": "El jueves, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Friday, a day can have at most 4 windows",
+    "pt": "Na sexta-feira, um dia pode ter no máximo 4 janelas",
+    "es": "El viernes, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Saturday, a day can have at most 4 windows",
+    "pt": "No sábado, um dia pode ter no máximo 4 janelas",
+    "es": "El sábado, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Sunday, a day can have at most 4 windows",
+    "pt": "No domingo, um dia pode ter no máximo 4 janelas",
+    "es": "El domingo, un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "On Monday, a window has to end after it starts",
+    "pt": "Na segunda-feira, uma janela precisa terminar depois de começar",
+    "es": "El lunes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Tuesday, a window has to end after it starts",
+    "pt": "Na terça-feira, uma janela precisa terminar depois de começar",
+    "es": "El martes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Wednesday, a window has to end after it starts",
+    "pt": "Na quarta-feira, uma janela precisa terminar depois de começar",
+    "es": "El miércoles, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Thursday, a window has to end after it starts",
+    "pt": "Na quinta-feira, uma janela precisa terminar depois de começar",
+    "es": "El jueves, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Friday, a window has to end after it starts",
+    "pt": "Na sexta-feira, uma janela precisa terminar depois de começar",
+    "es": "El viernes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Saturday, a window has to end after it starts",
+    "pt": "No sábado, uma janela precisa terminar depois de começar",
+    "es": "El sábado, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Sunday, a window has to end after it starts",
+    "pt": "No domingo, uma janela precisa terminar depois de começar",
+    "es": "El domingo, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Monday, a window has to be at least 15 minutes long",
+    "pt": "Na segunda-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El lunes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Tuesday, a window has to be at least 15 minutes long",
+    "pt": "Na terça-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El martes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Wednesday, a window has to be at least 15 minutes long",
+    "pt": "Na quarta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El miércoles, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Thursday, a window has to be at least 15 minutes long",
+    "pt": "Na quinta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El jueves, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Friday, a window has to be at least 15 minutes long",
+    "pt": "Na sexta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El viernes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Saturday, a window has to be at least 15 minutes long",
+    "pt": "No sábado, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El sábado, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Sunday, a window has to be at least 15 minutes long",
+    "pt": "No domingo, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El domingo, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Monday, a window that names sports has to name at least one",
+    "pt": "Na segunda-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El lunes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Tuesday, a window that names sports has to name at least one",
+    "pt": "Na terça-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El martes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Wednesday, a window that names sports has to name at least one",
+    "pt": "Na quarta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El miércoles, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Thursday, a window that names sports has to name at least one",
+    "pt": "Na quinta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El jueves, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Friday, a window that names sports has to name at least one",
+    "pt": "Na sexta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El viernes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Saturday, a window that names sports has to name at least one",
+    "pt": "No sábado, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El sábado, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Sunday, a window that names sports has to name at least one",
+    "pt": "No domingo, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El domingo, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Monday, two windows overlap",
+    "pt": "Na segunda-feira, duas janelas se sobrepõem",
+    "es": "El lunes, dos franjas se superponen"
+  },
+  {
+    "en": "On Tuesday, two windows overlap",
+    "pt": "Na terça-feira, duas janelas se sobrepõem",
+    "es": "El martes, dos franjas se superponen"
+  },
+  {
+    "en": "On Wednesday, two windows overlap",
+    "pt": "Na quarta-feira, duas janelas se sobrepõem",
+    "es": "El miércoles, dos franjas se superponen"
+  },
+  {
+    "en": "On Thursday, two windows overlap",
+    "pt": "Na quinta-feira, duas janelas se sobrepõem",
+    "es": "El jueves, dos franjas se superponen"
+  },
+  {
+    "en": "On Friday, two windows overlap",
+    "pt": "Na sexta-feira, duas janelas se sobrepõem",
+    "es": "El viernes, dos franjas se superponen"
+  },
+  {
+    "en": "On Saturday, two windows overlap",
+    "pt": "No sábado, duas janelas se sobrepõem",
+    "es": "El sábado, dos franjas se superponen"
+  },
+  {
+    "en": "On Sunday, two windows overlap",
+    "pt": "No domingo, duas janelas se sobrepõem",
+    "es": "El domingo, dos franjas se superponen"
+  },
+  {
     "en": "A day of the brief names at least one sport",
     "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
     "es": "Cada día de las indicaciones debe incluir al menos un deporte"
@@ -813,6 +1028,46 @@
     "en": "Name must be 1 to {longest} characters long",
     "pt": "O nome deve ter de 1 a {longest} caracteres",
     "es": "El nombre debe tener de 1 a {longest} caracteres"
+  },
+  {
+    "en": "The long ride and the rest day cannot be the same day",
+    "pt": "O pedal longo e o dia de descanso não podem ser no mesmo dia",
+    "es": "La salida larga en bici y el día de descanso no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run and the rest day cannot be the same day",
+    "pt": "A corrida longa e o dia de descanso não podem ser no mesmo dia",
+    "es": "El rodaje largo y el día de descanso no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run and the long ride cannot be the same day",
+    "pt": "A corrida longa e o pedal longo não podem ser no mesmo dia",
+    "es": "El rodaje largo y la salida larga en bici no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run cannot be the day after the long ride",
+    "pt": "A corrida longa não pode ser no dia seguinte ao pedal longo",
+    "es": "El rodaje largo no puede ser al día siguiente de la salida larga en bici"
+  },
+  {
+    "en": "A double threshold day cannot be on the rest day",
+    "pt": "Um dia de limiar duplo não pode ser o dia de descanso",
+    "es": "Un día de doble umbral no puede ser el día de descanso"
+  },
+  {
+    "en": "A double threshold day cannot be on the long ride's day",
+    "pt": "Um dia de limiar duplo não pode ser o dia do pedal longo",
+    "es": "Un día de doble umbral no puede ser el día de la salida larga en bici"
+  },
+  {
+    "en": "A double threshold day cannot be on the long run's day",
+    "pt": "Um dia de limiar duplo não pode ser o dia da corrida longa",
+    "es": "Un día de doble umbral no puede ser el día del rodaje largo"
+  },
+  {
+    "en": "A double threshold day cannot be on a brick's day",
+    "pt": "Um dia de limiar duplo não pode ser um dia de brick",
+    "es": "Un día de doble umbral no puede ser un día de brick"
   },
   {
     "en": "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low.",

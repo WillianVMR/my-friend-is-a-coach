@@ -13,7 +13,8 @@ import pytest
 
 import app
 from app.api import adaptation
-from app.athlete import critical_speed, css_laps
+from app.athlete import critical_speed, css_laps, preferences
+from app.athlete.availability import DAY_FAULTS, DAY_NAMES, WEEKDAYS, on_day, on_its_own
 from app.planner import race
 from app.planner.plan import refusal_text
 from app.planner.ready import MISSING
@@ -179,6 +180,68 @@ def test_the_goals_of_settings_say_26_sentences_each_an_entry_of_its_own() -> No
     assert len(settings_two.NOTES) == 4
     assert len(settings_two.GOALS) == 26
     assert set(settings_two.GOALS) <= fixed
+
+
+def test_availability_says_43_sentences_each_an_entry_of_its_own() -> None:
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(settings_two.DAYS) == 3
+    assert (len(settings_two.OF_A_SINGLE_DAY), len(settings_two.OF_A_WEEKDAY)) == (5, 35)
+    assert len(settings_two.AVAILABILITY) == 43
+    assert set(settings_two.AVAILABILITY) <= fixed
+
+
+# How a sentence on a weekday opens, Monday first.
+ON_A_WEEKDAY: dict[Language, tuple[str, ...]] = {
+    "en": tuple(f"On {one}, " for one in DAY_NAMES.values()),
+    "pt": (
+        "Na segunda-feira, ",
+        "Na terça-feira, ",
+        "Na quarta-feira, ",
+        "Na quinta-feira, ",
+        "Na sexta-feira, ",
+        "No sábado, ",
+        "No domingo, ",
+    ),
+    "es": (
+        "El lunes, ",
+        "El martes, ",
+        "El miércoles, ",
+        "El jueves, ",
+        "El viernes, ",
+        "El sábado, ",
+        "El domingo, ",
+    ),
+}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_fault_of_a_day_has_the_same_words_on_every_weekday_and_alone(
+    language: Language,
+) -> None:
+    for tail in DAY_FAULTS:
+        alone = in_language(on_its_own(tail), language)
+        after_the_day = alone[0].lower() + alone[1:]
+        for day, opening in zip(WEEKDAYS, ON_A_WEEKDAY[language], strict=True):
+            assert in_language(on_day(day, tail), language) == f"{opening}{after_the_day}"
+
+
+def test_preferences_say_8_sentences_of_their_own_and_6_of_the_briefs() -> None:
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+    of_the_brief = {
+        preferences.BRICK_ON_REST_DAY,
+        preferences.BRICK_ON_LONG_RIDE_DAY,
+        preferences.BRICK_ON_LONG_RUN_DAY,
+        preferences.SPLIT_OFF_THE_STEPS,
+        preferences.SPLIT_BELOW_THE_LEAST,
+        preferences.SPLIT_NOT_THE_WHOLE,
+    }
+
+    assert len(settings_two.PREFERENCES) == 8
+    assert len(of_the_brief) == 6
+    assert set(settings_two.PREFERENCES) | of_the_brief <= fixed
+    assert of_the_brief <= set(planning_week.SENTENCES)
+    assert len(settings_two.SENTENCES) == 26 + 43 + 8
 
 
 # --- a sync or an import refused over deletions -----------------------------------------------
