@@ -117,10 +117,11 @@ from app.planner.stored import (
     steps_from_json,
     steps_to_json,
     test_left_out,
+    zones_from_json,
     zones_to_json,
 )
 from app.planner.week import BIKE, RUN, SWIM, Refusal
-from app.planner.zones import time_in_zones
+from app.planner.zones import TimeInZones, time_in_zones
 
 # The fixed sentence of a Generate refused because its week is already planned.
 ALREADY_PLANNED = "That week is already planned. Generating it again replaces it."
@@ -600,6 +601,70 @@ def planned_totals(
             load=math.fsum(load for _, load in rows),
         )
         for monday, rows in held.items()
+    }
+
+
+@dataclass(frozen=True)
+class PlannedZones:
+    """What a generated week's sessions that stand plan in the zones, by sport, with what its
+    phase's target is found by: the plan's file, its hash and the phase."""
+
+    methodology_id: str
+    methodology_hash: str
+    phase: PhaseName
+    # Only the sports with a session that stands.
+    by_sport: Mapping[Sport, TimeInZones]
+
+
+def planned_zones(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
+) -> dict[date, PlannedZones]:
+    """By Monday, the planned seconds in each zone of each generated week, by sport.
+
+    The weeks are `planned_totals`' and the seconds the Calendar's of the same week, each
+    session's as it was stored: two queries, whatever the length of the period.
+    """
+    plans = newest_plans(session, athlete_id, first_day, last_day)
+    if not plans:
+        return {}
+    phases: dict[date, str] = {}
+    held: dict[date, dict[Sport, list[TimeInZones]]] = {monday: {} for monday in plans}
+    for monday, phase, sport, zones in session.execute(
+        select(
+            PlanWeek.week_start,
+            PlanWeek.phase,
+            PlannedSessionRow.sport,
+            PlannedSessionRow.time_in_zones,
+        )
+        # The week a plan generated is its week of the plan's Monday.
+        .join(Plan, and_(Plan.id == PlanWeek.plan_id, Plan.week_start == PlanWeek.week_start))
+        # A week with no session that stands is still a generated week.
+        .outerjoin(
+            PlannedSessionRow,
+            and_(PlannedSessionRow.plan_week_id == PlanWeek.id, PlannedSessionRow.stands),
+        )
+        .where(Plan.id.in_([plan.id for plan in plans.values()]))
+    ):
+        phases[monday] = phase
+        if sport is not None:
+            # The table takes only the three sports.
+            held[monday].setdefault(cast(Sport, sport), []).append(zones_from_json(zones))
+    return {
+        monday: PlannedZones(
+            methodology_id=plan.methodology_id,
+            methodology_hash=plan.methodology_hash,
+            # The table takes only the phases the planner names.
+            phase=cast(PhaseName, phases[monday]),
+            by_sport={
+                sport: TimeInZones(
+                    low=sum(one.low for one in each),
+                    moderate=sum(one.moderate for one in each),
+                    high=sum(one.high for one in each),
+                )
+                for sport, each in held[monday].items()
+            },
+        )
+        for monday, plan in plans.items()
     }
 
 
