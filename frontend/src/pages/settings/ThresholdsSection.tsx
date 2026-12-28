@@ -32,7 +32,8 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDay, formatPace } from '../../format'
+import { countOf, formatDay, formatPaceForRequest } from '../../format'
+import { asSent, asTyped } from '../../words/typed'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import {
@@ -54,11 +55,11 @@ const SPORTS = SPORT_NAMES
 const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
 
 /**
- * A value as it stands in a form: a pace written as the athlete writes one
- * (1:45), to be sent back as that text, and any other value as its number.
+ * A value as it stands in a form: a pace written as the athlete types one in
+ * the language spoken (1:45, 1:40.5), and any other value as its number.
  */
 function inTheField(kind: ThresholdKind, value: number): string {
-  return isPace(kind) ? formatPace(value) : String(value)
+  return isPace(kind) ? asTyped(formatPaceForRequest(value)) : String(value)
 }
 
 /**
@@ -141,13 +142,14 @@ interface Draft extends Which {
 
 /**
  * What is sent for a draft. A pace goes as the text that stands in the form,
- * which the server reads; any other value as a number (decided by the
- * athlete on 2026-12-06, step 2 of stage 3).
+ * which the server reads, with the language's decimal mark made the server's;
+ * any other value as a number (decided by the athlete on 2026-12-06, step 2
+ * of stage 3).
  */
 function confirmationOf(draft: Draft): ThresholdConfirmation {
   const { sport, kind, value, validFrom, source } = draft
   return isPace(kind)
-    ? { sport, kind, pace: value, valid_from: validFrom, source }
+    ? { sport, kind, pace: asSent(value), valid_from: validFrom, source }
     : { sport, kind, value: Number(value), valid_from: validFrom, source }
 }
 
@@ -347,7 +349,7 @@ function BySport({
               onUse={(pace) =>
                 start(
                   { sport: 'run', kind: 'threshold_pace' },
-                  formatPace(pace),
+                  inTheField('threshold_pace', pace),
                   'estimated',
                 )
               }
@@ -358,7 +360,7 @@ function BySport({
               onUse={(css) =>
                 start(
                   { sport: 'swim', kind: 'css' },
-                  formatPace(css),
+                  inTheField('css', css),
                   'estimated',
                 )
               }
@@ -576,7 +578,7 @@ function Threshold({
             <FromTestTimes
               onWorkedOut={(css) => {
                 // Worked out from what the athlete typed: their own value.
-                onType({ value: formatPace(css), source: 'manual' })
+                onType({ value: inTheField('css', css), source: 'manual' })
                 field.current?.focus()
               }}
             />

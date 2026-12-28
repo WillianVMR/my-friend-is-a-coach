@@ -25,6 +25,14 @@ export function inEachLanguage<T>(make: (locale: string) => T): () => T {
   }
 }
 
+/** The decimal mark of the current language: a point in English, a comma in the other two. */
+export const decimalMark = inEachLanguage(
+  (locale) =>
+    new Intl.NumberFormat(locale)
+      .formatToParts(0.5)
+      .find((part) => part.type === 'decimal')?.value ?? '.',
+)
+
 const pluralRules = inEachLanguage((locale) => new Intl.PluralRules(locale))
 
 /** The forms of a word. `other` stands for every form that is not given. */
