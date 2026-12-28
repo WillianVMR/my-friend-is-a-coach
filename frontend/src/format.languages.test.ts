@@ -47,6 +47,9 @@ const CASES: Case[] = [
   ['formatWattsChange', [3], '+3 W', '+3 W'],
   ['formatWattsChange', [-2], '−2 W', '−2 W'],
   ['formatWattsChange', [0], '0 W', '0 W'],
+  ['formatHeartRateChange', [5], '+5 bpm', '+5 bpm'],
+  ['formatHeartRateChange', [-2], '−2 bpm', '−2 bpm'],
+  ['formatHeartRateChange', [0], '0 bpm', '0 bpm'],
 
   ['formatDuration', [45], '45 s', '45 s'],
   ['formatDuration', [7.5], '7,5 s', '7,5 s'],

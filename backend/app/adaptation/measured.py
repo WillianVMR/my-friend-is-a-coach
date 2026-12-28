@@ -48,7 +48,7 @@ from fractions import Fraction
 from typing import Literal
 
 from app.athlete.power import NORMALIZED_POWER_WINDOW
-from app.planner.model import Anchor, Item, flat_steps
+from app.planner.model import Anchor, Item, PlannedRepeat, flat_steps
 from app.planner.targets import nearest_whole
 
 # A step of the time channel longer than this many seconds is a pause: its sample
@@ -72,7 +72,7 @@ _START, _FREE, _LEAVE = 0, 1, 2
 Channel = Literal["power", "pace", "heart_rate"]
 
 # Why a key session's work is not measured, in the order the cases are tried
-# (`app.adaptation.reads.key_work`); the page gives each its fixed sentence
+# (`app.adaptation.reads.key_work`); the pages give each its fixed sentence
 # (`app.api.matched`).
 WorkUnmeasuredCase = Literal[
     "swim", "two_anchors", "not_fetched", "no_power", "no_speed", "no_heart_rate"
@@ -100,6 +100,21 @@ class WorkStep:
     low: int
     high: int
     ceiling: int | None
+
+
+@dataclass(frozen=True)
+class WorkPlace:
+    """Where a work step stands in the session's plan. Everything is None for a work step
+    outside a repeat."""
+
+    # Its repeat, counted from 1 among the session's repeats that hold a work step.
+    block: int | None
+    # Its number among the block's work steps, the repeat unrolled, from 1, and how many
+    # they are.
+    number: int | None
+    of: int | None
+    # Its place among the work steps of one iteration of the block, from 1.
+    part: int | None
 
 
 @dataclass(frozen=True)
@@ -152,6 +167,45 @@ def work_steps(items: Sequence[Item]) -> tuple[tuple[Anchor, WorkStep], ...]:
     )
 
 
+def work_places(items: Sequence[Item]) -> tuple[WorkPlace, ...]:
+    """Where each work step stands in the plan, in the order of `work_steps`."""
+    places: list[WorkPlace] = []
+    block = 0
+    for item in items:
+        if not isinstance(item, PlannedRepeat):
+            if item.kind == "work":
+                places.append(WorkPlace(block=None, number=None, of=None, part=None))
+            continue
+        parts = sum(1 for step in item.steps if step.kind == "work")
+        if not parts:
+            continue
+        block += 1
+        of = item.count * parts
+        places.extend(
+            WorkPlace(block=block, number=index + 1, of=of, part=index % parts + 1)
+            for index in range(of)
+        )
+    return tuple(places)
+
+
+def measurable(items: Sequence[Item]) -> tuple[Channel, tuple[WorkStep, ...]]:
+    """The session's work steps, with the channel their one anchor is read against.
+
+    Raises a ValueError for a session whose work cannot be measured: no work step, or
+    work steps on more than one anchor or against CSS.
+    """
+    found_steps = work_steps(items)
+    if not found_steps:
+        raise ValueError("a session with no work step is not measured")
+    anchors = {anchor for anchor, _ in found_steps}
+    if len(anchors) > 1:
+        raise ValueError("work on more than one anchor is not measured")
+    (anchor,) = anchors
+    if anchor not in CHANNEL_OF:
+        raise ValueError("a swim's work is not measured")
+    return CHANNEL_OF[anchor], tuple(step for _, step in found_steps)
+
+
 def anchors_of(items: Sequence[Item]) -> frozenset[Anchor]:
     """The anchors of the session's work steps."""
     return frozenset(anchor for anchor, _ in work_steps(items))
@@ -195,19 +249,9 @@ def measure(
     Raises a ValueError for what cannot be measured: no work step, work steps on more
     than one anchor or against CSS, or channels of different lengths.
     """
-    found_steps = work_steps(items)
-    if not found_steps:
-        raise ValueError("a session with no work step is not measured")
-    anchors = {anchor for anchor, _ in found_steps}
-    if len(anchors) > 1:
-        raise ValueError("work on more than one anchor is not measured")
-    (anchor,) = anchors
-    if anchor not in CHANNEL_OF:
-        raise ValueError("a swim's work is not measured")
-    channel = CHANNEL_OF[anchor]
+    channel, steps = measurable(items)
     if len(effort) != len(time) or (heart_rate is not None and len(heart_rate) != len(time)):
         raise ValueError("every channel of an activity is as long as its time channel")
-    steps = [step for _, step in found_steps]
 
     spans = on_seconds(time)
     effort_seconds = laid(effort, spans)

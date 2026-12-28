@@ -1,0 +1,211 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import type {
+  ActivityDetail,
+  PlannedSessionDetail,
+  Recording,
+  RepeatRow,
+} from '../src/api/types.ts'
+import { mockBackend } from './backend.ts'
+
+/**
+ * The planned work on the mock's recordings: each scene answers what its
+ * comment promises, and its rows agree with what its charts show. The day is
+ * set, and the last test asks for a year of weeks, since the mock invents by
+ * the day.
+ */
+
+type Handler = (request: object, response: object, next: () => void) => void
+let handler: Handler
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { configureServer } = mockBackend()
+  const server = {
+    middlewares: { use: (given: Handler) => (handler = given) },
+  }
+  ;(configureServer as unknown as (server: object) => void)(server)
+})
+beforeEach(() => vi.setSystemTime('2026-12-30T12:00:00Z'))
+afterAll(() => vi.useRealTimers())
+
+/** What the mock answers a page that is open at `page`. */
+function read<Answer>(path: string, page: string): Answer {
+  let body = ''
+  handler(
+    {
+      method: 'GET',
+      url: path,
+      headers: { referer: `http://localhost:5174${page}` },
+    },
+    { setHeader: () => {}, end: (text: string) => (body = text) },
+    () => {},
+  )
+  return JSON.parse(body) as Answer
+}
+
+function open(named: string, scene = '') {
+  const page = `/calendar/activity/${named}${scene}`
+  const activity = read<ActivityDetail>(`/api/v1/activities/${named}`, page)
+  const recording = read<Recording>(
+    `/api/v1/activities/${activity.id}/recording`,
+    page,
+  )
+  return { activity, recording, page }
+}
+
+const verdicts = (rows: RepeatRow[]) => rows.map((row) => row.verdict)
+const rises = (rows: RepeatRow[]) => rows.map((row) => row.hr_rise)
+
+/** The mean of a chart's points inside a row, from the points wholly in it. */
+function drawnIn(
+  { seconds, point_seconds: each }: Recording,
+  values: (number | null)[],
+  { starts_at: from, ends_at: to }: RepeatRow,
+): number {
+  const inside = values.filter(
+    (value, index) =>
+      value !== null &&
+      seconds[index]! >= from! &&
+      seconds[index]! + each <= to!,
+  ) as number[]
+  return inside.reduce((sum, value) => sum + value, 0) / inside.length
+}
+
+describe('the planned work on a recording of the mock', () => {
+  it('has four repeats by power, each heart rate higher than the first', () => {
+    const { activity, recording, page } = open('key-ride')
+    const { work, power } = recording
+    const session = read<PlannedSessionDetail>(
+      `/api/v1/plan/sessions/${work!.session_id}`,
+      page,
+    )
+
+    expect(activity.planned!.session_id).toBe(work!.session_id)
+    expect(session.key).toBe(true)
+    expect(work!.channel).toBe('power')
+    expect(work!.repeats.map(({ number, of }) => [number, of])).toEqual([
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ])
+    expect(verdicts(work!.repeats)).toEqual(['in', 'in', 'in', 'above'])
+    const [first, ...others] = rises(work!.repeats)
+    expect(first).toBeNull()
+    for (const rise of others) expect(rise).toBeGreaterThan(0)
+    for (const row of work!.repeats) {
+      const drawn = drawnIn(recording, power!.mean, row)
+      expect(Math.abs(drawn - row.held!)).toBeLessThan(2)
+    }
+  })
+
+  it('has a run read by grade-adjusted pace, faster than the chart shows', () => {
+    const { work, pace, ...recording } = open('key-run').recording
+
+    expect(work!.channel).toBe('pace')
+    expect(work!.pace_read!.case).toBe('grade_adjusted')
+    expect(verdicts(work!.repeats)).toEqual(['above', 'above', 'above', 'in'])
+    for (const row of work!.repeats) {
+      const drawn = drawnIn({ work, pace, ...recording }, pace!.mean, row)
+      expect(Math.abs(drawn / 1.04 - row.held!)).toBeLessThan(2)
+    }
+  })
+
+  it('gives short repeats a heart rate at the end and no rise', () => {
+    const { work } = open('key-ride', '?recording=short').recording
+
+    expect(work!.repeats).toHaveLength(6)
+    for (const row of work!.repeats) {
+      expect(row.seconds).toBeLessThan(work!.hr_rise_min_seconds)
+      expect(row.hr_end).not.toBeNull()
+      expect(row.hr_rise).toBeNull()
+    }
+  })
+
+  it('does not find the fourth repeat of the ride cut short', () => {
+    const { work } = open('cut-short').recording
+
+    expect(work!.repeats.map((row) => row.found)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ])
+    expect(work!.repeats[3]).toMatchObject({
+      low: 220,
+      high: 235,
+      starts_at: null,
+      held: null,
+      hr_end: null,
+    })
+  })
+
+  it('flags the second repeat, and lists why on the page', () => {
+    const { activity, recording } = open('key-ride', '?recording=flagged')
+
+    expect(recording.work!.repeats[1]!.flagged).toBe(true)
+    expect(recording.flags).toEqual(activity.flags)
+    expect(activity.flags.map((flag) => flag.kind)).toContain('hr_dropout')
+  })
+
+  it("says why a swim's work is not measured", () => {
+    const { work } = open('key-swim').recording
+
+    expect(work).toMatchObject({
+      channel: null,
+      unmeasured: { case: 'swim' },
+      repeats: [],
+    })
+  })
+
+  it.each(['not-fetched', 'refused', 'none'])(
+    'has no work where nothing is drawn: %s',
+    (scene) => {
+      const { recording } = open('key-ride', `?recording=${scene}`)
+      expect(recording.seconds).toEqual([])
+      expect(recording.work).toBeNull()
+    },
+  )
+
+  it('has no work on an activity that carried out no key session', () => {
+    const day = 20_812 // 25 December 2026, a Friday: its Saturday ride is the next day.
+    const ride = `019ab2c0-0000-7000-8000-${String((day + 1) * 10).padStart(12, '0')}`
+    const { activity, recording } = open(ride)
+    expect(activity.name).toBe('Long ride with the Saturday group')
+    expect(recording.state).toBe('drawn')
+    expect(recording.work).toBeNull()
+  })
+
+  it('keeps its promises in every week of a year', () => {
+    // Back in time: the plan the mock keeps is of the first week it was asked for.
+    for (let week = 1; week <= 52; week += 1) {
+      vi.setSystemTime(Date.UTC(2026, 11, 30 - 7 * week, 12))
+      const rows = (named: string, scene?: string) =>
+        open(named, scene).recording.work!.repeats
+      expect(verdicts(rows('key-ride'))).toEqual(['in', 'in', 'in', 'above'])
+      expect(verdicts(rows('key-run'))).toEqual([
+        'above',
+        'above',
+        'above',
+        'in',
+      ])
+      expect(rows('cut-short').map((row) => row.found)).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ])
+      expect(rows('key-ride', '?recording=short')).toHaveLength(6)
+      expect(rows('key-ride', '?recording=flagged')[1]!.flagged).toBe(true)
+      expect(open('key-swim').recording.work!.unmeasured!.case).toBe('swim')
+    }
+  })
+})

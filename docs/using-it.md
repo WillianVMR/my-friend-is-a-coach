@@ -180,6 +180,33 @@ above still say what was recorded.
 With nothing to draw, one sentence says why. If the recording is not fetched yet, press
 **Sync now** in **Settings**.
 
+**When the workout carried out a key session**, its planned work is on the recording too.
+The shaded boxes on a chart are the repeats of the plan, each as tall as its target range
+and placed where the application found the work. A table, **Repeats**, then has one row for
+each:
+
+- **Repeat:** which one it is, as in "1 of 4";
+- **Held:** the average of the whole repeat, in watts, pace or heart rate, and whether that
+  is below or above the range. Inside the range it says nothing more;
+- **Heart rate since the first:** how many beats higher, or lower, the heart rate at the end
+  was than in the first repeat;
+- **Heart rate at the end:** the average of the repeat's last 30 seconds;
+- **Target:** the range the plan asked for;
+- **Start and end:** where the repeat is on the recording, pauses included.
+
+A heart rate takes a while to follow the effort, so a repeat shorter than 4 minutes shows its
+heart rate at the end and no change since the first. That change is given and not judged:
+the application does not say whether it is good or bad.
+
+A run outdoors with altitude is read as if on the flat, and a note under the table says so.
+Its chart shows the pace as recorded, so on a hill the line may leave a box whose repeat was
+in range.
+
+"Not found on the recording." means that the recording had no room left for that repeat, as
+when a workout was cut short. **Flagged** means that a check does not trust part of that
+repeat: its numbers are still as recorded. When the work cannot be measured, as in a swim,
+one sentence says why in place of the table.
+
 ## What a recording cannot be trusted on
 
 A device can record what did not happen. After a sync, three checks run on the

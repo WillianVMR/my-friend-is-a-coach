@@ -1,5 +1,6 @@
 import { memo, useId, useMemo, useState, type ComponentProps } from 'react'
 import { useRecording, type Recording as Recorded } from '../../api/recording'
+import type { WorkChannel } from '../../api/types'
 import { LineChart } from '../../charts/LineChart'
 import { useShown } from '../../charts/useShown'
 import { Pending } from '../../components/Pending'
@@ -17,7 +18,8 @@ import type { WordsOf } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
 import own from './recording.module.css'
-import { recordingWords } from './recordingWords'
+import { recordingWords, repeatsWords } from './recordingWords'
+import { RepeatsTable } from './RepeatsTable'
 import { useWide } from './useWide'
 
 /**
@@ -29,6 +31,9 @@ import { useWide } from './useWide'
  * Every number is the server's, which thinned the recording for these charts;
  * a moment is a point of it. Give it the activity's id as its key: the moment
  * chosen is one recording's.
+ *
+ * Of an activity that carried out a key session, the planned work stands
+ * behind the chart it is read on, and its repeats are a table under them all.
  */
 export function Recording({ id, sport }: { id: string; sport: string }) {
   const words = useWords(recordingWords)
@@ -83,6 +88,8 @@ interface Drawing extends Pick<
   'series' | 'fromZero' | 'upsideDown' | 'highEnd' | 'formatTick' | 'tickSteps'
 > {
   caption: string
+  /** Which work is read on it; none on the altitude. */
+  channel: WorkChannel | null
 }
 
 const writePace = (seconds: number) => `${formatPace(seconds)}/km`
@@ -179,6 +186,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   if (power !== null) {
     drawings.push({
       caption: `${words.power} (W)`,
+      channel: 'power',
       series: [
         {
           name: words.power,
@@ -194,6 +202,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   if (pace !== null) {
     drawings.push({
       caption: `${words.pace} (min/km)`,
+      channel: 'pace',
       series: [
         {
           name: words.pace,
@@ -212,6 +221,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   if (heartRate !== null) {
     drawings.push({
       caption: `${words.heartRate} (bpm)`,
+      channel: 'heart_rate',
       series: [
         {
           name: words.heartRate,
@@ -227,6 +237,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   if (altitude !== null) {
     drawings.push({
       caption: `${words.altitude} (m)`,
+      channel: null,
       series: [
         {
           name: words.altitude,
@@ -241,13 +252,21 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   return drawings
 }
 
+/** Where each repeat with a place on the clock was done, over its target: a box behind the lines. */
+const boxesOf = ({ work }: Recorded) =>
+  (work?.repeats ?? []).flatMap(
+    ({ found, starts_at: from, ends_at: to, low, high }) =>
+      found && from !== null && to !== null ? [{ from, to, low, high }] : [],
+  )
+
 function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
   const words = useWords(recordingWords)
+  const { boxes: whatTheBoxesAre } = useWords(repeatsWords)
   const wide = useWide()
   const momentId = useId()
   const tableId = useId()
   const [tableOpen, setTableOpen] = useState(false)
-  const { seconds, flags, point_seconds: pointSeconds } = recording
+  const { seconds, flags, point_seconds: pointSeconds, work } = recording
   // From the start: a mouse that leaves a chart goes back there.
   const { shown, choose } = useShown(seconds.length, 0)
 
@@ -266,6 +285,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
       flags.map((flag) => ({ from: flag.start_seconds, to: flag.end_seconds })),
     [flags],
   )
+  const boxes = useMemo(() => boxesOf(recording), [recording])
+  const boxed = (channel: WorkChannel | null) =>
+    boxes.length > 0 && channel !== null && channel === work?.channel
 
   /** The whole moment in words, for a screen reader. */
   const describe = (index: number) =>
@@ -301,7 +323,7 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
         </dl>
       </div>
 
-      {drawings.map(({ caption, ...drawing }, index) => (
+      {drawings.map(({ caption, channel, ...drawing }, index) => (
         <figure key={caption} className={own.chart}>
           <figcaption>{caption}</figcaption>
           <LineChart
@@ -312,6 +334,7 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
             onChoose={choose}
             describe={describe}
             stretches={stretches}
+            boxes={boxed(channel) ? boxes : undefined}
             height={wide ? HEIGHT.wide : HEIGHT.phone}
             left={LEFT}
             // The first is the slider of them all.
@@ -332,6 +355,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
         )}
         <p>{words.breaks}</p>
         {flags.length > 0 && <p>{words.hatched}</p>}
+        {drawings.some(({ channel }) => boxed(channel)) && (
+          <p>{whatTheBoxesAre}</p>
+        )}
       </div>
 
       <button
@@ -346,6 +372,8 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
       <div id={tableId} className={own.tableFrame}>
         {tableOpen && <PointByPoint seconds={seconds} parts={parts} />}
       </div>
+
+      {work !== null && <RepeatsTable work={work} />}
     </>
   )
 }

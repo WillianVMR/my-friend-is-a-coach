@@ -166,6 +166,11 @@ export function formatWattsChange(watts: number): string {
   return `${withMinus(signedWhole().format(watts))} W`
 }
 
+/** A difference in whole beats per minute, with its direction: +5 bpm, −2 bpm, 0 bpm. */
+export function formatHeartRateChange(beatsPerMinute: number): string {
+  return `${withMinus(signedWhole().format(beatsPerMinute))} bpm`
+}
+
 const percent = inEachLanguage(
   (locale) =>
     new Intl.NumberFormat(locale, {

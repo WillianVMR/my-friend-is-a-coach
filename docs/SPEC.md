@@ -1520,7 +1520,45 @@ panel over the month, and the Calendar stays marked in the navigation.
     recording is not fetched yet.", also for a changed activity whose recording is due
     again; "Intervals.icu did not give this activity's recording."; or "This activity has
     no recording."
-  - Not built: the planned work behind the charts and a table of the repeats (17).
+  - **The planned work** (step P2 of the page of an activity, 17; 2026-12-28) is shown
+    when the activity carried out a key session with a work step (13.1), and nothing of it
+    for any other. The page works out nothing: the rows, the verdicts and what a box spans
+    are the server's `work` (16).
+    - **Shaded boxes** stand behind the lines of one chart, the one the work was read on:
+      power, pace or heart rate. Each found repeat has one, as tall as its target range,
+      from where it starts to where it ends on the recording's clock. A sentence under the
+      charts says what they are: "The shaded boxes are the planned work: each as tall as
+      its target range, placed where the work was done." A run read by grade-adjusted pace
+      has its boxes on the pace as recorded, which is what the chart draws (R533).
+    - **"Repeats"**, a table under the charts and "Show as table", has one row a work step,
+      in the order they are done. Its columns stand in one order at both widths, so that a
+      phone, where the table scrolls inside its own frame, shows the finding before the
+      detail:
+
+      | Column | What it says |
+      |---|---|
+      | Repeat | "1 of 4"; "Block 2, repeat 1 of 4" in a session with more than one block; "Work" for a work step outside a repeat |
+      | Held | The mean of the whole repeat, in W, min/km or bpm, and under it "Below the range" or "Above the range". Inside its range it says nothing more |
+      | Heart rate since the first | How many beats the heart rate at the end is above that of the first repeat, or below it, with its sign. A dash when there is none to give |
+      | Heart rate at the end | The mean of the repeat's last 30 seconds |
+      | Target | The two ends of its range |
+      | Start and end | Where it lies on the recording's clock, pauses included |
+
+    - **A repeat not found** says "Not found on the recording." across the three measured
+      columns, and keeps its target. **A flagged one**, which shares a moment with a
+      stretch a check flagged (7.4), has the mark "Flagged" under its place, and its
+      numbers stay as recorded. A repeat found with nothing recorded to give what it held
+      or its heart rate at the end says "no reading" there; a rise, or a start and end,
+      that is not there is a dash, read aloud as "none".
+    - **The notes** under the table stand only where the table has what they speak of: what
+      the mark means; that the heart rate at the end is the average of the last 30 seconds;
+      that the rise in heart rate is given for repeats of 4 minutes or longer; and by which
+      pace a run's work was read, in the server's sentence. Both lengths are the server's.
+      The rise is not judged, there or anywhere (17, pick 4).
+    - **With work that is not measured**, a swim's among it, there is no box and no table:
+      the heading, then "Not measured." and the server's sentence of why (16).
+    - Not built: the table for a session that is not key, and a link to it from the page
+      of the planned session (17).
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -14710,21 +14748,24 @@ calendar. The rulings are the checker's, approved by the athlete with the plan o
   neither, since the matching never reads them.
 - Each page reads the matching of its day and the day on each side, so both halves
   of a pair with a half on its day are in it.
-- **The coach** reads none of it yet (step 10's, with its own real-call check): its
-  tools read the same reads, `get_week` selecting the Calendar's fields it always
-  did and the two pages' reads called without a clock, which leaves `done` and
-  `planned` null. A draft of the coach that removes a session already trained is
-  refused with `trained_session` (10.2, 15.3; R265).
+- **The coach** reads it since step 10 of stage 4 (15.3): `get_week` copies the match from
+  the Calendar's answer, and `get_planned_session` and `get_activity` from the pages'
+  reads, called with the clock. A draft of the coach that removes a session already
+  trained is refused with `trained_session` (10.2, 15.3; R265).
 
 **Key sessions measured** (step 3 of stage 4, 2026-12-16; 16). The share of a key
 session's work time inside its target range, and its heart rate ceiling checked,
 are worked out by one pure function, `measure` in `app/adaptation/measured.py` (no
-database, no clock), when the session's page is read and nowhere else: not on the
-Calendar, not on the activity's page, not in a pass. Nothing is stored: no table, no
+database, no clock), when the session's page is read and, since step P2 of the page of an
+activity (2026-12-28), when its activity's recording is read ("The repeats of a key
+session", below): not on the Calendar, not with the activity's detail, not in a pass. The
+weekly rules measure it too, in their own read (13.2). Nothing is stored: no table, no
 column, no migration. Whether and how a session is measured is decided in one place,
-`key_work` in `app/adaptation/reads.py`, which reads the activity's channels in one
-query (`channels`); `app/api/matched.py` asks it and rounds the shares to 6 decimals
-where the answer is made. Until step 5 of stage 4 the deciding lived in `matched.py`;
+`_decided` in `app/adaptation/reads.py`, which has two doors. `key_work` reads the
+activity's channels in one query (`channels`), for the session's page and the weekly
+rules; `key_work_laid` takes channels already read, for the recording.
+`app/api/matched.py` asks them, and rounds the shares to 6 decimals where the answer is
+made. Until step 5 of stage 4 the deciding lived in `matched.py`;
 it moved, unchanged, so that the weekly rules (13.2) ask the same place. The picks are the athlete's, made with
 the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
 
@@ -14791,8 +14832,47 @@ the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
   sampled once a second with ten work steps of 4 min and a ceiling: about 45 ms for
   the pure function on the writer's machine; the page reads one query more when it
   measures (13 statements against 12 in the made-up test), none otherwise.
-- **The coach** reads none of it yet: the page's read without a clock gives `done`
-  null, as before.
+- **The coach** reads it since step 10 of stage 4: `get_planned_session` calls the page's
+  read with the clock and gives the measured work and the ceiling, or why not (15.3).
+
+**The repeats of a key session** (step P2 of the page of an activity, 2026-12-28; 4.1,
+16). The work steps of a key session, one by one, are worked out by a pure function,
+`repeats` in `app/adaptation/repeats.py` (no database, no clock), when the recording of
+the activity that carried the session out is read (`recording_work` in
+`app/api/matched.py`), and stored nowhere. Where the work was done is what `measure`
+found above, from the same channels, so the recording and the session's page cannot
+disagree on it. The rules:
+
+1. **One row a work step**, in the order they are done, a repeat unrolled, with its place
+   in the plan: its block, counted among the session's repeats that hold a work step, its
+   number in it and how many they are (`work_places` in `measured.py`). A work step
+   outside a repeat has no place. One left out of the recording is not found, and has its
+   target and nothing measured.
+2. **The clock.** A row starts at the moment of its window's first second and ends one
+   second after that of its last, in whole seconds of the recording's clock. Across a
+   pause that is longer than the step, on purpose: it is where the repeat lies.
+3. **What was held** is one number for the whole window: the mean power to a whole watt;
+   1000 over the mean speed to a whole second per kilometre, a speed of 0 counted; or the
+   mean heart rate to a whole beat, a reading under 30 being none. A missing sample is
+   left out. For a run read by grade-adjusted pace the speeds are the adjusted ones.
+4. **The verdict** sets that number against the step's range, both ends inside: `below`,
+   `in` or `above`, below being less effort, so a slower pace. It is not the share in
+   range, which counts seconds (R532).
+5. **The heart rate at the end** is the mean of the readings of 30 or more in the
+   window's last 30 seconds (`HR_END_SECONDS`), or in the whole window when it is
+   shorter.
+6. **The rise** is that number less the reference's: the first found repeat of the same
+   block with the same place inside an iteration. It is given only in a block, never to
+   the reference itself, for a step of at least 240 seconds as planned
+   (`HR_RISE_MIN_SECONDS`), and when both have a heart rate at the end. A reference with
+   none is not replaced by a later repeat. The rise is not judged.
+
+The 30 seconds and the 4 minutes were accepted by the athlete with the plan of the page on
+2026-12-23 (picks 2 and 1), and rest on no study (R530). The reference of rule 6 is a
+ruling of the checker's of 2026-12-28: the plan said the first found repeat of its block,
+which is the same for a block with one work step an iteration (R531). A row is flagged when
+its span on the clock shares a moment with a flagged stretch (7.4), and a flag changes no
+number. No tool of the coach reads any of it.
 
 ### 13.2 Rules
 
@@ -14944,8 +15024,8 @@ week, the methodology in use and a `today` given by the caller, and writes nothi
   the week before; the key sessions of `levels_last_planned`; the matching of the
   runs (`matches`, 13.1) over the days from the oldest session of a run to the
   Sunday before the week; and the proposal. Only the sessions of the runs paired
-  and done as planned or exceeded are measured, by `key_work`, the one place that
-  decides whether and how a session is measured (13.1): their rows in one query,
+  and done as planned or exceeded are measured, by `key_work`, a door of the one place
+  that decides whether and how a session is measured (13.1): their rows in one query,
   their activities in one, and the channels of each in one. A session not paired,
   partial, missed, or of a template without a ladder costs no channel read.
 - **Cost**, counted on the made-up test of three generated weeks with two key
@@ -18309,7 +18389,8 @@ more since step 6, 43 in all (17):
 | `Readiness.sentence`, `Readiness.label` | `api/calendar.py` | `GET /calendar`, `GET /adaptation/planning`, `POST /adaptation/week/preview` |
 | `NoTarget.sentence` | `api/calendar.py` | `GET /calendar`, the previews `POST /commands/preview` and `POST /adaptation/week/preview`, and a conversation of the coach |
 | `SessionReason.sentence` | `api/planned.py` | `GET /calendar`, `GET /plan/sessions/{id}`, `GET /plan/weeks`, `GET /changes`, `POST /commands/preview`, `POST /commands/apply`, `POST /adaptation/week/preview`, `POST /adaptation/week/apply`, and a conversation of the coach |
-| `PaceRead.sentence`, `WorkUnmeasured.sentence`, `CeilingUnchecked.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` |
+| `PaceRead.sentence`, `WorkUnmeasured.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` and, since step P2 of the page of an activity, `GET /activities/{id}/recording` |
+| `CeilingUnchecked.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` |
 | `SessionTest.after` | `api/plan.py` | `GET /plan/sessions/{id}` |
 | `RaceLeg.sentences`, `RaceLeg.published_sentence`, `RaceWarmup.sentences`, `RaceDay.basis` | `api/race_day.py` | `GET /goals/{id}/race-day` |
 | `Missing.sentence`, `PlanPhase.no_week`, `Plan.not_meant_for_goal`, `MadeFromBasis.sentence`, `MadeFromTemplate.sentence` (step 4) | `api/plan.py` | `GET /plan`, `POST /plan/generate`, and the three routes that take a draft of the coach (`.../drafts/{draft_id}/generate`, `.../sessions-drafts/{draft_id}/use`, `.../changes-drafts/{draft_id}/use`) |
@@ -18425,7 +18506,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution` and `/stats/wellness` (neither built), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -18600,6 +18681,34 @@ does; a copy set aside is found, and drawn.
 Each of the last five is null as a whole when it was not recorded. A distance alone
 answers `none`. The rounding comes after the thinning. No tool of the coach reads this
 route (15.3).
+
+Since step P2 of the page of an activity (2026-12-28; 13.1, "The repeats of a key
+session") the answer has one field more, `work`: the planned work of the key session the
+activity carried out, as found on its recording. It is null unless `state` is `drawn`, and
+for an activity that carried out no key session with a work step, a copy set aside among
+them. The session is the one the detail's `planned` names, on the route's clock for today.
+
+- `session_id`: the planned session.
+- `channel`: `power`, `pace` or `heart_rate`, what the work was read on, and so the chart it
+  stands on; null when it is not measured.
+- `unmeasured`: `{"case", "sentence"}` when it is not, else null. The cases and their
+  sentences are `work_unmeasured`'s of `GET /plan/sessions/{id}`, but for `not_fetched`,
+  which this route answers as its `state`.
+- `pace_read`: `{"case", "sentence"}` for work against a pace range, as there, else null.
+- `repeats`: one a work step, in the order they are done; empty when not measured. Each has
+  `block`, `number` and `of`, counted from 1, all three null outside a repeat; `seconds`, as
+  planned; `low` and `high`, the two ends of its target, the smaller first, in whole watts,
+  seconds per kilometre or beats per minute; `found`; `starts_at` and `ends_at`, whole
+  seconds of the recording's clock, which `seconds` and `flags` count on; `held`, in the
+  unit of the target, and `verdict`, `below`, `in` or `above`; `hr_end` and `hr_rise` in
+  whole beats, the rise below 0 when there are fewer; and `flagged`. From `starts_at` to
+  `hr_rise` each is null where there is nothing to give, and all are for a repeat not found.
+- `hr_end_seconds` and `hr_rise_min_seconds`: 30 and 240, the two lengths the page's notes
+  name.
+
+The channels are read once, for the charts and the work alike. One that is not as long as
+the time channel counts as not stored. The route runs 11 statements for a key session's
+activity, against 7 before: the matching's three and the row of the session paired.
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -25421,8 +25530,9 @@ written"): eleven steps, one pull request each.
   step 5 the cases are decided in `key_work` in `app/adaptation/reads.py`, which
   `matched.py` asks, as 13.1 says). Worked
   out when the page is read and stored nowhere: no table, no column, no migration,
-  no pass, nothing on the Calendar or the activity's page. The rules as built are in
-  13.1, "Key sessions measured".
+  no pass, nothing on the Calendar or the activity's page (since 2026-12-28 the
+  activity's recording measures the work too, 13.1). The rules as built are in 13.1,
+  "Key sessions measured".
   - **Decided by the athlete with the step's plan** on 2026-12-16: the work is found
     by laying the session's work steps over the recording where it was hardest, in
     the plan's order (pick 1a); a session is over its ceiling when heart rate is
@@ -27448,7 +27558,7 @@ steps, with these eight picks:
 7. A run's pace is drawn as recorded, and the table says by which pace it read.
 8. No tool of the coach gains a field.
 
-Picks 1 to 5, and the table's half of pick 7, are step P2's.
+Picks 1 to 5, and the table's half of pick 7, are step P2's; pick 6 holds for both.
 
 **Step P1, the recording drawn.** Built on 2026-12-23 on `activity-page/recording`: the
 thinning (`app/adaptation/thinned.py`), the read (`app/api/recording.py`, 16), the section
@@ -27481,13 +27591,55 @@ of the API, the adaptation and the words with a database, 3,101; ruff, format an
 the frontend's tests, 2,408, with its type check, lint, format check and build. All passed.
 The whole backend suite on that head is CI's.
 
-**Step P2, not built:** the work of the planned key session drawn behind the charts as boxes,
-and a table with one row a repeat: its target, what was held, the heart rate at its end, and
-its rise since the first repeat. The chart can already draw the boxes, and no screen asks for
-them yet.
+**Step P2, the planned work and the repeats.** Built on 2026-12-28 on
+`activity-page/repeats`: the rows (`app/adaptation/repeats.py`, 13.1), where each work step
+stands in its plan (`work_places` in `measured.py`), the one place that decides whether a
+key session is measured opened to channels already read (`key_work_laid` in `reads.py`), the
+route's `work` (`recording_work` in `app/api/matched.py`, 16), and on the page the boxes
+behind the chart and the table of repeats (`src/pages/calendar/RepeatsTable.tsx`, 4.1) with
+its words in the three languages. No migration, no dependency, nothing stored, no new
+sentence of the server's, nothing published, and no tool of the coach gains a field (pick
+8). Risks R530 to R539.
 
-**Not built and not planned in detail:** P3, the climbs of a ride or a run; and P4, a line of
-the route, which needs a decision of the athlete's first, because positions are not stored.
+- **Two rulings of the checker**, of 2026-12-28 and not in the approved plan. A repeat's
+  rise is against the first found repeat of its block with the same place inside an
+  iteration; for a block with one work step an iteration that is what the plan said (R531).
+  And the table has one order of columns at both widths, so that a phone shows the finding
+  before the detail; the plan's sketch had another on a wide screen.
+- **Statements:** the recording of a key session's activity takes 11, against 7 before, and
+  reads `activity_stream` once; the page of a planned session takes 16, as before. Tests
+  hold both.
+- **The example** the two sides share holds no repeat with a rise, because it is held to
+  twelve points of one second and a rise needs repeats of 240 s. The tests of the backend
+  and the frontend's own data cover rises (R537).
+- **Found in the checker's review, and fixed:** the comments beside the two numbers named
+  the athlete's picks the wrong way round, and a heart rate that is not finite raised an
+  error in place of being no reading.
+- **The checker's look in the mock**, on invented data, at a wide screen and at phone width,
+  in the three languages: a key ride of four times 8 minutes, a key run read by
+  grade-adjusted pace, short repeats, a repeat not found, a flagged one, and work not
+  measured. No finding. The look was repeated after the words were changed (below), at both
+  widths in the three languages, with one finding: the English head "Heart rate since the
+  first" wraps to five short lines on a phone.
+- **The words** were changed after a blind reading of the Portuguese: three of the table's
+  heads, a row's place in a session of several blocks, and in Portuguese and Spanish the
+  shaded boxes. The athlete has still to read the Portuguese of steps P1 and P2 (R538).
+
+**Checks**, by the checker on 2026-12-28. `main` was merged in at `9dede27c` (pull request
+122), with one conflict, the risks table of section 18, kept as R520 to R529 and then R530
+to R539; the two lanes changed no code file in common. On `d5ccccd5`, which holds that
+merge: the whole backend suite, 13,146 tests; the backend's part that needs no database,
+9,144 tests with 4,002 deselected, run with no database to reach; ruff, the format check and
+mypy. On `1038ebbc`, after which nothing under `frontend/` changed: the frontend's tests,
+2,474 in 103 files, with its type check, lint, format check and build. All passed. Not run
+and not seen: nothing on the server, no real recording, and no real-call check of the coach,
+since no tool of the coach changed. `CLAUDE.md` is not changed by this step: its changes
+wait for the athlete's word.
+
+**Not built and not planned in detail:** P3, the climbs of a ride or a run; P4, a line of
+the route, which needs a decision of the athlete's first, because positions are not stored;
+the table for a session that is not key; and a link to the repeats from the page of the
+planned session.
 
 ---
 
@@ -27952,6 +28104,16 @@ the route, which needs a decision of the athlete's first, because positions are 
 | R527 | The zone boundaries of 8.1 are defaults the athlete has not reviewed (R9), and with pull request C of the Statistics lane they will carry a chart of what was done | A chart can show a week as easier or harder than it was, on lines nobody has reviewed | Open. The stored times hold no boundary, so a change needs no recording read again; it moves the planned counting too, since both ask `zone_of` |
 | R528 | Intervals.icu's own zone times are in the stored record of most activities (7.1) and were not compared with ours (pull request B of the Statistics lane) | A fault in our counting that theirs would show goes unseen | Open. A comparison would first have to say whose boundaries each side counts by |
 | R529 | An average of 30 seconds blurs repeats as short as that, 30 seconds hard and 15 easy, say (8.1, pull request B of the Statistics lane) | The high time of such a session is counted lower than it was ridden, or its easy time as harder | Left as it is with the 30 seconds. The measurement compared whole weeks, and no session by itself |
+| R530 | The heart rate at the end of a repeat, the mean of its last 30 seconds, and the 4 minutes from which a rise is given rest on no study (13.1, step P2 of the page of an activity) | A rise may be shown for a repeat too short for the heart to have settled, or withheld from one long enough | Accepted by the athlete with the plan on 2026-12-23 (picks 2 and 1). The rise is given and not judged (pick 4), and nothing reads it. Each is one constant in `app/adaptation/repeats.py` |
+| R531 | The repeat a rise is counted from is the first found one with the same place inside an iteration, a ruling of the checker's of 2026-12-28 the athlete has not seen (13.1, step P2 of the page of an activity) | In a block with two work steps an iteration, two rows have no rise and each later one is counted from its own first, which the column's head does not say. When the first repeat is not found or was not the freshest, the rise is from another than expected | Open: the athlete's word. For a block with one work step an iteration it is what the plan said |
+| R532 | "Held" is the mean of a whole repeat, while "Work in range" on the session's page counts seconds (13.1, step P2 of the page of an activity). For work by heart rate, held also leaves out readings under 30, and the count of seconds does not | A repeat ridden half above and half below its range says it was in range, while many of its seconds were outside, and the two pages seem to disagree | By design: each answers its own question. Open: a sentence on the page if an athlete is puzzled by it |
+| R533 | A run read by grade-adjusted pace has its boxes on the chart of the pace as recorded (4.1, step P2 of the page of an activity) | On a hill the line can lie outside a box whose row says the repeat was in range | By the athlete's pick 7. The note under the table says by which pace the work was read. Drawing the adjusted pace would be a later step |
+| R534 | Each read of a drawn recording now runs the matching, and for a key session finds its work again: 11 statements against 7 (16, step P2 of the page of an activity). Nothing is kept, and it was not measured on the server | A long recording of a key session may be slower to open on Render's free server, on top of R515 | **Verify** on the server. The section waits by itself, so the page's numbers do not |
+| R535 | The page chooses whether to say from which length a rise is given by comparing two fields of the server's, a repeat's `seconds` under `hr_rise_min_seconds` (4.1, step P2 of the page of an activity) | It is the one thing the table compares, against the rule that the frontend works out nothing (D1, D2) | Accepted: it chooses a note and no number or verdict. A field of the server's would take its place if the rule of the rise grew |
+| R536 | The look of the boxes, ink at 12% with an outline, was seen in the mock only (4.1, step P2 of the page of an activity). On a power axis from 0 a narrow range is a few pixels high | A box may be hard to see behind a real, uneven line, or be taken for a flagged stretch | Open: the athlete's look at real recordings. The style is one rule, `.box` in `LineChart.module.css`, and the table gives the same numbers |
+| R537 | The example the two sides share, `activity-recording.json`, holds no repeat with a rise: it is held to twelve points of one second (17, step P2 of the page of an activity) | A change of `hr_rise` on one side alone would not be caught by the example | Accepted: the field is there, as null, and each side's own tests cover rises |
+| R538 | The athlete has not read the Portuguese of the boxes and the table, and Spanish has no reader (R443; 4.1, step P2 of the page of an activity). "Tiros" for the repeats is still marked uncertain in `docs/glossary.md`, and the Spanish mark "Señalada" agrees with "serie", not with a work step outside a block | A wrong or odd word reaches the catalogs before anyone who speaks the language has read it | Open. The Portuguese was read blind by a model and changed after it; what the athlete changes goes into a later step. Only English is offered until the languages' last step |
+| R539 | A found repeat whose moment on the recording is no finite number has no place on the clock (13.1, step P2 of the page of an activity) | Its row gives what it held and a dash for its start and end, it has no box, and it is never marked as flagged | Accepted: no such recording has been seen, and the page opens where it would have failed |
 | R540 | Weekly reports stored from 2026-12-18 to 2026-12-22 may hold eight earlier wordings that no entry of the catalogs knows (R437, 16, step 6 of the languages) | Such a report shows those sentences in English in every language | Accepted: no entry is written for text the application no longer says. No screen lists such a row today, since the report shown is the latest of the week judged |
 | R541 | The reason of a change in the history, `ChangeEntry.why`, holds the engine's sentence or the coach's free text in one field (16, step 6 of the languages) | A history in Portuguese or Spanish can hold a reason in English | Accepted. The coach's text is worded when it is exactly an entry's English, which says the same thing, and never otherwise |
 | R542 | Thirteen refusals leave in English on the coach's routes until step 11 of the languages: `WEEK_CHANGED`, `TRAINED`, the ten of `app/planner/written.py` and `NEWER_DRAFT` (16, step 6 of the languages) | Two of the coach's cards test that a refusal starts with their own English. An entry for one of these sentences before the cards are worded would break that, and no test of a route would fail for it | Accepted until step 11, which words the refusals and the cards together. What stops an entry before that is the test that names the thirteen as having no words (`tests/words/test_real_catalogs.py`) |
