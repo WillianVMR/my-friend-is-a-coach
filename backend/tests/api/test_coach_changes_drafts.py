@@ -831,3 +831,57 @@ def test_a_turn_asked_in_another_language_stores_english(
     # And the athlete reads the draft in the language asked for.
     (draft,) = changes_shown(api, conversation)
     assert reasons_of(draft["before"]) <= REASONS_SAID[language]
+
+
+# --- the rules a change breaks (step 5 of the languages) -----------------------------------------
+
+# A ride moved to Friday at half past eight in the evening, past its window.
+OUTSIDE_SAID = {
+    "en": "This session does not lie inside one of the day's windows.",
+    "pt": "Este treino não fica dentro de nenhuma das janelas do dia.",
+    "es": "Esta sesión no queda dentro de ninguna de las franjas del día.",
+}
+
+
+def rules_of(side: dict[str, Any]) -> list[str]:
+    return [one["sentence"] for one in side["violations"]]
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_turn_in_another_language_stores_the_broken_rules_in_english(
+    connected: TestClient, drafting: Drafting, engine: Engine, language: str
+) -> None:
+    api = connected
+    generated(api)
+    commands = [a_move(api, "2027-01-22", "20:30")]
+    conversation = drafting.conversation()
+    standin = provide(
+        api.app,  # type: ignore[arg-type]
+        [
+            [
+                ToolCallReady(ToolCall("call-1", PROPOSE_CHANGES.name, changes_draft(commands))),
+                end("tool_use"),
+            ],
+            [TextPiece("Here is the move."), end()],
+        ],
+    )
+    api.headers["Accept-Language"] = language
+
+    asked = api.post(
+        messages_url(conversation),
+        json={"text": "Move my ride, please.", "client_id": str(uuid.uuid4())},
+    )
+
+    assert asked.status_code == 200, asked.text
+    (stored,) = stored_results(engine, drafting.athlete_id, conversation)
+    assert rules_of(stored["draft"]["after"]) == [OUTSIDE_SAID["en"]]
+    # What the model was shown is what is stored.
+    (shown_to_it,) = [one for message in standin.calls[-1].messages for one in message.tool_results]
+    assert json.loads(shown_to_it.content) == stored
+    # The athlete reads the draft's rules in the language asked for, and in English with none.
+    (draft,) = changes_shown(api, conversation)
+    assert draft["standing"] == "offered"
+    assert rules_of(draft["after"]) == [OUTSIDE_SAID[language]]
+    del api.headers["Accept-Language"]
+    (draft,) = changes_shown(api, conversation)
+    assert rules_of(draft["after"]) == [OUTSIDE_SAID["en"]]

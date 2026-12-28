@@ -3,9 +3,9 @@ import { catalog } from '../../words/catalog'
 /**
  * The words of a generated week on Planning, beside those its parts share
  * with the rest of the screen (`planWords.ts`) and with the Calendar
- * (`sharedCalendarWords`, `sessionWords.ts`). The buttons that change a week
- * and the rules it breaks are not worded yet: they are English in
- * `WeekSection.tsx`.
+ * (`sharedCalendarWords`, `sessionWords.ts`). The rules it breaks have theirs
+ * in `violationWords.ts`. The buttons that change a week are not worded yet:
+ * they are English in their own components.
  */
 
 /** The names of the week's figures. "Planned load" is `plannedSessionWords`', what set the target `planWords`'. */

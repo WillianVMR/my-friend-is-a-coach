@@ -173,7 +173,7 @@ class EditViolation(BaseModel):
 
     invariant: str
     case: str
-    sentence: str
+    sentence: Sentence
     # Where it is: a day and a session's start ("HH:MM"), each null for a
     # violation of the whole week or of the day.
     day: date | None

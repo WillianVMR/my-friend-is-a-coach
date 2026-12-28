@@ -38,8 +38,8 @@ PUBLISHING = (
     decide_race.CANNOT_LEG,
 )
 
-# Never said alone: what stood in the way follows it, in the words of the rules a week
-# breaks, so it has no entry and is said in English, whole (ruling 29 of the languages).
+# Never said alone, so it has no entry of its own: what stood in the way follows it, and the
+# whole is in `tests/words/planning_rules.py`.
 NO_ENTRY = REFUSED["no_week_passes"]
 
 GENERATE = (

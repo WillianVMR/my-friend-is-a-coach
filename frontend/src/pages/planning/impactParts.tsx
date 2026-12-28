@@ -7,9 +7,11 @@ import {
   formatShare,
   formatWeekdayAndDay,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { Intensity } from '../calendar/Intensity'
 import styles from './planning.module.css'
 import { ViolationList } from './violations'
+import { violationWords } from './violationWords'
 import { sessionMarks, SPORT_NAMES } from './words'
 
 /**
@@ -267,26 +269,23 @@ export function Rules({
   after,
   applicable = true,
 }: Sides & { applicable?: boolean }) {
+  const words = useWords(violationWords)
   return (
     <div className={styles.impactPart}>
       <ViolationList
-        heading="Rules broken after the change"
+        heading={words.afterTheChange}
         level={4}
         violations={after.violations}
         marksNew
       />
       {before.violations.length > 0 && (
         <ViolationList
-          heading="Rules broken now"
+          heading={words.now}
           level={4}
           violations={before.violations}
         />
       )}
-      {applicable && (
-        <p className={styles.says}>
-          A broken rule is a warning. You can apply the change anyway.
-        </p>
-      )}
+      {applicable && <p className={styles.says}>{words.canApply}</p>}
     </div>
   )
 }
