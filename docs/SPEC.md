@@ -2918,11 +2918,13 @@ decided by the athlete with the plan of step 5 of stage 3).
     with all sports and in "Each week" alone. By heart rate the server's sentence always
     says why no plan and no aim stand there.
   - **Under the chart**: what the short lines are, when any is drawn; in "Four weeks", that
-    a bar is the time of the four weeks added up, where Volume's is an average; where the
-    zones meet, from the server's own boundaries; and, by power and pace, that what was
+    a bar is the time of the four weeks added up, where Volume's is an average; where Low
+    ends, and by heart rate where High begins too, from the server's own boundaries; and,
+    by power and pace, that what was
     done is counted second by second, a pool swim lap by lap, while a plan counts a whole
     step by its target, so the two can differ a little in a week done as planned (R552).
-    The table on request holds the same numbers and sentences, newest week first.
+    The table on request holds the same numbers, newest week first, with the sentences of
+    each week in its last column.
   - **What is not shown**, by the athlete's second pick (17): no verdict on a zone, nor on
     a week.
   - Before the first sync it says what Volume says, alone. With no ride, run or swim in any
