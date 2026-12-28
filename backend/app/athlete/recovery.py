@@ -5,7 +5,9 @@ the day judged go in, with the athlete's today; the three signals, readiness and
 the server's sentence come out. Every number of the rules is a constant here and
 nowhere else, and every sentence lives beside the states in one mapping here.
 
-Worked out when the Calendar is read (`app.api.calendar`) and stored nowhere.
+Worked out when the Calendar is read (`app.api.calendar`) and stored nowhere. The lines
+a signal is judged against (`lines_on`) are drawn over time on Statistics
+(`app.api.stats_wellness`), so a flag and the lines of its day cannot disagree.
 Readiness changes nothing by itself in this step: it is shown, and the
 adaptation reads it later (13.2; steps 5 and 8 of stage 4).
 
@@ -102,10 +104,58 @@ class Readiness:
     label: str
 
 
+@dataclass(frozen=True)
+class UsualRange:
+    """The baseline's mean less and plus `BAND_DEVIATIONS` deviations."""
+
+    low: float
+    high: float
+
+
+@dataclass(frozen=True)
+class BandedLines:
+    """What HRV or resting heart rate is judged by on a day; HRV's as its logarithm."""
+
+    # The mean of the recent days. None with too few values.
+    recent: float | None
+    # None with a baseline of too few values, or of no deviation.
+    usual: UsualRange | None
+
+
+@dataclass(frozen=True)
+class SleepLines:
+    """What sleep is judged by on a day, in seconds."""
+
+    # The night of the day. None where none was recorded.
+    night: float | None
+    # The mean of the baseline. None with too few nights.
+    usual: float | None
+
+    @property
+    def short_under(self) -> float | None:
+        """A night under this is flagged."""
+        return None if self.usual is None else self.usual - SLEEP_SHORTFALL_SECONDS
+
+
+@dataclass(frozen=True)
+class SignalLines:
+    """The lines of the three signals on one day."""
+
+    hrv: BandedLines
+    resting_hr: BandedLines
+    sleep: SleepLines
+
+
+def first_day_read(day: date) -> date:
+    """The first day whose values the lines of `day` can read: the start of the longest
+    baseline."""
+    return day - timedelta(days=max(BASELINE_DAYS, SLEEP_BASELINE_DAYS))
+
+
 def first_day_needed(today: date) -> date:
     """The first day whose values `readiness` can read on `today`: the start of the
     longest baseline of the earliest day that can be judged."""
-    return today - timedelta(days=LOOK_BACK_DAYS + max(BASELINE_DAYS, SLEEP_BASELINE_DAYS))
+    return first_day_read(today - timedelta(days=LOOK_BACK_DAYS))
 
 
 def readiness(days: Iterable[Wellness], today: date) -> Readiness:
@@ -160,47 +210,77 @@ def readiness(days: Iterable[Wellness], today: date) -> Readiness:
 
 def signal_states(by_day: Mapping[date, Wellness], judged: date) -> dict[Signal, SignalState]:
     """Each signal's state on the day judged, from the days in `by_day`."""
+    return states_of(lines_on(by_day, judged))
+
+
+def states_of(lines: SignalLines) -> dict[Signal, SignalState]:
+    """Each signal's state on a day, judged from that day's lines alone."""
+    return {
+        "hrv": _banded(lines.hrv, low=True),
+        "resting_hr": _banded(lines.resting_hr, low=False),
+        "sleep": _sleep(lines.sleep),
+    }
+
+
+def lines_on(by_day: Mapping[date, Wellness], day: date) -> SignalLines:
+    """The lines each signal is judged by on `day`, from the days in `by_day`."""
 
     def values(signal: Signal, first: date, last: date) -> list[float]:
-        found = (_value(by_day.get(day), signal) for day in _days(first, last))
+        found = (_value(by_day.get(one), signal) for one in _days(first, last))
         return [one for one in found if one is not None]
 
-    before = judged - timedelta(days=1)
-    recent_from = judged - timedelta(days=RECENT_DAYS - 1)
-    baseline_from = judged - timedelta(days=BASELINE_DAYS)
-    hrv = _banded(
-        values("hrv", baseline_from, before), values("hrv", recent_from, judged), low=True
+    before = day - timedelta(days=1)
+
+    def banded(signal: Signal) -> BandedLines:
+        return BandedLines(
+            recent=_mean(values(signal, day - timedelta(days=RECENT_DAYS - 1), day), RECENT_LEAST),
+            usual=_usual_range(values(signal, day - timedelta(days=BASELINE_DAYS), before)),
+        )
+
+    nights = values("sleep", day - timedelta(days=SLEEP_BASELINE_DAYS), before)
+    return SignalLines(
+        hrv=banded("hrv"),
+        resting_hr=banded("resting_hr"),
+        sleep=SleepLines(
+            night=_value(by_day.get(day), "sleep"), usual=_mean(nights, BASELINE_LEAST)
+        ),
     )
-    resting_hr = _banded(
-        values("resting_hr", baseline_from, before),
-        values("resting_hr", recent_from, judged),
-        low=False,
-    )
-    sleep = _sleep(
-        values("sleep", judged - timedelta(days=SLEEP_BASELINE_DAYS), before),
-        _value(by_day.get(judged), "sleep"),
-    )
-    return {"hrv": hrv, "resting_hr": resting_hr, "sleep": sleep}
 
 
-def _banded(baseline: list[float], recent: list[float], *, low: bool) -> SignalState:
-    """Flagged when the recent mean is past the baseline's band on its side."""
-    if len(baseline) < BASELINE_LEAST or len(recent) < RECENT_LEAST:
-        return "not_enough_data"
+def recorded_hrv(day: Wellness) -> float | None:
+    """A day's HRV in milliseconds; one of 0 or below is no value."""
+    return day.hrv if day.hrv is not None and day.hrv > 0 else None
+
+
+def _mean(values: list[float], least: int) -> float | None:
+    return statistics.mean(values) if len(values) >= least else None
+
+
+def _usual_range(baseline: list[float]) -> UsualRange | None:
+    mean = _mean(baseline, BASELINE_LEAST)
+    if mean is None:
+        return None
     deviation = statistics.stdev(baseline)
     if not math.isfinite(deviation) or deviation <= 0:
+        return None
+    return UsualRange(
+        low=mean - BAND_DEVIATIONS * deviation, high=mean + BAND_DEVIATIONS * deviation
+    )
+
+
+def _banded(lines: BandedLines, *, low: bool) -> SignalState:
+    """Flagged when the recent mean is past the usual range on its side."""
+    if lines.recent is None or lines.usual is None:
         return "not_enough_data"
-    mean = statistics.mean(baseline)
-    now = statistics.mean(recent)
     if low:
-        return "flagged" if now < mean - BAND_DEVIATIONS * deviation else "fine"
-    return "flagged" if now > mean + BAND_DEVIATIONS * deviation else "fine"
+        return "flagged" if lines.recent < lines.usual.low else "fine"
+    return "flagged" if lines.recent > lines.usual.high else "fine"
 
 
-def _sleep(baseline: list[float], night: float | None) -> SignalState:
-    if night is None or len(baseline) < BASELINE_LEAST:
+def _sleep(lines: SleepLines) -> SignalState:
+    if lines.night is None or lines.short_under is None:
         return "not_enough_data"
-    return "flagged" if statistics.mean(baseline) - night > SLEEP_SHORTFALL_SECONDS else "fine"
+    return "flagged" if lines.night < lines.short_under else "fine"
 
 
 def _value(day: Wellness | None, signal: Signal) -> float | None:
@@ -208,7 +288,8 @@ def _value(day: Wellness | None, signal: Signal) -> float | None:
     if day is None:
         return None
     if signal == "hrv":
-        return math.log(day.hrv) if day.hrv is not None and day.hrv > 0 else None
+        hrv = recorded_hrv(day)
+        return None if hrv is None else math.log(hrv)
     if signal == "resting_hr":
         return day.resting_hr
     return day.sleep_seconds
