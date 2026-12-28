@@ -5,7 +5,7 @@ import type {
   ThresholdSource,
 } from '../../api/thresholds'
 import { formatHeartRate, formatPace, formatWatts } from '../../format'
-import { catalog, wordsNow, type WordsOf } from '../../words/catalog'
+import { catalog, wordsNow } from '../../words/catalog'
 import { planSportWords } from '../planning/planWords'
 
 /**
@@ -13,9 +13,9 @@ import { planSportWords } from '../planning/planWords'
  * Planning, which names those of a plan, and Statistics, which draws them over
  * time, say them the same way.
  *
- * Each catalog is keyed by the code of what it says. `SPORT_NAMES`, `NAMES`,
- * `SPOKEN`, `UNITS`, `SOURCES` and `typingHint` are the English of these, for
- * what is not worded yet: Statistics and Settings' marker goal.
+ * Each catalog is keyed by the code of what it says. `SPORT_NAMES`, `SPOKEN`
+ * and `SOURCES` are the English of these, for what is not worded yet:
+ * Statistics.
  */
 
 /** A threshold's name, as its row is headed: under its sport, or with it elsewhere. */
@@ -227,8 +227,6 @@ export const typingHintWords = catalog({
 /** The sports, as their groups of thresholds are headed: the English of `planSportWords`. */
 export const SPORT_NAMES: Record<PracticedSport, string> = planSportWords.en
 
-export const NAMES: Record<ThresholdKind, string> = thresholdKindWords.en
-
 /** A threshold's name inside a sentence, after the sport whose it is. In English alone. */
 export const SPOKEN: Record<ThresholdKind, string> = {
   ftp: 'FTP',
@@ -238,33 +236,19 @@ export const SPOKEN: Record<ThresholdKind, string> = {
   css: 'CSS',
 }
 
-export const UNITS: Record<ThresholdKind, string> = thresholdUnitWords.en
-
 export const SOURCES: Record<ThresholdSource, string> = thresholdSourceWords.en
 
-const hintIn = (
-  words: WordsOf<typeof typingHintWords.en>,
+/** The hint under a field a value is typed in, from the server's bounds. */
+export function typingHintNow(
   kind: ThresholdKind,
   lowest: number,
   highest: number,
-) =>
-  isPace(kind)
+): string {
+  const words = wordsNow(typingHintWords)
+  return isPace(kind)
     ? words[kind](formatPace(lowest), formatPace(highest))
     : words.wholeNumber(String(lowest), String(highest))
-
-/** The hint under the field of a marker goal's target, from the server's bounds. In English. */
-export const typingHint = (
-  kind: ThresholdKind,
-  lowest: number,
-  highest: number,
-): string => hintIn(typingHintWords.en, kind, lowest, highest)
-
-/** The hint under a field a value is typed in, from the server's bounds. */
-export const typingHintNow = (
-  kind: ThresholdKind,
-  lowest: number,
-  highest: number,
-): string => hintIn(wordsNow(typingHintWords), kind, lowest, highest)
+}
 
 export const isPace = (kind: ThresholdKind): kind is PaceThresholdKind =>
   kind === 'threshold_pace' || kind === 'css'
