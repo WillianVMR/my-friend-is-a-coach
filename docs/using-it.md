@@ -657,6 +657,44 @@ activity has neither a time nor a load to judge it by. It is not in the percent.
 Nothing there judges a week: the two parts show what you did beside what was planned, and
 give no share to aim at.
 
+## Intensity on Statistics
+
+**Intensity**, between Volume and Sessions done as planned, shows how the time you trained
+was spread over the three zones: **Low**, **Moderate** and **High**. Each bar is a week's
+time in percent, for the last **12 weeks**, **26 weeks** or **1 year**, and you choose a week
+as in the two parts beside it. **Four weeks** makes each bar the time of that week and the
+three before it added up.
+
+It counts your rides, runs and swims, all together or one sport alone, in two ways that are
+never mixed:
+
+- **Power and pace:** rides by power, runs by pace and pool swims by their laps. It is the
+  nearest to how a plan counts, so read it to see a week beside its plan. A run outdoors
+  whose recording has an altitude is read by its grade-adjusted pace.
+- **Heart rate:** every ride, run and swim with a heart rate. Read it for what the other
+  cannot count, such as a ride outdoors with no power meter or a swim in open water. The plan
+  and its aim are not shown there, since a plan counts time by the targets of its steps.
+
+Each is read against your own threshold of that day, or against the one Intervals.icu
+recorded when you had confirmed none; the text says how many were.
+
+By power and pace, beside what was **Done**, a week that was generated shows what was
+**Planned**, and with all sports together the **Aim** of its methodology and its **Range**.
+Short lines across the bar show where the aim divides it. The aim is that of the week's own
+plan, so a week with no plan has none, and neither has one whose methodology file has changed
+since. Four weeks show an aim only when they all share one.
+
+- **Not counted this way** lists the activities the way you chose cannot read, how long they
+  took, and why: no power meter, no laps, no threshold on that day, or not worked out yet,
+  which the next syncs put right. They are in no percent.
+- **A fainter bar** is a week in which less than four fifths of the time you trained was
+  counted this way. Its percents say little about the week.
+
+Done and planned can differ a little in a week you did as planned: what you did is counted
+second by second, a pool swim lap by lap, while a plan counts a whole step by its target. The
+week under way shows what you have done so far beside the plan of the whole week. Nothing
+there judges you.
+
 ## Readiness
 
 When the Calendar shows today, a line above it gives your readiness: green, amber,
