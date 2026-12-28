@@ -34,6 +34,7 @@ from app.editing.commands import SENTENCES, Held
 from app.editing.store import FILE_CHANGED, ChangeRead, PlanRead, read_history
 from app.planner.plan import BriefBy
 from app.planner.stored import brief_filled
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1", tags=["changes"], dependencies=[Depends(require_session)])
 
@@ -105,7 +106,7 @@ class ChangeEntry(BaseModel):
     # The command's fixed sentence when a change of the current plan takes no revert;
     # null when it takes one, for a change of an earlier plan, and when the week's
     # `refused` is set.
-    refused: str | None
+    refused: Sentence | None
     # The sessions it touched in their stored order, then those it added.
     sessions: list[ChangedSession]
     # The rules the week broke after it, as it stored them.
@@ -137,7 +138,7 @@ class WeekHistory(BaseModel):
     week_end: date
     # The fixed sentence of a week whose methodology file is no longer installed as it
     # was, which takes no edit; then no change takes a revert. Null otherwise.
-    refused: str | None
+    refused: Sentence | None
     # Every plan that generated the week, newest first; at least one.
     plans: list[PlanHistory]
 

@@ -19,13 +19,14 @@ from app.validation.violation import InvariantId
 from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
-from tests.words import calendar, frame, planning_rules, planning_week, recording
+from tests.words import calendar, frame, planning_rest, planning_rules, planning_week, recording
 
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
     *planning_week.SENTENCES,
     *planning_rules.SENTENCES,
+    *planning_rest.SENTENCES,
     *recording.SENTENCES,
 )
 
@@ -78,6 +79,22 @@ def test_the_rules_of_the_outline_have_no_words_and_nothing_says_them() -> None:
         if file != its_own and "validate_outline" in file.read_text(encoding="utf-8")
     ]
     assert asks == []
+
+
+def test_the_rest_of_planning_says_27_sentences_each_an_entry_of_its_own() -> None:
+    """Each is an entry to the letter, its last stop included, and none from a template."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(planning_rest.EDITOR) == 27
+    assert set(planning_rest.SENTENCES) <= fixed
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_refusal_of_the_editor_leaves_with_no_mark_at_its_end(language: Language) -> None:
+    """The screen closes it with a full stop itself."""
+    for sentence in planning_rest.EDITOR:
+        said = in_language(sentence.removesuffix("."), language)
+        assert said[-1].isalpha(), said
 
 
 # --- what is in the way -----------------------------------------------------------------------

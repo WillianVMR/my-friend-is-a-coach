@@ -49,6 +49,7 @@ from app.methodology.schema import Methodology, Sport
 from app.planner import store
 from app.planner.model import Snapshot
 from app.validation.violation import Violation
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1", tags=["commands"], dependencies=[Depends(require_session)])
 
@@ -346,7 +347,7 @@ class EditOptions(BaseModel):
     week_end: date
     # Why the week takes no edit, its fixed sentence; null when it takes one. When
     # it is set, the lists below are empty and `adds` is false.
-    refused: str | None
+    refused: Sentence | None
     # The week's seven days, Monday first.
     days: list[EditDay]
     # The listed sessions, a skipped one included, in the order GET /plan/weeks
