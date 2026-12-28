@@ -10,13 +10,22 @@ import type {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDateTime } from '../../format'
+import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
+import {
+  changeKindWords,
+  draftedByWords,
+  historyWords,
+  planBriefByWords,
+} from './historyWords'
 import { SessionLine } from './impactParts'
 import styles from './planning.module.css'
+import { previewWords } from './previewWords'
 import { ViolationList } from './violations'
 import { violationWords } from './violationWords'
 import { useEditor } from './weekEditor'
-import { CHANGE_KINDS, DRAFTED_BY, PLAN_BRIEF_BY } from './words'
+import { weekWords } from './weekWords'
 
 /**
  * "History" under a generated week on Planning (spec 4.2, 12.4; step 13 of
@@ -35,6 +44,7 @@ import { CHANGE_KINDS, DRAFTED_BY, PLAN_BRIEF_BY } from './words'
  * preview's token like any change, one at a time.
  */
 export function HistoryPart({ weekStart }: { weekStart: string }) {
+  const words = useWords(historyWords)
   const buttonId = useId()
   const [open, setOpen] = useState(false)
   // Asked once first opened, and kept so while the page stands.
@@ -53,7 +63,7 @@ export function HistoryPart({ weekStart }: { weekStart: string }) {
           setAsked(true)
         }}
       >
-        History
+        {words.history}
       </button>
       {open && (
         <div role="group" aria-labelledby={buttonId} className={styles.history}>
@@ -103,28 +113,29 @@ function PlanPart({
   plan: PlanHistory
   saysPlan: boolean
 }) {
+  const words = useWords(historyWords)
+  const briefBy = useWords(planBriefByWords)
   const lineId = useId()
-  const when = formatDateTime(plan.made_at)
   return (
     <div className={styles.historyPlan}>
       {saysPlan && (
         <h3 id={lineId} className={styles.historyPlanLine}>
           {plan.current
-            ? `Generated on ${when}.`
-            : `Generated on ${when}, replaced since.`}
+            ? words.generatedOn(plan.made_at)
+            : words.generatedOnReplaced(plan.made_at)}
         </h3>
       )}
       {plan.brief_by !== null && (
-        <p className={styles.historyWho}>{PLAN_BRIEF_BY[plan.brief_by]}</p>
+        <p className={styles.historyWho}>{briefBy[plan.brief_by]}</p>
       )}
       {plan.brief_why !== null && <Why why={plan.brief_why} />}
       {plan.current && plan.changes.length === 0 && (
-        <p className={styles.says}>Nothing was changed in this week.</p>
+        <p className={styles.says}>{words.nothingChanged}</p>
       )}
       {plan.changes.length > 0 && (
         <ol
           aria-labelledby={saysPlan ? lineId : undefined}
-          aria-label={saysPlan ? undefined : 'Changes'}
+          aria-label={saysPlan ? undefined : words.changes}
           className={styles.historyList}
         >
           {plan.changes.map((entry) => (
@@ -137,18 +148,19 @@ function PlanPart({
 }
 
 /**
- * What a change did in words: each kind once, in the order first sent; a
- * revert by the instant of the change it reverts, from the server's
- * `reverts`.
+ * What a change did in words, in the language spoken: each word once, in the
+ * order first sent; a revert by the instant of the change it reverts, from
+ * the server's `reverts`.
  */
 function whatOf(entry: ChangeEntry): string {
   if (entry.reverts !== null) {
-    return `Reverted the change of ${formatDateTime(entry.reverts.made_at)}`
+    return wordsNow(historyWords).revertedChangeOf(entry.reverts.made_at)
   }
+  const kinds = wordsNow(changeKindWords)
   const words: string[] = []
   for (const kind of entry.kinds) {
     if (kind === 'revert_change') continue
-    const word = CHANGE_KINDS[kind]
+    const word = kinds[kind]
     if (!words.includes(word)) words.push(word)
   }
   return words.join(', ')
@@ -156,9 +168,11 @@ function whatOf(entry: ChangeEntry): string {
 
 /** A reason as the server stored it, after "Why:". */
 function Why({ why }: { why: string }) {
+  const words = useWords(weekWords)
   return (
     <p className={styles.historyWho}>
-      <span className={styles.briefSetName}>Why:</span> {why}
+      <span className={styles.briefSetName}>{words.briefLine(words.why)}</span>{' '}
+      {why}
     </p>
   )
 }
@@ -169,10 +183,13 @@ function Why({ why }: { why: string }) {
  * Undo or Revert.
  */
 function Entry({ entry }: { entry: ChangeEntry }) {
-  const words = useWords(violationWords)
+  const words = useWords(historyWords)
+  const draftedBy = useWords(draftedByWords)
+  const { previewing } = useWords(changeWords)
+  const { sessions } = useWords(previewWords)
+  const { afterThisChange } = useWords(violationWords)
   const editor = useEditor()
   const laterId = useId()
-  const when = formatDateTime(entry.made_at)
   const isThis =
     editor?.opened?.kind === 'revert' && editor.opened.change === entry.id
   // Said only where a revert is offered (a ruling of step 13 of stage 3):
@@ -181,7 +198,7 @@ function Entry({ entry }: { entry: ChangeEntry }) {
   // One action at a time: while a change is previewed or a request is out,
   // the button waits, and says why.
   const waits = editor === null || editor.oneAtATime
-  const word = entry.newest ? 'Undo' : 'Revert'
+  const word = entry.newest ? words.undo : words.revert
   const describedBy = [
     waits && editor !== null ? editor.waitsId : null,
     later ? laterId : null,
@@ -189,21 +206,21 @@ function Entry({ entry }: { entry: ChangeEntry }) {
 
   return (
     <li className={styles.historyEntry}>
-      <p className={styles.historyWhen}>{when}</p>
+      <p className={styles.historyWhen}>{formatDateTime(entry.made_at)}</p>
       <p className={styles.historyWhat}>
         {whatOf(entry)}
         {entry.reverted && (
           <>
             {' '}
-            <span className={styles.mark}>Reverted</span>
+            <span className={styles.mark}>{words.reverted}</span>
           </>
         )}
       </p>
       {entry.drafted_by !== null && (
-        <p className={styles.historyWho}>{DRAFTED_BY[entry.drafted_by]}</p>
+        <p className={styles.historyWho}>{draftedBy[entry.drafted_by]}</p>
       )}
       {entry.why !== null && <Why why={entry.why} />}
-      <ul aria-label="Sessions" className={styles.historySessions}>
+      <ul aria-label={sessions} className={styles.historySessions}>
         {entry.sessions.map((one, index) => (
           <Changed key={`${index} ${one.after.id}`} changed={one} />
         ))}
@@ -211,7 +228,7 @@ function Entry({ entry }: { entry: ChangeEntry }) {
       {entry.violations.length > 0 && (
         <div className={styles.warnings}>
           <ViolationList
-            heading={words.afterThisChange}
+            heading={afterThisChange}
             level={4}
             violations={entry.violations}
           />
@@ -223,20 +240,20 @@ function Entry({ entry }: { entry: ChangeEntry }) {
             id={editor.revertButtonId(entry.id)}
             type="button"
             className="button"
-            aria-label={`${word} the change of ${when}`}
+            aria-label={(entry.newest
+              ? words.undoChangeOf
+              : words.revertChangeOf)(entry.made_at)}
             aria-describedby={
               describedBy.length > 0 ? describedBy.join(' ') : undefined
             }
             disabled={waits}
             onClick={(event) => editor.revert(entry.id, event.currentTarget)}
           >
-            {isThis && editor.pressed === 'revert' ? 'Previewing…' : word}
+            {isThis && editor.pressed === 'revert' ? previewing : word}
           </button>
           {later && (
             <p id={laterId} className={styles.says}>
-              A later change also changed these sessions. Reverting this one
-              sets them back to how they were before it, so that later change to
-              them is lost too.
+              {words.laterChange}
             </p>
           )}
         </div>
@@ -255,10 +272,12 @@ function Entry({ entry }: { entry: ChangeEntry }) {
 
 /** A session the change touched or added, as it was before and as the change left it. */
 function Changed({ changed }: { changed: ChangedSession }) {
+  const { before } = useWords(historyWords)
+  const { after } = useWords(changeWords)
   return (
     <li className={styles.impactSides}>
-      <Side name="Before" session={changed.before} />
-      <Side name="After" session={changed.after} />
+      <Side name={before} session={changed.before} />
+      <Side name={after} session={changed.after} />
     </li>
   )
 }
@@ -270,14 +289,15 @@ function Side({
   name: string
   session: HistorySession | null
 }) {
+  const words = useWords(historyWords)
   return (
     <div className={styles.impactSide}>
       <p className={styles.impactSideName}>{name}</p>
       {session === null ? (
         // A session the change added was not there before it.
-        <p className={styles.says}>Not there</p>
+        <p className={styles.says}>{words.notThere}</p>
       ) : session.deleted ? (
-        <p className={styles.says}>Deleted</p>
+        <p className={styles.says}>{words.deleted}</p>
       ) : (
         <ul className={styles.sessions}>
           <SessionLine session={session} />

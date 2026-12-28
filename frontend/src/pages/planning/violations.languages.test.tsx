@@ -25,9 +25,10 @@ import { violationWords } from './violationWords'
 
 /**
  * The rules broken in the preview of a change and in the history of a week, in
- * Portuguese and Spanish. The history around them is English until its own
- * piece, and a rule's sentence is as the stubbed server sends it, in English.
- * The rules of a week as it stands are in `WeekSection.languages.test.tsx`.
+ * Portuguese and Spanish. A rule's sentence is as the stubbed server sends it,
+ * in English. The rules of a week as it stands are in
+ * `WeekSection.languages.test.tsx`, the rest of the history in
+ * `HistoryPart.languages.test.tsx`.
  */
 
 const OUTSIDE = "This session does not lie inside one of the day's windows."
@@ -52,7 +53,8 @@ const SAID = [
     ],
     new: 'Nova',
     none: 'Nenhuma.',
-    history: 'Regras quebradas depois desta alteração',
+    history: 'Histórico',
+    inHistory: 'Regras quebradas depois desta alteração',
     changed: `sexta-feira, 12 de mar., 19:30: ${OUTSIDE}`,
   },
   {
@@ -74,7 +76,8 @@ const SAID = [
     ],
     new: 'Nueva',
     none: 'Ninguna.',
-    history: 'Reglas incumplidas después de este cambio',
+    history: 'Historial',
+    inHistory: 'Reglas incumplidas después de este cambio',
     changed: `viernes, 12 mar, 19:30: ${OUTSIDE}`,
   },
 ] as const
@@ -191,14 +194,15 @@ describe.each(SAID)('the rules broken, in $language', (said) => {
   it('says those after a change in the history', async () => {
     const user = userEvent.setup()
     const region = within(await openWeek())
-    await user.click(region.getByRole('button', { name: 'History' }))
-    const history = within(region.getByRole('group', { name: 'History' }))
+    await user.click(region.getByRole('button', { name: said.history }))
+    const history = within(region.getByRole('group', { name: said.history }))
 
-    const [rules] = await history.findAllByRole('list', { name: said.history })
+    const [rules] = await history.findAllByRole('list', {
+      name: said.inHistory,
+    })
     expect(lines(rules!)).toEqual([said.changed])
-    // The rest of the history is English still.
     expect(
-      history.getAllByRole('list', { name: 'Sessions' })[0],
+      history.getAllByRole('list', { name: said.sessions })[0],
     ).toBeInTheDocument()
   })
 })

@@ -29,6 +29,11 @@ import { wordsNow, type WordsOf } from '../../words/catalog'
 import { listOf } from '../../words/intl'
 import { actionWords } from './editorWords'
 import {
+  changeKindWords,
+  draftedByWords,
+  planBriefByWords,
+} from './historyWords'
+import {
   briefByWords,
   brickInLineWords,
   longWords,
@@ -318,39 +323,17 @@ export function outsideSentence({
 export const CHANGE_KINDS: Record<
   Exclude<ChangeKind, 'revert_change'>,
   string
-> = {
-  move_session: 'Moved',
-  swap_sessions: 'Swapped',
-  replace_session: 'Replaced',
-  resize_session: 'Resized',
-  change_level: 'Changed the level',
-  skip_session: 'Skipped',
-  delete_session: 'Deleted',
-  lock_session: 'Locked',
-  unlock_session: 'Unlocked',
-  add_session: 'Added',
-  // A week made again and thresholds applied (step 14 of stage 3, R16).
-  regenerate_week: 'Made again',
-  apply_threshold: 'Thresholds applied',
-  // The coach's sessions the athlete used from a draft (step C4 of the coach).
-  write_sessions: "Used the coach's sessions",
-}
+> = changeKindWords.en
 
 /**
  * Who drafted a change of a week's History that the athlete confirmed (step 8
  * of stage 4): the coach, or the rules that adapt the week under way. The
  * athlete's own change says nothing of who.
  */
-export const DRAFTED_BY: Record<'coach' | 'engine', string> = {
-  coach: 'Drafted by the coach.',
-  engine: 'Proposed by the rules.',
-}
+export const DRAFTED_BY: Record<'coach' | 'engine', string> = draftedByWords.en
 
 /** Whose brief a plan of a week's History was made with (step 8 of stage 4). */
-export const PLAN_BRIEF_BY: Record<BriefBy, string> = {
-  athlete: 'Made with your brief.',
-  coach: "Made with the coach's brief.",
-}
+export const PLAN_BRIEF_BY: Record<BriefBy, string> = planBriefByWords.en
 
 /**
  * The commands a session takes, as the buttons of its actions on Planning
