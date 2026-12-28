@@ -227,6 +227,14 @@ def test_a_missing_reading_and_one_below_the_floor_are_left_out() -> None:
     assert beats(rows((ftp("work", 5),), [210.0] * 5, heart)) == [(91, None)]
 
 
+def test_a_heart_rate_that_is_not_finite_is_no_reading() -> None:
+    """An infinite one either way beside 150 and 153: 151.5 -> 152; alone, nothing."""
+    work = (ftp("work", 4),)
+    found = rows(work, [210.0] * 4, [math.inf, 150.0, -math.inf, 153.0])
+    assert beats(found) == [(152, None)]
+    assert beats(rows(work, [210.0] * 4, [math.inf] * 4)) == [(None, None)]
+
+
 def test_no_heart_rate_at_all() -> None:
     found = rows((repeat(2, ftp("work", 240)),), [210.0] * 480)
     assert beats(found) == [(None, None)] * 2

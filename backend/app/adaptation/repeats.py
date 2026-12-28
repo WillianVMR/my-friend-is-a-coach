@@ -48,12 +48,12 @@ from app.planner.model import Item
 from app.planner.targets import nearest_whole
 
 # A repeat's heart rate at its end is the mean of its last 30 seconds. Accepted by the
-# athlete with the plan of the activity's page on 2026-12-23 (pick 1); it rests on no
+# athlete with the plan of the activity's page on 2026-12-23 (pick 2); it rests on no
 # study.
 HR_END_SECONDS = 30
 
 # The rise of heart rate is given only for a repeat planned to last at least 4 minutes.
-# Accepted by the athlete with the plan of the activity's page on 2026-12-23 (pick 2);
+# Accepted by the athlete with the plan of the activity's page on 2026-12-23 (pick 1);
 # it rests on no study.
 HR_RISE_MIN_SECONDS = 240
 
@@ -186,9 +186,9 @@ def _verdict(channel: Channel, step: WorkStep, held: int) -> Verdict:
 
 
 def _mean_beats(window: Sequence[float]) -> int | None:
-    """The mean heart rate to a whole beat; a sample missing (NaN) or below the floor is
-    no reading."""
-    mean = _mean([one for one in window if one >= HEART_RATE_FLOOR])
+    """The mean heart rate to a whole beat; a sample that is not finite (a missing one is
+    NaN) or is below the floor is no reading."""
+    mean = _mean([one for one in window if math.isfinite(one) and one >= HEART_RATE_FLOOR])
     return None if mean is None else nearest_whole(mean)
 
 
