@@ -18,7 +18,7 @@ import { thresholdShareWords } from './stepWords'
  */
 
 /** Two paces the server gives, the faster first, with the unit once. */
-const paceRange = ([fast, slow]: [number, number], unit: string) =>
+export const paceRange = ([fast, slow]: [number, number], unit: string) =>
   fast === slow
     ? `${formatPace(fast)}${unit}`
     : `${formatPace(fast)}–${formatPace(slow)}${unit}`

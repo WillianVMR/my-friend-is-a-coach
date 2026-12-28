@@ -10,7 +10,7 @@ import { figures } from '../../test/read'
 import { recordingRoute } from '../../test/recording'
 import { renderApp } from '../../test/render'
 import { wordsNow } from '../../words/catalog'
-import { recordingWords } from './recordingWords'
+import { recordingWords, repeatsWords } from './recordingWords'
 
 /** What was recorded, in Portuguese and Spanish, from the made-up example thinned to 5 seconds a point. */
 
@@ -147,4 +147,92 @@ it.each(SAID)('has the words of a run in $language', (said) => {
     words.fastest('3:58/km'),
     words.fastestPace,
   ]).toEqual(said.run)
+})
+
+const REPEATS = [
+  {
+    language: 'pt',
+    table: 'Tiros',
+    heads: [
+      'Tiro',
+      'Mantido',
+      'Desde o primeiro',
+      'FC no fim',
+      'Alvo',
+      'No relógio',
+    ],
+    rows: [
+      '1 de 3 210 W Abaixo da faixa — 123 bpm 211–225 W 0:00:03–0:00:05',
+      '2 de 3 Sinalizado 2.415 W Acima da faixa — 126 bpm 211–225 W 0:00:05–0:00:07',
+      '3 de 3 Não encontrado no registro. 211–225 W —',
+    ],
+    notes: [
+      'As caixas sombreadas são o esforço planejado: cada uma tem a altura da faixa do alvo e fica onde o esforço foi feito.',
+      'Sinalizado: uma verificação não confia em parte desse tiro. Os números estão como foram registrados.',
+      'A frequência cardíaca no fim é a média dos últimos 30 segundos de cada tiro.',
+      'A subida desde o primeiro tiro é dada para tiros de 4 min ou mais.',
+    ],
+    words: ['Bloco 2, 1 de 4', 'Esforço', 'sem valor'],
+  },
+  {
+    language: 'es',
+    table: 'Series',
+    heads: [
+      'Serie',
+      'Mantenido',
+      'Desde la primera',
+      'FC al final',
+      'Objetivo',
+      'En el reloj',
+    ],
+    rows: [
+      '1 de 3 210 W Por debajo del rango — 123 bpm 211–225 W 0:00:03–0:00:05',
+      '2 de 3 Señalada 2415 W Por encima del rango — 126 bpm 211–225 W 0:00:05–0:00:07',
+      '3 de 3 No se encontró en el registro. 211–225 W —',
+    ],
+    notes: [
+      'Los recuadros sombreados son el trabajo planificado: cada uno tiene la altura de su rango objetivo y está donde se hizo el trabajo.',
+      'Señalada: una comprobación no confía en parte de esa serie. Sus números están como se registraron.',
+      'La frecuencia cardíaca al final es la media de los últimos 30 segundos de cada serie.',
+      'La subida desde la primera serie se da para series de 4 min o más.',
+    ],
+    words: ['Bloque 2, 1 de 4', 'Trabajo', 'sin valor'],
+  },
+] as const
+
+it.each(REPEATS)('has the repeats in $language', async (said) => {
+  speaking(said.language)
+  const work = activityRecordingExample.work!
+  stubBackend({
+    'GET /api/v1/auth/me': loggedIn,
+    ...accountLanguageRoutes(said.language),
+    ...coachOffRoutes,
+    [`GET /api/v1/activities/${activityExample.id}`]: () =>
+      Response.json(activityExample),
+    ...recordingRoute(activityExample.id, {
+      ...activityRecordingExample,
+      work: {
+        ...work,
+        repeats: work.repeats.map((row) =>
+          row.number === 3 ? { ...row, found: false, starts_at: null } : row,
+        ),
+      },
+    }),
+  })
+  renderApp(`/calendar/activity/${activityExample.id}`)
+
+  const table = await screen.findByRole('table', { name: said.table })
+  const [heads, ...rows] = within(table)
+    .getAllByRole('row')
+    .map((row) => [...row.children].map((cell) => cell.textContent))
+  expect(heads).toEqual(said.heads)
+  expect(rows.map((row) => row.join(' '))).toEqual(said.rows)
+  for (const note of said.notes) {
+    expect(screen.getByText(note)).toBeInTheDocument()
+  }
+
+  const words = wordsNow(repeatsWords)
+  expect([words.placeInBlock(2, 1, 4), words.work, words.none]).toEqual(
+    said.words,
+  )
 })

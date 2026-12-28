@@ -99,3 +99,93 @@ export const recordingWords = catalog({
     fastestPace: 'Ritmo más rápido',
   },
 })
+
+/**
+ * The repeats of a key session one by one, under those charts: the table's
+ * heads, its cells and the notes under it. How a held value stands against
+ * its range, and "Not measured.", are `matchedWords`', as on the page of the
+ * planned session. Lengths, ranges and beats come formatted.
+ */
+export const repeatsWords = catalog({
+  en: {
+    repeats: 'Repeats',
+    /** The heads of the columns. */
+    repeat: 'Repeat',
+    held: 'Held',
+    sinceTheFirst: 'Since the first',
+    heartRateAtEnd: 'Heart rate at the end',
+    target: 'Target',
+    onTheClock: 'On the clock',
+    /** Which repeat a row is, and the same where the session has more than one block. */
+    place: (number: number, of: number) => `${number} of ${of}`,
+    placeInBlock: (block: number, number: number, of: number) =>
+      `Block ${block}, ${number} of ${of}`,
+    /** A work step outside a block. */
+    work: 'Work',
+    /** A moment to another, as the charts' clock writes them. */
+    fromTo: (start: string, end: string) => `${start}–${end}`,
+    /** Read out in the place of a dash. */
+    none: 'none',
+    notFound: 'Not found on the recording.',
+    /** The mark of a row. The note under the table starts with the same word. */
+    flagged: 'Flagged',
+    flaggedNote:
+      'Flagged: a check does not trust part of that repeat. Its numbers are as recorded.',
+    atEndNote: (seconds: number) =>
+      `Heart rate at the end is the average of the last ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })} of each repeat.`,
+    /** `length` is the shortest repeat that is given a rise. */
+    riseNote: (length: string) =>
+      `The rise since the first repeat is given for repeats of ${length} or longer.`,
+    /** Under the charts, when boxes are drawn. */
+    boxes:
+      'The shaded boxes are the planned work: each as tall as its target range, placed where the work was done.',
+  },
+  pt: {
+    repeats: 'Tiros',
+    repeat: 'Tiro',
+    held: 'Mantido',
+    sinceTheFirst: 'Desde o primeiro',
+    heartRateAtEnd: 'FC no fim',
+    target: 'Alvo',
+    onTheClock: 'No relógio',
+    place: (number, of) => `${number} de ${of}`,
+    placeInBlock: (block, number, of) => `Bloco ${block}, ${number} de ${of}`,
+    work: 'Esforço',
+    fromTo: (start, end) => `${start}–${end}`,
+    none: 'sem valor',
+    notFound: 'Não encontrado no registro.',
+    flagged: 'Sinalizado',
+    flaggedNote:
+      'Sinalizado: uma verificação não confia em parte desse tiro. Os números estão como foram registrados.',
+    atEndNote: (seconds) =>
+      `A frequência cardíaca no fim é a média ${plural(seconds, { one: 'do último segundo', other: `dos últimos ${seconds} segundos` })} de cada tiro.`,
+    riseNote: (length) =>
+      `A subida desde o primeiro tiro é dada para tiros de ${length} ou mais.`,
+    boxes:
+      'As caixas sombreadas são o esforço planejado: cada uma tem a altura da faixa do alvo e fica onde o esforço foi feito.',
+  },
+  es: {
+    repeats: 'Series',
+    repeat: 'Serie',
+    held: 'Mantenido',
+    sinceTheFirst: 'Desde la primera',
+    heartRateAtEnd: 'FC al final',
+    target: 'Objetivo',
+    onTheClock: 'En el reloj',
+    place: (number, of) => `${number} de ${of}`,
+    placeInBlock: (block, number, of) => `Bloque ${block}, ${number} de ${of}`,
+    work: 'Trabajo',
+    fromTo: (start, end) => `${start}–${end}`,
+    none: 'sin valor',
+    notFound: 'No se encontró en el registro.',
+    flagged: 'Señalada',
+    flaggedNote:
+      'Señalada: una comprobación no confía en parte de esa serie. Sus números están como se registraron.',
+    atEndNote: (seconds) =>
+      `La frecuencia cardíaca al final es la media ${plural(seconds, { one: 'del último segundo', other: `de los últimos ${seconds} segundos` })} de cada serie.`,
+    riseNote: (length) =>
+      `La subida desde la primera serie se da para series de ${length} o más.`,
+    boxes:
+      'Los recuadros sombreados son el trabajo planificado: cada uno tiene la altura de su rango objetivo y está donde se hizo el trabajo.',
+  },
+})
