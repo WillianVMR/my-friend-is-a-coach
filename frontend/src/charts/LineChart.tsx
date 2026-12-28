@@ -502,7 +502,7 @@ export function LineChart({
           />
         )}
         {boxesDrawn.map((box, index) => (
-          <rect key={index} data-box="" className={styles.band} {...box} />
+          <rect key={index} data-box="" className={styles.box} {...box} />
         ))}
         {stretchesDrawn.length > 0 && (
           <defs>
