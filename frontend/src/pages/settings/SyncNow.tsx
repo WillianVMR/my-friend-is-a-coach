@@ -7,7 +7,9 @@ import {
   syncNow,
   type Waiting,
 } from '../../api/sync'
+import { useWords } from '../../words/useLanguage'
 import styles from './settings.module.css'
+import { syncWords } from './syncWords'
 import { whatWaits } from './waits'
 
 type State =
@@ -33,6 +35,7 @@ export function SyncNow({
   held: boolean
   onBusy: (busy: boolean) => void
 }) {
+  const words = useWords(syncWords)
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
   // Leaving the screen stops the waiting, not a call that is already on its way.
@@ -81,30 +84,30 @@ export function SyncNow({
         disabled={!connected || held || busy}
         onClick={() => void sync()}
       >
-        {busy ? 'Syncing\u2026' : 'Sync now'}
+        {busy ? words.syncing : words.sync}
       </button>
       {state.phase === 'syncing' && (
         <p role="status" className={styles.progress}>
-          Asking Intervals.icu what has changed.
+          {words.asking}
         </p>
       )}
       {state.phase === 'finishing' && (
         <p role="status" className={styles.progress}>
-          Fetching what is left.
-          {whatWaits(state.waiting).map(({ sentence }) => ` ${sentence}`)}
+          {[
+            words.fetchingTheRest,
+            ...whatWaits(state.waiting).map(({ sentence }) => sentence),
+          ].join(' ')}
         </p>
       )}
       {state.phase === 'done' && (
         <p role="status" className={styles.progress}>
-          {state.everything
-            ? 'Synced.'
-            : 'Synced, but not everything could be finished. Try again later.'}
+          {state.everything ? words.synced : words.notEverything}
         </p>
       )}
       {state.phase === 'failed' && (
         <p role="alert" className={styles.failure}>
           {state.error instanceof LeftUnfinished
-            ? `The sync went through. What was left could not be finished: ${explain(state.error.reason)}`
+            ? words.restFailed(explain(state.error.reason))
             : explain(state.error)}
         </p>
       )}

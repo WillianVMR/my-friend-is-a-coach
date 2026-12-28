@@ -4,10 +4,12 @@ import type { SyncStatus } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
+import { formatDateTime } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { ApiKey } from './ApiKey'
 import { GarminDoor } from './GarminDoor'
 import { ImportHistory } from './ImportHistory'
+import { intervalsWords } from './intervalsWords'
 import { MissingDays } from './MissingDays'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
@@ -19,6 +21,7 @@ import { whatWaits } from './waits'
  * in and what is still to do (spec 4.4, 7.2 and 7.4).
  */
 export function IntervalsSection() {
+  const words = useWords(intervalsWords)
   const headingId = useId()
   const status = useSyncStatus()
 
@@ -31,11 +34,7 @@ export function IntervalsSection() {
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('intervals')}
       </h2>
-      <p className={styles.lede}>
-        Where your training comes from. A sync asks about every day since two
-        weeks before the last one, fetches the recordings of what is new and
-        works out the numbers.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
       {status.isPending ? (
         <Pending />
       ) : status.isError ? (
@@ -52,6 +51,7 @@ export function IntervalsSection() {
 }
 
 function Connection({ status }: { status: SyncStatus }) {
+  const words = useWords(intervalsWords)
   const found = status.last_result
   const stubs = status.strava_stubs
   const emptied = status.garmin_stubs
@@ -67,27 +67,27 @@ function Connection({ status }: { status: SyncStatus }) {
   return (
     <>
       <Figures
-        label="Connection"
+        label={words.connection}
         figures={[
           {
-            name: 'Connection',
-            value: status.configured ? 'Connected' : 'Not connected',
+            name: words.connection,
+            value: status.configured ? words.connected : words.notConnected,
           },
           {
-            name: 'Last sync',
+            name: words.lastSync,
             value: status.last_succeeded_at
               ? formatDateTime(status.last_succeeded_at)
-              : 'Never',
+              : words.never,
           },
           {
-            name: 'History imported',
+            name: words.historyImported,
             value: status.last_backfill
               ? formatDateTime(status.last_backfill.at)
-              : 'Never',
+              : words.never,
           },
           {
-            name: 'Daily series',
-            value: countOf(status.daily_load_days, 'day', 'days'),
+            name: words.dailySeries,
+            value: words.days(status.daily_load_days),
           },
         ]}
       />
@@ -97,80 +97,70 @@ function Connection({ status }: { status: SyncStatus }) {
       {status.configured &&
         status.last_succeeded_at === null &&
         status.last_backfill === null && (
-          <p className={styles.warning}>
-            Nothing has come in yet. Start with Import history below: a sync
-            asks only about the last two weeks.
-          </p>
+          <p className={styles.warning}>{words.nothingYet}</p>
         )}
 
       {status.refused !== null && (
         // Said instead of the warning of a failed attempt, which would repeat
         // the same sentence.
         <p className={styles.warning}>
-          The last sync was refused
           {status.last_failed_at
-            ? ` on ${formatDateTime(status.last_failed_at)}`
-            : ''}
-          : {status.last_error} It asked about{' '}
-          {formatDays(status.refused.oldest, status.refused.newest)}.{' '}
-          <MissingDays deletions={status.refused} /> While they are missing,
-          every sync is refused and brings nothing in. Start Import history
-          below: it asks before it accepts that they are gone.
+            ? words.refusedOn(status.last_failed_at, status.last_error ?? '')
+            : words.refused(status.last_error ?? '')}{' '}
+          {words.askedAbout(status.refused.oldest, status.refused.newest)}{' '}
+          <MissingDays deletions={status.refused} />{' '}
+          {words.whileMissing(status.refused.gone)}
         </p>
       )}
 
       {stubs && (
         <p className={styles.warning}>
-          Intervals.icu holds activities that came through Strava, which cannot
-          be read: {stubs.last_sync} in the last sync, {stubs.last_backfill} in
-          the last history import. Connect Garmin and Zwift to Intervals.icu
-          directly.
+          {words.fromStrava(stubs.last_sync, stubs.last_backfill)}
         </p>
       )}
 
       {emptied && (
         <p className={styles.warning}>
-          Intervals.icu no longer passes on some of your Garmin activities:{' '}
-          {emptied.last_sync} in the last sync, {emptied.last_backfill} in the
-          last history import. What is already stored here stays.
+          {words.fromGarmin(emptied.last_sync, emptied.last_backfill)}
         </p>
       )}
 
       {status.last_error !== null && status.refused === null && (
         <p className={styles.warning}>
-          The last attempt failed
           {status.last_failed_at
-            ? ` on ${formatDateTime(status.last_failed_at)}`
-            : ''}
-          : {status.last_error}
+            ? words.failedOn(status.last_failed_at, status.last_error)
+            : words.failed(status.last_error)}
         </p>
       )}
 
       {found && (
         <div className={styles.block}>
           <Figures
-            label="What the last sync found"
+            label={words.found}
             figures={[
-              { name: 'New activities', value: `${found.activities_created}` },
               {
-                name: 'Changed activities',
+                name: words.newActivities,
+                value: `${found.activities_created}`,
+              },
+              {
+                name: words.changedActivities,
                 value: `${found.activities_updated}`,
               },
               {
-                name: 'Activities no longer there',
+                name: words.goneActivities,
                 value: `${found.activities_deleted}`,
               },
               {
-                name: 'Unchanged activities',
+                name: words.unchangedActivities,
                 value: `${found.activities_unchanged}`,
               },
-              { name: 'New wellness days', value: `${found.wellness_created}` },
+              { name: words.newWellness, value: `${found.wellness_created}` },
               {
-                name: 'Changed wellness days',
+                name: words.changedWellness,
                 value: `${found.wellness_updated}`,
               },
               {
-                name: 'Unchanged wellness days',
+                name: words.unchangedWellness,
                 value: `${found.wellness_unchanged}`,
               },
             ]}
@@ -180,39 +170,20 @@ function Connection({ status }: { status: SyncStatus }) {
 
       <ul className={styles.notes}>
         {waiting.length === 0 ? (
-          <li>Nothing is waiting to be fetched or worked out.</li>
+          <li>{words.nothingWaits}</li>
         ) : (
           waiting.map(({ what, sentence }) => <li key={what}>{sentence}</li>)
         )}
         {status.streams_failed > 0 && (
-          <li>
-            Intervals.icu refused the streams of{' '}
-            {countOf(status.streams_failed, 'activity', 'activities')}.
-          </li>
+          <li>{words.streamsRefused(status.streams_failed)}</li>
         )}
         {status.laps_failed > 0 && (
-          <li>
-            Intervals.icu refused the laps of{' '}
-            {countOf(status.laps_failed, 'pool swim', 'pool swims')}.
-          </li>
+          <li>{words.lapsRefused(status.laps_failed)}</li>
         )}
-        {status.duplicates > 0 && (
-          <li>
-            {status.duplicates === 1
-              ? '1 activity is set aside as a copy of another.'
-              : `${status.duplicates} activities are set aside as copies of another.`}
-          </li>
-        )}
-        {found?.oldest && (
-          <li>
-            The last sync asked about the days since {formatDay(found.oldest)}.
-          </li>
-        )}
+        {status.duplicates > 0 && <li>{words.copies(status.duplicates)}</li>}
+        {found?.oldest && <li>{words.syncSince(found.oldest)}</li>}
         {status.last_backfill && (
-          <li>
-            The last history import asked about the days since{' '}
-            {formatDay(status.last_backfill.oldest)}.
-          </li>
+          <li>{words.importSince(status.last_backfill.oldest)}</li>
         )}
       </ul>
 
