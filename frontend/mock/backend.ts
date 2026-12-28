@@ -882,7 +882,9 @@ type DistributionWay = 'power_pace' | 'heart_rate'
 /**
  * The activities left out, by how many weeks back: so many of a sport's, and why.
  * Every reason is there. By power and pace the weeks 2 and 6 back are thin and the
- * week 13 back has nothing counted; by heart rate the week 5 back is thin.
+ * week 13 back has nothing counted; by heart rate the week 5 back is thin. A swim
+ * with no laps to read is one in open water; a pool swim whose laps a sync will
+ * still fetch is not worked out yet, as in the week under way.
  */
 const LEFT_OUT_WEEKS: Record<
   DistributionWay,

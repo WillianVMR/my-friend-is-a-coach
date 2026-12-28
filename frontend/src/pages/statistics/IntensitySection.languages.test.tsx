@@ -23,7 +23,7 @@ describe.each([
     says: [
       'Semana de 23 de nov. de 2026 (em andamento): bike por potência e corrida por ritmo',
       'Nada foi contado desta forma nesta semana.',
-      'Não contado desta forma: 1 atividade sem medidor de potência (1 h 0 min).',
+      'Não contado desta forma: 1 atividade sem potência registrada (1 h 0 min).',
     ],
     rows: [
       ['', 'Baixa', 'Moderada', 'Alta'],
@@ -32,7 +32,7 @@ describe.each([
       ['Faixa', '85–97%', '0–5%', '3–15%'],
     ],
     lines:
-      'Baixa vai até 75% do FTP, até 88% da velocidade de limiar ou, na piscina, em ritmo mais lento que CSS + 6 s por 100 m.',
+      'Baixa vai até 75% do FTP, até 88% da velocidade de limiar ou, na piscina, em ritmo mais lento que CSS + 6 s por 100 m. Alta fica acima de 100% do FTP, acima de 100% da velocidade de limiar ou, na piscina, em ritmo mais rápido que CSS + 0 s por 100 m.',
     fourWeeks: 'Quatro semanas',
     byHeartRate:
       'Quatro semanas até 29 de nov. de 2026 (em andamento): por frequência cardíaca',
@@ -50,7 +50,7 @@ describe.each([
     says: [
       'Semana del 23 nov 2026 (en curso): bici por potencia y carrera por ritmo',
       'No se contó nada de esta forma esta semana.',
-      'No contado de esta forma: 1 actividad sin medidor de potencia (1 h 0 min).',
+      'No contado de esta forma: 1 actividad sin potencia registrada (1 h 0 min).',
     ],
     rows: [
       ['', 'Baja', 'Moderada', 'Alta'],
@@ -59,7 +59,7 @@ describe.each([
       ['Rango', '85–97 %', '0–5 %', '3–15 %'],
     ],
     lines:
-      'Baja llega hasta el 75 % del FTP, hasta el 88 % de la velocidad umbral o, en la piscina, a un ritmo más lento que CSS + 6 s por 100 m.',
+      'Baja llega hasta el 75 % del FTP, hasta el 88 % de la velocidad umbral o, en la piscina, a un ritmo más lento que CSS + 6 s por 100 m. Alta queda por encima del 100 % del FTP, por encima del 100 % de la velocidad umbral o, en la piscina, a un ritmo más rápido que CSS + 0 s por 100 m.',
     fourWeeks: 'Cuatro semanas',
     byHeartRate:
       'Cuatro semanas hasta el 29 nov 2026 (en curso): por frecuencia cardíaca',

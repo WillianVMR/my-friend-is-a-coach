@@ -492,9 +492,16 @@ function linesOf(boundaries: ZoneBoundaries, view: View): string {
         formatShare(boundaries.lthr_moderate_under),
       )
     : words.powerAndPaceLines(
-        formatShare(boundaries.ftp_low_up_to),
-        formatShare(boundaries.pace_low_up_to),
-        formatDuration(boundaries.css_low_above_seconds),
+        {
+          ftp: formatShare(boundaries.ftp_low_up_to),
+          speed: formatShare(boundaries.pace_low_up_to),
+          seconds: formatDuration(boundaries.css_low_above_seconds),
+        },
+        {
+          ftp: formatShare(boundaries.ftp_moderate_up_to),
+          speed: formatShare(boundaries.pace_moderate_up_to),
+          seconds: formatDuration(boundaries.css_high_under_seconds),
+        },
       )
 }
 

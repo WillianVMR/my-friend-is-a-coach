@@ -140,7 +140,7 @@ const AIM: DistributionAim = {
 }
 
 const LINES =
-  'Low is up to 75% of FTP, up to 88% of threshold speed, or slower than CSS + 6 s per 100 m.'
+  'Low is up to 75% of FTP, up to 88% of threshold speed, or slower than CSS + 6 s per 100 m. High is above 100% of FTP, above 100% of threshold speed, or faster than CSS + 0 s per 100 m.'
 const SECOND_BY_SECOND = /^What was done is counted second by second/
 
 describe('the time in the three zones by week', () => {
@@ -184,7 +184,7 @@ describe('the time in the three zones by week', () => {
       says: [
         'Week of 23 Nov 2026 (under way): rides by power and runs by pace',
         'Nothing counted this way this week.',
-        'Not counted this way: 1 activity with no power meter (1 h 0 min).',
+        'Not counted this way: 1 activity with no power recorded (1 h 0 min).',
       ],
       rows: {
         Planned: ['94.2%', '0%', '5.8%'],
@@ -290,7 +290,7 @@ describe('the time in the three zones by week', () => {
       says: [
         'Week of 23 Nov 2026: rides by power',
         'Time counted: 10 h 0 min',
-        'Not counted this way: 7 activities with no laps (2 h 0 min).',
+        'Not counted this way: 7 activities with no laps to read (2 h 0 min).',
         'Activities counted on a threshold of Intervals.icu, not your own: 9 of 4.',
         'Other sports: 3 activities, 1 h 30 min, in neither view.',
       ],
@@ -309,6 +309,30 @@ describe('the time in the three zones by week', () => {
     expect(marksIn(chart)).toEqual([0, 0])
     // One sport alone is not a choice.
     expect(within(section).queryByRole('group', { name: 'Sport' })).toBeNull()
+  })
+
+  it("takes where the zones meet from the server's numbers", async () => {
+    const { section } = await open({
+      [DISTRIBUTION]: json({
+        ...distributionExample,
+        boundaries: {
+          ...distributionExample.boundaries,
+          ftp_low_up_to: 0.7,
+          ftp_moderate_up_to: 1.05,
+          pace_low_up_to: 0.8,
+          pace_moderate_up_to: 0.99,
+          css_low_above_seconds: 7,
+          css_high_under_seconds: 2,
+        },
+      }),
+    })
+    await chartOf(section)
+
+    expect(
+      within(section).getByText(
+        'Low is up to 70% of FTP, up to 80% of threshold speed, or slower than CSS + 7 s per 100 m. High is above 105% of FTP, above 99% of threshold speed, or faster than CSS + 2 s per 100 m.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('counts by heart rate, with no plan and no aim and the reason the server gives', async () => {
@@ -382,7 +406,7 @@ describe('the time in the three zones by week', () => {
       says: [
         'Four weeks to 29 Nov 2026 (under way): rides by power and runs by pace',
         'Time counted: 14 h 2 min',
-        'Not counted this way: 1 activity with no power meter (1 h 0 min) and 1 activity with no pace recorded (45 min).',
+        'Not counted this way: 1 activity with no power recorded (1 h 0 min) and 1 activity with no pace recorded (45 min).',
         'Activities counted on a threshold of Intervals.icu, not your own: 3 of 10.',
         'These four weeks do not share one aim.',
       ],
@@ -424,9 +448,9 @@ describe('the time in the three zones by week', () => {
 
   it.each([
     ['no_recording', '1 activity with no recording (10 min)'],
-    ['no_power', '1 activity with no power meter (10 min)'],
+    ['no_power', '1 activity with no power recorded (10 min)'],
     ['no_pace', '1 activity with no pace recorded (10 min)'],
-    ['no_laps', '1 activity with no laps (10 min)'],
+    ['no_laps', '1 activity with no laps to read (10 min)'],
     ['no_heart_rate', '1 activity with no heart rate (10 min)'],
     ['no_threshold', '1 activity with no threshold on that day (10 min)'],
     ['not_worked_out', '1 activity not worked out yet (10 min)'],
@@ -560,7 +584,7 @@ describe('the time in the three zones by week', () => {
         ...['93%', '0%', '7%'],
         ...['85–97%', '0–5%', '3–15%'],
         '0 min',
-        'Nothing counted this way this week. Not counted this way: 1 activity with no power meter (1 h 0 min).',
+        'Nothing counted this way this week. Not counted this way: 1 activity with no power recorded (1 h 0 min).',
       ],
       [
         '16 Nov 2026',

@@ -2,6 +2,14 @@ import type { LeftOutReason } from '../../api/types'
 import { catalog } from '../../words/catalog'
 import { plural } from '../../words/intl'
 
+/** One of the two places where the zones meet by power and pace, already written. */
+interface PowerAndPaceLine {
+  ftp: string
+  speed: string
+  /** From the CSS, per 100 m. */
+  seconds: string
+}
+
 /**
  * The Intensity section: the time of each week in the three zones. The zones' names are
  * the Calendar's (`intensityWords.ts`) and the sports' are Volume's. Days, times and
@@ -37,8 +45,9 @@ export const distributionWords = catalog({
       `Activities counted on a threshold of Intervals.icu, not your own: ${count} of ${of}.`,
     otherSports: (count: number, time: string) =>
       `Other sports: ${count} ${plural(count, { one: 'activity', other: 'activities' })}, ${time}, in neither view.`,
-    powerAndPaceLines: (ftp: string, speed: string, seconds: string) =>
-      `Low is up to ${ftp} of FTP, up to ${speed} of threshold speed, or slower than CSS + ${seconds} per 100 m.`,
+    /** The seconds stand as the server gives them, 0 included. */
+    powerAndPaceLines: (low: PowerAndPaceLine, high: PowerAndPaceLine) =>
+      `Low is up to ${low.ftp} of FTP, up to ${low.speed} of threshold speed, or slower than CSS + ${low.seconds} per 100 m. High is above ${high.ftp} of FTP, above ${high.speed} of threshold speed, or faster than CSS + ${high.seconds} per 100 m.`,
     heartRateLines: (low: string, high: string) =>
       `Low is under ${low} of LTHR, and High is from ${high}.`,
     secondBySecond:
@@ -75,8 +84,8 @@ export const distributionWords = catalog({
       `Atividades contadas com um limiar do Intervals.icu, não com o seu: ${count} de ${of}.`,
     otherSports: (count, time) =>
       `Outros esportes: ${count} ${plural(count, { one: 'atividade', other: 'atividades' })}, ${time}, em nenhuma das duas visões.`,
-    powerAndPaceLines: (ftp, speed, seconds) =>
-      `Baixa vai até ${ftp} do FTP, até ${speed} da velocidade de limiar ou, na piscina, em ritmo mais lento que CSS + ${seconds} por 100 m.`,
+    powerAndPaceLines: (low, high) =>
+      `Baixa vai até ${low.ftp} do FTP, até ${low.speed} da velocidade de limiar ou, na piscina, em ritmo mais lento que CSS + ${low.seconds} por 100 m. Alta fica acima de ${high.ftp} do FTP, acima de ${high.speed} da velocidade de limiar ou, na piscina, em ritmo mais rápido que CSS + ${high.seconds} por 100 m.`,
     heartRateLines: (low, high) =>
       `Baixa fica abaixo de ${low} do LTHR, e Alta começa em ${high}.`,
     secondBySecond:
@@ -113,8 +122,8 @@ export const distributionWords = catalog({
       `Actividades contadas con un umbral de Intervals.icu, no con el tuyo: ${count} de ${of}.`,
     otherSports: (count, time) =>
       `Otros deportes: ${count} ${plural(count, { one: 'actividad', other: 'actividades' })}, ${time}, en ninguna de las dos vistas.`,
-    powerAndPaceLines: (ftp, speed, seconds) =>
-      `Baja llega hasta el ${ftp} del FTP, hasta el ${speed} de la velocidad umbral o, en la piscina, a un ritmo más lento que CSS + ${seconds} por 100 m.`,
+    powerAndPaceLines: (low, high) =>
+      `Baja llega hasta el ${low.ftp} del FTP, hasta el ${low.speed} de la velocidad umbral o, en la piscina, a un ritmo más lento que CSS + ${low.seconds} por 100 m. Alta queda por encima del ${high.ftp} del FTP, por encima del ${high.speed} de la velocidad umbral o, en la piscina, a un ritmo más rápido que CSS + ${high.seconds} por 100 m.`,
     heartRateLines: (low, high) =>
       `Baja queda por debajo del ${low} del LTHR, y Alta empieza en el ${high}.`,
     secondBySecond:
@@ -160,10 +169,11 @@ const en: LeftOut = {
   no_recording: (count, time) =>
     `${activities(count)} with no recording (${time})`,
   no_power: (count, time) =>
-    `${activities(count)} with no power meter (${time})`,
+    `${activities(count)} with no power recorded (${time})`,
   no_pace: (count, time) =>
     `${activities(count)} with no pace recorded (${time})`,
-  no_laps: (count, time) => `${activities(count)} with no laps (${time})`,
+  no_laps: (count, time) =>
+    `${activities(count)} with no laps to read (${time})`,
   no_heart_rate: (count, time) =>
     `${activities(count)} with no heart rate (${time})`,
   no_threshold: (count, time) =>
@@ -181,10 +191,11 @@ export const leftOutWords = catalog({
     no_recording: (count, time) =>
       `${atividades(count)} sem registro (${time})`,
     no_power: (count, time) =>
-      `${atividades(count)} sem medidor de potência (${time})`,
+      `${atividades(count)} sem potência registrada (${time})`,
     no_pace: (count, time) =>
       `${atividades(count)} sem ritmo registrado (${time})`,
-    no_laps: (count, time) => `${atividades(count)} sem voltas (${time})`,
+    no_laps: (count, time) =>
+      `${atividades(count)} sem voltas para ler (${time})`,
     no_heart_rate: (count, time) =>
       `${atividades(count)} sem frequência cardíaca (${time})`,
     no_threshold: (count, time) =>
@@ -198,10 +209,11 @@ export const leftOutWords = catalog({
     no_recording: (count, time) =>
       `${actividades(count)} sin registro (${time})`,
     no_power: (count, time) =>
-      `${actividades(count)} sin medidor de potencia (${time})`,
+      `${actividades(count)} sin potencia registrada (${time})`,
     no_pace: (count, time) =>
       `${actividades(count)} sin ritmo registrado (${time})`,
-    no_laps: (count, time) => `${actividades(count)} sin vueltas (${time})`,
+    no_laps: (count, time) =>
+      `${actividades(count)} sin vueltas que leer (${time})`,
     no_heart_rate: (count, time) =>
       `${actividades(count)} sin frecuencia cardíaca (${time})`,
     no_threshold: (count, time) =>
