@@ -245,8 +245,11 @@ export function BarChart({
 
   const last = weeks.length - 1
   const columnWidth = Math.min(slot, barWidth + 2 * COLUMN_BESIDE)
-  // On narrow bars a gap stays between one mark and the next.
-  const markWidth = Math.min(slot - 1, barWidth + 2 * MARK_BESIDE)
+  // Where bars are close, a gap stays between one mark and the next.
+  const markWidth = Math.max(
+    barWidth,
+    Math.min(slot - MARK_BESIDE, barWidth + 2 * MARK_BESIDE),
+  )
   const shownAt = centers[shown]
 
   function barAt(event: PointerEvent<SVGSVGElement>): number {
