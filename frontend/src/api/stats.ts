@@ -5,6 +5,7 @@ import { whenAwake } from './wake'
 import type {
   Compliance,
   DataCheck,
+  Distribution,
   LoadSeries,
   PowerCurve,
   PowerCurveCheck,
@@ -29,6 +30,12 @@ export type {
   CurveWindow,
   DataCheck,
   DayCheck,
+  Distribution,
+  DistributionLeftOut,
+  DistributionScope,
+  DistributionScopeName,
+  DistributionShares,
+  DistributionWeek,
   GradeAdjustedPaceCheck,
   GradeAdjustedRunCheck,
   HeartRateActivityCheck,
@@ -50,6 +57,8 @@ export type {
   VolumeSport,
   VolumeWeek,
   WindowCurve,
+  ZoneBoundaries,
+  ZonedSport,
 } from './types'
 
 export function useLoadSeries(
@@ -93,6 +102,23 @@ export function useCompliance(
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<Compliance>(`/api/v1/stats/compliance?weeks=${weeks}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** The time of the last `weeks` weeks in the three zones, beside the plan and its aim. */
+export function useDistribution(
+  weeks: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'distribution', weeks],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () =>
+          getJson<Distribution>(`/api/v1/stats/distribution?weeks=${weeks}`),
         signal,
       ),
     ...options,

@@ -338,3 +338,98 @@ describe('the axes of a bar chart', () => {
     }
   })
 })
+
+describe('the options of a bar chart, off unless asked', () => {
+  const marksIn = (chart: HTMLElement) =>
+    [...chart.querySelectorAll('line[data-mark]')].map((line) => ({
+      bar: Number(line.getAttribute('data-mark')),
+      left: Number(line.getAttribute('x1')),
+      right: Number(line.getAttribute('x2')),
+      at: Number(line.getAttribute('y1')),
+      level: line.getAttribute('y1') === line.getAttribute('y2'),
+    }))
+  const faintIn = (chart: HTMLElement) =>
+    [...chart.querySelectorAll('rect[data-faint]')].map((rect) => [
+      rect.getAttribute('data-series'),
+      Number(rect.getAttribute('data-bar')),
+    ])
+
+  it('draws no mark and no faint bar unasked', () => {
+    const { chart } = draw([{ ...SWIM, values: [1, 2] }])
+
+    expect(marksIn(chart)).toEqual([])
+    expect(faintIn(chart)).toEqual([])
+  })
+
+  it('marks values across the bars that have some, a little past their sides', () => {
+    const { chart, segments, ticks } = draw(
+      [
+        { ...SWIM, values: [80, 100, 60] },
+        { ...BIKE, values: [20, 0, 40] },
+      ],
+      { marks: [[60, 80], [], [100]] },
+    )
+    const at = (name: string) => ticks.find((tick) => tick.name === name)!.y
+    const marks = marksIn(chart)
+
+    expect(marks.map((mark) => mark.bar)).toEqual([0, 0, 2])
+    expect(marks[0]!.at).toBeCloseTo(at('60'))
+    expect(marks[1]!.at).toBeCloseTo(at('80'))
+    expect(marks[2]!.at).toBeCloseTo(at('100'))
+    for (const mark of marks) {
+      const bar = segments.find((segment) => segment.bar === mark.bar)!
+      expect(mark.level).toBe(true)
+      expect(mark.left).toBeLessThan(bar.left)
+      expect(mark.right).toBeGreaterThan(bar.right)
+    }
+    // Not into the next bar.
+    expect(marks[1]!.right).toBeLessThan(segments.at(-1)!.left)
+  })
+
+  it('draws two marks at one value as one', () => {
+    const { chart } = draw([{ ...SWIM, values: [100] }], { marks: [[93, 93]] })
+
+    expect(marksIn(chart)).toHaveLength(1)
+  })
+
+  it('keeps the marks of narrow bars apart', () => {
+    framesAre(340)
+    const { chart } = draw([{ ...SWIM, values: Array<number>(52).fill(3) }], {
+      marks: Array<number[]>(52).fill([2]),
+    })
+    const marks = marksIn(chart)
+
+    expect(marks).toHaveLength(52)
+    for (const [index, mark] of marks.entries()) {
+      if (index > 0) {
+        expect(mark.left).toBeGreaterThan(marks[index - 1]!.right)
+      }
+    }
+  })
+
+  it('draws every segment of a faint bar fainter, and no other', () => {
+    const { chart } = draw(
+      [
+        { ...SWIM, values: [1, 2] },
+        { ...BIKE, values: [3, 4] },
+      ],
+      { faint: [false, true] },
+    )
+
+    expect(faintIn(chart)).toEqual([
+      ['Swim', 1],
+      ['Bike', 1],
+    ])
+  })
+
+  it('ends the axis where the caller says, though the amounts add up to a hair more', () => {
+    const series = [
+      { ...SWIM, values: [0.9396] },
+      { ...BIKE, values: [0.0604001] },
+    ]
+    const { ticks, segments } = draw(series, { highest: 1 })
+
+    expect(ticks.at(-1)!.name).toBe('1.0')
+    expect(segments[1]!.top).toBeCloseTo(ticks.at(-1)!.y, 2)
+  })
+})

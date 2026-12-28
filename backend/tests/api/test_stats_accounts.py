@@ -23,6 +23,7 @@ from tests.api.test_stats import (
     serve_curves,
 )
 from tests.api.test_stats_compliance import COMPLIANCE
+from tests.api.test_stats_distribution import DISTRIBUTION
 from tests.api.test_stats_volume import VOLUME, easy
 from tests.api.unbound import NO_KEY, connect, unbind
 from tests.ingestion.fake import API_KEY
@@ -103,6 +104,29 @@ def test_the_compliance_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [week["sessions"] for week in theirs["weeks"]] == [None] * 12
     unbind(two)
     assert two.second.get(COMPLIANCE).json() == {"today": None, "weeks": []}
+
+
+def test_the_distribution_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    # The week that holds today is planned, for the owner alone.
+    ride = easy(NOW.date(), 3600, 40.0)
+    store_plan(two.engine, two.owner_id, NOW.date(), [ride], made_at=NOW)
+
+    mine = two.owner.get(DISTRIBUTION).json()
+    assert mine["sports"] == ["bike"]
+    assert mine["weeks"][-1]["planned"][0]["seconds"] == 3600
+    assert mine["weeks"][-1]["aim"] is not None
+
+    theirs = two.second.get(DISTRIBUTION).json()
+    assert (theirs["today"], theirs["sports"]) == (mine["today"], [])
+    for week in theirs["weeks"]:
+        for held in (week, week["four_weeks"]):
+            assert [one["of_seconds"] for one in held["power_pace"]["scopes"]] == [0]
+            assert [one["of_seconds"] for one in held["heart_rate"]["scopes"]] == [0]
+            assert (held["planned"], held["aim"]) == ([], None)
+    unbind(two)
+    nothing = two.second.get(DISTRIBUTION).json()
+    assert (nothing["today"], nothing["sports"], nothing["weeks"]) == (None, [], [])
 
 
 def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:

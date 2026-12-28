@@ -6,6 +6,7 @@ import { stubBackend } from '../test/backend'
 import {
   calendarExample,
   complianceExample,
+  distributionExample,
   loadExample,
   planBriefExample,
   planExample,
@@ -344,15 +345,18 @@ it.each([
     const { client } = withClient()
     const volume = ['stats', 'volume', 12] as const
     const compliance = ['stats', 'compliance', 26] as const
+    const distribution = ['stats', 'distribution', 52] as const
     const load = ['stats', 'load', 'all'] as const
     client.setQueryData(volume, volumeExample)
     client.setQueryData(compliance, complianceExample)
+    client.setQueryData(distribution, distributionExample)
     client.setQueryData(load, loadExample)
 
     change(client)
 
     expect(client.getQueryState(volume)?.isInvalidated).toBe(true)
     expect(client.getQueryState(compliance)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(distribution)?.isInvalidated).toBe(true)
     // What was trained did not change with the plan.
     expect(client.getQueryState(load)?.isInvalidated).toBe(false)
   },

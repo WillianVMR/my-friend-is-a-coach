@@ -2,6 +2,7 @@ import titles from './Screen.module.css'
 import { ComplianceSection } from './statistics/ComplianceSection'
 import { DataChecks } from './statistics/DataChecks'
 import { FitnessSection } from './statistics/FitnessSection'
+import { IntensitySection } from './statistics/IntensitySection'
 import { PowerCurveSection } from './statistics/PowerCurveSection'
 import { ThresholdsSection } from './statistics/ThresholdsSection'
 import { VolumeSection } from './statistics/VolumeSection'
@@ -14,6 +15,7 @@ export function StatisticsPage() {
       <ThresholdsSection />
       <FitnessSection />
       <VolumeSection />
+      <IntensitySection />
       <ComplianceSection />
       <PowerCurveSection />
       <DataChecks />

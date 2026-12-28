@@ -13,11 +13,13 @@ from app.athlete.load import (
     LoadFtp,
     LoadHeartRates,
     LoadPace,
+    ZoneLthr,
     heart_rate_sport,
     load_brought,
     load_ftp,
     load_heart_rates,
     load_pace,
+    zone_lthr,
 )
 from app.athlete.thresholds import Confirmed
 
@@ -420,3 +422,24 @@ def test_without_a_resting_heart_rate_there_are_none() -> None:
         )
         is None
     )
+
+
+def test_a_zone_is_read_against_the_athletes_lthr_of_the_day() -> None:
+    held = [hr(160), ftp(165, valid_from=date(2026, 6, 11), confirmed_on=date(2026, 6, 11))]
+
+    # No maximum and no resting heart rate is asked for.
+    assert zone_lthr(held, DAY, intervals_lthr=150.0) == ZoneLthr(lthr=160.0, source="ours")
+    assert zone_lthr(held, date(2026, 6, 11), intervals_lthr=None) == ZoneLthr(
+        lthr=165.0, source="ours"
+    )
+
+
+def test_before_the_athletes_lthr_holds_a_zone_is_read_against_intervals_icus() -> None:
+    assert zone_lthr([hr(160)], date(2026, 2, 28), intervals_lthr=150.0) == ZoneLthr(
+        lthr=150.0, source="intervals"
+    )
+
+
+@pytest.mark.parametrize("intervals", [None, 0.0, -1.0, float("nan"), float("inf")])
+def test_with_no_lthr_from_either_side_there_is_none_for_a_zone(intervals: float | None) -> None:
+    assert zone_lthr([], DAY, intervals_lthr=intervals) is None

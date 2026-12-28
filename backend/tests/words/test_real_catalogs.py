@@ -30,6 +30,7 @@ from tests.words import (
     planning_week,
     recording,
     settings_one,
+    statistics,
 )
 
 LISTED: tuple[str, ...] = (
@@ -40,6 +41,7 @@ LISTED: tuple[str, ...] = (
     *planning_rest.SENTENCES,
     *recording.SENTENCES,
     *settings_one.SENTENCES,
+    *statistics.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries

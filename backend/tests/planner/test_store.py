@@ -71,6 +71,7 @@ from app.planner.store import (
     BriefRefused,
     GenerateReading,
     PlannedTotal,
+    PlannedZones,
     fatigue_before,
     fatigue_by_sport,
     fitness_before,
@@ -86,6 +87,7 @@ from app.planner.store import (
     planned_loads,
     planned_mondays,
     planned_totals,
+    planned_zones,
     series_last_day,
     session_values,
     sessions_to_publish,
@@ -93,6 +95,7 @@ from app.planner.store import (
     what_generate_reads,
 )
 from app.planner.stored import brief_filled, parameters, snapshot_to_json, steps_to_json
+from app.planner.zones import TimeInZones
 from app.validation.week import WeekContext, validate_week
 from tests.planner import reference
 from tests.planner.hr_ceilings import CEILINGED_ID
@@ -2339,6 +2342,67 @@ def test_planned_totals_take_two_queries_whatever_the_period(engine: Engine) -> 
     assert len(asked) == 2
 
 
+def test_planned_zones_add_up_what_stands_of_each_generated_week(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        # An earlier plan of the 18th, which the next one replaced.
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 90.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            tuple(ride(date(2027, 1, day), float(day)) for day in (19, 20, 21, 22, 23)),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, plan, 19.0, time_in_zones={"low": 1000, "moderate": 200, "high": 30})
+        mark(session, plan, 20.0, time_in_zones={"low": 500, "moderate": 0, "high": 7})
+        mark(session, plan, 21.0, sport="run", environment="outdoor")
+        mark(session, plan, 21.0, time_in_zones={"low": 0, "moderate": 60, "high": 0})
+        mark(session, plan, 22.0, status="skipped")
+        mark(session, plan, 23.0, status="deleted")
+        # Every session of the 25th was deleted: a generated week still.
+        emptied = a_stored_week(
+            session,
+            athlete,
+            NEXT_MONDAY,
+            (ride(date(2027, 1, 26), 60.0),),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, emptied, 60.0, status="deleted")
+        athlete_id = athlete.id
+        asked: list[str] = []
+
+        def counted(_connection: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+            asked.append(statement)
+
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            found = planned_zones(session, athlete_id, THIS_MONDAY, NEXT_MONDAY)
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+
+        assert planned_zones(session, athlete_id, THIS_MONDAY, THIS_MONDAY) == {}
+
+    assert found == {
+        MONDAY: PlannedZones(
+            methodology_id=POLARIZED,
+            methodology_hash=HASH,
+            phase="base",
+            by_sport={"bike": TimeInZones(1500, 200, 37), "run": TimeInZones(0, 60, 0)},
+        ),
+        NEXT_MONDAY: PlannedZones(
+            methodology_id=POLARIZED, methodology_hash=HASH, phase="base", by_sport={}
+        ),
+    }
+    assert len(asked) == 2
+
+
 def test_planned_totals_count_only_the_week_the_plan_generated(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)
@@ -2378,8 +2442,10 @@ def test_planned_totals_count_only_the_week_the_plan_generated(engine: Engine) -
         )
 
         found = planned_totals(session, athlete.id, MONDAY, NEXT_MONDAY)
+        zones = planned_zones(session, athlete.id, MONDAY, NEXT_MONDAY)
 
     assert {monday: total.sessions for monday, total in found.items()} == {MONDAY: 1}
+    assert list(zones) == [MONDAY]
 
 
 def test_planned_totals_are_the_athletes_own(engine: Engine) -> None:

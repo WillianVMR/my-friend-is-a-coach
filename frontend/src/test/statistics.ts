@@ -1,10 +1,17 @@
-import { complianceExample, volumeExample } from './examples'
+import {
+  complianceExample,
+  distributionExample,
+  volumeExample,
+} from './examples'
 
 /** What the Volume section asks as it opens: twelve weeks. */
 export const VOLUME = 'GET /api/v1/stats/volume?weeks=12'
 
 /** What the Sessions done as planned section asks as it opens. */
 export const COMPLIANCE = 'GET /api/v1/stats/compliance?weeks=12'
+
+/** What the Intensity section asks as it opens. */
+export const DISTRIBUTION = 'GET /api/v1/stats/distribution?weeks=12'
 
 /**
  * The sections of a bar a week on Statistics, for a test of anything else that
@@ -13,4 +20,5 @@ export const COMPLIANCE = 'GET /api/v1/stats/compliance?weeks=12'
 export const weekBarsRoutes = {
   [VOLUME]: () => Response.json(volumeExample),
   [COMPLIANCE]: () => Response.json(complianceExample),
+  [DISTRIBUTION]: () => Response.json(distributionExample),
 }
