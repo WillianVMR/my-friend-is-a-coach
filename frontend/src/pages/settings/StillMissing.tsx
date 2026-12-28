@@ -3,9 +3,12 @@ import { Link } from 'react-router'
 import { usePlan } from '../../api/plan'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { frameWords } from '../../layout/frameWords'
+import { useWords } from '../../words/useLanguage'
 import type { PlanningSectionId } from '../planning/sections'
 import { WHERE } from './sections'
 import styles from './settings.module.css'
+import { stillMissingWords } from './stillMissingWords'
 
 /**
  * What is still missing before a week can be generated (spec 4.5): exactly
@@ -19,6 +22,8 @@ import styles from './settings.module.css'
 export function StillMissing() {
   const headingId = useId()
   const asked = usePlan()
+  const words = useWords(stillMissingWords)
+  const { planning } = useWords(frameWords)
 
   if (asked.isSuccess && (!asked.data.athlete || asked.data.next === null)) {
     return null
@@ -27,7 +32,7 @@ export function StillMissing() {
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Before a week can be generated
+        {words.heading}
       </h2>
       {asked.isPending ? (
         <Pending />
@@ -47,9 +52,9 @@ export function StillMissing() {
         </ul>
       ) : (
         <p className={styles.ready}>
-          Everything a week needs is here.{' '}
+          {words.ready}{' '}
           <Link to={`/planning#${'generate' satisfies PlanningSectionId}`}>
-            Generate it on the Planning screen
+            {words.generateOn(planning)}
           </Link>
         </p>
       )}

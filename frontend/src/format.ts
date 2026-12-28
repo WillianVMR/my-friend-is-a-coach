@@ -13,7 +13,7 @@
 import { activityTypeWords } from './activityTypeWords'
 import { wordsNow } from './words/catalog'
 import { formatWords } from './words/formatWords'
-import { inEachLanguage } from './words/intl'
+import { decimalMark, inEachLanguage } from './words/intl'
 import { currentLanguage } from './words/language'
 
 const dayFormat = inEachLanguage(
@@ -50,13 +50,6 @@ const withMinus = (text: string) => text.replace('-', '\u2212')
 
 /** Whether two parts are joined as English joins them, instead of by the language's own pattern. */
 const inEnglish = () => currentLanguage() === 'en'
-
-const decimalMark = inEachLanguage(
-  (locale) =>
-    new Intl.NumberFormat(locale)
-      .formatToParts(0.5)
-      .find((part) => part.type === 'decimal')?.value ?? '.',
-)
 
 /** A number with the digits it has, ungrouped, and the language's decimal mark. */
 const asItIs = (value: number) => String(value).replace('.', decimalMark())
@@ -569,15 +562,10 @@ export function formatHoursAsSent(hours: number): string {
 
 /**
  * A pace the server gives in seconds, written as the athlete writes one:
- * 245 as 4:05, 100.5 as 1:40.5, 600 as 10:00, 50 as 0:50. The same shape as
- * the server's own (`write_pace` in the backend's pace.py), so a value put
- * into a form from here is sent back as text the server reads. The unit,
- * per kilometre or per 100 m, is the caller's to add.
- *
- * So the half second keeps its point in every language for now: Settings puts
- * this text into fields and into a request, and the server does not read a
- * comma. What a field shows and what may be typed into it change together,
- * with the Settings step of the languages (pick P6).
+ * 245 as 4:05, 100.5 as 1:40.5, 600 as 10:00, 50 as 0:50, and in Portuguese
+ * and Spanish 100.5 as 1:40,5. For the screen alone: a request takes
+ * `formatPaceForRequest`. The unit, per kilometre or per 100 m, is the
+ * caller's to add.
  *
  * Formatting only: the seconds are split into minutes and seconds to be
  * shown, and nothing reads a pace from text here (decisions D1 and D2). A
@@ -585,9 +573,23 @@ export function formatHoursAsSent(hours: number): string {
  * as a speed, is written to the nearest half second: 95.24 as 1:35.
  */
 export function formatPace(seconds: number): string {
+  return paceWith(decimalMark(), seconds)
+}
+
+/**
+ * The same pace as a request holds it, with a point in every language: the
+ * shape of the server's own (`write_pace` in the backend's pace.py), which
+ * reads no comma. A field is filled from it by `asTyped` (`words/typed.ts`),
+ * and what stands in the field is sent by `asSent`.
+ */
+export function formatPaceForRequest(seconds: number): string {
+  return paceWith('.', seconds)
+}
+
+function paceWith(mark: string, seconds: number): string {
   const halves = Math.round(seconds * 2)
   const minutes = Math.floor(halves / 120)
   const rest = halves - minutes * 120
   const written = `${minutes}:${String(Math.floor(rest / 2)).padStart(2, '0')}`
-  return rest % 2 === 0 ? written : `${written}.5`
+  return rest % 2 === 0 ? written : `${written}${mark}5`
 }

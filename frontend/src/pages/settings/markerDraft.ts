@@ -5,7 +5,8 @@ import type {
   GoalTestDay,
   MarkerSent,
 } from '../../api/goals'
-import { formatPace } from '../../format'
+import { formatPaceForRequest } from '../../format'
+import { asSent, asTyped } from '../../words/typed'
 import { isPace } from './thresholdWords'
 
 /** What stands in the form of a marker goal: the fields as typed, nothing read into them. */
@@ -53,11 +54,15 @@ export function newMarker(
 }
 
 /**
- * A target as the server gave it, as it stands in a field and is sent back: a
- * pace written by the formatter (1:40.5), watts as their number.
+ * A target as the server gave it, as it stands in a field: a pace as the
+ * athlete types one in the language spoken (1:40.5), watts as their number.
  */
 const targetText = (marker: GoalMarker, target: number | null) =>
-  target === null ? '' : isPace(marker) ? formatPace(target) : String(target)
+  target === null
+    ? ''
+    : isPace(marker)
+      ? asTyped(formatPaceForRequest(target))
+      : String(target)
 
 /** The form for a marker goal as stored, to change it. Its day is the athlete's. */
 export function storedMarker(
@@ -97,7 +102,8 @@ export function withLength(
  * An empty target is no target, and both fields are left out. An FTP's target
  * goes as `target`, the number typed, or 0 when it cannot be read as one, which
  * the server refuses in its sentence rather than taking as no target. A pace
- * goes as `target_pace`, the text typed, which the server reads.
+ * goes as `target_pace`, the text typed, which the server reads, with the
+ * language's decimal mark made the server's.
  */
 export function markerSent(draft: MarkerDraft): MarkerSent {
   const said: MarkerSent = {
@@ -108,7 +114,8 @@ export function markerSent(draft: MarkerDraft): MarkerSent {
   }
   const typed = draft.target.trim()
   if (typed === '') return said
-  if (isPace(draft.marker)) return { ...said, target_pace: draft.target }
+  if (isPace(draft.marker))
+    return { ...said, target_pace: asSent(draft.target) }
   const read = Number(typed)
   return { ...said, target: Number.isFinite(read) ? read : 0 }
 }
@@ -127,6 +134,6 @@ export function markerGivenBack(goal: Goal): MarkerSent {
   }
   if (goal.target === null) return said
   return isPace(marker)
-    ? { ...said, target_pace: formatPace(goal.target) }
+    ? { ...said, target_pace: formatPaceForRequest(goal.target) }
     : { ...said, target: goal.target }
 }

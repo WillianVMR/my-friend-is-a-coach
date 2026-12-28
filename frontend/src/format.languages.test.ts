@@ -167,9 +167,11 @@ const CASES: Case[] = [
   ['formatHoursAsSent', [0], '0 hora', '0 horas'],
 
   ['formatPace', [245], '4:05', '4:05'],
-  // The point stays until typed numbers follow the language too (pick P6).
-  ['formatPace', [100.5], '1:40.5', '1:40.5'],
-  ['formatPace', [9.5], '0:09.5', '0:09.5'],
+  ['formatPace', [100.5], '1:40,5', '1:40,5'],
+  ['formatPace', [9.5], '0:09,5', '0:09,5'],
+  // A request holds one form in every language, with the point.
+  ['formatPaceForRequest', [245], '4:05', '4:05'],
+  ['formatPaceForRequest', [100.5], '1:40.5', '1:40.5'],
 
   // Each kind is in `activityTypeWords.languages.test.ts`.
   ['formatActivityType', ['VirtualRide'], 'Pedal virtual', 'Bici virtual'],

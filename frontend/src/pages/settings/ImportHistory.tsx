@@ -10,10 +10,11 @@ import {
   type Waiting,
 } from '../../api/sync'
 import type { Backfill, Deletions } from '../../api/types'
-import { countOf } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { MissingQuestion } from './MissingQuestion'
 import styles from './settings.module.css'
-import { waits } from './waits'
+import { importWords, syncWords } from './syncWords'
+import { whatWaits } from './waits'
 
 type State =
   | { phase: 'idle' }
@@ -22,7 +23,7 @@ type State =
   | { phase: 'done'; everything: boolean }
   | { phase: 'failed'; error: unknown }
   // Refused because stored activities are missing: the question is open.
-  | { phase: 'asking'; said: string; deletions: Deletions }
+  | { phase: 'asking'; error: ApiError; deletions: Deletions }
   // The question was answered by leaving them: nothing was sent.
   | { phase: 'left' }
 
@@ -40,6 +41,8 @@ export function ImportHistory({
   held: boolean
   onBusy: (busy: boolean) => void
 }) {
+  const words = useWords(importWords)
+  const { fetchingTheRest } = useWords(syncWords)
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
   // What the import answered, until the next one starts.
@@ -98,7 +101,7 @@ export function ImportHistory({
         error instanceof ApiError && error.deletions !== null
           ? {
               phase: 'asking',
-              said: explain(error),
+              error,
               deletions: error.deletions,
             }
           : { phase: 'failed', error },
@@ -113,14 +116,9 @@ export function ImportHistory({
   return (
     <div className={styles.block}>
       <h3 ref={heading} tabIndex={-1} className={styles.subheading}>
-        History
+        {words.heading}
       </h3>
-      <p className={styles.aside}>
-        An import asks Intervals.icu about the last {HISTORY_MONTHS} months
-        again. It brings in what a sync does not reach, and the same history
-        twice changes nothing. It marks nothing as deleted without asking you
-        first.
-      </p>
+      <p className={styles.aside}>{words.about(HISTORY_MONTHS)}</p>
       <div className={styles.sync}>
         <button
           ref={button}
@@ -129,46 +127,42 @@ export function ImportHistory({
           disabled={held || busy || asking}
           onClick={() => void start()}
         >
-          {busy ? 'Importing\u2026' : 'Import history'}
+          {busy ? words.importing : words.start}
         </button>
         {state.phase === 'importing' && (
           <p role="status" className={styles.progress}>
-            Asking Intervals.icu for the last {HISTORY_MONTHS} months.
+            {words.asking(HISTORY_MONTHS)}
           </p>
         )}
         {state.phase === 'finishing' && (
           <p role="status" className={styles.progress}>
-            Fetching what is left.
-            {state.waiting.streams > 0 &&
-              ` ${waits(state.waiting.streams, 'streams')}`}
-            {state.waiting.laps > 0 && ` ${waits(state.waiting.laps, 'laps')}`}
-            {state.waiting.numbers > 0 &&
-              ` ${waits(state.waiting.numbers, 'numbers')}`}
+            {[
+              fetchingTheRest,
+              ...whatWaits(state.waiting).map(({ sentence }) => sentence),
+            ].join(' ')}
           </p>
         )}
         {state.phase === 'done' && (
           <p role="status" className={styles.progress}>
-            {state.everything
-              ? 'Imported.'
-              : 'Imported, but not everything could be finished. Sync now carries on.'}
+            {state.everything ? words.imported : words.notEverything}
           </p>
         )}
         {state.phase === 'left' && (
           <p role="status" className={styles.progress}>
-            Nothing was changed.
+            {words.nothingChanged}
           </p>
         )}
         {state.phase === 'failed' && (
           <p role="alert" className={styles.failure}>
             {state.error instanceof LeftUnfinished
-              ? `Imported, but what was left could not be finished: ${explain(state.error.reason)} Sync now carries on.`
+              ? words.restFailed(explain(state.error.reason))
               : explain(state.error)}
           </p>
         )}
       </div>
       {state.phase === 'asking' && (
         <MissingQuestion
-          said={state.said}
+          said={explain(state.error)}
           deletions={state.deletions}
           held={held}
           onAccept={(gone) => {
@@ -182,14 +176,24 @@ export function ImportHistory({
       )}
       {found && (
         <p role="status" className={styles.note}>
-          {`The history is in: ${countOf(found.activities_created, 'new activity', 'new activities')}, ${found.activities_updated} changed, ${found.activities_unchanged} unchanged${found.activities_deleted > 0 ? `, ${found.activities_deleted} no longer there` : ''}, and ${countOf(found.wellness_created, 'new wellness day', 'new wellness days')}.`}
+          {found.activities_deleted > 0
+            ? words.foundWithGone(
+                found.activities_created,
+                found.activities_updated,
+                found.activities_unchanged,
+                found.activities_deleted,
+                found.wellness_created,
+              )
+            : words.found(
+                found.activities_created,
+                found.activities_updated,
+                found.activities_unchanged,
+                found.wellness_created,
+              )}
         </p>
       )}
       {state.phase === 'finishing' && (
-        <p className={styles.note}>
-          You can leave this page. What is fetched stays, and every sync carries
-          on with what waits.
-        </p>
+        <p className={styles.note}>{words.canLeave}</p>
       )}
     </div>
   )

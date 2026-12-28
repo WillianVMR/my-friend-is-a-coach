@@ -1,5 +1,7 @@
 import { useArrival } from '../components/arrival'
 import { OnThisPage } from '../components/OnThisPage'
+import { frameWords } from '../layout/frameWords'
+import { useWords } from '../words/useLanguage'
 import titles from './Screen.module.css'
 import { AvailabilitySection } from './settings/AvailabilitySection'
 import { CoachSection } from './settings/CoachSection'
@@ -10,12 +12,10 @@ import { IntervalsSection } from './settings/IntervalsSection'
 import { MethodologySection } from './settings/MethodologySection'
 import { PreferencesSection } from './settings/PreferencesSection'
 import { ProfileSection } from './settings/ProfileSection'
-import { SECTIONS } from './settings/sections'
+import { namedSection, SECTIONS } from './settings/sections'
 import styles from './settings/settings.module.css'
 import { StillMissing } from './settings/StillMissing'
 import { ThresholdsSection } from './settings/ThresholdsSection'
-
-const IDS = SECTIONS.map((section) => section.id)
 
 /**
  * What the application is set up with (spec 4.4). So far that is the
@@ -26,11 +26,15 @@ const IDS = SECTIONS.map((section) => section.id)
  * them, what is still missing before a week can be generated.
  */
 export function SettingsPage() {
-  useArrival(IDS)
+  useArrival(SECTIONS)
+  const { settings } = useWords(frameWords)
   return (
     <>
-      <h1 className={titles.title}>Settings</h1>
-      <OnThisPage sections={SECTIONS} className={styles.onThisPage} />
+      <h1 className={titles.title}>{settings}</h1>
+      <OnThisPage
+        sections={SECTIONS.map(namedSection)}
+        className={styles.onThisPage}
+      />
       <StillMissing />
       <IntervalsSection />
       <FilesSection />

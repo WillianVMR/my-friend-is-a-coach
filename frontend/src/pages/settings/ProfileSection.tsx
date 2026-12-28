@@ -13,29 +13,24 @@ import { explain } from '../../api/explain'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { formatFactor } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { planSportWords } from '../planning/planWords'
+import { profileWords } from './profileWords'
 import { useReturnFocus } from './returnFocus'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
 
-/** The sports in the order the server keeps them, and their names. */
-const SPORTS: Record<PracticedSport, string> = {
-  bike: 'Bike',
-  run: 'Run',
-  swim: 'Swim',
-}
-const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
+/** The sports in the order the server keeps them. */
+const SPORT_ORDER = ['bike', 'run', 'swim'] as const
 
 /**
  * The heart-rate weightings to choose from: the two published constants, on
  * equal terms and neither marked, then none (decided by the athlete on
- * 2026-12-07, step 4 of stage 3). The value of a choice is the radio's own
- * text; null is none.
+ * 2026-12-07, step 4 of stage 3). null is none.
  */
-const WEIGHTINGS: { value: HrWeighting | null; label: string }[] = [
-  { value: 1.67, label: '1.67' },
-  { value: 1.92, label: '1.92' },
-  { value: null, label: 'None' },
-]
+const WEIGHTINGS: (HrWeighting | null)[] = [1.67, 1.92, null]
 
 /**
  * The athlete's profile (spec 3.1 and 4.4): the sports practiced and the
@@ -49,6 +44,7 @@ export function ProfileSection() {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = useProfile()
+  const words = useWords(profileWords)
 
   return (
     <section
@@ -57,11 +53,9 @@ export function ProfileSection() {
       className={styles.section}
     >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Profile
+        {sectionName('profile')}
       </h2>
-      <p className={styles.lede}>
-        The sports you practice, and your time zone.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -72,10 +66,7 @@ export function ProfileSection() {
         />
       ) : // An athlete practices one sport at least: none means there is no athlete.
       asked.data.sports.length === 0 ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: the profile
-          belongs to an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <Standing profile={asked.data} heading={heading} />
       )}
@@ -93,6 +84,9 @@ function Standing({
   heading: RefObject<HTMLHeadingElement | null>
 }) {
   const client = useQueryClient()
+  const words = useWords(profileWords)
+  const shared = useWords(settingsWords)
+  const sportNames = useWords(planSportWords)
   const saveButton = useRef<HTMLButtonElement>(null)
   const whyId = useId()
   const weightingId = useId()
@@ -161,7 +155,7 @@ function Standing({
         onSubmit={(event) => void save(event)}
       >
         <fieldset className={`${styles.priorities} ${styles.whole}`}>
-          <legend>Sports you practice</legend>
+          <legend>{words.sports}</legend>
           <div className={styles.choices}>
             {SPORT_ORDER.map((sport) => (
               <label key={sport} className={styles.choice}>
@@ -172,41 +166,40 @@ function Standing({
                   disabled={sending}
                   onChange={(event) => tick(sport, event.target.checked)}
                 />
-                {SPORTS[sport]}
+                {sportNames[sport]}
               </label>
             ))}
           </div>
         </fieldset>
         <p className={`${styles.aside} ${styles.whole}`}>
-          Generate plans the sports ticked here.
+          {words.generatePlans}
         </p>
         <fieldset
           className={`${styles.priorities} ${styles.whole}`}
           aria-describedby={weightingId}
         >
-          <legend>Heart-rate weighting</legend>
+          <legend>{words.weighting}</legend>
           <div className={styles.choices}>
             {WEIGHTINGS.map((one) => (
-              <label key={one.label} className={styles.choice}>
+              <label key={one ?? 'none'} className={styles.choice}>
                 <input
                   type="radio"
                   name="hr_weighting"
-                  value={one.label}
-                  checked={weighting === one.value}
+                  value={one ?? 'none'}
+                  checked={weighting === one}
                   disabled={sending}
                   onChange={() => {
-                    setWeighting(one.value)
+                    setWeighting(one)
                     setDone(false)
                   }}
                 />
-                {one.label}
+                {one === null ? words.noWeighting : formatFactor(one)}
               </label>
             ))}
           </div>
         </fieldset>
         <p id={weightingId} className={`${styles.aside} ${styles.whole}`}>
-          The constant of the heart-rate load (Banister&rsquo;s TRIMP).
-          Heart-rate loads of ours are worked out once it is set.
+          {words.weightingHelp}
         </p>
         <div className={styles.confirmingButtons}>
           <button
@@ -216,10 +209,10 @@ function Standing({
             disabled={sending || none}
             aria-describedby={none ? whyId : undefined}
           >
-            Save
+            {shared.save}
           </button>
           <p id={whyId} aria-live="polite" className={styles.why}>
-            {none ? 'Choose at least one sport.' : null}
+            {none ? words.chooseOne : null}
           </p>
         </div>
         {failure !== null && (
@@ -229,16 +222,14 @@ function Standing({
         )}
       </form>
       <p role="status" className={styles.confirmed}>
-        {done ? 'Saved.' : null}
+        {done ? shared.saved : null}
       </p>
       <div className={styles.block}>
         <Figures
-          label="Your time zone"
-          figures={[{ name: 'Time zone', value: profile.timezone ?? '' }]}
+          label={words.yourTimeZone}
+          figures={[{ name: words.timeZone, value: profile.timezone ?? '' }]}
         />
-        <p className={styles.note}>
-          It comes from Intervals.icu at each sync. Change it there.
-        </p>
+        <p className={styles.note}>{words.timeZoneFrom}</p>
       </div>
     </>
   )

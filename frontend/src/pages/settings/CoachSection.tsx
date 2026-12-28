@@ -3,7 +3,7 @@ import { useCoachStatus, type CoachStatus } from '../../api/coach'
 import { Figures, type Figure } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
 /**
@@ -24,7 +24,7 @@ export function CoachSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        Coach
+        {sectionName('coach')}
       </h2>
       <p className={styles.lede}>
         The coach reads your training and explains it, in the panel the header

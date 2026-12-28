@@ -160,7 +160,11 @@ def timeline(confirmed: Iterable[Confirmed]) -> list[Confirmed]:
     return [last_for_its_day[day] for day in sorted(last_for_its_day, reverse=True)]
 
 
-# Fixed sentences, like those of `check`: they hold no value of the athlete's.
+# Fixed sentences: they hold no value of the athlete's. The first three are `check`'s,
+# beside those it builds from `_WORDS` and `BOUNDS`.
+DAY_STILL_TO_COME = "A threshold cannot hold from a day that is still to come"
+LTHR_NOT_BELOW = "The LTHR has to be below the maximum heart rate that holds on that day"
+MAX_HR_NOT_ABOVE = "The maximum heart rate has to be above the LTHR that holds on that day"
 NOT_A_THRESHOLD = "That sport has no such threshold"
 # Since step A2 of stage 5 the run's threshold pace has an estimate of ours too, and
 # since step A4 the swim's CSS.
@@ -223,11 +227,11 @@ def check(
             raise Refused(f"{words.name} is between {lowest} and {highest} {words.unit}")
         raise Refused(f"{words.name} is between {bounds.lowest} and {bounds.highest} {words.unit}")
     if valid_from > today:
-        raise Refused("A threshold cannot hold from a day that is still to come")
+        raise Refused(DAY_STILL_TO_COME)
     if kind == "lthr" and max_hr is not None and value >= max_hr:
-        raise Refused("The LTHR has to be below the maximum heart rate that holds on that day")
+        raise Refused(LTHR_NOT_BELOW)
     if kind == "max_hr" and lthr is not None and value <= lthr:
-        raise Refused("The maximum heart rate has to be above the LTHR that holds on that day")
+        raise Refused(MAX_HR_NOT_ABOVE)
 
 
 def form_sentence(kind: Kind) -> str:

@@ -56,6 +56,7 @@ from app.ingestion.sync import (
     run_backfill,
     run_sync,
 )
+from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(require_session)])
 
@@ -156,8 +157,8 @@ class Deletions(BaseModel):
 class DeletionsRefused(BaseModel):
     """The 409 of a run that would mark more activities deleted than it may."""
 
-    # The fixed sentence the frontend repeats, with no full stop.
-    detail: str
+    # The sentence the frontend repeats, with no full stop.
+    detail: Sentence
     # What the refusal is about, so that a screen does not go by the sentence.
     code: Literal["deletions"]
     deletions: Deletions
@@ -211,7 +212,9 @@ class SyncStatus(BaseModel):
     configured: bool
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
-    last_error: str | None
+    # Stored in English. The two sentences of ours it may hold are worded as it leaves; the
+    # technical text of a call that failed is in no catalog, so it leaves as it is stored.
+    last_error: Sentence | None
     last_result: LastSync | None
     last_backfill: LastBackfill | None
     streams_pending: int

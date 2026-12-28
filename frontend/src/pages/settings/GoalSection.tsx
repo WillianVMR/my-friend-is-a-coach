@@ -59,7 +59,7 @@ import {
   type MarkerDraft,
 } from './markerDraft'
 import { useReturnFocus } from './returnFocus'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
 /** What an earlier goal is, in words. The server says which. */
@@ -94,7 +94,7 @@ export function GoalSection() {
       className={styles.section}
     >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Goal
+        {sectionName('goal')}
       </h2>
       <p className={styles.lede}>
         What you train for: the events and marker goals you set, or a base when
