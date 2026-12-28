@@ -3,6 +3,7 @@ import type { ThresholdOf } from '../../api/thresholds'
 import { formatDay } from '../../format'
 import { catalog } from '../../words/catalog'
 import { plural } from '../../words/intl'
+import { ridesShowWords } from './whatTrainingShowsWords'
 
 /**
  * The words of the Thresholds section: what holds, a new value, the CSS from
@@ -34,7 +35,7 @@ export const thresholdsSectionWords = catalog({
     /** Of the FTP alone. The link leads to the block of that heading. */
     proposed: (value: string, link: (text: string) => ReactNode) => (
       <>
-        Proposed: {value}. See {link('what your rides show')}.
+        Proposed: {value}. See {link(ridesShowWords.en.headingInLine)}.
       </>
     ),
     /**
@@ -85,7 +86,7 @@ export const thresholdsSectionWords = catalog({
     notSet: 'Sem valor definido',
     proposed: (value, link) => (
       <>
-        Proposto: {value}. Veja {link('o que os pedais mostram')}.
+        Proposto: {value}. Veja {link(ridesShowWords.pt.headingInLine)}.
       </>
     ),
     change: (which) => <>Alterar {which}</>,
@@ -127,7 +128,7 @@ export const thresholdsSectionWords = catalog({
     notSet: 'Sin valor definido',
     proposed: (value, link) => (
       <>
-        Propuesto: {value}. Mira {link('lo que muestran las salidas en bici')}.
+        Propuesto: {value}. Mira {link(ridesShowWords.es.headingInLine)}.
       </>
     ),
     change: (which) => <>Modificar {which}</>,
