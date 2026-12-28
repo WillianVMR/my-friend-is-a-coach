@@ -30,6 +30,15 @@
    */
   --series-1-before: #86b6ef;
   --series-reference: #898781;
+  /*
+   * The three zones of intensity: one hue, light for low to dark for high, since
+   * they are an order. Checked as an ordered ramp on white, and each against the
+   * first three colors and the gray above, so that no zone reads as a sport. The
+   * light step is light for a mark on white: the shares are given as text too.
+   */
+  --zone-low: #e49ad4;
+  --zone-moderate: #b83fa6;
+  --zone-high: #64165a;
 
   --bar-height: 3.5rem;
 
