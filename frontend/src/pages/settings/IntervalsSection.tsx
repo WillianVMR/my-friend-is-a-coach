@@ -12,7 +12,7 @@ import { MissingDays } from './MissingDays'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
-import { waits } from './waits'
+import { whatWaits } from './waits'
 
 /**
  * The connection to Intervals.icu: whether there is one, when data last came
@@ -55,6 +55,11 @@ function Connection({ status }: { status: SyncStatus }) {
   const found = status.last_result
   const stubs = status.strava_stubs
   const emptied = status.garmin_stubs
+  const waiting = whatWaits({
+    streams: status.streams_pending,
+    laps: status.laps_pending,
+    numbers: status.model_pending,
+  })
   // Only one of the two runs at a time: each button is held while the other runs.
   const [syncing, setSyncing] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -174,22 +179,10 @@ function Connection({ status }: { status: SyncStatus }) {
       )}
 
       <ul className={styles.notes}>
-        {status.streams_pending === 0 &&
-        status.laps_pending === 0 &&
-        status.model_pending === 0 ? (
+        {waiting.length === 0 ? (
           <li>Nothing is waiting to be fetched or worked out.</li>
         ) : (
-          <>
-            {status.streams_pending > 0 && (
-              <li>{waits(status.streams_pending, 'streams')}</li>
-            )}
-            {status.laps_pending > 0 && (
-              <li>{waits(status.laps_pending, 'laps')}</li>
-            )}
-            {status.model_pending > 0 && (
-              <li>{waits(status.model_pending, 'numbers')}</li>
-            )}
-          </>
+          waiting.map(({ what, sentence }) => <li key={what}>{sentence}</li>)
         )}
         {status.streams_failed > 0 && (
           <li>

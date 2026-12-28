@@ -8,7 +8,7 @@ import {
   type Waiting,
 } from '../../api/sync'
 import styles from './settings.module.css'
-import { waits } from './waits'
+import { whatWaits } from './waits'
 
 type State =
   | { phase: 'idle' }
@@ -91,11 +91,7 @@ export function SyncNow({
       {state.phase === 'finishing' && (
         <p role="status" className={styles.progress}>
           Fetching what is left.
-          {state.waiting.streams > 0 &&
-            ` ${waits(state.waiting.streams, 'streams')}`}
-          {state.waiting.laps > 0 && ` ${waits(state.waiting.laps, 'laps')}`}
-          {state.waiting.numbers > 0 &&
-            ` ${waits(state.waiting.numbers, 'numbers')}`}
+          {whatWaits(state.waiting).map(({ sentence }) => ` ${sentence}`)}
         </p>
       )}
       {state.phase === 'done' && (
