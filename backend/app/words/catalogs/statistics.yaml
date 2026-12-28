@@ -1,0 +1,12 @@
+# Statistics: why a week, or four, shows no aim beside the time done in the zones.
+
+# app/api/stats_weeks.py; the two of a file that changed or is gone are the Calendar's
+- en: "No plan was generated for this week, so it has no aim."
+  pt: "Nenhum plano foi gerado para esta semana, por isso ela não tem alvo."
+  es: "No se generó ningún plan para esta semana, por eso no tiene objetivo."
+- en: "These four weeks do not share one aim."
+  pt: "Estas quatro semanas não têm um mesmo alvo."
+  es: "Estas cuatro semanas no comparten un mismo objetivo."
+- en: "A plan counts time by the targets of its steps, which may be power, pace or heart rate, so the plan and its aim are shown only beside the view by power and pace."
+  pt: "Um plano conta o tempo pelos alvos das etapas, que podem ser de potência, ritmo ou frequência cardíaca, por isso o plano e o alvo da semana só são mostrados ao lado da visão por potência e ritmo."
+  es: "Un plan cuenta el tiempo por los objetivos de los pasos, que pueden ser de potencia, ritmo o frecuencia cardíaca, por eso el plan y el objetivo de la semana solo se muestran junto a la vista por potencia y ritmo."

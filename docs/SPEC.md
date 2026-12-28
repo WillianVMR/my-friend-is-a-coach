@@ -2930,6 +2930,52 @@ decided by the athlete with the plan of step 5 of stage 3).
     to either end. The axis of hours and the axis of sessions have whole numbers only.
   - Both sections are written in the three languages (D23). Portuguese and Spanish wait to
     be offered until the last step of the languages, as everywhere.
+- Since 2026-12-28 (pull request C of the Statistics lane, 17), a third section with a bar a
+  week, "Intensity", between Volume and Sessions done as planned: the time done in the three
+  zones of 8.1, low, moderate and high. Every number is the server's
+  (`GET /stats/distribution`, 16), worked out when read by the rules of 8.1 ("The time done,
+  read by week") and stored nowhere.
+  - **The controls.** "Counted by" chooses between two ways of counting the same
+    activities, never added together: "Power and pace", which opens first, and "Heart
+    rate". "Sport" offers "All" and each of the server's `sports`, and stands only when
+    there are two or more. "Period" and "Bars" are those of the two sections beside it. A
+    sport chosen in one period and missing from another gives way to All.
+  - **The chart** stacks the shares of the week, low, moderate and high from the baseline
+    up, on an axis from 0% to 100%. A week with nothing counted has no bar. By power and
+    pace, with all sports, two short lines across a bar show where the aim divides it, or
+    one where the two fall together. A bar with too little counted is drawn fainter. The
+    zones have three colors of their own, one hue from light to dark (`--zone-low`,
+    `--zone-moderate` and `--zone-high` in `frontend/src/styles/global.css`), apart from the
+    sports'.
+  - **The week shown, as text.** A line names the week, or "Four weeks to" its last day,
+    and how it is counted: "rides by power", "runs by pace" and "pool swims by their laps",
+    only for the sports there are, or "by heart rate". Then a table of the three zones: Done;
+    Planned, by power and pace alone, when the sports chosen have planned time; Aim and its
+    Range, by power and pace with all sports alone. Then the time counted.
+  - **The sentences under those numbers**, each only when it applies: that nothing was
+    counted this way, or that too little was; what was not counted this way, each reason
+    with its activities and their time; how many of the activities counted were read on a
+    threshold of Intervals.icu; by power and pace with all sports, the server's sentence of
+    why there is no aim; the other sports of the week and their time, "in neither view",
+    with all sports and in "Each week" alone. By heart rate the server's sentence always
+    says why no plan and no aim stand there.
+  - **Under the chart**: what the short lines are, when any is drawn; in "Four weeks", that
+    a bar is the time of the four weeks added up, where Volume's is an average; where Low
+    ends and where High begins, in the view chosen, from the server's own boundaries; and,
+    by power and pace, that what was
+    done is counted second by second, a pool swim lap by lap, while a plan counts a whole
+    step by its target, so the two can differ a little in a week done as planned (R552).
+    The table on request holds the same numbers, newest week first, with the sentences of
+    each week in its last column.
+  - **What is not shown**, by the athlete's second pick (17): no verdict on a zone, nor on
+    a week.
+  - Before the first sync it says what Volume says, alone. With no ride, run or swim in any
+    week read it says "No ride, run or swim in this period." under the choice of period,
+    which stays. With some and nothing counted, it says "Nothing was counted this way in
+    this period." and keeps the controls and the reasons.
+  - It is asked again after a Generate and an applied edit, as the two beside it, and after
+    a threshold is confirmed or the profile saved, as every read under `/stats`. It is
+    written in the three languages, as they are.
 
 How the screen behaves:
 
@@ -4238,7 +4284,10 @@ stand-in, and the reading aids are ours to write: each chart has its figures as 
 beside it, a table of the same numbers, and can be stepped through day by day from
 the keyboard. The price is the chart code itself, which later chart forms reuse.
 Since 2026-12-23 a second chart, `BarChart`, draws one stacked bar a week (4.3), with
-d3-scale and d3-array.
+d3-scale and d3-array. Since 2026-12-28 it takes three options more, each off unless asked:
+`marks`, values at which a short line is drawn across a bar; `faint`, the bars drawn fainter;
+and `highest`, where the values' axis ends, such as 1 for shares of a whole. The caller says in
+words what a mark and a fainter bar mean.
 
 ### 5.3 Repository layout
 
@@ -4920,7 +4969,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row for each athlete, made by the first sync of its account (5.6, 7.2). The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
 | `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved, the language chosen for it (`language`, text: `en`, `pt` or `es`, empty until one is chosen) | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6), but for the key's columns and the language, below. The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here. `language` came with migration 0042 (step 1 of the languages, D23, 2026-12-22), a nullable column with no row changed, which the code before it ignores; the table holds that it is one of the three codes (`ck_account_language`), and only `PUT /language` writes it (16) |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
-| `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold, and nothing reads either yet. Its downgrade drops the two columns, which the pass can work out again from the streams |
+| `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
@@ -6075,8 +6124,9 @@ are defaults the athlete has not reviewed (R9).
 
 **The time done in each zone** (pull request B of the Statistics lane, 2026-12-23, 17). What
 was trained is counted from the recording: the seconds at each value first, which are stored,
-and the zones from them. Nothing reads the two stored times below yet: no route, no screen
-and no load.
+and the zones from them. Since pull request C of the lane (2026-12-28) one route reads the two
+stored times below, `GET /stats/distribution`, by the rules of "The time done, read by week"
+(below). No load reads them.
 
 - **What is stored has no threshold in it.** The pass of 8.9 stores the seconds at each
   whole watt of a ride and at each hundredth of a metre per second of a run
@@ -6114,7 +6164,7 @@ and no load.
   range is that one point. So what is planned and what is done draw the line in one place,
   and no boundary is written there. Power is read against the FTP, speed against the
   threshold speed and a heart rate against the LTHR. Which threshold holds on an activity's
-  day is not decided there.
+  day is not decided there: the read by week says it (below).
 
 **Measured on 2026-12-23**, by the athlete, on the local copy, counts only. The command is
 `python -m app.athlete.zones_check`: read-only, on a database as far behind as migration 0006
@@ -6149,6 +6199,74 @@ more.
   share differed by under 1 point in 43 weeks and by 1 to 2 in 3, the median +0.0. The low
   share was not printed.
 - Whether Intervals.icu's own zone times are in the stored record is in 7.1.
+
+**The time done, read by week** (pull request C of the Statistics lane, 2026-12-28, 17). The
+rules are in `app/adaptation/distribution.py`, pure, and what each activity gives them in
+`app/api/stats_weeks.py`. It is worked out at each read and stored nowhere, so a threshold
+confirmed later moves the zones with no pass. The boundaries are those of the table above, still
+not reviewed (R9, R527).
+
+- **Two views of the same activities, never added together**: by power and pace, and by heart
+  rate. Both take the activities that count (`Activity.counts`) of the bike, the run and the
+  swim. Those of any other sport are in neither, and are answered as a number and their time.
+- **By power and pace**, a ride is read from its time at each power against the FTP, a run from
+  its time at each speed against the threshold pace, and a pool swim from its laps against the
+  CSS. The threshold is the one a load of that day is worked out with (`load_ftp` and
+  `load_pace`, 8.5): the athlete's own as it held on the activity's day, else the one
+  Intervals.icu recorded on the activity.
+- **By heart rate**, each is read from its time at each heart rate against the LTHR of its
+  sport, the athlete's own of the day, else Intervals.icu's on the activity (`zone_lthr` in
+  `app/athlete/load.py`). It stands apart from the choice a heart-rate load makes, because a
+  zone is a share of the LTHR alone, where that load also needs a maximum and the day's
+  resting heart rate (R556).
+- **A stored time is read only when the current formulas made it** (`MODEL_VERSION`). A swim's
+  laps are not the pass's, so they are read at any version.
+- **A pool swim by its laps** (`swim_zone_seconds` in `app/adaptation/intensity.py`). The moving
+  time of each work lap with a distance goes whole to the zone of its pace, asked of `zone_of`
+  as an offset from the CSS. A rest counts nothing, nor does a lap without a distance or a
+  moving time. A lap is a set, so one swum unevenly counts at its average (R555). Only
+  Intervals.icu's pool swims are read this way: the laps of an upload are not, while R457 is
+  open (R554).
+- **What a view leaves out has one reason**, always listed in this order:
+  - `no_recording`: it has no recording and waits for none.
+  - `no_power`: a ride with no time at each power, `no_pace`: a run with none at each speed,
+    and `no_laps`: a swim with no laps to read, which is an open-water swim, an upload whether
+    or not it has laps, or a pool swim whose laps were fetched and are none, or were refused.
+  - `no_heart_rate`: no time at each heart rate.
+  - `no_threshold`: neither the athlete's own that day nor Intervals.icu's.
+  - `not_worked_out`: a sync will still fetch its recording or work it out, by the sync's own
+    two conditions (`why_unread`); or, for a pool swim by power and pace, will still fetch its
+    laps, by the condition of that fetch (`laps_to_fetch`, both in `app/api/stats_weeks.py`,
+    R558).
+  - `nothing_counted`: it was read and gave no time in any zone.
+
+  By power and pace only a swim's laps are asked for, so it is never `no_recording`, and it is
+  `not_worked_out` for its laps alone.
+- **The scopes.** Each view adds up the three sports together, and each alone. A scope says the
+  seconds in each zone, the time counted, the time of all its activities (`duration`, 4.3), how
+  many were counted and how many of those on Intervals.icu's thresholds.
+- **Thin.** A scope is thin when the time counted is under 0.8 of the time of its activities
+  (`THIN_UNDER`), a default no source gives and the athlete has not reviewed (R553). One whose
+  activities have no time is not thin.
+- **What was planned** is the stored seconds in each zone of the sessions that stand in the
+  week's newest plan, by sport (`planned_zones` in `app/planner/store.py`), as the Calendar adds
+  them up (4.1). **The aim** is the week's own plan's: the target, the least and the most of each
+  zone in the week's phase, for the three sports together, while the methodology file the plan
+  was made with is installed with the same hash. A week no plan generated has none, and one
+  whose file changed or is gone has none, for the Calendar's reasons and in its sentences.
+- **The plan and its aim stand beside the view by power and pace alone.** A plan counts time by
+  the targets of its steps, which may be power, pace or heart rate, so it is not a plan by heart
+  rate, and the heart-rate view shows what was done alone.
+- **Nothing is judged** (the athlete's second pick, 17): `shares_against` (11.1) is not asked,
+  and no zone has a verdict.
+- **Four weeks** are a week and the three before it, their activities counted again as one: the
+  shares and whether they are thin are of the sums, never an average of the weeks'. What was
+  planned is that of the generated weeks among them (R564). They have an aim only when all four
+  have one and the four are the same.
+- **Rounding.** The seconds of each zone are answered whole, a half going up, and the time
+  counted is the sum of the three as answered. The shares are worked out before any rounding and
+  answered to 6 decimals, as the ratios of the match (13.1). So a figure of four weeks, or of all
+  sports, can be a second away from the sum of its parts as answered (R559).
 
 ### 8.2 Bike
 
@@ -6509,9 +6627,9 @@ built (8.4).
 - Test times are entered by hand in v1. Detection from pool-swim lap data comes with
   automatic threshold detection in stage 5. Since step A3 of stage 5 (2026-12-18) a
   pool swim's laps are stored (`activity_lap`, 6, 7.2): its sets and its rests as
-  Intervals.icu draws them, a distance sometimes missing. Nothing reads them yet;
-  finding a best 400 m and 200 m in them is step A4. Since step A4 (2026-12-21) they
-  are read for the CSS proposed from laps, below.
+  Intervals.icu draws them, a distance sometimes missing. Since step
+  A4 (2026-12-21) they are read for the CSS proposed from laps, below, and since pull
+  request C of the Statistics lane (2026-12-28) for the time done in the three zones (8.1).
 - Swim prescription and load use pace only. Since step 4 of stage 3 (2026-12-07) a
   swim whose load from pace is not on the athlete's own CSS takes a heart-rate load
   on the swim's own LTHR and maximum heart rate where those hold (8.5).
@@ -7349,7 +7467,7 @@ below).
   written only where it differs and emptied where there is nothing to work it out from; the
   pass reads the speed channel for it. A change to either, the two windows included, raises
   the version. The version is 7 since then, so every activity with streams is due again
-  once more, though nothing reads the two times yet (R523).
+  once more (R523). Nothing read the two times until pull request C of the lane (8.1).
   - After such a change the activities are recomputed a batch at a time, by the
     scheduled sync or by Sync now. Until an activity's turn comes, its load of
     the older version is not used and Intervals.icu's stands in (see "Which load"
@@ -13780,7 +13898,10 @@ The same checks run on real plans and on completed training. The Calendar week s
 and the Statistics screen show actual distribution against target, so the athlete sees
 whether the executed training, not only the plan, followed the methodology.
 Since step 12 of stage 2 the Calendar's week shows the planned distribution against
-the target (4.1); the executed one is not shown against it yet.
+the target (4.1); the executed one is not shown there yet. Since 2026-12-28 Statistics shows the
+executed one beside the planned one and the aim of the week's own plan (4.3, 8.1). It is shown and
+not judged, by the athlete's pick (17): `W-DIST` and the other checks run on plans alone, because
+a plan counts a whole step by its target and what was done is counted second by second.
 
 ---
 
@@ -18381,8 +18502,8 @@ no catalog holds leaves in English whatever the header asks.
 The `detail` of an `HTTPException` is worded whatever route raises it, once a catalog holds
 its sentence. A sentence inside an answer is worded only where its field is
 typed `Sentence`. Twelve fields are since step 3 of the languages, thirteen more since
-step 4, one more since step 5, one more since step P1 of the page of an activity, and sixteen
-more since step 6, 43 in all (17):
+step 4, one more since step 5, one more since step P1 of the page of an activity, sixteen more
+since step 6, and three more since pull request C of the Statistics lane, 46 in all (17):
 
 | Field | Module | Answered by |
 |---|---|---|
@@ -18405,6 +18526,7 @@ more since step 6, 43 in all (17):
 | `PlanningNothing.sentence`, `PlanningNext.sentence` (step 6) | `api/adaptation.py` | `GET /adaptation/planning` |
 | `ChangeEntry.why`, `ChangeEntry.refused`, `WeekHistory.refused` (step 6) | `api/changes.py` | `GET /changes` |
 | `EditOptions.refused` (step 6) | `api/commands.py` | `GET /commands/options` |
+| `Distribution.heart_rate_no_aim`, `NoAim.sentence`, `FourWeeksNoAim.sentence` (pull request C of the Statistics lane) | `api/stats_weeks.py` | `GET /stats/distribution` |
 
 A conversation of the coach is `POST /coach/conversations` and
 `GET /coach/conversations/{id}`. Readiness, a target not shown and a session's reason are
@@ -18508,7 +18630,7 @@ error." A test over the application's own catalogs holds it
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution` and `/stats/wellness` (neither built), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness` (not built), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
@@ -18779,6 +18901,44 @@ empty then, oldest first, each with
 
 A session counts in the week of its own day, and an activity in the week of its day, though
 the other half of the pair may be in the week beside.
+
+**`GET /stats/distribution`** (2026-12-28, pull request C of the Statistics lane, 17; 4.3, 8.1)
+takes `weeks` as `GET /stats/volume` does and answers the same weeks:
+
+- `today`, null before the first sync;
+- `sports`, those of `bike`, `run` and `swim`, in that order, with an activity in any week read,
+  the three weeks before the first one answered included;
+- `boundaries`, where the zones meet (8.1), for the screen to say: `ftp_low_up_to`,
+  `ftp_moderate_up_to`, `pace_low_up_to`, `pace_moderate_up_to`, `lthr_low_under`,
+  `lthr_moderate_under`, `css_low_above_seconds` and `css_high_under_seconds`;
+- `heart_rate_no_aim`, the sentence of why no plan and no aim stand beside the view by heart
+  rate: "A plan counts time by the targets of its steps, which may be power, pace or heart rate,
+  so the plan and its aim are shown only beside the view by power and pace.";
+- `weeks`, oldest first, each with `first_day`, `last_day` and `under_way`, as above, and
+  - `other`, the `activities` and `seconds` of the sports in neither view;
+  - `power_pace` and `heart_rate`, the two views, each with its `scopes`: `all`, then each of
+    `sports`, zeros included. A scope has `low`, `moderate` and `high`, whole seconds;
+    `counted_seconds`, their sum; `of_seconds`, the time of all its activities; `shares` of the
+    three zones, null when nothing was counted; `activities`, how many were counted;
+    `on_intervals`, those of them on Intervals.icu's thresholds; `left_out`, each `reason` (8.1)
+    that left one out, with its `activities` and `seconds`; and `thin`;
+  - `planned`, the planned seconds in the zones by scope, with their sum and shares. Only a
+    scope with planned time is there, a sport that is not in `sports` included, and it is empty
+    when there is none;
+  - `aim`, the `target`, `min` and `max` of each zone and `marks`, the low target and the low
+    and moderate ones added up; or null, with `no_aim`, its `case` and `sentence`: `no_plan`, "No
+    plan was generated for this week, so it has no aim.", or `changed` or `gone`, with the
+    Calendar's two sentences (`NO_TARGET`). Exactly one of `aim` and `no_aim` is null;
+  - `four_weeks`, of that week and the three before it: `power_pace`, `heart_rate`, `planned`,
+    and `aim`, or `no_aim` with the case `not_one_aim` and "These four weeks do not share one
+    aim."
+
+Before the first sync `sports` and `weeks` are empty, and the boundaries and the sentence are
+there. It works for the session's athlete, writes nothing, and takes 7 queries for a year as for
+a week, besides the session's own: the thresholds of each sport, the laps, the activities, the
+plans, and their weeks with the sessions (6 when no week read was generated). `of_seconds` of
+`all` and the seconds of `other` add up to the week's `seconds` of `GET /stats/volume`, which a
+test holds.
 
 **`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
 `timezone`, the time zone the last sync copied from Intervals.icu's profile, and
@@ -27468,7 +27628,7 @@ It has four pull requests:
 - **C.** The intensity on the screen, beside the methodology's aim.
 - **D.** The recovery signals: HRV, resting heart rate and sleep over time.
 
-C and D are not built.
+D is not built.
 
 **Decided by the athlete** with the plan, seven picks:
 
@@ -27525,7 +27685,8 @@ stores the intensity's numbers and shows none of them:
   stream check's own rule, which the time at each power reads too.
 - **The time at each power and at each speed:** `app/athlete/zone_time.py`, pure.
 - **The seconds in each zone:** `app/adaptation/intensity.py`, pure, which asks `zone_of` in
-  `app/planner/zones.py` and writes no boundary. Only the measuring command calls it so far.
+  `app/planner/zones.py` and writes no boundary. Only the measuring command called it until pull
+  request C.
 - **The measuring command:** `app/athlete/zones_check.py`, `python -m app.athlete.zones_check`,
   read-only, counts only, run by a person.
 - **The two columns:** `activity.power_time` and `activity.speed_time`, migration 0046, empty
@@ -27559,6 +27720,60 @@ of the migrations and of `tests/words`, 1,296 passed, the same with no database 
 ruff, format and mypy (748 source files); the whole suite was not run again on it. No file of the
 frontend changed, so none of its checks ran here. Not run: the real-call check of the coach,
 since no tool, schema or prompt changed.
+
+**Pull request C** was built on 2026-12-28 on `statistics/intensity` (4.3, 8.1, 11.4, 16). It
+shows the time done in the three zones on Statistics:
+
+- **The rules of a week:** `app/adaptation/distribution.py`, pure: the two views, what each
+  leaves out and why, a thin week, the planned time, the aim and four weeks.
+- **The zones of a pool swim's laps:** `swim_zone_seconds` in `app/adaptation/intensity.py`,
+  pure, which asks `zone_of` as its neighbors do.
+- **Whose LTHR a zone is read against:** `zone_lthr` in `app/athlete/load.py`.
+- **What was planned in each zone:** `planned_zones` in `app/planner/store.py`, two queries
+  whatever the period.
+- **The route:** `GET /stats/distribution` in `app/api/stats_weeks.py`, the third there. Its
+  three sentences are in a new catalog, `statistics.yaml`, and `frontend/mock/words.json`, exported
+  again, has 302 entries with step 6 of the languages merged in.
+- **The screen:** `IntensitySection.tsx` and `distributionWords.ts` in `src/pages/statistics`, in
+  the three languages; three options of `BarChart` (5.2); and the zones' three colors.
+- **The mock** answers the route with an invented year, the last ten weeks generated, as it
+  answers the two beside it. By heart rate and by power and pace together it holds every reason,
+  two thin weeks and one with nothing counted by power and pace, one thin by heart rate, a week
+  whose file has changed, and four weeks with one aim and with none in common.
+
+**Decided by the checker** while it was built:
+
+- **The laps of an uploaded swim are not read for the zones**, since R457 is open. An uploaded
+  pool swim is `no_laps`.
+- **An activity with no recording to wait for is told apart** from one a sync will still get to:
+  `no_recording` and `not_worked_out`. A pool swim whose laps a sync will still fetch is
+  `not_worked_out` too, and not `no_laps`.
+- **Why the plan is not beside the view by heart rate** is that a plan counts time by its steps'
+  targets, which may be power, pace or heart rate. The plan of the lane gave another reason, that
+  heart rate reads less hard time, and it was dropped: in the measurement of 2026-12-23 the high
+  share of the rides by heart rate was under 1 point from that by power in 43 of 46 weeks, and
+  from 1 to 2 in the other 3 (8.1).
+- **The colors of the zones** are one hue from light to dark, checked with a palette validator
+  against the page and against the sports' colors. A violet ramp and two pinker ones were tried
+  and failed it.
+
+No migration, no pass, no new dependency. The coach reads none of it, and no tool changed. Risks
+R552 to R566.
+
+Checked on 2026-12-28, by the checker's own runs. Task by task: each diff read whole, the tests
+of the files touched, ruff, format, mypy, and on the frontend its tests, lint, format and type
+check. On `6c43433e`, with `main` up to pull request 123 merged in: the whole backend suite,
+13,232 passed, and its database-free part with no database reachable, 9,205 passed, on
+PostgreSQL 18; ruff, format and mypy (757 source files); the frontend's 2,508 tests, lint,
+format, type check and build. The checker looked at the section in the mock at desktop width in
+English and at phone width in Portuguese and English, by power and pace and by heart rate; the
+table, a sport alone, 26 weeks and a week with nothing counted were not looked at, and tests hold
+them. Step 6 of the languages (pull request 124) merged as this one was opened, and `main` was
+merged in again: on that head (`9b2e9a4e`) the checker ran the tests of the backend files this
+change touches and `tests/words`, 1,374 passed, the same with no database reachable, ruff, format
+and mypy (761 source files), and the frontend's 2,598 tests, lint, format, type check and build;
+the whole backend suite was not run again on it. Not run: any command against real training,
+and the real-call check of the coach, since no tool, schema or prompt changed.
 
 ### The page of an activity
 
@@ -28037,7 +28252,7 @@ planned session.
 | R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words. In Portuguese and Spanish such an old sentence of a report stays English (R540) |
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
 | R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen, step 3 with its fifty-six, step 4 with its seventy-six, step 5 with its seventy-nine and step 6 with its sixty-eight (17). A sentence no list holds is still not seen |
-| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. Forty-three fields have the type since step 6 of the languages, none with a default text (16) |
+| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. Forty-six fields have the type since step 6 of the languages and pull request C of the Statistics lane, none with a default text (16) |
 | R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Open: both are settled with the step that makes typed numbers follow the language, the one of Settings. Until the other languages are switched on only the mock shows them |
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
 | R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
@@ -28117,7 +28332,7 @@ planned session.
 | R524 | The sync reads whole rows of `activity`, so it now loads two more packed columns with each activity it compares, though it uses neither (6, 7.2, pull request B of the Statistics lane) | A sync over a long window, the history import above all, takes more memory and time | Open. The cost was not measured |
 | R525 | `zones_check` reads the thresholds Intervals.icu recorded on each activity, not the athlete's own (8.1, pull request B of the Statistics lane) | The shares behind its counts are not the ones the screen will show, and on other thresholds the ways of counting may differ by more or less | Left as it is: the ways are compared on the same threshold, and a copy far behind has no table of the athlete's |
 | R526 | A speed exactly on half a hundredth of a metre per second goes where floating point leaves the division, up or one item below (`time_at_speed`, 8.1, pull request B of the Statistics lane) | Such a sample's seconds may lie 0.01 m/s from where they would on paper | Left as it is: the function says so |
-| R527 | The zone boundaries of 8.1 are defaults the athlete has not reviewed (R9), and with pull request C of the Statistics lane they will carry a chart of what was done | A chart can show a week as easier or harder than it was, on lines nobody has reviewed | Open. The stored times hold no boundary, so a change needs no recording read again; it moves the planned counting too, since both ask `zone_of` |
+| R527 | The zone boundaries of 8.1 are defaults the athlete has not reviewed (R9), and since pull request C of the Statistics lane they carry a chart of what was done (4.3) | A chart can show a week as easier or harder than it was, on lines nobody has reviewed | Open. The stored times hold no boundary, so a change needs no recording read again; it moves the planned counting too, since both ask `zone_of` |
 | R528 | Intervals.icu's own zone times are in the stored record of most activities (7.1) and were not compared with ours (pull request B of the Statistics lane) | A fault in our counting that theirs would show goes unseen | Open. A comparison would first have to say whose boundaries each side counts by |
 | R529 | An average of 30 seconds blurs repeats as short as that, 30 seconds hard and 15 easy, say (8.1, pull request B of the Statistics lane) | The high time of such a session is counted lower than it was ridden, or its easy time as harder | Left as it is with the 30 seconds. The measurement compared whole weeks, and no session by itself |
 | R530 | The heart rate at the end of a repeat, the mean of its last 30 seconds, and the 4 minutes from which a rise is given rest on no study (13.1, step P2 of the page of an activity) | A rise may be shown for a repeat too short for the heart to have settled, or withheld from one long enough | Accepted by the athlete with the plan on 2026-12-23 (picks 2 and 1). The rise is given and not judged (pick 4), and nothing reads it. Each is one constant in `app/adaptation/repeats.py` |
@@ -28142,3 +28357,18 @@ planned session.
 | R549 | A date inside a sentence is written by the formatter: "1 de dez." in Portuguese, where Brazil expects "1º de dez."; "martes, 1 dic" in Spanish, with a comma inside the sentence; and a range of days that puts a dash after "de" or "del" (step 6 of the languages) | It reads as a small fault, on every screen and not only on Planning | Open: a question of `docs/glossary.md`, section 4. A mend belongs to the formatter and would reach every screen |
 | R550 | The weekly report's load line shows no percentage when the load is unknown or the week has no target, in any language, where the old code could have put one (4.2, step 6 of the languages) | If the server one day sends a ratio in one of those cases, the screen leaves it out | Accepted: the server's ratio is null in each of them today (`app/adaptation/weekly.py`), so English reads as before |
 | R551 | Spanish has no reader still (R443), and the athlete had read neither the Portuguese of step 6 of the languages nor that of step 5 when step 6 was pushed (R512, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step |
+| R552 | On Intensity what was done and what was planned are counted by different rules (4.3, 8.1, pull request C of the Statistics lane). Done is counted second by second, a pool swim lap by lap; a plan counts a whole step in the zone of its target's middle | A week done as planned can show other shares than its plan, and stand outside the aim's range though the plan stood inside it | Accepted: the screen says so under the chart, and nothing is judged (the athlete's second pick, 17) |
+| R553 | A week is thin under 0.8 of its time counted (`THIN_UNDER`, 8.1, pull request C of the Statistics lane), a number from no source that the athlete has not reviewed. The two times are measured by different rules: the time counted from the recording, or from a pool swim's work laps alone, against the moving time, which may hold a swim's rests | A week can be marked as one to rely on, or not, on the wrong side of the line; a pool swim with long rests in its moving time can be thin with every lap read | Open: a default, for the athlete to review after real weeks |
+| R554 | The laps of an uploaded pool swim are not read for the zones, since how a file's laps are timed is not settled (R457, 8.1, pull request C of the Statistics lane) | An upload's swim is left out by power and pace, as one with no laps, though they are stored | Open with R457: the read takes only Intervals.icu's laps, and whoever settles R457 looks at it again |
+| R555 | A pool swim's lap is a set, not a length, and its whole moving time goes to the zone of its average pace (8.1, pull request C of the Statistics lane) | A set that begins hard and ends easy, or the reverse, counts in one zone, so the high time of a swim may be read low | Left as it is: Intervals.icu gives the sets alone (7.2). The screen says a pool swim is counted lap by lap |
+| R556 | The LTHR a zone is read against is chosen by `zone_lthr`, apart from the heart rates of a heart-rate load (8.1, 8.5, pull request C of the Statistics lane) | An activity can be counted by heart rate and have no heart-rate load of ours, or be read on the athlete's own LTHR while its load is on Intervals.icu's | By design: a zone needs no maximum and no resting heart rate. A test holds which LTHR is chosen |
+| R557 | `GET /stats/distribution` loads up to three packed times of every activity that counts of the weeks asked and the three before them, 55 weeks at the most, and unpacks them inside the request (16, pull request C of the Statistics lane) | On the server the longest period may answer slowly, and each opening costs the same again | Open. Not measured on the server's size. The section opens on 12 weeks and waits by itself |
+| R558 | `why_unread` in `app/api/stats_weeks.py` says in Python what the sync's two conditions, `streams.to_fetch` and `compute.to_compute`, say in SQL, and `laps_to_fetch` beside it what the laps' fetch, `laps.to_fetch`, does (8.1, pull request C of the Statistics lane) | If one changes alone, the screen says that an activity is not worked out yet when nothing will work it out, or the reverse | A test for each holds the two sides equal on every mix of the columns they read. Change both sides |
+| R559 | Seconds are rounded where the answer is made, so a figure of four weeks can be a second away from its four weeks as answered, and one of all sports from its sports (8.1, pull request C of the Statistics lane) | Whoever adds up the numbers of an answer may find a second too many or too few | Left as it is: each is right by itself, and the screen adds none |
+| R560 | The Portuguese and Spanish of Intensity, and of the three sentences of its route, were not read by the athlete before they were built, and Spanish has no reader (R443, pull request C of the Statistics lane) | Wrong or odd words on the section once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics. Nothing an athlete sees: only English is offered until the last step |
+| R561 | The color of the low zone is light, 2.1 to 1 against the white the chart is drawn on (`--zone-low`, pull request C of the Statistics lane) | The largest part of most bars is the hardest to see for some eyes | Accepted, since a ramp from light to dark says the order of the zones: the shares stand as text beside the chart and in its table |
+| R562 | The mock shows no week whose methodology file is gone, only one whose file has changed (17, pull request C of the Statistics lane) | The sentence of a file gone was not looked at in this section | Left as it is: it is the Calendar's sentence, shown in the same place as that of a changed file, and a test of the route holds the case |
+| R563 | Some words of Intensity say less than there is to say (4.3, 8.1, pull request C of the Statistics lane). "With no laps to read" is said alike of an open-water swim, of an upload whose laps are stored and not read (R554) and of a pool swim whose laps Intervals.icu refused; "with no power recorded" also of a ride whose recorded power was not measured (D3); and "with no recording" also of an activity whose recording Intervals.icu refused. The line of where High begins writes the CSS's boundary as the server gives it, "faster than CSS + 0 s per 100 m" | The athlete may look for a fault in the wrong place, and the line reads stiffly | Open, a matter of wording. The activity is left out either way, and what a sync will still bring is told apart as not worked out yet |
+| R564 | Of four weeks, what was done is of all four and what was planned only of the generated weeks among them (8.1, pull request C of the Statistics lane) | Where a plan began less than four weeks before, the two rows are not of the same weeks, and nothing on the screen says so | Open. The four then share no aim, and the sentence of it is shown |
+| R565 | The week under way sets the days done so far beside the plan of the whole week (4.3, pull request C of the Statistics lane) | Before the hard sessions of a week the bar reads easier than the plan, and after them harder, until the week is over | Accepted: the week is marked "(under way)", and nothing is judged |
+| R566 | An aim is shown only while the plan's methodology file is installed with the same hash (8.1, pull request C of the Statistics lane) | Any change to a shipped file takes the aim off every past week planned with it, for good | By design, the Calendar's rule (4.1): the week says why. The planned time stays, since it is stored with the sessions |

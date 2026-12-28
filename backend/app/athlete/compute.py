@@ -166,7 +166,7 @@ def _compute(session: Session, activity: Activity) -> None:
     Every activity gets its flags, and its time at each heart rate when it has
     a heart-rate stream, and a run outdoors its grade factor. A ride with
     measured power gets its time at each power, and a run its time at each
-    speed, which nothing reads yet. The power
+    speed, which the time in the zones is read from. The power
     numbers, normalized power and the curve, are a trainer ride's; on any
     other activity they are cleared. The load follows from them at the loads
     rebuild; it does not read the grade factor yet. A run outdoors gets its best

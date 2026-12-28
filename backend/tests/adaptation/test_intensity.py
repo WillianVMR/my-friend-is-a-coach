@@ -8,10 +8,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.adaptation.intensity import (
+    Lap,
     ZoneSeconds,
     heart_zone_seconds,
     power_zone_seconds,
     speed_zone_seconds,
+    swim_zone_seconds,
 )
 from app.planner.zones import Zone, zone_of
 
@@ -87,6 +89,71 @@ def test_a_heart_rate_lands_where_a_planned_step_at_it_does(beats: int, zone: Zo
 
     assert heart_zone_seconds(only(beats), 160.0) == in_zone(zone)
     assert zone_of("lthr", (fraction, fraction)) == zone
+
+
+@pytest.mark.parametrize(
+    ("pace", "zone"),
+    [
+        (107.0, "low"),
+        (106.5, "low"),
+        # CSS + 6 s, included in moderate.
+        (106.0, "moderate"),
+        (105.5, "moderate"),
+        # The CSS itself, included in moderate.
+        (100.0, "moderate"),
+        (99.5, "high"),
+    ],
+)
+def test_a_lap_lands_where_a_planned_swim_step_at_its_pace_does(pace: float, zone: Zone) -> None:
+    # 1:40 per 100 m, and a lap of 400 m.
+    seconds = 4 * pace
+
+    assert swim_zone_seconds([Lap("work", 400.0, seconds)], 100.0) == ZoneSeconds(
+        **({"low": 0.0, "moderate": 0.0, "high": 0.0} | {zone: seconds})
+    )
+    assert zone_of("css", (pace - 100, pace - 100)) == zone
+
+
+# --- laps ---------------------------------------------------------------------------------------
+
+
+def test_the_laps_of_a_swim_are_added_up_and_its_rests_count_nothing() -> None:
+    laps = [
+        Lap("work", 400.0, 440.0),  # 1:50, low
+        Lap("recovery", 0.0, 30.0),
+        Lap("work", 200.0, 206.5),  # 1:43.25, moderate
+        Lap("recovery", 25.0, 40.0),
+        Lap("other", 100.0, 90.0),
+        Lap("work", 50.0, 45.0),  # 1:30, high
+        Lap("work", 100.0, 110.0),  # 1:50, low
+    ]
+
+    assert swim_zone_seconds(laps, 100.0) == ZoneSeconds(low=550.0, moderate=206.5, high=45.0)
+
+
+@pytest.mark.parametrize(
+    ("distance_m", "moving_seconds"),
+    [
+        (None, 60.0),
+        (0.0, 60.0),
+        (-50.0, 60.0),
+        (math.nan, 60.0),
+        (100.0, None),
+        (100.0, 0.0),
+        (100.0, -1.0),
+        (100.0, math.inf),
+    ],
+)
+def test_a_lap_without_a_distance_and_a_time_counts_nothing(
+    distance_m: float | None, moving_seconds: float | None
+) -> None:
+    assert swim_zone_seconds([Lap("work", distance_m, moving_seconds)], 100.0).total == 0
+
+
+@pytest.mark.parametrize("css", [0.0, -1.0, math.nan, math.inf])
+def test_a_css_that_is_none_is_refused(css: float) -> None:
+    with pytest.raises(ValueError, match="threshold"):
+        swim_zone_seconds([], css)
 
 
 # --- the sums ----------------------------------------------------------------------------------
@@ -170,3 +237,19 @@ def test_a_higher_lthr_moves_no_time_to_a_higher_zone(
     time_at: list[float], lthr: int, more: int
 ) -> None:
     assert no_higher(heart_zone_seconds(time_at, lthr + more), heart_zone_seconds(time_at, lthr))
+
+
+@given(
+    st.lists(st.tuples(st.integers(1, 60), st.integers(80, 300)), max_size=12),
+    st.integers(60, 180),
+    st.integers(0, 60),
+)
+def test_a_faster_css_moves_no_lap_to_a_higher_zone_and_the_laps_add_up(
+    swum: list[tuple[int, int]], css: int, faster: int
+) -> None:
+    """Laps of 25 m to 1,500 m, each at a pace of halves of a second per 100 m."""
+    laps = [Lap("work", 25.0 * lengths, 0.25 * lengths * pace / 2) for lengths, pace in swum]
+    before = swim_zone_seconds(laps, css + faster)
+
+    assert before.total == sum(lap.moving_seconds or 0 for lap in laps)
+    assert no_higher(swim_zone_seconds(laps, css), before)

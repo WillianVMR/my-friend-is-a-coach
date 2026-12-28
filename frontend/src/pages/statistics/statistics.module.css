@@ -53,12 +53,20 @@
   min-height: 14.5rem;
 }
 
-.week p {
+/* The same for the time in the zones, whose sentences are longer. */
+.intensity {
+  max-width: 44rem;
+  min-height: 26rem;
+}
+
+.week p,
+.intensity p {
   margin: 0 0 0.5rem;
   font-weight: 600;
 }
 
-.week .soft {
+.week .soft,
+.intensity .soft {
   margin: 0.375rem 0 0;
   font-weight: 400;
   font-size: 0.875rem;
@@ -249,6 +257,17 @@
   font-weight: 600;
 }
 
+/* Three zones beside a name in any language, on a phone too. */
+.intensity .sides th,
+.intensity .sides td {
+  padding-right: 0.375rem;
+}
+
+.intensity .sides th:last-child,
+.intensity .sides td:last-child {
+  padding-right: 0;
+}
+
 .key {
   display: inline-block;
   width: 0.875rem;
@@ -320,6 +339,11 @@
   white-space: normal;
 }
 
+/* Sentences in a cell: wide enough to keep a row of numbers low. */
+.table td.notes {
+  min-width: 20rem;
+}
+
 .table a {
   color: var(--lane);
   font-weight: 600;
@@ -332,6 +356,15 @@
 @media (min-width: 48rem) {
   .week {
     min-height: 6.5rem;
+  }
+
+  .intensity {
+    min-height: 18rem;
+  }
+
+  .intensity .sides th:not(:last-child),
+  .intensity .sides td:not(:last-child) {
+    padding-right: 1.5rem;
   }
 
   .section {

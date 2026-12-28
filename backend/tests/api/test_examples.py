@@ -130,6 +130,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
     "stats-volume.json": stats_weeks.Volume,
     "stats-compliance.json": stats_weeks.Compliance,
+    "stats-distribution.json": stats_weeks.Distribution,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
@@ -288,6 +289,32 @@ def test_the_recordings_example_has_the_work_its_own_points_hold() -> None:
     ]
     assert drawn["work"]["hr_end_seconds"] == HR_END_SECONDS
     assert drawn["work"]["hr_rise_min_seconds"] == HR_RISE_MIN_SECONDS
+
+
+def test_the_distributions_example_adds_up() -> None:
+    """The zones to the time counted, the sports to all three together, and the shares."""
+    example = json.loads((_examples() / "stats-distribution.json").read_text())
+    names = ("low", "moderate", "high", "counted_seconds", "of_seconds", "activities")
+
+    for week in example["weeks"]:
+        assert (week["aim"] is None) != (week["no_aim"] is None)
+        for held in (week, week["four_weeks"]):
+            for view in (held["power_pace"], held["heart_rate"]):
+                every, *sports = view["scopes"]
+                assert [one["scope"] for one in sports] == example["sports"]
+                assert {name: every[name] for name in names} == {
+                    name: sum(one[name] for one in sports) for name in names
+                }
+                for one in view["scopes"]:
+                    counted = one["low"] + one["moderate"] + one["high"]
+                    assert one["counted_seconds"] == counted
+                    assert (one["shares"] is None) == (counted == 0)
+                    assert one["shares"] is None or one["shares"] == {
+                        zone: round(one[zone] / counted, 6) for zone in ("low", "moderate", "high")
+                    }
+            assert held["planned"] == [] or held["planned"][0]["seconds"] == sum(
+                one["seconds"] for one in held["planned"][1:]
+            )
 
 
 @pytest.mark.parametrize(

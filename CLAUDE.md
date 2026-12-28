@@ -299,7 +299,7 @@ both sides on every push.
 - The time at each power and at each speed (`app/athlete/zone_time.py`, spec 8.1) is stored
   by the same pass: `activity.power_time` for a ride with measured power, at any recording
   rate, and `activity.speed_time` for a run with a speed stream, packed by `encode_samples`.
-  Nothing reads the two columns yet.
+  `GET /stats/distribution` reads the two columns, and nothing else does; no load reads them.
   - Which seconds of a recording count is `heart.counted_seconds` alone, for these two and
     the time at each heart rate.
   - No threshold is stored in them. The zones are worked out when read, by
@@ -2240,8 +2240,9 @@ both sides on every push.
   only once their group is first opened (`src/pages/statistics/DataChecks.tsx`),
   since one of them asks Intervals.icu. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
-- Statistics' two sections of a bar a week (spec 4.3, 16) read `GET /stats/volume` and
-  `GET /stats/compliance` (`app/api/stats_weeks.py`), which write nothing and store nothing.
+- Statistics' three sections of a bar a week (spec 4.3, 16) read `GET /stats/volume`,
+  `GET /stats/distribution` (Intensity) and `GET /stats/compliance`
+  (`app/api/stats_weeks.py`), which write nothing and store nothing.
   - The weeks answered end with the week of the athlete's today (`weeks_ending`), and three
     more are read for the four-week figures (`FOUR` in `app/athlete/volume.py`). The
     frontend asks for a number of weeks and works out no week and no sum.
@@ -2251,12 +2252,27 @@ both sides on every push.
   - `app/adaptation/compliance.py` is pure and judges nothing: it counts `SessionMatch.kind`.
     Change a class in `matching.py`, never there. The share is done as planned over those
     judged, and an exceeded session is not done as planned (the athlete, 2026-12-23).
-  - The two sections share `weeksWords.ts`; the names of the classes are
-    `matchingWords.ts`'s, as on the Calendar.
-  - `askBesideThePlanAgain` asks both again, since a change of the plan changes both.
-  - A test that opens Statistics answers both routes with `weekBarsRoutes`
+  - `app/adaptation/distribution.py` is pure (spec 8.1, "The time done, read by week"). Its two
+    views, by power and pace and by heart rate, are never added together, and nothing is
+    judged: do not ask `shares_against` for what was done without the athlete's decision.
+    Change where a zone lies in `app/planner/zones.py`, never there.
+  - A time in the zones is read against `load_ftp`'s, `load_pace`'s or `zone_lthr`'s threshold,
+    and a stored time only at the current `MODEL_VERSION`. A pool swim is read from its laps, at
+    any version, and an upload's laps are not read (R457).
+  - `why_unread` repeats the sync's two conditions (`streams.to_fetch`, `compute.to_compute`),
+    and `laps_to_fetch` the laps' (`laps.to_fetch`): change both sides; a test for each holds
+    them equal.
+  - A week's aim follows the Calendar's rule and its sentences (`NO_TARGET`), beside the view by
+    power and pace with all sports alone. Four weeks have one only when all four share it.
+    `THIN_UNDER` is unreviewed (R553).
+  - The three sections share `weeksWords.ts`; the names of the classes are
+    `matchingWords.ts`'s and those of the zones `intensityWords.ts`'s, as on the Calendar.
+  - `askBesideThePlanAgain` asks the three again, since a change of the plan changes them all.
+  - A test that opens Statistics answers the three routes with `weekBarsRoutes`
     (`src/test/statistics.ts`). The mock answers them with an invented year, the last ten
-    weeks generated (`PLANNED_WEEKS` in `frontend/mock/backend.ts`), whatever the scene.
+    weeks generated (`PLANNED_WEEKS` in `frontend/mock/backend.ts`), whatever the scene; the
+    states of Intensity are in that year (`LEFT_OUT_WEEKS`, `aimIn`), with no address of their
+    own.
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
   error with a fixed sentence, and holds no database connection meanwhile. The
@@ -2797,7 +2813,10 @@ both sides on every push.
   `src/styles/global.css`); a new color is checked with the others before it is used.
   A second chart, `BarChart` (`src/charts/BarChart.tsx`), draws one stacked bar a week and
   promises the same; its callers pass a `formatTick` and a `tickValues` that stay the same
-  function from one render to the next.
+  function from one render to the next. Each off unless asked, it can draw `marks`, short lines
+  across a bar, and `faint` bars, and end its axis at `highest`; the caller says in words what a
+  mark and a fainter bar mean. The zones' colors, `--zone-low`, `--zone-moderate` and
+  `--zone-high`, are one hue from light to dark and are no sport's.
 - Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are

@@ -38,3 +38,19 @@
 .segment[data-rounded] {
   clip-path: inset(0 round 4px 4px 0 0);
 }
+
+/* Fainter, never gone: the caller says why in words. */
+.segment[data-faint] {
+  opacity: 0.45;
+}
+
+.mark {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+/* A light edge, so that a mark is seen on a dark segment and on a light one. */
+.markEdge {
+  stroke: var(--surface);
+  stroke-width: 5;
+}
