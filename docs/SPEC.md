@@ -27565,7 +27565,16 @@ shows the time done in the three zones on Statistics:
 No migration, no pass, no new dependency. The coach reads none of it, and no tool changed. Risks
 R552 to R566.
 
-Checked on 2026-12-28: CHECKS_TO_FILL
+Checked on 2026-12-28, by the checker's own runs. Task by task: each diff read whole, the tests
+of the files touched, ruff, format, mypy, and on the frontend its tests, lint, format and type
+check. On `6c43433e`, with `main` up to pull request 123 merged in: the whole backend suite,
+13,232 passed, and its database-free part with no database reachable, 9,205 passed, on
+PostgreSQL 18; ruff, format and mypy (757 source files); the frontend's 2,508 tests, lint,
+format, type check and build. The checker looked at the section in the mock at desktop width in
+English and at phone width in Portuguese and English, by power and pace and by heart rate; the
+table, a sport alone, 26 weeks and a week with nothing counted were not looked at, and tests hold
+them. Not run: any command against real training, and the real-call check of the coach, since
+no tool, schema or prompt changed.
 
 ### The page of an activity
 
