@@ -9,7 +9,7 @@ import math
 
 import pytest
 
-from app.athlete.heart import WEIGHTINGS, hr_load, time_at_heart_rate
+from app.athlete.heart import WEIGHTINGS, counted_seconds, hr_load, time_at_heart_rate
 
 NAN = math.nan
 
@@ -34,6 +34,30 @@ def at(**seconds: float) -> list[float]:
     for beat, value in beats.items():
         result[beat] = value
     return result
+
+
+# --- the seconds that count ---------------------------------------------------------------------
+
+
+def test_a_sample_counts_its_step_at_most_ten_seconds_and_the_last_none() -> None:
+    # Steps of 1, 3 and 60 s, the last a pause; the last sample stands for none.
+    assert counted_seconds([0.0, 1.0, 4.0, 64.0], None, 4) == [1.0, 3.0, 10.0, 0.0]
+
+
+def test_only_a_sample_that_moved_counts_when_there_is_a_distance() -> None:
+    # The first sample counts; the third did not move; the fifth is past the distance's end.
+    times = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+
+    assert counted_seconds(times, [0.0, 5.0, 5.0, 9.0], 6) == [1.0, 1.0, 0.0, 1.0, 0.0, 0.0]
+
+
+def test_only_the_first_samples_asked_for_are_read() -> None:
+    # Of the first two samples the second is the last, so it stands for none.
+    assert counted_seconds([0.0, 1.0, 2.0], None, 2) == [1.0, 0.0]
+
+
+def test_a_sample_without_a_time_counts_nothing_and_lengthens_the_one_before() -> None:
+    assert counted_seconds([0.0, NAN, 2.0, 3.0], None, 4) == [2.0, 0.0, 1.0, 0.0]
 
 
 # --- the time at each heart rate ---------------------------------------------------------------

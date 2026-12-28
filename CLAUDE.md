@@ -81,6 +81,7 @@ docker compose exec backend python -m app.athlete.check    # ours against Interv
 docker compose exec backend python -m app.athlete.grade_check  # grade factor variants, read-only, counts
 docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 docker compose exec backend python -m app.athlete.css_check   # the CSS from laps, read-only, counts; needs laps
+docker compose exec backend python -m app.athlete.zones_check  # the ways to count the time in each zone, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -233,9 +234,11 @@ both sides on every push.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
   with the measurement that settled it. Change what normalized power, the power
-  curve, a stream check, the time at each heart rate (`heart.time_at_heart_rate`)
-  or the grade factor (`grade.py`) returns and you must raise `MODEL_VERSION` in
-  `compute.py`, which makes every activity due again (it is 5). The load is not
+  curve, a stream check, the time at each heart rate (`heart.time_at_heart_rate`),
+  the time at each power or at each speed (`zone_time.time_at_power`,
+  `time_at_speed`, their two windows included), the grade factor (`grade.py`) or a
+  run's best efforts (`run_curve.py`) returns and you must raise `MODEL_VERSION` in
+  `compute.py`, which makes every activity due again (it is 7). The load is not
   among them: a changed load formula needs no new version, because the rebuild of
   the loads brings every stored load in line. A run's and a swim's load are pure
   functions in `paced.py` and read no stream; a run's distance there is the one
@@ -293,6 +296,17 @@ both sides on every push.
   (`curve.py`), which is the best of the rides' stored curves over periods that end
   today, and the data check's loads and days on Intervals.icu's FTP, threshold
   pace and heart rates.
+- The time at each power and at each speed (`app/athlete/zone_time.py`, spec 8.1) is stored
+  by the same pass: `activity.power_time` for a ride with measured power, at any recording
+  rate, and `activity.speed_time` for a run with a speed stream, packed by `encode_samples`.
+  Nothing reads the two columns yet.
+  - Which seconds of a recording count is `heart.counted_seconds` alone, for these two and
+    the time at each heart rate.
+  - No threshold is stored in them. The zones are worked out when read, by
+    `app/adaptation/intensity.py`, which asks the planner's `zone_of` and writes no boundary.
+  - Power's 30-second window was kept by the measurement `python -m app.athlete.zones_check`
+    (read-only, counts only, a person runs it), with the counts next to it. Pace's, none, is
+    unmeasured (R520).
 - Readiness (`app/athlete/recovery.py`, spec 8.7) is one pure function of the
   wellness days, worked out when the Calendar is read and stored nowhere. Its
   numbers and its sentences live there and nowhere else. The frontend shows the

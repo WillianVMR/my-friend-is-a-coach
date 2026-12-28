@@ -4,10 +4,11 @@ Normalized power and the power curve of a ride come from its stored streams,
 and so do the flags of the stream checks and the time at each heart rate, for
 every activity that has streams, whatever its sport, and the grade factor of a
 run outdoors (`app.athlete.grade`) and its best efforts as recorded and
-flat-equivalent (`app.athlete.run_curve`). Like the streams
-themselves (`app.ingestion.streams`), they are worked out one activity at a
-time, each in its own transaction, in batches bounded in number and in time,
-because the host may cut a long request.
+flat-equivalent (`app.athlete.run_curve`). A ride with measured power gets its
+time at each power, and a run its time at each speed (`app.athlete.zone_time`).
+Like the streams themselves (`app.ingestion.streams`), they are worked out one
+activity at a time, each in its own transaction, in batches bounded in number
+and in time, because the host may cut a long request.
 
 The load is not set here. It follows from numbers already stored, normalized
 power, moving time and the FTP of the ride's day, or the time at each heart
@@ -28,21 +29,28 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Engine, func, select
 from sqlalchemy.orm import Session
 
-from app.athlete.grade import DESCENTS, WINDOW_M, grade_factor
+from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios, grade_factor
 from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
 from app.athlete.run_curve import RunEfforts, run_efforts
+from app.athlete.zone_time import (
+    POWER_WINDOW_SECONDS,
+    SPEED_WINDOW_SECONDS,
+    time_at_power,
+    time_at_speed,
+)
 from app.db.locks import try_lock, wait_for_lock
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
-from app.ingestion.encoding import decode_samples, encode_hr_time
+from app.ingestion.encoding import decode_samples, encode_hr_time, encode_samples
 
 # Raise this whenever normalized power, the power curve (`app.athlete.power`),
 # a check in `app.athlete.quality`, the time at each heart rate
-# (`app.athlete.heart.time_at_heart_rate`) or the grade factor
-# (`app.athlete.grade`) or a run's best efforts (`app.athlete.run_curve`)
-# changes what it returns: those come from
-# the streams, and every activity is computed again. A change to the load
+# (`app.athlete.heart.time_at_heart_rate`), the grade factor
+# (`app.athlete.grade`), a run's best efforts (`app.athlete.run_curve`) or the
+# time at each power or at each speed (`app.athlete.zone_time`, its two windows
+# included) changes what it returns: those come from the streams, and every
+# activity is computed again. A change to the load
 # formula needs nothing of the kind: the loads rebuild after the next batch
 # (`app.athlete.activity_load`) brings every stored load in line.
 #
@@ -58,7 +66,9 @@ from app.ingestion.encoding import decode_samples, encode_hr_time
 #    recorded and flat-equivalent; step A2 of stage 5. Every run that is not
 #    indoor and has a time and a distance stream gets them, the second with an
 #    altitude profile too.
-MODEL_VERSION = 6
+# 7: the time at each power and at each speed (`app.athlete.zone_time`). Every
+#    ride with measured power and every run with a speed stream gets its own.
+MODEL_VERSION = 7
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0
@@ -69,7 +79,7 @@ RUN_CURVE = "run_distance"
 RUN_FLAT_CURVE = "run_distance_flat"
 
 # The channels the pass reads: for the numbers, and for the checks.
-_CHANNELS = ("time", "power", "heart_rate", "distance", "altitude")
+_CHANNELS = ("time", "power", "heart_rate", "distance", "altitude", "speed")
 
 _LOCK_NAME = "athlete-model"
 
@@ -154,7 +164,9 @@ def _compute(session: Session, activity: Activity) -> None:
     """Set one activity's flags and numbers from its streams.
 
     Every activity gets its flags, and its time at each heart rate when it has
-    a heart-rate stream, and a run outdoors its grade factor. The power
+    a heart-rate stream, and a run outdoors its grade factor. A ride with
+    measured power gets its time at each power, and a run its time at each
+    speed, which nothing reads yet. The power
     numbers, normalized power and the curve, are a trainer ride's; on any
     other activity they are cleared. The load follows from them at the loads
     rebuild; it does not read the grade factor yet. A run outdoors gets its best
@@ -165,6 +177,12 @@ def _compute(session: Session, activity: Activity) -> None:
     hr_time = _hr_time(channels)
     if activity.hr_time != hr_time:
         activity.hr_time = hr_time
+    power_time = _power_time(activity, channels)
+    if activity.power_time != power_time:
+        activity.power_time = power_time
+    speed_time = _speed_time(activity, channels)
+    if activity.speed_time != speed_time:
+        activity.speed_time = speed_time
     factor = _grade_factor(activity, channels)
     if activity.grade_factor != factor:
         activity.grade_factor = factor
@@ -234,6 +252,56 @@ def _hr_time(channels: dict[str, list[float]]) -> bytes | None:
         return None
     return encode_hr_time(
         time_at_heart_rate(channels["time"], channels["heart_rate"], channels.get("distance"))
+    )
+
+
+def _power_time(activity: Activity, channels: dict[str, list[float]]) -> bytes | None:
+    """The packed time at each power of a ride with measured power, or None for anything else.
+
+    At any recording rate: the time counts seconds of the clock, where normalized power
+    counts samples.
+    """
+    # Only measured power is used (decision D3).
+    if activity.sport != "bike" or not activity.measured_power:
+        return None
+    if "time" not in channels or "power" not in channels:
+        return None
+    return encode_samples(
+        time_at_power(
+            channels["time"],
+            channels["power"],
+            channels.get("distance"),
+            window_seconds=POWER_WINDOW_SECONDS,
+        )
+    )
+
+
+def _speed_time(activity: Activity, channels: dict[str, list[float]]) -> bytes | None:
+    """The packed time at each speed of a run, or None for anything else.
+
+    Outdoors each speed is worth what its slope costs, where that is known; indoors, or
+    without an altitude profile, it is as recorded. A run whose `indoor` is not known counts
+    as outdoors, as for the grade factor.
+    """
+    if activity.sport != "run" or "time" not in channels or "speed" not in channels:
+        return None
+    ratios = None
+    if not activity.indoor and "distance" in channels and "altitude" in channels:
+        ratios = cost_ratios(
+            channels["time"],
+            channels["distance"],
+            channels["altitude"],
+            descents=DESCENTS,
+            window_m=WINDOW_M,
+        )
+    return encode_samples(
+        time_at_speed(
+            channels["time"],
+            channels["speed"],
+            channels.get("distance"),
+            ratios=ratios,
+            window_seconds=SPEED_WINDOW_SECONDS,
+        )
     )
 
 
