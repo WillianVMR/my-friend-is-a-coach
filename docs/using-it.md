@@ -685,8 +685,8 @@ plan, so a week with no plan has none, and neither has one whose methodology fil
 since. Four weeks show an aim only when they all share one.
 
 - **Not counted this way** lists the activities the way you chose cannot read, how long they
-  took, and why: no power meter, no laps, no threshold on that day, or not worked out yet,
-  which the next syncs put right. They are in no percent.
+  took, and why: no power recorded, no laps to read, no threshold on that day, or not worked
+  out yet, which the next syncs put right. They are in no percent.
 - **A fainter bar** is a week in which less than four fifths of the time you trained was
   counted this way. Its percents say little about the week.
 
