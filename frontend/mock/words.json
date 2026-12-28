@@ -750,6 +750,101 @@
     "es": "No hay día de la prueba para ese objetivo"
   },
   {
+    "en": "The week before was below 85% of its target. Nothing is added to catch up: every week starts from the load done.",
+    "pt": "A semana anterior ficou abaixo de 85% do alvo. Nada é acrescentado para compensar: toda semana parte da carga já feita.",
+    "es": "La semana anterior quedó por debajo del 85 % de su objetivo. No se añade nada para compensar: cada semana parte de la carga ya hecha."
+  },
+  {
+    "en": "The week before was between 85% and 115% of its target, so the next week's load is worked out as usual.",
+    "pt": "A semana anterior ficou entre 85% e 115% do alvo, por isso a carga da próxima semana é calculada normalmente.",
+    "es": "La semana anterior quedó entre el 85 % y el 115 % de su objetivo, por eso la carga de la próxima semana se calcula con normalidad."
+  },
+  {
+    "en": "The load of the week before is not judged, so the next week's load is worked out as usual.",
+    "pt": "A carga da semana anterior não é avaliada, por isso a carga da próxima semana é calculada normalmente.",
+    "es": "La carga de la semana anterior no se evalúa, por eso la carga de la próxima semana se calcula con normalidad."
+  },
+  {
+    "en": "The level stays the same until enough sessions count.",
+    "pt": "O nível continua o mesmo até haver treinos suficientes que contem.",
+    "es": "El nivel sigue igual hasta que cuenten suficientes sesiones."
+  },
+  {
+    "en": "This is the top level, so the level stays the same.",
+    "pt": "Este é o nível mais alto, por isso o nível continua o mesmo.",
+    "es": "Este es el nivel más alto, por eso el nivel sigue igual."
+  },
+  {
+    "en": "A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
+    "pt": "Um treino conta quando foi feito como planejado ou acima do planejado, a menos que a maior parte do esforço tenha ficado abaixo do alvo ou que o treino tenha passado do teto de frequência cardíaca.",
+    "es": "Una sesión cuenta cuando se hizo según lo planificado o por encima de lo planificado, salvo que la mayor parte del trabajo haya quedado por debajo del objetivo o que la sesión haya superado su techo de frecuencia cardíaca."
+  },
+  {
+    "en": "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold.",
+    "pt": "Há uma proposta de FTP, a partir dos seus melhores vinte minutos. Só você confirma um limiar.",
+    "es": "Hay una propuesta de FTP, a partir de tus mejores veinte minutos. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "An FTP proposal stands, from your efforts shorter than twenty minutes. Only you confirm a threshold.",
+    "pt": "Há uma proposta de FTP, a partir dos seus esforços de menos de vinte minutos. Só você confirma um limiar.",
+    "es": "Hay una propuesta de FTP, a partir de tus esfuerzos de menos de veinte minutos. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "A threshold pace proposal stands, from your best run efforts. Only you confirm a threshold.",
+    "pt": "Há uma proposta de ritmo de limiar, a partir dos seus melhores esforços de corrida. Só você confirma um limiar.",
+    "es": "Hay una propuesta de ritmo umbral, a partir de tus mejores esfuerzos de carrera. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "A CSS proposal stands, from your fastest 400 m and 200 m laps. Only you confirm a threshold.",
+    "pt": "Há uma proposta de CSS, a partir das suas voltas mais rápidas de 400 m e 200 m. Só você confirma um limiar.",
+    "es": "Hay una propuesta de CSS, a partir de tus vueltas más rápidas de 400 m y 200 m. Solo tú confirmas un umbral."
+  },
+  {
+    "en": "There is no adaptation report for that week",
+    "pt": "Não há relatório de adaptação para essa semana",
+    "es": "No hay ningún informe de adaptación para esa semana"
+  },
+  {
+    "en": "A week is named by its Monday",
+    "pt": "Uma semana é indicada pela segunda-feira dela",
+    "es": "Una semana se indica por su lunes"
+  },
+  {
+    "en": "No methodology is chosen, so there is no report to write.",
+    "pt": "Nenhuma metodologia foi escolhida, por isso não há relatório para escrever.",
+    "es": "No se ha elegido ninguna metodología, por eso no hay ningún informe que escribir."
+  },
+  {
+    "en": "The week to judge was not generated, so there is no report to write.",
+    "pt": "A semana a avaliar não foi gerada, por isso não há relatório para escrever.",
+    "es": "La semana que hay que evaluar no se generó, por eso no hay ningún informe que escribir."
+  },
+  {
+    "en": "The week to judge was generated, and its report is not written yet.",
+    "pt": "A semana a avaliar foi gerada, e o relatório dela ainda não foi escrito.",
+    "es": "La semana que hay que evaluar se generó, y su informe todavía no se ha escrito."
+  },
+  {
+    "en": "Generate makes the week after it now, and follows this report.",
+    "pt": "“Gerar” cria agora a semana seguinte e segue este relatório.",
+    "es": "«Generar» crea ahora la semana siguiente y sigue este informe."
+  },
+  {
+    "en": "The week after it was generated from this report.",
+    "pt": "A semana seguinte foi gerada a partir deste relatório.",
+    "es": "La semana siguiente se generó a partir de este informe."
+  },
+  {
+    "en": "The week after it is planned and has begun, so this report changes nothing in it.",
+    "pt": "A semana seguinte está planejada e já começou, por isso este relatório não muda nada nela.",
+    "es": "La semana siguiente está planificada y ya empezó, por eso este informe no cambia nada en ella."
+  },
+  {
+    "en": "The week after it is under way and was never generated, so this report changes nothing in it.",
+    "pt": "A semana seguinte está em andamento e nunca foi gerada, por isso este relatório não muda nada nela.",
+    "es": "La semana siguiente está en curso y nunca se generó, por eso este informe no cambia nada en ella."
+  },
+  {
     "en": "No week that the windows can hold passes the methodology's rules. In the way: {rules}.",
     "pt": "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: {rules}.",
     "es": "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo que lo impide: {rules}."
