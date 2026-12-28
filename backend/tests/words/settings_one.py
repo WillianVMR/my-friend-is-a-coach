@@ -1,5 +1,5 @@
 """The sentences of step 7 of the languages: the first half of Settings. Thresholds and the
-CSS test.
+CSS test, and what the rides, runs and swims show.
 
 Built from the application's own constants and tables, so that a new case, or a bound that
 changes, is another sentence here and fails until it has words.
@@ -7,7 +7,7 @@ changes, is another sentence here and fails until it has words.
 
 from datetime import date
 
-from app.athlete import pace, thresholds
+from app.athlete import critical_speed, css_laps, ftp, pace, thresholds
 from app.athlete.availability import Sport
 
 _TODAY = date(2027, 1, 4)
@@ -55,4 +55,12 @@ THRESHOLDS = (
     pace.CSS_OUT_OF_BOUNDS,
 )
 
-SENTENCES = THRESHOLDS
+PROPOSALS = (
+    ftp.SHORTER_ASSUMES,
+    *critical_speed.NO_FIT_SENTENCES.values(),
+    critical_speed.ASSUMES,
+    *css_laps.NO_FIT_SENTENCES.values(),
+    css_laps.ASSUMES,
+)
+
+SENTENCES = (*THRESHOLDS, *PROPOSALS)

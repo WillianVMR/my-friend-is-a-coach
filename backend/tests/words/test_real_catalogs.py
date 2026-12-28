@@ -7,11 +7,13 @@ and adds its list to `LISTED`.
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 import app
 from app.api import adaptation
+from app.athlete import critical_speed, css_laps
 from app.planner import race
 from app.planner.plan import refusal_text
 from app.planner.ready import MISSING
@@ -143,6 +145,17 @@ def test_the_thresholds_of_settings_say_24_sentences_each_an_entry_of_its_own() 
     assert (len(settings_one.BOUNDS), len(settings_one.FORMS)) == (5, 5)
     assert len(settings_one.THRESHOLDS) == 24
     assert set(settings_one.THRESHOLDS) <= fixed
+
+
+def test_what_the_training_shows_is_14_sentences_each_an_entry_of_its_own() -> None:
+    """Every case of a fit that does not stand is listed, so a new one fails until it has
+    words."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(critical_speed.NO_FIT_SENTENCES) == len(get_args(critical_speed.NoFit)) == 5
+    assert len(css_laps.NO_FIT_SENTENCES) == len(get_args(css_laps.NoFit)) == 6
+    assert len(settings_one.PROPOSALS) == 14
+    assert set(settings_one.PROPOSALS) <= fixed
 
 
 # --- what is in the way -----------------------------------------------------------------------
