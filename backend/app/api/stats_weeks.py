@@ -9,6 +9,8 @@ three weeks more than those answered are read.
 """
 
 import math
+import uuid
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -23,9 +25,11 @@ from sqlalchemy.orm import Session
 from app.adaptation import compliance, distribution
 from app.adaptation.distribution import Counted, Reason, Scope, counted_or_why
 from app.adaptation.intensity import (
+    Lap,
     heart_zone_seconds,
     power_zone_seconds,
     speed_zone_seconds,
+    swim_zone_seconds,
 )
 from app.adaptation.reads import matches
 from app.api.calendar import NO_TARGET
@@ -46,9 +50,11 @@ from app.athlete.volume import FOUR, Done, Sport, by_week, four_weeks, sports_pr
 from app.athlete.week import duration, weeks_ending
 from app.auth.accounts import session_athlete
 from app.auth.session import require_session
-from app.db.models import Activity, Athlete
+from app.db.models import Activity, ActivityLap, Athlete
 from app.db.session import get_session
 from app.ingestion.encoding import decode_hr_time, decode_samples
+from app.ingestion.origin import INTERVALS
+from app.ingestion.sport import POOL_SWIM
 from app.methodology.loader import LoadedMethodology
 from app.planner import zones
 from app.planner.store import PlannedZones, newest_plans, planned_totals, planned_zones
@@ -654,6 +660,7 @@ class _Thresholds:
 
     ftp: Sequence[thresholds.Confirmed]
     threshold_pace: Sequence[thresholds.Confirmed]
+    css: Sequence[thresholds.Confirmed]
     lthr: Mapping[TrainedSport, Sequence[thresholds.Confirmed]]
 
 
@@ -669,11 +676,34 @@ def _done_in_zones(
     held = _Thresholds(
         ftp=by_sport["bike"]["ftp"],
         threshold_pace=by_sport["run"]["threshold_pace"],
+        css=by_sport["swim"]["css"],
         lthr={sport: by_kind["lthr"] for sport, by_kind in by_sport.items()},
     )
+    within = (
+        Activity.athlete_id == athlete.id,
+        Activity.counts,
+        Activity.local_date.between(first_day, last_day),
+    )
+    laps: dict[uuid.UUID, list[Lap]] = defaultdict(list)
+    for activity_id, kind, distance_m, moving_seconds in session.execute(
+        select(
+            ActivityLap.activity_id,
+            ActivityLap.kind,
+            ActivityLap.distance_m,
+            ActivityLap.moving_seconds,
+        )
+        .join(Activity, Activity.id == ActivityLap.activity_id)
+        # Intervals.icu's pool swims alone, those whose laps the fetch asks for: how a
+        # file's laps are timed is not settled (R457), so an upload's are not read.
+        .where(*within, Activity.type == POOL_SWIM, Activity.origin == INTERVALS)
+    ):
+        laps[activity_id].append(
+            Lap(kind=kind, distance_m=distance_m, moving_seconds=moving_seconds)
+        )
     done = []
     for row in session.execute(
         select(
+            Activity.id,
             Activity.local_date,
             Activity.sport,
             Activity.moving_seconds,
@@ -685,11 +715,7 @@ def _done_in_zones(
             Activity.intervals_ftp,
             Activity.intervals_threshold_pace,
             Activity.intervals_lthr,
-        ).where(
-            Activity.athlete_id == athlete.id,
-            Activity.counts,
-            Activity.local_date.between(first_day, last_day),
-        )
+        ).where(*within)
     ):
         in_a_view = row.sport in SPORTS
         # The seconds at each value are read only as the current formulas give them.
@@ -711,6 +737,7 @@ def _done_in_zones(
                         current=current,
                         power_time=row.power_time,
                         speed_time=row.speed_time,
+                        laps=laps.get(row.id),
                         intervals_ftp=row.intervals_ftp,
                         intervals_threshold_pace=row.intervals_threshold_pace,
                     )
@@ -740,13 +767,22 @@ def _by_power_or_pace(
     current: bool,
     power_time: bytes | None,
     speed_time: bytes | None,
+    laps: Sequence[Lap] | None,
     intervals_ftp: int | None,
     intervals_threshold_pace: float | None,
 ) -> Counted | Reason:
-    """A ride by its power against the FTP and a run by its speed against the threshold
-    pace, the ones a load of the day is worked out with; or why it is not counted."""
+    """A ride by its power against the FTP, a run by its speed against the threshold pace
+    and a pool swim by its laps against the CSS, the ones a load of the day is worked out
+    with; or why it is not counted."""
     if sport == "swim":
-        return "no_laps"
+        # Read whatever `current` says: laps are stored as they came, not by the pass, so
+        # no formulas' version is behind them.
+        if laps is None:
+            return "no_laps"
+        css = load_pace("swim", held.css, day, intervals=intervals_threshold_pace)
+        if css is None:
+            return "no_threshold"
+        return counted_or_why(swim_zone_seconds(laps, css.pace), css.source)
     if not current:
         return "not_worked_out"
     if sport == "bike":

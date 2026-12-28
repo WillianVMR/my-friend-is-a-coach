@@ -1,6 +1,7 @@
 """The time done in the three zones, by week (spec 4.3 and 11.4). Every value is made up."""
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
 from app.db.base import Base
-from app.db.models import Athlete, Threshold
+from app.db.models import ActivityLap, Athlete, Threshold
 from app.ingestion.encoding import encode_hr_time, encode_samples
 from app.methodology.loader import Installed
 from app.planner.model import PlannedStep
@@ -72,6 +73,37 @@ def ride(engine: Engine, athlete: Athlete, day: date, seconds: int = 3600, **val
 
 def run(engine: Engine, athlete: Athlete, day: date, seconds: int = 1800, **values: Any) -> None:
     ride(engine, athlete, day, seconds, sport="run", type="Run", **values)
+
+
+def swim(
+    engine: Engine,
+    athlete: Athlete,
+    day: date,
+    seconds: int,
+    laps: Sequence[tuple[str, float | None, float | None]],
+    **values: Any,
+) -> None:
+    """A swim with its laps: the kind, the metres and the moving seconds of each. In a pool,
+    and never looked at by the pass, unless told."""
+    pool: dict[str, Any] = {"sport": "swim", "type": "Swim", "pool_length_m": 25.0}
+    stored = add(
+        engine,
+        athlete,
+        day,
+        moving_seconds=seconds,
+        **pool | values,
+    )
+    with Session(engine) as session, session.begin():
+        session.add_all(
+            ActivityLap(
+                activity_id=stored.id,
+                position=at,
+                kind=kind,
+                distance_m=metres,
+                moving_seconds=moving,
+            )
+            for at, (kind, metres, moving) in enumerate(laps)
+        )
 
 
 def confirm(
@@ -405,6 +437,67 @@ def test_a_sport_is_read_against_its_own_thresholds(
     assert zones(scope(week["power_pace"], "run")) == (0, 1000, 0)
 
 
+def test_a_pool_swim_is_counted_by_its_laps(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # At 1 m/s, 1:40 per 100 m: 1:50 is low, 1:45 moderate and 1:35 high.
+    swim(
+        engine,
+        athlete,
+        MONDAY,
+        1500,
+        [
+            ("work", 400.0, 440.0),
+            ("recovery", None, 30.0),
+            ("work", 200.0, 210.0),
+            ("work", 100.0, 95.0),
+            ("work", None, 60.0),
+        ],
+        intervals_threshold_pace=1.0,
+    )
+
+    week = before_this_one(api)
+
+    one = scope(week["power_pace"], "swim")
+    assert (zones(one), one["activities"], one["on_intervals"]) == ((440, 210, 95), 1, 1)
+    assert (one["counted_seconds"], one["of_seconds"], one["thin"]) == (745, 1500, True)
+    # The pass has not looked at it, which its laps do not ask and its heart rate does.
+    assert reasons(scope(week["heart_rate"], "swim")) == [("not_worked_out", 1, 1500)]
+
+    # The athlete's own CSS of the day is used instead: 1:51, under which each lap is.
+    confirm(engine, athlete, "swim", "css", 111.0, MONDAY)
+    one = scope(before_this_one(api)["power_pace"], "swim")
+    assert (zones(one), one["on_intervals"]) == ((0, 0, 745), 0)
+
+
+def test_a_swim_its_laps_do_not_count_says_why(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    lap = [("work", 400.0, 440.0)]
+    swim(engine, athlete, MONDAY, 100, lap)
+    swim(engine, athlete, MONDAY, 200, [], intervals_threshold_pace=1.0)
+    swim(engine, athlete, MONDAY, 400, lap, type="OpenWaterSwim", intervals_threshold_pace=1.0)
+    swim(engine, athlete, MONDAY, 800, [("recovery", 25.0, 40.0)], intervals_threshold_pace=1.0)
+    # A swim read from a file: how its laps are timed is not settled (R457).
+    swim(
+        engine,
+        athlete,
+        MONDAY,
+        1600,
+        lap,
+        origin="file",
+        intervals_id=None,
+        origin_id="0" * 64 + ":1",
+        intervals_threshold_pace=1.0,
+    )
+
+    assert reasons(scope(before_this_one(api)["power_pace"], "swim")) == [
+        ("no_laps", 3, 2200),
+        ("no_threshold", 1, 100),
+        ("nothing_counted", 1, 800),
+    ]
+
+
 def test_the_weeks_time_is_the_volumes(api: TestClient, engine: Engine, athlete: Athlete) -> None:
     ride(engine, athlete, MONDAY, 3600, power_time=packed({100: 3000.0}), intervals_ftp=200)
     run(engine, athlete, MONDAY, 1800)
@@ -611,13 +704,14 @@ def test_a_year_takes_as_many_queries_as_a_week_and_writes_nothing(
     assert year["weeks"][0]["four_weeks"]["planned"][0]["seconds"] == 3 * 3600
     # The same questions; only the plans named in one of them are more.
     assert [one[:60] for one in asked] == [one[:60] for one in a_week]
-    # Besides the session's: a sport's thresholds each, the activities, the plans, and
-    # their weeks with the sessions.
+    # Besides the session's: a sport's thresholds each, the laps, the activities, the
+    # plans, and their weeks with the sessions.
     read = [found.group(1) for one in asked if (found := re.search(r"FROM (\w+)", one))]
     assert [one for one in read if one not in ("account", "athlete")] == [
         "threshold",
         "threshold",
         "threshold",
+        "activity_lap",
         "activity",
         "plan",
         "plan_week",
