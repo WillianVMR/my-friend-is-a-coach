@@ -28106,7 +28106,8 @@ the recovery signals over time on Statistics:
 - **The route:** `GET /stats/wellness` in `app/api/stats_wellness.py`. It reads the wellness days
   through `wellness_between` in `app/api/calendar.py`, which readiness reads them through too.
 - **The sentences:** two new ones in `statistics.yaml`; the label and the others were in
-  `calendar.yaml`. `frontend/mock/words.json`, exported again, has 304 entries.
+  `calendar.yaml`. `frontend/mock/words.json`, exported again, has 352 entries with step 7 of the
+  languages merged in.
 - **The screen:** `RecoverySection.tsx` and `recoveryWords.ts` in `src/pages/statistics`, in the
   three languages; two options of the line chart, `range` and `dotsAlone` (5.2); a dot and a
   shaded patch as keys beside the numbers (`mark` in `src/components/Figures.tsx`).
@@ -28134,8 +28135,13 @@ On `196ab96e`, the last commit that changed code: ruff, format and mypy, and the
 tests, lint, format, type check and build. The checker looked at the section in the mock at
 desktop width in English, HRV with a flagged day, and at phone width in Portuguese, sleep;
 resting heart rate, 6 months, 1 year and the table were looked at by the builder alone, and
-tests hold them. Not run: any command against real training, and the real-call check of the
-coach, since no tool, schema or prompt changed.
+tests hold them. Step 7 of the languages (pull request 126) merged after this one was opened,
+and `main` was merged in again: on that head (`ce37c8e3`) the checker ran the tests of the
+backend files this change touches and `tests/words`, 1,336 passed, the whole database-free part
+with no database reachable, 9,475 passed, ruff, format and mypy (769 source files), and the
+frontend's 2,844 tests, lint, format, type check and build; the whole backend suite was not run
+again on it. Not run: any command against real training, and the real-call check of the coach,
+since no tool, schema or prompt changed.
 
 ### The page of an activity
 
