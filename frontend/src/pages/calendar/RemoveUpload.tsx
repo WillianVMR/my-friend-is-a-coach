@@ -5,23 +5,35 @@ import { activityKey, type ActivityDetail } from '../../api/activities'
 import { explain } from '../../api/explain'
 import { forgetUpload, removeUpload } from '../../api/files'
 import { ApiError } from '../../api/http'
-import { useWords } from '../../words/useLanguage'
 import { useReturnFocus } from '../settings/returnFocus'
 import styles from './activity.module.css'
-import { uploadWords } from './uploadWords'
+
+/** What the button, its question and the two answers say. */
+export interface RemovalWords {
+  open: string
+  question: string
+  remove: string
+  keep: string
+}
 
 /**
- * Removing an activity that came from a file (spec 7.7), which asks first: it
- * is erased here. Then the Calendar is shown at its day, in the place of the
+ * Removing an activity that Intervals.icu has not, which asks first: an upload
+ * is erased here (spec 7.7), and a workout from Garmin is hidden for good. The
+ * words say which. Then the Calendar is shown at its day, in the place of the
  * page in the browser's history, so that going back does not land on what is
- * gone. Give it the activity's id as its key: a question is about one upload.
+ * gone. Give it the activity's id as its key: a question is about one activity.
  *
- * What the browser holds of the upload is dropped once this page is left, and
- * not before: while the page stands it would ask for the upload again. That is
- * also so when a request got no answer, since the upload may be gone.
+ * What the browser holds of the activity is dropped once this page is left, and
+ * not before: while the page stands it would ask for it again. That is
+ * also so when a request got no answer, since it may be gone.
  */
-export function RemoveUpload({ activity }: { activity: ActivityDetail }) {
-  const words = useWords(uploadWords)
+export function RemoveUpload({
+  activity,
+  words,
+}: {
+  activity: ActivityDetail
+  words: RemovalWords
+}) {
   const { id, day } = activity
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -71,13 +83,14 @@ export function RemoveUpload({ activity }: { activity: ActivityDetail }) {
           className={styles.quiet}
           onClick={() => setAsking(true)}
         >
-          {words.removeUpload}
+          {words.open}
         </button>
       </p>
     )
   }
   return (
     <Question
+      words={words}
       removing={removing}
       failure={failure}
       removeButton={removeButton}
@@ -93,19 +106,20 @@ export function RemoveUpload({ activity }: { activity: ActivityDetail }) {
 
 /** It takes the keyboard when it appears, so a screen reader says it. */
 function Question({
+  words,
   removing,
   failure,
   removeButton,
   onRemove,
   onKeep,
 }: {
+  words: RemovalWords
   removing: boolean
   failure: unknown
   removeButton: Ref<HTMLButtonElement>
   onRemove: () => void
   onKeep: () => void
 }) {
-  const words = useWords(uploadWords)
   const questionId = useId()
   const group = useRef<HTMLDivElement>(null)
   useEffect(() => group.current?.focus(), [])

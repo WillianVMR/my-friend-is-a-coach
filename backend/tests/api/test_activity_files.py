@@ -21,10 +21,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api import activity_files
 from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DailyLoad, WellnessDay
-from app.ingestion import fit
+from app.ingestion import fit, reading
 from tests.accounts import TwoAccounts
 from tests.api.test_activities import NOT_FOUND, add
 from tests.api.unbound import unbind
@@ -271,17 +270,17 @@ def test_a_file_that_cannot_be_read_is_refused_and_writes_nothing(
 def test_a_file_too_large_is_refused_and_writes_nothing(
     people: TwoAccounts, monkeypatch: pytest.MonkeyPatch, packed: bool
 ) -> None:
-    assert activity_files.LARGEST_FILE_BYTES == 10 * 1024 * 1024
+    assert reading.LARGEST_FILE_BYTES == 10 * 1024 * 1024
     data = trainer_ride()
     given = gzip.compress(data) if packed else data
     before = every_row(people.engine)
 
-    monkeypatch.setattr(activity_files, "LARGEST_FILE_BYTES", len(data) - 1)
+    monkeypatch.setattr(reading, "LARGEST_FILE_BYTES", len(data) - 1)
     assert len(given) < len(data) or not packed
     assert refused(people.owner, given) == (422, "This file is too large")
     assert every_row(people.engine) == before
 
-    monkeypatch.setattr(activity_files, "LARGEST_FILE_BYTES", len(data))
+    monkeypatch.setattr(reading, "LARGEST_FILE_BYTES", len(data))
     send(people.owner, given)
 
 
@@ -289,7 +288,7 @@ def test_a_file_too_large_is_refused_and_writes_nothing(
 def test_a_body_past_the_limit_is_not_read_to_its_end(
     people: TwoAccounts, monkeypatch: pytest.MonkeyPatch, length: str | None
 ) -> None:
-    monkeypatch.setattr(activity_files, "LARGEST_FILE_BYTES", 10_000)
+    monkeypatch.setattr(reading, "LARGEST_FILE_BYTES", 10_000)
     pieces, status = _pieces_taken(people, length)
 
     # Three pieces of 4,096 are past 10,000; a thousand were on their way.
@@ -299,7 +298,7 @@ def test_a_body_past_the_limit_is_not_read_to_its_end(
 def test_a_body_that_says_it_is_past_the_limit_is_not_read_at_all(
     people: TwoAccounts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(activity_files, "LARGEST_FILE_BYTES", 10_000)
+    monkeypatch.setattr(reading, "LARGEST_FILE_BYTES", 10_000)
 
     assert _pieces_taken(people, "10001") == (0, 422)
 
@@ -403,7 +402,7 @@ def test_one_file_is_read_at_a_time(people: TwoAccounts, monkeypatch: pytest.Mon
         inside -= 1
         return fit.read_fit(data, timezone)
 
-    monkeypatch.setattr(activity_files, "read_fit", slow)
+    monkeypatch.setattr("app.ingestion.reading.read_fit", slow)
     answers: list[int] = []
     threads = [
         threading.Thread(

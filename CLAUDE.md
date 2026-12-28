@@ -60,6 +60,7 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
+uv run python -m app.ingestion.garmin_check --env-file PATH  # real reads of Garmin and Intervals.icu, counts only; the owner's Mac alone
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
@@ -148,12 +149,17 @@ both sides on every push.
   window), and a refused sync is remembered as the last failed attempt, in words
   (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
   deletions: that is the history import's.
-- Garmin is reached only through `app/ingestion/garmin.py`, which so far asks for a token
-  and throws it away, to learn whether Garmin lets our server in (spec 7.5).
+- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The server so
+  far asks for a token and throws it away, to learn whether Garmin lets it in.
+  - Garmin's data is read only through `GarminReads`: the fields it names and nothing else
+    of an answer, one request a second, never sent again.
   - `app/ingestion/garmin_tries.py` alone writes `garmin_try`: at most one request in 23
     hours, the row committed before the request.
-  - The key is the owner's, `GARMIN_API_KEY`, from the environment only. Never set it in a
-    working tree. Never work around a refusal of Garmin's.
+  - The key is the owner's. On the server it is `GARMIN_API_KEY`, from the environment
+    only. Never set it in a working tree. Never work around a refusal of Garmin's.
+  - `python -m app.ingestion.garmin_check` reads the key from the owner's Mac keychain
+    (`app/ingestion/keychain.py`) and from nowhere else. It asks for real training: a person
+    runs it, never a test, CI or you.
   - The try ends the sync job and never changes its answer. A test that sets the key and
     calls the job must replace `app.state.ask_garmin`.
 - FIT files are read only through `app/ingestion/fit.py` (spec 7.6), the one module that
@@ -163,7 +169,8 @@ both sides on every push.
     real recording.
   - The check, `python -m app.ingestion.fit_check`, asks for real training: a person runs
     it, never a test, CI or you.
-- An activity has an origin, `intervals` or `file` (`app/ingestion/origin.py`, spec 7.7).
+- An activity has an origin, `intervals`, `file` or `garmin` (`app/ingestion/origin.py`,
+  spec 7.7, 7.8).
   - Whatever asks Intervals.icu about activities, or marks them as gone, takes only
     `Activity.origin == INTERVALS`.
   - A file's recordings are stored only through `store_recording`
@@ -171,6 +178,19 @@ both sides on every push.
   - The laps of an upload are stored and never read for the CSS (R457).
   - Only an upload can be erased, by `DELETE /activities/{id}`. An activity of
     Intervals.icu never is.
+  - A Garmin workout is stored only through `garmin_take.take_file`, and only one `wanted`
+    answered: a workout that stored training already covers is never downloaded.
+  - A Garmin workout is hidden, never erased, so a fetch does not bring it back. A stored
+    activity marked deleted covers nothing: a workout deleted at Intervals.icu comes back
+    from Garmin.
+  - Whether stored training covers a Garmin workout is `garmin_take.wanted`'s alone: it
+    shares enough time (`dedup.share_enough`), or starts within 5 minutes and shares some.
+    Change the rule for copies and you change what is downloaded.
+  - A file is read, for an upload and for a fetch, through `reading.read_file`
+    (`app/ingestion/reading.py`), under its one lock and limit.
+- `wellness_day.from_garmin` says which values Garmin filled. Only `garmin_days.fill_days`
+  writes a value of Garmin's, never over one of Intervals.icu's, and only the kinds in
+  `FILLED`. A sync takes a kind back whenever Intervals.icu sends a value for it.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own. It marks as deleted only
   as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the
@@ -467,6 +487,23 @@ both sides on every push.
   (`intervals_hr_load`) only beside it; `pace_load` is given only when the load of
   ours is from pace.
   An activity gone from Intervals.icu is not found, like one never stored.
+- An activity's recording (`GET /activities/{id}/recording`, `app/api/recording.py`, spec
+  4.1 and 16) is read for the charts of its page, stored nowhere, and read by no tool of
+  the coach.
+  - Thinning lives in `app/adaptation/thinned.py` and nowhere else: pure, at most `POINTS`
+    (600) points, each with its mean, its highest and its last reading. It lays the samples
+    on seconds with `measured.py`'s own functions.
+  - There is one clock, the time channel's own seconds, pauses included (`moments`), which
+    the flags count on too. Do not draw anything on moving time.
+  - `drawn` is all the arithmetic after the thinning, pure: which channel is drawn for which
+    sport, the rounding, the paces and where two axes end (`axis_highest`, `axis_slowest`).
+    A flag changes no number there.
+  - Of the four states, `refused` and `none` have their sentences there (`REFUSED`,
+    `NO_RECORDING`, listed in `tests/words/recording.py`), and `not_fetched` has
+    `matched.py`'s (`WORK_UNMEASURED`). A changed activity's old recording is not drawn.
+  - `flagged_stretches` (`app/api/activities.py`) gives the flags to the detail and to it.
+  - Its example is `activity-recording.json`. On the frontend it is kept under its
+    activity's key, so `forgetUpload` drops both.
 - The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
   one value the athlete confirmed, and rows are only ever added. Which value holds
   on a day is worked out from the rows, so do not add code that edits or removes
@@ -2063,7 +2100,8 @@ both sides on every push.
   (D21). Do not add CORS.
 - Frontend tests render the whole app with a stubbed `fetch`
   (`src/test/backend.ts`, `src/test/render.tsx`). A request the test gave no route
-  for fails that test.
+  for fails that test. A test that opens the page of an activity answers its
+  recording's read with `recordingRoute` (`src/test/recording.ts`).
 - The frontend formats numbers and computes none (decisions D1 and D2). A verdict,
   such as whether a day is within tolerance, comes from the API too. So does
   whether a typed value can be: a form checks nothing itself, and shows the
@@ -2703,7 +2741,13 @@ both sides on every push.
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
   hold a value until the next point and step there, mark every point (or those a
   test passes), leave 0 out of the values' axis, and turn that axis upside down with
-  ticks the caller formats. A chart shows the numbers of one point
+  ticks the caller formats. For a recording it can also run over a `clock` axis, take
+  its `height`, its `left` edge, the `highEnd` of its values and the `tickSteps` they
+  count in, draw `boxes` behind the lines (no screen asks for them yet), hatch
+  `stretches`, give a series a fainter `edge`, and be `drawnOnly`, a picture with no
+  slider. In a stack of charts, as an activity's Recording section
+  (`src/pages/calendar/Recording.tsx`), the first is the slider of them all and the
+  others are drawn only. A chart shows the numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
@@ -2725,7 +2769,10 @@ both sides on every push.
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The tries at
   Garmin's door go by `/settings?garmin=waiting|tries|wrong-key`, which combines with the
-  others (the list is above `GARMIN_SCENES`). The goal, the availability and the preferences go
+  others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
+  `?recording=not-fetched|refused|none` on the page of an activity, as in
+  `/calendar/activity/<id>?recording=refused` (the list is above `RECORDING_SCENES`).
+  The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
   force, a custom one set aside and a past run, and `earlier` with `sports=all`

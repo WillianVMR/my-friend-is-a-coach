@@ -31,8 +31,10 @@ import {
   flaggedStretchWords,
 } from './calendar/activityPageWords'
 import { PlannedAs } from './calendar/Matched'
+import { garminWords } from './calendar/garminWords'
 import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
+import { Recording } from './calendar/Recording'
 import { RemoveUpload } from './calendar/RemoveUpload'
 import { sharedCalendarWords } from './calendar/sharedCalendarWords'
 import { uploadWords } from './calendar/uploadWords'
@@ -123,8 +125,10 @@ function Detail({ activity }: { activity: ActivityDetail }) {
   const shared = useWords(sharedCalendarWords)
   const { unplanned } = useWords(unpairedWords)
   const { settings } = useWords(frameWords)
-  const { fromAFile, noLoad } = useWords(uploadWords)
-  const uploaded = activity.origin === 'file'
+  const upload = useWords(uploadWords)
+  const garmin = useWords(garminWords)
+  // What only the page of an activity that did not come from Intervals.icu says.
+  const outside = { file: upload, garmin, intervals: null }[activity.origin]
   const othersId = useId()
   const flaggedId = useId()
   const what = [
@@ -144,7 +148,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
     <>
       <h1 className={titles.title}>{activity.name ?? shared.untitled}</h1>
       <p className={styles.what}>{what}</p>
-      {uploaded && <p className={styles.from}>{fromAFile}</p>}
+      {outside && <p className={styles.from}>{outside.from}</p>}
       <AskAboutThis
         workout={{
           kind: 'activity',
@@ -184,8 +188,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
             </div>
           ))}
         </dl>
-        {uploaded && hasNoLoad(activity) && (
-          <p className={styles.note}>{noLoad}</p>
+        {outside && hasNoLoad(activity) && (
+          <p className={styles.note}>{outside.noLoad}</p>
         )}
         {loadsOnTwoFtps(activity) && (
           <p className={styles.note}>{words.twoFtps}</p>
@@ -209,6 +213,13 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       {/* The planned session it carried out (spec 13.1); nothing when none. */}
       {activity.planned !== null && <PlannedAs planned={activity.planned} />}
+
+      {/* A key of its own: Remove this upload, beside it, has the id alone. */}
+      <Recording
+        key={`recording ${activity.id}`}
+        id={activity.id}
+        sport={activity.sport}
+      />
 
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>
@@ -241,7 +252,9 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       <WhichCounts activity={activity} />
 
-      {uploaded && <RemoveUpload key={activity.id} activity={activity} />}
+      {outside && (
+        <RemoveUpload key={activity.id} activity={activity} words={outside} />
+      )}
 
       {activity.intervals_id !== null && (
         <p className={styles.out}>

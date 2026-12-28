@@ -1,4 +1,4 @@
-"""Where an activity came from, and what names it there (spec 6, migration 0044)."""
+"""Where an activity came from, and what names it there (spec 6, migrations 0044 and 0045)."""
 
 from datetime import UTC, date, datetime
 
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import Activity, Athlete
-from app.ingestion.origin import FILE, INTERVALS
+from app.ingestion.origin import FILE, GARMIN, INTERVALS
 from tests.db.test_plan import assert_check, refused
 
 pytestmark = pytest.mark.db
@@ -65,7 +65,12 @@ def test_an_activity_is_of_intervals_unless_it_says_otherwise(engine: Engine) ->
             {"origin": FILE, "origin_id": "a:1", "intervals_id": "i1"},
             "ck_activity_origin_intervals_id",
         ),
-        ({"origin": "garmin", "origin_id": "a:1"}, "ck_activity_origin"),
+        ({"origin": GARMIN}, "ck_activity_origin_origin_id"),
+        (
+            {"origin": GARMIN, "origin_id": "12:1", "intervals_id": "i1"},
+            "ck_activity_origin_intervals_id",
+        ),
+        ({"origin": "elsewhere", "origin_id": "a:1"}, "ck_activity_origin"),
     ],
 )
 def test_what_is_not_an_origin_is_refused(
@@ -84,11 +89,13 @@ def test_an_athlete_has_each_recording_of_a_file_once(engine: Engine) -> None:
         add_activity(session, athlete, origin=FILE, origin_id="a:2")
         # Another athlete's upload of the same file.
         add_activity(session, an_athlete(session), origin=FILE, origin_id="a:1")
+        # A Garmin workout that is named the same is another recording.
+        add_activity(session, athlete, origin=GARMIN, origin_id="a:1")
         # Intervals.icu's have no such id, and any number of them stand together.
         add_activity(session, athlete, intervals_id="i1")
         add_activity(session, athlete, intervals_id="i2")
         session.commit()
-        assert session.scalar(select(func.count()).select_from(Activity)) == 5
+        assert session.scalar(select(func.count()).select_from(Activity)) == 6
 
         add_activity(session, athlete, origin=FILE, origin_id="a:1")
         error = refused(session)

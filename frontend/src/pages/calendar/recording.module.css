@@ -1,0 +1,88 @@
+/* The numbers of the moment shown, and the charts they are read from. */
+
+/* The figures keep their width whatever the moment, so nothing moves with it. */
+.moment {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout {
+  margin-bottom: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A second line under a number, there when it is empty too. */
+.most {
+  display: block;
+  min-height: 1.5em;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+/* One chart of the stack, close to the next one. */
+.chart {
+  margin: 0 0 0.5rem;
+}
+
+.chart figcaption {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.notes {
+  max-width: 40rem;
+  margin: 0.75rem 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.notes p {
+  margin: 0 0 0.25rem;
+}
+
+/* A wide table scrolls sideways inside its own frame, never the page. */
+.tableFrame {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  padding-bottom: 0.5rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.table th,
+.table td {
+  padding: 0.375rem 0.75rem 0.375rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+.table thead th {
+  /* A long heading takes two lines instead of widening its column. */
+  max-width: 5.5rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.table tbody th {
+  font-weight: 400;
+}

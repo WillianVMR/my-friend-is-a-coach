@@ -12,11 +12,13 @@ first to look at again. The translations come from a model's knowledge of the tw
 no outside source, and Spanish has had no reader (R443): remarks on what is said in one country
 or another are for a speaker to judge.
 
-It holds 309 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 318 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2 to 5 of the languages were true on 2026-12-23. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
+The eight rows whose path is `P/calendar/recordingWords.ts` were added the same day with the
+section Recording of that page (spec 4.1); the athlete has not read their Portuguese yet.
 The rows under Statistics were added that day with its two sections of a bar a week (spec 4.3),
 and nobody has read them yet.
 
@@ -109,6 +111,9 @@ Rules for every translator.
 | Distance | "Distance" `P/calendar/activityPageWords.ts:94` | Distância | Distancia |  |
 | Average heart rate | "Average heart rate" `P/calendar/activityPageWords.ts:97` | Frequência cardíaca média | Frecuencia cardíaca media |  |
 | Average power | "Average power" `P/calendar/activityPageWords.ts:98` | Potência média | Potencia media |  |
+| Power | "Power" `P/calendar/recordingWords.ts:8` | Potência | Potencia |  |
+| Highest / Fastest (of the seconds a point stands for) | "highest 312 W" `P/calendar/recordingWords.ts:14` | máxima 312 W / mais rápido 4:05/km | máxima 312 W / más rápido 4:05/km | Agrees with power and heart rate, feminine, and with pace, masculine. |
+| Altitude | "Altitude" `P/calendar/recordingWords.ts:11` | Altitude | Altitud |  |
 | Power curve | "Left out of the power curve" `P/calendar/activityPageWords.ts:193` | Curva de potência | Curva de potencia | **?** The sentence ends "conta como ausência de potência" / "cuenta como ausencia de potencia": "zero de potência" / "potencia cero" says a number the English does not. |
 
 ### Thresholds and zones
@@ -362,6 +367,7 @@ Rules for every translator.
 | Counted / Not counted | "Not counted" `P/ActivityPage.tsx:474` | Conta / Não conta | Cuenta / No cuenta | The verb avoids agreement. |
 | An upload | "From a file you uploaded" `P/calendar/uploadWords.ts:6` | Envio; "um arquivo que você enviou" | Registro subido; "un archivo que subiste" | An activity that came from a file. PT: "enviar" is also what Publish does with single items, so name the file or the "registro" beside it. |
 | Remove (an upload) | "Remove this upload" `P/calendar/uploadWords.ts:9` | Excluir | Eliminar | As Delete. It is erased for good: "apagado" / "se borrará". |
+| Hide (a workout from Garmin) | "Hide this workout" `P/calendar/garminWords.ts:9` | Ocultar | Ocultar | It leaves the screens and the sums and does not come back; nothing is erased. |
 | Destinations | "Destinations" `P/settings/sections.ts:17` | Destinos | Destinos |  |
 | Streams (of an activity) | "Streams are already being fetched" `B/api/sync.py:64` | Dados detalhados | Datos detallados | **?** The recordings of a ride, second by second. "Streams" kept as it is, or "séries de dados" / "series de datos", were weighed. Settle it when Settings is worded. |
 | Fetched (streams, laps) | "Laps are already being fetched" `B/api/sync.py:65` | Buscados / buscadas | Se están descargando | **?** |
@@ -370,6 +376,9 @@ Rules for every translator.
 | Sent / Not sent (a race's leg) | "Not sent to Intervals.icu yet" `B/words/catalogs/race_day.yaml:37` | Enviado / Não enviado | Enviado / No enviado | Agrees with "trecho" / "segmento", masculine: never after a feminine noun. |
 | Published / Not published | "Not published" `P/calendar/plannedSessionWords.ts:52` | Publicado / Não publicado | Publicada / No publicada | Of a session. "Published on": "Publicado em" / "Publicada el". |
 | Flagged | "Flagged in the recording" `P/calendar/activityPageWords.ts:24` | Sinalizado / Sinalizada | Señalado / Señalada | **?** What a check does to part of a recording. "Marcar" is taken by "Marcar como visto". |
+| Hatched (a flagged stretch on a chart) | "Hatched stretches" `P/calendar/recordingWords.ts:28` | Hachurado | Rayado |  |
+| No reading | "no reading" `P/calendar/recordingWords.ts:20` | Sem leitura | Sin lectura | Where a sensor gave nothing. |
+| Pause (in a recording) | "is a pause or a stretch" `P/calendar/recordingWords.ts:27` | Pausa | Pausa |  |
 | What the rides show (a section of Settings) | "What the rides show in Settings" `B/words/catalogs/sessions.yaml:64` | O que os pedais mostram | Lo que muestran las salidas en bici | **?** PT: "pedais" is first the bike's pedals; "pedaladas" weighed. The heading in Settings, "What your rides show", must agree with it when Settings is worded. |
 
 ### Days and time
@@ -383,6 +392,7 @@ Rules for every translator.
 | Time planned / Time done | "Time planned" `P/calendar/Matched.tsx:278` | Tempo planejado / Tempo feito | Tiempo planificado / Tiempo hecho |  |
 | Planned time | "The week's planned time is more than" `B/words/catalogs/rules.yaml:103` | Tempo planejado | Tiempo planificado | Follows Time planned. |
 | At / From … to … (a moment of a recording) | "No heart rate was read at" `P/calendar/activityPageWords.ts:182` | Aos 0:10:15 / de … a … | A los 0:10:15 / de … a … | Counted from the start of the recording. Not "em" / "en". |
+| Time (on a recording's clock) | "Time" `P/calendar/recordingWords.ts:33` | Tempo | Tiempo | The head of a table's column. Not the time of day, "hora" in both. |
 | Done on (a weekday) | "Done on" `P/calendar/cardWords.tsx:28` | Feito na quinta, Feito no sábado | Hecha el jueves | The weekday is whole, without "-feira" in PT on a card. ES: "el mar" would be the sea. "Planned for": "Planejado para quinta" / "Planificada para el jueves". |
 | No activity | "No activity" `P/calendar/sharedCalendarWords.ts:27` | Nenhuma atividade | Ninguna actividad | **?** Of a day or a week. "Sem atividades" / "Sin actividades" weighed. |
 
@@ -423,6 +433,7 @@ Rules for every translator.
 | Not logged in | "Not logged in" `B/auth/session.py:20` | Entre na sua conta | Inicia sesión | From rule 2. |
 | Screens (the navigation's name, for a screen reader) | "Screens" `S/layout/frameWords.ts:7` | Telas | Pantallas |  |
 | On this page | "On this page" `S/components/sharedWords.ts:11` | Nesta página | En esta página |  |
+| Chart | "Moment shown in the charts" `P/calendar/recordingWords.ts:21` | Gráfico | Gráfico |  |
 | Untitled | "Untitled" `P/calendar/sharedCalendarWords.ts:11` | Sem título | Sin título | On the page only: the coach is given the English. |
 
 ### Statistics

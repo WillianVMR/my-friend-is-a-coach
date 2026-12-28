@@ -10,11 +10,13 @@ from alembic.script import ScriptDirectory
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from hypothesis import settings as hypothesis_settings
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
-from app.ingestion import fit_check
+from app.ingestion import fit_check, garmin_check
+from app.ingestion.garmin import Answer, GarminReads
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from app.settings import Settings
@@ -82,6 +84,24 @@ def _no_real_client_for_the_check_of_the_fit_reader(monkeypatch: pytest.MonkeyPa
         pytest.fail("a test of the FIT reader's check tried to connect to the real Intervals.icu")
 
     monkeypatch.setattr(fit_check, "connect_to_intervals", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_way_out_for_the_check_of_garmin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach Intervals.icu, Garmin or the keychain through the check of Garmin."""
+
+    def refuse_intervals(api_key: str) -> IntervalsClient:
+        pytest.fail("a test of the check of Garmin tried to connect to the real Intervals.icu")
+
+    def refuse_garmin(key: SecretStr) -> tuple[Answer, GarminReads | None]:
+        pytest.fail("a test of the check of Garmin tried to ask the real Garmin for a token")
+
+    def refuse_keychain() -> SecretStr | None:
+        pytest.fail("a test of the check of Garmin tried to read the keychain")
+
+    monkeypatch.setattr(garmin_check, "connect_to_intervals", refuse_intervals)
+    monkeypatch.setattr(garmin_check, "open_garmin", refuse_garmin)
+    monkeypatch.setattr(garmin_check, "garmin_key", refuse_keychain)
 
 
 @pytest.fixture

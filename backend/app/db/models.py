@@ -1052,11 +1052,11 @@ class ConversationMessage(Base):
 
 
 class Activity(Base):
-    """One completed activity, from Intervals.icu or from an uploaded file (spec 6 and 7).
+    """One completed activity, from Intervals.icu, an uploaded file or Garmin (spec 6, 7).
 
     The `intervals_` columns are Intervals.icu's own figures, kept next to ours
-    so the two can be compared (spec 8.8). A file has none, so an upload's are
-    empty. Ours arrive with the athlete model.
+    so the two can be compared (spec 8.8). A file has none, so those of an
+    upload or of Garmin's are empty. Ours arrive with the athlete model.
     """
 
     __tablename__ = "activity"
@@ -1066,7 +1066,7 @@ class Activity(Base):
             "athlete_id", "origin", "origin_id", name="uq_activity_athlete_id_origin_origin_id"
         ),
         Index("ix_activity_athlete_id_local_date", "athlete_id", "local_date"),
-        CheckConstraint("origin in ('intervals', 'file')", name="origin"),
+        CheckConstraint("origin in ('intervals', 'file', 'garmin')", name="origin"),
         CheckConstraint(
             "(origin = 'intervals') = (intervals_id is not null)", name="origin_intervals_id"
         ),
@@ -1101,8 +1101,9 @@ class Activity(Base):
     athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
     # Where it came from, as `app.ingestion.origin` names it.
     origin: Mapped[str] = mapped_column(Text, default="intervals", server_default="intervals")
-    # What names it there, one of the two: its id at Intervals.icu, or an upload's
-    # own, "<SHA-256 of the unpacked FIT>:<place in the file, from 1>".
+    # What names it there, one of the two: its id at Intervals.icu, or the file
+    # and its place in it, from 1: "<SHA-256 of the unpacked FIT>:<place>" for an
+    # upload, "<Garmin's id of the workout>:<place>" for Garmin's.
     intervals_id: Mapped[str | None] = mapped_column(Text)
     origin_id: Mapped[str | None] = mapped_column(Text)
     # bike, run, swim or other; `type` is Intervals.icu's finer name (VirtualRide, ...).
@@ -1146,10 +1147,10 @@ class Activity(Base):
     device_name: Mapped[str | None] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(Text)
     # The record as the API sent it, as of the last time a stored field changed.
-    # An upload has none: this is only when it was stored, as `created`.
+    # One read from a file has none: this is only when it was stored, as `created`.
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # Set when the activity is no longer in Intervals.icu. Kept, but not counted.
-    # Never set on an upload, which Intervals.icu knows nothing about.
+    # Set when the activity is no longer in Intervals.icu, or when the athlete
+    # hid one of Garmin's. Kept, but not counted. Never set on an upload.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When the streams were last read, including when there turned out to be
     # none. Empty means they are still to be fetched; that is the whole backlog
@@ -1394,6 +1395,10 @@ class WellnessDay(Base):
     __tablename__ = "wellness_day"
     __table_args__ = (
         UniqueConstraint("athlete_id", "local_date", name="uq_wellness_day_athlete_id_local_date"),
+        CheckConstraint(
+            "from_garmin <@ array['resting_hr', 'hrv', 'sleep_seconds', 'sleep_score']::text[]",
+            name="from_garmin",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -1403,6 +1408,9 @@ class WellnessDay(Base):
     hrv: Mapped[float | None]
     sleep_seconds: Mapped[int | None]
     sleep_score: Mapped[float | None]
+    # Which of the four above Garmin filled, Intervals.icu having given none
+    # (`app.ingestion.garmin_days`). A sync that brings a value takes its name out.
+    from_garmin: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     # Intervals.icu's own fitness and fatigue for the day, for the data check (spec 8.8).
     intervals_fitness: Mapped[float | None]
     intervals_fatigue: Mapped[float | None]
@@ -1496,3 +1504,29 @@ class GarminTry(Base):
     outcome: Mapped[str | None] = mapped_column(Text)
     # Null when nothing was answered.
     status_code: Mapped[int | None]
+
+
+class GarminUnread(Base):
+    """A workout Garmin lists whose file cannot become an activity (spec 6).
+
+    Remembered so that it is not downloaded again at every fetch. Written by
+    `app.ingestion.garmin_take` alone; nothing of the file is in it.
+    """
+
+    __tablename__ = "garmin_unread"
+    __table_args__ = (
+        # The reasons of `app.ingestion.garmin_take.Unread`, as a check.
+        CheckConstraint(
+            "reason in ('no_file', 'not_fit', 'damaged', 'not_an_activity', 'no_recording', "
+            "'too_large', 'not_one_file', 'in_the_future')",
+            name="reason",
+        ),
+        UniqueConstraint("athlete_id", "garmin_id", name="uq_garmin_unread_athlete_id_garmin_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # Garmin's id of the workout, past 32 bits.
+    garmin_id: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(Text)
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
