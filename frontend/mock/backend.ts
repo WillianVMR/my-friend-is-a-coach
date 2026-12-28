@@ -47,6 +47,12 @@ import type {
   DataCheck,
   DayCheck,
   Deletions,
+  Distribution,
+  DistributionAim,
+  DistributionScope,
+  DistributionShares,
+  DistributionView,
+  DistributionWeek,
   EditViolation,
   EventChanged,
   FileStored,
@@ -831,6 +837,315 @@ function compliance(weeks: number): Compliance {
     today: dayBefore(0),
     weeks: Array.from({ length: weeks }, (_, index) =>
       complianceWeek(weeks - 1 - index),
+    ),
+  }
+}
+
+// --- the time in the three zones (Statistics) ------------------------------------------------
+
+type InZones = DistributionShares
+type LeftOutHere = DistributionScope['left_out'][number]['reason']
+
+const ZONED = ['bike', 'run', 'swim'] as const
+
+/** In the server's order. */
+const LEFT_OUT_REASONS: LeftOutHere[] = [
+  'no_recording',
+  'no_power',
+  'no_pace',
+  'no_laps',
+  'no_heart_rate',
+  'no_threshold',
+  'not_worked_out',
+  'nothing_counted',
+]
+
+/** How each sport's time is spread, by the way it is counted, and how much of it is counted. */
+const SPREAD: Record<
+  DistributionWay,
+  Record<(typeof ZONED)[number], InZones & { counted: number }>
+> = {
+  power_pace: {
+    bike: { low: 0.84, moderate: 0.1, high: 0.06, counted: 0.97 },
+    run: { low: 0.86, moderate: 0.09, high: 0.05, counted: 0.96 },
+    swim: { low: 0.62, moderate: 0.27, high: 0.11, counted: 0.84 },
+  },
+  heart_rate: {
+    bike: { low: 0.89, moderate: 0.09, high: 0.02, counted: 0.97 },
+    run: { low: 0.81, moderate: 0.16, high: 0.03, counted: 0.98 },
+    swim: { low: 0.76, moderate: 0.21, high: 0.03, counted: 0.95 },
+  },
+}
+
+type DistributionWay = 'power_pace' | 'heart_rate'
+
+/**
+ * The activities left out, by how many weeks back: so many of a sport's, and why.
+ * Every reason is there. By power and pace the weeks 2 and 6 back are thin and the
+ * week 13 back has nothing counted; by heart rate the week 5 back is thin.
+ */
+const LEFT_OUT_WEEKS: Record<
+  DistributionWay,
+  Record<number, [(typeof ZONED)[number], LeftOutHere, number][]>
+> = {
+  power_pace: {
+    0: [['swim', 'not_worked_out', 1]],
+    1: [['run', 'no_pace', 1]],
+    2: [
+      ['bike', 'no_power', 2],
+      ['swim', 'no_laps', 1],
+    ],
+    4: [['run', 'no_threshold', 1]],
+    6: [['bike', 'no_recording', 1]],
+    8: [['swim', 'nothing_counted', 1]],
+    13: [
+      ['bike', 'no_power', 3],
+      ['run', 'no_pace', 3],
+      ['swim', 'no_laps', 2],
+    ],
+  },
+  heart_rate: {
+    3: [['swim', 'no_heart_rate', 2]],
+    5: [
+      ['bike', 'no_heart_rate', 1],
+      ['swim', 'no_heart_rate', 2],
+    ],
+    6: [['bike', 'no_recording', 1]],
+  },
+}
+
+/** From this many weeks back on, the thresholds are those of Intervals.icu. */
+const THRESHOLDS_CONFIRMED = 7
+
+const aimOf = (zones: [target: number, min: number, max: number][]) =>
+  ({
+    zones: (['low', 'moderate', 'high'] as const).map((zone, index) => {
+      const [target, min, max] = zones[index]!
+      return { zone, target, min, max }
+    }),
+    marks: [zones[0]![0], round(zones[0]![0] + zones[1]![0])],
+  }) satisfies DistributionAim
+
+const BUILD_AIM = aimOf([
+  [0.82, 0.72, 0.92],
+  [0.12, 0.04, 0.2],
+  [0.06, 0.02, 0.12],
+])
+const BASE_AIM = aimOf([
+  [0.93, 0.85, 0.97],
+  [0, 0, 0.05],
+  [0.07, 0.03, 0.15],
+])
+
+const NO_PLAN_NO_AIM = 'No plan was generated for this week, so it has no aim.'
+const NOT_ONE_AIM = 'These four weeks do not share one aim.'
+const HEART_RATE_NO_AIM =
+  'A plan counts time by the targets of its steps, which may be power, pace or heart rate, so the plan and its aim are shown only beside the view by power and pace.'
+
+/**
+ * A week's aim: five weeks of one phase, four of the phase before, the first
+ * planned week with a file that has changed since, and none before it. So the
+ * four weeks ending this week, last week and five weeks ago share one aim.
+ */
+function aimIn(back: number): Pick<DistributionWeek, 'aim' | 'no_aim'> {
+  if (back >= PLANNED_WEEKS) {
+    return { aim: null, no_aim: { case: 'no_plan', sentence: NO_PLAN_NO_AIM } }
+  }
+  if (back === PLANNED_WEEKS - 1) {
+    return {
+      aim: null,
+      no_aim: {
+        case: 'changed',
+        sentence:
+          'The methodology file has changed since this week was planned, so its target is not shown.',
+      },
+    }
+  }
+  return { aim: back < 5 ? BUILD_AIM : BASE_AIM, no_aim: null }
+}
+
+/** So many seconds spread over the zones, whole and adding up. */
+function spreadOver(seconds: number, shares: InZones): InZones {
+  const moderate = Math.round(seconds * shares.moderate)
+  const high = Math.round(seconds * shares.high)
+  return { low: seconds - moderate - high, moderate, high }
+}
+
+const inAll = ({ low, moderate, high }: InZones) => low + moderate + high
+
+function sharesOf(zones: InZones): InZones | null {
+  const total = inAll(zones)
+  if (total === 0) return null
+  const share = (seconds: number) =>
+    Math.round((seconds / total) * 1_000_000) / 1_000_000
+  return {
+    low: share(zones.low),
+    moderate: share(zones.moderate),
+    high: share(zones.high),
+  }
+}
+
+const addedZones = (each: InZones[]): InZones => ({
+  low: each.reduce((sum, one) => sum + one.low, 0),
+  moderate: each.reduce((sum, one) => sum + one.moderate, 0),
+  high: each.reduce((sum, one) => sum + one.high, 0),
+})
+
+/** What one way counts of one sport in one week. */
+function scopeOf(
+  back: number,
+  way: DistributionWay,
+  sport: (typeof ZONED)[number],
+): DistributionScope {
+  const { seconds, activities } = volumeOf(back).find(
+    (one) => one.sport === sport,
+  )!
+  const left = (LEFT_OUT_WEEKS[way][back] ?? []).filter(
+    ([of]) => of === sport && activities > 0,
+  )
+  const out = left.reduce((sum, [, , count]) => sum + count, 0)
+  const outSeconds = Math.round((seconds * out) / Math.max(1, activities))
+  const { counted, ...usual } = SPREAD[way][sport]
+  // The weeks differ a little, and an easy week is easier.
+  const harder =
+    (back % 4 === 1 ? 0.6 : 1) *
+    (1 + 0.35 * Math.sin(back * 2.3 + sport.length))
+  const zones = spreadOver(Math.round((seconds - outSeconds) * counted), {
+    low: 0,
+    moderate: usual.moderate * harder,
+    high: usual.high * harder,
+  })
+  return {
+    scope: sport,
+    ...zones,
+    counted_seconds: inAll(zones),
+    of_seconds: seconds,
+    shares: sharesOf(zones),
+    activities: activities - out,
+    on_intervals: back >= THRESHOLDS_CONFIRMED ? activities - out : 0,
+    left_out: left.map(([, reason, count]) => ({
+      reason,
+      activities: count,
+      seconds: outSeconds,
+    })),
+    thin: inAll(zones) < 0.8 * seconds,
+  }
+}
+
+/** Scopes of several sports, or of several weeks, added up as one. */
+function addedScopes(
+  scope: DistributionScope['scope'],
+  each: DistributionScope[],
+): DistributionScope {
+  const zones = addedZones(each)
+  const sum = (of: (one: DistributionScope) => number) =>
+    each.reduce((total, one) => total + of(one), 0)
+  const of_seconds = sum((one) => one.of_seconds)
+  return {
+    scope,
+    ...zones,
+    counted_seconds: inAll(zones),
+    of_seconds,
+    shares: sharesOf(zones),
+    activities: sum((one) => one.activities),
+    on_intervals: sum((one) => one.on_intervals),
+    left_out: LEFT_OUT_REASONS.flatMap((reason) => {
+      const why = each
+        .flatMap((one) => one.left_out)
+        .filter((one) => one.reason === reason)
+      return why.length === 0
+        ? []
+        : [
+            {
+              reason,
+              activities: why.reduce((total, one) => total + one.activities, 0),
+              seconds: why.reduce((total, one) => total + one.seconds, 0),
+            },
+          ]
+    }),
+    thin: inAll(zones) < 0.8 * of_seconds,
+  }
+}
+
+/** One way of counting the weeks given, added up. */
+function wayOf(backs: number[], way: DistributionWay): DistributionView {
+  const sports = ZONED.map((sport) =>
+    addedScopes(
+      sport,
+      backs.map((back) => scopeOf(back, way, sport)),
+    ),
+  )
+  return { scopes: [addedScopes('all', sports), ...sports] }
+}
+
+/** What the generated weeks among these planned: the hours Volume gives, by sport. */
+function plannedIn(backs: number[]): DistributionWeek['planned'] {
+  const weeks = backs.filter((back) => back < PLANNED_WEEKS)
+  if (weeks.length === 0) return []
+  const parts = { bike: 0.55, run: 0.27, swim: 0.18 }
+  const sports = ZONED.map((sport) => ({
+    scope: sport,
+    ...addedZones(
+      weeks.map((back) =>
+        spreadOver(
+          Math.round((volumeWeek(back).planned!.seconds * parts[sport]) / 60) *
+            60,
+          back < 5
+            ? { low: 0.83, moderate: 0.11, high: 0.06 }
+            : { low: 0.92, moderate: 0, high: 0.08 },
+        ),
+      ),
+    ),
+  }))
+  return [{ scope: 'all' as const, ...addedZones(sports) }, ...sports].map(
+    (one) => ({ ...one, seconds: inAll(one), shares: sharesOf(one)! }),
+  )
+}
+
+/** The invented week `back` weeks before the one under way. */
+function distributionWeek(back: number): DistributionWeek {
+  const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
+  const four = [back, back + 1, back + 2, back + 3]
+  const other = volumeOf(back).find((one) => one.sport === 'other')!
+  const { aim } = aimIn(back)
+  const shared = four.every((one) => aimIn(one).aim === aim) ? aim : null
+  return {
+    first_day: monday,
+    last_day: daysAfter(monday, 6),
+    under_way: back === 0,
+    other: { activities: other.activities, seconds: other.seconds },
+    power_pace: wayOf([back], 'power_pace'),
+    heart_rate: wayOf([back], 'heart_rate'),
+    planned: plannedIn([back]),
+    ...aimIn(back),
+    four_weeks: {
+      power_pace: wayOf(four, 'power_pace'),
+      heart_rate: wayOf(four, 'heart_rate'),
+      planned: plannedIn(four),
+      aim: shared,
+      no_aim:
+        shared === null ? { case: 'not_one_aim', sentence: NOT_ONE_AIM } : null,
+    },
+  }
+}
+
+function distribution(weeks: number): Distribution {
+  return {
+    today: dayBefore(0),
+    sports: [...ZONED],
+    boundaries: {
+      ftp_low_up_to: 0.75,
+      ftp_moderate_up_to: 1,
+      pace_low_up_to: 0.88,
+      pace_moderate_up_to: 1,
+      lthr_low_under: 0.9,
+      lthr_moderate_under: 1,
+      css_low_above_seconds: 6,
+      css_high_under_seconds: 0,
+    },
+    heart_rate_no_aim: HEART_RATE_NO_AIM,
+    weeks: Array.from({ length: weeks }, (_, index) =>
+      distributionWeek(weeks - 1 - index),
     ),
   }
 }
@@ -17682,6 +17997,12 @@ function answer(
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
         ? { status: 200, body: compliance(weeks) }
+        : { status: 422, body: { detail: 'Not a number of weeks' } }
+    }
+    case 'GET /api/v1/stats/distribution': {
+      const weeks = Number(url.searchParams.get('weeks') ?? 12)
+      return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
+        ? { status: 200, body: distribution(weeks) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/power-curve':
