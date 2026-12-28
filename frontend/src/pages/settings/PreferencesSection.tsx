@@ -21,15 +21,13 @@ import { BRICK_NAMES, SPORT_NAMES } from '../planning/words'
 import { useReturnFocus } from './returnFocus'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
-import { WEEKDAY_NAMES } from './weekdays'
+import { WEEKDAY_NAMES, WEEKDAYS } from './weekdays'
 
 /** Where easy rides are done, in words. */
 const EASY_RIDES: Record<EasyRides, string> = {
   trainer: 'On the trainer',
   outdoor: 'Outdoors',
 }
-
-const WEEKDAYS = Object.keys(WEEKDAY_NAMES) as Weekday[]
 
 const dayInWords = (day: Weekday | null) =>
   day === null ? 'No preference' : WEEKDAY_NAMES[day]
