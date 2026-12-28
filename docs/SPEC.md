@@ -27438,12 +27438,23 @@ sentence of the server's, nothing published, and no tool of the coach gains a fi
 - **The checker's look in the mock**, on invented data, at a wide screen and at phone width,
   in the three languages: a key ride of four times 8 minutes, a key run read by
   grade-adjusted pace, short repeats, a repeat not found, a flagged one, and work not
-  measured. No finding.
+  measured. No finding. The look was repeated after the words were changed (below), at both
+  widths in the three languages, with one finding: the English head "Heart rate since the
+  first" wraps to five short lines on a phone.
 - **The words** were changed after a blind reading of the Portuguese: three of the table's
   heads, a row's place in a session of several blocks, and in Portuguese and Spanish the
   shaded boxes. The athlete has still to read the Portuguese of steps P1 and P2 (R538).
 
-Checks: added by the checker after its runs.
+**Checks**, by the checker on 2026-12-28. `main` was merged in at `9dede27c` (pull request
+122), with one conflict, the risks table of section 18, kept as R520 to R529 and then R530
+to R539; the two lanes changed no code file in common. On `d5ccccd5`, which holds that
+merge: the whole backend suite, 13,146 tests; the backend's part that needs no database,
+9,144 tests with 4,002 deselected, run with no database to reach; ruff, the format check and
+mypy. On `1038ebbc`, after which nothing under `frontend/` changed: the frontend's tests,
+2,474 in 103 files, with its type check, lint, format check and build. All passed. Not run
+and not seen: nothing on the server, no real recording, and no real-call check of the coach,
+since no tool of the coach changed. `CLAUDE.md` is not changed by this step: its changes
+wait for the athlete's word.
 
 **Not built and not planned in detail:** P3, the climbs of a ride or a run; P4, a line of
 the route, which needs a decision of the athlete's first, because positions are not stored;
