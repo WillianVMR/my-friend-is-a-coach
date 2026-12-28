@@ -462,33 +462,33 @@ Rules for every translator.
 | Share | "Share" `P/statistics/complianceWords.ts:30` | Percentual | Porcentaje | **?** The sessions done as planned out of those judged, as a percent. |
 | Class (of a session) | "Sessions by week and class" `P/statistics/complianceWords.ts:31` | Classe | Clase | **?** Done as planned, Partial, Exceeded or Missed. ES: "clase" is also a lesson. |
 | Unplanned activities | "Unplanned activities" `P/statistics/complianceWords.ts:21` | Atividades fora do plano | Actividades fuera del plan | Follows Unplanned. |
-| Intensity | "Intensity" `P/statistics/distributionWords.ts:12` | Intensidade | Intensidad | The heading: the time of each week in the three zones. |
-| Counted by | "Counted by" `P/statistics/distributionWords.ts:14` | Contado por | Contado por | Before the choice between the two ways of counting. |
-| Power and pace | "Power and pace" `P/statistics/distributionWords.ts:15` | Potência e ritmo | Potencia y ritmo | One of the two ways. The other is Heart rate, in full. |
-| Sport | "Sport" `P/statistics/distributionWords.ts:17` | Esporte | Deporte | Before the choice of a sport. |
-| All (sports) | "All" `P/statistics/distributionWords.ts:18` | Todos | Todos | Agrees with "esportes" / "deportes". |
-| Four weeks to (a day) | "Four weeks to" `P/statistics/distributionWords.ts:20` | Quatro semanas até | Cuatro semanas hasta el |  |
-| Rides by power | "rides by power" `P/statistics/distributionWords.ts:134` | bike por potência | bici por potencia | **?** Names the sport, and not its rides as the English does ("pedais", "salidas"). |
-| Runs by pace | "runs by pace" `P/statistics/distributionWords.ts:135` | corrida por ritmo | carrera por ritmo |  |
-| Pool swims by their laps | "pool swims by their laps" `P/statistics/distributionWords.ts:136` | natação em piscina por voltas | natación en piscina por vueltas | **?** Follows Laps (of the pool), which may be read as lengths. |
-| By heart rate | "by heart rate" `P/statistics/distributionWords.ts:23` | por frequência cardíaca | por frecuencia cardíaca |  |
-| Done (time in the zones) | "Done" `P/statistics/distributionWords.ts:24` | Feito | Hecho | The name of a row, above Planned, Aim and Range. |
-| Time counted | "Time counted" `P/statistics/distributionWords.ts:27` | Tempo contado | Tiempo contado |  |
-| Nothing counted this way | "Nothing counted this way this week." `P/statistics/distributionWords.ts:29` | Nada foi contado desta forma | No se contó nada de esta forma |  |
-| Not counted this way | "Not counted this way" `P/statistics/distributionWords.ts:35` | Não contado desta forma | No contado de esta forma | **?** Before the list of activities left out. Agrees with none of them: it is said of the time. |
-| Too little counted (a fainter bar) | "Too little of the time trained was counted this way to rely on these shares" `P/statistics/distributionWords.ts:33` | Do tempo treinado, foi contado desta forma muito pouco para confiar nestas proporções | Del tiempo entrenado, se contó de esta forma muy poco para fiarse de estas proporciones | **?** The whole sentence. "Shares" is "proporções" / "proporciones" here, and "Percentual" / "Porcentaje" for Share. |
-| With no recording | "with no recording" `P/statistics/distributionWords.ts:161` | sem registro | sin registro | Why an activity is left out, as the seven rows after it. Follows Recording. |
-| With no power meter | "with no power meter" `P/statistics/distributionWords.ts:163` | sem medidor de potência | sin medidor de potencia | **?** Said of an activity, not of a bike. |
-| With no pace recorded | "with no pace recorded" `P/statistics/distributionWords.ts:165` | sem ritmo registrado | sin ritmo registrado |  |
-| With no laps | "with no laps" `P/statistics/distributionWords.ts:166` | sem voltas | sin vueltas | Said of a swim. |
-| With no heart rate | "with no heart rate" `P/statistics/distributionWords.ts:168` | sem frequência cardíaca | sin frecuencia cardíaca |  |
-| With no threshold on that day | "with no threshold on that day" `P/statistics/distributionWords.ts:170` | sem limiar naquele dia | sin umbral ese día |  |
-| Not worked out yet | "not worked out yet" `P/statistics/distributionWords.ts:172` | ainda sem cálculo | aún sin calcular | **?** The next syncs put it right. |
-| With nothing to count | "with nothing to count" `P/statistics/distributionWords.ts:174` | sem nada a contar | sin nada que contar |  |
-| Counted on a threshold of Intervals.icu | "Activities counted on a threshold of Intervals.icu, not your own" `P/statistics/distributionWords.ts:37` | Atividades contadas com um limiar do Intervals.icu, não com o seu | Actividades contadas con un umbral de Intervals.icu, no con el tuyo |  |
-| In neither view | "in neither view" `P/statistics/distributionWords.ts:39` | em nenhuma das duas visões | en ninguna de las dos vistas | Of the other sports. |
-| Short lines (across a bar) | "The short lines across a bar" `P/statistics/distributionWords.ts:46` | Os traços curtos sobre uma barra | Las líneas cortas sobre una barra | **?** Where the aim divides the bar. |
-| Notes | "Notes" `P/statistics/distributionWords.ts:50` | Observações | Notas | The head of a column of sentences. |
+| Intensity | "Intensity" `P/statistics/distributionWords.ts:20` | Intensidade | Intensidad | The heading: the time of each week in the three zones. |
+| Counted by | "Counted by" `P/statistics/distributionWords.ts:22` | Contado por | Contado por | Before the choice between the two ways of counting. |
+| Power and pace | "Power and pace" `P/statistics/distributionWords.ts:23` | Potência e ritmo | Potencia y ritmo | One of the two ways. The other is Heart rate, in full. |
+| Sport | "Sport" `P/statistics/distributionWords.ts:25` | Esporte | Deporte | Before the choice of a sport. |
+| All (sports) | "All" `P/statistics/distributionWords.ts:26` | Todos | Todos | Agrees with "esportes" / "deportes". |
+| Four weeks to (a day) | "Four weeks to" `P/statistics/distributionWords.ts:28` | Quatro semanas até | Cuatro semanas hasta el |  |
+| Rides by power | "rides by power" `P/statistics/distributionWords.ts:143` | bike por potência | bici por potencia | **?** Names the sport, and not its rides as the English does ("pedais", "salidas"). |
+| Runs by pace | "runs by pace" `P/statistics/distributionWords.ts:144` | corrida por ritmo | carrera por ritmo |  |
+| Pool swims by their laps | "pool swims by their laps" `P/statistics/distributionWords.ts:145` | natação em piscina por voltas | natación en piscina por vueltas | **?** Follows Laps (of the pool), which may be read as lengths. |
+| By heart rate | "by heart rate" `P/statistics/distributionWords.ts:31` | por frequência cardíaca | por frecuencia cardíaca |  |
+| Done (time in the zones) | "Done" `P/statistics/distributionWords.ts:32` | Feito | Hecho | The name of a row, above Planned, Aim and Range. |
+| Time counted | "Time counted" `P/statistics/distributionWords.ts:35` | Tempo contado | Tiempo contado |  |
+| Nothing counted this way | "Nothing counted this way this week." `P/statistics/distributionWords.ts:37` | Nada foi contado desta forma | No se contó nada de esta forma |  |
+| Not counted this way | "Not counted this way" `P/statistics/distributionWords.ts:43` | Não contado desta forma | No contado de esta forma | **?** Before the list of activities left out. Agrees with none of them: it is said of the time. |
+| Too little counted (a fainter bar) | "Too little of the time trained was counted this way to rely on these shares" `P/statistics/distributionWords.ts:41` | Do tempo treinado, foi contado desta forma muito pouco para confiar nestas proporções | Del tiempo entrenado, se contó de esta forma muy poco para fiarse de estas proporciones | **?** The whole sentence. "Shares" is "proporções" / "proporciones" here, and "Percentual" / "Porcentaje" for Share. |
+| With no recording | "with no recording" `P/statistics/distributionWords.ts:170` | sem registro | sin registro | Why an activity is left out, as the seven rows after it. Follows Recording. |
+| With no power recorded | "with no power recorded" `P/statistics/distributionWords.ts:172` | sem potência registrada | sin potencia registrada | **?** As With no pace recorded. "Registrada" agrees with "potência" / "potencia". |
+| With no pace recorded | "with no pace recorded" `P/statistics/distributionWords.ts:174` | sem ritmo registrado | sin ritmo registrado |  |
+| With no laps to read | "with no laps to read" `P/statistics/distributionWords.ts:176` | sem voltas para ler | sin vueltas que leer | Said of a swim, one in open water included. |
+| With no heart rate | "with no heart rate" `P/statistics/distributionWords.ts:178` | sem frequência cardíaca | sin frecuencia cardíaca |  |
+| With no threshold on that day | "with no threshold on that day" `P/statistics/distributionWords.ts:180` | sem limiar naquele dia | sin umbral ese día |  |
+| Not worked out yet | "not worked out yet" `P/statistics/distributionWords.ts:182` | ainda sem cálculo | aún sin calcular | **?** The next syncs put it right. |
+| With nothing to count | "with nothing to count" `P/statistics/distributionWords.ts:184` | sem nada a contar | sin nada que contar |  |
+| Counted on a threshold of Intervals.icu | "Activities counted on a threshold of Intervals.icu, not your own" `P/statistics/distributionWords.ts:45` | Atividades contadas com um limiar do Intervals.icu, não com o seu | Actividades contadas con un umbral de Intervals.icu, no con el tuyo |  |
+| In neither view | "in neither view" `P/statistics/distributionWords.ts:47` | em nenhuma das duas visões | en ninguna de las dos vistas | Of the other sports. |
+| Short lines (across a bar) | "The short lines across a bar" `P/statistics/distributionWords.ts:55` | Os traços curtos sobre uma barra | Las líneas cortas sobre una barra | **?** Where the aim divides the bar. |
+| Notes | "Notes" `P/statistics/distributionWords.ts:59` | Observações | Notas | The head of a column of sentences. |
 | View (a way of counting) | "beside the view by power and pace" `B/words/catalogs/statistics.yaml:10` | Visão | Vista |  |
 | The week's aim | "the plan and its aim" `B/words/catalogs/statistics.yaml:10` | O alvo da semana | El objetivo de la semana | The English says "its aim", the plan's. |
 
@@ -614,8 +614,8 @@ The 29 rows of Intensity, under Statistics too, were written by the builders of 
 its route on 2026-12-28 (spec 4.3), and the athlete has not read them yet. The Spanish has no
 reader. The 7 marked **?** are the first to look at: "bike por potência" / "bici por potencia" for
 rides by power, "por voltas" / "por vueltas" for pool swims, "Não contado desta forma" / "No contado
-de esta forma", the sentence of too little time counted, "sem medidor de potência" / "sin medidor de
-potencia", "ainda sem cálculo" / "aún sin calcular", and "traços curtos" / "líneas cortas" for the
+de esta forma", the sentence of too little time counted, "sem potência registrada" / "sin potencia
+registrada", "ainda sem cálculo" / "aún sin calcular", and "traços curtos" / "líneas cortas" for the
 lines of the aim.
 
 Step 5 of the languages, the rules a week breaks, added these. All are open: the athlete had not
