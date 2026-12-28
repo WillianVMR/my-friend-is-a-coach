@@ -36,6 +36,8 @@ const SAID = [
   {
     language: 'pt',
     week: 'Semana de 18 de jan. de 2027 a 24 de jan. de 2027',
+    change: /^Alterar: /,
+    skip: 'Pular',
     after: 'Regras quebradas depois da alteração',
     now: 'Regras quebradas agora',
     canApply:
@@ -52,6 +54,8 @@ const SAID = [
   {
     language: 'es',
     week: 'Semana del 18 ene 2027 al 24 ene 2027',
+    change: /^Modificar: /,
+    skip: 'Omitir',
     after: 'Reglas incumplidas después del cambio',
     now: 'Reglas incumplidas ahora',
     canApply:
@@ -125,13 +129,15 @@ describe.each(SAID)('the rules broken, in $language', (said) => {
     return await screen.findByRole('region', { name: said.week })
   }
 
-  /** Skip a session of the week, whose buttons are English, and read the preview. */
+  /** Skip a session of the week and read the preview. */
   async function openPreview(preview: CommandsPreview) {
     const user = userEvent.setup()
     const region = within(await openWeek(preview))
-    const [change] = await region.findAllByRole('button', { name: /^Change / })
+    const [change] = await region.findAllByRole('button', {
+      name: said.change,
+    })
     await user.click(change!)
-    await user.click(region.getByRole('button', { name: 'Skip' }))
+    await user.click(region.getByRole('button', { name: said.skip }))
     return within(
       await region.findByRole('region', { name: 'What this changes' }),
     )

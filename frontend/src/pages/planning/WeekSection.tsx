@@ -32,7 +32,9 @@ import { sharedCalendarWords } from '../calendar/sharedCalendarWords'
 import { AdaptPanel, AdaptWeek } from './AdaptWeek'
 import { AddSession } from './AddSession'
 import { briefLinesNow, splitInWordsNow } from './briefLines'
+import { changeWords } from './changeWords'
 import { sessionNameNow } from './editDraft'
+import { editorWords } from './editorWords'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
@@ -188,6 +190,7 @@ function WeekSection({
   onFocused: () => void
 }) {
   const headingId = useId()
+  const words = useWords(editorWords)
   const section = weekSection(week)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -251,10 +254,10 @@ function WeekSection({
       </EditorContext.Provider>
       {/* Hidden, so it is read only as the description of a button that waits. */}
       <p id={editor.waitsId} hidden>
-        One change at a time: apply or cancel the change previewed first.
+        {words.oneAtATime}
       </p>
       <p role="status" className={styles.done}>
-        {editor.announced}
+        {editor.changed && words.changed}
       </p>
     </section>
   )
@@ -441,6 +444,8 @@ function GoalChanged({ isNext }: { isNext: boolean }) {
  */
 function ThresholdsNotice({ event }: { event: ReactNode }) {
   const words = useWords(weekWords)
+  const { applyThresholds } = useWords(editorWords)
+  const { previewing } = useWords(changeWords)
   const editor = useEditor()
   const offered = editor?.options?.applies_thresholds === true
   const isThis = editor?.opened?.kind === 'thresholds'
@@ -461,8 +466,8 @@ function ThresholdsNotice({ event }: { event: ReactNode }) {
           onClick={(event) => editor.applyThresholds(event.currentTarget)}
         >
           {isThis && editor.pressed === 'thresholds'
-            ? 'Previewing…'
-            : 'Apply thresholds'}
+            ? previewing
+            : applyThresholds}
         </button>
       )}
       {editor !== null && isThis && editor.refused !== null && (

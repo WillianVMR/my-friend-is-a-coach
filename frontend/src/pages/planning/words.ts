@@ -27,6 +27,7 @@ import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { wordsNow, type WordsOf } from '../../words/catalog'
 import { listOf } from '../../words/intl'
+import { actionWords } from './editorWords'
 import {
   briefByWords,
   brickInLineWords,
@@ -59,11 +60,12 @@ import {
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
  * They are English, whatever language is spoken, for the pages not worded in
- * the others yet: Settings, the coach's cards, and the editor and the report
- * of Planning. Their words are in `planWords.ts` and `sessionWords.ts`, in
- * every language: a component of a worded page reads a map there with
- * `useWords`, and calls the functions here whose names end in `Now`. Days and
- * numbers are written by `format.ts`, in the language spoken, in both.
+ * the others yet: Settings, the coach's cards, and the history and the report
+ * of Planning. Their words are in `planWords.ts`, `sessionWords.ts` and
+ * `editorWords.ts`, in every language: a component of a worded page reads a
+ * map there with `useWords`, and calls the functions here whose names end in
+ * `Now`. Days and numbers are written by `format.ts`, in the language spoken,
+ * in both.
  */
 
 export const PHASE_NAMES: Record<PhaseName, string> = phaseWords.en
@@ -345,19 +347,10 @@ export const PLAN_BRIEF_BY: Record<BriefBy, string> = {
 
 /**
  * The commands a session takes, as the buttons of its actions on Planning
- * name them (step 12 of stage 3), in the order the server lists them.
+ * name them (step 12 of stage 3), in the order the server lists them. The
+ * buttons read `actionWords`.
  */
-export const ACTION_NAMES: Record<SessionCommand, string> = {
-  move_session: 'Move',
-  swap_sessions: 'Swap with…',
-  replace_session: 'Replace',
-  resize_session: 'Change length',
-  change_level: 'Change level',
-  skip_session: 'Skip',
-  delete_session: 'Delete',
-  lock_session: 'Lock',
-  unlock_session: 'Unlock',
-}
+export const ACTION_NAMES: Record<SessionCommand, string> = actionWords.en
 
 /** How a language says several weekdays: a run of them, and a list. */
 interface SaysDays {

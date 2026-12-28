@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
 import {
   addCommand,
   asksLength,
@@ -14,6 +16,7 @@ import {
   StartField,
   TemplateField,
 } from './editFields'
+import { editorWords } from './editorWords'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
 
@@ -27,6 +30,8 @@ import { useEditor } from './weekEditor'
 export function AddSession() {
   const editor = useEditor()
   const windowsId = useId()
+  const words = useWords(editorWords)
+  const shared = useWords(changeWords)
   const options = editor?.options
   if (editor === null || options == null || !options.adds) return null
   const isOpen = editor.opened?.kind === 'add'
@@ -47,12 +52,12 @@ export function AddSession() {
         disabled={waits}
         onClick={editor.toggleAdd}
       >
-        Add a session
+        {words.addSession}
       </button>
       {isOpen && (
         <div className={styles.actions}>
           <PreviewForm
-            label="Add a session"
+            label={words.addSession}
             command={addCommand(draft, options.templates)}
           >
             <DayField
@@ -97,7 +102,7 @@ export function AddSession() {
             disabled={editor.pressed !== null}
             onClick={editor.close}
           >
-            Close
+            {shared.close}
           </button>
         </div>
       )}
