@@ -27205,9 +27205,10 @@ What it leaves:
 **Step 6, Planning: the editor, the history, the report, Adapt.** Built on 2026-12-28 on
 `languages/planning-rest`, cut from `main` with step 5 merged (PR 121, `77444b38`), the
 server's side first, then the frontend's in two halves and the fixes, on the one branch. `main`
-as of pull request 122 (`9dede27c`) was merged in during the step, with no conflict. No
-migration. Risks R540 to R551. In production only English is offered, so nothing an athlete
-sees has changed, and English reads as before.
+was merged in twice: as of pull request 122 (`9dede27c`) with no conflict, and as of pull
+request 123 (`914aebb4`) with two, both in the documents (below). No migration. Risks R540 to
+R551. In production only English is offered, so nothing an athlete sees has changed, and
+English reads as before.
 
 It words the rest of the Planning screen:
 
@@ -27342,7 +27343,22 @@ line says; a third compared that with the English and the glossary.
 
 **How it was checked**
 
-(to follow)
+All by the checker, each with exit status 0.
+
+- On the step's code with `main` merged in as of pull request 122 (the tree at `c5471d8c`: the
+  code as at `77cd63e3`, then only the documents and `CLAUDE.md`): the backend's lint, format
+  check and type check; the words exported again, unchanged; the whole backend suite, 13,272
+  tests passed; the run with no database, 9,243 passed and 4,029 deselected; and the
+  frontend's lint, format check, type check, tests (2,531 in 108 files) and build.
+- `main` then took pull request 123 (`914aebb4`), which conflicted with the branch only in
+  `docs/SPEC.md`, at the end of the risks' table, and in `docs/glossary.md`, in the count of its
+  opening. Both sides were kept. With it merged in (`a6ba9262`): the backend's lint, format
+  check and type check; the words exported again, unchanged; the tests of the words and of the
+  worded routes, 1,134 passed; the run with no database, 9,286 passed and 4,059 deselected; and
+  the frontend's lint, format check, type check, tests (2,564 in 109 files) and build. The whole
+  backend suite was not run again on that tree; CI runs it on the pull request.
+- After that only this account and the lines on the two merges in this record's opening were
+  written.
 
 No test that ran in English was edited in the whole step. The lane's own tests that held these
 texts English in other languages now hold what is true.
