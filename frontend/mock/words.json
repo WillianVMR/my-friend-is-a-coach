@@ -455,6 +455,46 @@
     "es": "La semana ya no está como en la vista previa. Previsualiza el cambio de nuevo."
   },
   {
+    "en": "This file is too large",
+    "pt": "Este arquivo é grande demais",
+    "es": "Este archivo es demasiado grande"
+  },
+  {
+    "en": "This holds no FIT file, or more than one. Choose one FIT file",
+    "pt": "Isto não contém nenhum arquivo FIT, ou contém mais de um. Escolha um só arquivo FIT",
+    "es": "Esto no contiene ningún archivo FIT, o contiene más de uno. Elige un solo archivo FIT"
+  },
+  {
+    "en": "This is not a FIT file",
+    "pt": "Isto não é um arquivo FIT",
+    "es": "Esto no es un archivo FIT"
+  },
+  {
+    "en": "This file is damaged and could not be read",
+    "pt": "Este arquivo está danificado e não pôde ser lido",
+    "es": "Este archivo está dañado y no se pudo leer"
+  },
+  {
+    "en": "This FIT file is not a recorded activity",
+    "pt": "Este arquivo FIT não é uma atividade registrada",
+    "es": "Este archivo FIT no es una actividad registrada"
+  },
+  {
+    "en": "This file holds no recording",
+    "pt": "Este arquivo não contém nenhum registro",
+    "es": "Este archivo no contiene ningún registro"
+  },
+  {
+    "en": "This recording starts in the future. Check the clock of the device",
+    "pt": "Este registro começa no futuro. Verifique a data e a hora do dispositivo",
+    "es": "Este registro empieza en el futuro. Comprueba la fecha y la hora del dispositivo"
+  },
+  {
+    "en": "Sync with Intervals.icu once before you add a file",
+    "pt": "Sincronize com o Intervals.icu uma vez antes de adicionar um arquivo",
+    "es": "Sincroniza con Intervals.icu una vez antes de añadir un archivo"
+  },
+  {
     "en": "The last sync with Intervals.icu is too old to plan from. Sync first.",
     "pt": "A última sincronização com o Intervals.icu é antiga demais para planejar a partir dela. Sincronize primeiro.",
     "es": "La última sincronización con Intervals.icu es demasiado antigua para planificar a partir de ella. Sincroniza primero."
@@ -1433,6 +1473,16 @@
     "en": "Intervals.icu did not give this activity's recording.",
     "pt": "Intervals.icu não entregou o registro desta atividade.",
     "es": "Intervals.icu no entregó el registro de esta actividad."
+  },
+  {
+    "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed.",
+    "pt": "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado.",
+    "es": "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada."
+  },
+  {
+    "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed. If they really are gone, import the history and confirm the deletions",
+    "pt": "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado. Se o que falta realmente não existe mais, importe o histórico e confirme as exclusões",
+    "es": "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada. Si lo que falta realmente ya no existe, importa el historial y confirma las eliminaciones"
   },
   {
     "en": "An FTP is between 50 and 600 watts",

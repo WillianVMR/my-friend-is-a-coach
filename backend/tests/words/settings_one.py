@@ -1,5 +1,6 @@
 """The sentences of step 7 of the languages: the first half of Settings. Thresholds and the
-CSS test, and what the rides, runs and swims show.
+CSS test, what the rides, runs and swims show, an uploaded file, and a sync or an import
+refused over deletions.
 
 Built from the application's own constants and tables, so that a new case, or a bound that
 changes, is another sentence here and fails until it has words.
@@ -7,8 +8,11 @@ changes, is another sentence here and fails until it has words.
 
 from datetime import date
 
+from app.api import activity_files
+from app.api.sync import _IMPORT_THE_HISTORY
 from app.athlete import critical_speed, css_laps, ftp, pace, thresholds
 from app.athlete.availability import Sport
+from app.ingestion.sync import TooManyDeletions
 
 _TODAY = date(2027, 1, 4)
 
@@ -63,4 +67,26 @@ PROPOSALS = (
     css_laps.ASSUMES,
 )
 
-SENTENCES = (*THRESHOLDS, *PROPOSALS)
+FILES = (
+    *activity_files.REFUSED.values(),
+    activity_files.IN_THE_FUTURE,
+    activity_files.SYNC_FIRST,
+)
+
+
+def refused_over(gone: int, stored: int) -> str:
+    """What a refused import and the status say: these counts of made-up activities."""
+    return TooManyDeletions(
+        gone=gone, stored=stored, oldest=_TODAY, newest=_TODAY, first_gone=_TODAY, last_gone=_TODAY
+    ).sentence
+
+
+def sync_refused_over(gone: int, stored: int) -> str:
+    """What a refused sync says: the same, then what to do about it."""
+    return f"{refused_over(gone, stored)} {_IMPORT_THE_HISTORY}"
+
+
+# Each finished with two counts, as its template words it.
+DELETIONS = (refused_over(11, 12), sync_refused_over(11, 12))
+
+SENTENCES = (*THRESHOLDS, *PROPOSALS, *FILES, *DELETIONS)

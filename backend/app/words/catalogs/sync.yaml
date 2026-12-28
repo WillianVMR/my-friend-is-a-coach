@@ -1,0 +1,13 @@
+# A sync or a history import refused because much of what is stored is missing from the
+# reply. The count can be 1, and a template has no plural: in Portuguese and Spanish the
+# counts stand after a colon, and nothing in the sentence agrees with them.
+
+# app/ingestion/sync.py: the import's refusal, without its last stop, and what the status
+# remembers of a refused sync, with it.
+- en: "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed."
+  pt: "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado."
+  es: "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada."
+# app/api/sync.py: the refusal of a sync, which nobody confirms.
+- en: "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed. If they really are gone, import the history and confirm the deletions"
+  pt: "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado. Se o que falta realmente não existe mais, importe o histórico e confirme as exclusões"
+  es: "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada. Si lo que falta realmente ya no existe, importa el historial y confirma las eliminaciones"

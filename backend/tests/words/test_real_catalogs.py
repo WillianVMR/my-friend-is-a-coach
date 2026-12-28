@@ -158,6 +158,63 @@ def test_what_the_training_shows_is_14_sentences_each_an_entry_of_its_own() -> N
     assert set(settings_one.PROPOSALS) <= fixed
 
 
+def test_the_files_of_settings_say_8_sentences_each_an_entry_of_its_own() -> None:
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(settings_one.FILES) == 8
+    assert set(settings_one.FILES) <= fixed
+    assert len(settings_one.SENTENCES) == 24 + 14 + 8 + 2
+
+
+# --- a sync or an import refused over deletions -----------------------------------------------
+
+DELETIONS: dict[Language, tuple[str, str]] = {
+    "pt": (
+        "Atividades salvas deste período que faltam no Intervals.icu: {counts}. Nada foi alterado.",
+        " Se o que falta realmente não existe mais, importe o histórico e confirme as exclusões",
+    ),
+    "es": (
+        "Actividades guardadas de este período que faltan en Intervals.icu: {counts}."
+        " No se modificó nada.",
+        " Si lo que falta realmente ya no existe, importa el historial y confirma las"
+        " eliminaciones",
+    ),
+}
+
+
+def test_the_two_refusals_over_deletions_are_two_templates_that_never_fit_each_other() -> None:
+    templates = [
+        one
+        for one in ENTRIES
+        if one.is_template and any(Catalogs([one]).knows(said) for said in settings_one.DELETIONS)
+    ]
+    assert len(templates) == 2
+
+    for gone, stored in ((1, 1), (1, 40), (11, 12), (1200, 3400)):
+        alone = settings_one.refused_over(gone, stored)
+        followed = settings_one.sync_refused_over(gone, stored)
+        for said in (alone, alone.removesuffix("."), followed):
+            assert sum(Catalogs([one]).knows(said) for one in templates) == 1, said
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+@pytest.mark.parametrize(
+    ("gone", "stored"), [(1, 1), (1, 40), (11, 12)], ids=["the only one", "one", "many"]
+)
+def test_a_refusal_over_deletions_says_one_and_many_alike(
+    language: Language, gone: int, stored: int
+) -> None:
+    """Nothing agrees with the count, which stands after a colon."""
+    found, to_do = DELETIONS[language]
+    found = found.format(counts=f"{gone} de {stored}")
+    alone = settings_one.refused_over(gone, stored)
+
+    # As the status holds it, with its stop, and as the import's refusal, without it.
+    assert in_language(alone, language) == found
+    assert in_language(alone.removesuffix("."), language) == found.removesuffix(".")
+    assert in_language(settings_one.sync_refused_over(gone, stored), language) == found + to_do
+
+
 # --- what is in the way -----------------------------------------------------------------------
 
 
