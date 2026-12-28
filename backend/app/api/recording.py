@@ -25,6 +25,10 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    the mean speed's, and the highest speed's as the fastest. The pace axis ends, on its
    slow side, at one and a half times the pace of the mean speed of the seconds that moved.
 9. **The flags** are the detail's own.
+10. **The planned work.** A drawn recording of an activity that carried out a key session
+   says each of its work steps as found on it (`app.api.matched.recording_work`), from the
+   channels of rule 3 with no other read of them, and with the pair the detail names on
+   the route's clock. Null for any other.
 
 `drawn` is all the arithmetic (rules 4 to 8), pure: no database and no clock. It answers
 the response's own model, so it stands here rather than beside the thinning.
@@ -35,7 +39,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -44,8 +48,9 @@ from app.adaptation.measured import laid, on_seconds
 from app.adaptation.reads import channels
 from app.adaptation.thinned import thin
 from app.api.activities import NOT_FOUND, FlaggedStretch, flagged_stretches
-from app.api.matched import WORK_UNMEASURED
+from app.api.matched import WORK_UNMEASURED, RecordingWork, recording_work
 from app.athlete.quality import HEART_RATE_FLOOR, POWER_CEILING_WATTS
+from app.athlete.thresholds import today_of
 from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, Athlete
@@ -122,6 +127,9 @@ class Recording(BaseModel):
     pace: PaceDrawn | None
     # Whole metres, the mean of each point.
     altitude: list[int | None] | None
+    # The work of the key session the activity carried out, step by step. Null unless drawn,
+    # and for an activity that carried out no key session with a work step.
+    work: RecordingWork | None
 
 
 @router.get(
@@ -129,16 +137,18 @@ class Recording(BaseModel):
 )
 def get_recording(
     activity_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Recording:
     """One activity's recording, thinned to at most 600 points for its page to draw, or why
-    there is nothing to draw."""
+    there is nothing to draw; with the planned work found on it."""
     if athlete is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     found = session.execute(
         select(
             Activity.sport,
+            Activity.local_date,
             Activity.measured_power,
             Activity.indoor,
             Activity.streams_error,
@@ -155,8 +165,9 @@ def get_recording(
         return _not_drawn("refused", REFUSED)
     if found.streams_fetched_at is None:
         return _not_drawn("not_fetched", WORK_UNMEASURED["not_fetched"])
+    stored = channels(session, activity_id, CHANNELS_DRAWN)
     recording = drawn(
-        channels(session, activity_id, CHANNELS_DRAWN),
+        stored,
         sport=found.sport,
         measured_power=found.measured_power,
         indoor=found.indoor,
@@ -164,6 +175,17 @@ def get_recording(
     if recording is None:
         return _not_drawn("none", NO_RECORDING)
     recording.flags = flagged_stretches(session, activity_id)
+    recording.work = recording_work(
+        session,
+        athlete,
+        activity_id,
+        found.local_date,
+        today=today_of(athlete, request.app.state.clock()),
+        measured_power=found.measured_power is True,
+        indoor=found.indoor,
+        stored=stored,
+        flagged=[(one.start_seconds, one.end_seconds) for one in recording.flags],
+    )
     return recording
 
 
@@ -179,6 +201,7 @@ def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) 
         heart_rate=None,
         pace=None,
         altitude=None,
+        work=None,
     )
 
 
@@ -189,7 +212,8 @@ def drawn(
     measured_power: bool | None,
     indoor: bool | None,
 ) -> Recording | None:
-    """The recording as drawn, without its flags; None when there is nothing to draw.
+    """The recording as drawn, without its flags and its planned work; None when there is
+    nothing to draw.
 
     `stored` are the stored channels, decoded (NaN for a missing sample), the time channel
     among them."""
@@ -249,6 +273,7 @@ def drawn(
         heart_rate=heart_rate,
         pace=pace,
         altitude=altitude,
+        work=None,
     )
 
 

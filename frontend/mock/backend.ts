@@ -2578,6 +2578,7 @@ function notDrawn(
     heart_rate: null,
     pace: null,
     altitude: null,
+    work: null,
   }
 }
 
@@ -2809,6 +2810,7 @@ function recording(
             mean,
           )
         : null,
+    work: null,
   }
 }
 
