@@ -505,6 +505,401 @@
     "es": "No hay día de la prueba para ese objetivo"
   },
   {
+    "en": "No week that the windows can hold passes the methodology's rules. In the way: {rules}.",
+    "pt": "Nenhuma semana que caiba nas janelas respeita as regras da metodologia. O que impede: {rules}.",
+    "es": "Ninguna semana que quepa en las franjas respeta las reglas de la metodología. Lo que lo impide: {rules}."
+  },
+  {
+    "en": "The week's share of low intensity time is below the methodology's minimum.",
+    "pt": "A proporção do tempo da semana em intensidade baixa está abaixo do mínimo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad baja está por debajo del mínimo de la metodología."
+  },
+  {
+    "en": "The week's share of low intensity time is above the methodology's maximum.",
+    "pt": "A proporção do tempo da semana em intensidade baixa está acima do máximo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad baja está por encima del máximo de la metodología."
+  },
+  {
+    "en": "The week's share of moderate intensity time is below the methodology's minimum.",
+    "pt": "A proporção do tempo da semana em intensidade moderada está abaixo do mínimo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad moderada está por debajo del mínimo de la metodología."
+  },
+  {
+    "en": "The week's share of moderate intensity time is above the methodology's maximum.",
+    "pt": "A proporção do tempo da semana em intensidade moderada está acima do máximo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad moderada está por encima del máximo de la metodología."
+  },
+  {
+    "en": "The week's share of high intensity time is below the methodology's minimum.",
+    "pt": "A proporção do tempo da semana em intensidade alta está abaixo do mínimo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad alta está por debajo del mínimo de la metodología."
+  },
+  {
+    "en": "The week's share of high intensity time is above the methodology's maximum.",
+    "pt": "A proporção do tempo da semana em intensidade alta está acima do máximo da metodologia.",
+    "es": "La proporción del tiempo de la semana en intensidad alta está por encima del máximo de la metodología."
+  },
+  {
+    "en": "Share of planned time in each zone is within the methodology's min and max",
+    "pt": "Proporção do tempo planejado em cada zona entre o mínimo e o máximo da metodologia",
+    "es": "Proporción del tiempo planificado en cada zona entre el mínimo y el máximo de la metodología"
+  },
+  {
+    "en": "The week has fewer key sessions than the methodology asks for.",
+    "pt": "A semana tem menos treinos-chave do que a metodologia pede.",
+    "es": "La semana tiene menos sesiones clave de las que pide la metodología."
+  },
+  {
+    "en": "The week has more key sessions than the methodology allows.",
+    "pt": "A semana tem mais treinos-chave do que a metodologia permite.",
+    "es": "La semana tiene más sesiones clave de las que permite la metodología."
+  },
+  {
+    "en": "The week has more bike key sessions than the methodology allows for that sport.",
+    "pt": "A semana tem mais treinos-chave de bike do que a metodologia permite para esse esporte.",
+    "es": "La semana tiene más sesiones clave de bici de las que permite la metodología para ese deporte."
+  },
+  {
+    "en": "The week has more run key sessions than the methodology allows for that sport.",
+    "pt": "A semana tem mais treinos-chave de corrida do que a metodologia permite para esse esporte.",
+    "es": "La semana tiene más sesiones clave de carrera de las que permite la metodología para ese deporte."
+  },
+  {
+    "en": "The week has more swim key sessions than the methodology allows for that sport.",
+    "pt": "A semana tem mais treinos-chave de natação do que a metodologia permite para esse esporte.",
+    "es": "La semana tiene más sesiones clave de natación de las que permite la metodología para ese deporte."
+  },
+  {
+    "en": "Number of key sessions within bounds, overall and per sport",
+    "pt": "Número de treinos-chave dentro dos limites, no total e por esporte",
+    "es": "Número de sesiones clave dentro de los límites, en total y por deporte"
+  },
+  {
+    "en": "This key session starts too soon after the key session before it.",
+    "pt": "Este treino-chave começa cedo demais depois do treino-chave anterior.",
+    "es": "Esta sesión clave empieza demasiado pronto después de la sesión clave anterior."
+  },
+  {
+    "en": "Hours between key sessions at least the minimum",
+    "pt": "Pelo menos o mínimo de horas entre treinos-chave",
+    "es": "Al menos el mínimo de horas entre sesiones clave"
+  },
+  {
+    "en": "This day has more than two key sessions, and a double threshold day holds two.",
+    "pt": "Este dia tem mais de dois treinos-chave, e um dia de limiar duplo só pode ter dois.",
+    "es": "Este día tiene más de dos sesiones clave, y un día de doble umbral solo puede tener dos."
+  },
+  {
+    "en": "This key session shares its day with another key session, and only two threshold sessions may share a day.",
+    "pt": "Este treino-chave divide o dia com outro treino-chave, e só dois treinos de limiar podem dividir um dia.",
+    "es": "Esta sesión clave comparte el día con otra sesión clave, y solo dos sesiones de umbral pueden compartir un día."
+  },
+  {
+    "en": "This session of a double threshold day is above its template's first level.",
+    "pt": "Este treino de um dia de limiar duplo está acima do primeiro nível do modelo dele.",
+    "es": "Esta sesión de un día de doble umbral está por encima del primer nivel de su plantilla."
+  },
+  {
+    "en": "This second session of a double threshold day starts too soon after the first ends.",
+    "pt": "Este segundo treino de um dia de limiar duplo começa cedo demais depois do fim do primeiro.",
+    "es": "Esta segunda sesión de un día de doble umbral empieza demasiado pronto después del final de la primera."
+  },
+  {
+    "en": "The week has more double threshold days than the methodology allows.",
+    "pt": "A semana tem mais dias de limiar duplo do que a metodologia permite.",
+    "es": "La semana tiene más días de doble umbral de los que permite la metodología."
+  },
+  {
+    "en": "Double threshold days hold two threshold sessions at their first level, far enough apart, and no more of them than the methodology allows",
+    "pt": "Dias de limiar duplo têm dois treinos de limiar no primeiro nível deles, com tempo suficiente entre eles, e não há mais dias desse tipo do que a metodologia permite",
+    "es": "Los días de doble umbral tienen dos sesiones de umbral en su primer nivel, con tiempo suficiente entre ellas, y no hay más días de ese tipo de los que permite la metodología"
+  },
+  {
+    "en": "Too many hard days in a row: this day is one more than the methodology allows.",
+    "pt": "Dias fortes seguidos demais: este dia é um a mais do que a metodologia permite.",
+    "es": "Demasiados días fuertes seguidos: este día es uno más de los que permite la metodología."
+  },
+  {
+    "en": "Too many hard days in a row: an event's day counts as a hard day, and this day is one more than the methodology allows.",
+    "pt": "Dias fortes seguidos demais: o dia de uma prova conta como dia forte, e este dia é um a mais do que a metodologia permite.",
+    "es": "Demasiados días fuertes seguidos: el día de una prueba cuenta como día fuerte, y este día es uno más de los que permite la metodología."
+  },
+  {
+    "en": "Consecutive hard days at most the maximum",
+    "pt": "Dias fortes seguidos dentro do máximo",
+    "es": "Días fuertes seguidos dentro del máximo"
+  },
+  {
+    "en": "The week's planned load raises fitness by more than the methodology allows.",
+    "pt": "A carga planejada da semana aumenta o condicionamento mais do que a metodologia permite.",
+    "es": "La carga planificada de la semana aumenta la condición física más de lo que permite la metodología."
+  },
+  {
+    "en": "Projected weekly fitness gain at most the maximum",
+    "pt": "Ganho semanal previsto de condicionamento dentro do máximo",
+    "es": "Aumento semanal previsto de la condición física dentro del máximo"
+  },
+  {
+    "en": "The week's planned time is more than the athlete's weekly hours.",
+    "pt": "O tempo planejado da semana passa das suas horas semanais.",
+    "es": "El tiempo planificado de la semana supera tus horas semanales."
+  },
+  {
+    "en": "Planned time within the weekly hours limit",
+    "pt": "Tempo planejado dentro do limite de horas semanais",
+    "es": "Tiempo planificado dentro del límite de horas semanales"
+  },
+  {
+    "en": "Every day of the week has a key session, and a week needs a day without one.",
+    "pt": "Todos os dias da semana têm um treino-chave, e uma semana precisa de um dia sem treino-chave.",
+    "es": "Todos los días de la semana tienen una sesión clave, y una semana necesita un día sin sesión clave."
+  },
+  {
+    "en": "This key run starts too soon after a key ride.",
+    "pt": "Este treino-chave de corrida começa cedo demais depois de um treino-chave de bike.",
+    "es": "Esta sesión clave de carrera empieza demasiado pronto después de una sesión clave de bici."
+  },
+  {
+    "en": "This long run is on the day after a long ride.",
+    "pt": "Esta corrida longa está no dia seguinte a um pedal longo.",
+    "es": "Este rodaje largo cae al día siguiente de una salida larga en bici."
+  },
+  {
+    "en": "This day has both a ride and a run, and only a swim may share a day with either.",
+    "pt": "Este dia tem um pedal e uma corrida, e só um treino de natação pode dividir o dia com qualquer um dos dois.",
+    "es": "Este día tiene una sesión de bici y una de carrera, y solo una de natación puede compartir el día con cualquiera de las dos."
+  },
+  {
+    "en": "Cross-sport rules hold",
+    "pt": "Regras entre esportes respeitadas",
+    "es": "Reglas entre deportes respetadas"
+  },
+  {
+    "en": "This session is a larger share of the week's planned time than the methodology allows a long session.",
+    "pt": "Este treino ocupa uma proporção maior do tempo planejado da semana do que a metodologia permite para um treino longo.",
+    "es": "Esta sesión ocupa una proporción mayor del tiempo planificado de la semana de la que permite la metodología para una sesión larga."
+  },
+  {
+    "en": "No session that is not a key session is more than the methodology's share of the week's planned time",
+    "pt": "Nenhum treino que não seja treino-chave ocupa mais do que a proporção do tempo planejado da semana que a metodologia permite",
+    "es": "Ninguna sesión que no sea sesión clave ocupa más que la proporción del tiempo planificado de la semana que permite la metodología"
+  },
+  {
+    "en": "A key session on a lighter day before a B event: the days before the event hold no key session.",
+    "pt": "Um treino-chave em um dia mais leve antes de uma prova B: os dias antes da prova não podem ter treino-chave.",
+    "es": "Una sesión clave en un día más suave antes de una prueba B: los días antes de la prueba no pueden tener ninguna sesión clave."
+  },
+  {
+    "en": "A brick on a lighter day before a B event: the days before the event hold no brick.",
+    "pt": "Um brick em um dia mais leve antes de uma prova B: os dias antes da prova não podem ter brick.",
+    "es": "Un brick en un día más suave antes de una prueba B: los días antes de la prueba no pueden tener ningún brick."
+  },
+  {
+    "en": "A session on a lighter day before a B event lasts longer than its easy template's shortest.",
+    "pt": "Um treino em um dia mais leve antes de uma prova B dura mais do que o mínimo do modelo de treino leve dele.",
+    "es": "Una sesión en un día más suave antes de una prueba B dura más que el mínimo de su plantilla de sesión suave."
+  },
+  {
+    "en": "A key session in the week after an A event: that week holds no key session.",
+    "pt": "Um treino-chave na semana seguinte a uma prova A: essa semana não pode ter treino-chave.",
+    "es": "Una sesión clave en la semana siguiente a una prueba A: esa semana no puede tener ninguna sesión clave."
+  },
+  {
+    "en": "The lighter days before a B event hold no key session, no brick and no session longer than its easy template's least, and the week after an A event holds no key session",
+    "pt": "Os dias mais leves antes de uma prova B não têm treino-chave, brick nem treino mais longo do que o mínimo do modelo de treino leve dele, e a semana seguinte a uma prova A não tem treino-chave",
+    "es": "Los días más suaves antes de una prueba B no tienen ninguna sesión clave, ningún brick ni ninguna sesión más larga que el mínimo de su plantilla de sesión suave, y la semana siguiente a una prueba A no tiene ninguna sesión clave"
+  },
+  {
+    "en": "The athlete has no window on this session's day.",
+    "pt": "Você não tem janela no dia deste treino.",
+    "es": "No tienes ninguna franja el día de esta sesión."
+  },
+  {
+    "en": "This session does not lie inside one of the day's windows.",
+    "pt": "Este treino não fica dentro de nenhuma das janelas do dia.",
+    "es": "Esta sesión no queda dentro de ninguna de las franjas del día."
+  },
+  {
+    "en": "This session lies inside a window that does not allow its sport.",
+    "pt": "Este treino fica dentro de uma janela que não permite o esporte dele.",
+    "es": "Esta sesión queda dentro de una franja que no permite su deporte."
+  },
+  {
+    "en": "This session is in a window that already holds another session.",
+    "pt": "Este treino está em uma janela que já tem outro treino.",
+    "es": "Esta sesión está en una franja que ya tiene otra sesión."
+  },
+  {
+    "en": "This session overlaps a session before it.",
+    "pt": "Este treino se sobrepõe a um treino anterior.",
+    "es": "Esta sesión se superpone a una sesión anterior."
+  },
+  {
+    "en": "Inside an availability window that allows its sport; no overlap",
+    "pt": "Treino dentro de uma janela de disponibilidade que permite o esporte dele; sem sobreposição",
+    "es": "Sesión dentro de una franja de disponibilidad que permite su deporte; sin superposición"
+  },
+  {
+    "en": "The legs of this day's brick are not numbered from the first, each place once, and a brick has at least two.",
+    "pt": "Os trechos do brick deste dia não estão numerados a partir do primeiro, cada posição uma só vez, e um brick tem pelo menos dois.",
+    "es": "Los segmentos del brick de este día no están numerados desde el primero, cada posición una sola vez, y un brick tiene al menos dos."
+  },
+  {
+    "en": "The legs of this day's brick are not one of the kinds of brick, in race order.",
+    "pt": "Os trechos do brick deste dia não formam nenhum dos tipos de brick, na ordem da prova.",
+    "es": "Los segmentos del brick de este día no forman ninguno de los tipos de brick, en el orden de la prueba."
+  },
+  {
+    "en": "This leg of a brick does not start when the leg before it ends.",
+    "pt": "Este trecho de um brick não começa quando o anterior termina.",
+    "es": "Este segmento de un brick no empieza cuando termina el anterior."
+  },
+  {
+    "en": "This leg of a brick is a key session, and no leg of a brick is one.",
+    "pt": "Este trecho de um brick é um treino-chave, e nenhum trecho de um brick pode ser treino-chave.",
+    "es": "Este segmento de un brick es una sesión clave, y ningún segmento de un brick puede ser sesión clave."
+  },
+  {
+    "en": "The legs of this day's brick do not all lie inside one window of the day.",
+    "pt": "Os trechos do brick deste dia não ficam todos dentro de uma mesma janela do dia.",
+    "es": "Los segmentos del brick de este día no quedan todos dentro de una misma franja del día."
+  },
+  {
+    "en": "This day holds a session besides its brick, and a brick day holds the brick alone.",
+    "pt": "Este dia tem outro treino além do brick, e um dia de brick só pode ter o brick.",
+    "es": "Este día tiene otra sesión además del brick, y un día de brick solo puede tener el brick."
+  },
+  {
+    "en": "A brick's legs back to back in one window, in race order",
+    "pt": "Trechos de um brick um logo depois do outro, dentro de uma mesma janela, na ordem da prova",
+    "es": "Segmentos de un brick uno justo después del otro, dentro de una misma franja, en el orden de la prueba"
+  },
+  {
+    "en": "The day has more sessions than the lowest of its limits allows.",
+    "pt": "O dia tem mais treinos do que o menor dos limites dele permite.",
+    "es": "El día tiene más sesiones de las que permite el menor de sus límites."
+  },
+  {
+    "en": "Sessions per day at most the maximum",
+    "pt": "Treinos por dia dentro do máximo",
+    "es": "Sesiones por día dentro del máximo"
+  },
+  {
+    "en": "A key bike session above low intensity is ridden on the trainer.",
+    "pt": "Um treino-chave de bike acima da intensidade baixa precisa ser feito no rolo.",
+    "es": "Una sesión clave de bici por encima de la intensidad baja debe hacerse en rodillo."
+  },
+  {
+    "en": "A key bike session above low intensity has power targets only.",
+    "pt": "Um treino-chave de bike acima da intensidade baixa só pode ter alvos de potência.",
+    "es": "Una sesión clave de bici por encima de la intensidad baja solo puede tener objetivos de potencia."
+  },
+  {
+    "en": "An outdoor ride has heart rate targets only.",
+    "pt": "Um pedal ao ar livre só pode ter alvos de frequência cardíaca.",
+    "es": "Una salida en bici al aire libre solo puede tener objetivos de frecuencia cardíaca."
+  },
+  {
+    "en": "Key bike power sessions on the trainer; outdoor rides use HR targets",
+    "pt": "Treinos-chave de bike por potência no rolo; pedais ao ar livre usam alvos de frequência cardíaca",
+    "es": "Sesiones clave de bici por potencia en rodillo; las salidas en bici al aire libre usan objetivos de frecuencia cardíaca"
+  },
+  {
+    "en": "This session is shorter than its template allows.",
+    "pt": "Este treino é mais curto do que o modelo dele permite.",
+    "es": "Esta sesión es más corta de lo que permite su plantilla."
+  },
+  {
+    "en": "This session is longer than its template allows.",
+    "pt": "Este treino é mais longo do que o modelo dele permite.",
+    "es": "Esta sesión es más larga de lo que permite su plantilla."
+  },
+  {
+    "en": "A session of a fill template lasts within the template's least and most",
+    "pt": "Um treino que completa a carga da semana dura entre o mínimo e o máximo do modelo dele",
+    "es": "Una sesión que completa la carga de la semana dura entre el mínimo y el máximo de su plantilla"
+  },
+  {
+    "en": "The session's snapshot holds no threshold for this step's anchor.",
+    "pt": "Os limiares guardados com o treino não incluem o limiar de referência desta etapa.",
+    "es": "Los umbrales guardados con la sesión no incluyen el umbral de referencia de este paso."
+  },
+  {
+    "en": "The low end of this step's target is not what its snapshot gives.",
+    "pt": "O limite inferior do alvo desta etapa não é o que resulta dos limiares guardados com o treino.",
+    "es": "El límite inferior del objetivo de este paso no es el que resulta de los umbrales guardados con la sesión."
+  },
+  {
+    "en": "The high end of this step's target is not what its snapshot gives.",
+    "pt": "O limite superior do alvo desta etapa não é o que resulta dos limiares guardados com o treino.",
+    "es": "El límite superior del objetivo de este paso no es el que resulta de los umbrales guardados con la sesión."
+  },
+  {
+    "en": "This step's power target is below the lowest a target can be.",
+    "pt": "O alvo de potência desta etapa está abaixo do menor valor que um alvo pode ter.",
+    "es": "El objetivo de potencia de este paso está por debajo del valor más bajo que puede tener un objetivo."
+  },
+  {
+    "en": "This step's power target is above the highest a target can be.",
+    "pt": "O alvo de potência desta etapa está acima do maior valor que um alvo pode ter.",
+    "es": "El objetivo de potencia de este paso está por encima del valor más alto que puede tener un objetivo."
+  },
+  {
+    "en": "This step's heart rate target is below the lowest a target can be.",
+    "pt": "O alvo de frequência cardíaca desta etapa está abaixo do menor valor que um alvo pode ter.",
+    "es": "El objetivo de frecuencia cardíaca de este paso está por debajo del valor más bajo que puede tener un objetivo."
+  },
+  {
+    "en": "This step's heart rate target is above the highest a target can be.",
+    "pt": "O alvo de frequência cardíaca desta etapa está acima do maior valor que um alvo pode ter.",
+    "es": "El objetivo de frecuencia cardíaca de este paso está por encima del valor más alto que puede tener un objetivo."
+  },
+  {
+    "en": "The faster end of this step's pace target is not what its snapshot gives.",
+    "pt": "O limite mais rápido do alvo de ritmo desta etapa não é o que resulta dos limiares guardados com o treino.",
+    "es": "El límite más rápido del objetivo de ritmo de este paso no es el que resulta de los umbrales guardados con la sesión."
+  },
+  {
+    "en": "The slower end of this step's pace target is not what its snapshot gives.",
+    "pt": "O limite mais lento do alvo de ritmo desta etapa não é o que resulta dos limiares guardados com o treino.",
+    "es": "El límite más lento del objetivo de ritmo de este paso no es el que resulta de los umbrales guardados con la sesión."
+  },
+  {
+    "en": "This step's pace target is faster than the fastest a target can be.",
+    "pt": "O alvo de ritmo desta etapa é mais rápido do que o ritmo mais rápido que um alvo pode ter.",
+    "es": "El objetivo de ritmo de este paso es más rápido que el ritmo más rápido que puede tener un objetivo."
+  },
+  {
+    "en": "This step's pace target is slower than the slowest a target can be.",
+    "pt": "O alvo de ritmo desta etapa é mais lento do que o ritmo mais lento que um alvo pode ter.",
+    "es": "El objetivo de ritmo de este paso es más lento que el ritmo más lento que puede tener un objetivo."
+  },
+  {
+    "en": "The time of this step by distance is not what its distance takes at its pace.",
+    "pt": "O tempo desta etapa, definida por distância, não é o que essa distância leva no ritmo da etapa.",
+    "es": "El tiempo de este paso, definido por distancia, no es el que lleva recorrer esa distancia al ritmo del paso."
+  },
+  {
+    "en": "This step's heart rate ceiling is not what its snapshot gives.",
+    "pt": "O teto de frequência cardíaca desta etapa não é o que resulta dos limiares guardados com o treino.",
+    "es": "El techo de frecuencia cardíaca de este paso no es el que resulta de los umbrales guardados con la sesión."
+  },
+  {
+    "en": "This step's heart rate ceiling is below the lowest a heart rate target can be.",
+    "pt": "O teto de frequência cardíaca desta etapa está abaixo do menor valor que um alvo de frequência cardíaca pode ter.",
+    "es": "El techo de frecuencia cardíaca de este paso está por debajo del valor más bajo que puede tener un objetivo de frecuencia cardíaca."
+  },
+  {
+    "en": "This step's heart rate ceiling is above the highest a heart rate target can be.",
+    "pt": "O teto de frequência cardíaca desta etapa está acima do maior valor que um alvo de frequência cardíaca pode ter.",
+    "es": "El techo de frecuencia cardíaca de este paso está por encima del valor más alto que puede tener un objetivo de frecuencia cardíaca."
+  },
+  {
+    "en": "Target derived from the stored threshold snapshot and inside sane bounds",
+    "pt": "Alvo calculado a partir dos limiares guardados com o treino e dentro de limites razoáveis",
+    "es": "Objetivo calculado a partir de los umbrales guardados con la sesión y dentro de límites razonables"
+  },
+  {
     "en": "One of the week's key sessions.",
     "pt": "Um dos treinos-chave da semana.",
     "es": "Una de las sesiones clave de la semana."

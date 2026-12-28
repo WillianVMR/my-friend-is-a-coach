@@ -13,7 +13,9 @@ A catalog is a `.yaml` file, a list of entries, each with exactly three keys:
 ```
 
 A `{name}`, in lower-case letters and underscores, stands for a value, and must be in
-all three.
+all three. A value that is an entry's `en` is worded too. So is one that is wholly a list
+of them joined by "; ", such as the rules in the way of a week: each is worded and they are
+joined again. If any part of the list is not an entry, the whole value stays as it came.
 
 A sentence is one entry, written as the code writes it: with its last full stop when it
 has one there. The same sentence sent without that stop is found too, and worded without

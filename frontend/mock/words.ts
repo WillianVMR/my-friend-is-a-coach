@@ -14,10 +14,63 @@ export function readWords(): WordedSentence[] {
   return JSON.parse(readFileSync(file, 'utf8')) as WordedSentence[]
 }
 
+const PLACEHOLDER = /\{[a-z_]+\}/g
+/** What stands between the texts of a list the server puts in a sentence. */
+const JOINT = '; '
+
+/** The English of a sentence with one placeholder, on the two sides of it. */
+interface Frame {
+  one: WordedSentence
+  before: string
+  after: string
+}
+
+/** The sentences whose English holds one placeholder, and only one. */
+function framesOf(sentences: WordedSentence[]): Frame[] {
+  return sentences.flatMap((one) => {
+    const [before, after, ...more] = one.en.split(PLACEHOLDER)
+    return before !== undefined && after !== undefined && more.length === 0
+      ? [{ one, before, after }]
+      : []
+  })
+}
+
+/**
+ * The entries whose English, joined by "; ", is the whole of a value, as the
+ * server finds them (`Catalogs._listed` in `app/words/catalog.py`): an entry
+ * may hold "; " itself, so neighbouring parts are tried as one, and two ways
+ * to read the list are no answer. A value that is itself an entry is that one.
+ */
+function listed(
+  value: string,
+  entries: Map<string, WordedSentence>,
+): WordedSentence[] | undefined {
+  const exact = entries.get(value)
+  if (exact !== undefined) return [exact]
+  const parts = value.split(JOINT)
+  // The lists that the first parts can be, by how many parts: two are doubt enough.
+  const lists: WordedSentence[][][] = [[[]]]
+  for (let end = 1; end <= parts.length; end += 1) {
+    const found = lists.flatMap((before, start) => {
+      const entry = entries.get(parts.slice(start, end).join(JOINT))
+      return entry === undefined ? [] : before.map((list) => [...list, entry])
+    })
+    lists.push(found.slice(0, 2))
+  }
+  const whole = lists[parts.length] ?? []
+  return whole.length === 1 ? whole[0] : undefined
+}
+
 /**
  * How an answer is written as JSON for a request's `Accept-Language`: in
  * Portuguese and in Spanish every string that is exactly the English of a
  * sentence becomes that language's; anything else is written as it is.
+ *
+ * One kind of template is known: a sentence with one placeholder around a
+ * value that is wholly entries joined by "; ", such as the rules in the way of
+ * a week. Each is worded and they are joined again. With any other value, a
+ * number or a list with a piece no entry is, the text is written as it is: the
+ * mock fits no other template (R450).
  *
  * A sentence that is an entry with its last full stop is found without it
  * too, and then its wording has none either: a refusal drops the stop the
@@ -25,17 +78,33 @@ export function readWords(): WordedSentence[] {
  * (`app/words`). An exact entry goes first.
  */
 export function wordedJson(sentences: WordedSentence[]) {
-  const inLanguage = {
-    pt: new Map(sentences.map((one) => [one.en, one.pt])),
-    es: new Map(sentences.map((one) => [one.en, one.es])),
+  const entries = new Map(sentences.map((one) => [one.en, one]))
+  const frames = framesOf(sentences)
+  const framed = (text: string, language: 'pt' | 'es', withStop: boolean) => {
+    // A stop put back must be the sentence's own, never the end of its value.
+    const fitting = frames.filter(
+      ({ before, after }) =>
+        text.length > before.length + after.length &&
+        text.startsWith(before) &&
+        text.endsWith(after) &&
+        (!withStop || after.endsWith('.')),
+    )
+    const [frame] = fitting
+    if (frame === undefined || fitting.length > 1) return undefined
+    const { one, before, after } = frame
+    const value = text.slice(before.length, text.length - after.length)
+    const list = listed(value, entries)?.map((each) => each[language])
+    return list && one[language].replace(PLACEHOLDER, () => list.join(JOINT))
   }
   return (body: unknown, language: string | undefined): string => {
     if (language !== 'pt' && language !== 'es') return JSON.stringify(body)
-    const words = inLanguage[language]
     const worded = (text: string): string => {
-      const exact = words.get(text)
-      if (exact !== undefined) return exact
-      const stopped = text.endsWith('.') ? undefined : words.get(`${text}.`)
+      const found =
+        entries.get(text)?.[language] ?? framed(text, language, false)
+      if (found !== undefined || text.endsWith('.')) return found ?? text
+      const stopped =
+        entries.get(`${text}.`)?.[language] ??
+        framed(`${text}.`, language, true)
       return stopped?.replace(/\.$/, '') ?? text
     }
     return JSON.stringify(body, (_key, value: unknown) =>
