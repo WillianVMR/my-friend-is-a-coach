@@ -11,11 +11,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, and_, event, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.stats_weeks import why_unread
+from app.api.stats_weeks import laps_to_fetch, why_unread
 from app.athlete.compute import MODEL_VERSION, to_compute
 from app.db.base import Base
 from app.db.models import Activity, ActivityLap, Athlete, Threshold
 from app.ingestion.encoding import encode_hr_time, encode_samples
+from app.ingestion.laps import to_fetch as laps_still_to_fetch
 from app.ingestion.streams import to_fetch
 from app.methodology.loader import Installed
 from app.planner.model import PlannedStep
@@ -342,9 +343,9 @@ def test_each_reason_an_activity_is_left_out(
     )
     run(engine, athlete, MONDAY, 400, intervals_threshold_pace=4.0)
     run(engine, athlete, MONDAY, 500, speed_time=packed({300: 500.0}))
+    # A pool swim whose laps are still to fetch.
     ride(engine, athlete, MONDAY, 600, sport="swim", type="Swim")
-    # Older formulas: whatever is stored is not read, but for a swim, whose laps are not
-    # the pass's.
+    # Older formulas: whatever is stored is not read.
     old = MODEL_VERSION - 1
     ride(
         engine,
@@ -370,9 +371,9 @@ def test_each_reason_an_activity_is_left_out(
         ("no_recording", 1, 1000),
         ("no_power", 1, 100),
         ("no_pace", 1, 400),
-        ("no_laps", 3, 2500),
+        ("no_laps", 2, 1900),
         ("no_threshold", 2, 700),
-        ("not_worked_out", 2, 1600),
+        ("not_worked_out", 3, 2200),
         ("nothing_counted", 1, 300),
     ]
     assert reasons(scope(week["power_pace"], "run")) == [
@@ -433,6 +434,48 @@ def test_waiting_is_what_the_sync_would_still_get_to(engine: Engine, athlete: At
     assert {one for one, why in says.items() if why is None} == current
     assert {one for one, why in says.items() if why == "not_worked_out"} == waiting - current
     assert set(says.values()) == {None, "not_worked_out", "no_recording"}
+
+
+def test_laps_to_fetch_are_those_the_fetch_would_still_ask_for(
+    engine: Engine, athlete: Athlete
+) -> None:
+    """The reading in Python is the fetch's condition, on every mix of what it reads."""
+    stored = [
+        add(
+            engine,
+            athlete,
+            MONDAY,
+            sport="swim",
+            type=kind,
+            origin=origin,
+            intervals_id=f"i{at}" if origin == "intervals" else None,
+            origin_id=None if origin == "intervals" else f"{at}:1",
+            laps_fetched_at=fetched,
+            laps_error=error,
+        )
+        for at, (kind, origin, fetched, error) in enumerate(
+            product(
+                ("Swim", "OpenWaterSwim"),
+                ("intervals", "file", "garmin"),
+                (None, MADE_AT),
+                (None, "HTTP 422"),
+            )
+        )
+    ]
+    with Session(engine) as session:
+        waiting = set(session.scalars(select(Activity.id).where(*laps_still_to_fetch())))
+
+    assert len(waiting) == 1
+    assert {
+        one.id
+        for one in stored
+        if laps_to_fetch(
+            activity_type=one.type,
+            origin=one.origin,
+            laps_fetched_at=one.laps_fetched_at,
+            laps_error=one.laps_error,
+        )
+    } == waiting
 
 
 def test_the_athletes_own_threshold_of_the_day_wins_and_a_later_one_moves_the_zones(
@@ -529,7 +572,11 @@ def test_a_swim_its_laps_do_not_count_says_why(
 ) -> None:
     lap = [("work", 400.0, 440.0)]
     swim(engine, athlete, MONDAY, 100, lap)
-    swim(engine, athlete, MONDAY, 200, [], intervals_threshold_pace=1.0)
+    # Its laps read and there were none, refused, and still to fetch.
+    at_one = {"intervals_threshold_pace": 1.0}
+    swim(engine, athlete, MONDAY, 200, [], laps_fetched_at=MADE_AT, **at_one)
+    swim(engine, athlete, MONDAY, 3200, [], laps_error="HTTP 422", **at_one)
+    swim(engine, athlete, MONDAY, 6400, [], **at_one)
     swim(engine, athlete, MONDAY, 400, lap, type="OpenWaterSwim", intervals_threshold_pace=1.0)
     swim(engine, athlete, MONDAY, 800, [("recovery", 25.0, 40.0)], intervals_threshold_pace=1.0)
     # A swim read from a file: how its laps are timed is not settled (R457).
@@ -546,8 +593,9 @@ def test_a_swim_its_laps_do_not_count_says_why(
     )
 
     assert reasons(scope(before_this_one(api)["power_pace"], "swim")) == [
-        ("no_laps", 3, 2200),
+        ("no_laps", 4, 5400),
         ("no_threshold", 1, 100),
+        ("not_worked_out", 1, 6400),
         ("nothing_counted", 1, 800),
     ]
 

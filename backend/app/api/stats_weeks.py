@@ -713,6 +713,9 @@ def _done_in_zones(
             Activity.origin,
             Activity.streams_fetched_at,
             Activity.streams_error,
+            Activity.type,
+            Activity.laps_fetched_at,
+            Activity.laps_error,
             Activity.power_time,
             Activity.speed_time,
             Activity.hr_time,
@@ -746,6 +749,12 @@ def _done_in_zones(
                         power_time=row.power_time,
                         speed_time=row.speed_time,
                         laps=laps.get(row.id),
+                        waits_for_laps=laps_to_fetch(
+                            activity_type=row.type,
+                            origin=row.origin,
+                            laps_fetched_at=row.laps_fetched_at,
+                            laps_error=row.laps_error,
+                        ),
                         intervals_ftp=row.intervals_ftp,
                         intervals_threshold_pace=row.intervals_threshold_pace,
                     )
@@ -790,6 +799,27 @@ def why_unread(
     return "not_worked_out" if to_fetch or to_compute else "no_recording"
 
 
+def laps_to_fetch(
+    *,
+    activity_type: str,
+    origin: str,
+    laps_fetched_at: datetime | None,
+    laps_error: str | None,
+) -> bool:
+    """Whether a sync would still ask for the laps of an activity that counts.
+
+    The condition of the laps' fetch, `app.ingestion.laps.to_fetch`, repeated here over the
+    columns already read: change it there and change it here. That the activity counts,
+    which theirs asks too, is not asked again.
+    """
+    return (
+        origin == INTERVALS
+        and activity_type == POOL_SWIM
+        and laps_fetched_at is None
+        and laps_error is None
+    )
+
+
 def _by_power_or_pace(
     held: _Thresholds,
     sport: str,
@@ -799,6 +829,7 @@ def _by_power_or_pace(
     power_time: bytes | None,
     speed_time: bytes | None,
     laps: Sequence[Lap] | None,
+    waits_for_laps: bool,
     intervals_ftp: int | None,
     intervals_threshold_pace: float | None,
 ) -> Counted | Reason:
@@ -807,9 +838,9 @@ def _by_power_or_pace(
     with; or why it is not counted."""
     if sport == "swim":
         # Read whatever `unread` says: laps are stored as they came, not by the pass, so
-        # no formulas' version is behind them.
+        # no formulas' version is behind them, and they wait for their own fetch alone.
         if laps is None:
-            return "no_laps"
+            return "not_worked_out" if waits_for_laps else "no_laps"
         css = load_pace("swim", held.css, day, intervals=intervals_threshold_pace)
         if css is None:
             return "no_threshold"

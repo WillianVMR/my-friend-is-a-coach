@@ -452,7 +452,7 @@ export type LeftOutReason =
   | 'no_laps'
   | 'no_heart_rate'
   | 'no_threshold'
-  /** Its recording is still to be read or worked through by a sync. */
+  /** Its recording, or a pool swim's laps, is still to be read or worked through by a sync. */
   | 'not_worked_out'
   | 'nothing_counted'
 
