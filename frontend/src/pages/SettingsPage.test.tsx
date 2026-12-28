@@ -918,15 +918,18 @@ describe('Sync now', () => {
       'GET /api/v1/stats/data-check/power-curve': () =>
         Response.json(curveCheckExample),
     })
-    const asked = () =>
-      calls.filter((call) => call.path === '/api/v1/stats/load?sport=all')
-        .length
+    const asked = (path: string) =>
+      calls.filter((call) => call.path === path).length
+    const LOADS = '/api/v1/stats/load?sport=all'
+    const NIGHTS = '/api/v1/stats/wellness?days=90'
     renderApp('/statistics')
     const navigation = await screen.findByRole('navigation', {
       name: 'Screens',
     })
     await screen.findByRole('group', { name: 'Day shown' })
-    expect(asked()).toBe(1)
+    await screen.findByRole('group', { name: 'Night shown' })
+    expect(asked(LOADS)).toBe(1)
+    expect(asked(NIGHTS)).toBe(1)
 
     await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
     await user.click(await screen.findByRole('button', { name: 'Sync now' }))
@@ -937,7 +940,8 @@ describe('Sync now', () => {
 
     await screen.findByRole('group', { name: 'Day shown' })
     // Within a minute it would have kept what it had, had nothing been synced.
-    expect(asked()).toBe(2)
+    expect(asked(LOADS)).toBe(2)
+    expect(asked(NIGHTS)).toBe(2)
   })
 
   it('has the Calendar ask for its activities again', async () => {

@@ -73,6 +73,23 @@
   color: var(--ink-soft);
 }
 
+/* A night's figures, with room for the sentence under them that few nights have. */
+.night {
+  min-height: 5rem;
+}
+
+/* On a phone the figures take two rows, and the sentence may take two lines. */
+@media (width < 40rem) {
+  .night {
+    min-height: 9.5rem;
+  }
+}
+
+.night p {
+  margin: 0.375rem 0 0;
+  font-weight: 600;
+}
+
 /* A long note wraps where the opening paragraph does. */
 .note {
   max-width: 40rem;

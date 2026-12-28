@@ -76,6 +76,15 @@ export function formatNumber(value: number): string {
   return withMinus(oneDecimal().format(value))
 }
 
+const upToOneDecimal = inEachLanguage(
+  (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
+)
+
+/** A number with a decimal only where it has one: 63, 57.3. For what a watch measures. */
+export function formatUpToOneDecimal(value: number): string {
+  return withMinus(upToOneDecimal().format(value))
+}
+
 /** A change, with its direction: +2.1, \u22120.4, 0.0. */
 export function formatChange(value: number): string {
   return withMinus(signedOneDecimal().format(value))

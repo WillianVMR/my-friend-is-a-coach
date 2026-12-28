@@ -645,6 +645,7 @@ describe('the group of the data checks', () => {
     '/api/v1/stats/load?sport=all',
     '/api/v1/stats/power-curve',
     '/api/v1/stats/volume?weeks=12',
+    '/api/v1/stats/wellness?days=90',
   ]
   const CHECKS = [
     '/api/v1/stats/data-check',
@@ -660,6 +661,7 @@ describe('the group of the data checks', () => {
       'Intensity',
       'Sessions done as planned',
       'Power curve',
+      'Recovery signals',
     ]) {
       const section = await screen.findByRole('region', { name })
       await within(section).findByRole('slider')
@@ -695,6 +697,7 @@ describe('the group of the data checks', () => {
       'Intensity',
       'Sessions done as planned',
       'Power curve',
+      'Recovery signals',
       'Data checks',
     ])
     expect(screen.queryByText(/^Data check:/)).toBeNull()
