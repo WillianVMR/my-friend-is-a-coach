@@ -307,5 +307,38 @@ def load_heart_rates(
     return None
 
 
+@dataclass(frozen=True)
+class ZoneLthr:
+    # In beats per minute.
+    lthr: float
+    # Whose it is: the athlete's, confirmed here, or the one Intervals.icu recorded
+    # on the activity.
+    source: Source
+
+
+def zone_lthr(
+    lthr: Iterable[thresholds.Confirmed], day: date, *, intervals_lthr: float | None
+) -> ZoneLthr | None:
+    """The LTHR an activity's time at each heart rate is zoned against, and whose it is.
+
+    `lthr` holds the athlete's values of the sport's LTHR (`heart_rate_sport`), in the
+    order they were confirmed, and `day` is the activity's, on the athlete's calendar. The
+    athlete's in force on that day where there is one; otherwise the one Intervals.icu
+    recorded on the activity, where it is a number above zero. None when neither side has
+    one.
+
+    It stands apart from `load_heart_rates` because a zone is a share of the LTHR alone,
+    where a heart-rate load also needs a maximum and the day's resting heart rate: asking
+    for those would leave out every day with no resting heart rate, and would pass over
+    the athlete's own LTHR where no maximum is confirmed.
+    """
+    held = thresholds.in_force(lthr, day)
+    if held is not None:
+        return ZoneLthr(lthr=held.value, source="ours")
+    if intervals_lthr is not None and _above_zero(intervals_lthr):
+        return ZoneLthr(lthr=intervals_lthr, source="intervals")
+    return None
+
+
 def _above_zero(value: float) -> bool:
     return math.isfinite(value) and value > 0
