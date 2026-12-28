@@ -1545,7 +1545,9 @@ panel over the month, and the Calendar stays marked in the navigation.
     - **A repeat not found** says "Not found on the recording." across the three measured
       columns, and keeps its target. **A flagged one**, which shares a moment with a
       stretch a check flagged (7.4), has the mark "Flagged" under its place, and its
-      numbers stay as recorded. A number with nothing to give it says "no reading".
+      numbers stay as recorded. A repeat found with nothing recorded to give what it held
+      or its heart rate at the end says "no reading" there; a rise, or a start and end,
+      that is not there is a dash, read aloud as "none".
     - **The notes** under the table stand only where the table has what they speak of: what
       the mark means; that the heart rate at the end is the average of the last 30 seconds;
       that the rise in heart rate is given for repeats of 4 minutes or longer; and by which
@@ -14741,8 +14743,8 @@ the step's plan on 2026-12-16; the rulings are the checker's, approved with it.
   sampled once a second with ten work steps of 4 min and a ceiling: about 45 ms for
   the pure function on the writer's machine; the page reads one query more when it
   measures (13 statements against 12 in the made-up test), none otherwise.
-- **The coach** reads none of it yet: the page's read without a clock gives `done`
-  null, as before.
+- **The coach** reads it since step 10 of stage 4: `get_planned_session` calls the page's
+  read with the clock and gives the measured work and the ceiling, or why not (15.3).
 
 **The repeats of a key session** (step P2 of the page of an activity, 2026-12-28; 4.1,
 16). The work steps of a key session, one by one, are worked out by a pure function,
