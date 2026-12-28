@@ -3,16 +3,15 @@ import { scaleLinear, scaleLog, scaleUtc } from 'd3-scale'
 import { curveStepAfter, line } from 'd3-shape'
 import {
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
 import { dayToDate, formatClock, formatDuration } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
+import { useWidth } from './useWidth'
 import styles from './LineChart.module.css'
 
 /**
@@ -127,9 +126,6 @@ interface LineChartProps {
   drawnOnly?: boolean
 }
 
-// Until the page has told us how wide the chart is. Also its width in tests.
-const DEFAULT_WIDTH = 640
-const MIN_WIDTH = 240
 const NARROW = 480
 
 const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 }
@@ -626,30 +622,4 @@ function dayName(date: Date, spanDays: number): string {
   return date.getUTCMonth() === 0
     ? String(date.getUTCFullYear())
     : month().format(date)
-}
-
-/**
- * The width the chart has on the page.
- *
- * Measured before the first paint, so the chart is never seen at a width
- * that is not its own, and again whenever its place changes size. Where
- * nothing can be measured, as in the tests, the default stands.
- */
-function useWidth(frame: React.RefObject<HTMLDivElement | null>): number {
-  const [width, setWidth] = useState(DEFAULT_WIDTH)
-  useLayoutEffect(() => {
-    const element = frame.current
-    if (element === null) return
-    const take = (measured: number) => {
-      if (measured > 0) setWidth(Math.max(MIN_WIDTH, Math.round(measured)))
-    }
-    take(element.getBoundingClientRect().width)
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) take(entry.contentRect.width)
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [frame])
-  return width
 }
