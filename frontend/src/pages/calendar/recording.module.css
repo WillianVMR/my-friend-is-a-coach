@@ -86,3 +86,49 @@
 .table tbody th {
   font-weight: 400;
 }
+
+/* --- the repeats of a key session ----------------------------------------- */
+
+.repeats {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.subheading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* A second line in a cell keeps the first of every cell on one line. */
+.repeatsTable td,
+.repeatsTable tbody th {
+  vertical-align: top;
+}
+
+.repeatsTable tbody th {
+  font-weight: 600;
+}
+
+/* How the held value stands against its range, under it. */
+.verdict {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+/* A flagged repeat, under its place. */
+.mark {
+  display: table;
+  margin-top: 0.125rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 0.75rem;
+}
+
+.table td.notFound {
+  color: var(--ink-soft);
+  text-align: left;
+}

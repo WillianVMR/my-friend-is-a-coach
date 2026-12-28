@@ -22,5 +22,63 @@
     "highest": [118, 119, 121, 122, 124, 125, 127, 128, 129, 130, 131, 131]
   },
   "pace": null,
-  "altitude": [742, 742, 743, 743, 744, 745, 745, 746, 746, 747, 747, 748]
+  "altitude": [742, 742, 743, 743, 744, 745, 745, 746, 746, 747, 747, 748],
+  "work": {
+    "session_id": "019ab2c0-0000-7000-8000-000000000101",
+    "channel": "power",
+    "unmeasured": null,
+    "pace_read": null,
+    "repeats": [
+      {
+        "block": 1,
+        "number": 1,
+        "of": 3,
+        "seconds": 2,
+        "low": 211,
+        "high": 225,
+        "found": true,
+        "starts_at": 3,
+        "ends_at": 5,
+        "held": 210,
+        "verdict": "below",
+        "hr_end": 123,
+        "hr_rise": null,
+        "flagged": false
+      },
+      {
+        "block": 1,
+        "number": 2,
+        "of": 3,
+        "seconds": 2,
+        "low": 211,
+        "high": 225,
+        "found": true,
+        "starts_at": 5,
+        "ends_at": 7,
+        "held": 2415,
+        "verdict": "above",
+        "hr_end": 126,
+        "hr_rise": null,
+        "flagged": true
+      },
+      {
+        "block": 1,
+        "number": 3,
+        "of": 3,
+        "seconds": 2,
+        "low": 211,
+        "high": 225,
+        "found": true,
+        "starts_at": 7,
+        "ends_at": 9,
+        "held": 212,
+        "verdict": "in",
+        "hr_end": 129,
+        "hr_rise": null,
+        "flagged": false
+      }
+    ],
+    "hr_end_seconds": 30,
+    "hr_rise_min_seconds": 240
+  }
 }

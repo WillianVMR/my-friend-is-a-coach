@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from app.api.matched import touches
 from app.api.recording import CHANNELS_DRAWN, HeartRateDrawn, PaceDrawn, PowerDrawn, drawn
 from app.ingestion.streams import CHANNELS
 
@@ -357,3 +358,33 @@ def test_a_pause_is_empty_in_every_part_and_the_clock_goes_on() -> None:
 )
 def test_nothing_to_draw(channels: dict[str, Sequence[float]]) -> None:
     assert drawn(channels, sport="bike", measured_power=True, indoor=None) is None
+
+
+# --- a repeat and a flagged stretch (`app.api.matched.touches`) ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("stretch", "touched"),
+    [
+        ((12.0, 14.0), True),
+        ((5.0, 40.0), True),
+        # Both ends of a stretch are inside it, and the span's first second is in the span.
+        ((5.0, 10.0), True),
+        ((5.0, 9.5), False),
+        # The span ends as its last second does: 20 is not in it, 19.5 is.
+        ((19.5, 30.0), True),
+        ((20.0, 30.0), False),
+        ((15.0, 15.0), True),
+    ],
+)
+def test_a_span_from_10_to_20_and_a_flagged_stretch(
+    stretch: tuple[float, float], touched: bool
+) -> None:
+    assert touches(10, 20, [stretch]) is touched
+    # Any one of them is enough.
+    assert touches(10, 20, [(0.0, 1.0), stretch]) is touched
+
+
+def test_nothing_is_touched_without_a_place_on_the_clock_or_a_stretch() -> None:
+    assert touches(None, None, [(0.0, 100.0)]) is False
+    assert touches(10, 20, []) is False

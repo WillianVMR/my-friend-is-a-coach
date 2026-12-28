@@ -1,8 +1,9 @@
 """The match of step 1 as the API gives it (spec 13.1; step 2 of stage 4).
 
-The one place that turns `app.adaptation.reads.matches` into what three routes
+The one place that turns `app.adaptation.reads.matches` into what four routes
 answer: the Calendar (`CalendarMatching`), the page of a planned session
-(`SessionDone`) and the page of an activity (`ActivityPlanned`). Nothing else
+(`SessionDone`), the page of an activity (`ActivityPlanned`) and an activity's
+recording (`RecordingWork`). Nothing else
 works out a ratio or a class, and a ratio is rounded to `RATIO_DIGITS` here,
 where the answer is made, and nowhere else. The frontend shows the class and
 works out none (decisions D1 and D2).
@@ -12,7 +13,10 @@ answer names of the other half of a pair in one more: a title, a name, the load
 an activity brings (`app.athlete.load.load_brought`, as the Calendar's card
 takes it). Nothing is written.
 
-The coach's tools read it through the same three answers since step 10 of stage 4:
+A key session's work is measured when its page is read (`session_done`) and when the
+recording of its activity is read (`recording_work`), and stored nowhere.
+
+The coach's tools read it through the first three answers since step 10 of stage 4:
 `get_week` copies the Calendar's, `get_planned_session` and `get_activity` the pages'.
 """
 
@@ -26,19 +30,27 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adaptation.matching import ActivityMatch, Matching, Pair
+from app.adaptation.matching import ActivityMatch, Matching, Pair, Planned
 from app.adaptation.measured import (
     CeilingUncheckedCase,
     Channel,
     PaceReadCase,
     WorkUnmeasuredCase,
 )
-from app.adaptation.reads import key_work, matches
+from app.adaptation.reads import KeyWork, key_work, key_work_laid, matches
+from app.adaptation.repeats import (
+    HR_END_SECONDS,
+    HR_RISE_MIN_SECONDS,
+    Repeat,
+    Verdict,
+    repeats,
+)
 from app.athlete.availability import clock_text
 from app.athlete.load import Source, load_brought
 from app.db.models import Activity, Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.planner.model import Item
+from app.planner.store import session_values
 from app.words.door import Sentence
 
 # The digits a ratio is answered with.
@@ -195,6 +207,54 @@ class ActivityPlanned(BaseModel):
     adjacent: bool
     time_ratio: float | None
     load_ratio: float | None
+
+
+class RepeatRow(BaseModel):
+    """One work step of a key session, as its activity's recording holds it
+    (`app.adaptation.repeats`). Not found, only its place and its target are filled."""
+
+    # Its repeat among the session's, its number in it and how many they are, from 1;
+    # all three null for a work step outside a repeat.
+    block: int | None
+    number: int | None
+    of: int | None
+    # The planned seconds and the two ends of the resolved target, the smaller first:
+    # whole watts, seconds per kilometre (so the faster end first) or beats per minute.
+    seconds: int
+    low: int
+    high: int
+    found: bool
+    # Whole seconds on the recording's clock, which `Recording.seconds` and the flags
+    # count on: longer than `seconds` across a pause.
+    starts_at: int | None
+    ends_at: int | None
+    # What it held, in the unit of the target, and that against the target: below is less
+    # effort, so a slower pace.
+    held: int | None
+    verdict: Verdict | None
+    # Beats per minute at its end, and those above the first of its repeat.
+    hr_end: int | None
+    hr_rise: int | None
+    # Whether its span on the clock touches a stretch a stream check flagged.
+    flagged: bool
+
+
+class RecordingWork(BaseModel):
+    """The work of the key session an activity carried out, on the activity's recording."""
+
+    session_id: uuid.UUID
+    # What the work is read on, which says on which chart it stands; null when it is not
+    # measured.
+    channel: Channel | None
+    # Why the work is not measured; null when it is.
+    unmeasured: WorkUnmeasured | None
+    # Work read against a pace range: by which pace. Null on any other channel.
+    pace_read: PaceRead | None
+    # One a work step, in the order they are done. Empty when the work is not measured.
+    repeats: list[RepeatRow]
+    # How many seconds `hr_end` is the mean of, and the shortest repeat given a rise.
+    hr_end_seconds: int
+    hr_rise_min_seconds: int
 
 
 @dataclass(frozen=True)
@@ -397,8 +457,8 @@ def _work(
     """A key session's work and ceiling as its page answers them, or why not (step 3 of
     stage 4). All four null for a session with no work step.
 
-    Whether and how the work is measured is decided by `key_work`
-    (`app.adaptation.reads`), the one place the weekly rules ask too; here its answer
+    Whether and how the work is measured is decided in `app.adaptation.reads`
+    (`key_work`), the one place the weekly rules ask too; here its answer
     is put as the page gives it, the shares rounded to `RATIO_DIGITS`.
     """
     found = key_work(
@@ -425,18 +485,10 @@ def _work(
             above=measured.above,
             rest=measured.seconds - measured.in_range - measured.below - measured.above,
             in_share=round(measured.in_range / measured.seconds, RATIO_DIGITS),
-            pace_read=(
-                None
-                if found.pace_read is None
-                else PaceRead(case=found.pace_read, sentence=PACE_READ[found.pace_read])
-            ),
+            pace_read=_pace_read(found),
         )
     )
-    work_unmeasured = (
-        None
-        if found.unmeasured is None
-        else WorkUnmeasured(case=found.unmeasured, sentence=WORK_UNMEASURED[found.unmeasured])
-    )
+    work_unmeasured = _unmeasured(found)
     if not found.ceilings:
         return work, work_unmeasured, None, None
     if found.unchecked is not None:
@@ -466,6 +518,18 @@ def _work(
     )
 
 
+def _pace_read(found: KeyWork) -> PaceRead | None:
+    if found.pace_read is None:
+        return None
+    return PaceRead(case=found.pace_read, sentence=PACE_READ[found.pace_read])
+
+
+def _unmeasured(found: KeyWork) -> WorkUnmeasured | None:
+    if found.unmeasured is None:
+        return None
+    return WorkUnmeasured(case=found.unmeasured, sentence=WORK_UNMEASURED[found.unmeasured])
+
+
 def activity_planned(
     session: Session, athlete: Athlete, activity_id: uuid.UUID, day: date, *, today: date
 ) -> tuple[ActivityPlanned | None, bool]:
@@ -475,16 +539,12 @@ def activity_planned(
     An activity the matching does not read (a copy set aside, one of another sport)
     has neither.
     """
-    found = _around(session, athlete, day, today=today)
-    match: ActivityMatch | None = next(
-        (one for one in found.activities if one.done.id == activity_id), None
-    )
+    match, planned = _carried_out(session, athlete, activity_id, day, today=today)
     if match is None:
         return None, False
     pair = match.pair
-    if pair is None:
+    if pair is None or planned is None:
         return None, match.unplanned
-    (planned,) = [one.planned for one in found.sessions if one.planned.id == pair.planned_id]
     title = session.scalars(
         select(PlannedSessionRow.title).where(PlannedSessionRow.id == planned.id)
     ).one()
@@ -503,6 +563,103 @@ def activity_planned(
         ),
         False,
     )
+
+
+def recording_work(
+    session: Session,
+    athlete: Athlete,
+    activity_id: uuid.UUID,
+    day: date,
+    *,
+    today: date,
+    measured_power: bool,
+    indoor: bool | None,
+    stored: Mapping[str, Sequence[float]],
+    flagged: Sequence[tuple[float, float]],
+) -> RecordingWork | None:
+    """The work of the key session the activity `activity_id` of `day` carried out, one row
+    a work step, on its recording; None when it carried out none, when the session is not
+    key and when it has no work step.
+
+    `stored` are the activity's channels as read for its charts, so none is read here;
+    `measured_power` and `indoor` are the activity's; `flagged` is where each flagged
+    stretch starts and ends. The session paired is the one `activity_planned` gives.
+    """
+    _, planned = _carried_out(session, athlete, activity_id, day, today=today)
+    if planned is None or not planned.key:
+        return None
+    (value,) = session_values([session.get_one(PlannedSessionRow, planned.id)])
+    decided = key_work_laid(
+        stored,
+        sport=value.sport,
+        steps=value.steps,
+        measured_power=measured_power,
+        indoor=indoor,
+    )
+    if decided is None:
+        return None
+    found, recording = decided
+    measured = found.measured
+    rows: tuple[Repeat, ...] = ()
+    if measured is not None and recording is not None:
+        rows = repeats(
+            value.steps,
+            starts=measured.starts,
+            moments=recording.moments,
+            effort=recording.effort,
+            heart_rate=recording.heart_rate,
+        )
+    return RecordingWork(
+        session_id=planned.id,
+        channel=None if measured is None else measured.channel,
+        unmeasured=_unmeasured(found),
+        pace_read=_pace_read(found),
+        repeats=[
+            RepeatRow(
+                block=one.block,
+                number=one.number,
+                of=one.of,
+                seconds=one.seconds,
+                low=one.low,
+                high=one.high,
+                found=one.found,
+                starts_at=one.starts_at,
+                ends_at=one.ends_at,
+                held=one.held,
+                verdict=one.verdict,
+                hr_end=one.hr_end,
+                hr_rise=one.hr_rise,
+                flagged=touches(one.starts_at, one.ends_at, flagged),
+            )
+            for one in rows
+        ],
+        hr_end_seconds=HR_END_SECONDS,
+        hr_rise_min_seconds=HR_RISE_MIN_SECONDS,
+    )
+
+
+def touches(
+    starts_at: int | None, ends_at: int | None, stretches: Sequence[tuple[float, float]]
+) -> bool:
+    """Whether a span of the clock, its end left out, shares a moment with one of the
+    stretches, both ends of each inside. False for a span with no place on the clock."""
+    if starts_at is None or ends_at is None:
+        return False
+    return any(starts_at <= last and first < ends_at for first, last in stretches)
+
+
+def _carried_out(
+    session: Session, athlete: Athlete, activity_id: uuid.UUID, day: date, *, today: date
+) -> tuple[ActivityMatch | None, Planned | None]:
+    """An activity in the matching, None for one it does not read, and the planned session
+    it carried out, None without a pair."""
+    found = _around(session, athlete, day, today=today)
+    match = next((one for one in found.activities if one.done.id == activity_id), None)
+    if match is None or match.pair is None:
+        return match, None
+    planned_id = match.pair.planned_id
+    (planned,) = [one.planned for one in found.sessions if one.planned.id == planned_id]
+    return match, planned
 
 
 def _around(session: Session, athlete: Athlete, day: date, *, today: date) -> Matching:
