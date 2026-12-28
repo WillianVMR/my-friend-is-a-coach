@@ -9,10 +9,16 @@ import {
 } from '../../format'
 import { useWords } from '../../words/useLanguage'
 import { Intensity } from '../calendar/Intensity'
+import { sharedCalendarWords } from '../calendar/sharedCalendarWords'
+import { changeWords } from './changeWords'
+import { planSportWords } from './planWords'
 import styles from './planning.module.css'
+import { changedSessionMarkWords, previewWords } from './previewWords'
+import { sessionMarkWords } from './sessionWords'
 import { ViolationList } from './violations'
 import { violationWords } from './violationWords'
-import { sessionMarks, SPORT_NAMES } from './words'
+import { weekFigureWords } from './weekWords'
+import { sessionMarkCodes } from './words'
 
 /**
  * The parts of a preview of a change that read its two sides alone, as the
@@ -28,6 +34,9 @@ export interface Sides {
   before: PreviewSide
   after: PreviewSide
 }
+
+/** What the coach's card marks a session with that the change adds or deletes. */
+type ChangedSessionMark = 'added' | 'deleted'
 
 /** One part of the panel, under its own heading. */
 function Part({ name, children }: { name: string; children: ReactNode }) {
@@ -54,22 +63,27 @@ export function Sessions({
   after,
   saysAddedAndDeleted = false,
 }: Sides & { saysAddedAndDeleted?: boolean }) {
+  const words = useWords(previewWords)
+  const sides = useWords(changeWords)
   const kept = new Set(after.sessions.map((one) => one.id))
-  const addedOrDeleted = (side: 'before' | 'after', one: EditedSession) => {
+  const addedOrDeleted = (
+    side: 'before' | 'after',
+    one: EditedSession,
+  ): ChangedSessionMark[] => {
     if (!saysAddedAndDeleted) return []
-    if (side === 'after') return one.id === null ? ['Added'] : []
-    return kept.has(one.id) ? [] : ['Deleted']
+    if (side === 'after') return one.id === null ? ['added'] : []
+    return kept.has(one.id) ? [] : ['deleted']
   }
   return (
-    <Part name="Sessions">
+    <Part name={words.sessions}>
       <div className={styles.impactSides}>
         <SessionsOf
-          name="Now"
+          name={sides.now}
           sessions={before.sessions}
           marksOf={(one) => addedOrDeleted('before', one)}
         />
         <SessionsOf
-          name="After"
+          name={sides.after}
           sessions={after.sessions}
           marksOf={(one) => addedOrDeleted('after', one)}
         />
@@ -85,8 +99,9 @@ function SessionsOf({
 }: {
   name: string
   sessions: EditedSession[]
-  marksOf: (one: EditedSession) => string[]
+  marksOf: (one: EditedSession) => ChangedSessionMark[]
 }) {
+  const words = useWords(previewWords)
   const id = useId()
   const touched = sessions.filter((one) => one.changed)
   return (
@@ -95,7 +110,7 @@ function SessionsOf({
         {name}
       </p>
       {touched.length === 0 ? (
-        <p className={styles.says}>None.</p>
+        <p className={styles.says}>{words.noSessions}</p>
       ) : (
         <ul aria-labelledby={id} className={styles.sessions}>
           {touched.map((one, index) => (
@@ -135,9 +150,15 @@ export function SessionLine({
     | 'edited_outside'
     | 'written'
   >
-  also?: string[]
+  also?: ChangedSessionMark[]
 }) {
-  const marks = [...also, ...sessionMarks(session)]
+  const shared = useWords(sharedCalendarWords)
+  const changedNames = useWords(changedSessionMarkWords)
+  const names = useWords(sessionMarkWords)
+  const marks = [
+    ...also.map((code) => ({ code, name: changedNames[code] })),
+    ...sessionMarkCodes(session).map((code) => ({ code, name: names[code] })),
+  ]
   return (
     <li className={session.key ? styles.keySession : styles.session}>
       <p className={styles.sessionTitle}>
@@ -145,9 +166,9 @@ export function SessionLine({
       </p>
       {marks.length > 0 && (
         <p className={styles.marks}>
-          {marks.map((mark) => (
-            <span key={mark} className={styles.mark}>
-              {mark}
+          {marks.map(({ code, name }) => (
+            <span key={code} className={styles.mark}>
+              {name}
             </span>
           ))}
         </p>
@@ -156,7 +177,7 @@ export function SessionLine({
         <span>{formatWeekdayAndDay(session.day)}</span>
         <span>{session.start}</span>
         <span>{formatDuration(session.seconds)}</span>
-        <span>Load {formatNumber(session.load)}</span>
+        <span>{shared.load(formatNumber(session.load))}</span>
       </p>
     </li>
   )
@@ -168,14 +189,22 @@ export function SessionLine({
  * own sums by sport (a ruling of step 10 of stage 3).
  */
 export function Figures({ before, after }: Sides) {
-  const rows: { name: string; now: string; then: string }[] = [
+  const words = useWords(previewWords)
+  const sides = useWords(changeWords)
+  const { time } = useWords(weekFigureWords)
+  const sports = useWords(planSportWords)
+  const timeOf = (one: { seconds: number; share: number }) =>
+    words.timeAndShare(formatHours(one.seconds), formatShare(one.share))
+  const rows: { key: string; name: string; now: string; then: string }[] = [
     {
-      name: 'Load',
+      key: 'load',
+      name: words.load,
       now: formatNumber(before.load),
       then: formatNumber(after.load),
     },
     {
-      name: 'Time',
+      key: 'time',
+      name: time,
       now: formatHours(before.seconds),
       then: formatHours(after.seconds),
     },
@@ -184,45 +213,46 @@ export function Figures({ before, after }: Sides) {
     for (const one of before.by_sport) {
       const later = after.by_sport.find((each) => each.sport === one.sport)
       rows.push({
-        name: SPORT_NAMES[one.sport],
-        now: `${formatHours(one.seconds)}, ${formatShare(one.share)} of the time`,
-        then:
-          later === undefined
-            ? '–'
-            : `${formatHours(later.seconds)}, ${formatShare(later.share)} of the time`,
+        key: one.sport,
+        name: sports[one.sport],
+        now: timeOf(one),
+        then: later === undefined ? '–' : timeOf(later),
       })
     }
   }
   rows.push(
     {
-      name: 'Fitness on Sunday',
+      key: 'fitness',
+      name: words.fitness,
       now: formatNumber(before.fitness),
       then: formatNumber(after.fitness),
     },
     {
-      name: 'Fatigue on Sunday',
+      key: 'fatigue',
+      name: words.fatigue,
       now: formatNumber(before.fatigue),
       then: formatNumber(after.fatigue),
     },
     {
-      name: 'Form on Sunday',
+      key: 'form',
+      name: words.form,
       now: formatNumber(before.form),
       then: formatNumber(after.form),
     },
   )
   return (
     <table className={styles.impactTable}>
-      <caption>The week now and after the change</caption>
+      <caption>{words.weekTable}</caption>
       <thead>
         <tr>
           <td />
-          <th scope="col">Now</th>
-          <th scope="col">After</th>
+          <th scope="col">{sides.now}</th>
+          <th scope="col">{sides.after}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((one) => (
-          <tr key={one.name}>
+          <tr key={one.key}>
             <th scope="row">{one.name}</th>
             <td>{one.now}</td>
             <td>{one.then}</td>
@@ -235,20 +265,22 @@ export function Figures({ before, after }: Sides) {
 
 /** Each side's planned time in the zones, as the Calendar's week shows a planned week's. */
 export function Zones({ before, after }: Sides) {
+  const words = useWords(previewWords)
+  const sides = useWords(changeWords)
   return (
-    <Part name="Time in the zones">
+    <Part name={words.zones}>
       <div className={styles.impactSides}>
         {[
-          { name: 'Now', side: before },
-          { name: 'After', side: after },
-        ].map(({ name, side }) =>
+          { key: 'before', name: sides.now, side: before },
+          { key: 'after', name: sides.after, side: after },
+        ].map(({ key, name, side }) =>
           side.intensity === null ? (
-            <div key={name} className={styles.impactSide}>
+            <div key={key} className={styles.impactSide}>
               <p className={styles.impactSideName}>{name}</p>
-              <p className={styles.says}>No planned time.</p>
+              <p className={styles.says}>{words.noTime}</p>
             </div>
           ) : (
-            <div key={name} className={styles.impactSide}>
+            <div key={key} className={styles.impactSide}>
               <Intensity intensity={side.intensity} name={name} />
             </div>
           ),

@@ -1,4 +1,7 @@
 import { explain } from '../../api/explain'
+import { useWords } from '../../words/useLanguage'
+import { changeWords } from './changeWords'
+import { editorWords } from './editorWords'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
 
@@ -17,6 +20,8 @@ import { useEditor } from './weekEditor'
  */
 export function MakeAgain() {
   const editor = useEditor()
+  const words = useWords(editorWords)
+  const { previewing } = useWords(changeWords)
   const options = editor?.options
   if (editor === null || options == null || !options.regenerates) return null
   const isThis = editor.opened?.kind === 'regenerate'
@@ -35,8 +40,8 @@ export function MakeAgain() {
         onClick={(event) => editor.regenerate(event.currentTarget)}
       >
         {isThis && editor.pressed === 'regenerate'
-          ? 'Previewing…'
-          : 'Make again'}
+          ? previewing
+          : words.makeAgain}
       </button>
       {isThis && editor.refused !== null && (
         <p role="alert" className={styles.failure}>

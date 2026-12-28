@@ -13,9 +13,8 @@ import {
  * verdict; these are only its words, one fixed word per class, and every
  * screen says them from here.
  *
- * The three constants are the English, whatever language is spoken, for the
- * weekly report, which is not worded in the others yet. The Calendar's pages
- * ask `matchWords`, and `unpairedWords` (`matchingWords.ts`) for the other two.
+ * The three constants are the English, whatever language is spoken. A page asks
+ * `matchWords`, and `unpairedWords` (`matchingWords.ts`) for the other two.
  */
 export const MATCH_WORDS: Record<MatchKind | 'none', string> =
   matchClassWords.en

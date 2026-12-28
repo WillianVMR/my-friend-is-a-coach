@@ -27,6 +27,12 @@ import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { wordsNow, type WordsOf } from '../../words/catalog'
 import { listOf } from '../../words/intl'
+import { actionWords } from './editorWords'
+import {
+  changeKindWords,
+  draftedByWords,
+  planBriefByWords,
+} from './historyWords'
 import {
   briefByWords,
   brickInLineWords,
@@ -59,11 +65,12 @@ import {
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
  * They are English, whatever language is spoken, for the pages not worded in
- * the others yet: Settings, the coach's cards, and the editor and the report
- * of Planning. Their words are in `planWords.ts` and `sessionWords.ts`, in
- * every language: a component of a worded page reads a map there with
- * `useWords`, and calls the functions here whose names end in `Now`. Days and
- * numbers are written by `format.ts`, in the language spoken, in both.
+ * the others yet: Settings and the coach's cards. Their words are in
+ * `planWords.ts`, `sessionWords.ts`, `editorWords.ts` and `historyWords.ts`,
+ * in every language: a component of a worded page reads a
+ * map there with `useWords`, and calls the functions here whose names end in
+ * `Now`. Days and numbers are written by `format.ts`, in the language spoken,
+ * in both.
  */
 
 export const PHASE_NAMES: Record<PhaseName, string> = phaseWords.en
@@ -223,7 +230,10 @@ export const levelInLineNow = (index: number) =>
  */
 export const SESSION_MARKS = sessionMarkWords.en
 
-type MarkWords = Record<keyof typeof SESSION_MARKS, string>
+/** A mark by its code, the name of its entry. */
+export type SessionMark = keyof typeof SESSION_MARKS
+
+type MarkWords = Record<SessionMark, string>
 
 /**
  * The same marks on the month's small card, short enough to fit its narrowest
@@ -259,14 +269,18 @@ export function sessionMarksNow(session: Marked, short = false): string[] {
   )
 }
 
-function marksOf(session: Marked, words: MarkWords): string[] {
-  const marks: string[] = []
-  if (session.origin === 'manual') marks.push(words.manual)
-  if (session.locked) marks.push(words.locked)
-  if (session.skipped) marks.push(words.skipped)
-  if (session.warned) marks.push(words.warned)
-  if (session.edited_outside !== null) marks.push(words.outside)
-  if (session.written) marks.push(words.written)
+const marksOf = (session: Marked, words: MarkWords): string[] =>
+  sessionMarkCodes(session).map((mark) => words[mark])
+
+/** The same marks by their codes, for a list that keys them and words each by `sessionMarkWords`. */
+export function sessionMarkCodes(session: Marked): SessionMark[] {
+  const marks: SessionMark[] = []
+  if (session.origin === 'manual') marks.push('manual')
+  if (session.locked) marks.push('locked')
+  if (session.skipped) marks.push('skipped')
+  if (session.warned) marks.push('warned')
+  if (session.edited_outside !== null) marks.push('outside')
+  if (session.written) marks.push('written')
   return marks
 }
 
@@ -309,55 +323,24 @@ export function outsideSentence({
 export const CHANGE_KINDS: Record<
   Exclude<ChangeKind, 'revert_change'>,
   string
-> = {
-  move_session: 'Moved',
-  swap_sessions: 'Swapped',
-  replace_session: 'Replaced',
-  resize_session: 'Resized',
-  change_level: 'Changed the level',
-  skip_session: 'Skipped',
-  delete_session: 'Deleted',
-  lock_session: 'Locked',
-  unlock_session: 'Unlocked',
-  add_session: 'Added',
-  // A week made again and thresholds applied (step 14 of stage 3, R16).
-  regenerate_week: 'Made again',
-  apply_threshold: 'Thresholds applied',
-  // The coach's sessions the athlete used from a draft (step C4 of the coach).
-  write_sessions: "Used the coach's sessions",
-}
+> = changeKindWords.en
 
 /**
  * Who drafted a change of a week's History that the athlete confirmed (step 8
  * of stage 4): the coach, or the rules that adapt the week under way. The
  * athlete's own change says nothing of who.
  */
-export const DRAFTED_BY: Record<'coach' | 'engine', string> = {
-  coach: 'Drafted by the coach.',
-  engine: 'Proposed by the rules.',
-}
+export const DRAFTED_BY: Record<'coach' | 'engine', string> = draftedByWords.en
 
 /** Whose brief a plan of a week's History was made with (step 8 of stage 4). */
-export const PLAN_BRIEF_BY: Record<BriefBy, string> = {
-  athlete: 'Made with your brief.',
-  coach: "Made with the coach's brief.",
-}
+export const PLAN_BRIEF_BY: Record<BriefBy, string> = planBriefByWords.en
 
 /**
  * The commands a session takes, as the buttons of its actions on Planning
- * name them (step 12 of stage 3), in the order the server lists them.
+ * name them (step 12 of stage 3), in the order the server lists them. The
+ * buttons read `actionWords`.
  */
-export const ACTION_NAMES: Record<SessionCommand, string> = {
-  move_session: 'Move',
-  swap_sessions: 'Swap with…',
-  replace_session: 'Replace',
-  resize_session: 'Change length',
-  change_level: 'Change level',
-  skip_session: 'Skip',
-  delete_session: 'Delete',
-  lock_session: 'Lock',
-  unlock_session: 'Unlock',
-}
+export const ACTION_NAMES: Record<SessionCommand, string> = actionWords.en
 
 /** How a language says several weekdays: a run of them, and a list. */
 interface SaysDays {

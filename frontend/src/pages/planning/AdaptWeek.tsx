@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef } from 'react'
 import { explain } from '../../api/explain'
 import type { WeekAdaptation, WeekFound } from '../../api/types'
-import { formatWeekdayAndDay } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import { ReadinessLine } from '../calendar/Readiness'
+import { adaptWords } from './adaptWords'
+import { changeWords } from './changeWords'
 import { ApplyOrCancel } from './ImpactPanel'
 import { Figures, Rules, Sessions, Zones } from './impactParts'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
+import { weekWords } from './weekWords'
 
 /**
  * "Adapt the rest of this week" under the week under way (spec 13.2, 4.2;
@@ -23,6 +26,8 @@ import { useEditor } from './weekEditor'
  */
 export function AdaptWeek() {
   const editor = useEditor()
+  const { adapt } = useWords(adaptWords)
+  const { previewing } = useWords(changeWords)
   const options = editor?.options
   if (editor === null || options == null || !options.adapts) return null
   const isThis = editor.opened?.kind === 'adapt'
@@ -40,9 +45,7 @@ export function AdaptWeek() {
         disabled={waits}
         onClick={(event) => editor.adapt(event.currentTarget)}
       >
-        {isThis && editor.pressed === 'adapt'
-          ? 'Previewing…'
-          : 'Adapt the rest of this week'}
+        {isThis && editor.pressed === 'adapt' ? previewing : adapt}
       </button>
       {isThis && editor.refused !== null && (
         <p role="alert" className={styles.failure}>
@@ -68,6 +71,9 @@ export function AdaptWeek() {
  */
 export function AdaptPanel() {
   const editor = useEditor()
+  const { adapt } = useWords(adaptWords)
+  const { close } = useWords(changeWords)
+  const week = useWords(weekWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const adapted = editor?.adapted ?? null
@@ -87,7 +93,7 @@ export function AdaptPanel() {
         className={styles.impactHeading}
         tabIndex={-1}
       >
-        Adapt the rest of this week
+        {adapt}
       </h3>
       {fromReadiness(adapted) && (
         <ReadinessLine readiness={adapted.readiness} />
@@ -96,7 +102,9 @@ export function AdaptPanel() {
       {proposal !== null && shown !== null ? (
         <>
           <p className={styles.says}>
-            <span className={styles.briefSetName}>Why:</span>{' '}
+            <span className={styles.briefSetName}>
+              {week.briefLine(week.why)}
+            </span>{' '}
             {proposal.sentence}
           </p>
           <Sessions before={shown.answer.before} after={shown.answer.after} />
@@ -120,7 +128,7 @@ export function AdaptPanel() {
               disabled={editor.pressed !== null}
               onClick={editor.cancel}
             >
-              Close
+              {close}
             </button>
           </div>
         </>
@@ -143,17 +151,18 @@ const fromReadiness = (adapted: WeekAdaptation) =>
  */
 function Found({ found }: { found: WeekFound[] }) {
   const id = useId()
+  const words = useWords(adaptWords)
   return (
     <div role="group" aria-labelledby={id} className={styles.impactPart}>
       <h4 id={id} className={styles.warningsHeading}>
-        What was found
+        {words.whatWasFound}
       </h4>
       <ul className={styles.adaptFound}>
         {found.map((one, index) => (
           <li key={`${index} ${one.case} ${one.session ?? ''}`}>
             {one.day !== null && one.title !== null && (
               <span className={styles.adaptFoundSession}>
-                {formatWeekdayAndDay(one.day)}, {one.title}:{' '}
+                {words.ofSession(one.day, one.title)}{' '}
               </span>
             )}
             {one.sentence}

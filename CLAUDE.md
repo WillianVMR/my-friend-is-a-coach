@@ -1912,6 +1912,14 @@ both sides on every push.
   `app/words/catalogs/rules.yaml`: a new case, or a new invariant of a week, fails
   `tests/words/test_real_catalogs.py` until it has words. The outline's rules (`B-*`,
   `P-*`) have none, on purpose, since no route sends them (R504).
+- The sentences of the editor, of "Adapt the rest of this week" and of the weekly report
+  are in `editor.yaml`, `adapt.yaml` and `report.yaml`, listed in
+  `tests/words/planning_rest.py`. The refusals of the coach's "use a draft" routes and
+  `NEWER_DRAFT` have none, on purpose, until the step of the coach's panel: two of its
+  cards look for their English, and a test names them (R542). Never reword the English of
+  a sentence the report stores for a translation's sake: `same_report` compares it (R437).
+- `ChangeEntry.why` is a `Sentence` that may hold the coach's free text: it is worded when
+  it is exactly an entry's English, and stays as written otherwise (R541).
 - A translation never changes a number or a verdict, and never carries a number of its
   own. The loader refuses an entry whose digits differ from the English.
 - Translate with the terms of `docs/glossary.md`; a term changed there is changed in
@@ -2152,7 +2160,10 @@ both sides on every push.
   - A sentence is one entry, never joined from pieces by code. A list in it goes through
     `listOf` and a count through `plural`, in English too, but for an English entry that an
     English export reads: it uses neither, since both follow the language spoken. One
-    English word with two uses is two entries.
+    English word with two uses is two entries: in the history a kind of change agrees with
+    the session ("Movido"), and the mark "Reverted" names the change. The report's line of
+    what was done is three whole clauses and an entry that orders them (`doneLineWords` in
+    `reportBlockWords.tsx`).
   - A page not yet worded stays English. What it shares with a worded page keeps its
     exported name and its English, taken from the catalog's English (`PHASE_NAMES`,
     `briefLines`), and a worded page reads the catalog, or the way beside the export whose
@@ -2165,11 +2176,14 @@ both sides on every push.
     read when `ViolationList` and `Rules` render, so they are worded wherever they stand.
     The day and time before a rule are an entry of it, never joined by code. Its "New" and
     "None." agree with a rule: do not use them for another thing.
+  - The editor's words for a window (`windowWords`) and the preview's names of the
+    thresholds (`snapshotThresholdWords`) are its own until Settings is worded, which must
+    bring them together with its own (R545).
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
-  - A rule of the stylesheet for a longer language hangs on `:not(:lang(en))` and never
-    reaches English: do not touch an English layout rule for another language. English keeps
+  - A rule of the stylesheet for a longer language hangs on `:not(:lang(en))`, or on
+    `:lang()` of the languages it is for, and never reaches English: do not touch an English layout rule for another language. English keeps
     its elements too, where another language needs one phrase in place of two.
   - The month's narrow cell takes short forms of the marks and the classes, catalogs of their
     own beside the long ones (`sessionMarkShortWords`, `matchClassShortWords`).
@@ -2202,7 +2216,8 @@ both sides on every push.
   key level wins over the rules and is then not listed. Planning reads the report
   through `GET /adaptation/planning`, which writes nothing and reads no rule.
 - The weekly report's block on Planning (`src/pages/planning/ReportBlock.tsx`,
-  words in `reportWords.ts`) stands above Generate and shows the server's report,
+  words in `reportBlockWords.tsx`, read by code in `reportWords.ts`) stands above
+  Generate and shows the server's report,
   verdicts and sentences; a template is named by the server's `name`, else its id.
   "Generate from the report" writes the report again and sends its id only when the
   run answers the report shown. A test of Planning about something else answers the
@@ -2756,9 +2771,10 @@ both sides on every push.
   week" is one change of a delete for every session the options say takes one.
   The marks' words are one list, `sessionMarkWords` in
   `src/pages/planning/sessionWords.ts` (and `sessionMarkShortWords` for the month), read
-  through `sessionMarksNow` (`words.ts`) by a generated week, the Calendar's card
-  and a planned session's page, and in English (`sessionMarks`, `SESSION_MARKS`) by the
-  editor's preview and the coach's panel, from the server's `origin`, `locked`, `skipped` and
+  through `sessionMarksNow` (`words.ts`) by the Calendar's card and a planned session's
+  page, by code (`sessionMarkCodes`) by a generated week, the preview of a change and the
+  history, and in English (`SESSION_MARKS`) by the coach's card of sessions, from the
+  server's `origin`, `locked`, `skipped` and
   `warned`, and since step 21 of stage 3 a fifth, "Edited outside", from
   `edited_outside` not being null, kept whole in the month (it fits at 60rem with
   little to spare; "Edited out" if it ever does not). A violation's sentence keeps its own full stop, and the screens add
@@ -2770,8 +2786,8 @@ both sides on every push.
   the impact panel and applied with its token, one action at a time. The screen
   offers a revert only where the server says one is taken (`takes_revert`) and
   says the sentence of a later change only beside it; it decides nothing by date,
-  place or status. What a change did in words is `CHANGE_KINDS`, beside
-  `SESSION_MARKS` in `words.ts`. "Make again" (`MakeAgain.tsx`, between "Add a
+  place or status. What a change did in words is `changeKindWords`, in
+  `historyWords.ts`. "Make again" (`MakeAgain.tsx`, between "Add a
   session" and "Remove this week") and "Apply thresholds", in the thresholds
   notice of `WeekSection.tsx`, stand where the options say `regenerates` and
   `applies_thresholds`, and nowhere else; each is one more thing the editor opens

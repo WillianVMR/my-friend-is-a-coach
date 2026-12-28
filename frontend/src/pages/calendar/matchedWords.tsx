@@ -65,7 +65,7 @@ export const matchedWords = catalog({
     whatWasDone: 'O que foi feito',
     plannedAs: 'Planejado como',
     doneOn: (day) =>
-      `Feito ${onItsWeekday(day)} ${formatWeekdayAndDay(day)}, não no dia para o qual foi planejado.`,
+      `Feito ${onItsWeekday(day)} ${formatWeekdayAndDay(day)}, em um dia diferente do planejado.`,
     plannedFor: (day) =>
       `Planejado para ${formatWeekdayAndDay(day)}, não para o dia em que foi feito.`,
     timeDone: 'Tempo feito',
@@ -106,7 +106,7 @@ export const matchedWords = catalog({
     whatWasDone: 'Lo que se hizo',
     plannedAs: 'Planificada como',
     doneOn: (day) =>
-      `Hecha el ${formatWeekdayAndDay(day)}, no el día para el que estaba planificada.`,
+      `Hecha el ${formatWeekdayAndDay(day)}, en un día distinto del planificado.`,
     plannedFor: (day) =>
       `Planificada para el ${formatWeekdayAndDay(day)}, no para el día en que se hizo.`,
     timeDone: 'Tiempo hecho',

@@ -128,8 +128,8 @@ export interface Editor {
   adapted: WeekAdaptation | null
   /** An apply or a Preview again that failed; `again` offers to preview anew. */
   failed: { error: unknown; again: boolean } | null
-  /** What the live region says: "Changed." once a change is applied. */
-  announced: string
+  /** A change was applied since the last thing opened: the live region says so. */
+  changed: boolean
   /** The id of the sentence that says why a button waits. */
   waitsId: string
   changeButtonId: (session: string) => string
@@ -194,7 +194,7 @@ export function useWeekEditor(
   const [shown, setShown] = useState<Shown | null>(null)
   const [adapted, setAdapted] = useState<Adapted | null>(null)
   const [failed, setFailed] = useState<Editor['failed']>(null)
-  const [announced, setAnnounced] = useState('')
+  const [changed, setChanged] = useState(false)
   // A request out holds every other: nothing is sent twice by a second press.
   const out = useRef(false)
 
@@ -257,7 +257,7 @@ export function useWeekEditor(
 
   const open = (next: Opened) => {
     reset()
-    setAnnounced('')
+    setChanged(false)
     setOpened(next)
   }
 
@@ -412,7 +412,7 @@ export function useWeekEditor(
             )
       showApplied(client, applied)
       reset()
-      setAnnounced('Changed.')
+      setChanged(true)
       // The button pressed may be gone with the change: the week's heading.
       focusNext.current = () => heading.current
     } catch (error) {
@@ -472,7 +472,7 @@ export function useWeekEditor(
     shown,
     adapted: adapted?.answer ?? null,
     failed,
-    announced,
+    changed,
     waitsId: `${ids}-waits`,
     changeButtonId,
     addButtonId,

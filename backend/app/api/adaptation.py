@@ -60,6 +60,7 @@ from app.planner.plan import template_name
 from app.planner.reads import next_week
 from app.planner.store import newest_plan_of_week, planned_mondays
 from app.planner.stored import report_confirmed
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1/adaptation", tags=["adaptation"], dependencies=[Depends(require_session)]
@@ -141,7 +142,7 @@ class BasisChange(BaseModel):
     part: Literal["basis"]
     rule: BasisRule
     # The rule's fixed sentence.
-    sentence: str
+    sentence: Sentence
     reference_load: float
     reference_monday: date
     raise_held: bool
@@ -160,7 +161,7 @@ class TemplateChange(BaseModel):
 
     part: Literal["template"]
     rule: LevelRule
-    sentence: str
+    sentence: Sentence
     template_id: str
     # The template's name in the methodology file the report names, by its id and hash,
     # as a session's title is (`app.planner.plan.template_name`); null when that file is
@@ -181,7 +182,7 @@ class ProposalChange(BaseModel):
     # Which estimate it rests on: `proposal_stands` the best 20 minutes,
     # `shorter_proposal_stands` the efforts from 3 to 15 minutes (step A5 of stage 5).
     rule: Literal["proposal_stands", "shorter_proposal_stands"]
-    sentence: str
+    sentence: Sentence
     value: int
     in_force: float
 
@@ -192,7 +193,7 @@ class RunProposalChange(BaseModel):
 
     part: Literal["run_proposal"]
     rule: PaceProposalRule
-    sentence: str
+    sentence: Sentence
     # Whole seconds per kilometre, as Settings gives the same paces.
     value: int
     in_force: int
@@ -204,7 +205,7 @@ class SwimProposalChange(BaseModel):
 
     part: Literal["swim_proposal"]
     rule: CssProposalRule
-    sentence: str
+    sentence: Sentence
     # Seconds per 100 m, whole or half, as Settings gives the same paces.
     value: float
     in_force: float
@@ -240,7 +241,7 @@ class AdaptationReportAnswer(BaseModel):
     # What makes a session count towards a template's level, a fixed sentence
     # (`app.adaptation.weekly.COUNTS_SENTENCE`); null with no template's change, and in a
     # report stored before 2026-12-22, which holds none.
-    what_counts: str | None
+    what_counts: Sentence | None
     # The levels Generate would take, by template id.
     levels: dict[str, int]
 
@@ -275,14 +276,14 @@ class PlanningNothing(BaseModel):
     """Why there is no report of the week judged now, with its fixed sentence."""
 
     case: PlanningNothingCase
-    sentence: str
+    sentence: Sentence
 
 
 class PlanningNext(BaseModel):
     """What the report's next week is to Generate now, with its fixed sentence."""
 
     case: PlanningNextCase
-    sentence: str
+    sentence: Sentence
 
 
 class AdaptationPlanning(BaseModel):

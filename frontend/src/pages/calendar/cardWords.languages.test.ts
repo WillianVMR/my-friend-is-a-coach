@@ -67,7 +67,7 @@ describe.each(SAID)('the weekday of %s', (day, portuguese, spanish, page) => {
   it('takes "na" or "no" on the page in Portuguese', () => {
     speaking('pt')
     expect(wordsNow(matchedWords).doneOn(day)).toBe(
-      `${page}, não no dia para o qual foi planejado.`,
+      `${page}, em um dia diferente do planejado.`,
     )
   })
 })

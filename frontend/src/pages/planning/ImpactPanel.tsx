@@ -6,13 +6,13 @@ import type {
   SessionSnapshot,
   ThresholdsApplied,
 } from '../../api/types'
-import {
-  SPOKEN,
-  SPORT_NAMES as THRESHOLD_SPORTS,
-  written,
-} from '../settings/thresholdWords'
+import type { WordsOf } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { written } from '../settings/thresholdWords'
+import { changeWords } from './changeWords'
 import { Figures, Rules, Sessions, Zones } from './impactParts'
 import styles from './planning.module.css'
+import { previewWords, snapshotThresholdWords } from './previewWords'
 import { useEditor } from './weekEditor'
 
 /**
@@ -38,6 +38,7 @@ import { useEditor } from './weekEditor'
  */
 export function ImpactPanel() {
   const editor = useEditor()
+  const words = useWords(previewWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const answer = editor?.shown?.answer
@@ -63,7 +64,7 @@ export function ImpactPanel() {
         className={styles.impactHeading}
         tabIndex={-1}
       >
-        {headingOf(editor.shown.commands)}
+        {headingOf(editor.shown.commands, words)}
       </h3>
       {answer.thresholds !== null && (
         <Thresholds thresholds={answer.thresholds} />
@@ -84,6 +85,8 @@ export function ImpactPanel() {
  */
 export function ApplyOrCancel() {
   const editor = useEditor()
+  const words = useWords(previewWords)
+  const { previewing } = useWords(changeWords)
   if (editor === null) return null
   const { pressed, failed } = editor
   return (
@@ -95,7 +98,7 @@ export function ApplyOrCancel() {
           disabled={pressed !== null}
           onClick={editor.apply}
         >
-          {pressed === 'apply' ? 'Applying…' : 'Apply'}
+          {pressed === 'apply' ? words.applying : words.apply}
         </button>
         <button
           type="button"
@@ -103,7 +106,7 @@ export function ApplyOrCancel() {
           disabled={pressed !== null}
           onClick={editor.cancel}
         >
-          Cancel
+          {words.cancel}
         </button>
       </div>
       {failed !== null && (
@@ -118,7 +121,7 @@ export function ApplyOrCancel() {
               disabled={pressed !== null}
               onClick={(event) => editor.previewAgain(event.currentTarget)}
             >
-              {pressed === 'again' ? 'Previewing…' : 'Preview again'}
+              {pressed === 'again' ? previewing : words.previewAgain}
             </button>
           )}
         </div>
@@ -132,33 +135,35 @@ export function ApplyOrCancel() {
  * applied, which each go alone in their list; "What this changes" for any
  * other change.
  */
-function headingOf(commands: CommandSent[]): string {
+function headingOf(
+  commands: CommandSent[],
+  words: WordsOf<typeof previewWords.en>,
+): string {
   const [first] = commands
   if (commands.length === 1 && first?.type === 'regenerate_week') {
-    return 'Make this week again'
+    return words.makeAgain
   }
   if (commands.length === 1 && first?.type === 'apply_threshold') {
-    return 'Apply the thresholds in force'
+    return words.applyThresholds
   }
-  return 'What this changes'
+  return words.whatChanges
 }
 
 /**
- * The thresholds of a plan's snapshot, each with the sport and the kind of
- * threshold it is, so that it is named and written in the words of Settings:
- * the FTP and the LTHR are the bike's, the threshold pace the run's, the CSS
- * the swim's, and `run_lthr` the run's LTHR, held only for a plan whose file
- * reads it.
+ * The thresholds of a plan's snapshot, each with the kind of threshold it is,
+ * so that its value is written as on Settings. `snapshotThresholdWords` names
+ * each with its sport: the FTP and the LTHR are the bike's, the threshold pace
+ * the run's, the CSS the swim's, and `run_lthr` the run's LTHR, held only for
+ * a plan whose file reads it.
  */
 const SNAPSHOT_THRESHOLDS = [
-  { field: 'ftp', sport: 'bike', kind: 'ftp' },
-  { field: 'lthr', sport: 'bike', kind: 'lthr' },
-  { field: 'threshold_pace', sport: 'run', kind: 'threshold_pace' },
-  { field: 'css', sport: 'swim', kind: 'css' },
-  { field: 'run_lthr', sport: 'run', kind: 'lthr' },
+  { field: 'ftp', kind: 'ftp' },
+  { field: 'lthr', kind: 'lthr' },
+  { field: 'threshold_pace', kind: 'threshold_pace' },
+  { field: 'css', kind: 'css' },
+  { field: 'run_lthr', kind: 'lthr' },
 ] as const satisfies readonly {
   field: keyof SessionSnapshot
-  sport: keyof typeof THRESHOLD_SPORTS
   kind: ThresholdKind
 }[]
 
@@ -168,6 +173,9 @@ const SNAPSHOT_THRESHOLDS = [
  * values are the same is shown as well, and nothing is compared.
  */
 function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
+  const words = useWords(previewWords)
+  const sides = useWords(changeWords)
+  const names = useWords(snapshotThresholdWords)
   const { before, after } = thresholds
   const rows = SNAPSHOT_THRESHOLDS.filter(
     ({ field }) => before[field] !== null || after[field] !== null,
@@ -176,18 +184,18 @@ function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
     held === null ? '–' : written(kind, held)
   return (
     <table className={styles.impactTable}>
-      <caption>The thresholds now and after the change</caption>
+      <caption>{words.thresholdsTable}</caption>
       <thead>
         <tr>
           <td />
-          <th scope="col">Now</th>
-          <th scope="col">After</th>
+          <th scope="col">{sides.now}</th>
+          <th scope="col">{sides.after}</th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ field, sport, kind }) => (
+        {rows.map(({ field, kind }) => (
           <tr key={field}>
-            <th scope="row">{`${THRESHOLD_SPORTS[sport]} ${SPOKEN[kind]}`}</th>
+            <th scope="row">{names[field]}</th>
             <td>{value(kind, before[field])}</td>
             <td>{value(kind, after[field])}</td>
           </tr>
