@@ -313,6 +313,11 @@ both sides on every push.
   server's state, sentence and label and works out none. Since step 10 of stage 4
   `get_week` copies the Calendar's readiness for the week that holds today, the
   verdict and which signals are flagged, never a value (the athlete's pick 1a).
+  - A day's lines are functions of their own there, `lines_on`, and `states_of` judges from
+    them alone. The Calendar's readiness and `GET /stats/wellness` both read them, so a flag and
+    its lines cannot disagree: never work a line or a flag out anywhere else.
+  - The sentences Statistics says of any night live there too (`SLEEP_FLAGGED_ON_A_NIGHT`,
+    `TOO_FEW_RECENT`).
 - The load of an activity (`app/athlete/activity_load.py`, spec 8.5) is derived:
   a ride's from the stored normalized power, the moving time and the FTP of its
   day; a run's or a swim's from the moving time, the distance and the threshold
@@ -2268,11 +2273,19 @@ both sides on every push.
   - The three sections share `weeksWords.ts`; the names of the classes are
     `matchingWords.ts`'s and those of the zones `intensityWords.ts`'s, as on the Calendar.
   - `askBesideThePlanAgain` asks the three again, since a change of the plan changes them all.
-  - A test that opens Statistics answers the three routes with `weekBarsRoutes`
-    (`src/test/statistics.ts`). The mock answers them with an invented year, the last ten
-    weeks generated (`PLANNED_WEEKS` in `frontend/mock/backend.ts`), whatever the scene; the
-    states of Intensity are in that year (`LEFT_OUT_WEEKS`, `aimIn`), with no address of their
-    own.
+  - A test that opens Statistics answers the three routes, and the recovery signals', with
+    `weekBarsRoutes` (`src/test/statistics.ts`). The mock answers them with an invented year, the
+    last ten weeks generated (`PLANNED_WEEKS` in `frontend/mock/backend.ts`), whatever the scene;
+    the states of Intensity are in that year (`LEFT_OUT_WEEKS`, `aimIn`), with no address of
+    their own.
+- Statistics' Recovery signals (`RecoverySection.tsx`, spec 4.3, 8.7) read `GET /stats/wellness`
+  (`app/api/stats_wellness.py`), which writes nothing and answers every calendar day.
+  - What is said of a day, a flag or a missing line, is the server's sentence as sent; the
+    screen words and compares nothing. It says one for a missing line from the null, never from
+    the state.
+  - Readiness's verdict is not charted, and no color of it is on the chart (R579).
+  - None of it goes to the coach: a test holds that no tool returns a model or a field of it.
+  - The mock's days of each state are listed above `FIRST_NIGHT`.
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
   error with a fixed sentence, and holds no database connection meanwhile. The
@@ -2807,7 +2820,9 @@ both sides on every push.
   `stretches`, give a series a fainter `edge`, and be `drawnOnly`, a picture with no
   slider. In a stack of charts, as an activity's Recording section
   (`src/pages/calendar/Recording.tsx`), the first is the slider of them all and the
-  others are drawn only. A chart shows the numbers of one point
+  others are drawn only. It can also shade a `range` that changes from point to point, and draw
+  a series as `dotsAlone`. Both charts measure their width with `useWidth.ts`. A chart shows the
+  numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
