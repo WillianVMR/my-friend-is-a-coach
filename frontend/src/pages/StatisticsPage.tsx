@@ -4,6 +4,7 @@ import { DataChecks } from './statistics/DataChecks'
 import { FitnessSection } from './statistics/FitnessSection'
 import { IntensitySection } from './statistics/IntensitySection'
 import { PowerCurveSection } from './statistics/PowerCurveSection'
+import { RecoverySection } from './statistics/RecoverySection'
 import { ThresholdsSection } from './statistics/ThresholdsSection'
 import { VolumeSection } from './statistics/VolumeSection'
 
@@ -18,6 +19,7 @@ export function StatisticsPage() {
       <IntensitySection />
       <ComplianceSection />
       <PowerCurveSection />
+      <RecoverySection />
       <DataChecks />
     </>
   )

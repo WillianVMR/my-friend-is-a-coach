@@ -1490,6 +1490,16 @@
     "es": "Un plan cuenta el tiempo por los objetivos de los pasos, que pueden ser de potencia, ritmo o frecuencia cardíaca, por eso el plan y el objetivo de la semana solo se muestran junto a la vista por potencia y ritmo."
   },
   {
+    "en": "Sleep more than 90 minutes below your usual.",
+    "pt": "Sono mais de 90 minutos abaixo do seu habitual.",
+    "es": "Sueño más de 90 minutos por debajo de lo habitual en ti."
+  },
+  {
+    "en": "Not enough nights for an average: it needs 4 of the 7 that end with this one.",
+    "pt": "Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta.",
+    "es": "No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta."
+  },
+  {
     "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed.",
     "pt": "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado.",
     "es": "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada."

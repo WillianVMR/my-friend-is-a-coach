@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
-from app.db.models import Athlete
+from app.db.models import Athlete, WellnessDay
 from tests.accounts import TwoAccounts
 from tests.api.made_up_plans import store_plan
 from tests.api.test_stats import (
@@ -25,6 +25,7 @@ from tests.api.test_stats import (
 from tests.api.test_stats_compliance import COMPLIANCE
 from tests.api.test_stats_distribution import DISTRIBUTION
 from tests.api.test_stats_volume import VOLUME, easy
+from tests.api.test_stats_wellness import WELLNESS
 from tests.api.unbound import NO_KEY, connect, unbind
 from tests.ingestion.fake import API_KEY
 
@@ -127,6 +128,27 @@ def test_the_distribution_is_the_accounts_own(two: TwoAccounts) -> None:
     unbind(two)
     nothing = two.second.get(DISTRIBUTION).json()
     assert (nothing["today"], nothing["sports"], nothing["weeks"]) == (None, [], [])
+
+
+def test_the_wellness_days_are_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    with Session(two.engine) as session, session.begin():
+        for athlete_id, resting_hr in ((two.owner_id, 48), (two.second_id, 61)):
+            session.add(
+                WellnessDay(
+                    athlete_id=athlete_id, local_date=NOW.date(), resting_hr=resting_hr, hrv=60.0
+                )
+            )
+
+    def recorded(body: Any) -> list[float]:
+        return [one["resting_hr"]["value"] for one in body["days"] if one["resting_hr"]["value"]]
+
+    mine = two.owner.get(WELLNESS).json()
+    theirs = two.second.get(WELLNESS).json()
+    assert (recorded(mine), recorded(theirs)) == ([48], [61])
+    unbind(two)
+    nothing = two.second.get(WELLNESS).json()
+    assert (nothing["today"], nothing["days"]) == (None, [])
 
 
 def test_the_data_check_compares_the_accounts_own(two: TwoAccounts) -> None:

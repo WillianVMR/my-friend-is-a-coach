@@ -1,4 +1,5 @@
-# Statistics: why a week, or four, shows no aim beside the time done in the zones.
+# Statistics: why a week, or four, shows no aim beside the time done in the zones, and what
+# is said of a night among the recovery signals.
 
 # app/api/stats_weeks.py; the two of a file that changed or is gone are the Calendar's
 - en: "No plan was generated for this week, so it has no aim."
@@ -10,3 +11,11 @@
 - en: "A plan counts time by the targets of its steps, which may be power, pace or heart rate, so the plan and its aim are shown only beside the view by power and pace."
   pt: "Um plano conta o tempo pelos alvos das etapas, que podem ser de potência, ritmo ou frequência cardíaca, por isso o plano e o alvo da semana só são mostrados ao lado da visão por potência e ritmo."
   es: "Un plan cuenta el tiempo por los objetivos de los pasos, que pueden ser de potencia, ritmo o frecuencia cardíaca, por eso el plan y el objetivo de la semana solo se muestran junto a la vista por potencia y ritmo."
+
+# app/athlete/recovery.py, said of any night; what readiness says too is in calendar.yaml
+- en: "Sleep more than 90 minutes below your usual."
+  pt: "Sono mais de 90 minutos abaixo do seu habitual."
+  es: "Sueño más de 90 minutos por debajo de lo habitual en ti."
+- en: "Not enough nights for an average: it needs 4 of the 7 that end with this one."
+  pt: "Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta."
+  es: "No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta."

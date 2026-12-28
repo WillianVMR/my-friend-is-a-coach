@@ -722,6 +722,30 @@ second by second, a pool swim lap by lap, while a plan counts a whole step by it
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
 
+## Recovery signals on Statistics
+
+**Recovery signals**, between Power curve and Data checks, shows your nights over time: **HRV**,
+**Resting heart rate** or **Sleep**, one at a time, for the last **3 months**, **6 months** or
+**1 year**. Each dot is a night. The numbers of one night stand above the chart, the newest
+recorded to start with: choose another with a finger, a mouse or the arrow keys. **Show as
+table** lists them all.
+
+- **HRV** and **Resting heart rate:** the line is your average of the last 7 days, and the
+  shaded area is your usual range, worked out from the 60 days before.
+- **Sleep:** the upper line is your average of the 30 days before, and the lower one, **Short
+  under**, is 90 minutes under it.
+
+A day is flagged when your HRV average is below your usual range, your resting heart rate
+average is above it, or the night's sleep is under the lower line. The text then says so. It is
+the same judgment as the [readiness](#readiness) line on the Calendar, for each signal alone:
+green, amber and red are only there. A day with nothing recorded can be flagged too, since the
+average needs only 4 of its 7 days.
+
+Where a line is missing the text says why: **Not enough data yet** when fewer than 21 of the days
+before have a value, and **Not enough nights for an average** when fewer than 4 of the last 7 do.
+
+All of it is decision support, not a medical judgment. The coach is given none of these values.
+
 ## Readiness
 
 When the Calendar shows today, a line above it gives your readiness: green, amber,

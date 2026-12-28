@@ -11,6 +11,7 @@ import type {
   PowerCurveCheck,
   SeriesName,
   Volume,
+  WellnessTrend,
 } from './types'
 
 /**
@@ -22,6 +23,7 @@ import type {
 
 export type {
   Agreement,
+  BandedSignalDay,
   Compliance,
   ComplianceWeek,
   Count,
@@ -56,6 +58,8 @@ export type {
   Volume,
   VolumeSport,
   VolumeWeek,
+  WellnessDay,
+  WellnessTrend,
   WindowCurve,
   ZoneBoundaries,
   ZonedSport,
@@ -119,6 +123,22 @@ export function useDistribution(
       whenAwake(
         () =>
           getJson<Distribution>(`/api/v1/stats/distribution?weeks=${weeks}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** HRV, resting heart rate and sleep over the last `days` days, with the lines they are judged by. */
+export function useWellness(
+  days: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'wellness', days],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<WellnessTrend>(`/api/v1/stats/wellness?days=${days}`),
         signal,
       ),
     ...options,

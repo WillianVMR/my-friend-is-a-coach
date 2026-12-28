@@ -33,6 +33,8 @@ const CASES: Case[] = [
   // Spanish groups the thousands from five digits on.
   ['formatNumber', [1234.5], '1.234,5', '1234,5'],
   ['formatNumber', [12345.6], '12.345,6', '12.345,6'],
+  ['formatUpToOneDecimal', [57.34], '57,3', '57,3'],
+  ['formatUpToOneDecimal', [63], '63', '63'],
   ['formatChange', [2.1], '+2,1', '+2,1'],
   ['formatChange', [-0.4], '−0,4', '−0,4'],
   ['formatChange', [0], '0,0', '0,0'],

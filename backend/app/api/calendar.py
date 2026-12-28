@@ -37,7 +37,7 @@ planned it, and readiness with no value of a signal (the athlete's pick 1a).
 import math
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal, cast
@@ -494,30 +494,32 @@ def events_by_day(
     return by_day
 
 
+def wellness_between(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
+) -> Iterator[Wellness]:
+    """The athlete's wellness days of a period, as the recovery signals read them: one query."""
+    for row in session.execute(
+        select(
+            WellnessDay.local_date,
+            WellnessDay.hrv,
+            WellnessDay.resting_hr,
+            WellnessDay.sleep_seconds,
+        ).where(
+            WellnessDay.athlete_id == athlete_id,
+            WellnessDay.local_date.between(first_day, last_day),
+        )
+    ):
+        yield Wellness(
+            day=row.local_date,
+            hrv=row.hrv,
+            resting_hr=row.resting_hr,
+            sleep_seconds=row.sleep_seconds,
+        )
+
+
 def readiness_on(session: Session, athlete_id: uuid.UUID, today: date) -> Readiness:
     """Readiness on `today`, from the athlete's wellness days it can read: one query."""
-    found = readiness(
-        (
-            Wellness(
-                day=row.local_date,
-                hrv=row.hrv,
-                resting_hr=row.resting_hr,
-                sleep_seconds=row.sleep_seconds,
-            )
-            for row in session.execute(
-                select(
-                    WellnessDay.local_date,
-                    WellnessDay.hrv,
-                    WellnessDay.resting_hr,
-                    WellnessDay.sleep_seconds,
-                ).where(
-                    WellnessDay.athlete_id == athlete_id,
-                    WellnessDay.local_date.between(first_day_needed(today), today),
-                )
-            )
-        ),
-        today,
-    )
+    found = readiness(wellness_between(session, athlete_id, first_day_needed(today), today), today)
     return Readiness(
         state=found.state,
         day=found.day,

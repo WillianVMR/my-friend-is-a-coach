@@ -1,0 +1,346 @@
+{
+  "today": "2026-11-26",
+  "label": "Decision support, not a medical judgment.",
+  "flagged": {
+    "hrv": "HRV below your usual range.",
+    "resting_hr": "Resting heart rate above your usual range.",
+    "sleep": "Sleep more than 90 minutes below your usual."
+  },
+  "not_enough": {
+    "baseline": "Not enough data yet: a signal needs 21 days.",
+    "recent": "Not enough nights for an average: it needs 4 of the 7 that end with this one."
+  },
+  "rules": {
+    "baseline_days": 60,
+    "sleep_baseline_days": 30,
+    "baseline_least": 21,
+    "recent_days": 7,
+    "recent_least": 4,
+    "band_deviations": 1,
+    "sleep_shortfall_minutes": 90
+  },
+  "days": [
+    {
+      "day": "2026-11-13",
+      "hrv": {
+        "value": 63,
+        "recent": 61,
+        "low": null,
+        "high": null,
+        "state": "not_enough_data"
+      },
+      "resting_hr": {
+        "value": 49,
+        "recent": 49,
+        "low": null,
+        "high": null,
+        "state": "not_enough_data"
+      },
+      "sleep": {
+        "seconds": 28500,
+        "usual": null,
+        "short_under": null,
+        "state": "not_enough_data"
+      }
+    },
+    {
+      "day": "2026-11-14",
+      "hrv": {
+        "value": 58,
+        "recent": 60.7,
+        "low": null,
+        "high": null,
+        "state": "not_enough_data"
+      },
+      "resting_hr": {
+        "value": 50,
+        "recent": 49.3,
+        "low": null,
+        "high": null,
+        "state": "not_enough_data"
+      },
+      "sleep": {
+        "seconds": 27120,
+        "usual": null,
+        "short_under": null,
+        "state": "not_enough_data"
+      }
+    },
+    {
+      "day": "2026-11-15",
+      "hrv": {
+        "value": 61,
+        "recent": 61.3,
+        "low": 58.6,
+        "high": 63.4,
+        "state": "fine"
+      },
+      "resting_hr": {
+        "value": 50,
+        "recent": 49.3,
+        "low": 48.4,
+        "high": 50.2,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 26220,
+        "usual": 27989,
+        "short_under": 22589,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-16",
+      "hrv": {
+        "value": 52,
+        "recent": 59.5,
+        "low": 58.6,
+        "high": 63.4,
+        "state": "fine"
+      },
+      "resting_hr": {
+        "value": 51,
+        "recent": 49.6,
+        "low": 48.5,
+        "high": 50.3,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 20940,
+        "usual": 27908,
+        "short_under": 22508,
+        "state": "flagged"
+      }
+    },
+    {
+      "day": "2026-11-17",
+      "hrv": {
+        "value": 47,
+        "recent": 57.3,
+        "low": 57.6,
+        "high": 63.7,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 51,
+        "recent": 49.7,
+        "low": 48.5,
+        "high": 50.4,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 27660,
+        "usual": 27605,
+        "short_under": 22205,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-18",
+      "hrv": {
+        "value": 45.5,
+        "recent": 54.8,
+        "low": 55.8,
+        "high": 64.3,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 50,
+        "recent": 49.9,
+        "low": 48.5,
+        "high": 50.5,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 28980,
+        "usual": 27608,
+        "short_under": 22208,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-19",
+      "hrv": {
+        "value": 48,
+        "recent": 53.1,
+        "low": 54.2,
+        "high": 64.8,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 49,
+        "recent": 50,
+        "low": 48.6,
+        "high": 50.5,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 27420,
+        "usual": 27662,
+        "short_under": 22262,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-20",
+      "hrv": {
+        "value": 49,
+        "recent": 51.2,
+        "low": 53.4,
+        "high": 64.7,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 50,
+        "recent": 50.1,
+        "low": 48.6,
+        "high": 50.4,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 28140,
+        "usual": 27653,
+        "short_under": 22253,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-21",
+      "hrv": {
+        "value": null,
+        "recent": 50.2,
+        "low": 52.8,
+        "high": 64.6,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": null,
+        "recent": 50.2,
+        "low": 48.6,
+        "high": 50.5,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": null,
+        "usual": 27671,
+        "short_under": 22271,
+        "state": "not_enough_data"
+      }
+    },
+    {
+      "day": "2026-11-22",
+      "hrv": {
+        "value": 57,
+        "recent": 49.6,
+        "low": 52.8,
+        "high": 64.6,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 51,
+        "recent": 50.3,
+        "low": 48.6,
+        "high": 50.5,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 29220,
+        "usual": 27671,
+        "short_under": 22271,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-23",
+      "hrv": {
+        "value": 61,
+        "recent": 50.9,
+        "low": 52.8,
+        "high": 64.4,
+        "state": "flagged"
+      },
+      "resting_hr": {
+        "value": 52,
+        "recent": 50.5,
+        "low": 48.6,
+        "high": 50.5,
+        "state": "fine"
+      },
+      "sleep": {
+        "seconds": 26880,
+        "usual": 27726,
+        "short_under": 22326,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-24",
+      "hrv": {
+        "value": 63,
+        "recent": 53.5,
+        "low": 53,
+        "high": 64.4,
+        "state": "fine"
+      },
+      "resting_hr": {
+        "value": 53,
+        "recent": 50.8,
+        "low": 48.6,
+        "high": 50.7,
+        "state": "flagged"
+      },
+      "sleep": {
+        "seconds": 28620,
+        "usual": 27697,
+        "short_under": 22297,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-25",
+      "hrv": {
+        "value": 60,
+        "recent": 56,
+        "low": 53.2,
+        "high": 64.5,
+        "state": "fine"
+      },
+      "resting_hr": {
+        "value": 53,
+        "recent": 51.3,
+        "low": 48.6,
+        "high": 51,
+        "state": "flagged"
+      },
+      "sleep": {
+        "seconds": 27540,
+        "usual": 27732,
+        "short_under": 22332,
+        "state": "fine"
+      }
+    },
+    {
+      "day": "2026-11-26",
+      "hrv": {
+        "value": 62,
+        "recent": 58.5,
+        "low": 53.3,
+        "high": 64.5,
+        "state": "fine"
+      },
+      "resting_hr": {
+        "value": 52,
+        "recent": 51.8,
+        "low": 48.6,
+        "high": 51.2,
+        "state": "flagged"
+      },
+      "sleep": {
+        "seconds": 28260,
+        "usual": 27689,
+        "short_under": 22289,
+        "state": "fine"
+      }
+    }
+  ]
+}
