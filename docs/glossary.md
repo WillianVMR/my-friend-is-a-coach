@@ -834,10 +834,11 @@ is changed.
 
 Step 7 of the languages, the first half of Settings, added these. All are open: the athlete had not
 read the step's Portuguese when it was pushed, and for each the wording in the catalogs stands until
-one is changed. The first three are put to the athlete with it.
+one is changed. The first three are put to the athlete with it; the first was accepted before.
 
 49. Portuguese: zero in the singular, "0 dia", "0 atividade nova", or in the plural, "0 dias"? It is
-    the plural rule of every step, and is seen often in Settings.
+    the plural rule of every step, and the athlete accepted it on 2026-12-23 ("0 evento removido").
+    It is asked again only because Settings shows it often; no answer means it stays.
 50. Portuguese: "pedal" and "pedais" for a ride, beside a figure in watts. "O que os pedais mostram"
     was first read as the bike's pedals (see also question 11).
 51. Portuguese: "Destinos" as the name of the section on where the workouts are sent.

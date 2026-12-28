@@ -27732,7 +27732,15 @@ look no page was wider than its screen and no text was cut.
 
 **How it was checked**
 
-(to follow)
+All run by the checker on the step's final code, `9f891084`, with `main` as of pull request 125
+(`107835e8`) merged in; after it only documents were committed. The backend's lint, format check
+and type check (766 source files); the words exported again, with `frontend/mock/words.json`
+unchanged; the whole backend suite, 13,597 tests passed; the run with no database, 9,453 passed
+and 4,144 deselected; and the frontend's lint, format check, type check, tests (2,816 in 124
+files) and build. The merge of `main` conflicted in `backend/tests/words/test_real_catalogs.py`,
+where both lanes' lists were kept, and in `frontend/mock/words.json`, which the export wrote
+again. The request to the model provider was shown to be the same bytes before and after by the
+server's writer, and the checker did not repeat it; no model was called.
 
 No test that ran in English was edited in the whole step. The lane's own tests that held a point
 in a pace, and those that held a text the fixes changed, now hold what is true.
@@ -28592,7 +28600,7 @@ planned session.
 | R570 | The point and the comma change places in the whole text of a field, and the frontend judges nothing (`src/words/typed.ts`, step 7 of the languages) | A point typed in Portuguese or Spanish is refused by the server, whose sentence names the form with a comma only for the CSS (`CSS_FORM`) | Accepted: the server alone says what can be, and the hint under the field says how a value is written |
 | R571 | Spanish takes the decimal comma everywhere, since the language is `es`, while a reader in Mexico or Central America types a point (step 7 of the languages) | A half second typed with a point is refused there | Open. Spanish has no reader (R443), and nobody has asked for the other form |
 | R572 | The words of a threshold stand in three places: the catalog of Settings (`thresholdWords.ts`), the Calendar's `missingThresholdWords`, which names the FTP and the CSS without their sport, and the English exports kept for Statistics, the goal and the marker goal's form (step 7 of the languages) | A change to one that forgets another is caught only where a test reads both | Open. The exports go with steps 8 and 10 of the languages |
-| R573 | Zero takes the singular in Portuguese by the plural rule of all the steps, "0 dia", "0 atividade nova" (R477), and is seen often in Settings, as in an import that finds nothing new (step 7 of the languages) | Most Brazilian readers find it odd | Open, put to the athlete. Changing it changes every step's Portuguese |
+| R573 | Zero takes the singular in Portuguese by the plural rule of all the steps, "0 dia", "0 atividade nova" (R477), and is seen often in Settings, as in an import that finds nothing new (step 7 of the languages) | Most Brazilian readers find it odd | Accepted by the athlete on 2026-12-23 (R477). Asked again with step 7 only because Settings shows it often; no answer means it stays. Changing it changes every step's Portuguese |
 | R574 | Counts in the Intervals.icu section of Settings are bare numbers in every language, "1200" (step 7 of the languages) | A large count has no thousands mark, unlike the other numbers of the application | Accepted: the formatter would put a mark into the English, which does not change |
 | R575 | Long names wrap, and were seen in one browser only: "Frequência cardíaca máxima" in the column of names, and the accepting button over missing activities on two lines on a phone. Of the scenes the mock has a part was looked at (17, step 7 of the languages) | A line that reads or fits badly on a screen would not be known | Open. Of the step's 368 lines the rest were read twice by models, the first time without the English, and never seen on a screen |
 | R576 | Garmin's door is worded before Part B of step G5 of the Garmin connection, and "Settings" and "Developer Settings" are left in English as names on Intervals.icu's own page, whose Portuguese or Spanish nobody looked up (step 7 of the languages) | Part B could say the same things in other words, and an athlete whose Intervals.icu is in another language may not find the page by those names | Open. Part B must build on `garminDoorWords.ts` |
