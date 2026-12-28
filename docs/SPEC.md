@@ -26946,6 +26946,28 @@ Portuguese; and the preview of a change in Spanish, with a new rule marked "Nuev
 mock shows 58 of the 62 sentences, a rule of a day with no start, or "In the way" under a phase:
 those were read and never seen on a screen (R507).
 
+**How it was checked,** by the checker's own runs, each passing:
+
+- On each side as its writer handed it back. The server's (`95870812`): the backend's lint, format
+  check and type check, and the tests of `tests/words` and `tests/validation` with no database,
+  1,128 passed. The frontend's (`a609707f`): lint, format check, type check, 2,297 tests in 91
+  files, and build.
+- On `fbc7fe30`, the step's code with the fixes after the reading back and `main` merged in as of
+  pull request 118: the backend's lint, format check and type check; the export of the words,
+  which changed nothing (229 entries); the whole backend suite, 12,550 passed; the run with no
+  database, 8,720 passed and 3,830 deselected; and the frontend's lint, format check, type check,
+  2,373 tests in 97 files, and build.
+- `main` then took pull requests 119 and 120. On `6a12c26f`, with `main` merged in a second time,
+  the risks renumbered and `CLAUDE.md` edited: the backend's lint, format check and type check; the
+  export, which changed nothing (231 entries); `tests/words` with the tests of the worded routes
+  and of the examples (`test_plan_in_words.py`, `test_rules_in_words.py` and `test_examples.py` in
+  `tests/api`), 918 passed; the run with no database, 8,990 passed and 3,936 deselected; and the
+  frontend's lint, format check, type check, 2,441 tests in 102 files, and build. The frontend had
+  2,264 tests in step 4; the 2,441 include those of the other branches merged.
+
+The whole backend suite was not run again on `6a12c26f`: it ran once to its end, on `fbc7fe30`, and
+CI runs it on the pull request.
+
 No test that runs in English was edited in the whole step. Step 4's tests that held these texts
 English in other languages now hold what is true.
 
