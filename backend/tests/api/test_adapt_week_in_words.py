@@ -36,7 +36,7 @@ MOVE_KEY = {
         " na semana."
     ),
     "es": (
-        "La disposición está roja, por eso la próxima sesión clave pasa a más adelante en la"
+        "La disposición está en rojo, por eso la próxima sesión clave pasa a más adelante en la"
         " semana."
     ),
 }
@@ -75,7 +75,7 @@ def test_what_is_found_and_the_change_proposed(
             {
                 "en": "Readiness is red and this is the next key session.",
                 "pt": "A prontidão está vermelha e este é o próximo treino-chave.",
-                "es": "La disposición está roja y esta es la próxima sesión clave.",
+                "es": "La disposición está en rojo y esta es la próxima sesión clave.",
             }[language],
         ),
         (
@@ -83,8 +83,8 @@ def test_what_is_found_and_the_change_proposed(
             {
                 "en": "No day left this week can take this key session, so it is dropped.",
                 "pt": (
-                    "Nenhum dia que resta nesta semana pode receber este treino-chave, por isso"
-                    " ele é descartado."
+                    "Nenhum dos dias que restam nesta semana pode receber este treino-chave, por"
+                    " isso ele é descartado."
                 ),
                 "es": (
                     "Ningún día de los que quedan esta semana admite esta sesión clave, por eso"
@@ -150,12 +150,9 @@ def test_more_than_one_change_to_make(
         == {
             "en": AGAIN,
             "pt": (
-                "Há mais uma coisa a adaptar: aplique esta alteração e depois adapte a semana"
-                " de novo."
+                "Algo mais foi encontrado: aplique esta alteração e depois adapte a semana de novo."
             ),
-            "es": (
-                "Hay algo más que adaptar: aplica este cambio y después adapta la semana de nuevo."
-            ),
+            "es": "Se encontró algo más: aplica este cambio y después adapta la semana de nuevo.",
         }[language]
     )
 
@@ -182,9 +179,7 @@ def test_a_week_that_is_not_under_way_and_one_no_longer_as_previewed(
             "pt": (
                 "A semana não está mais como na pré-visualização. Pré-visualize a alteração de novo"
             ),
-            "es": (
-                "La semana ya no está como en la previsualización. Previsualiza el cambio de nuevo"
-            ),
+            "es": "La semana ya no está como en la vista previa. Previsualiza el cambio de nuevo",
         }[language]
     )
 

@@ -44,7 +44,7 @@ FILE_CHANGED = {
     ),
     "es": (
         "Esta semana se hizo con un archivo de metodología que ya no está instalado."
-        " No se puede editar"
+        " La semana no se puede editar"
     ),
 }
 
@@ -138,9 +138,7 @@ def test_an_apply_of_a_week_no_longer_as_previewed(
             "pt": (
                 "A semana não está mais como na pré-visualização. Pré-visualize a alteração de novo"
             ),
-            "es": (
-                "La semana ya no está como en la previsualización. Previsualiza el cambio de nuevo"
-            ),
+            "es": "La semana ya no está como en la vista previa. Previsualiza el cambio de nuevo",
         }[language],
     )
 
