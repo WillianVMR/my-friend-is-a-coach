@@ -71,6 +71,7 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1/athlete", tags=["athlete"], dependencies=[Depends(require_session)]
@@ -338,7 +339,7 @@ class ProposalShorterEstimate(BaseModel):
     # The efforts that entered the fit, shortest first.
     efforts: list[ProposalEffort]
     # What it assumes, a fixed sentence for the screen to repeat.
-    assumes: str
+    assumes: Sentence
 
 
 class ThresholdProposal(BaseModel):
@@ -404,9 +405,9 @@ class RunThresholdProposal(BaseModel):
     efforts: list[RunProposalEffort]
     # Why no fit stands, with the verdict no_fit: its case and its fixed sentence.
     no_fit: critical_speed.NoFit | None
-    why: str | None
+    why: Sentence | None
     # What it assumes, a fixed sentence for the screen to repeat.
-    assumes: str
+    assumes: Sentence
 
 
 class SwimProposalLap(BaseModel):
@@ -448,9 +449,9 @@ class SwimThresholdProposal(BaseModel):
     laps: list[SwimProposalLap]
     # Why no CSS stands, with the verdict no_fit: its case and its fixed sentence.
     no_fit: css_laps.NoFit | None
-    why: str | None
+    why: Sentence | None
     # What it assumes, a fixed sentence for the screen to repeat.
-    assumes: str
+    assumes: Sentence
 
 
 class ThresholdProposals(BaseModel):

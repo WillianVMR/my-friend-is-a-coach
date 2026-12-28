@@ -19,7 +19,7 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { BRICK_NAMES, SPORT_NAMES } from '../planning/words'
 import { useReturnFocus } from './returnFocus'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 import { WEEKDAY_NAMES } from './weekdays'
 
@@ -178,7 +178,7 @@ export function PreferencesSection() {
       className={styles.section}
     >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Preferences
+        {sectionName('preferences')}
       </h2>
       <p className={styles.lede}>
         {lede(runs, showsBricks(sports), asked.data?.doubles_offered === true)}

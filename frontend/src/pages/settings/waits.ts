@@ -1,11 +1,16 @@
-/** "12 activities wait for their streams." The laps are a pool swim's alone. */
-export function waits(
-  count: number,
-  what: 'streams' | 'laps' | 'numbers',
-): string {
-  const [one, many] =
-    what === 'laps' ? ['pool swim', 'pool swims'] : ['activity', 'activities']
-  return count === 1
-    ? `1 ${one} waits for its ${what}.`
-    : `${count} ${many} wait for their ${what}.`
+import type { Waiting } from '../../api/sync'
+import { wordsNow } from '../../words/catalog'
+import { waitsWords } from './waitsWords'
+
+const WHAT = ['streams', 'laps', 'numbers'] as const
+
+/** What still waits, a sentence for each: "12 activities wait for their streams." */
+export function whatWaits(
+  waiting: Waiting,
+): { what: keyof Waiting; sentence: string }[] {
+  const words = wordsNow(waitsWords)
+  return WHAT.filter((what) => waiting[what] > 0).map((what) => ({
+    what,
+    sentence: words[what](waiting[what]),
+  }))
 }

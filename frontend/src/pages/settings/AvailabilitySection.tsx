@@ -11,7 +11,7 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatHours, formatHoursAsSent } from '../../format'
 import { useReturnFocus } from './returnFocus'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import { SingleDays } from './SingleDays'
 import styles from './settings.module.css'
 import { sentWeek, storedWeek, type WeekDraft } from './weekDraft'
@@ -38,7 +38,7 @@ export function AvailabilitySection() {
       className={styles.section}
     >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Availability
+        {sectionName('availability')}
       </h2>
       <p className={styles.lede}>
         When you can train: windows of time on each day of the week, and limits

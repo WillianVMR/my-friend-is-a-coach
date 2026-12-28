@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
 /**
@@ -20,7 +20,7 @@ export function DestinationsSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
-        Destinations
+        {sectionName('destinations')}
       </h2>
       <p className={styles.lede}>
         Workouts go to Intervals.icu alone. Zwift, the watch and Google Calendar

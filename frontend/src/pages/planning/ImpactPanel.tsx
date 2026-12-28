@@ -3,16 +3,21 @@ import { explain } from '../../api/explain'
 import type { ThresholdKind } from '../../api/thresholds'
 import type {
   CommandSent,
+  PlannedSport,
   SessionSnapshot,
   ThresholdsApplied,
 } from '../../api/types'
 import type { WordsOf } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
-import { written } from '../settings/thresholdWords'
+import {
+  thresholdKey,
+  thresholdNameWords,
+  written,
+} from '../settings/thresholdWords'
 import { changeWords } from './changeWords'
 import { Figures, Rules, Sessions, Zones } from './impactParts'
 import styles from './planning.module.css'
-import { previewWords, snapshotThresholdWords } from './previewWords'
+import { previewWords } from './previewWords'
 import { useEditor } from './weekEditor'
 
 /**
@@ -150,20 +155,21 @@ function headingOf(
 }
 
 /**
- * The thresholds of a plan's snapshot, each with the kind of threshold it is,
- * so that its value is written as on Settings. `snapshotThresholdWords` names
- * each with its sport: the FTP and the LTHR are the bike's, the threshold pace
- * the run's, the CSS the swim's, and `run_lthr` the run's LTHR, held only for
- * a plan whose file reads it.
+ * The thresholds of a plan's snapshot, each with the sport whose it is and the
+ * kind of threshold it is, so that it is named and its value written as on
+ * Settings: the FTP and the LTHR are the bike's, the threshold pace the run's,
+ * the CSS the swim's, and `run_lthr` the run's LTHR, held only for a plan whose
+ * file reads it.
  */
 const SNAPSHOT_THRESHOLDS = [
-  { field: 'ftp', kind: 'ftp' },
-  { field: 'lthr', kind: 'lthr' },
-  { field: 'threshold_pace', kind: 'threshold_pace' },
-  { field: 'css', kind: 'css' },
-  { field: 'run_lthr', kind: 'lthr' },
+  { field: 'ftp', sport: 'bike', kind: 'ftp' },
+  { field: 'lthr', sport: 'bike', kind: 'lthr' },
+  { field: 'threshold_pace', sport: 'run', kind: 'threshold_pace' },
+  { field: 'css', sport: 'swim', kind: 'css' },
+  { field: 'run_lthr', sport: 'run', kind: 'lthr' },
 ] as const satisfies readonly {
   field: keyof SessionSnapshot
+  sport: PlannedSport
   kind: ThresholdKind
 }[]
 
@@ -175,7 +181,7 @@ const SNAPSHOT_THRESHOLDS = [
 function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
   const words = useWords(previewWords)
   const sides = useWords(changeWords)
-  const names = useWords(snapshotThresholdWords)
+  const names = useWords(thresholdNameWords)
   const { before, after } = thresholds
   const rows = SNAPSHOT_THRESHOLDS.filter(
     ({ field }) => before[field] !== null || after[field] !== null,
@@ -193,9 +199,9 @@ function Thresholds({ thresholds }: { thresholds: ThresholdsApplied }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ field, kind }) => (
+        {rows.map(({ field, sport, kind }) => (
           <tr key={field}>
-            <th scope="row">{names[field]}</th>
+            <th scope="row">{names[thresholdKey({ sport, kind })]}</th>
             <td>{value(kind, before[field])}</td>
             <td>{value(kind, after[field])}</td>
           </tr>

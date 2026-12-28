@@ -10,15 +10,16 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import {
-  countOf,
-  formatDay,
-  formatDuration,
-  formatShare,
-  formatShareChange,
-  formatWatts,
-} from '../../format'
+import { formatDay, formatDuration, formatWatts } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './settings.module.css'
+import { thresholdOnButtonWords } from './thresholdWords'
+import { UseThis } from './UseThis'
+import {
+  ridesShowWords,
+  rideVerdictWords,
+  shownTableWords,
+} from './whatTrainingShowsWords'
 
 /** Where the block stands on the page, so the note at the FTP can lead to it. */
 export const RIDES_SHOW_ID = 'what-your-rides-show'
@@ -38,6 +39,7 @@ export function WhatRidesShow({
   /** Put the estimate into the FTP's form, to be confirmed there. */
   onUse: (value: number) => void
 }) {
+  const words = useWords(ridesShowWords)
   const headingId = useId()
   const asked = useThresholdProposals()
   const ftp = asked.data?.proposals.find((one) => one.kind === 'ftp')
@@ -51,7 +53,7 @@ export function WhatRidesShow({
     >
       {/* Under the bike's sub-heading in the Thresholds section. */}
       <h4 id={headingId} className={styles.subheading}>
-        What your rides show
+        {words.heading}
       </h4>
       {asked.isPending ? (
         <Pending />
@@ -64,12 +66,8 @@ export function WhatRidesShow({
       ) : ftp === undefined ? null : ftp.estimate === null &&
         ftp.shorter === null ? (
         <>
-          <p>
-            No ride with trainer power between {formatDay(ftp.first_day)} and{' '}
-            {formatDay(ftp.last_day)} reaches 20 minutes, so there is no
-            estimate.
-          </p>
-          <Waiting waiting={ftp.waiting} ending="may bring one" />
+          <p>{words.noEstimate(ftp.first_day, ftp.last_day)}</p>
+          <Waiting waiting={ftp.waiting} sentence={words.waitingForOne} />
         </>
       ) : (
         <Estimates proposal={ftp} onUse={onUse} />
@@ -91,17 +89,17 @@ function Estimates({
   proposal: ThresholdProposal
   onUse: (value: number) => void
 }) {
+  const words = useWords(ridesShowWords)
+  const onButton = useWords(thresholdOnButtonWords)
   const { estimate, shorter, basis } = proposal
   return (
     <>
       {estimate === null ? (
         <>
           <p>
-            No ride with trainer power between {formatDay(proposal.first_day)}{' '}
-            and {formatDay(proposal.last_day)} reaches 20 minutes, so there is
-            no estimate from the best 20 minutes.
+            {words.noneFromTwentyMinutes(proposal.first_day, proposal.last_day)}
           </p>
-          <Waiting waiting={proposal.waiting} ending="may bring one" />
+          <Waiting waiting={proposal.waiting} sentence={words.waitingForOne} />
         </>
       ) : (
         <>
@@ -114,9 +112,7 @@ function Estimates({
                 className="button"
                 onClick={() => onUse(estimate.value)}
               >
-                {/* The space stands outside the hidden part, or the words run together. */}
-                {'Use this '}
-                <span className={styles.unseen}>as FTP</span>
+                <UseThis which="bike_ftp" />
               </button>
             </>
           ) : (
@@ -135,10 +131,9 @@ function Estimates({
                 className="button"
                 onClick={() => onUse(shorter.value)}
                 // Seen as the first's, inside its own block; heard apart from it.
-                aria-label="Use the estimate from shorter efforts as FTP"
+                aria-label={words.useShorter(onButton.bike_ftp)}
               >
-                {'Use this '}
-                <span className={styles.unseen}>as FTP</span>
+                <UseThis which="bike_ftp" />
               </button>
             </>
           ) : (
@@ -150,6 +145,9 @@ function Estimates({
   )
 }
 
+/** The value a sentence is about. */
+const strong = (value: string) => <strong>{value}</strong>
+
 function TwentyMinutes({
   proposal,
   estimate,
@@ -157,98 +155,85 @@ function TwentyMinutes({
   proposal: ThresholdProposal
   estimate: ProposalEstimate
 }) {
+  const words = useWords(ridesShowWords)
   const { best } = estimate
   return (
     <>
       <p>
-        Best 20 minutes: {formatWatts(best.watts)} on {formatDay(best.day)}, in{' '}
-        <Link to={`/calendar/activity/${best.activity_id}`}>
-          {best.name ?? 'that ride'}
-        </Link>
-        .
+        {words.best(best.watts, best.day, best.name, (text) => (
+          <Link to={`/calendar/activity/${best.activity_id}`}>{text}</Link>
+        ))}
       </p>
-      <p>
-        {formatShare(estimate.share)} of it:{' '}
-        <strong>{formatWatts(estimate.value)}</strong>.
-      </p>
-      <p>
-        From {countOf(proposal.rides, 'ride', 'rides')} between{' '}
-        {formatDay(proposal.first_day)} and {formatDay(proposal.last_day)}.
-      </p>
+      <p>{words.shareOfBest(estimate.share, estimate.value, strong)}</p>
+      <p>{words.from(proposal.rides, proposal.first_day, proposal.last_day)}</p>
       {estimate.cross_check === null ? (
-        <p>
-          There are too few efforts from 3 to 15 minutes to check it against.
-        </p>
+        <p>{words.tooFewToCheck}</p>
       ) : (
         <CrossCheck check={estimate.cross_check} />
       )}
-      <Waiting waiting={proposal.waiting} ending="may raise it" />
+      <Waiting waiting={proposal.waiting} sentence={words.waitingToRaise} />
     </>
   )
 }
 
 function CrossCheck({ check }: { check: ProposalCrossCheck }) {
-  const tolerance = formatShare(check.tolerance)
+  const words = useWords(ridesShowWords)
   return (
     <>
       <p>
-        Efforts from 3 to 15 minutes give a critical power of{' '}
-        {formatWatts(check.critical_power)},{' '}
-        {formatShareChange(check.difference)} against the estimate.{' '}
+        {words.crossCheck(check.critical_power, check.difference)}{' '}
         {check.supports
-          ? `That supports it: it may be higher, or up to ${tolerance} lower.`
-          : `That is more than ${tolerance} lower, so they do not support it.`}
+          ? words.supports(check.tolerance)
+          : words.doesNotSupport(check.tolerance)}
       </p>
-      <Efforts
-        summary="The efforts behind the cross-check"
-        caption="Best power from 3 to 15 minutes"
-        efforts={check.efforts}
-      />
+      <Efforts summary={words.behindTheCheck} efforts={check.efforts} />
     </>
   )
 }
 
 /** The estimate from shorter efforts: its value, what it comes from, and what it assumes. */
 function Shorter({ shorter }: { shorter: ProposalShorterEstimate }) {
+  const words = useWords(ridesShowWords)
   return (
     <>
       <p>
-        From shorter efforts: <strong>{formatWatts(shorter.value)}</strong>,{' '}
-        {formatShare(shorter.share)} of their critical power of{' '}
-        {formatWatts(shorter.critical_power)}.
+        {words.shorter(
+          shorter.value,
+          shorter.share,
+          shorter.critical_power,
+          strong,
+        )}
       </p>
       <p className={styles.aside}>{shorter.assumes}</p>
-      {/* The cross-check's table has the same caption: the summaries tell them apart. */}
-      <Efforts
-        summary="The efforts behind the estimate from shorter efforts"
-        caption="Best power from 3 to 15 minutes"
-        efforts={shorter.efforts}
-      />
+      <Efforts summary={words.behindShorter} efforts={shorter.efforts} />
     </>
   )
 }
 
-/** The efforts a fit was made of, in a table folded away. */
+/**
+ * The efforts a fit was made of, in a table folded away. The two tables have
+ * the same caption: the summaries tell them apart.
+ */
 function Efforts({
   summary,
-  caption,
   efforts,
 }: {
   summary: string
-  caption: string
   efforts: ProposalEffort[]
 }) {
+  const { bestPower } = useWords(ridesShowWords)
+  const heads = useWords(shownTableWords)
   return (
     <details className={styles.earlier}>
       <summary>{summary}</summary>
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>{caption}</caption>
+          <caption>{bestPower}</caption>
           <thead>
             <tr>
-              <th scope="col">Duration</th>
-              <th scope="col">Power</th>
-              <th scope="col">Day</th>
+              <th scope="col">{heads.duration}</th>
+              <th scope="col">{heads.power}</th>
+              <th scope="col">{heads.day}</th>
             </tr>
           </thead>
           <tbody>
@@ -267,15 +252,15 @@ function Efforts({
 }
 
 /** The rides of the period still waiting for their numbers, if any are. */
-function Waiting({ waiting, ending }: { waiting: number; ending: string }) {
+function Waiting({
+  waiting,
+  sentence,
+}: {
+  waiting: number
+  sentence: (count: number) => string
+}) {
   if (waiting === 0) return null
-  return (
-    <p className={styles.aside}>
-      {countOf(waiting, 'ride', 'rides')} of these days still{' '}
-      {waiting === 1 ? 'waits for its numbers' : 'wait for their numbers'}, and{' '}
-      {ending}.
-    </p>
-  )
+  return <p className={styles.aside}>{sentence(waiting)}</p>
 }
 
 /**
@@ -290,15 +275,10 @@ function Standing({
   proposal: ThresholdProposal
   of: { difference: number | null; margin: number }
 }) {
+  const words = useWords(ridesShowWords)
   const held = proposal.in_force
   if (held === null || of.difference === null) return null
-  return (
-    <p>
-      It is {formatShareChange(of.difference)} against your FTP of{' '}
-      {formatWatts(held)}. Within {formatShare(of.margin)} either way, an
-      estimate is in line with it.
-    </p>
-  )
+  return <p>{words.standing(of.difference, held, of.margin)}</p>
 }
 
 /**
@@ -312,45 +292,16 @@ function Verdict({
   proposal: ThresholdProposal
   of: { difference: number | null; margin: number }
 }) {
+  const words = useWords(rideVerdictWords)
   const { verdict, in_force: held } = proposal
   const { difference } = of
   if (verdict === 'candidate') {
-    return (
-      <p className={styles.verdict}>
-        No FTP is set yet. Your rides show at least this much, so it can be your
-        first FTP.
-      </p>
-    )
+    return <p className={styles.verdict}>{words.candidate}</p>
   }
-  if (held === null) return null
-  const yours = `your FTP of ${formatWatts(held)}`
+  if (verdict === 'no_estimate' || held === null) return null
   if (verdict === 'in_line') {
-    return (
-      <p className={styles.verdict}>
-        It is in line with {yours}: within {formatShare(of.margin)}.
-      </p>
-    )
+    return <p className={styles.verdict}>{words.in_line(held, of.margin)}</p>
   }
   if (difference === null) return null
-  const against = `It is ${formatShareChange(difference)} against ${yours}`
-  switch (verdict) {
-    case 'proposed':
-      return <p className={styles.verdict}>{against}: a new FTP is proposed.</p>
-    case 'unsupported':
-      return (
-        <p className={styles.verdict}>
-          {against}, but it is not proposed: the shorter efforts do not support
-          it.
-        </p>
-      )
-    case 'below':
-      return (
-        <p className={styles.verdict}>
-          {against}. It is not proposed: a best effort shows what you rode, not
-          what you could have.
-        </p>
-      )
-    case 'no_estimate':
-      return null
-  }
+  return <p className={styles.verdict}>{words[verdict](held, difference)}</p>
 }

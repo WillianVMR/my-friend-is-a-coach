@@ -100,28 +100,3 @@ export const changedSessionMarkWords = catalog({
   pt: { added: 'Adicionado', deleted: 'Excluído' },
   es: { added: 'Añadida', deleted: 'Eliminada' },
 })
-
-/** A threshold of a plan's snapshot with the sport whose it is, by its field there. */
-export const snapshotThresholdWords = catalog({
-  en: {
-    ftp: 'Bike FTP',
-    lthr: 'Bike LTHR',
-    threshold_pace: 'Run threshold pace',
-    css: 'Swim CSS',
-    run_lthr: 'Run LTHR',
-  },
-  pt: {
-    ftp: 'FTP da bike',
-    lthr: 'LTHR da bike',
-    threshold_pace: 'Ritmo de limiar da corrida',
-    css: 'CSS da natação',
-    run_lthr: 'LTHR da corrida',
-  },
-  es: {
-    ftp: 'FTP de la bici',
-    lthr: 'LTHR de la bici',
-    threshold_pace: 'Ritmo umbral de la carrera a pie',
-    css: 'CSS de la natación',
-    run_lthr: 'LTHR de la carrera a pie',
-  },
-})

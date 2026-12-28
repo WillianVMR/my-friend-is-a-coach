@@ -8,15 +8,15 @@ Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each a
 Step 5 was pushed with its Portuguese read twice by models (the blind reading back) and not yet
 by the athlete, who reads it on the pull request or after; what the athlete changes goes into
 the next step. Step 6 was pushed the same way on 2026-12-28, with step 5 still not read by the
-athlete. A row marked **?** (96 of them) is one the drafter was least sure of, and the
-first to look at again. The translations come from a model's knowledge of the two languages, with
+athlete, and so was step 7, with steps 5 and 6 still not read. A row marked **?** (105 of them)
+is one the drafter was least sure of, and the first to look at again. The translations come from a model's knowledge of the two languages, with
 no outside source, and Spanish has had no reader (R443): remarks on what is said in one country
 or another are for a speaker to judge.
 
-It holds 409 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+It holds 492 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
-added by steps 2 to 5 of the languages were true on 2026-12-23, and those of step 6 on
+added by steps 2 to 5 of the languages were true on 2026-12-23, and those of steps 6 and 7 on
 2026-12-28. The four rows about an upload
 were added that day with its page (spec 7.7), and the athlete read the page's Portuguese.
 The eight rows whose path is `P/calendar/recordingWords.ts` with a line below 100 were added the same day with the
@@ -64,7 +64,9 @@ Rules for every translator.
    point, like 1.5." (`P/settings/EventForm.tsx:190`) becomes "Decimais com vírgula, como
    1,5." and "Decimales con coma, como 1,5.". Thousands with a point in Portuguese
    ("1.500 m"); in Spanish four figures usually go without ("1500 m"). Paces keep the colon
-   ("4:05/km", "1:40/100 m"). One thing never follows the language: the workout text sent
+   ("4:05/km", "1:40/100 m"). Typed numbers follow the language since step 7 for a CSS and
+   for the pace of a marker goal; the other fields still read a point in every language, until
+   step 8 words them and their hints. One thing never follows the language: the workout text sent
    to Intervals.icu, which is its syntax.
 8. **One term, one translation.** Where the English keeps two words apart, so do both
    languages: Missed and Skipped, Generate again and Make again, Undo and Revert, load and
@@ -102,11 +104,11 @@ Rules for every translator.
 | Raise (of the load) | "with no raise for that one week" `B/words/catalogs/generate.yaml:69` | Aumento | Aumento |  |
 | Normalized power | "Normalized power" `P/ActivityPage.tsx:309` | Potência normalizada | Potencia normalizada | "NP" is common in speech; the screen writes it in full. |
 | Heart rate | "Heart rate at or below" `P/calendar/Steps.tsx:106` | Frequência cardíaca (FC) | Frecuencia cardíaca (FC) | In full in sentences, "FC" in tables. The unit stays bpm. |
-| Beats (below LTHR) | "5 beats" `P/calendar/Steps.tsx:81` | Batimentos | Latidos | "5 batimentos abaixo do LTHR". ES: "pulsaciones" is as common. |
+| Beats (below LTHR) | "5 beats" `P/calendar/Steps.tsx:81` | Batimentos | Latidos | "5 batimentos abaixo do LTHR". ES: "pulsaciones" is as common. "Beats per minute" has a row of its own. |
 | Pace | "Pace" `P/ActivityPage.tsx:287` | Ritmo | Ritmo | **?** PT: runners say "pace" at least as often. "Ritmo" picked because it also serves the swim and "ritmo de prova". |
 | Grade-adjusted pace | "Grade-adjusted pace" `P/ActivityPage.tsx:291` | Ritmo ajustado à inclinação | Ritmo ajustado a la pendiente | "GAP" is also said. ES: "ajustado al desnivel" is an option. |
 | Heart-rate load | "The constant of the heart-rate load" `P/settings/ProfileSection.tsx:208` | Carga por frequência cardíaca | Carga por frecuencia cardíaca | "Carga por ritmo" for load from pace. |
-| Weighting (of a heart-rate load) | "also needs your weighting" `P/calendar/uploadWords.ts:8` | Ponderação | Ponderación | Settings' "Heart-rate weighting" must agree with it when Settings is worded. |
+| Weighting (of a heart-rate load) | "also needs your weighting" `P/calendar/uploadWords.ts:8` | Ponderação | Ponderación | Settings' "Heart-rate weighting" is "Ponderação da frequência cardíaca" / "Ponderación de la frecuencia cardíaca". |
 | Our load / Our loads | "Our loads" `P/calendar/Summary.tsx:106` | Nossa carga / Nossas cargas | Nuestra carga / Nuestras cargas | "Our" is the app, against Intervals.icu's number. |
 | Worked out here | "Worked out here" `P/calendar/summaryWords.ts:15` | Calculadas aqui | Calculadas aquí | **?** How many of the week's loads are ours: agrees with "cargas". "Nossas cargas" / "Nuestras cargas" is the row above. |
 | Worked out (a number) | "so the ride's range of power is not worked out." `B/words/catalogs/race_day.yaml:14` | Calculado / Calculada | Calculado / Calculada | Agrees with the number: "Não calculada" (faixa), "No calculado" (rango). |
@@ -128,6 +130,23 @@ Rules for every translator.
 | Not known yet (a load) | "Not known yet of a target" `P/planning/reportBlockWords.tsx:125` | Ainda desconhecida | Aún desconocida | "Ainda não conhecida" / "aún no conocida" weighed. With a target: "Carga ainda desconhecida; alvo de …" / "Carga aún desconocida; objetivo de …". |
 | … on Sunday (a figure) | "Fitness on Sunday" `P/planning/previewWords.ts:30` | … no domingo | … el domingo | Of fitness, fatigue and form at the end of a week. |
 | Best twenty minutes | "from your best twenty minutes" `B/words/catalogs/report.yaml:29` | Melhores vinte minutos | Mejores veinte minutos |  |
+| Best effort | "best 3- to 15-minute efforts" `B/words/catalogs/proposals.yaml:7` | Melhor esforço | Mejor esfuerzo | As the weekly report says it. |
+| As hard as you could hold for that long / that distance | "as hard as you could hold" `B/words/catalogs/proposals.yaml:7` | Na maior intensidade que você conseguia manter por esse tempo / por essa distância | A la mayor intensidad que podías mantener durante ese tiempo / en esa distancia | **?** "Tão forte quanto" / "tan fuerte como" weighed. |
+| Alike hard | "swum alike hard" `B/words/catalogs/proposals.yaml:44` | Com a mesma intensidade | Con la misma intensidad |  |
+| All-out | "An all-out 400 m" `P/settings/thresholdsSectionWords.tsx:163` | Na intensidade máxima | A la máxima intensidad | "A fundo" / "a tope" weighed. |
+| Critical power | "critical power" `P/settings/whatTrainingShowsWords.tsx:95` | Potência crítica | Potencia crítica |  |
+| Trainer power | "trainer power" `P/settings/whatTrainingShowsWords.tsx:57` | Potência medida no rolo | Potencia medida en el rodillo | "Potência do rolo" / "potencia del rodillo" reads as the machine's. |
+| Prescribed (power) | "power is only prescribed there" `P/settings/thresholdsSectionWords.tsx:19` | Prescrita | Se prescribe | "Indicada" weighed. |
+| Shorter efforts | "From shorter efforts" `P/settings/whatTrainingShowsWords.tsx:112` | Esforços mais curtos | Esfuerzos más cortos |  |
+| Furthest distance | "Your furthest distance" `P/settings/whatTrainingShowsWords.tsx:336` | Maior distância | Mayor distancia | In Portuguese and Spanish the line adds "in each duration". |
+| Hills (corrected for) | "corrected for hills" `B/words/catalogs/proposals.yaml:27` | Subidas e descidas | Subidas y bajadas | **?** "Ladeiras" / "cuestas" weighed. |
+| Altitude profile | "with an altitude profile" `B/words/catalogs/proposals.yaml:12` | Perfil de altitude | Perfil de altitud |  |
+| Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
+| Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
+| Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
+| Watts | "whole number of watts" `B/words/catalogs/thresholds.yaml:23` | Watts | Vatios | ES: "watts" is said in Latin America. |
+| Two digits of seconds | "two digits of seconds" `B/words/catalogs/thresholds.yaml:71` | Dois dígitos de segundos | Dos dígitos de segundos | **?** ES: "cifras" weighed. |
+| With a half second | "with a half second" `B/words/catalogs/thresholds.yaml:74` | Com meio segundo | Con medio segundo |  |
 
 ### Thresholds and zones
 
@@ -144,12 +163,12 @@ Rules for every translator.
 | Range (of a target) | "Range" `P/RaceDayPage.tsx:193` | Faixa | Rango | "Usual range": "faixa habitual" / "rango habitual". |
 | Target load | "Target load" `P/planning/WeekSection.tsx:252` | Carga-alvo | Carga objetivo |  |
 | Share (of time in each zone) | "the methodology's shares of time in each zone" `B/words/catalogs/week.yaml:15` | Proporção (plural: proporções) | Proporción (plural: proporciones) | "Parte" and "parcela" / "parte" weighed. The share of a sport in the split has a row of its own. |
-| Estimate (ours) | "from our estimate" `P/settings/thresholdWords.ts:76` | Estimativa | Estimación |  |
+| Estimate (ours) | "from our estimate" `P/settings/thresholdWords.ts:76` | Estimativa | Estimación | "Our estimate": "nossa estimativa" / "nuestra estimación". |
 | Proposal (of a threshold) | "An FTP proposal stands" `B/adaptation/weekly.py:442` | Proposta | Propuesta | A proposal "stands": "há uma proposta" / "hay una propuesta", never word for word. |
-| In force | "in force" `P/settings/GoalSection.tsx:67` | Em vigor | Vigente | Of a threshold or a goal. Where English says "now in force" of an event or a goal that changed: "atual" / "actual". |
+| In force | "in force" `P/settings/GoalSection.tsx:67` | Em vigor | Vigente | Of a threshold or a goal. Where English says "now in force" of an event or a goal that changed: "atual" / "actual". "That holds on that day": "em vigor nesse dia" / "vigente ese día". |
 | FTP, CSS, LTHR or threshold pace used | "FTP used" `P/calendar/activityPageWords.ts:103` | FTP usado, CSS usado, LTHR usado, Ritmo de limiar usado | FTP usado, CSS usado, LTHR usado, Ritmo umbral usado | What a load was worked out with. Of a heart rate: "usada" in both. |
 | Resting heart rate | "Resting heart rate used" `P/calendar/activityPageWords.ts:108` | Frequência cardíaca em repouso | Frecuencia cardíaca en reposo |  |
-| Not set (a threshold) | "The FTP is not set" `B/words/catalogs/race_day.yaml:14` | Não está definido | No está definido | The verb of the button is "Definir" in both. |
+| Not set (a threshold) | "The FTP is not set" `B/words/catalogs/race_day.yaml:14` | Não está definido | No está definido | The verb of the button is "Definir" in both. Alone in a row: "Sem valor definido" / "Sin valor definido", which agrees with nothing. |
 | In / below / above the range | "in the range" `P/calendar/intensityWords.ts:13` | Dentro / abaixo / acima da faixa | Dentro / por debajo / por encima del rango | PT: "na faixa" weighed. |
 | From (a share or an offset) | "From" `P/calendar/raceDayWords.ts:53` | A partir de | A partir de | **?** The name of the figure a race's range comes from. "Origem" / "Origen" weighed; "De" says too little alone. |
 | The ceiling has no beats | "so the ceiling has no beats" `B/words/catalogs/sessions.yaml:46` | O teto não tem valor em batimentos | El techo no tiene valor en latidos |  |
@@ -161,13 +180,39 @@ Rules for every translator.
 | Proposed (a threshold's value) | "FTP proposed" `P/planning/reportBlockWords.tsx:43` | Proposto | Propuesto | Agrees with FTP, CSS and "ritmo", all masculine. Beside it, "em vigor" / "vigente". |
 | Thresholds applied (a change) | "Thresholds applied" `P/planning/historyWords.ts:114` | Limiares aplicados | Umbrales aplicados | The button is "Aplicar os limiares" / "Aplicar los umbrales". |
 | Time in the zones | "Time in the zones" `P/planning/previewWords.ts:34` | Tempo nas zonas | Tiempo en las zonas | "Por zona" weighed: it says each zone's. |
+| Comes from (a threshold) | "This FTP comes from" `B/words/catalogs/proposals.yaml:7` | Vem de | Proviene de | ES: "sale de" weighed. |
+| It assumes | "It assumes each" `B/words/catalogs/proposals.yaml:7` | Ele presume que | Da por supuesto que | **?** PT: "supõe", "pressupõe" weighed. ES: "supone que" also means that it entails. |
+| Point to (a power, a speed, a pace) | "the power they point to" `B/words/catalogs/proposals.yaml:7` | Indicam | Indican | "Apontam para" / "apuntan a" weighed. |
+| Too high or too low | "it can be too high or too low" `B/words/catalogs/proposals.yaml:7` | Alto demais ou baixo demais | Demasiado alto o demasiado bajo |  |
+| Too slow or too fast | "it can be too slow or too fast" `B/words/catalogs/proposals.yaml:27` | Lento demais ou rápido demais | Demasiado lento o demasiado rápido |  |
+| So there is no … to propose | "so there is no pace to propose" `B/words/catalogs/proposals.yaml:12` | Por isso não há … para propor | Por eso no hay ningún … que proponer |  |
+| Hold from a day (a threshold) | "cannot hold from a day" `B/words/catalogs/thresholds.yaml:40` | Entrar em vigor em | Entrar en vigor en | **?** "Valer a partir de" / "regir desde" weighed. |
+| Holds from (a field) / What held before | "Holds from" `P/settings/thresholdsSectionWords.tsx:58` | Em vigor a partir de / O que estava em vigor antes | Vigente a partir de / Lo que estaba vigente antes | "Em vigor desde" / "vigente desde" says that it holds already. |
+| Typed by hand (a value) | "typed by hand" `P/settings/thresholdWords.ts:178` | Valor digitado à mão | Valor introducido a mano | ES: "escrito a mano" weighed. |
+| Taken over (a value from Intervals.icu) | "Nothing is taken over until you confirm it" `P/settings/thresholdsSectionWords.tsx:63` | Adotado | Se adopta | "Copiado" / "se copia" weighed. |
+| Nothing to take | "There is nothing to take" `P/settings/whatTrainingShowsWords.tsx:416` | Nada para adotar | Nada que adoptar | As Taken over. |
+| Intervals.icu holds | "What Intervals.icu holds" `P/settings/thresholdsSectionWords.tsx:61` | Tem | Tiene | "Guarda" is said of the FTP that Zwift and Intervals.icu each keep. |
+| Look it up at (Intervals.icu) | "Look it up at Intervals.icu" `P/settings/thresholdsSectionWords.tsx:64` | Consultar no | Consultar en |  |
+| Use this (a value) | "Use this" `P/settings/thresholdsSectionWords.tsx:69` | Usar este valor | Usar este valor | "Usar este" weighed. |
+| From … to … (bounds) | "from 2:30 to 10:00" `P/settings/thresholdWords.ts:203` | De … a … | De … a … |  |
+| Test time | "A test time" `B/words/catalogs/thresholds.yaml:77` | Tempo de teste | Tiempo de test | ES: never "prueba", which is the race. |
+| Timed | "timed on the same day" `P/settings/thresholdsSectionWords.tsx:163` | Cronometrados | Cronometrados |  |
+| Cross-check, check against | "The efforts behind the cross-check" `P/settings/whatTrainingShowsWords.tsx:100` | Verificação, verificar | Comprobación, comprobar |  |
+| Supports (an estimate) | "That supports it" `P/settings/whatTrainingShowsWords.tsx:97` | Sustenta | Respalda | "Confirma" weighed: only the athlete confirms. |
+| Behind it (the efforts, the laps) | "The best efforts behind it" `P/settings/whatTrainingShowsWords.tsx:335` | Em que se baseia | En los que se basa | "Por trás de" / "detrás de" weighed. ES agrees: "en las que se basa" of laps. |
+| Against (a value) | "against your FTP" `P/settings/whatTrainingShowsWords.tsx:121` | A diferença em relação a | La diferencia respecto a | "Frente a" weighed. |
+| In line with (a value) | "in line with" `P/settings/whatTrainingShowsWords.tsx:121` | Condiz com | Concuerda con | "Em linha com" / "en línea con" weighed. |
+| Within 2% | "within 2%" `P/settings/whatTrainingShowsWords.tsx:258` | A diferença não passa de 2% | La diferencia no pasa del 2 % | "Dentro de 2%" / "dentro del 2 %" weighed. |
+| In time per kilometre / per 100 m | "in time per kilometre" `P/settings/whatTrainingShowsWords.tsx:418` | No tempo por quilômetro / por 100 m | En el tiempo por kilómetro / por 100 m |  |
+| May bring one / raise it / change it | "and may bring one" `P/settings/whatTrainingShowsWords.tsx:64` | Pode trazer / aumentar / alterar | Puede traer / aumentar / modificar | Each names what it is: "uma estimativa", "o ritmo", "o CSS". ES: "subir" weighed. |
+| Read (runs, swims) | "outdoor runs were read" `P/settings/whatTrainingShowsWords.tsx:299` | Analisadas / Analisados | Analizadas | **?** Of what the application read. "Lidas" / "leídas" was first read as by a person. After the days and before the count, so it agrees with no number. |
 
 ### Sports
 
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
 | Bike (the sport) | "Bike" `P/planning/words.ts:73` | Bike | Bici | PT: "ciclismo" for the discipline; triathletes say "bike". |
-| Ride (one session) | "Ride" `P/planning/words.ts:66` | Pedal | Bici | **?** PT: "pedalada" also used; plural "pedais". ES has no short everyday noun: "Bici" on a card, "salida en bici" in a sentence (indoors, "sesión en bici"; of either, beside a run of the same day, "sesión de bici"). A race's ride has a row of its own. |
+| Ride (one session) | "Ride" `P/planning/words.ts:66` | Pedal | Bici | **?** PT: "pedalada" also used; plural "pedais". ES has no short everyday noun: "Bici" on a card, "salida en bici" in a sentence (indoors, "sesión en bici", which what the rides show in Settings says of every ride, since only the trainer measures power; of either, beside a run of the same day, "sesión de bici"). A race's ride has a row of its own. |
 | Run (sport and session) | "Run" `P/planning/words.ts:67` | Corrida | Carrera | ES: "carrera" is also a race, so races are "prueba" or "competición" here, and "runs" are "sesiones de carrera"; where the run owns a number, "la carrera a pie". |
 | Swim (sport and session) | "Swim" `P/planning/words.ts:68` | Natação | Natación | Plural: "treinos de natação" / "sesiones de natación". |
 | Cycling / Running / Swimming / Triathlon | "Cycling" `P/settings/goalWords.ts:20` | Ciclismo / Corrida / Natação / Triathlon | Ciclismo / Carrera / Natación / Triatlón | **?** PT: "triatlo" is the dictionary's form in Brazil; "triathlon" is what athletes and federation write. |
@@ -192,7 +237,10 @@ Rules for every translator.
 | Pilates | "Pilates" `S/activityTypeWords.ts:23` | Pilates | Pilates |  |
 | Weight training | "Weight training" `S/activityTypeWords.ts:24` | Musculação | Musculación | **?** "Treino de força" / "Entrenamiento de fuerza" weighed. |
 | Indoor (an activity) / indoors | "Indoor" `P/calendar/activityPageWords.ts:8` | Em ambiente fechado | En interior | **?** The same words in an edit made outside ("whether it is indoors"). PT: "indoor" is shorter and is said. ES: "bajo techo". |
-| Any sport / swim only (of a window) | "any sport" `P/planning/editorWords.ts:224` | Qualquer esporte / só natação | Cualquier deporte / solo natación | "Somente" / "solamente" weighed. Settings' own words for a window must agree when it is worded. |
+| Any sport / swim only (of a window) | "any sport" `P/planning/editorWords.ts:224` | Qualquer esporte / só natação | Cualquier deporte / solo natación | "Somente" / "solamente" weighed. Settings' own words for a window must agree when step 8 words them. |
+| Outdoor run | "No outdoor run" `B/words/catalogs/proposals.yaml:12` | Corrida ao ar livre | Sesión de carrera al aire libre | ES: "carrera al aire libre" reads as a race. |
+| Pool swim | "No pool swim" `B/words/catalogs/proposals.yaml:32` | Treino de natação na piscina | Sesión de natación en piscina |  |
+| The sports you practice | "The sports you practice" `P/settings/profileWords.ts:9` | Os esportes que você pratica | Los deportes que practicas |  |
 
 ### Sessions and their steps
 
@@ -238,6 +286,7 @@ Rules for every translator.
 | Start (of a session) | "Start" `P/planning/editorWords.ts:31` | Início | Inicio | The name of a field. "Horário" / "Hora de inicio" weighed. As the start of an edit made outside. |
 | Top level | "This is the top level" `B/words/catalogs/report.yaml:21` | Nível mais alto | Nivel más alto | "Último nível" / "último nivel" weighed. |
 | Becomes (an easy session) | "so it becomes an easy session" `B/words/catalogs/adapt.yaml:12` | Vira | Se convierte en | PT: "se torna" is formal. |
+| Sets (in training) | "Sets in training" `B/words/catalogs/proposals.yaml:50` | As séries dos treinos | Las series de los entrenamientos | **?** PT: "tiros", the word of Repeats, weighed: a set is of several. |
 
 ### Marks and verdicts on a session
 
@@ -409,9 +458,9 @@ Rules for every translator.
 | An upload | "From a file you uploaded" `P/calendar/uploadWords.ts:6` | Envio; "um arquivo que você enviou" | Registro subido; "un archivo que subiste" | An activity that came from a file. PT: "enviar" is also what Publish does with single items, so name the file or the "registro" beside it. |
 | Remove (an upload) | "Remove this upload" `P/calendar/uploadWords.ts:9` | Excluir | Eliminar | As Delete. It is erased for good: "apagado" / "se borrará". |
 | Hide (a workout from Garmin) | "Hide this workout" `P/calendar/garminWords.ts:9` | Ocultar | Ocultar | It leaves the screens and the sums and does not come back; nothing is erased. |
-| Destinations | "Destinations" `P/settings/sections.ts:17` | Destinos | Destinos |  |
-| Streams (of an activity) | "Streams are already being fetched" `B/api/sync.py:64` | Dados detalhados | Datos detallados | **?** The recordings of a ride, second by second. "Streams" kept as it is, or "séries de dados" / "series de datos", were weighed. Settle it when Settings is worded. |
-| Fetched (streams, laps) | "Laps are already being fetched" `B/api/sync.py:65` | Buscados / buscadas | Se están descargando | **?** |
+| Destinations | "Destinations" `P/settings/sections.ts:17` | Destinos | Destinos | PT: put to the athlete with step 7 (question 51). |
+| Streams (of an activity) | "Streams are already being fetched" `B/api/sync.py:64` | Dados detalhados | Datos detallados | **?** The recordings of a ride, second by second. "Streams" kept as it is, or "séries de dados" / "series de datos", were weighed. Settled with step 7: Settings says the same words. |
+| Fetched (streams, laps) | "Laps are already being fetched" `B/api/sync.py:65` | Buscados / buscadas | Se están descargando | **?** The verb is "buscar" / "descargar", in Settings too. |
 | API key | "Intervals.icu did not accept the API key" `B/api/intervals.py:35` | Chave de API | Clave de API |  |
 | Sync (the noun) | "A sync is already running" `B/api/sync.py:63` | Sincronização | Sincronización |  |
 | Sent / Not sent (a race's leg) | "Not sent to Intervals.icu yet" `B/words/catalogs/race_day.yaml:37` | Enviado / Não enviado | Enviado / No enviado | Agrees with "trecho" / "segmento", masculine: never after a feminine noun. |
@@ -422,7 +471,39 @@ Rules for every translator.
 | Pause (in a recording) | "is a pause or a stretch" `P/calendar/recordingWords.ts:27` | Pausa | Pausa |  |
 | Not found on the recording | "Not found on the recording." `P/calendar/recordingWords.ts:129` | Não encontrado no registro. | No se encontró en el registro. | Of a repeat. ES: a verb, to avoid agreement. |
 | Shaded boxes (the planned work on a chart) | "The shaded boxes" `P/calendar/recordingWords.ts:141` | Áreas sombreadas | Áreas sombreadas | "Caixas" / "recuadros" weighed. Not "hachurado" / "rayado", which is a flagged stretch. |
-| What the rides show (a section of Settings) | "What the rides show in Settings" `B/words/catalogs/sessions.yaml:64` | O que os pedais mostram | Lo que muestran las salidas en bici | **?** PT: "pedais" is first the bike's pedals; "pedaladas" weighed. The heading in Settings, "What your rides show", must agree with it when Settings is worded. |
+| What the rides show (a section of Settings) | "What the rides show in Settings" `B/words/catalogs/sessions.yaml:64` | O que os pedais mostram | Lo que muestran las sesiones en bici | **?** PT: "pedais" is first the bike's pedals; "pedaladas" weighed. The heading in Settings, "What your rides show", says the same, held by a test. The runs' and the swims': "O que as corridas mostram", "O que os treinos de natação mostram" / "Lo que muestran las sesiones de carrera", "Lo que muestran las sesiones de natación". |
+| Attempt (of a sync) / Try (at Garmin) | "The last attempt failed" `P/settings/intervalsWords.ts:49` | Tentativa | Intento | As Too many attempts. "Each try" is "Todas as tentativas" / "Todos los intentos". |
+| Ask about (a period, of Intervals.icu) | "The last sync asked about" `P/settings/intervalsWords.ts:79` | Consultar | Consultar | "Perguntar por" / "preguntar por" weighed. |
+| History import (the noun) | "last history import" `P/settings/intervalsWords.ts:44` | Importação do histórico | Importación del historial |  |
+| Connected / Not connected (a figure) | "Connected" `P/settings/intervalsWords.ts:19` | Ativa / Inativa | Activa / Inactiva | Under "Conexão" / "Conexión", and agrees with it. "Conectado" would read as the athlete's gender. |
+| Connected with (a key) | "Connected with the API key" `P/settings/apiKeyWords.ts:74` | Conexão feita com | Conexión hecha con | "Conectado com" / "conectado con" weighed: it agrees with the athlete. |
+| Set on the server (a key) | "set on the server" `P/settings/apiKeyWords.ts:79` | Definida no servidor | Definida en el servidor |  |
+| Encrypted | "stored encrypted" `P/settings/apiKeyWords.ts:17` | Com criptografia | Cifrada | PT: "criptografada" weighed. |
+| Daily series (the figure) | "Daily series" `P/settings/intervalsWords.ts:26` | Histórico diário de carga | Historial diario de carga | As Series up to. |
+| Wait for (streams, laps, numbers) | "waits for its streams" `P/settings/waitsWords.ts:12` | Aguardar | Esperar | PT: "esperar" weighed. |
+| What waits / What is left | "carries on with what waits" `P/settings/syncWords.ts:80` | O que está à espera / O que resta | Lo que está pendiente / Lo que queda | PT: "pendente" weighed; "o que falta" is what is missing. |
+| Come in (data) | "Nothing has come in yet" `P/settings/intervalsWords.ts:30` | Chegar | Llegar |  |
+| Bring in | "It brings in" `P/settings/syncWords.ts:51` | Trazer | Traer |  |
+| Finished (a sync) | "not everything could be finished" `P/settings/syncWords.ts:18` | Concluído; "não foi possível concluir" | Terminado; "no se pudo terminar" |  |
+| Carry on | "Sync now carries on" `P/settings/syncWords.ts:58` | Continuar | Continuar |  |
+| Reason (before a sentence of the server) | "The last attempt failed" `P/settings/intervalsWords.ts:49` | Motivo: | Motivo: | The English has a colon alone. The word of Why, too. |
+| Pass on (Garmin's activities, by Intervals.icu) | "no longer passes on" `P/settings/intervalsWords.ts:46` | Repassar | Transmitir | "Enviar" weighed. |
+| No longer there (activities) | "no longer there" `P/settings/intervalsWords.ts:56` | Que não estão mais lá | Que ya no están allí |  |
+| Missing from Intervals.icu | "missing from Intervals.icu" `B/words/catalogs/sync.yaml:7` | Que faltam no Intervals.icu | Que faltan en Intervals.icu | "Que não estão no" / "que no están en" weighed. |
+| Gone (accepted as) | "gone" `P/settings/missingWords.tsx:28` | Não existe mais / Não existem mais | Ya no existe / Ya no existen | A fact the athlete accepts, not a deletion asked for. |
+| Deletions | "confirm the deletions" `B/words/catalogs/sync.yaml:11` | Exclusões | Eliminaciones | As Delete. |
+| Stored (activities) | "activities stored for this period" `B/words/catalogs/sync.yaml:7` | Salvas | Guardadas |  |
+| Wellness day | "New wellness days" `P/settings/intervalsWords.ts:58` | Dia com dados de bem-estar | Día con datos de bienestar | "Dia de bem-estar" weighed. |
+| Scheduled (a sync) | "the next scheduled sync" `P/settings/garminDoorWords.ts:49` | Programada | Programada | PT: "agendada" weighed. |
+| Let in (by Garmin) | "let in" `P/settings/garminDoorWords.ts:12` | Deixar entrar; entrada permitida | Dejar entrar; entrada permitida | "Acesso" / "acceso" weighed. |
+| Usable (an answer) | "no usable answer" `P/settings/garminDoorWords.ts:16` | Utilizável | Utilizable |  |
+| Exported from | "exported from Garmin Connect" `P/settings/filesWords.ts:9` | Exportado do | Exportado de |  |
+| Kept (a file) | "The file itself is not kept" `P/settings/filesWords.ts:9` | Salvo | Se guarda | PT: "guardado" weighed. |
+| Waiting. (a file) | "Waiting." `P/settings/filesWords.ts:13` | Aguardando. | En espera. |  |
+| Damaged (a file) | "This file is damaged" `B/words/catalogs/files.yaml:14` | Danificado | Dañado | "Corrompido" / "corrupto" weighed. |
+| Too large (a file) | "This file is too large" `B/words/catalogs/files.yaml:5` | Grande demais | Demasiado grande |  |
+| Device | "the clock of the device" `B/words/catalogs/files.yaml:23` | Dispositivo | Dispositivo | PT: "aparelho" weighed. |
+| Clock (of a device) | "Check the clock" `B/words/catalogs/files.yaml:23` | A data e a hora | La fecha y la hora | **?** "Relógio" / "reloj" reads as the watch. |
 
 ### Days and time
 
@@ -442,6 +523,7 @@ Rules for every translator.
 | Later in the week | "moves later in the week" `B/words/catalogs/adapt.yaml:9` | Mais adiante na semana | Más adelante en la semana | "Mais tarde" / "más tarde" reads as later the same day. |
 | Named by its Monday | "A week is named by its Monday" `B/words/catalogs/report.yaml:47` | Indicada pela segunda-feira dela | Se indica por su lunes | **?** Of a week. "Identificada" / "se identifica" weighed. |
 | The week after it | "makes the week after it now" `B/words/catalogs/report.yaml:61` | A semana seguinte | La semana siguiente | **?** After the week of a report. "It" is left out. Next week, from today, is "a próxima semana" / "la próxima semana". |
+| Time zone | "Time zone" `P/settings/profileWords.ts:22` | Fuso horário | Zona horaria | ES: "huso horario" weighed. |
 
 ### Screens and buttons
 
@@ -463,7 +545,7 @@ Rules for every translator.
 | Apply | "Apply" `P/planning/ImpactPanel.tsx:98` | Aplicar | Aplicar |  |
 | The change (what Apply applies) | "You can apply the change anyway." `P/planning/violationWords.ts:18` | A alteração | El cambio | As "alterações feitas à mão" / "cambios hechos a mano". The editor and the history say it too. |
 | Swap with… | "Swap with…" `P/planning/words.ts:305` | Trocar com… | Intercambiar con… | PT "trocar" alone could mean replace: keep "com". |
-| Replace | "Replace" `P/planning/words.ts:306` | Substituir | Reemplazar | ES: "sustituir" in Spain; both understood. Of a whole week: "Substituir a semana" / "Reemplazar la semana". |
+| Replace | "Replace" `P/planning/words.ts:306` | Substituir | Reemplazar | ES: "sustituir" in Spain; both understood. Of a whole week: "Substituir a semana" / "Reemplazar la semana". Of a key: "Substituir chave" / "Reemplazar clave". |
 | Skip | "Skip" `P/planning/words.ts:309` | Pular | Omitir |  |
 | Lock / Unlock | "Lock" `P/planning/words.ts:311` | Travar / Destravar | Bloquear / Desbloquear |  |
 | Delete | "Delete" `P/planning/words.ts:310` | Excluir | Eliminar |  |
@@ -504,6 +586,9 @@ Rules for every translator.
 | Replaced since (a plan) | "replaced since." `P/planning/historyWords.ts:23` | Substituída depois | Reemplazada después | **?** Of a week: feminine. "Desde então" / "desde entonces" say something that lasts. |
 | Before (a side) / Not there | "Not there" `P/planning/historyWords.ts:44` | Antes / Não existia | Antes / No existía | **?** In the past: it stands under Before alone. "Não estava lá" / "no estaba" weighed. |
 | Look at it in Settings | "Look at it in" `P/planning/reportBlockWords.tsx:49` | Ver em Configurações | Ver en Configuración | ES: "consultar" weighed. |
+| Files | "Files" `P/settings/sectionWords.ts:10` | Arquivos | Archivos | ES: "ficheros" is said in Spain. |
+| Saved. (said once it is) | "Saved." `P/settings/settingsWords.ts:14` | Salvo. | Guardado. | **?** Of anything saved, so it agrees with nothing. Of the API key: "Chave salva." / "Clave guardada.", and "Chave removida." / "Clave quitada." for Removed. |
+| Ticked (a box) | "ticked here" `P/settings/profileWords.ts:13` | Marcado | Marcado |  |
 
 ### Statistics
 
@@ -629,9 +714,9 @@ the athlete read the Portuguese on 2026-12-23, these words marked, and accepted 
 The others are open, and for each the wording in the catalogs stands until one is changed.
 
 11. Portuguese, answered: "O que os pedais mostram" is kept for the section What the rides show.
-    "Pedais" is first the bike's pedals, and "pedaladas" was weighed. Still to do: Settings' own
-    heading says "What your rides show", and the step of Settings (step 7) must make the two
-    agree.
+    "Pedais" is first the bike's pedals, and "pedaladas" was weighed. Settings' own
+    heading, "What your rides show", says the same words since step 7, which puts the word to
+    the athlete again beside a figure in watts (question 50).
 12. Portuguese, answered: "contrarrelógio", a cycling word, is kept for a run's time trial.
 13. Portuguese, answered: "Triathlon", and not "triatlo", is kept as the name of the discipline.
 14. Portuguese, answered: "Calculadas aqui" (which loads), "Do início ao fim" (a time) and "A
@@ -746,3 +831,21 @@ is changed.
 48. Both, of the history: "substituída depois" / "reemplazada después" (replaced since), "Reversão da
     alteração de" / "Reversión del cambio del" (Reverted the change of), "Não existia" / "No existía"
     (Not there) and "Semana refeita" / "Semana rehecha" (Made again).
+
+Step 7 of the languages, the first half of Settings, added these. All are open: the athlete had not
+read the step's Portuguese when it was pushed, and for each the wording in the catalogs stands until
+one is changed. The first three are put to the athlete with it; the first was accepted before.
+
+49. Portuguese: zero in the singular, "0 dia", "0 atividade nova", or in the plural, "0 dias"? It is
+    the plural rule of every step, and the athlete accepted it on 2026-12-23 ("0 evento removido").
+    It is asked again only because Settings shows it often; no answer means it stays.
+50. Portuguese: "pedal" and "pedais" for a ride, beside a figure in watts. "O que os pedais mostram"
+    was first read as the bike's pedals (see also question 11).
+51. Portuguese: "Destinos" as the name of the section on where the workouts are sent.
+52. Spanish: "período", in Settings and in the server's sentence on missing activities, or "periodo",
+    as Statistics has it? Both are right, and the two should be one.
+53. Spanish: the decimal comma for a reader who types a point, as in Mexico and Central America.
+54. Both: "analisadas" / "analizadas" for the runs and swims the application read. The English says
+    "read".
+55. Both: the name of a ride inside a sentence, "no pedal {name}" / "en la sesión en bici {name}",
+    where the English says "in {name}".

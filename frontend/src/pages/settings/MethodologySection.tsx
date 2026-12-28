@@ -22,7 +22,7 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDuration, formatShare } from '../../format'
 import { useReturnFocus } from './returnFocus'
-import type { SectionId } from './sections'
+import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
 /** The phases of a plan, in words (spec 10.2). */
@@ -77,7 +77,7 @@ export function MethodologySection() {
       className={styles.section}
     >
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        Methodology
+        {sectionName('methodology')}
       </h2>
       <p className={styles.lede}>
         One methodology for the plan, chosen from those installed.

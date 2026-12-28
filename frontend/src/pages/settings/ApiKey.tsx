@@ -20,22 +20,26 @@ import {
 import type { IntervalsConnection } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { formatDateTime } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { apiKeyWords, keyInUseWords } from './apiKeyWords'
 import { useReturnFocus } from './returnFocus'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
 
 /**
  * The API key the account reaches Intervals.icu with (spec 5.6): which one is
  * in use, and the way to save, replace or remove one of its own.
  */
 export function ApiKey() {
+  const words = useWords(apiKeyWords)
   const asked = useConnection()
   const heading = useRef<HTMLHeadingElement>(null)
 
   return (
     <div className={styles.block}>
       <h3 ref={heading} tabIndex={-1} className={styles.subheading}>
-        API key
+        {words.heading}
       </h3>
       {asked.isPending ? (
         <Pending />
@@ -60,6 +64,7 @@ function Standing({
   /** The block's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(apiKeyWords)
   const client = useQueryClient()
   const field = useRef<HTMLInputElement>(null)
   const replaceButton = useRef<HTMLButtonElement>(null)
@@ -67,7 +72,7 @@ function Standing({
   const [opened, setOpened] = useState<'replace' | 'remove' | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
-  const [done, setDone] = useState<string | null>(null)
+  const [done, setDone] = useState<'saved' | 'removed' | null>(null)
   const returnFocus = useReturnFocus(connectionKey, connection)
   const typed = connection.source === 'typed'
 
@@ -80,7 +85,7 @@ function Standing({
   /** Send a save or a removal, and show the connection it answers. */
   async function send(
     call: () => Promise<IntervalsConnection>,
-    said: string,
+    said: 'saved' | 'removed',
   ): Promise<boolean> {
     setSending(true)
     setFailure(null)
@@ -102,7 +107,7 @@ function Standing({
   }
 
   async function save(apiKey: string) {
-    const saved = await send(() => saveKey(apiKey), 'Saved.')
+    const saved = await send(() => saveKey(apiKey), 'saved')
     returnFocus(
       () => (saved ? replaceButton.current : field.current),
       () => heading.current,
@@ -110,7 +115,7 @@ function Standing({
   }
 
   async function remove() {
-    const removed = await send(removeKey, 'Removed.')
+    const removed = await send(removeKey, 'removed')
     returnFocus(
       () => (removed ? null : removeButton.current),
       () => heading.current,
@@ -129,7 +134,7 @@ function Standing({
               className={styles.quiet}
               onClick={() => open('replace')}
             >
-              Replace key
+              {words.replace}
             </button>
           )}
           <button
@@ -138,7 +143,7 @@ function Standing({
             className={styles.quiet}
             onClick={() => open('remove')}
           >
-            Remove key
+            {words.remove}
           </button>
         </div>
       )}
@@ -176,7 +181,7 @@ function Standing({
       )}
       {done !== null && (
         <p role="status" className={styles.confirmed}>
-          {done}
+          {done === 'saved' ? words.saved : words.removed}
         </p>
       )}
     </>
@@ -185,19 +190,14 @@ function Standing({
 
 /** Which key is in use, and what can be done about it. */
 function inUse({ source, set_at, can_store }: IntervalsConnection): string {
+  const words = wordsNow(keyInUseWords)
   if (source === 'typed') {
-    return set_at === null
-      ? 'Connected with the API key saved here.'
-      : `Connected with the API key saved here on ${formatDateTime(set_at)}.`
+    return set_at === null ? words.savedHere : words.savedHereOn(set_at)
   }
   if (source === 'server') {
-    return can_store
-      ? 'Connected with the API key set on the server. A key saved here is used instead.'
-      : 'Connected with the API key set on the server.'
+    return can_store ? words.onServer : words.onServerOnly
   }
-  return can_store
-    ? 'Save your Intervals.icu API key to connect.'
-    : 'No API key can be saved here: this server is not set up to store keys.'
+  return can_store ? words.none : words.noneNorStore
 }
 
 /**
@@ -220,6 +220,8 @@ function KeyForm({
   /** Null when there is nothing to go back to. */
   onCancel: (() => void) | null
 }) {
+  const words = useWords(apiKeyWords)
+  const shared = useWords(settingsWords)
   const fieldId = useId()
   const helpId = useId()
   const failureId = useId()
@@ -239,7 +241,7 @@ function KeyForm({
       onSubmit={(event) => void submit(event)}
     >
       <div className={styles.field}>
-        <label htmlFor={fieldId}>Intervals.icu API key</label>
+        <label htmlFor={fieldId}>{words.label}</label>
         <input
           ref={field}
           id={fieldId}
@@ -262,13 +264,12 @@ function KeyForm({
           }
         />
         <p id={helpId} className={styles.hint}>
-          Find it on the Settings page of Intervals.icu, under Developer
-          Settings. It is stored encrypted and never shown again.
+          {words.help}
         </p>
       </div>
       <div className={styles.confirmingButtons}>
         <button type="submit" className="button" disabled={sending}>
-          {sending ? 'Saving\u2026' : 'Save key'}
+          {sending ? words.saving : words.save}
         </button>
         {onCancel !== null && (
           <button
@@ -277,7 +278,7 @@ function KeyForm({
             disabled={sending}
             onClick={onCancel}
           >
-            Cancel
+            {shared.cancel}
           </button>
         )}
       </div>
@@ -308,6 +309,7 @@ function RemoveQuestion({
   onAccept: () => void
   onKeep: () => void
 }) {
+  const words = useWords(apiKeyWords)
   const questionId = useId()
   const meansId = useId()
   const group = useRef<HTMLDivElement>(null)
@@ -322,12 +324,8 @@ function RemoveQuestion({
       tabIndex={-1}
       className={styles.question}
     >
-      <p id={questionId}>Remove the API key saved here?</p>
-      <p id={meansId}>
-        What has already come in stays. If the server has a key for this
-        account, that one is used from then on; otherwise nothing more comes in
-        from Intervals.icu and nothing is published to it.
-      </p>
+      <p id={questionId}>{words.removeQuestion}</p>
+      <p id={meansId}>{words.removeMeans}</p>
       <div className={styles.confirmingButtons}>
         <button
           ref={acceptButton}
@@ -336,7 +334,7 @@ function RemoveQuestion({
           disabled={sending}
           onClick={onAccept}
         >
-          {sending ? 'Removing\u2026' : 'Remove the key'}
+          {sending ? words.removing : words.removeIt}
         </button>
         <button
           type="button"
@@ -344,7 +342,7 @@ function RemoveQuestion({
           disabled={sending}
           onClick={onKeep}
         >
-          Keep it
+          {words.keep}
         </button>
       </div>
       {failure !== null && (
