@@ -701,7 +701,7 @@ way)". The numbers of one week stand above the chart: choose another with a fing
 mouse or the arrow keys. **Show as table** lists them all.
 
 - **Volume:** your hours or your load, by sport. **Other** is any sport that is not a
-  swim, a ride or a run. A week that was generated also says what was **Planned**.
+  swim, a ride, a run or strength. A week that was generated also says what was **Planned**.
 - **Sessions done as planned:** the planned sessions of each generated week, **All** or
   **Key sessions**, by how each went: Done as planned, Exceeded, Partial, Missed or Not
   judged yet. The percent is those done as planned out of those judged, so a session you
@@ -712,6 +712,13 @@ their average per week, in Sessions done as planned their sessions added up.
 
 **Not judged yet** is a session with no activity whose next day is not over, or one whose
 activity has neither a time nor a load to judge it by. It is not in the percent.
+
+**Strength** has a part and a color of its own in Volume, once a week shown, or one of the three
+before them, holds a session. It is any activity that Intervals.icu files as **Weight Training**,
+or that comes as strength training from a file you upload; anything else, such as Pilates, stays in
+**Other**. It is a record of what you did and changes nothing: not your load, not your fitness, not
+your plan. The application plans no strength. Elsewhere on Statistics, in Fitness, fatigue and form
+and under Intensity, **Other** still includes it.
 
 Nothing there judges a week: the two parts show what you did beside what was planned, and
 give no share to aim at.
