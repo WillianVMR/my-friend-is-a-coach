@@ -8,6 +8,7 @@ import type {
 } from '../../api/types'
 import { besideAnActivity } from '../../test/activityPage'
 import { loggedIn, stubBackend } from '../../test/backend'
+import { checkInPath, givenWith } from '../../test/checkIn'
 import { coachOffRoutes } from '../../test/coach'
 import {
   activityConditionsExample,
@@ -127,7 +128,7 @@ describe('what the part says', () => {
 
     expect(await said()).toEqual([
       'Temperature: 24 °C, by the weather record. Mean altitude: 2,350 m.',
-      'Marked hot: heat is a reason in your check-in.',
+      'Marked hot: heat is a reason you gave under “How it went”.',
       'Marked at altitude by you.',
       CHANGES_NOTHING,
     ])
@@ -365,4 +366,37 @@ describe('what follows an answer', () => {
     )
     expect(sentTo(calls, SAVE)).toHaveLength(1)
   })
+})
+
+it('shows the hot mark once heat is saved as a reason in the check-in', async () => {
+  const user = userEvent.setup()
+  const PUT_CHECK_IN = `PUT ${checkInPath(ID)}`
+  let conditions = NOTHING
+  const withHeat = givenWith({ effort: 8, feel: 'poor', reasons: ['heat'] })
+  const calls = open(NOTHING, {
+    [READ]: () => Response.json({ ...activityExample, conditions }),
+    ...besideAnActivity(ID, undefined, {
+      checkIn: givenWith({ effort: 8, feel: 'poor', reasons: [] }),
+    }),
+    [PUT_CHECK_IN]: () => {
+      conditions = {
+        ...NOTHING,
+        hot: { marked: true, by: 'check_in', removed: false },
+      }
+      return Response.json(withHeat)
+    },
+  })
+
+  await user.click(await button('Change'))
+  await user.click(screen.getByRole('checkbox', { name: 'Heat' }))
+  await user.click(await button('Save'))
+
+  expect(
+    await screen.findByText(
+      'Marked hot: heat is a reason you gave under “How it went”.',
+    ),
+  ).toBeInTheDocument()
+  expect(sentTo(calls, READ)).toHaveLength(2)
+  // Only the detail is asked again, not what is kept beside it.
+  expect(sentTo(calls, `GET ${checkInPath(ID)}`)).toHaveLength(1)
 })

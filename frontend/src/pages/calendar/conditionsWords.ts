@@ -23,7 +23,7 @@ export const conditionsWords = catalog({
     /** Under a device's temperature. */
     deviceWarmth: "A device reads its own warmth, not the air's.",
     hotByHand: 'Marked hot by you.',
-    hotByCheckIn: 'Marked hot: heat is a reason in your check-in.',
+    hotByCheckIn: 'Marked hot: heat is a reason you gave under “How it went”.',
     hotRemoved: 'You removed the hot mark.',
     altitudeByHand: 'Marked at altitude by you.',
     altitudeRemoved: 'You removed the altitude mark.',
