@@ -108,6 +108,18 @@ test or CI run does. `PATH` is a file that sets `INTERVALS_API_KEY`; nothing els
 used. It only reads, opens no database and prints counts, never a value. What it found is
 in `docs/SPEC.md` 7.6.
 
+### Checking whether workouts carry a rating
+
+```bash
+uv run python -m app.ingestion.rating_check --env-file PATH   # from backend/
+```
+
+This asks Intervals.icu for the activities of the last 90 days (`--days` says another
+number) and counts how many carry a rating given on the watch or there, and in which form.
+It too is a check of real training, so a person runs it, and no test or CI run does. `PATH`
+is as above. It only reads, opens no database and prints counts, never a value. What its
+counts decide is in `docs/SPEC.md` 17, pull request 3 of the check-in.
+
 ### Looking at the screens without real data
 
 ```bash
