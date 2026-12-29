@@ -12,9 +12,14 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch cancels that branch's run in progress, but never on `main`:
+# the service deploys a commit of `main` only once its checks have passed, so a run
+# cancelled by the next merge is a deploy that never happens, and several merges in a
+# row left production hours behind `main` (2026-12-29). On `main` the run in progress
+# finishes, and of the runs waiting behind it only the newest is kept.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
