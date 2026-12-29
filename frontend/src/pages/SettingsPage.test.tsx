@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../api/types'
 import { timing } from '../api/wake'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
@@ -29,7 +30,6 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { weekBarsRoutes } from '../test/statistics'
 
@@ -977,7 +977,7 @@ describe('Sync now', () => {
     const calls = backend({
       [RUN]: () => Response.json(syncRunExample),
       [`GET ${ride}`]: () => Response.json(activityExample),
-      ...recordingRoute(activityExample.id),
+      ...besideAnActivity(activityExample.id),
       'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30': () =>
         Response.json(calendarExample),
     })

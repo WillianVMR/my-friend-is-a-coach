@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityDetail } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, noContent, stubBackend } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
 import {
@@ -10,7 +11,6 @@ import {
   activityGarminExample,
   calendarExample,
 } from '../test/examples'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /**
@@ -50,7 +50,7 @@ const backend = (changes: Partial<ActivityDetail> = {}, routes: Routes = {}) =>
   stubBackend({
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
-    ...recordingRoute(ID),
+    ...besideAnActivity(ID),
     [READ]: json({ ...activityGarminExample, ...changes }),
     [MONTH]: json(calendarExample),
     ...routes,

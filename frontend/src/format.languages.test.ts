@@ -72,6 +72,8 @@ const CASES: Case[] = [
   ['formatShare', [0.725], '72,5%', `72,5${NBSP}%`],
   ['formatPercent', [35], '35%', `35${NBSP}%`],
   ['formatPercent', [100], '100%', `100${NBSP}%`],
+  ['formatPercentToTenth', [3.3], '3,3%', `3,3${NBSP}%`],
+  ['formatPercentToTenth', [2], '2,0%', `2,0${NBSP}%`],
   ['formatShareRange', [0.97, 1.02], '97–102%', `97–102${NBSP}%`],
   ['formatShareRange', [0.725, 0.8], '72,5–80%', `72,5–80${NBSP}%`],
   ['formatShareRange', [0.92, 0.92], '92%', `92${NBSP}%`],

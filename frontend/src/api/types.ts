@@ -1259,6 +1259,33 @@ export interface Recording {
   work: RecordingWork | null
 }
 
+/** The averages of one half of the steady stretch, in whole numbers. */
+export interface SteadyHalf {
+  power_watts: number
+  heart_rate_bpm: number
+}
+
+/**
+ * The steady work of a ride on the trainer: how far power over heart rate went from the
+ * first half of it to the second. Everything but the state is null for an activity that
+ * is no such ride, and everything but the sentence for one not measured.
+ */
+export interface SteadyWork {
+  state: 'measured' | 'not_measured' | 'none'
+  /** Why it is not measured, in the server's words. Null otherwise. */
+  sentence: string | null
+  /** How much power over heart rate fell, in percent to one decimal: below zero when it rose. */
+  decoupling_percent: number | null
+  /** Which way it went, and by how much without a sign. No change is a fall of 0. */
+  direction: 'fell' | 'rose' | null
+  change_percent: number | null
+  /** The stretch on the recording's clock, pauses included. */
+  starts_seconds: number | null
+  ends_seconds: number | null
+  first: SteadyHalf | null
+  second: SteadyHalf | null
+}
+
 /** The work of a key session on the recording of the activity that carried it out. */
 export interface RecordingWork {
   session_id: string

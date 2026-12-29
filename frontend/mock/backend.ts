@@ -26,6 +26,7 @@ import type {
   RecordingState,
   RecordingWork,
   RepeatRow,
+  SteadyWork,
   WorkChannel,
   Availability,
   AvailabilityDay,
@@ -3094,12 +3095,13 @@ function recordingSceneOf(referer: string | undefined): RecordingScene {
   return RECORDING_SCENES.find((one) => one === asked) ?? 'drawn'
 }
 
-/** The activities of key sessions that have an address of their own: days from this week's Monday, and what was done. */
+/** The activities that have an address of their own, those of key sessions and a steady ride: days from this week's Monday, and what was done. */
 const KEY_ACTIVITIES: Record<string, { after: number; name: string }> = {
   'key-ride': { after: -9, name: 'Evening threshold repeats' },
   'key-run': { after: -12, name: 'Easy run' },
   'cut-short': { after: -14, name: 'Threshold repeats, cut short' },
   'key-swim': { after: -14, name: 'Squad swim' },
+  'steady-ride': { after: -11, name: 'Sweet spot on the trainer' },
 }
 
 /** The id an address names: that of a key activity, or the address's own. */
@@ -3176,6 +3178,15 @@ function effortAt(one: Invented, second: number, total: number): number {
   }
   return 1 + 0.06 * swing(second, 1_260) + 0.04 * swing(second, 170)
 }
+
+/**
+ * The ride of the steady work's scenes: ten minutes to warm up, then one power
+ * to the end, with a heart rate that rises eight beats meanwhile.
+ */
+const steadyEffortAt = (second: number) =>
+  second < 600 ? 0.7 + second / 2_400 : 1
+const steadyDriftAt = (second: number, total: number) =>
+  -4 + (8 * Math.max(0, second - 600)) / (total - 900)
 
 const isOnTheTrainer = (one: Invented) =>
   one.type === 'VirtualRide' || one === watchCopy
@@ -3567,6 +3578,7 @@ function recording(
     }
   }
   const workedFor = worked.filter((effort) => effort !== undefined)
+  const steady = id === activityIdOf('steady-ride')
   // What is left for the rest of the moving time, and no less than very easy.
   const easy = Math.max(
     0.45,
@@ -3578,7 +3590,9 @@ function recording(
       ? 0
       : workedFor.length > 0
         ? (worked[second] ?? easy)
-        : effortAt(one, second, total),
+        : steady
+          ? steadyEffortAt(second)
+          : effortAt(one, second, total),
   )
   // As a share of the whole way, then in metres: it ends where the activity does.
   const wayTotal = efforts.reduce((sum, effort) => sum + effort, 0)
@@ -3593,7 +3607,9 @@ function recording(
       workedFor.length > 0
         ? // A beat more every five minutes, as a heart rate drifts at one effort.
           (worked[second] === undefined ? 122 : 149) + second / 300
-        : (detail.average_heartrate ?? 130) + 45 * (effort - 1)
+        : (detail.average_heartrate ?? 130) +
+          45 * (effort - 1) +
+          (steady ? steadyDriftAt(second, total) : 0)
     beats += (Math.max(88, aim) - beats) / 50
     return beats
   })
@@ -3752,6 +3768,128 @@ function plannedOf(
   }
 }
 
+// --- the steady work of one activity ----------------------------------------------------------
+
+/**
+ * Scenes of the steady work on the page of an activity. Open one with a scene
+ * in the address, `/calendar/activity/<id>?steady=too-short`; it is read like
+ * `rides=` and goes with any of the other scenes. It holds for every ride on
+ * the trainer: anything else has no steady work and its page says nothing.
+ *
+ *   (none)          measured where power was, and not where `recording=` says
+ *                   that there is no recording
+ *   measured        power over heart rate fell
+ *   rose            it rose: a number below zero
+ *   too-short       the steady part is too short
+ *   not-steady      the power was not steady enough
+ *   holes           too much is missing or flagged
+ *   no-heart-rate   there is no heart rate
+ *   no-power        the power was not measured
+ *   not-fetched     its recording is still to be fetched
+ *
+ * An activity's id changes with the week, so a ride on the trainer has an
+ * address that does not (`KEY_ACTIVITIES`): `/calendar/activity/steady-ride`,
+ * as in `/calendar/activity/steady-ride?steady=rose`. Its recording is drawn as
+ * a steady ride whatever the scene; the other rides on the trainer are repeats.
+ */
+const STEADY_SCENES = [
+  'measured',
+  'rose',
+  'too-short',
+  'not-steady',
+  'holes',
+  'no-heart-rate',
+  'no-power',
+  'not-fetched',
+] as const
+type SteadyScene = (typeof STEADY_SCENES)[number]
+
+/** The scene the address names; none leaves the answer to the activity. */
+function steadySceneOf(referer: string | undefined): SteadyScene | null {
+  if (referer === undefined) return null
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('steady')
+  } catch {
+    // Not an address: no scene.
+  }
+  return STEADY_SCENES.find((one) => one === asked) ?? null
+}
+
+/** What the server answers when there is nothing measured, in its own sentences. */
+const withoutSteadyWork = (sentence: string | null): SteadyWork => ({
+  state: sentence === null ? 'none' : 'not_measured',
+  sentence,
+  decoupling_percent: null,
+  direction: null,
+  change_percent: null,
+  starts_seconds: null,
+  ends_seconds: null,
+  first: null,
+  second: null,
+})
+
+const STEADY_UNMEASURED: Record<
+  Exclude<SteadyScene, 'measured' | 'rose'>,
+  string | null
+> = {
+  'too-short': 'The steady part of this ride is too short to measure.',
+  'not-steady': 'The power of this ride was not steady enough to measure.',
+  holes:
+    "Too much of this ride's recording is missing or flagged to measure its steady work.",
+  'no-heart-rate':
+    'This ride has no heart rate, so its steady work is not measured.',
+  'no-power':
+    'This ride has no measured power, so its steady work is not measured.',
+  'not-fetched': NOT_FETCHED.sentence,
+}
+
+/** What the scene of the recording alone says, where nothing was read. */
+const STEADY_UNREAD: Partial<Record<RecordingScene, string | null>> = {
+  'not-fetched': NOT_FETCHED.sentence,
+  refused: RECORDING_REFUSED.sentence,
+  none: NOT_RECORDED.sentence,
+}
+
+/** The steady work of an invented activity, around its own averages. */
+function steadyWork(
+  detail: ActivityDetail,
+  steadyScene: SteadyScene | null,
+  recordingScene: RecordingScene,
+): SteadyWork {
+  const { average_watts: watts, average_heartrate: beats } = detail
+  const { moving_seconds: moving } = detail
+  if (detail.sport !== 'bike' || detail.indoor !== true) {
+    return withoutSteadyWork(null)
+  }
+  if (steadyScene === null) {
+    const unread = STEADY_UNREAD[recordingScene]
+    if (unread !== undefined) return withoutSteadyWork(unread)
+  } else if (steadyScene !== 'measured' && steadyScene !== 'rose') {
+    return withoutSteadyWork(STEADY_UNMEASURED[steadyScene])
+  }
+  if (watts === null) return withoutSteadyWork(STEADY_UNMEASURED['no-power'])
+  if (beats === null || moving === null) {
+    return withoutSteadyWork(NOT_RECORDED.sentence)
+  }
+  const drift = steadyScene === 'rose' ? -1 : 2
+  const [before, after] = [beats - drift, beats + drift]
+  // The same power in both halves, so the heart rates alone make the fall.
+  const percent = Math.round((1 - before / after) * 1_000) / 10
+  return {
+    state: 'measured',
+    sentence: null,
+    decoupling_percent: percent,
+    direction: percent < 0 ? 'rose' : 'fell',
+    change_percent: Math.abs(percent),
+    starts_seconds: 600,
+    ends_seconds: moving - 300,
+    first: { power_watts: watts, heart_rate_bpm: before },
+    second: { power_watts: watts, heart_rate_bpm: after },
+  }
+}
+
+const A_STEADY_WORK = /^GET \/api\/v1\/activities\/([^/]+)\/steady$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
@@ -18394,6 +18532,7 @@ function answer(
   garminScene: GarminScene,
   filesScene: FilesScene,
   recordingScene: RecordingScene,
+  steadyScene: SteadyScene | null,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -18421,6 +18560,20 @@ function answer(
       planScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+  }
+  const steady = A_STEADY_WORK.exec(route)
+  if (steady) {
+    const found = activity(
+      activityIdOf(steady[1] ?? ''),
+      scene,
+      sportScene,
+      weightingSet(inputs, sportScene, history),
+      planScene,
+      recordingScene,
+    )
+    return found
+      ? { status: 200, body: steadyWork(found, steadyScene, recordingScene) }
+      : NO_SUCH_ACTIVITY
   }
   const aSession = A_PLANNED_SESSION.exec(route)
   if (aSession) {
@@ -18807,6 +18960,7 @@ export function mockBackend(): Plugin {
             garminSceneOf(request.headers.referer),
             filesSceneOf(request.headers.referer),
             recordingSceneOf(request.headers.referer),
+            steadySceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

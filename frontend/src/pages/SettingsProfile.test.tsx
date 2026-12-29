@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Profile } from '../api/types'
 import { timing } from '../api/wake'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
@@ -27,7 +28,6 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { weekBarsRoutes } from '../test/statistics'
 import { onAPhone } from '../test/viewport'
@@ -603,7 +603,7 @@ describe('the other screens after the profile is saved', () => {
       'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
       [`GET ${MONTH}`]: json(calendarExample),
       [`GET ${RIDE}`]: json(activityExample),
-      ...recordingRoute(activityExample.id),
+      ...besideAnActivity(activityExample.id),
       [SAVE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
     })
 
