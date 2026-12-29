@@ -1411,15 +1411,17 @@ class ActivityFlag(Base):
 
 
 class ActivityCheckIn(Base):
-    """What the athlete said of one completed activity: how hard, how it felt, and why (spec 6).
+    """What the athlete said of one completed activity: how hard, how it felt, and why, and
+    what they took during it (spec 6).
 
     Health data. Written only by the athlete's own answer (`app.athlete.check_in`). The
     weekly rules read the effort (`app.adaptation.weekly`); no load reads any of it. No row
-    means no answer. The athlete is reached through the activity.
+    means no answer, and a row with neither an effort nor a feel is no answer to how it went.
+    The athlete is reached through the activity.
 
-    The table holds no rule that a row has an effort or a feel: that rule is the
-    application's. Something else said of the same activity may get columns of its own here,
-    each nullable, and a row may then hold only those.
+    The table holds no rule that a row says anything: that rule is the application's.
+    Something else said of the same activity may get columns of its own here, each nullable,
+    as what was taken did (step F2), and a row may then hold only those.
     """
 
     __tablename__ = "activity_check_in"
@@ -1433,6 +1435,8 @@ class ActivityCheckIn(Base):
             "'heat', 'no_time', 'pain', 'equipment']::text[]",
             name="reasons",
         ),
+        CheckConstraint("carbs_g is null or carbs_g between 0 and 2000", name="carbs_g"),
+        CheckConstraint("gut is null or gut between 0 and 10", name="gut"),
     )
 
     # One row an activity: the activity's id is the key.
@@ -1445,6 +1449,10 @@ class ActivityCheckIn(Base):
     feel: Mapped[str | None] = mapped_column(Text)
     # In the application's order, each once.
     reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # The carbohydrate taken during the whole workout, in grams.
+    carbs_g: Mapped[int | None] = mapped_column(SmallInteger)
+    # How the gut felt: from 0, nothing, to 10.
+    gut: Mapped[int | None] = mapped_column(SmallInteger)
     # When the row was last changed.
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

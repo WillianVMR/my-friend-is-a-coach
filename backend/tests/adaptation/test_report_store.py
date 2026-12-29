@@ -199,6 +199,20 @@ def test_a_ride_rated_9_adds_a_newer_report_that_says_so_and_nothing_more(
     )
 
 
+def test_what_was_taken_alone_adds_no_report(engine: Engine, athlete: Athlete) -> None:
+    the_week(engine, athlete)
+    run(engine)
+    with Session(engine) as session, session.begin():
+        ride = session.scalars(select(Activity)).one()
+        session.add(ActivityCheckIn(activity_id=ride.id, carbs_g=80, gut=9, answered_at=NOW))
+
+    done = run(engine, NOW + timedelta(hours=1))
+
+    assert isinstance(done, Written)
+    assert not done.stored
+    assert len(reports(engine)) == 1
+
+
 def test_a_report_stored_with_the_earlier_words_is_stored_once_more(
     engine: Engine, athlete: Athlete
 ) -> None:

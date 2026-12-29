@@ -113,6 +113,7 @@ import type {
   MissingCase,
   NoTarget,
   Plan,
+  FuelAnswer,
   FuelSaid,
   PlannedSessionDetail,
   PlannedZone,
@@ -3277,6 +3278,22 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  *            does not count towards the next level
  *   aside    a copy set aside, which takes no answer
  *   none     no answer, and not asked
+ *   fuel     `given`, with what was taken: 90 g of carbohydrate and a gut of 3
+ *   fuel-alone   the same taken and no word of how it went, so the form stands
+ *                open, whatever the day, with the two fields filled
+ *
+ * What was taken stands beside the target of the planned session the activity
+ * carried out, and alone where it carried out none:
+ *
+ *   /calendar/activity/cut-short?check-in=fuel        a planned range
+ *   /calendar/activity/cut-short?check-in=fuel-alone  the same, the form open
+ *   /calendar/activity/key-swim?check-in=fuel         a swim, with no target
+ *   /calendar/activity/long-ride?check-in=fuel&plan=triathlon
+ *                                                     no planned session
+ *
+ * The page of the session an activity carried out says it too, under the same
+ * scene: "See the session" from `cut-short`, then `?check-in=fuel` after its
+ * address.
  *
  * The form asks why at once under any of them for an activity that did its
  * planned session in part: `/calendar/activity/cut-short?check-in=asked`.
@@ -3292,6 +3309,8 @@ const CHECK_IN_SCENES = [
   'hard',
   'aside',
   'none',
+  'fuel',
+  'fuel-alone',
 ] as const
 type CheckInScene = (typeof CHECK_IN_SCENES)[number] | 'as-it-is'
 
@@ -3306,12 +3325,23 @@ function checkInSceneOf(referer: string | undefined): CheckInScene {
   return CHECK_IN_SCENES.find((one) => one === asked) ?? 'as-it-is'
 }
 
+/** What a check-in holds, each part null where the athlete did not say it. */
+interface CheckedIn {
+  answer: RatingAnswer | null
+  fuel: FuelAnswer | null
+  at: string
+}
+
 /** What was said of a workout, by scene and id; null once it was removed. */
-const checkedIn = new Map<string, { answer: RatingAnswer; at: string } | null>()
+const checkedIn = new Map<string, CheckedIn | null>()
 const checkInKept = (id: string, scene: CheckInScene) => `${scene} ${id}`
 
 const EFFORT_MIN = 1
 const EFFORT_MAX = 10
+const CARBS_MIN = 0
+const CARBS_MAX = 2000
+const GUT_MIN = 0
+const GUT_MAX = 10
 const FEELS: Feel[] = ['strong', 'good', 'normal', 'poor', 'weak']
 const CHECK_IN_REASONS: CheckInReason[] = [
   'too_hard',
@@ -3330,7 +3360,11 @@ const ASK_DAYS = 7
 const CHECK_IN_ASIDE =
   'This recording is set aside. Answer on the one that counts.'
 const EFFORT_OUT_OF_RANGE = 'The effort is a whole number from 1 to 10'
-const NOTHING_ANSWERED = 'Answer the effort or how it felt'
+const CARBS_OUT_OF_RANGE =
+  'The carbohydrate taken is a whole number of grams from 0 to 2000'
+const GUT_OUT_OF_RANGE = 'How your gut felt is a whole number from 0 to 10'
+const NOTHING_ANSWERED =
+  'Answer the effort or how it felt, or log what you took'
 const CHECK_IN_KEPT = 'Kept with this workout. It changes nothing in your plan.'
 const CHECK_IN_HOLDS =
   'Rated 9 or 10 for effort, so this session does not count towards the next level.'
@@ -3347,33 +3381,58 @@ function checkInOnCalendar(
   day: string,
 ): CalendarActivity['check_in'] {
   if (!one.counts) return null
-  if (checkedIn.get(checkInKept(one.id, 'as-it-is'))) return 'given'
+  if (checkedIn.get(checkInKept(one.id, 'as-it-is'))?.answer) return 'given'
   return isAskedAbout(one.sport, day) ? 'asked' : null
 }
 
 /** What a scene has said of every workout before anything is saved. */
-function saidUnder(
-  scene: CheckInScene,
-  day: string,
-): { answer: RatingAnswer; at: string } | null {
+function saidUnder(scene: CheckInScene, day: string): CheckedIn | null {
   const at = `${day}T21:20:00Z`
-  if (scene === 'given') {
-    return { answer: { effort: 7, feel: 'good', reasons: [] }, at }
+  const taken: FuelAnswer = { carbs_g: 90, gut: 3 }
+  if (scene === 'fuel-alone') return { answer: null, fuel: taken, at }
+  if (scene === 'given' || scene === 'fuel') {
+    return {
+      answer: { effort: 7, feel: 'good', reasons: [] },
+      fuel: scene === 'fuel' ? taken : null,
+      at,
+    }
   }
   if (scene === 'hard') {
-    return { answer: { effort: 9, feel: 'good', reasons: [] }, at }
+    return { answer: { effort: 9, feel: 'good', reasons: [] }, fuel: null, at }
   }
   if (scene === 'badly') {
     return {
       answer: { effort: 9, feel: 'weak', reasons: ['tired', 'slept_badly'] },
+      fuel: null,
       at,
     }
   }
   return null
 }
 
+/** What a planned session takes, as its page says it: from the scene asked, else the first that has it. */
+function fuelPlanned(id: string, asking: PlanScene): FuelSaid | null {
+  for (const scene of [asking, ...PLAN_SCENES]) {
+    for (const { sessions } of plannedOnCalendar(scene).values()) {
+      const one = sessions.find((each) => each.id === id)
+      if (one !== undefined) return fuelOf(one, sessions)
+    }
+  }
+  return null
+}
+
+/** The server's division: grams an hour of the moving time, a half going up. */
+const takenAnHour = (grams: number | null, moving: number | null) =>
+  grams === null || moving === null || moving <= 0
+    ? null
+    : Math.floor((grams * 3600) / moving + 0.5)
+
 /** The check-in of an activity as it stands. */
-function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
+function checkInOf(
+  found: ActivityDetail,
+  scene: CheckInScene,
+  planScene: PlanScene,
+): CheckIn {
   const kept = checkedIn.get(checkInKept(found.id, scene))
   const aside = scene === 'aside' || !found.counts
   const said = aside
@@ -3381,9 +3440,11 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
     : kept === undefined
       ? saidUnder(scene, found.day)
       : kept
+  // What was taken alone is no answer to how it went.
+  const answer = said?.answer ?? null
   const state = aside
     ? 'set_aside'
-    : said
+    : answer
       ? 'given'
       : scene === 'asked' ||
           (scene !== 'none' && isAskedAbout(found.sport, found.day))
@@ -3392,7 +3453,7 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
   return {
     state,
     not_asked: aside ? CHECK_IN_ASIDE : null,
-    groups: ['rating'],
+    groups: ['rating', 'fuel'],
     rating: {
       effort_min: EFFORT_MIN,
       effort_max: EFFORT_MAX,
@@ -3400,13 +3461,27 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
       reasons: CHECK_IN_REASONS,
       reason_after: ['poor', 'weak'],
       reason_at_once: found.planned?.kind === 'partial',
-      answer: said?.answer ?? null,
+      answer,
     },
-    answered_at: said?.at ?? null,
+    fuel: {
+      carbs_min: CARBS_MIN,
+      carbs_max: CARBS_MAX,
+      gut_min: GUT_MIN,
+      gut_max: GUT_MAX,
+      answer: said?.fuel ?? null,
+      taken_g_per_hour: takenAnHour(
+        said?.fuel?.carbs_g ?? null,
+        found.moving_seconds,
+      ),
+      target: found.planned
+        ? fuelPlanned(found.planned.session_id, planScene)
+        : null,
+    },
+    answered_at: answer ? (said?.at ?? null) : null,
     // Only under `hard` is the workout one that the rule reads.
-    changes: !said
+    changes: !answer
       ? null
-      : scene === 'hard' && (said.answer.effort ?? 0) >= EFFORT_HOLDS
+      : scene === 'hard' && (answer.effort ?? 0) >= EFFORT_HOLDS
         ? CHECK_IN_HOLDS
         : CHECK_IN_KEPT,
   }
@@ -3418,15 +3493,16 @@ function checkIn(
   found: ActivityDetail | undefined,
   sent: unknown,
   scene: CheckInScene,
+  planScene: PlanScene,
 ): { status: number; body: unknown } {
   if (found === undefined) return NO_SUCH_ACTIVITY
-  const now = () => ({ status: 200, body: checkInOf(found, scene) })
+  const now = () => ({ status: 200, body: checkInOf(found, scene, planScene) })
   if (method === 'GET') return now()
   const refuse = (status: number, detail: string) => ({
     status,
     body: { detail },
   })
-  if (checkInOf(found, scene).state === 'set_aside') {
+  if (checkInOf(found, scene, planScene).state === 'set_aside') {
     return refuse(409, CHECK_IN_ASIDE.slice(0, -1))
   }
   const kept = checkInKept(found.id, scene)
@@ -3434,19 +3510,37 @@ function checkIn(
     checkedIn.set(kept, null)
     return now()
   }
-  const rating = (sent as Partial<CheckInSent> | undefined)?.rating
+  const { rating, fuel } = (sent ?? {}) as Partial<CheckInSent>
+  const carbs = fuel?.carbs_g ?? null
+  const gut = fuel?.gut ?? null
   const effort = rating?.effort ?? null
   const feel = rating?.feel ?? null
   if (effort !== null && (effort < EFFORT_MIN || effort > EFFORT_MAX)) {
     return refuse(422, EFFORT_OUT_OF_RANGE)
   }
-  if (effort === null && feel === null) return refuse(422, NOTHING_ANSWERED)
+  if (
+    carbs !== null &&
+    (!Number.isInteger(carbs) || carbs < CARBS_MIN || carbs > CARBS_MAX)
+  ) {
+    return refuse(422, CARBS_OUT_OF_RANGE)
+  }
+  if (gut !== null && (gut < GUT_MIN || gut > GUT_MAX)) {
+    return refuse(422, GUT_OUT_OF_RANGE)
+  }
+  const rated = effort !== null || feel !== null
+  const took = carbs !== null || gut !== null
+  if (!rated && !took) return refuse(422, NOTHING_ANSWERED)
   checkedIn.set(kept, {
-    answer: {
-      effort,
-      feel,
-      reasons: CHECK_IN_REASONS.filter((one) => rating?.reasons.includes(one)),
-    },
+    answer: rated
+      ? {
+          effort,
+          feel,
+          reasons: CHECK_IN_REASONS.filter((one) =>
+            rating?.reasons.includes(one),
+          ),
+        }
+      : null,
+    fuel: took ? { carbs_g: carbs, gut } : null,
     at: new Date().toISOString(),
   })
   return now()
@@ -3594,6 +3688,7 @@ function withConditions(
   found: ActivityDetail,
   scene: ConditionsScene,
   checkInScene: CheckInScene,
+  planScene: PlanScene,
 ): ActivityDetail {
   const under = scene === 'as-it-is' ? undefined : UNDER_CONDITIONS[scene]
   // With no scene nothing was said yet, so the detail holds what was recorded.
@@ -3611,8 +3706,9 @@ function withConditions(
     NOTHING_SAID
   const heat =
     under?.heat === true ||
-    checkInOf(found, checkInScene).rating.answer?.reasons.includes('heat') ===
-      true
+    checkInOf(found, checkInScene, planScene).rating.answer?.reasons.includes(
+      'heat',
+    ) === true
   return { ...found, conditions: conditionsOf(recorded, said, heat) }
 }
 
@@ -3630,6 +3726,7 @@ function sayConditions(
   sent: unknown,
   scene: ConditionsScene,
   checkInScene: CheckInScene,
+  planScene: PlanScene,
 ): { status: number; body: unknown } {
   if (found === undefined) return NO_SUCH_ACTIVITY
   if (!found.counts) {
@@ -3653,7 +3750,7 @@ function sayConditions(
   conditionsSaid.set(conditionsKept(found.id, scene), said)
   return {
     status: 200,
-    body: withConditions(found, scene, checkInScene).conditions,
+    body: withConditions(found, scene, checkInScene, planScene).conditions,
   }
 }
 
@@ -19482,7 +19579,7 @@ function answer(
     return found
       ? {
           status: 200,
-          body: withConditions(found, conditionsScene, checkInScene),
+          body: withConditions(found, conditionsScene, checkInScene, planScene),
         }
       : NO_SUCH_ACTIVITY
   }
@@ -19499,6 +19596,7 @@ function answer(
       sent,
       conditionsScene,
       checkInScene,
+      planScene,
     )
   }
   const wentHow = A_CHECK_IN.exec(route)
@@ -19514,6 +19612,7 @@ function answer(
       ),
       sent,
       checkInScene,
+      planScene,
     )
   }
   const recorded = A_RECORDING.exec(route)
@@ -19603,7 +19702,7 @@ function answer(
   const chosen = A_CHOICE.exec(route)
   if (chosen) {
     return choose(chosen[1] ?? '', sent, scene, (found) =>
-      withConditions(found, conditionsScene, checkInScene),
+      withConditions(found, conditionsScene, checkInScene, planScene),
     )
   }
   const removal = A_REMOVAL.exec(route)

@@ -545,9 +545,19 @@
     "es": "El esfuerzo es un número entero de 1 a 10"
   },
   {
-    "en": "Answer the effort or how it felt",
-    "pt": "Informe o esforço ou como você se sentiu",
-    "es": "Indica el esfuerzo o cómo te sentiste"
+    "en": "The carbohydrate taken is a whole number of grams from 0 to 2000",
+    "pt": "Os carboidratos consumidos são um número inteiro de gramas de 0 a 2000",
+    "es": "Los carbohidratos tomados son un número entero de gramos de 0 a 2000"
+  },
+  {
+    "en": "How your gut felt is a whole number from 0 to 10",
+    "pt": "Como seu intestino ficou é um número inteiro de 0 a 10",
+    "es": "Cómo sentiste el intestino es un número entero de 0 a 10"
+  },
+  {
+    "en": "Answer the effort or how it felt, or log what you took",
+    "pt": "Informe o esforço ou como você se sentiu, ou registre o que consumiu",
+    "es": "Indica el esfuerzo o cómo te sentiste, o registra lo que tomaste"
   },
   {
     "en": "Kept with this workout. It changes nothing in your plan.",

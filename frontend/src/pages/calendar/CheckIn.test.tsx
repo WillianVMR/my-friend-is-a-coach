@@ -270,6 +270,7 @@ describe('the form', () => {
             feel: 'weak',
             reasons: ['tired', 'slept_badly'],
           },
+          fuel: null,
         },
       },
     ])
@@ -337,6 +338,7 @@ describe('the form', () => {
     await button('Change')
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       rating: { effort: null, feel: 'good', reasons: [] },
+      fuel: null,
     })
   })
 

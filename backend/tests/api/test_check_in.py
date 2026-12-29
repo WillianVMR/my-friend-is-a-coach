@@ -19,7 +19,15 @@ from sqlalchemy.orm import Session
 
 from app.adaptation.weekly import EFFORT_SENTENCE
 from app.api.check_in import CheckIn
-from app.athlete.check_in import EFFORT_OUT_OF_RANGE, FEELS, KEPT, NOTHING_ANSWERED, REASONS
+from app.athlete.check_in import (
+    CARBS_OUT_OF_RANGE,
+    EFFORT_OUT_OF_RANGE,
+    FEELS,
+    GUT_OUT_OF_RANGE,
+    KEPT,
+    NOTHING_ANSWERED,
+    REASONS,
+)
 from app.athlete.check_in import SET_ASIDE as SET_ASIDE_SENTENCE
 from app.athlete.inputs import set_planning
 from app.db.locks import wait_for_lock
@@ -28,7 +36,7 @@ from app.ingestion.encoding import encode_samples
 from app.planner.model import Reason
 from tests.accounts import TwoAccounts
 from tests.api.made_up_plans import Made, edited, ftp_step, store_plan
-from tests.api.test_matched import MON, Week, statements
+from tests.api.test_matched import MON, THRESHOLDS, Week, one_step, statements
 from tests.api.unbound import unbind
 from tests.planner.test_store import a_stored_week
 from tests.planner.test_store_doubles import threshold
@@ -42,9 +50,12 @@ TODAY = date(2026, 12, 1)
 NOT_FOUND = {"detail": "No such activity. It may be gone from Intervals.icu"}
 SET_ASIDE = {"detail": "This recording is set aside. Answer on the one that counts"}
 
-# An answer with every part of it, and what it is stored as.
+# An answer with every part of how it went, and what it is stored as.
 AN_ANSWER = {"rating": {"effort": 8, "feel": "poor", "reasons": ["heat", "tired", "heat"]}}
 AS_STORED = {"effort": 8, "feel": "poor", "reasons": ["tired", "heat"]}
+
+# What was taken, and nothing on how it went.
+TAKEN = {"fuel": {"carbs_g": 90, "gut": 3}}
 
 KEPT_PT = "Guardado com este treino. Não muda nada no seu plano."
 
@@ -104,6 +115,20 @@ def rows(two: TwoAccounts) -> dict[uuid.UUID, tuple[int | None, str | None, list
         }
 
 
+def taken_rows(two: TwoAccounts) -> dict[uuid.UUID, tuple[int | None, int | None]]:
+    with Session(two.engine) as session:
+        return {
+            row.activity_id: (row.carbs_g, row.gut)
+            for row in session.scalars(select(ActivityCheckIn))
+        }
+
+
+def took(two: TwoAccounts, activity_id: uuid.UUID, carbs_g: int, at: datetime = NOW) -> None:
+    """A row of what was taken alone, as an earlier save left it."""
+    with Session(two.engine) as session, session.begin():
+        session.add(ActivityCheckIn(activity_id=activity_id, carbs_g=carbs_g, answered_at=at))
+
+
 def url(activity_id: uuid.UUID) -> str:
     return f"/api/v1/activities/{activity_id}/check-in"
 
@@ -129,7 +154,7 @@ def test_a_recent_ride_is_asked_about_with_what_the_form_offers(two: TwoAccounts
     assert read(two.owner, add(two)) == {
         "state": "asked",
         "not_asked": None,
-        "groups": ["rating"],
+        "groups": ["rating", "fuel"],
         "rating": {
             "effort_min": 1,
             "effort_max": 10,
@@ -138,6 +163,15 @@ def test_a_recent_ride_is_asked_about_with_what_the_form_offers(two: TwoAccounts
             "reason_after": ["poor", "weak"],
             "reason_at_once": False,
             "answer": None,
+        },
+        "fuel": {
+            "carbs_min": 0,
+            "carbs_max": 2000,
+            "gut_min": 0,
+            "gut_max": 10,
+            "answer": None,
+            "taken_g_per_hour": None,
+            "target": None,
         },
         "answered_at": None,
         "changes": None,
@@ -291,6 +325,371 @@ def test_a_write_leaves_the_workout_one_answer_or_none(two: TwoAccounts) -> None
     assert set(rows(two)) == {another}
 
 
+# --- what was taken ---------------------------------------------------------------------------
+
+
+def test_what_was_taken_is_kept_beside_how_it_went(two: TwoAccounts) -> None:
+    ride = add(two, moving_seconds=5400, elapsed_seconds=7200)
+
+    kept = save(two.owner, ride, AN_ANSWER | TAKEN)
+
+    assert (kept["state"], kept["changes"]) == ("given", KEPT)
+    assert kept["rating"]["answer"] == AS_STORED
+    assert kept["fuel"] == {
+        "carbs_min": 0,
+        "carbs_max": 2000,
+        "gut_min": 0,
+        "gut_max": 10,
+        "answer": {"carbs_g": 90, "gut": 3},
+        # 90 g over the hour and a half it moved, not the two hours it took.
+        "taken_g_per_hour": 60,
+        "target": None,
+    }
+    assert read(two.owner, ride) == kept
+    assert rows(two) == {ride: (8, "poor", ["tired", "heat"], NOW)}
+    assert taken_rows(two) == {ride: (90, 3)}
+
+
+@pytest.mark.parametrize(
+    ("fuel", "an_hour"),
+    [
+        ({"carbs_g": 80}, 80),
+        ({"gut": 4}, None),
+        # Zero is an answer, of either.
+        ({"carbs_g": 0}, 0),
+        ({"gut": 0}, None),
+        ({"carbs_g": 2000, "gut": 10}, 2000),
+    ],
+)
+def test_what_was_taken_alone_is_kept_and_is_no_answer_to_how_it_went(
+    two: TwoAccounts, fuel: dict[str, int], an_hour: int | None
+) -> None:
+    ride = add(two, moving_seconds=3600)
+    before = read(two.owner, ride)
+
+    kept = save(two.owner, ride, {"fuel": fuel})
+
+    # All but the fuel is as with no row.
+    assert kept | {"fuel": None} == before | {"fuel": None}
+    assert (kept["state"], kept["answered_at"], kept["changes"]) == ("asked", None, None)
+    assert kept["fuel"]["answer"] == {"carbs_g": None, "gut": None} | fuel
+    assert kept["fuel"]["taken_g_per_hour"] == an_hour
+    assert read(two.owner, ride) == kept
+    assert cards(two.owner, TODAY, TODAY) == {ride: "asked"}
+
+
+def test_reasons_sent_with_no_rating_are_dropped_and_the_fuel_is_kept(two: TwoAccounts) -> None:
+    ride = add(two)
+    body = TAKEN | {"rating": {"reasons": ["ill", "heat"]}}
+
+    first = save(two.owner, ride, body)
+    assert (first["state"], first["rating"]["answer"]) == ("asked", None)
+    assert first["fuel"]["answer"] == TAKEN["fuel"]
+    assert rows(two) == {ride: (None, None, [], NOW)}
+
+    two.app.state.clock = lambda: LATER
+    with statements(two.app.state.engine) as again:
+        assert save(two.owner, ride, body) == first
+    assert not [one for one in again if one.lstrip().upper().startswith(("INSERT", "UPDATE"))]
+    assert rows(two) == {ride: (None, None, [], NOW)}
+
+
+def test_whole_grams_sent_with_a_decimal_are_kept_whole(two: TwoAccounts) -> None:
+    ride = add(two)
+
+    answer = two.owner.put(
+        url(ride),
+        content='{"fuel": {"carbs_g": 50.0}}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert answer.status_code == 200, answer.text
+    assert '"carbs_g":50,' in answer.text
+    assert taken_rows(two) == {ride: (50, None)}
+
+
+def test_grams_that_are_true_or_false_are_no_number(two: TwoAccounts) -> None:
+    refused = two.owner.put(url(add(two)), json={"fuel": {"carbs_g": True}})
+
+    assert refused.status_code == 422
+    assert rows(two) == {}
+
+
+@pytest.mark.parametrize("seconds", [None, 0])
+def test_without_a_moving_time_there_is_no_rate(two: TwoAccounts, seconds: int | None) -> None:
+    ride = add(two, moving_seconds=seconds, elapsed_seconds=3600)
+
+    fuel = save(two.owner, ride, TAKEN)["fuel"]
+
+    assert (fuel["answer"], fuel["taken_g_per_hour"]) == (TAKEN["fuel"], None)
+
+
+def test_the_same_fuel_twice_writes_nothing_and_a_changed_one_is_written(two: TwoAccounts) -> None:
+    ride = add(two)
+    first = save(two.owner, ride, AN_ANSWER | TAKEN)
+    two.app.state.clock = lambda: LATER
+
+    assert save(two.owner, ride, AN_ANSWER | TAKEN) == first
+    assert rows(two)[ride][-1] == NOW
+
+    for fuel in ({"carbs_g": 91, "gut": 3}, {"carbs_g": 91, "gut": 4}):
+        two.app.state.clock = lambda: NOW
+        save(two.owner, ride, AN_ANSWER | TAKEN)
+        two.app.state.clock = lambda: LATER
+        assert save(two.owner, ride, AN_ANSWER | {"fuel": fuel})["fuel"]["answer"] == fuel
+        assert rows(two)[ride][-1] == LATER
+
+
+@pytest.mark.parametrize("absent", [{}, {"fuel": None}, {"fuel": {}}], ids=str)
+def test_a_group_not_sent_is_none(two: TwoAccounts, absent: dict[str, Any]) -> None:
+    ride = add(two)
+    save(two.owner, ride, AN_ANSWER | TAKEN)
+
+    assert save(two.owner, ride, AN_ANSWER | absent)["fuel"]["answer"] is None
+    assert taken_rows(two) == {ride: (None, None)}
+
+    save(two.owner, ride, AN_ANSWER | TAKEN)
+    said = save(two.owner, ride, TAKEN)
+    assert (said["state"], said["rating"]["answer"]) == ("asked", None)
+    assert rows(two)[ride][:3] == (None, None, [])
+
+
+def test_removing_what_was_taken_alone_leaves_nothing(two: TwoAccounts) -> None:
+    ride = add(two)
+    before = read(two.owner, ride)
+    save(two.owner, ride, TAKEN)
+
+    removed = two.owner.delete(url(ride))
+
+    assert (removed.status_code, removed.json()) == (200, before)
+    assert rows(two) == {}
+
+
+@pytest.mark.parametrize(
+    ("body", "sentence"),
+    [
+        ({"fuel": {"carbs_g": -1}}, CARBS_OUT_OF_RANGE),
+        ({"fuel": {"carbs_g": 2001, "gut": 11}}, CARBS_OUT_OF_RANGE),
+        ({"rating": {"effort": 5}, "fuel": {"carbs_g": 50.5}}, CARBS_OUT_OF_RANGE),
+        ({"fuel": {"carbs_g": 60, "gut": 11}}, GUT_OUT_OF_RANGE),
+        ({"rating": {"effort": 11}, "fuel": {"carbs_g": 2001}}, EFFORT_OUT_OF_RANGE),
+    ],
+)
+def test_what_was_taken_out_of_its_bounds_is_refused_and_writes_nothing(
+    two: TwoAccounts, body: dict[str, Any], sentence: str
+) -> None:
+    ride = add(two)
+    save(two.owner, ride, AN_ANSWER | TAKEN)
+    before = (rows(two), taken_rows(two))
+
+    refused = two.owner.put(url(ride), json=body)
+
+    assert (refused.status_code, refused.json()) == (422, {"detail": sentence})
+    assert (rows(two), taken_rows(two)) == before
+
+
+def test_what_was_taken_on_the_one_that_counts_hides_no_answer_of_a_copy(two: TwoAccounts) -> None:
+    """Each logged on its own before the two were found to be one workout."""
+    counting, copy = add_two_copies(two)
+    said_of(two, copy, 6, NOW - timedelta(hours=4))
+    took(two, counting, 70)
+
+    page = read(two.owner, counting)
+
+    assert (page["state"], page["rating"]["answer"]["effort"]) == ("given", 6)
+    assert page["answered_at"] == "2026-12-01T11:00:00Z"
+    assert page["fuel"]["answer"] == {"carbs_g": 70, "gut": None}
+    assert cards(two.owner, TODAY, TODAY) == {counting: "given", copy: None}
+    assert read(two.owner, copy)["fuel"]["answer"] is None
+
+    # A write leaves the one row, with both.
+    save(two.owner, counting, {"rating": {"effort": 6}, "fuel": {"carbs_g": 70}})
+    assert taken_rows(two) == {counting: (70, None)}
+
+
+def test_what_was_taken_on_a_copy_alone_makes_no_answer(two: TwoAccounts) -> None:
+    counting, copy = add_two_copies(two)
+    took(two, copy, 70)
+
+    page = read(two.owner, counting)
+
+    assert (page["state"], page["rating"]["answer"]) == ("asked", None)
+    assert page["fuel"]["answer"] == {"carbs_g": 70, "gut": None}
+    assert cards(two.owner, TODAY, TODAY) == {counting: "asked", copy: None}
+
+
+def logged_then_found_a_copy(two: TwoAccounts) -> tuple[uuid.UUID, uuid.UUID]:
+    """What was taken is logged on a recording, which is then set aside for another: the one
+    that counts, then that copy."""
+    counting, copy = add(two, moving_seconds=5400), add(two, moving_seconds=3600)
+    save(two.owner, copy, TAKEN)
+    group = uuid.uuid7()
+    with Session(two.engine) as session, session.begin():
+        for one in (counting, copy):
+            session.get_one(Activity, one).dedup_group_id = group
+        session.get_one(Activity, copy).is_canonical = False
+    return counting, copy
+
+
+def test_saving_what_the_read_gave_back_loses_nothing_of_a_copy(two: TwoAccounts) -> None:
+    counting, _ = logged_then_found_a_copy(two)
+    fuel = read(two.owner, counting)["fuel"]
+    # Over the time of the one that counts.
+    assert (fuel["answer"], fuel["taken_g_per_hour"]) == (TAKEN["fuel"], 60)
+
+    save(two.owner, counting, AN_ANSWER | {"fuel": fuel["answer"]})
+
+    assert rows(two) == {counting: (8, "poor", ["tired", "heat"], NOW)}
+    assert taken_rows(two) == {counting: (90, 3)}
+
+
+def test_a_rating_sent_alone_clears_what_was_taken_on_a_copy_too(two: TwoAccounts) -> None:
+    counting, _ = logged_then_found_a_copy(two)
+
+    assert save(two.owner, counting, AN_ANSWER)["fuel"]["answer"] is None
+    assert taken_rows(two) == {counting: (None, None)}
+
+
+def test_removing_removes_what_was_taken_on_a_copy_alone(two: TwoAccounts) -> None:
+    counting, copy = logged_then_found_a_copy(two)
+    assert two.owner.delete(url(copy)).status_code == 409
+    assert taken_rows(two) == {copy: (90, 3)}
+
+    removed = two.owner.delete(url(counting))
+
+    assert (removed.status_code, removed.json()["fuel"]["answer"]) == (200, None)
+    assert rows(two) == {}
+
+
+def test_what_was_taken_is_each_accounts_own(two: TwoAccounts) -> None:
+    mine, theirs = add(two), add(two, athlete_id=two.second_id)
+    save(two.owner, mine, TAKEN)
+    save(two.second, theirs, {"fuel": {"carbs_g": 45}})
+    before = taken_rows(two)
+
+    for answer in (
+        two.second.get(url(mine)),
+        two.second.put(url(mine), json={"fuel": {"carbs_g": 10}}),
+        two.second.put(url(mine), json={"fuel": {"carbs_g": 2001}}),
+        two.second.delete(url(mine)),
+    ):
+        assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
+
+    assert taken_rows(two) == before == {mine: (90, 3), theirs: (45, None)}
+    assert read(two.second, theirs)["fuel"]["answer"] == {"carbs_g": 45, "gut": None}
+
+
+# --- what was planned to be taken ---------------------------------------------------------------
+
+
+def page_fuel(two: TwoAccounts, session_id: uuid.UUID) -> dict[str, Any]:
+    answer = two.owner.get(f"/api/v1/plan/sessions/{session_id}")
+    assert answer.status_code == 200, answer.text
+    fuel: dict[str, Any] = answer.json()["fuel"]
+    return fuel
+
+
+def of_seconds(
+    seconds: int, start: str, sport: str = "bike", category: str = "low", brick: int | None = None
+) -> Made:
+    """Tuesday's session of `seconds`, its load as long."""
+    return Made(
+        TUE,
+        time.fromisoformat(start),
+        "A made-up session",
+        seconds / 60,
+        one_step(sport, seconds),
+        sport=sport,
+        environment={"bike": "trainer", "run": "outdoor", "swim": "pool"}[sport],
+        snapshot=THRESHOLDS,
+        category=category,
+        brick=brick,
+    )
+
+
+def a_tuesday(two: TwoAccounts, *sessions: Made) -> list[uuid.UUID]:
+    made_at = datetime(2026, 11, 20, tzinfo=UTC)
+    return store_plan(two.engine, two.owner_id, MON, sessions, made_at=made_at)
+
+
+def test_the_target_is_the_paired_sessions_as_its_own_page_says_it(two: TwoAccounts) -> None:
+    (planned,) = a_tuesday(two, of_seconds(3 * 3600, "07:00", category="high"))
+    ride = add(two, TUE, moving_seconds=3 * 3600, intervals_load=180)
+    another = add(two, TODAY, moving_seconds=3600)
+
+    said = save(two.owner, ride, {"fuel": {"carbs_g": 200}})["fuel"]
+
+    # 3 h x 60 = 180 g and 3 x 90 = 270 g; 200 g over 3 h is 66.7.
+    target = said["target"]
+    assert (target["kind"], target["low_g_per_hour"], target["high_g_per_hour"]) == (
+        "range",
+        60,
+        90,
+    )
+    assert (target["low_g"], target["high_g"], said["taken_g_per_hour"]) == (180, 270, 67)
+    assert target == page_fuel(two, planned)
+    # The same with nothing logged, and none without a session.
+    assert two.owner.delete(url(ride)).json()["fuel"]["target"] == target
+    assert read(two.owner, another)["fuel"]["target"] is None
+
+
+def test_the_target_of_a_bricks_leg_is_the_whole_bricks(two: TwoAccounts) -> None:
+    """Half an hour of running takes nothing alone; after two hours of riding, 60 to 90 g an
+    hour, as its own page says."""
+    _, run = a_tuesday(
+        two,
+        of_seconds(2 * 3600, "07:00", brick=1),
+        of_seconds(1800, "09:00", "run", brick=2),
+    )
+    done = add(two, TUE, sport="run", type="Run", moving_seconds=1800, intervals_load=30)
+
+    target = read(two.owner, done)["fuel"]["target"]
+
+    assert (target["kind"], target["low_g"], target["high_g"]) == ("range", 30, 45)
+    assert target["by_brick"] is True
+    assert target == page_fuel(two, run)
+
+
+def test_a_paired_swim_says_that_nothing_is_taken_in_the_water(two: TwoAccounts) -> None:
+    a_tuesday(two, of_seconds(3600, "07:00", "swim"))
+    done = add(two, TUE, sport="swim", type="Swim", moving_seconds=3600, intervals_load=60)
+
+    assert read(two.owner, done)["fuel"]["target"]["kind"] == "not_in_water"
+
+
+def test_what_the_fuel_costs_to_read(two: TwoAccounts) -> None:
+    """The moving time only with carbohydrate logged; the session paired only with a pair, and
+    its brick's legs only for a leg."""
+    alone = add(two, TODAY, moving_seconds=3600)
+    a_tuesday(
+        two,
+        of_seconds(2 * 3600, "07:00", brick=1),
+        of_seconds(1800, "09:00", "run", brick=2),
+        of_seconds(1800, "18:00", "swim"),
+    )
+    run = add(two, TUE, sport="run", type="Run", moving_seconds=1800, intervals_load=30)
+    swim = add(two, TUE, sport="swim", type="Swim", moving_seconds=1800, intervals_load=30)
+
+    def heard(activity_id: uuid.UUID) -> list[str]:
+        with statements(two.app.state.engine) as reading:
+            read(two.owner, activity_id)
+        assert all(one.lstrip().upper().startswith("SELECT") for one in reading)
+        return reading
+
+    heard(alone)
+    nothing = len(heard(alone))
+    save(two.owner, alone, {"fuel": {"gut": 2}})
+    assert len(heard(alone)) == nothing
+    save(two.owner, alone, TAKEN)
+    assert len(heard(alone)) == nothing + 1
+    assert len([one for one in heard(alone) if "activity_check_in" in one]) == 1
+    # Alike but for the brick's legs.
+    assert len(heard(run)) == len(heard(swim)) + 1
+    # The session paired is read by its id for its title, and once more for its fuel.
+    by_id = [one for one in heard(swim) if "WHERE planned_session.id = " in one]
+    assert len(by_id) == 2
+
+
 # --- what is refused --------------------------------------------------------------------------
 
 
@@ -308,8 +707,14 @@ def test_an_effort_out_of_its_bounds_is_refused_and_writes_nothing(
 
 @pytest.mark.parametrize(
     "body",
-    [{}, {"rating": None}, {"rating": {}}, {"rating": {"reasons": ["ill"]}}],
-    ids=["no group", "a null group", "an empty group", "reasons alone"],
+    [
+        {},
+        {"rating": None, "fuel": None},
+        {"rating": {}, "fuel": {}},
+        {"fuel": {"carbs_g": None, "gut": None}},
+        {"rating": {"reasons": ["ill"]}},
+    ],
+    ids=["no group", "null groups", "empty groups", "nothing taken", "reasons alone"],
 )
 def test_nothing_answered_is_refused_and_leaves_what_was_there(
     two: TwoAccounts, body: dict[str, Any]
@@ -333,6 +738,11 @@ def test_nothing_answered_is_refused_and_leaves_what_was_there(
         ({"rating": {"effort": 9, "reasons": ["a private one"]}}, "private"),
         ({"rating": {"effort": 6, "note": "a private one"}}, "private"),
         ({"rating": {"effort": 6}, "note": "a private one"}, "private"),
+        ({"fuel": {"carbs_g": "61.25"}}, "61.25"),
+        ({"fuel": {"carbs_g": "sixtyish"}}, "sixtyish"),
+        ({"fuel": {"gut": 6.25}}, "6.25"),
+        ({"fuel": {"gut": "sixish"}}, "sixish"),
+        ({"fuel": {"gut": 6, "note": "a private one"}}, "private"),
     ],
 )
 def test_what_the_form_never_sends_is_refused_and_not_shown(
@@ -355,11 +765,26 @@ def test_no_log_line_holds_an_answer(two: TwoAccounts, caplog: pytest.LogCapture
     save(two.owner, ride, AN_ANSWER)
     two.owner.put(url(ride), json={"rating": {"effort": 987654}})
     two.owner.put(url(ride), json={"rating": {"feel": "dreadful"}})
+    two.owner.put(url(ride), json={"fuel": {"carbs_g": 876543}})
+    two.owner.put(url(ride), json={"fuel": {"carbs_g": 654.321}})
+    two.owner.put(url(ride), json={"fuel": {"gut": 765432}})
+    two.owner.put(url(ride), json={"fuel": {"carbs_g": "sixtyish", "gut": "sixish"}})
     read(two.owner, ride)
     two.owner.delete(url(ride))
 
-    for told in ("poor", "tired", "heat", "987654", "dreadful"):
+    refused = ("987654", "dreadful", "876543", "654.321", "765432", "sixtyish", "sixish")
+    for told in ("poor", "tired", "heat", *refused):
         assert told not in caplog.text
+
+    # Two amounts within their bounds are told of alike: no line holds either.
+    def lines(fuel: dict[str, int]) -> list[str]:
+        caplog.clear()
+        save(two.owner, ride, {"fuel": fuel})
+        read(two.owner, ride)
+        two.owner.delete(url(ride))
+        return [record.getMessage() for record in caplog.records]
+
+    assert lines({"carbs_g": 1357, "gut": 8}) == lines({"carbs_g": 246, "gut": 5})
 
 
 def test_the_routes_need_a_login(two: TwoAccounts) -> None:
@@ -689,6 +1114,9 @@ def test_an_answer_given_on_a_copy_says_it_on_the_recording_that_counts(two: Two
 
     assert read(two.owner, ride)["changes"] == EFFORT_SENTENCE
     assert read(two.owner, copy)["changes"] is None
+    # What was taken, logged on the one that counts, hides none of it.
+    took(two, ride, 70)
+    assert read(two.owner, ride)["changes"] == EFFORT_SENTENCE
 
 
 def test_what_an_effort_changes_is_read_of_the_sessions_own_athlete(two: TwoAccounts) -> None:
@@ -832,6 +1260,23 @@ def test_the_statements_of_each_route(two: TwoAccounts) -> None:
     assert written(saving) == ["INSERT", "DELETE"]
     assert written(again) == ["DELETE"]
     assert written(removing) == ["DELETE", "DELETE"]
+
+
+def test_a_refusal_of_what_was_taken_is_worded_as_it_leaves(two: TwoAccounts) -> None:
+    ride = add(two)
+
+    def refused(body: dict[str, Any], language: str) -> str:
+        answer = two.owner.put(url(ride), json=body, headers={"Accept-Language": language})
+        detail: str = answer.json()["detail"]
+        return detail
+
+    for language in ("pt", "es"):
+        told = {
+            refused(body, language)
+            for body in ({}, {"fuel": {"carbs_g": 2001}}, {"fuel": {"gut": 11}})
+        }
+        assert len(told) == 3
+        assert not told & {NOTHING_ANSWERED, CARBS_OUT_OF_RANGE, GUT_OUT_OF_RANGE}
 
 
 def test_a_check_in_is_worded_as_it_leaves(two: TwoAccounts) -> None:

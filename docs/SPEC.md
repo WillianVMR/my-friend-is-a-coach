@@ -1453,7 +1453,8 @@ panel over the month, and the Calendar stays marked in the navigation.
   it" on Planning (4.2).
 - **How it went** (the check-in, 17; 2026-12-29) is a section after what stands under the
   title and before the numbers: how hard the workout was, how it felt, and why when it
-  went badly, in the athlete's own answer. It is read by itself
+  went badly, in the athlete's own answer, and since step F2 what they took during it. It is
+  read by itself
   (`GET /activities/{id}/check-in`, 16), so the rest of the page never waits for it, and a
   read that failed says so there and offers Try again. The screen compares no date and
   judges nothing: the state, what the form offers and the sentences are the server's. The
@@ -1467,8 +1468,8 @@ panel over the month, and the Calendar stays marked in the navigation.
     | None | Any other workout with no answer: an older one, or another sport | "No answer yet." and **Answer**, which opens the form |
     | Set aside | A copy that does not count (7.3) | "This recording is set aside. Answer on the one that counts.", and nothing to press |
 
-  - **The form** has two questions, and a third at times. Either of the first two is an
-    answer by itself. There is no free text.
+  - **The form** has two questions, and a third at times, then what was taken. Either of the
+    first two is an answer by itself. There is no free text.
     - **Effort**, a whole number from 1 to 10. Five have a word: 1 Very easy, 3 Moderate,
       5 Hard, 7 Very hard, 10 Maximal. They stand in one row on a wide screen and in two
       rows of five on a phone.
@@ -1477,12 +1478,38 @@ panel over the month, and the Calendar stays marked in the navigation.
       out was done in part (13.1). Any number may be ticked: Too hard, Tired, Slept badly,
       Ill, Short of food, Heat, No time, Pain or injury, Equipment. While the question is
       not shown no reason is sent. The application records them and gives no advice (1.5).
-  - **Save** is held only while neither an effort nor a feel is chosen, the one thing the
-    form checks. **Cancel** is there only when a button opened the form, and only then does
-    the form take the keyboard. An effort or a feel once chosen can be changed and not
-    cleared by itself: Cancel or Remove does that.
+  - **What you took** (step F2, 2026-12-29; 10.7) is a group of its own, after the reasons
+    and before the buttons, with two fields, each optional:
+    - **Carbohydrate, in grams**, over the whole workout. A field left empty is none, and 0
+      is an answer. Neither the form nor the browser checks the number (`noValidate`): it
+      is sent as typed, and one that is not whole or is out of its bounds is refused in
+      the server's sentence (16).
+    - **How your gut felt**, a list that starts with an empty choice, then 0 to 10, each with
+      a word: 0 none, 1 to 4 mild, 5 to 9 severe, 10 had to stop. The word goes by the number
+      alone (R763).
+  - **What was taken is no answer to how it went.** With only that stored the workout is
+    still Asked or None, the Calendar's link stays while it is asked about, and the form
+    stands open in both states, its two fields holding what was logged (R761). With an
+    answer stored too, the answered view also says what was taken and how the gut felt, as
+    "Gut: 2 of 10, mild.", and Change opens the form with everything filled in.
+  - **What was taken, beside what was planned**, is said once something is stored, from the
+    server's numbers alone (16): "Taken: 105 g, which is 70 g an hour.", without the rate
+    when the server gives none. When the workout carried out a planned session, one sentence
+    more says that session's target (10.7) by its kind: for a range, "Planned: 30 to 60 g an
+    hour.", and for optional, nothing to take and nothing in the water a short sentence
+    each. It stands under the form's fields, or in the answered view. Nothing is judged: no
+    word of too little or too much, no color, and the screen compares nothing.
+  - **Save** is held only while nothing at all is answered, neither an effort, a feel, a
+    carbohydrate nor a gut, the one thing the form checks. **Cancel** is there only
+    when a button opened the form, and only then does the form take the keyboard. An
+    effort or a feel once chosen can be changed and not cleared by itself: Cancel or
+    Remove does that. **Remove** takes what was logged with it, and where something
+    was logged a sentence beside it says so: "Removing your answer also removes what
+    you logged." With only what was taken stored, the open form offers "Remove what
+    you logged", which is the same request (R762).
   - **A write** shows the check-in the server answers with, moves the focus to Change after
-    a save and to the section's heading after a removal. A refused one says the server's
+    a save, or to Save when the form still stands, with only what was taken stored, and to
+    the section's heading after a removal. A refused one says the server's
     sentence under the form or the buttons and keeps what was chosen. Answered or failed, it
     asks the Calendar again, so the card's link goes or comes back, the plan, since an
     effort can hold a level that a week's brief shows (13.2), and the activity's detail, since
@@ -1927,6 +1954,11 @@ draft card reads too (4.6).
     session is a leg of a brick, so what to take goes by the whole brick's length."
   - Under it, always: "A starting point from published guidance, not advice made for
     you." No source is named on the page.
+  - What was taken (step F2, 2026-12-29): when the server's `done` names the activity that
+    carried the session out, the page reads that activity's check-in (16) and says the same
+    sentence as there, "Taken: 105 g, which is 70 g an hour.", when a carbohydrate is
+    stored, and nothing otherwise. The answer of the planned session itself holds none of
+    it, so the coach's read of that session has none (15.3).
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
   published" between the heading and the text. A session the publisher has sent
   (14.2) says "Published on" and the time it was last sent instead (decided by the
@@ -5323,7 +5355,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
-| `activity_check_in` | activity (the key), effort (1 to 10), feel (`strong`, `good`, `normal`, `poor`, `weak`), reasons (an array of text, empty by default), when it was last changed (`answered_at`) | What the athlete said of a completed activity: how hard, how it felt, and why (4.1, 16). Health data, written only by the athlete's own answer (`app/athlete/check_in.py`). One row per activity at most; no row means no answer. Migration 0047 (pull request 1 of the check-in, 2026-12-29). Effort and feel may each be empty. The table holds the bounds of the effort and the words of the feel and of the reasons (`ck_activity_check_in_effort`, `_feel`, `_reasons`). It does not hold that a row has an effort or a feel: that rule is the application's, because something else said of the same activity, such as what was eaten, may get columns of its own here in a later lane, each nullable. Since pull request 2 of the check-in the weekly rules read the effort (13.2). Since pull request 2 of the heat and altitude log the conditions of a workout read whether `heat` is among the reasons, for a mark and for no number (4.1). Nothing reads the feel or any other reason, no load reads any of it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and every answer, which cannot be worked out again |
+| `activity_check_in` | activity (the key), effort (1 to 10), feel (`strong`, `good`, `normal`, `poor`, `weak`), reasons (an array of text, empty by default), the carbohydrate taken in whole grams (`carbs_g`, 0 to 2000), how the gut felt (`gut`, 0 to 10), when the row was last changed (`answered_at`) | What the athlete said of a completed activity: how hard, how it felt, and why, and what they took during it (4.1, 10.7, 16). Health data, written only by the athlete's own answer (`app/athlete/check_in.py`). One row per activity at most; no row means no answer. Migration 0047 (pull request 1 of the check-in, 2026-12-29). Effort and feel may each be empty. The table holds the bounds of the effort and the words of the feel and of the reasons (`ck_activity_check_in_effort`, `_feel`, `_reasons`). It does not hold that a row has an effort or a feel: that rule is the application's, because something else said of the same activity may get columns of its own here, each nullable. Migration 0049 (step F2, 2026-12-29) added the first two so, `carbs_g` and `gut`, both empty in every row there was, with their bounds (`ck_activity_check_in_carbs_g`, `_gut`). A row may hold these alone, and is then no answer to how the workout went. Its downgrade deletes the rows that hold these alone, since the code before it reads any row as an answer, and drops the two columns with what was logged. Since pull request 2 of the check-in the weekly rules read the effort (13.2). Since pull request 2 of the heat and altitude log the conditions of a workout read whether `heat` is among the reasons, for a mark and for no number (4.1). Nothing reads the feel, any other reason or what was taken, no load reads any of it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade of 0047 drops the table and every answer, which cannot be worked out again |
 | `activity_conditions` | activity (the key), hot and at altitude (`hot`, `at_altitude`: true marked, false the mark removed, empty nothing said), the temperature the athlete measured in whole °C (`temperature_c`), when it was last changed (`said_at`) | What the athlete says of a completed activity's conditions (4.1, 16), written only by the athlete's own word (`app/athlete/conditions.py`). One row per activity at most; no row means nothing said, and a save that says nothing removes the row. Migration 0048 (pull request 2 of the heat and altitude log, 2026-12-29). The table holds the bounds of the temperature, -40 to 60 (`ck_activity_conditions_temperature_c`), and not that a row says something: that rule is the application's. No load, plan or rule reads it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and all that was said, which cannot be worked out again |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, which of those four Garmin filled (`from_garmin`), Intervals.icu's own fitness and fatigue | From Intervals.icu wellness, and from Garmin where Intervals.icu gave none, once the fetch of 7.8 is built. The last two are kept for the data check (8.8). `from_garmin` came with migration 0045 (step G5 of the Garmin connection, 2026-12-23): an array of text, never null and empty by default, so on every day stored before. The table holds that it names only `resting_hr`, `hrv`, `sleep_seconds` and `sleep_score` (`ck_wellness_day_from_garmin`). `app/ingestion/garmin_days.py` adds a name and the sync takes it out (7.2). The downgrade drops the column and keeps the values: nothing says any more that they were Garmin's |
@@ -13151,16 +13183,44 @@ accepted (R656).
 
 **It is worked out when read and stored nowhere**, as a race day is (10.6). So a number
 changed in the file changes what every session says, past ones too (R661). It follows the
-plan alone: not what was done, and not what was taken, which nothing records yet.
+plan alone: not what was done, and not what was taken.
 
-**Where it is said.** On the page of a planned session alone (4.1, 16).
+**What was taken** (step F2, built on 2026-12-29). After a workout the athlete may log the
+carbohydrate they took, in whole grams over the whole of it, and how their gut felt, from 0
+to 10, with the check-in (4.1, 6, 16).
+
+- **An hour.** `taken_an_hour` in `app/planner/fuel.py`, pure, divides the grams by the
+  activity's moving time, never the time from start to finish, and gives the nearest whole
+  gram an hour, a half going up (`nearest_whole`, as for a target). 105 g over 1 h 30 are 70
+  g an hour, and 45 g over 2 h are 23. With no carbohydrate logged, or no moving time above
+  0, there is none. It is worked out when read and stored nowhere.
+- **The pairing.** Beside it stands the target of the planned session that the activity
+  carried out, by the match of 13.1 as the activity's page reads it, and none without one.
+  It is the target that session's own page says, by the same function (`fuel_said`,
+  `app/api/plan.py`), so a brick's leg has the whole brick's.
+- **Nothing is judged.** No code compares the two, no verdict is given, and what was logged
+  changes no target, plan, level or load. Raising a target from what a log shows is out for
+  now (D24).
+- **The gut's scale** is that of one study, Ravikanti and others, 2025, "13C labelled
+  glucose-fructose show greater exogenous and whole-body CHO oxidation and lower O2 cost of
+  running at 120 vs 60 & 90 g/h in elite male marathoners", Journal of Applied Physiology
+  139(6):1581-1595, DOI 10.1152/japplphysiol.00665.2025. It scored no symptom as 0, 1 to 4 as
+  mild, not enough to interfere with exercise, 5 to 9 as severe, enough to interfere with
+  it, and 10 as extreme, warranting stopping. It cites an earlier paper for the scale, which
+  was not read, and its drinks came from a maker of sports nutrition. The page's words are
+  those bands in short (R763).
+- **The bounds.** 2000 g at most is a default no source gives, there only to refuse a slip
+  of the finger (R759).
+
+**Where it is said.** The target on the page of a planned session, and beside what was taken
+on the page of the activity that carried it out; what was taken on the same two (4.1, 16).
 
 - Nothing published says it. The hash of what is sent covers a whole event (14.2), so a
   field or a line more would send every published session in the window that has a target
   again; and whether our upsert may set a carbohydrate field at Intervals.icu, and whether
   its calendar, a watch or Zwift would show it, is **Verify**. Tests hold the two pinned
   event hashes, and that nothing of `app/publishing` imports the rule.
-- No tool of the coach returns it, which a test holds (R662).
+- No tool of the coach returns it, which a test holds (R662), nor what was taken (15.3).
 
 ---
 
@@ -16031,7 +16091,9 @@ week, the methodology in use and a `today` given by the caller, and writes nothi
 - **The effort** (pull request 2 of the check-in) is that of the answer of the activity
   that carried the session out, as `held_by` in `app/athlete/check_in.py` gives it: the
   recording's own, else the newest given on a copy of the same workout (16). No answer,
-  or one without an effort, holds nothing. The feel and the reasons are read by no rule.
+  or one without an effort, holds nothing. The feel and the reasons are read by no rule, nor
+  is what was taken (10.7): a row that holds only that is passed over as if it were not
+  there, so it hides no effort given on a copy.
   `_known` in `app/adaptation/reads.py` is the one place that reads it, for the weekly
   rules and for the page of the workout.
 - **What the page of a workout says** (`effort_holds_a_level`, beside it; 4.1, 16). The
@@ -18044,17 +18106,20 @@ Intervals.icu (of the athlete or of an activity), the ids of an activity's copie
 the athlete's name or time zone, the heart-rate weighting, sleep, HRV and resting
 heart rate. Since 2026-12-29 also what the athlete said of a workout: the effort, how it felt
 and the reasons, and whether a workout is asked about (`GET /activities/{id}/check-in` and the
-Calendar's `check_in`, 16): a test names the fields. The conditions of a workout, its
-temperature, its mean altitude and its marks (`conditions` of the detail, 16), are given by none
-either, and a test of their own holds it. One thing of an answer is told, since pull
-request 2 of the check-in and accepted by the athlete with its plan: `get_adaptation_report`
-gives a key session's outcome as stored, and `rated_hard` says that its effort was rated 9 or
-10, without saying which (13.2). `GET /coach` says so. The tool does not send `what_counts` nor an
-outcome's sentence. No tool's schema or description changed for it, nor the prompt, which
-does not say what the code means (R702). A test on made-up rows that hold a stream, a position, a raw payload,
-ids of Intervals.icu, the athlete's name, a weighting and a resting heart rate, and
-a week generated with a brief that gives a reason, holds that none of them is in
-any result. `get_activity` leaves out
+Calendar's `check_in`, 16): a test names the fields. Nor, since step F2, what they took during
+it, how their gut felt, or the grams an hour that makes (10.7): `test_fuel_log.py` in
+`backend/tests/chat/tools` names the fields, and holds that `get_planned_session` and
+`get_activity` answer a paired workout exactly as they did before anything was logged. The
+conditions of a workout, its temperature, its mean altitude and its marks (`conditions` of the
+detail, 16), are given by none either, and a test of their own holds it. One
+thing of an answer is told, since pull request 2 of the check-in and accepted by the athlete
+with its plan: `get_adaptation_report` gives a key session's outcome as stored, and
+`rated_hard` says that its effort was rated 9 or 10, without saying which (13.2). `GET /coach`
+says so. The tool does not send `what_counts` nor an outcome's sentence. No tool's schema or
+description changed for it, nor the prompt, which does not say what the code means (R702). A
+test on made-up rows that hold a stream, a position, a raw payload, ids of Intervals.icu, the
+athlete's name, a weighting and a resting heart rate, and a week generated with a brief that
+gives a reason, holds that none of them is in any result. `get_activity` leaves out
 the resting heart rate a heart-rate load of ours used, since the coach does not read
 resting heart rate yet (a ruling of step C1, after the athlete's decision of
 2026-12-08 on what the coach reads). Nor does any tool return the methodology file's
@@ -19645,7 +19710,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went and, since step F2, what they took during it: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19671,8 +19736,8 @@ or `to_come`, the day against `today` in the athlete's time zone (4.1).
 Since 2026-12-29 each activity of `GET /calendar` has `check_in`, last among its fields:
 `asked` for a workout the athlete is asked about and has not answered, `given` for one with
 an answer, else null, as for a copy set aside (4.1; `GET /activities/{id}/check-in`, below).
-It never says what was answered. One query more a period, and none when no activity of it
-counts.
+A workout with only what was taken logged has no answer. It never says what was answered.
+One query more a period, and none when no activity of it counts.
 
 **`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
 and both included, for a period of at most 92 days. The answer is always whole
@@ -19947,9 +20012,11 @@ The rounding is the route's, and comes last. The flagged stretches it reads are 
 No tool of the coach reads this route or names a field of it (15.3), which a test holds.
 
 **`GET`, `PUT` and `DELETE /activities/{id}/check-in`** (pull request 1 of the check-in,
-2026-12-29; 4.1, 6) read, keep and remove how the athlete said a workout went. The three
-stand apart from the detail, which a tool of the coach reads. All three answer the check-in
-as it stands, and are held to the session's athlete:
+2026-12-29; 4.1, 6) read, keep and remove how the athlete said a workout went and, since step
+F2 of the same day, what they took during it (10.7). An answer, below, is an effort or a feel:
+what was taken alone is none, and changes no `state`. The three stand apart from the detail,
+which a tool of the coach reads. All three answer the check-in as it stands, and are held to
+the session's athlete:
 
 - `state`: `asked`, a bike, run or swim workout of the athlete's today or the six days before
   with no answer; `given`; `none`, no answer and not asked about, which takes one all the
@@ -19960,26 +20027,40 @@ as it stands, and are held to the session's athlete:
   towards the next level." when the effort holds a level, as the weekly rules read it now
   (`effort_holds_a_level`, 13.2), else "Kept with this workout. It changes nothing in your
   plan."
-- `groups`: the groups of questions the form draws, in order. One for now, `rating`.
+- `groups`: the groups of questions the form draws, in order: `rating` and, since step F2,
+  `fuel`.
 - `rating`: `effort_min` and `effort_max`, 1 and 10; `feels` and `reasons`, the codes offered,
   in order; `reason_after`, the feels after which the form asks why; `reason_at_once`, true
   when the session the workout carried out was done in part, by the match of 13.1 as the
   activity's page reads it; and `answer`, null without one and for a copy, else `effort` and
   `feel`, either of them null, and `reasons`, in the order offered.
-- `answered_at`: when the answer was last changed, in UTC; null without one.
+- `fuel` (step F2): `carbs_min` and `carbs_max`, 0 and 2000, `gut_min` and `gut_max`, 0 and 10;
+  `answer`, null while nothing of it is logged and for a copy, else `carbs_g` and `gut`, either
+  of them null; `taken_g_per_hour`, the carbohydrate over the activity's moving time (10.7),
+  null without either; and `target`, the `fuel` that `GET /plan/sessions/{id}` gives for the
+  planned session the workout carried out (below), null when it carried out none. The target is
+  given with nothing logged too.
+- `answered_at`: when the check-in was last changed, in UTC, what was taken included, since a
+  row has one time; null unless `given`.
 
-**`PUT`** takes the whole check-in, `{"rating": {"effort", "feel", "reasons"}}`: what is not
-sent is none, a reason sent twice is that reason once, and the reasons are kept whatever the
-feel. An unknown field, an effort that is no whole number, or a feel or a reason that is none
-of the offered is the framework's own 422, which comes before the rest and here leaves out
-the value that was sent. Then the refusals, in this order, each having written nothing:
+**`PUT`** takes the whole check-in, `{"rating": {"effort", "feel", "reasons"}, "fuel":
+{"carbs_g", "gut"}}`: what is not sent is none, a whole group included, so a rating sent alone
+clears what was logged (R760). A reason sent twice is that reason once, and the reasons are kept
+whatever the feel. They belong to a rating: sent beside what was taken with neither an effort nor
+a feel, they are stored empty and not refused. An unknown field, an effort or a gut that is no
+whole number, a carbohydrate that is no number, or a feel or a reason that is none of the offered
+is the framework's own 422, which comes before the rest and here leaves out the value that was
+sent. A carbohydrate may be any number there, so that a fraction of a gram is refused in a
+sentence. Then the refusals, in this order, each having written nothing:
 
 | Refused | Status | Sentence |
 |---|---|---|
 | Never stored, marked deleted or another athlete's | 404 | The detail's: "No such activity. It may be gone from Intervals.icu" |
 | A copy set aside | 409 | "This recording is set aside. Answer on the one that counts" |
 | An effort out of its bounds | 422 | "The effort is a whole number from 1 to 10" |
-| Neither an effort nor a feel | 422 | "Answer the effort or how it felt" |
+| A carbohydrate that is not whole, or out of its bounds | 422 | "The carbohydrate taken is a whole number of grams from 0 to 2000" |
+| A gut out of its bounds | 422 | "How your gut felt is a whole number from 0 to 10" |
+| Neither an effort, a feel, a carbohydrate nor a gut; reasons alone are nothing | 422 | "Answer the effort or how it felt, or log what you took" (until step F2, "Answer the effort or how it felt") |
 
 `GET` refuses only by the first, and `DELETE` by the first two. The sentence of a copy keeps
 its full stop on the page (`not_asked`) and loses it in the refusal. No refusal holds a value
@@ -19987,16 +20068,21 @@ of an answer.
 
 **A workout has one answer, whichever of its recordings counts.** An answer belongs to the
 recording it was given on. The one that counts reads its own, else the newest given on
-another recording of the same workout that is not marked deleted. A save writes it on the one
-that counts and removes what was given on the others, and a removal removes them all.
+another recording of the same workout that is not marked deleted. What was taken is chosen the
+same way and apart: the recording's own row when it holds any of it, else the newest that does,
+so neither choice hides the other. A save writes both on the one that counts and removes what
+was given on the others, and a removal removes them all, what was taken included and also when
+that is all there is (R762).
 
 A save writes the row only where it differs, so the same answer twice writes nothing and
 leaves `answered_at`; removing what is not there changes nothing. So both are safe to send
 twice. Both take the athlete's lock and never the sync's, so a running sync refuses neither,
 and nothing is rebuilt: no load reads an answer, and the weekly rules read its effort when they
-are worked out (13.2). A test counts the statements
-of each route, and holds that a read writes nothing, a first save inserts one row and the
-same save again writes none. No tool of the coach reads these routes (15.3).
+are worked out (13.2). Since step F2 the check-in reads a little more: the moving time, only
+with a carbohydrate logged; the planned session, only when the workout carried one out; and
+its brick's legs, only for a leg. A test counts the statements of each route, and holds that a
+read writes nothing, a first save inserts one row and the same save again writes none. No tool
+of the coach reads these routes (15.3).
 
 **`PUT /activities/{id}/conditions`** (pull request 2 of the heat and altitude log, 2026-12-29;
 4.1, 6) keeps what the athlete says of a workout's conditions, `{"hot", "at_altitude",
@@ -21283,7 +21369,9 @@ during the session, worked out when read (10.7) and never null, for a skipped se
 - `by_brick`, true when all the legs of its brick chose it together, and always false for
   a swim.
 
-It carries no sentence: the page words it (4.1).
+It carries no sentence: the page words it (4.1). Since step F2 the check-in of the activity
+that carried the session out gives the same object as its `fuel.target` (above). What was taken
+is there alone and never here.
 
 **The commands** (12.1, "Commands as built"), built in step 11 of stage 3. Both
 routes are behind the login, and a request without a session is refused with 401
@@ -30458,12 +30546,38 @@ All passed. The whole backend suite was left to CI on the pull request. The chec
 the two sentences in the mock, on a key ride of 3 h, at phone width in English and at a wide
 screen in Portuguese and Spanish.
 
-**Not done:**
+**Not done in step F1:**
 
-- **Step F2, the log**: what was taken and how the gut felt, as columns on the check-in's
-  table and one group of its form, so it waits for the check-in.
 - The target on the Calendar's card, on Planning's rows or in a published event (10.7).
 - The athlete has not read the Portuguese of the part, and Spanish has no reader (R663).
+
+**Step F2, the log.** Built on 2026-12-29 on `fuel/log`: what was taken and how the gut felt,
+as two columns of the check-in's table (migration 0049, 6), with their rules
+(`app/athlete/check_in.py`), the grams an hour (`taken_an_hour` in `app/planner/fuel.py`, 10.7)
+and the group `fuel` of the check-in's three routes (`app/api/check_in.py`, 16), which gives the
+target of the planned session the workout carried out. On the frontend, the group "What you took"
+of the form (`src/pages/calendar/FuelTaken.tsx`, 4.1), what was taken said on the page of the
+activity and on that of the planned session, the words in the three languages, and scenes of the
+mock. No dependency, nothing published or written to Intervals.icu, and no tool of the coach
+gains a field, which tests hold (15.3). Every value in a test, an example or the mock is
+invented. Risks R759 to R765, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+- **Rulings of the checker**, which the athlete has not reviewed. What was taken is no answer to
+  how the workout went, so a session logged and not rated is still asked about (R761). It is
+  chosen among the copies of a workout apart from the rating (16). Removing the answer removes
+  it too, and the page says so (R762). A reason belongs to a rating, and is dropped without one.
+  And the downgrade of the migration deletes the rows that hold only what was taken (6).
+- **Checked** by the writers and then by the checker. On the backend: lint, the format check and
+  the type check; the tests of the files changed and of what reads the check-in (the Calendar,
+  the match, the weekly rules, the report, the coach's tools, the words, the examples and the
+  migrations); and the changed test files once more with no database. On the frontend: lint, the
+  format check, the type check, the build and the whole suite. The screens were looked at in the
+  mock at two widths, in English and Portuguese, and one of them in Spanish. The whole backend
+  suite runs only in CI, on the pull request.
+- **Not done.** The athlete has not accepted the fuelling numbers, which step F2 does not change
+  (R656), and has not read the Portuguese or the Spanish of the new words (R764). Whether the
+  coach reads a target or a log, pick F5 of the plan, is still open: until the athlete decides,
+  it reads neither.
 
 ### The check-in after a workout
 

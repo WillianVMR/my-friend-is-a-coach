@@ -416,6 +416,54 @@ def test_an_answer_given_on_a_copy_set_aside_is_the_workouts(
     assert [one.outcome for one in short.run] == ["done", "done"]
 
 
+def took(engine: Engine, activity_id: uuid.UUID) -> None:
+    """A row of what was taken alone, with no word on how it went."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            ActivityCheckIn(
+                activity_id=activity_id,
+                carbs_g=80,
+                gut=9,
+                answered_at=datetime(2027, 1, 18, 12, 0, tzinfo=UTC),
+            )
+        )
+
+
+def test_what_was_taken_alone_changes_nothing_of_the_rules(
+    engine: Engine, athlete: Athlete
+) -> None:
+    _, second = two_intervals(engine, athlete)
+    before = read(engine, athlete)
+
+    took(engine, second)
+
+    assert read(engine, athlete) == before
+    (short,) = before.templates
+    assert ([one.outcome for one in short.run], short.after) == (["done", "done"], 2)
+
+
+def test_what_was_taken_alone_hides_no_effort_given_on_a_copy(
+    engine: Engine, athlete: Athlete
+) -> None:
+    _, second = two_intervals(engine, athlete)
+    rated, another = (ridden(engine, athlete, date(2027, 1, 12)) for _ in range(2))
+    group = uuid.uuid7()
+    with Session(engine) as session, session.begin():
+        session.get_one(Activity, second).dedup_group_id = group
+        for one in (rated, another):
+            copy = session.get_one(Activity, one)
+            copy.dedup_group_id, copy.is_canonical = group, False
+    said(engine, rated, 9)
+    before = read(engine, athlete)
+
+    # On another copy, logged later than the effort, and then on the one that counts.
+    for one in (another, second):
+        took(engine, one)
+        assert read(engine, athlete) == before
+    (short,) = before.templates
+    assert [one.outcome for one in short.run] == ["done", "rated_hard"]
+
+
 def test_no_answer_is_read_when_no_session_is_measured(engine: Engine, athlete: Athlete) -> None:
     # One missed, one done in part, rated 10: neither counts whatever was said of it.
     a_week(

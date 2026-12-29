@@ -6,6 +6,7 @@ import type {
   SessionDone,
   SessionWork,
 } from '../api/types'
+import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { planSessionExample, planSessionRunExample } from '../test/examples'
@@ -39,6 +40,8 @@ function answering(fields: Partial<SessionDone>) {
   stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
+    // The page reads what was taken during the activity that carried it out.
+    ...checkInRoute(DONE.activity_id),
     [SESSION]: () => Response.json(body),
   })
 }
@@ -63,6 +66,7 @@ describe('the work of a key session, on its page', () => {
     stubBackend({
       [ME]: loggedIn,
       ...coachOffRoutes,
+      ...checkInRoute(DONE.activity_id),
       [SESSION]: () => Response.json(planSessionExample),
     })
 
@@ -160,6 +164,7 @@ describe('the work of a key session, on its page', () => {
       ...coachOffRoutes,
       [`GET /api/v1/plan/sessions/${planSessionRunExample.id}`]: () =>
         Response.json(planSessionRunExample),
+      ...checkInRoute(planSessionRunExample.done!.activity_id),
     })
 
     renderApp(`/calendar/planned/${planSessionRunExample.id}`)

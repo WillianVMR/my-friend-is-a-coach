@@ -4,14 +4,23 @@ import { formatWhole } from '../../format'
 import type { WordsOf } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
+import { TakenDuring } from './FuelTaken'
 import { fuelWords } from './fuelWords'
 
 /**
  * How much carbohydrate to take during a planned session (step F1). Every
  * number is the server's, and its kind and flags alone choose what is said:
- * nothing here is worked out or compared (decisions D1 and D2).
+ * nothing here is worked out or compared (decisions D1 and D2). Under it stands
+ * what was taken, when the activity that carried the session out says it.
  */
-export function Fuel({ fuel }: { fuel: FuelSaid }) {
+export function Fuel({
+  fuel,
+  doneBy,
+}: {
+  fuel: FuelSaid
+  /** The id of that activity, by the server's match. Null when none did. */
+  doneBy: string | null
+}) {
   const words = useWords(fuelWords)
   const id = useId()
 
@@ -26,6 +35,7 @@ export function Fuel({ fuel }: { fuel: FuelSaid }) {
         </p>
       ))}
       <p className={styles.note}>{words.guidance}</p>
+      {doneBy !== null && <TakenDuring activityId={doneBy} />}
     </section>
   )
 }

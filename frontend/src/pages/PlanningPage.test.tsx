@@ -19,6 +19,7 @@ import {
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
 import { noReportRoutes } from '../test/report'
+import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
@@ -406,6 +407,7 @@ describe('the week', () => {
         id,
         title: 'Long intervals',
       }),
+      ...checkInRoute(planSessionExample.done!.activity_id),
     })
 
     await user.click(

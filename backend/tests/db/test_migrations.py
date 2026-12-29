@@ -2760,3 +2760,60 @@ def test_downgrade_from_0048_drops_the_columns_and_what_the_athlete_said(
     with engine.connect() as connection:
         said = connection.execute(text("select count(*) from activity_conditions")).scalar_one()
     assert said == 0
+
+
+# --- what was taken, beside a check-in ---------------------------------------------------------
+
+BEFORE_FUEL, FUEL = "0048", "0049"
+
+
+def test_what_was_taken_arrives_empty_and_the_downgrade_keeps_the_ratings_alone(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_FUEL)
+    _store_activities_at_0009(engine)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into activity_check_in (activity_id, effort, feel, reasons, answered_at) "
+                "select id, 6, 'good', '{heat}', '2026-11-21 18:00+00' from activity"
+            )
+        )
+
+    def answers() -> list[dict[str, object]]:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text("select * from activity_check_in order by activity_id")
+            ).mappings()
+            return [dict(row) for row in rows]
+
+    before = answers()
+    assert len(before) == 5
+
+    command.upgrade(alembic_config(migrated_database), FUEL)
+
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("activity_check_in")
+    }
+    assert columns["carbs_g"] == columns["gut"] == ("SMALLINT", True)
+    assert answers() == [one | {"carbs_g": None, "gut": None} for one in before]
+
+    with engine.begin() as connection:
+        connection.execute(text("update activity_check_in set carbs_g = 80, gut = 2"))
+        # One is then of what was taken alone, one of an effort alone and one of a feel alone.
+        for one, effort, feel in (
+            (before[0], None, None),
+            (before[1], 6, None),
+            (before[2], None, "good"),
+        ):
+            connection.execute(
+                text(
+                    "update activity_check_in set effort = :effort, feel = :feel "
+                    "where activity_id = :id"
+                ),
+                {"id": one["activity_id"], "effort": effort, "feel": feel},
+            )
+    command.downgrade(alembic_config(migrated_database), BEFORE_FUEL)
+
+    assert answers() == [before[1] | {"feel": None}, before[2] | {"effort": None}, *before[3:]]

@@ -1,0 +1,54 @@
+/* What was taken during a workout: the form's two fields, and what is said back. */
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem 1.25rem;
+}
+
+.field {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 20rem;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  /* Tall enough for a thumb. */
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.hint {
+  margin: 0.375rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.line {
+  max-width: 40rem;
+  margin: 0;
+}
+
+/* Under the fields of the form. */
+.under {
+  margin-top: 0.875rem;
+}
+
+/* On the page of a planned session, under what the target rests on. */
+.during {
+  max-width: 40rem;
+  margin: 1rem 0 0;
+}
