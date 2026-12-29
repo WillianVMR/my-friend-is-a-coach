@@ -6,8 +6,11 @@ times and positions and gives the line on the points of the activity's charts. T
 
 1. **A fix** is a sample's position whose latitude is from -90 to 90 and whose longitude is
    from -180 to 180. One beyond them, or with a half that is no finite number, cannot be,
-   and is a sample with no fix. Which half is the latitude is the caller's to say, always:
-   nothing here assumes it.
+   and is a sample with no fix; so is one with a half missing. So too is a position that is
+   exactly 0 and 0, -0.0 included: a device or the service may write it where it had no fix,
+   it is a point in the open sea, and one such pair would stretch the whole shape. That is a
+   default the athlete has not reviewed (R801). One half of 0 beside another number is a fix.
+   Which half is the latitude is the caller's to say, always: nothing here assumes it.
 2. **Fewer than two fixes** are no shape, and the answer is None. So is a recording whose
    fixes are all on samples with no place on the clock (`app.adaptation.thinned`, rule 4).
 3. **The plane** has its corner at the lowest latitude and the lowest longitude among the
@@ -31,7 +34,7 @@ times and positions and gives the line on the points of the activity's charts. T
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from app.adaptation.thinned import POINTS, thin
 from app.planner.targets import nearest_whole
@@ -41,6 +44,8 @@ EARTH_RADIUS_M = 6_371_008.8
 
 # Which half of a position is the latitude.
 PositionOrder = Literal["latitude_first", "longitude_first"]
+# A sample's position as it came: None without one, and a half that is missing as None too.
+type Halves = tuple[float | None, float | None] | None
 
 
 @dataclass(frozen=True)
@@ -63,15 +68,18 @@ class RouteShape:
 
 def route_shape(
     time: Sequence[float],
-    positions: Sequence[tuple[float, float] | None],
+    positions: Sequence[Halves],
     *,
     order: PositionOrder,
     points: int = POINTS,
 ) -> RouteShape | None:
     """The route as at most `points` places on a plane, None when there is no line to draw.
 
-    Raises a ValueError for positions that are not as many as the times.
+    Raises a ValueError for an order that is neither of the two, for positions that are not as
+    many as the times, and, where there are two fixes to thin, for `points` below 1.
     """
+    if order not in get_args(PositionOrder):
+        raise ValueError("a position's latitude is its first half or its second")
     if len(positions) != len(time):
         raise ValueError("an activity has as many positions as times")
 
@@ -121,11 +129,14 @@ def route_shape(
     )
 
 
-def _fix(position: tuple[float, float] | None, order: PositionOrder) -> tuple[float, float] | None:
+def _fix(position: Halves, order: PositionOrder) -> tuple[float, float] | None:
     """A sample's latitude and longitude, None when it has no fix (rule 1)."""
     if position is None:
         return None
     first, second = position
+    # -0.0 is 0 too.
+    if first is None or second is None or (first == 0 and second == 0):
+        return None
     latitude, longitude = (first, second) if order == "latitude_first" else (second, first)
     # Neither comparison holds for NaN or for an infinite half.
     if abs(latitude) <= 90 and abs(longitude) <= 180:

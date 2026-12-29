@@ -22,7 +22,7 @@ from hypothesis import strategies as st
 from app.adaptation.route_shape import RouteShape, route_shape
 from app.adaptation.thinned import POINTS, thin
 
-Position = tuple[float, float] | None
+Position = tuple[float | None, float | None] | None
 
 
 def swapped(positions: list[Position]) -> list[Position]:
@@ -66,6 +66,11 @@ def test_the_order_has_no_default() -> None:
         route_shape(FOUR_SECONDS, SMALL)  # type: ignore[call-arg]
 
 
+def test_an_order_that_is_neither_is_refused() -> None:
+    with pytest.raises(ValueError, match="its first half or its second"):
+        route_shape(FOUR_SECONDS, SMALL, order="latitude")  # type: ignore[arg-type]
+
+
 def test_a_route_south_and_west_of_zero_is_0_or_more() -> None:
     # The corner is (-0.003, -0.002): 0.002 to the north, 0.001 to the east.
     shape = route_shape([0.0, 1.0], [(-0.003, -0.001), (-0.001, -0.002)], order="latitude_first")
@@ -97,7 +102,7 @@ def test_a_route_that_does_not_move_is_a_place_at_the_corner() -> None:
 def test_holes_at_the_start_inside_and_at_the_end() -> None:
     shape = route_shape(
         [0.0, 1.0, 2.0, 3.0, 4.0],
-        [None, (0.0, 0.0), None, (0.001, 0.002), None],
+        [None, (0.0, 0.001), None, (0.001, 0.003), None],
         order="latitude_first",
     )
     assert shape is not None
@@ -121,12 +126,21 @@ CANNOT_BE = [
     (0.0, math.nan),
     (math.inf, 0.0),
     (0.0, -math.inf),
+    # A half that is missing.
+    (None, 0.001),
+    (0.001, None),
+    (None, None),
+    # Both halves 0: what a device writes with no fix.
+    (0.0, 0.0),
+    (-0.0, 0.0),
+    (0.0, -0.0),
+    (0, 0),
 ]
 
 
 @pytest.mark.parametrize("fault", CANNOT_BE)
 def test_a_fix_that_cannot_be_is_an_empty_sample(fault: Position) -> None:
-    around: list[Position] = [(0.0, 0.0), None, (0.001, 0.002)]
+    around: list[Position] = [(0.0, 0.001), None, (0.001, 0.003)]
     time = [0.0, 1.0, 2.0]
     with_fault: list[Position] = [around[0], fault, around[2]]
     shape = route_shape(time, with_fault, order="latitude_first")
@@ -137,6 +151,20 @@ def test_a_fix_that_cannot_be_is_an_empty_sample(fault: Position) -> None:
     assert route_shape(time, [None, fault, around[2]], order="latitude_first") is None
 
 
+@pytest.mark.parametrize("nothing", [(0.0, 0.0), (-0.0, -0.0)])
+def test_a_route_of_nothing_but_0_and_0_is_no_shape(nothing: Position) -> None:
+    assert route_shape(FOUR_SECONDS, [nothing] * 4, order="latitude_first") is None
+
+
+def test_0_beside_another_number_is_a_fix() -> None:
+    # The corner is (0, 0), which no sample has: the first is 0.002 to the east of it and the
+    # second 0.001 to the north.
+    shape = route_shape([0.0, 1.0], [(0.0, 0.002), (0.001, 0.0)], order="latitude_first")
+    assert shape is not None
+    assert shape.east_m == (222, 0)
+    assert shape.north_m == (0, 111)
+
+
 def test_a_longitude_beyond_90_is_a_fix_and_a_latitude_there_is_not() -> None:
     positions: list[Position] = [(0.0, 100.0), (0.001, 100.0)]
     assert route_shape([0.0, 1.0], positions, order="latitude_first") is not None
@@ -145,12 +173,12 @@ def test_a_longitude_beyond_90_is_a_fix_and_a_latitude_there_is_not() -> None:
 
 @pytest.mark.parametrize("time", [[math.nan, math.nan], [-2.0, -1.0]])
 def test_fixes_with_no_place_on_the_clock_are_no_shape(time: list[float]) -> None:
-    assert route_shape(time, [(0.0, 0.0), (0.001, 0.0)], order="latitude_first") is None
+    assert route_shape(time, [(0.0, 0.001), (0.001, 0.001)], order="latitude_first") is None
 
 
 # The points (rule 4).
 
-STAIRS: list[Position] = [(index * 0.001, 0.0) for index in range(5)]
+STAIRS: list[Position] = [(index * 0.001, 0.001) for index in range(5)]
 
 
 def test_uneven_steps_and_a_pause() -> None:
@@ -186,7 +214,7 @@ def test_more_samples_than_points() -> None:
     # the last the sample 600 alone. A sample is 0.0001 degrees, 11.119508 m, after the one
     # before: 1, 201, 599 and 600 of them are 11.12, 2,235.02, 6,660.59 and 6,671.70 m.
     time = [float(second) for second in range(601)]
-    shape = route_shape(time, [(one * 0.0001, 0.0) for one in time], order="latitude_first")
+    shape = route_shape(time, [(one * 0.0001, 0.001) for one in time], order="latitude_first")
     assert shape is not None
     assert shape.point_seconds == 2
     assert len(shape.north_m) == 301
@@ -197,7 +225,7 @@ def test_more_samples_than_points() -> None:
 def test_a_points_east_and_north_are_of_the_same_sample() -> None:
     # Each fix is as far east as north, so a point that mixed two samples would show it. The
     # time goes back once, and some samples have half a fix, which is none.
-    fixes: list[Position] = [(index * 0.001, index * 0.001) for index in range(12)]
+    fixes: list[Position] = [(index * 0.001, index * 0.001) for index in range(1, 13)]
     fixes[3] = (0.003, math.nan)
     fixes[6] = (math.nan, 0.006)
     fixes[9] = None
@@ -243,6 +271,11 @@ def test_positions_that_are_not_as_many_as_the_times_are_refused(count: int) -> 
         route_shape([0.0, 1.0], positions, order="latitude_first")
 
 
+def test_fewer_points_than_one_are_refused() -> None:
+    with pytest.raises(ValueError, match="at least one point"):
+        route_shape(FOUR_SECONDS, SMALL, order="latitude_first", points=0)
+
+
 def test_the_answer_holds_no_field_that_says_where_it_is() -> None:
     assert [field.name for field in dataclasses.fields(RouteShape)] == [
         "point_seconds",
@@ -256,9 +289,10 @@ def test_the_answer_holds_no_field_that_says_where_it_is() -> None:
     ]
 
 
-# Properties. A coordinate is a whole number of thousandths of a degree from -20 to 20, so
-# the metres to the north are whole multiples of 111.195 m, none of them within a centimetre
-# of a half: the noise of an addition of floats cannot move one.
+# Properties. A latitude is a whole number of thousandths of a degree from -20 to 20, so the
+# metres to the north are whole multiples of 111.195 m, none of them within a centimetre of a
+# half: the noise of an addition of floats cannot move one. A longitude is as many and a half,
+# so that it is never 0 and no fix of the grid is exactly 0 and 0, which is none.
 
 THOUSANDTHS = st.integers(-20, 20)
 FIXES = st.tuples(THOUSANDTHS, THOUSANDTHS)
@@ -279,7 +313,9 @@ def routes(draw: st.DrawFn) -> tuple[list[float], Grid]:
 
 def in_degrees(grid: Grid, *, north: int = 0) -> list[Position]:
     """The fixes with the latitude first, moved north by so many thousandths."""
-    return [None if one is None else ((one[0] + north) / 1000, one[1] / 1000) for one in grid]
+    return [
+        None if one is None else ((one[0] + north) / 1000, (one[1] + 0.5) / 1000) for one in grid
+    ]
 
 
 @given(routes(), POINT_COUNTS)
