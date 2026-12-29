@@ -34,6 +34,8 @@ _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _DIGITS = re.compile(r"\d+")
 # What stands between the texts of a list the application puts in a sentence.
 _JOINT = "; "
+# What a text folded in a YAML file ends in.
+_LINE_BREAK = "\n"
 
 
 @dataclass(frozen=True)
@@ -78,9 +80,23 @@ class Catalogs:
         A text no entry knows and that ends in no full stop is looked for once more with
         one: a sentence is one entry, and the application drops its last stop where the
         screen adds it. Its wording then goes without its last stop too.
+
+        Line breaks at the end of a text are no part of what is looked for, and stand at
+        the end of its wording: a text folded in a YAML file ends in one, and an entry
+        may not.
         """
         if language == DEFAULT:
             return text
+        said = text.rstrip(_LINE_BREAK)
+        return self._worded(said, language) + text[len(said) :]
+
+    def knows(self, text: str) -> bool:
+        """Whether an English text has its translations: whether `worded` would find them."""
+        said = text.rstrip(_LINE_BREAK)
+        return self._found(said) is not None or self._found_with_a_stop(said) is not None
+
+    def _worded(self, text: str, language: Language) -> str:
+        """`worded`, of a text with no line break at its end."""
         found = self._found(text)
         if found is not None:
             return self._said(*found, language)
@@ -88,10 +104,6 @@ class Catalogs:
         if closed is not None:
             return self._said(*closed, language).removesuffix(".")
         return text
-
-    def knows(self, text: str) -> bool:
-        """Whether an English text has its translations: whether `worded` would find them."""
-        return self._found(text) is not None or self._found_with_a_stop(text) is not None
 
     def _found(self, text: str) -> tuple[Entry, dict[str, str]] | None:
         """The entry a text is, with no values, or else the template it fits, and its values."""
