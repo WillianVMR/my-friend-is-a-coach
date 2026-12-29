@@ -29602,6 +29602,12 @@ whole-suite run.
 - **Not run and not seen:** nothing on the server, no real recording, and no real-call check of
   the coach, since no tool of the coach changed. `CLAUDE.md` is not changed by this step.
 
+`main` moved after the pull request was opened, and was merged in at `3bc4d100` (pull requests
+135, 136 and 139: the check-in, the strength log and step 9 of the languages), with one
+conflict, the Activities row of the routes' table in 16, kept on both sides. The same checks
+were run again on the merged head `905b786d`, after which only this paragraph changed. All
+passed.
+
 **Planned and not built:** P4, a line of the route. It
 waits for the athlete's decision on positions, which are not stored, to be recorded as
 decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
