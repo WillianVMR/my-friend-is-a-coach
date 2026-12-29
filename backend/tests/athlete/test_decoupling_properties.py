@@ -1,7 +1,7 @@
 """Properties of the decoupling of a steady ride. Every recording is drawn."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import accumulate
 
 from hypothesis import given
@@ -62,6 +62,35 @@ def test_any_recording_has_an_answer_and_the_same_one_twice(one: Recording, limi
     else:
         assert math.isfinite(first.decoupling_percent)
         assert first.starts_at < first.ends_at
+
+
+@given(recordings(), LIMITS)
+def test_a_cool_down_of_nothing_answers_what_none_said_does(one: Recording, limits: Limits) -> None:
+    found = assess(one.time, one.power, one.heart_rate, flagged=one.flagged, limits=limits)
+    of_nothing = replace(limits, cool_down_seconds=0)
+
+    assert found == assess(
+        one.time, one.power, one.heart_rate, flagged=one.flagged, limits=of_nothing
+    )
+
+
+@given(recordings(), LIMITS, st.integers(1, 1000))
+def test_a_cool_down_is_the_recording_stopped_that_much_earlier(
+    one: Recording, limits: Limits, cool_down: int
+) -> None:
+    """At one sample a second, so that a sample left off the end is a second."""
+    time = [float(second) for second in range(len(one.time))]
+    left = max(len(time) - cool_down, 0)
+
+    assert assess(
+        time,
+        one.power,
+        one.heart_rate,
+        flagged=one.flagged,
+        limits=replace(limits, cool_down_seconds=cool_down),
+    ) == assess(
+        time[:left], one.power[:left], one.heart_rate[:left], flagged=one.flagged, limits=limits
+    )
 
 
 WATTS = st.integers(1, 2000).map(float) | st.integers(10, 20000).map(lambda tenths: tenths / 10)
