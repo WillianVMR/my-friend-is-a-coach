@@ -23,7 +23,6 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
-from app.adaptation.ascents import MIN_LENGTH_M, Ascent
 from app.adaptation.inweek import (
     AGAIN,
     CHANGE_RULE,
@@ -260,6 +259,7 @@ def test_the_recordings_example_is_one_of_12_points() -> None:
         drawn["seconds"],
         drawn["distance_m"],
         drawn["altitude"],
+        drawn["gradient_percent"],
         *(drawn[part][of] for part in ("power", "heart_rate") for of in ("mean", "highest")),
     ]
     assert [len(one) for one in lists] == [12] * len(lists)
@@ -299,36 +299,31 @@ def test_the_recordings_example_has_the_work_its_own_points_hold() -> None:
     assert drawn["work"]["hr_rise_min_seconds"] == HR_RISE_MIN_SECONDS
 
 
-def test_the_recordings_example_has_a_climb_that_adds_up() -> None:
-    """Its numbers are the route's own rounding of one climb, and what it held is what the
-    example's points hold. A climb is at least 500 m long, which the twelve seconds and 92 m
-    of those points are too short for: its length and its gain are made up beside them."""
-    drawn = json.loads((_examples() / "activity-recording.json").read_text())
-    (row,) = drawn["climbs"]["climbs"]
-    span = range(row["starts_at"], row["ends_at"])
+def test_the_recordings_example_has_the_road_its_own_points_hold() -> None:
+    """Its gradients and its climb are the route's own of its points. A climb is at least
+    500 m long, so its made-up road is ridden faster than anyone could: 640 m in 11 s."""
+    example = json.loads((_examples() / "activity-recording.json").read_text())
+    stored = {
+        "time": [float(one) for one in example["seconds"]],
+        "distance": [float(one) for one in example["distance_m"]],
+        "altitude": [float(one) for one in example["altitude"]],
+        "heart_rate": [float(one) for one in example["heart_rate"]["mean"]],
+        "power": [math.nan if one is None else float(one) for one in example["power"]["mean"]],
+    }
+    flags = [(one["start_seconds"], one["end_seconds"]) for one in example["flags"]]
 
-    def held(channel: str) -> float:
-        read = [drawn[channel]["mean"][second] for second in span]
-        known = [float(one) for one in read if one is not None]
-        return sum(known) / len(known)
-
-    climb = Ascent(
-        start_m=0,
-        end_m=row["length_m"],
-        start_height=row["from_altitude_m"],
-        top_height=row["to_altitude_m"],
-        starts_at=row["starts_at"],
-        ends_at=row["ends_at"],
-        heart_rate=held("heart_rate"),
-        power=held("power"),
-        pace=None,
+    drawn = recording.drawn(stored, sport="bike", measured_power=True, indoor=False)
+    climbs = recording.recording_climbs(
+        stored, sport="bike", measured_power=True, indoor=False, flagged=flags
     )
-    flags = [(one["start_seconds"], one["end_seconds"]) for one in drawn["flags"]]
 
-    assert row == recording.climb_row(climb, flags).model_dump()
-    assert row["ends_at"] <= drawn["seconds"][-1]
-    assert row["length_m"] >= drawn["climbs"]["min_length_m"] == MIN_LENGTH_M
-    assert row["gradient_percent"] >= drawn["climbs"]["min_gradient_percent"]
+    assert drawn is not None
+    said = drawn.model_dump()
+    for name in ("seconds", "distance_m", "altitude", "gradient_percent", "gradient_window_m"):
+        assert example[name] == said[name]
+    assert climbs is not None
+    assert len(climbs.climbs) == 1
+    assert example["climbs"] == climbs.model_dump()
 
 
 def test_the_steady_works_example_says_what_its_halves_hold() -> None:
