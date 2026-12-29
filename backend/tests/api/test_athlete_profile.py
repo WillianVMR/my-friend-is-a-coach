@@ -521,12 +521,12 @@ def test_the_refusals_are_worded_as_they_leave(api: TestClient, athlete: Athlete
     high = api.put(PROFILE, json={**WHOLE, "altitude_from_m": 0}, headers=portuguese).json()
 
     assert hot["detail"] == (
-        "A temperatura a partir da qual um treino conta como no calor é um número inteiro de"
-        " -40 a 60"
+        "A temperatura a partir da qual um treino conta como treino no calor é um número"
+        " inteiro de -40 a 60"
     )
     assert high["detail"] == (
-        "A altitude a partir da qual um treino conta como em altitude é um número inteiro de"
-        " 1 a 9000"
+        "A altitude a partir da qual um treino conta como treino em altitude é um número"
+        " inteiro de 1 a 9000"
     )
 
 
