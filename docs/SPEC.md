@@ -6229,6 +6229,15 @@ source gives.
 - Nothing in the application judges it or acts on it. The tries go on after it, since a yes
   can stop being true (R445).
 
+**Taken as yes before the rule was met, 2026-12-29.** On the athlete's word of that day the
+verdict is yes, so that what waited for it goes on: the fetch that runs by itself (7.8).
+Settings then said the server had been let in on 5 of 6 tries: let in on 23, 25, 26, 27 and
+29 December, too many requests on 24 December, and no refusal. The rule above was not met.
+It stays the rule that was picked, and no other replaced it. What the early yes costs: by
+the reports above refusals came back elsewhere after a week or so, so whatever is built on
+Garmin holds through a day on which the server is refused or limited. Such a day loses
+nothing and erases nothing, and Garmin is asked again at the next day's turn.
+
 **On a no** a script on the athlete's own Mac fetches instead (pick 7 of the plan of
 2026-12-22); it is not built. No refusal is worked around: no other server in between, and
 no imitation of Garmin's application or client.
