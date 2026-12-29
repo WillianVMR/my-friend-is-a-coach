@@ -30739,8 +30739,8 @@ It has four pull requests:
   for its rating, and with it the coach's tool that reads the report says so.
 - **3.** The rating from Intervals.icu, in two halves. The first is the check the athlete runs,
   counts only (`app.ingestion.rating_check`). The second is the two columns, the sync and the
-  page, and it waits for the check's counts. It no longer waits for the verdict on Garmin's
-  door: the athlete took that wait away on 2026-12-29.
+  page, and it waits for the athlete's decision on the counts of 2026-12-29. It no longer waits
+  for the verdict on Garmin's door: the athlete took that wait away on 2026-12-29.
 - **4.** The coach. It waits for the athlete's yes and for the paid real-call check (15.5).
 
 **Pull request 1, the check-in recorded.** Built on 2026-12-29 on `check-in/record`: the table
@@ -30817,9 +30817,8 @@ in `docs/risks/check-in.md`. R603 is closed.
   changed but what a stored report may hold.
 
 **Pull request 3, first half, the check.** Built on 2026-12-29 on `check-in/rating-check`, with no
-migration and no dependency. The athlete has not run it yet. It is
-`backend/app/ingestion/rating_check.py`, run by a person from `backend/`, since it asks for real
-training:
+migration and no dependency. It is `backend/app/ingestion/rating_check.py`, run by a person from
+`backend/`, since it asks for real training:
 
 ```bash
 uv run python -m app.ingestion.rating_check --env-file PATH [--days 90]
@@ -30850,6 +30849,32 @@ What the counts decide:
 
 No count can settle which end of `feel` is the strongest. That stays **Verify** (R612). The risks
 of this half are R811 to R816, in `docs/risks/check-in.md`.
+
+**What the check found.** The athlete ran it on 2026-12-29, over 90 days. It read 89 records, none
+without data, and every one names both `icu_rpe` and `feel`. One record carries a value, and it
+carries both: a run from GARMIN_CONNECT, in the newest 30 days. By service that is 1 of 56 from
+GARMIN_CONNECT and 0 of 33 from ZWIFT. The one value of each field is whole and in range. Of the
+other names, `session_rpe` has a value on 1 record, and `perceived_exertion`,
+`average_feels_like`, `min_feels_like` and `max_feels_like` on none.
+
+What follows is the checker's reading, not the athlete's decision:
+
+- **Settled.** The list sends both fields, since every record names them: a record without a value
+  is empty at Intervals.icu, not left out of the list. A value, when there is one, has the form
+  assumed, on one sample of each field. A rating does not land under `perceived_exertion`.
+- **Not settled.** Whether a rating given on the watch reaches Intervals.icu: a record's service
+  says where the workout came from, not where its rating was given, and a rating typed at
+  Intervals.icu looks the same. Whether the watch asks at all. The ends of the two ranges, and
+  which end of `feel` is the strongest: one value cannot show them, and they stay **Verify**
+  (R612).
+- **The other names.** `session_rpe` is taken to be Intervals.icu's own figure, worked out from the
+  effort and the workout's length (**Verify**). The second half would not read it. The three
+  `feels_like` names are weather, matched by their letters alone (R811).
+- **Where it stands.** The counts are none of the five cases cleanly, and nearest the first. The
+  checker proposes that the second half is not built on one rating in 89. That is the athlete's
+  call, and it was not made. If the athlete wants to rate on the watch, they turn on the watch's
+  evaluation, rate about a week of workouts there and nowhere else, and run the check again over 14
+  days. The second half is built as planned if Garmin's records then carry values.
 
 ---
 
@@ -31404,7 +31429,7 @@ here.
 | R609 | Whether the form asks why at once (`reason_at_once`) goes by the match of 13.1 when the page is read (pull request 1 of the check-in) | A session matched later, or a week generated again, changes whether the question is shown; reasons given under it are then dropped if the answer is changed with another feel than Poor or Weak | By design, as every verdict worked out when read. The answer stored is not changed by it |
 | R610 | The read of a check-in runs the matching for its activity, as the read of the activity already does (13.1, 16, pull request 1 of the check-in) | Opening the page makes that work twice, and each write once more | Open, small. The statements are counted by a test; nothing was timed on the server |
 | R611 | The Portuguese and Spanish of "How it went", of the card's link and of the server's four sentences were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the check-in) | Wrong or odd words once the languages are offered | Open. The terms are in `docs/glossary.md`. Both languages are offered since step 14 of the languages (17) |
-| R612 | Intervals.icu's own rating (`icu_rpe`, `feel`) is not read (17, pull request 1 of the check-in) | An athlete who rates a workout on the watch or there sees no answer here, and is asked again | Open until pull request 3. **Verify**: the range of `icu_rpe`, that `feel` runs from 1, the strongest, to 5, and that the athlete's workouts carry either. The check that counts them is `app.ingestion.rating_check` (17), and the athlete has not run it yet |
+| R612 | Intervals.icu's own rating (`icu_rpe`, `feel`) is not read (17, pull request 1 of the check-in) | An athlete who rates a workout on the watch or there sees no answer here, and is asked again | Open until pull request 3. **Verify**: the range of `icu_rpe`, that `feel` runs from 1, the strongest, to 5, and that the athlete's workouts carry either. The check that counts them is `app.ingestion.rating_check` (17). The athlete ran it on 2026-12-29: 1 record of 89 carries a value of each field, whole and in range, and the list names both fields on every record. The ends of the ranges and the direction of `feel` stay **Verify**. Whether the second half is built is the athlete's call, not made |
 | R613 | An answer is health data, kept in the application's database beside the training (6, pull request 1 of the check-in) | A feeling, an illness or a pain is more private than a number of a workout | No log line and no refusal holds one, tests and examples hold invented ones only, and no tool of the coach returns one or says that there is one, which a test holds, but that a stored weekly report may say so by the outcome `rated_hard` (R702). A workout whose answer has the reason heat is marked hot on its own page, a mark no tool returns, which a test of the conditions holds (R752). Open: whether the coach may read it, the athlete's decision of pull request 4 |
 | R614 | The Calendar's link names the section in its address (`#how-it-went`), and nothing moves the view or the focus there when the page opens, as Settings and Planning do (4.1, pull request 1 of the check-in) | With a keyboard or a screen reader the section has still to be found | Open, small: it stands right under the title at both widths |
 | R615 | On a phone a workout that is asked about shows the open form before its numbers, which then stand about a screen lower, more when the reasons are asked (4.1, pull request 1 of the check-in) | An athlete who opens a recent workout for its numbers scrolls past the form | Open, small. The place is the checker's ruling. Once answered the section is a few lines |
