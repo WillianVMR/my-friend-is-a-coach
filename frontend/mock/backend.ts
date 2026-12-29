@@ -3267,6 +3267,8 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  *   asked    it is asked about: the form stands open
  *   given    an effort of 7 that felt good
  *   badly    an effort of 9 that felt weak, with two reasons
+ *   hard     an effort of 9 that felt good, so the key session it carried out
+ *            does not count towards the next level
  *   aside    a copy set aside, which takes no answer
  *   none     no answer, and not asked
  *
@@ -3277,7 +3279,14 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  * Calendar's cards read what was said with no scene, so a card's link goes
  * once its activity is answered.
  */
-const CHECK_IN_SCENES = ['asked', 'given', 'badly', 'aside', 'none'] as const
+const CHECK_IN_SCENES = [
+  'asked',
+  'given',
+  'badly',
+  'hard',
+  'aside',
+  'none',
+] as const
 type CheckInScene = (typeof CHECK_IN_SCENES)[number] | 'as-it-is'
 
 function checkInSceneOf(referer: string | undefined): CheckInScene {
@@ -3317,6 +3326,10 @@ const CHECK_IN_ASIDE =
 const EFFORT_OUT_OF_RANGE = 'The effort is a whole number from 1 to 10'
 const NOTHING_ANSWERED = 'Answer the effort or how it felt'
 const CHECK_IN_KEPT = 'Kept with this workout. It changes nothing in your plan.'
+const CHECK_IN_HOLDS =
+  'Rated 9 or 10 for effort, so this session does not count towards the next level.'
+/** The effort from which the server's rule holds a level. */
+const EFFORT_HOLDS = 9
 
 /** Whether a workout with no answer is asked about, as the server decides. */
 const isAskedAbout = (sport: Sport, day: string) =>
@@ -3340,6 +3353,9 @@ function saidUnder(
   const at = `${day}T21:20:00Z`
   if (scene === 'given') {
     return { answer: { effort: 7, feel: 'good', reasons: [] }, at }
+  }
+  if (scene === 'hard') {
+    return { answer: { effort: 9, feel: 'good', reasons: [] }, at }
   }
   if (scene === 'badly') {
     return {
@@ -3381,7 +3397,12 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
       answer: said?.answer ?? null,
     },
     answered_at: said?.at ?? null,
-    changes: said ? CHECK_IN_KEPT : null,
+    // Only under `hard` is the workout one that the rule reads.
+    changes: !said
+      ? null
+      : scene === 'hard' && (said.answer.effort ?? 0) >= EFFORT_HOLDS
+        ? CHECK_IN_HOLDS
+        : CHECK_IN_KEPT,
   }
 }
 
@@ -16033,7 +16054,7 @@ const SENT_TO_PROVIDER = [
   "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, the thresholds it was made with, the run's LTHR among them when the plan read it, and what was done against it: the activity that carried it out with its name, length and load, its time and load against the session's and its class, and for a key session how much of its work was in, below and above its target range and whether your heart rate went over its ceiling, or that it was missed.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, and the planned session it carried out with its title, length, load and class, or that nothing planned it.',
-  "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template.",
+  "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template, with whether each session of its run counted and why, a session you rated 9 or 10 for effort among them, and never the effort, how it felt or the reasons themselves.",
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
   "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
@@ -18482,7 +18503,7 @@ const ADVANCES =
   'Enough sessions at this level count, so the level goes up by one.'
 const HOLDS = 'The level stays the same until enough sessions count.'
 const WHAT_COUNTS =
-  'A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.'
+  'A session counts when it was done as planned or exceeded, unless most of its work was below target, it went over its heart rate ceiling or you rated its effort 9 or 10.'
 
 /** A made-up id of the report part, numbered. */
 const reportId = (serial: number) =>
@@ -18685,6 +18706,11 @@ function inventedReport(
         counted: 0,
         needed: 2,
         run: [
+          {
+            id: reportSessionId(98),
+            day: daysAfter(monday, -4),
+            outcome: 'rated_hard',
+          },
           {
             id: reportSessionId(2),
             day: on(3),

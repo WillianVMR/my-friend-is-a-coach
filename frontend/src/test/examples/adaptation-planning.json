@@ -195,7 +195,7 @@
         "in_force": 104.5
       }
     ],
-    "what_counts": "A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.",
+    "what_counts": "A session counts when it was done as planned or exceeded, unless most of its work was below target, it went over its heart rate ceiling or you rated its effort 9 or 10.",
     "levels": {
       "bike_short_intervals": 2
     }

@@ -5,9 +5,9 @@
 - `DELETE /activities/{id}/check-in`: remove it. Safe to send twice.
 
 The rules are `app.athlete.check_in`'s. The three stand apart from the detail of an activity
-(`app.api.activities`), which a tool of the coach reads: nothing of a check-in is sent to the
-coach's provider. An answer is health data, so no refusal shows one, FastAPI's own 422 of a
-body that is not one included.
+(`app.api.activities`), which a tool of the coach reads: no answer is sent to the coach's
+provider, which learns only from a weekly report that a session was rated 9 or 10. An answer
+is health data, so no refusal shows one, FastAPI's own 422 of a body that is not one included.
 """
 
 import uuid
@@ -21,6 +21,8 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StrictInt
 from sqlalchemy.orm import Session
 
+from app.adaptation.reads import effort_holds_a_level
+from app.adaptation.weekly import EFFORT_SENTENCE
 from app.api.activities import NOT_FOUND
 from app.api.intervals import athlete_id_of
 from app.api.matched import activity_planned
@@ -31,6 +33,7 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
+from app.methodology.loader import Installed
 from app.words.door import Sentence
 
 
@@ -95,7 +98,8 @@ class CheckIn(BaseModel):
     rating: RatingGroup
     # When the answer was last changed, in UTC. Null without one.
     answered_at: datetime | None
-    # What the answer changes. Null unless `given`.
+    # What the answer changes: nothing, or that its effort keeps the session it carried out
+    # from counting towards the next level. Null unless `given`.
     changes: Sentence | None
 
 
@@ -132,7 +136,8 @@ def get_check_in(
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> CheckIn:
     """How the athlete said a workout went, or what may be said of it. Writes nothing."""
-    return _check_in(session, athlete, activity_id, now=request.app.state.clock())
+    state = request.app.state
+    return _check_in(session, athlete, activity_id, state.methodologies, now=state.clock())
 
 
 @router.put(
@@ -147,7 +152,7 @@ def save_check_in(activity_id: uuid.UUID, said: CheckInSent, request: Request) -
     """Keep how a workout went. Answers with the check-in as it then stands.
 
     Only what differs is written, so the same answer twice writes nothing. Nothing is
-    rebuilt: no number of ours reads an answer.
+    rebuilt: the weekly rules read the effort when they are worked out.
     """
     sent = said.rating or RatingSent()
     rating = Rating(
@@ -203,11 +208,16 @@ def _written(
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
-        return _check_in(session, athlete, activity_id, now=now)
+        return _check_in(session, athlete, activity_id, request.app.state.methodologies, now=now)
 
 
 def _check_in(
-    session: Session, athlete: Athlete | None, activity_id: uuid.UUID, *, now: datetime
+    session: Session,
+    athlete: Athlete | None,
+    activity_id: uuid.UUID,
+    installed: Installed,
+    *,
+    now: datetime,
 ) -> CheckIn:
     if athlete is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
@@ -219,6 +229,19 @@ def _check_in(
     answer = rules.answers_of(session, athlete.id, [recording]).get(recording.id)
     state = rules.check_in_state(recording, answered=answer is not None, today=today)
     planned, _ = activity_planned(session, athlete, recording.id, recording.day, today=today)
+    holds = (
+        answer is not None
+        and planned is not None
+        and effort_holds_a_level(
+            session,
+            athlete,
+            installed,
+            effort=answer.rating.effort,
+            session_id=planned.session_id,
+            session_day=planned.session_day,
+            today=today,
+        )
+    )
     return CheckIn(
         state=state,
         not_asked=rules.SET_ASIDE if state == "set_aside" else None,
@@ -240,5 +263,5 @@ def _check_in(
         ),
         # The same instant whatever time zone the database session answers in.
         answered_at=None if answer is None else answer.answered_at.astimezone(UTC),
-        changes=rules.KEPT if state == "given" else None,
+        changes=None if state != "given" else EFFORT_SENTENCE if holds else rules.KEPT,
     )

@@ -34,7 +34,10 @@ the checker's, approved with it.
    level, cut to the `RUN_WEEKS` weeks before the week to be made
    (ruling 10); each session's outcome (`outcome_of`); and the level after,
    `Ladder.level_after` itself with the outcomes of the sessions judged, whatever a
-   file says (ruling 4). A level never goes down (ruling 3).
+   file says (ruling 4). A session counts when it was done as planned or exceeded, unless
+   it went over its heart rate ceiling, most of its work was below its range, or the
+   athlete rated its effort at or above `EFFORT_HOLDS` (pick 8 of the check-in). A level
+   never goes down (ruling 3).
 4. **The proposal.** The bike's FTP proposal that stands, handed in (ruling 9). Since
    step A6 of stage 5 the run's threshold pace proposal and the swim's CSS proposal too,
    each handed in, each only when it stands against a threshold in force (pick A).
@@ -51,6 +54,7 @@ from typing import Literal
 
 from app.adaptation.matching import MatchClass
 from app.adaptation.measured import Channel
+from app.athlete.check_in import EFFORT_MAX
 from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
@@ -66,6 +70,10 @@ ABOVE = 1.15
 # on its recording was below the target range, on power or pace (pick 2a, decided by the
 # athlete on 2026-12-16; it rests on no source).
 BELOW_RANGE_HOLDS = 0.5
+# A key session does not count towards its template's next level when the athlete rated its
+# effort at or above this, of the check-in's scale of 1 to 10 (pick 8 of the check-in's plan,
+# decided by the athlete on 2026-12-29; it rests on no source).
+EFFORT_HOLDS = 9
 # A template's run is read over the 12 weeks before the week to be made: weeks of the
 # calendar, the Monday 84 days before it included (ruling 10 of the checker, told to the
 # athlete on 2026-12-16).
@@ -77,6 +85,10 @@ _BELOW_RANGE_CHANNELS: frozenset[Channel] = frozenset({"power", "pace"})
 
 def _percent(share: float) -> str:
     return f"{round(share * 100)}%"
+
+
+# The efforts that hold, in words: right only while they are the scale's last two.
+HOLDING_EFFORTS = f"{EFFORT_HOLDS} or {EFFORT_MAX}"
 
 
 # --- 1. the week's load ---------------------------------------------------------------------
@@ -198,7 +210,14 @@ class Basis:
 
 # A session's outcome, in the order of precedence they are tried.
 Outcome = Literal[
-    "missed", "partial", "over_ceiling", "below_range", "done", "exceeded", "not_judged"
+    "missed",
+    "partial",
+    "over_ceiling",
+    "below_range",
+    "rated_hard",
+    "done",
+    "exceeded",
+    "not_judged",
 ]
 
 # Whether each outcome counts as completed for the ladder; None for one left out.
@@ -207,6 +226,7 @@ OUTCOME_COUNTS: Mapping[Outcome, bool | None] = {
     "partial": False,
     "over_ceiling": False,
     "below_range": False,
+    "rated_hard": False,
     "done": True,
     "exceeded": True,
     "not_judged": None,
@@ -220,6 +240,7 @@ OUTCOME_SENTENCES: Mapping[Outcome, str] = {
         f"More than {_percent(BELOW_RANGE_HOLDS)} of the work found was below its target: "
         "it does not count."
     ),
+    "rated_hard": f"Rated {HOLDING_EFFORTS} for effort: it does not count.",
     "done": "Done as planned: it counts.",
     "exceeded": "Done above what was planned: it counts.",
     "not_judged": "Not judged yet: it is left out.",
@@ -238,7 +259,14 @@ LEVEL_SENTENCES: Mapping[LevelRule, str] = {
 # it: said once in a report that holds a template's level, not in each level's sentence.
 COUNTS_SENTENCE = (
     "A session counts when it was done as planned or exceeded, unless most of its work was "
-    "below target or it went over its heart rate ceiling."
+    "below target, it went over its heart rate ceiling or you rated its effort "
+    f"{HOLDING_EFFORTS}."
+)
+
+# What the page of a workout says of an effort that keeps its session from counting
+# (`app.adaptation.reads.effort_holds_a_level`).
+EFFORT_SENTENCE = (
+    f"Rated {HOLDING_EFFORTS} for effort, so this session does not count towards the next level."
 )
 
 
@@ -281,7 +309,8 @@ class Found:
     `kind` is the matching's class: done as planned, partial, exceeded or missed; None
     while it has none (unpaired and not yet missed, or paired with no ratio). The work
     is that of the page of the session (`app.adaptation.reads.key_work`); `channel`
-    None when it was not measured.
+    None when it was not measured. `effort` is what the athlete said of the activity that
+    carried it out (`app.athlete.check_in`), None with no answer or one without an effort.
     """
 
     kind: MatchClass | None
@@ -290,6 +319,7 @@ class Found:
     found: int = 0
     below: int = 0
     over_ceiling: bool = False
+    effort: int | None = None
 
 
 def outcome_of(found: Found | None) -> Outcome:
@@ -312,6 +342,8 @@ def outcome_of(found: Found | None) -> Outcome:
         and found.below > found.found * BELOW_RANGE_HOLDS
     ):
         return "below_range"
+    if found.effort is not None and found.effort >= EFFORT_HOLDS:
+        return "rated_hard"
     if found.kind == "done_as_planned":
         return "done"
     return "exceeded"

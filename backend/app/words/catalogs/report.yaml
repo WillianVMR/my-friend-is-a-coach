@@ -21,9 +21,9 @@
 - en: "This is the top level, so the level stays the same."
   pt: "Este é o nível mais alto, por isso o nível continua o mesmo."
   es: "Este es el nivel más alto, por eso el nivel sigue igual."
-- en: "A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling."
-  pt: "Um treino conta quando foi feito como planejado ou acima do planejado, a menos que a maior parte do esforço tenha ficado abaixo do alvo ou que o treino tenha passado do teto de frequência cardíaca."
-  es: "Una sesión cuenta cuando se hizo según lo planificado o por encima de lo planificado, salvo que la mayor parte del trabajo haya quedado por debajo del objetivo o que la sesión haya superado su techo de frecuencia cardíaca."
+- en: "A session counts when it was done as planned or exceeded, unless most of its work was below target, it went over its heart rate ceiling or you rated its effort 9 or 10."
+  pt: "Um treino conta quando foi feito como planejado ou acima do planejado, a menos que a maior parte do esforço tenha ficado abaixo do alvo, que o treino tenha passado do teto de frequência cardíaca ou que você tenha avaliado o esforço dele em 9 ou 10."
+  es: "Una sesión cuenta cuando se hizo según lo planificado o por encima de lo planificado, salvo que la mayor parte del trabajo haya quedado por debajo del objetivo, que la sesión haya superado su techo de frecuencia cardíaca o que hayas valorado su esfuerzo en 9 o 10."
 
 # app/adaptation/weekly.py: a threshold proposed.
 - en: "An FTP proposal stands, from your best twenty minutes. Only you confirm a threshold."

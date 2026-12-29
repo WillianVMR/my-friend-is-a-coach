@@ -417,6 +417,7 @@ Rules for every translator.
 | Not planned (activities) | "Not planned" `P/planning/reportBlockWords.tsx:34` | Não planejadas | No planificadas | **?** A heading of the report, over activities. "Fora do plano" / "Fuera del plan" is Unplanned's. |
 | Effort (how hard a workout was) | "Effort" `P/calendar/checkInWords.ts:7` | Esforço | Esfuerzo | From 1 to 10: "Esforço 7 de 10" / "Esfuerzo 7 de 10". Portuguese has the same word in Work in range and Best effort, where it is another thing. |
 | Very easy, Moderate, Hard, Very hard, Maximal (words of the effort) | "Very easy" `P/calendar/checkInWords.ts:68` | Muito fácil, Moderado, Difícil, Muito difícil, Máximo | Muy fácil, Moderado, Duro, Muy duro, Máximo | They agree with "esforço" / "esfuerzo". |
+| Rated (an effort) | "Rated 9 or 10 for effort" `B/words/catalogs/check_in.yaml:21` | Avaliado (o esforço); avaliar | Valorado (el esfuerzo); valorar | Agrees with "esforço" / "esfuerzo". PT: the word of Judged and Not judged yet too, which are said of a week or a session. |
 | How it felt | "How it felt" `P/calendar/checkInWords.ts:8` | Como você se sentiu | Cómo te sentiste | Of the athlete, where the English speaks of the workout. |
 | Strong, Good, Normal, Poor, Weak (how it felt) | "Strong" `P/calendar/checkInWords.ts:97` | Forte, Bem, Normal, Mal, Sem força | Fuerte, Bien, Normal, Mal, Débil | From rule 2: no word agrees with the athlete, so "Sem força" and not "Fraco". In a line, in small letters: "Você se sentiu bem" / "Te sentiste bien". |
 | Why? (the reasons) | "Why?" `P/calendar/checkInWords.ts:9` | Por quê? | ¿Por qué? | Before the reasons given: "Por quê: …" / "Por qué: …". |
@@ -424,6 +425,7 @@ Rules for every translator.
 | Ill, Short of food, Heat | "Ill" `P/calendar/checkInWords.ts:150` | Doente, Pouca comida, Calor | Enfermedad, Poca comida, Calor | Reasons. |
 | No time, Pain or injury, Equipment | "No time" `P/calendar/checkInWords.ts:153` | Sem tempo, Dor ou lesão, Equipamento | Sin tiempo, Dolor o lesión, Equipo | Reasons. ES: "equipo" is also a team. |
 | Kept with this workout | "Kept with this workout. It changes nothing in your plan." `B/words/catalogs/check_in.yaml:16` | Guardado com este treino. | Guardado con este entrenamiento. | What an answer changes, said under it. |
+| Does not count towards the next level | "Rated 9 or 10 for effort, so this session does not count towards the next level." `B/words/catalogs/check_in.yaml:21` | Esforço avaliado em 9 ou 10, por isso este treino não conta para o próximo nível. | Esfuerzo valorado en 9 o 10, por eso esta sesión no cuenta para el próximo nivel. | Said in the place of Kept with this workout, when the effort holds a level. |
 | Set aside (a recording) | "This recording is set aside." `B/words/catalogs/check_in.yaml:5` | Foi deixado de lado | Se dejó de lado | As a state, of "registro". See Set aside, under Goals and events. |
 
 ### The week and the plan

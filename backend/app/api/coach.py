@@ -36,6 +36,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import State
 
+from app.adaptation.weekly import HOLDING_EFFORTS
 from app.api.activities import read_activity
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
@@ -170,7 +171,9 @@ SENT_BY_TOOL: dict[str, str] = {
         "target, each planned session with its title, length, load and class and the "
         "activity that carried it out, the activities nothing planned, the changes for the "
         "next week each with its rule's sentence, the FTP, threshold pace and CSS proposals "
-        "that stand, and the level of each key template."
+        "that stand, and the level of each key template, with whether each session of its run "
+        f"counted and why, a session you rated {HOLDING_EFFORTS} for effort among them, and never "
+        "the effort, how it felt or the reasons themselves."
     ),
     "get_load_history": (
         "When it reads your training load: the daily load, fitness, fatigue, form and "

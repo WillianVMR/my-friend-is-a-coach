@@ -171,7 +171,9 @@ export function generatePlan(
  * After a write that can change what is missing before a week can be
  * generated: have the plan asked again, which says it. That is a sync or an
  * import, a threshold confirmed, the week of windows, the preferences (easy
- * rides outdoors need an LTHR) and the methodology chosen. The weeks generated
+ * rides outdoors need an LTHR) and the methodology chosen. How a workout went
+ * misses nothing, but its effort can hold a level that a brief shows. The weeks
+ * generated
  * and what a brief of the next week may hold are under the same key and are
  * asked again too: the second follows from the same inputs.
  */

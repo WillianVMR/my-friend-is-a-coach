@@ -283,8 +283,9 @@ def test_no_tool_says_what_a_session_takes() -> None:
 
 
 def test_no_tool_has_a_field_of_the_check_in() -> None:
-    """What the athlete said of a workout stays on the machine: neither the answer, nor that
-    there is one, which the Calendar's cards say."""
+    """No tool returns a field or a value of what the athlete said of a workout, nor the
+    Calendar's word that it was answered. A stored weekly report may say, by the outcome
+    `rated_hard`, that a session was rated 9 or 10: `test_check_in_rule.py` holds that."""
     theirs = set(models_below(CheckIn))
     assert theirs == {CheckIn, RatingGroup, RatingAnswer}
 

@@ -1405,9 +1405,9 @@ class ActivityFlag(Base):
 class ActivityCheckIn(Base):
     """What the athlete said of one completed activity: how hard, how it felt, and why (spec 6).
 
-    Health data. Written only by the athlete's own answer (`app.athlete.check_in`), and read
-    by no load, plan or rule. No row means no answer. The athlete is reached through the
-    activity.
+    Health data. Written only by the athlete's own answer (`app.athlete.check_in`). The
+    weekly rules read the effort (`app.adaptation.weekly`); no load reads any of it. No row
+    means no answer. The athlete is reached through the activity.
 
     The table holds no rule that a row has an effort or a feel: that rule is the
     application's. Something else said of the same activity may get columns of its own here,

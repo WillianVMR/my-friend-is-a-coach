@@ -210,7 +210,7 @@ describe('the weekly report above Generate', () => {
     // What makes a session count is said once, under the list.
     const counts = within(block).getAllByText(/A session counts when/)
     expect(counts.map((one) => one.textContent)).toEqual([
-      'A session counts when it was done as planned or exceeded, unless most of its work was below target or it went over its heart rate ceiling.',
+      'A session counts when it was done as planned or exceeded, unless most of its work was below target, it went over its heart rate ceiling or you rated its effort 9 or 10.',
     ])
     expect(changes).not.toContainElement(counts[0]!)
 

@@ -142,7 +142,7 @@ def test_the_two_refusals_of_a_report_that_cannot_be_written_are_the_entries_of_
 
 def test_what_has_no_words_on_purpose_is_known_to_no_catalog() -> None:
     """The day one of these leaves by a route, it gets words and moves to the list above."""
-    assert len(planning_rest.NEVER_LEAVE) == 14
+    assert len(planning_rest.NEVER_LEAVE) == 15
     assert len(planning_rest.OF_THE_COACHS_DRAFTS) == 13
     assert [
         one

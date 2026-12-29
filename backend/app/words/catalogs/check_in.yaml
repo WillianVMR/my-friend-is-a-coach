@@ -16,3 +16,8 @@
 - en: "Kept with this workout. It changes nothing in your plan."
   pt: "Guardado com este treino. Não muda nada no seu plano."
   es: "Guardado con este entrenamiento. No cambia nada en tu plan."
+
+# app/adaptation/weekly.py: what an effort of the scale's last two changes
+- en: "Rated 9 or 10 for effort, so this session does not count towards the next level."
+  pt: "Esforço avaliado em 9 ou 10, por isso este treino não conta para o próximo nível."
+  es: "Esfuerzo valorado en 9 o 10, por eso esta sesión no cuenta para el próximo nivel."

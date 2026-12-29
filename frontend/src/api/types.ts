@@ -4351,6 +4351,7 @@ export type RunOutcome =
   | 'partial'
   | 'over_ceiling'
   | 'below_range'
+  | 'rated_hard'
   | 'done'
   | 'exceeded'
   | 'not_judged'

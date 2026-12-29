@@ -15,7 +15,11 @@ import {
 } from '../../test/checkIn'
 import { itIs } from '../../test/clock'
 import { coachOffRoutes } from '../../test/coach'
-import { activityExample, calendarExample } from '../../test/examples'
+import {
+  activityExample,
+  calendarExample,
+  planSessionExample,
+} from '../../test/examples'
 import { comesBefore, figures } from '../../test/read'
 import { renderApp } from '../../test/render'
 
@@ -112,6 +116,15 @@ describe('what the section says', () => {
         'Kept with this workout. It changes nothing in your plan.' +
         'ChangeRemove',
     )
+  })
+
+  it("shows the server's sentence as sent when the effort holds a level", async () => {
+    const changes =
+      'Rated 9 or 10 for effort, so this session does not count towards the next level.'
+    open({ ...givenBadly, changes })
+
+    expect(await screen.findByText(changes)).toBeInTheDocument()
+    expect(screen.queryByText(/It changes nothing in your plan/)).toBeNull()
   })
 
   it('says why when there are reasons', async () => {
@@ -269,6 +282,47 @@ describe('the form', () => {
       ).toHaveLength(2),
     )
   })
+
+  it.each([
+    ['saved', SAVE, 'Save', answers(givenBadly)],
+    ['removed', REMOVE, 'Remove', answers(asked)],
+    ['refused', REMOVE, 'Remove', refuses(409, 'A made-up refusal')],
+  ])(
+    'asks the plan again after an answer is %s',
+    async (_, request, name, answer) => {
+      const user = userEvent.setup()
+      const planned = `/api/v1/plan/sessions/${planSessionExample.id}`
+      const calls = stubBackend({
+        'GET /api/v1/auth/me': loggedIn,
+        ...coachOffRoutes,
+        [`GET ${planned}`]: () => Response.json(planSessionExample),
+        [`GET /api/v1/activities/${ID}`]: () => Response.json(activityExample),
+        ...besideAnActivity(ID, undefined, { checkIn: given }),
+        [request]: answer,
+      })
+      const reads = () => calls.filter((call) => call.path === planned)
+      // The page of its session is read under the plan's key, as a brief is.
+      renderApp(`/calendar/planned/${planSessionExample.id}`)
+      await user.click(
+        await screen.findByRole('link', { name: activityExample.name! }),
+      )
+      if (name === 'Save') await user.click(await button('Change'))
+      await user.click(await button(name))
+      await waitFor(() =>
+        expect(
+          calls.filter((call) => `${call.method} ${call.path}` === request),
+        ).toHaveLength(1),
+      )
+      expect(reads()).toHaveLength(1)
+
+      await user.click(
+        await screen.findByRole('link', {
+          name: activityExample.planned!.session_title,
+        }),
+      )
+      await waitFor(() => expect(reads()).toHaveLength(2))
+    },
+  )
 
   it('sends no reason once the question is gone, and null for what is not answered', async () => {
     const user = userEvent.setup()

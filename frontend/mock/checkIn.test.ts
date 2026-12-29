@@ -65,6 +65,7 @@ describe('the scenes of the check-in', () => {
     ['?check-in=asked', 'asked', null],
     ['?check-in=given', 'given', 7],
     ['?check-in=badly', 'given', 9],
+    ['?check-in=hard', 'given', 9],
     ['?check-in=aside', 'set_aside', null],
     ['?check-in=none', 'none', null],
   ])('answers "%s" as its comment says', (scene, state, effort) => {
@@ -72,6 +73,19 @@ describe('the scenes of the check-in', () => {
     expect(body.state).toBe(state)
     expect(body.rating.answer?.effort ?? null).toBe(effort)
     expect(body.rating.reason_at_once).toBe(true)
+  })
+
+  it('says under "hard" that the session does not count, until the effort is lower', () => {
+    const page = `${PAGE}?check-in=hard`
+    const kept = 'Kept with this workout. It changes nothing in your plan.'
+    expect(ask<CheckIn>('GET', PATH, page).body.changes).toBe(
+      'Rated 9 or 10 for effort, so this session does not count towards the next level.',
+    )
+    const rating = { effort: 8, feel: 'good', reasons: [] }
+    expect(ask<CheckIn>('PUT', PATH, page, { rating }).body.changes).toBe(kept)
+    expect(
+      ask<CheckIn>('GET', PATH, `${PAGE}?check-in=badly`).body.changes,
+    ).toBe(kept)
   })
 
   it('refuses on a copy set aside, and an answer that is none', () => {
