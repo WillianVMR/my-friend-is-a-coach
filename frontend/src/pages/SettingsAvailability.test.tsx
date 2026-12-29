@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Availability, AvailabilityDay } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import {
   intervalsConnectionExample,
   availabilityExample,
@@ -60,6 +61,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
+    ...noSeriesRoutes,
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
     [AVAILABILITY]: json(availabilityExample),

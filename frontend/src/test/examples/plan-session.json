@@ -78,6 +78,7 @@
   "remote_seconds": null,
   "length_agrees": null,
   "test": null,
+  "benchmark": null,
   "purpose": null,
   "done": {
     "activity_id": "019ab2c0-0000-7000-8000-000000000002",

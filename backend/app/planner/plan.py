@@ -33,6 +33,7 @@ from app.athlete.preferences import Preferences
 from app.athlete.split import SENTENCES as SPLIT_SENTENCES
 from app.athlete.split import fault, names_exactly
 from app.athlete.week import Week
+from app.methodology import benchmark_rides
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import (
     PHASE_NAMES,
@@ -760,7 +761,8 @@ def title_of(
     A key or a fill template of any phase, found by the session's
     `template_id`. A session of no template of the file whose `template_id` is a
     test's id among `tests` (the threshold tests' file; step 16 of stage 3, part 2)
-    is titled with that test's `name`. A ValueError when neither has that id.
+    is titled with that test's `name`, and one whose `template_id` is a shipped
+    benchmark ride's (step B2) with that ride's. A ValueError when none has that id.
 
     A session the coach wrote (step C4 of the coach) has its own title,
     `written.title`, and no template to look up.
@@ -780,4 +782,7 @@ def title_of(
         for test in tests.file.tests:
             if test.id == session.template_id:
                 return test.name
+    for ride in benchmark_rides.shipped().file.benchmarks:
+        if ride.id == session.template_id:
+            return ride.name
     raise ValueError("the methodology file has no template of the session's id")

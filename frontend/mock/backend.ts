@@ -37,6 +37,8 @@ import type {
   AvailabilityOverrides,
   AvailabilitySent,
   Backfill,
+  BenchmarkSeries,
+  BenchmarkSeriesState,
   Calendar,
   CalendarActivity,
   CalendarEvent,
@@ -4777,7 +4779,8 @@ function removeUpload(
  * The critical power on Statistics follows them, `/statistics?rides=below`:
  * its fit is of the same shorter efforts.
  *
- * Each scene keeps thresholds of its own while this server runs.
+ * Each scene keeps thresholds of its own while this server runs. With no
+ * `rides=` and `benchmark=no-ftp` it is `first`, which has no FTP.
  */
 const SCENES = [
   'proposed',
@@ -4795,12 +4798,220 @@ type Scene = (typeof SCENES)[number]
 function sceneOf(referer: string | undefined): Scene {
   if (referer === undefined) return 'proposed'
   let asked: string | null = null
+  let noFtp = false
   try {
-    asked = new URL(referer).searchParams.get('rides')
+    const { searchParams } = new URL(referer)
+    asked = searchParams.get('rides')
+    noFtp = searchParams.get('benchmark') === 'no-ftp'
   } catch {
     // Not an address: the default scene.
   }
-  return SCENES.find((scene) => scene === asked) ?? 'proposed'
+  return (
+    SCENES.find((scene) => scene === asked) ?? (noFtp ? 'first' : 'proposed')
+  )
+}
+
+// --- the benchmark ride's series ---------------------------------------------------------------
+
+/**
+ * Scenes of the benchmark ride's series, at the end of Settings' Thresholds.
+ * Open Settings with one in the address, `/settings?benchmark=running`; it is
+ * read like `rides=` and goes with every other scene. Planning reads it too,
+ * `/planning?plan=triathlon&benchmark=running`: "Add a session" and Replace
+ * offer the ride while the scene's open series takes one, so at first under
+ * `running` and `moved` alone.
+ *
+ *   (none), none   no series, and one can start
+ *   running        a series open for six weeks on today's FTP, 250 W, so 175 W
+ *   moved          a series open on 230 W, so 161 W, the FTP having moved
+ *                  since, and one ended before it
+ *   changed        a series whose ride is no longer the one it was started
+ *                  with: it takes no ride until a new one is started
+ *   no-ftp         no FTP is confirmed, so none can start (`rides=first`,
+ *                  unless the address names another `rides=`); confirming one
+ *                  on the screen lets it
+ *
+ * With no `benchmark=`, `?plan=benchmark` reads `moved`. Each scene keeps its
+ * series while this server runs. The FTP a series is held against is the
+ * `rides=` scene's, as confirmed on the screen.
+ */
+const BENCHMARK_SCENES = [
+  'none',
+  'running',
+  'moved',
+  'changed',
+  'no-ftp',
+] as const
+type BenchmarkScene = (typeof BENCHMARK_SCENES)[number]
+
+function benchmarkSceneOf(referer: string | undefined): BenchmarkScene {
+  if (referer === undefined) return 'none'
+  let asked: string | null = null
+  let added = false
+  try {
+    const { searchParams } = new URL(referer)
+    asked = searchParams.get('benchmark')
+    added = searchParams.get('plan') === 'benchmark'
+  } catch {
+    // Not an address: the default scene.
+  }
+  return (
+    BENCHMARK_SCENES.find((one) => one === asked) ?? (added ? 'moved' : 'none')
+  )
+}
+
+/** The benchmark ride, as the server names it. */
+const BENCHMARK = { id: 'benchmark_ride', name: 'Benchmark ride' }
+/** The FTP of the `moved` scene's series, and so of the ride of `?plan=benchmark`. */
+const MOVED_FTP = 230
+
+/** The server's sentences, copied from `app/athlete/benchmark_series.py`. */
+const NO_FTP_FOR_A_SERIES = 'Confirm your FTP before you start a series.'
+const NO_SERIES = {
+  status: 409,
+  body: { detail: 'No series is running' },
+}
+const RIDE_CHANGED_NOTE =
+  "The benchmark ride's numbers changed since this series was started. Start a new series to add one."
+const FTP_MOVED_NOTE =
+  "Your FTP has changed since this series was started. The series keeps its watts; start a new one only if you want to compare from today's FTP."
+
+/** A series as this stand-in keeps it. */
+interface StoredSeries {
+  serial: number
+  startedOn: string
+  endedOn: string | null
+  ftp: number
+  rideChanged: boolean
+}
+
+function freshSeries(scene: BenchmarkScene): StoredSeries[] {
+  const open = (back: number, ftp: number, rideChanged = false) => ({
+    serial: 2,
+    startedOn: dayBefore(back),
+    endedOn: null,
+    ftp,
+    rideChanged,
+  })
+  switch (scene) {
+    case 'running':
+      return [open(42, 250)]
+    case 'moved':
+      return [
+        open(64, MOVED_FTP),
+        {
+          serial: 1,
+          startedOn: dayBefore(190),
+          endedOn: dayBefore(64),
+          ftp: 220,
+          rideChanged: false,
+        },
+      ]
+    case 'changed':
+      return [open(120, 250, true)]
+    default:
+      return []
+  }
+}
+
+/** Each scene's series, newest first, kept while this server runs. */
+const storedSeries = new Map<BenchmarkScene, StoredSeries[]>()
+
+function seriesOf(scene: BenchmarkScene): StoredSeries[] {
+  let found = storedSeries.get(scene)
+  if (found === undefined) {
+    found = freshSeries(scene)
+    storedSeries.set(scene, found)
+  }
+  return found
+}
+
+const openSeries = (scene: BenchmarkScene) =>
+  seriesOf(scene).find((one) => one.endedOn === null)
+
+/** The FTP of the open series when a ride of it may be added, else null. */
+const benchmarkFtpOf = (scene: BenchmarkScene): number | null => {
+  const open = openSeries(scene)
+  return open === undefined || open.rideChanged ? null : open.ftp
+}
+
+/** A share of an FTP in whole watts, a half going up. */
+const wattsAt = (ftp: number, percent: number) =>
+  Math.floor((ftp * percent) / 100 + 0.5)
+
+function benchmarkSeries(
+  scene: BenchmarkScene,
+  rides: Scene,
+): BenchmarkSeriesState {
+  const today = ftpInForce(rides)?.value ?? null
+  const said = (one: StoredSeries): BenchmarkSeries => {
+    const isOpen = one.endedOn === null
+    const moved = one.ftp !== today
+    return {
+      id: `019b0c00-0000-7000-8000-b${String(one.serial).padStart(11, '0')}`,
+      started_on: one.startedOn,
+      ended_on: one.endedOn,
+      ftp_w: one.ftp,
+      steady_w: wattsAt(one.ftp, 70),
+      ftp_moved: moved,
+      ride_changed: one.rideChanged,
+      takes_a_ride: isOpen && !one.rideChanged,
+      note: !isOpen
+        ? null
+        : one.rideChanged
+          ? RIDE_CHANGED_NOTE
+          : moved
+            ? FTP_MOVED_NOTE
+            : null,
+    }
+  }
+  const stored = seriesOf(scene)
+  const open = openSeries(scene)
+  return {
+    benchmark: BENCHMARK,
+    open: open === undefined ? null : said(open),
+    earlier: stored.filter((one) => one.endedOn !== null).map(said),
+    can_start: today !== null,
+    no_ftp: today === null ? NO_FTP_FOR_A_SERIES : null,
+  }
+}
+
+/** POST /benchmarks/series: a new one on today's FTP, unless the open one is that already. */
+function startSeries(
+  scene: BenchmarkScene,
+  rides: Scene,
+): { status: number; body: unknown } {
+  const ftp = ftpInForce(rides)?.value
+  if (ftp === undefined) {
+    return {
+      status: 409,
+      body: { detail: NO_FTP_FOR_A_SERIES.replace(/\.$/, '') },
+    }
+  }
+  const open = openSeries(scene)
+  if (open === undefined || open.rideChanged || open.ftp !== ftp) {
+    if (open !== undefined) open.endedOn = dayBefore(0)
+    const stored = seriesOf(scene)
+    stored.unshift({
+      serial: stored.length + 10,
+      startedOn: dayBefore(0),
+      endedOn: null,
+      ftp,
+      rideChanged: false,
+    })
+  }
+  return { status: 200, body: benchmarkSeries(scene, rides) }
+}
+
+/** POST /benchmarks/series/end: refused when none is open. */
+function endSeries(
+  scene: BenchmarkScene,
+  rides: Scene,
+): { status: number; body: unknown } {
+  const open = openSeries(scene)
+  if (open === undefined) return NO_SERIES
+  open.endedOn = dayBefore(0)
+  return { status: 200, body: benchmarkSeries(scene, rides) }
 }
 
 /**
@@ -9714,6 +9925,13 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    `ADAPT_SCENES`), and its History holds a change drafted
  *                    by the coach and one proposed by the rules, each with
  *                    its reason
+ *   benchmark        the triathlon scene's plan whose next week holds a
+ *                    benchmark ride the athlete added on its Saturday: changed
+ *                    by hand and locked, it takes no change of length and no
+ *                    change of level, "Make again" keeps it, and its page says
+ *                    its watts and the FTP they come from, 230 W, which is not
+ *                    the plan's 250. Settings' series is the `moved` scene's
+ *                    under it (see `BENCHMARK_SCENES`)
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -9802,6 +10020,7 @@ const PLAN_SCENES = [
   'test-last-weeks',
   'written',
   'under-way',
+  'benchmark',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -9825,7 +10044,8 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'focus' ||
   scene === 'test-week' ||
   scene === 'test-last-weeks' ||
-  scene === 'written'
+  scene === 'written' ||
+  scene === 'benchmark'
 
 /** The scenes of a plan that read a marker goal. */
 type MarkerGoalScene = 'focus' | 'test-week' | 'test-last-weeks'
@@ -10863,6 +11083,41 @@ function addedSwim(monday: string): PlanSession {
   }
 }
 
+/** The benchmark ride the `benchmark` scene's week had added, on its Saturday at 09:00. */
+function addedBenchmark(monday: string): PlanSession {
+  const one: PlanSession = {
+    ...sportSession(
+      monday,
+      (startOf(monday) / DAY_MS) * 10 + 109,
+      5,
+      '09:00',
+      BENCHMARK_SECONDS,
+      BENCHMARK.name,
+      'bike',
+      'trainer',
+      'fill',
+      BENCHMARK_LOAD,
+    ),
+    origin: 'manual',
+    locked: true,
+  }
+  benchmarkFtps.set(one.id, MOVED_FTP)
+  return one
+}
+
+/**
+ * The `benchmark` scene's week from `monday`, invented: the triathlete's week
+ * with a benchmark ride added on the Saturday, 1 h 15 min and a load of 57.2,
+ * so 34,770 s and 545.7 in all. No rule is broken.
+ */
+function benchmarkWeek(monday: string, madeOn: string): PlannedWeek {
+  const sessions = [
+    ...triathlonWeek(monday, madeOn).sessions,
+    addedBenchmark(monday),
+  ].sort((a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start))
+  return { ...severalSportsWeek(monday, madeOn, sessions, []), edited: true }
+}
+
 /**
  * The `history` scene's week from `monday`, invented: the triathlete's week
  * with Monday's swim skipped and an easy swim added on the Friday, where the
@@ -11561,6 +11816,11 @@ function freshPlan(scene: PlanScene): PlanState {
     case 'history': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       weeks.set(nextMonday, historyWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
+    case 'benchmark': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, benchmarkWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
     case 'thresholds': {
@@ -12399,8 +12659,31 @@ const SEVERAL_EDIT_TEMPLATES: MockTemplate[] = [
   ),
 ]
 
-const editTemplatesOf = (scene: PlanScene) =>
-  ofSeveralSports(scene) ? SEVERAL_EDIT_TEMPLATES : BIKE_EDIT_TEMPLATES
+/** The benchmark ride: 10 min easy, 60 min steady, 5 min easy; its load is invented. */
+const BENCHMARK_SECONDS = 4500
+const BENCHMARK_LOAD = 57.2
+
+/** Not key, with neither levels nor lengths: always the same session. */
+const BENCHMARK_TEMPLATE: MockTemplate = {
+  ...BENCHMARK,
+  sport: 'bike',
+  key: false,
+  levels: null,
+  lengths: null,
+  base: BENCHMARK_SECONDS,
+  environment: 'trainer',
+}
+
+const isBenchmark = (one: { title: string }) => one.title === BENCHMARK.name
+
+/** The FTP each benchmark ride of a stored week was made on, its series', by its id. */
+const benchmarkFtps = new Map<string, number>()
+
+/** What a replace or an add may name, the benchmark ride last while the series takes one. */
+const editTemplatesOf = (scene: PlanScene, benchmark = false) => [
+  ...(ofSeveralSports(scene) ? SEVERAL_EDIT_TEMPLATES : BIKE_EDIT_TEMPLATES),
+  ...(benchmark ? [BENCHMARK_TEMPLATE] : []),
+]
 
 /** The template a session was made from, found by its title and sport, as this stand-in names them. */
 const templateOfSession = (scene: PlanScene, one: PlanSession) =>
@@ -12453,11 +12736,13 @@ function takesOf(scene: PlanScene, one: PlanSession, today: string) {
   }
   const template = templateOfSession(scene, one)
   const levels = one.key ? (template?.levels ?? null) : null
+  // A benchmark ride is always the same length.
+  const resizes = !one.key && !isBenchmark(one)
   const takes: SessionCommand[] = [
     'move_session',
     'swap_sessions',
     'replace_session',
-    ...(one.key ? [] : ['resize_session' as const]),
+    ...(resizes ? ['resize_session' as const] : []),
     ...(levels === null ? [] : ['change_level' as const]),
     'skip_session',
     'delete_session',
@@ -12465,7 +12750,7 @@ function takesOf(scene: PlanScene, one: PlanSession, today: string) {
   ]
   return {
     takes,
-    lengths: one.key ? null : EASY_LENGTHS[one.sport],
+    lengths: resizes ? EASY_LENGTHS[one.sport] : null,
     levels,
   }
 }
@@ -12476,6 +12761,7 @@ function editOptions(
   scene: PlanScene,
   inputs: Inputs,
   history: History,
+  benchmarkFtp: number | null,
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
   const week = planStateOf(scene).weeks.get(monday)
@@ -12502,7 +12788,7 @@ function editOptions(
     const date = daysAfter(monday, index)
     return { date, open: date >= today, windows: windowsOn(date, inputs) }
   })
-  const templates = editTemplatesOf(scene).map(
+  const templates = editTemplatesOf(scene, benchmarkFtp !== null).map(
     ({ base: _base, environment: _environment, ...one }) => one,
   )
   return {
@@ -12638,7 +12924,8 @@ const asShown = (one: Edited) =>
 /**
  * The week made again, well enough to show (step 14 of stage 3): kept, every
  * session of a day that has passed, every locked and every skipped one, and
- * every leg of a brick on a day with a locked leg; the rest as the scene's
+ * every leg of a brick on a day with a locked leg, and a benchmark ride,
+ * locked or not; the rest as the scene's
  * Generate makes them on the days from today on, each easy one shorter
  * (`madeShorter`) and on the thresholds in force once they were applied,
  * less those on a day with a kept leg of a brick or that a kept session of
@@ -12666,6 +12953,7 @@ function madeAgain(
       one.day < today ||
       one.skipped ||
       one.locked ||
+      isBenchmark(one) ||
       (one.brick !== null && lockedLegs.has(one.day)),
   )
   const replaced = week.sessions.filter((one) => !kept.includes(one))
@@ -12752,7 +13040,9 @@ function madeOf(
   level: number | null,
   seconds: number,
 ): PlanSession {
-  const length = template.key ? template.base + (level ?? 0) * 600 : seconds
+  const fixed = template === BENCHMARK_TEMPLATE
+  const length =
+    template.key || fixed ? template.base + (level ?? 0) * 600 : seconds
   const reason = template.key
     ? 'key'
     : one.reason.case === 'key'
@@ -12768,7 +13058,7 @@ function madeOf(
     environment: template.environment,
     key: template.key,
     level: template.key && template.levels !== null ? (level ?? 0) : null,
-    load: loadOf(length, template.key),
+    load: fixed ? BENCHMARK_LOAD : loadOf(length, template.key),
     reason: {
       case: reason,
       sentence: REASONS_BY_SPORT[template.sport][reason],
@@ -12798,6 +13088,7 @@ function edited(
   week: PlannedWeek,
   commands: CommandSent[],
   scene: PlanScene,
+  benchmark: boolean,
 ): Edited[] | { status: number; body: unknown } {
   const today = dayBefore(0)
   // A week made again and thresholds applied each go alone in their list.
@@ -12819,7 +13110,7 @@ function edited(
   }
   let sessions: Edited[] = week.sessions.map((one) => ({ ...one }))
   const at = (id: string) => sessions.findIndex((one) => one.id === id)
-  const templates = editTemplatesOf(scene)
+  const templates = editTemplatesOf(scene, benchmark)
   for (const command of commands) {
     if (
       command.type === 'regenerate_week' ||
@@ -13193,6 +13484,7 @@ function previewOf(
   said: PreviewSent,
   scene: PlanScene,
   inputs: Inputs,
+  benchmark = false,
 ):
   | { preview: CommandsPreview; after: Edited[]; week: PlannedWeek }
   | { status: number; body: unknown } {
@@ -13201,7 +13493,7 @@ function previewOf(
   if (scene === 'file-changed') {
     return { status: 409, body: { detail: EDIT_FILE_CHANGED } }
   }
-  const after = edited(week, said.commands, scene)
+  const after = edited(week, said.commands, scene, benchmark)
   if (!Array.isArray(after)) return after
   // Touched: a session listed on one side alone, or different on the other.
   // Thresholds applied touch every session that stands from today on, whose
@@ -13209,7 +13501,9 @@ function previewOf(
   const applying =
     said.commands.length === 1 && said.commands[0]?.type === 'apply_threshold'
   const today = dayBefore(0)
-  const setAnew = (one: Edited) => applying && one.day >= today && !one.skipped
+  // A benchmark ride keeps its series' watts.
+  const setAnew = (one: Edited) =>
+    applying && one.day >= today && !one.skipped && !isBenchmark(one)
   const byId = (list: Edited[], id: string | null) =>
     list.find((one) => one.id !== null && one.id === id)
   const before: Edited[] = week.sessions
@@ -13260,12 +13554,13 @@ function previewCommands(
   scene: PlanScene,
   inputs: Inputs,
   history: History,
+  benchmarkFtp: number | null = null,
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
   if (!isPreviewSent(said)) {
     return { status: 422, body: { detail: [{ msg: 'Not a preview' }] } }
   }
-  const found = previewOf(said, scene, inputs)
+  const found = previewOf(said, scene, inputs, benchmarkFtp !== null)
   if (!('preview' in found)) return found
   lastPreviews.set(scene, found.preview.token)
   return { status: 200, body: found.preview }
@@ -13283,6 +13578,7 @@ function applyCommands(
   scene: PlanScene,
   inputs: Inputs,
   history: History,
+  benchmarkFtp: number | null = null,
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
   if (!isPreviewSent(said) || typeof (said as ApplySent).token !== 'string') {
@@ -13292,7 +13588,7 @@ function applyCommands(
   const applied = lastApplied.get(scene)
   if (applied?.token === token) return { status: 200, body: applied.body }
   if (lastPreviews.get(scene) !== token) return NOT_AS_PREVIEWED
-  const found = previewOf(said, scene, inputs)
+  const found = previewOf(said, scene, inputs, benchmarkFtp !== null)
   if (!('preview' in found)) return found
   const { week } = found
   let added = 0
@@ -13306,6 +13602,14 @@ function applyCommands(
       id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
     }
   })
+  // A benchmark ride made now is on its series' FTP from then on.
+  for (const one of sessions) {
+    const was = week.sessions.find((each) => each.id === one.id)
+    const isNew = was === undefined || !isBenchmark(was)
+    if (isBenchmark(one) && isNew && benchmarkFtp !== null) {
+      benchmarkFtps.set(one.id, benchmarkFtp)
+    }
+  }
   const warnings = found.preview.after.violations.map((one) => ({
     ...one,
     new: false,
@@ -13638,6 +13942,18 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
         ]),
       ])
     }
+    case 'benchmark':
+      return history([
+        plan([
+          changeOf(
+            historyId(monday, 1),
+            instantOf(today, '08:20'),
+            ['add_session'],
+            [{ before: null, after: asHistory(addedBenchmark(monday)) }],
+            { newest: true },
+          ),
+        ]),
+      ])
     case 'thresholds': {
       const ride = named('Endurance ride outdoors')
       return history([
@@ -15198,6 +15514,45 @@ const AFTER_TEST: Record<GoalMarker, string> = {
   css: 'After the test, type your two times in Settings to work out your CSS, then confirm it.',
 }
 
+/** What the page says of a benchmark ride: the server's sentences, copied from `app/api/plan.py`. */
+const BENCHMARK_ABOUT =
+  'A benchmark ride: the same watts each time, so your heart rate at that power can be compared over months.'
+const BENCHMARK_FTP =
+  'Its watts come from the FTP its series was started with, which may not be your FTP today.'
+
+/**
+ * A benchmark ride's three steps on its series' FTP, 10 min at 50–60%, 60 min
+ * at 70% and 5 min at 45–55%, and its text, in watts. On 230 W: 115–138,
+ * 161 and 104–127 W (103.5 and 126.5, a half up).
+ */
+function benchmarkStepsOn(
+  ftp: number,
+): Pick<PlannedSessionDetail, 'steps' | 'text'> {
+  const on = (
+    kind: SessionStep['kind'],
+    minutes: number,
+    low: number,
+    high: number,
+  ) =>
+    by(
+      kind,
+      minutes,
+      'ftp',
+      [wattsAt(ftp, low), wattsAt(ftp, high)],
+      [low, high],
+    )
+  const steps = [
+    on('warmup', 10, 50, 60),
+    on('work', 60, 70, 70),
+    on('cooldown', 5, 45, 55),
+  ]
+  const [easy, steady, last] = steps.map((one) => one.target)
+  return {
+    steps,
+    text: `Warm-up\n- 10m ${easy![0]}-${easy![1]}w\n\n- 1h ${steady![0]}w\n\nCool-down\n- 5m ${last![0]}-${last![1]}w`,
+  }
+}
+
 /** The steps and text of a session, by its title and length. */
 function stepsOf(
   one: PlanSession,
@@ -15217,6 +15572,8 @@ function stepsOf(
     return text
   }
   switch (one.title) {
+    case BENCHMARK.name:
+      return benchmarkStepsOn(benchmarkFtps.get(one.id) ?? MOVED_FTP)
     case FTP_TEST_TITLE:
       return { steps: FTP_TEST, text: FTP_TEST_TEXT }
     case 'Threshold 8-minute repeats':
@@ -15298,7 +15655,9 @@ function setOnThresholdsInForce(
     state.plan.made_from.thresholds_changed &&
     !thresholdsOutdated(scene, state) &&
     one.day >= dayBefore(0) &&
-    !one.skipped
+    !one.skipped &&
+    // Applying thresholds passes a benchmark ride over.
+    !isBenchmark(one)
   )
 }
 
@@ -15390,6 +15749,11 @@ function plannedSession(
       const sent = publishStateOf(scene, publishScene).sent.get(id)
       const inForce = setOnThresholdsInForce(scene, monday, one)
       const steps = stepsOf(one, twoKindsOf(scene, monday, one))
+      // The FTP a benchmark ride was made on, in its own snapshot.
+      const own = isBenchmark(one)
+        ? (benchmarkFtps.get(one.id) ?? MOVED_FTP)
+        : null
+      const made = ofSeveralSports(scene) ? TRIATHLON_SNAPSHOT : SNAPSHOT
       return {
         status: 200,
         body: {
@@ -15397,9 +15761,9 @@ function plannedSession(
           week_start: monday,
           snapshot: inForce
             ? THRESHOLDS_IN_FORCE
-            : ofSeveralSports(scene)
-              ? TRIATHLON_SNAPSHOT
-              : SNAPSHOT,
+            : own === null
+              ? made
+              : { ...made, ftp: own },
           ...(inForce ? onTheThresholdsInForce(steps) : steps),
           published: sent !== undefined,
           published_at: sent?.at ?? null,
@@ -15413,6 +15777,15 @@ function plannedSession(
             one.title === FTP_TEST_TITLE
               ? { marker: 'ftp', after: AFTER_TEST.ftp }
               : null,
+          benchmark:
+            own === null
+              ? null
+              : {
+                  steady_w: wattsAt(own, 70),
+                  ftp_w: own,
+                  about: BENCHMARK_ABOUT,
+                  why_its_ftp: BENCHMARK_FTP,
+                },
           // The coach's purpose of a session it wrote (step C4 of the coach).
           purpose: writtenKept.get(one.id)?.purpose ?? null,
           ...doneOf(one, monday, steps.steps, scene, sports, weighted, rides),
@@ -19562,6 +19935,7 @@ function answer(
   steadyScene: SteadyScene | null,
   checkInScene: CheckInScene,
   conditionsScene: ConditionsScene,
+  benchmarkScene: BenchmarkScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -19852,6 +20226,12 @@ function answer(
         status: 200,
         body: thresholdProposals(scene, sportScene, runScene, swimScene),
       }
+    case 'GET /api/v1/benchmarks/series':
+      return { status: 200, body: benchmarkSeries(benchmarkScene, scene) }
+    case 'POST /api/v1/benchmarks/series':
+      return startSeries(benchmarkScene, scene)
+    case 'POST /api/v1/benchmarks/series/end':
+      return endSeries(benchmarkScene, scene)
     case 'GET /api/v1/athlete/thresholds/intervals':
       return { status: 200, body: thresholdsAtIntervals }
     case 'GET /api/v1/goals':
@@ -19949,11 +20329,24 @@ function answer(
         planScene,
         inputs,
         history,
+        benchmarkFtpOf(benchmarkScene),
       )
     case 'POST /api/v1/commands/preview':
-      return previewCommands(sent, planScene, inputs, history)
+      return previewCommands(
+        sent,
+        planScene,
+        inputs,
+        history,
+        benchmarkFtpOf(benchmarkScene),
+      )
     case 'POST /api/v1/commands/apply':
-      return applyCommands(sent, planScene, inputs, history)
+      return applyCommands(
+        sent,
+        planScene,
+        inputs,
+        history,
+        benchmarkFtpOf(benchmarkScene),
+      )
     case 'POST /api/v1/adaptation/week/preview':
       return previewAdaptation(
         sent,
@@ -20035,6 +20428,7 @@ export function mockBackend(): Plugin {
             steadySceneOf(request.headers.referer),
             checkInSceneOf(request.headers.referer),
             conditionsSceneOf(request.headers.referer),
+            benchmarkSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

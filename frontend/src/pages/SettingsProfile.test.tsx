@@ -5,6 +5,7 @@ import type { Profile } from '../api/types'
 import { timing } from '../api/wake'
 import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import { itIs } from '../test/clock'
 import {
   intervalsConnectionExample,
@@ -66,6 +67,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     [PROFILE]: json(BIKE_ALONE),
     [THRESHOLDS]: json(thresholdsExample),
+    ...noSeriesRoutes,
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
     [AVAILABILITY]: json(availabilityExample),

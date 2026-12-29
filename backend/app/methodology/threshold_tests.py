@@ -214,7 +214,7 @@ def apart_from_templates(
     by_name = sorted(installed.values(), key=lambda one: one.file_name)
     for index, test in enumerate(tests.file.tests):
         for loaded in by_name:
-            if test.id in _template_ids(loaded):
+            if test.id in template_ids(loaded):
                 problems.append(
                     Problem(
                         dotted(("tests", index, "id")),
@@ -225,7 +225,7 @@ def apart_from_templates(
         raise MethodologyError.of(tests.file_name, problems)
 
 
-def _template_ids(loaded: LoadedMethodology) -> frozenset[str]:
+def template_ids(loaded: LoadedMethodology) -> frozenset[str]:
     """The ids of every key and fill template of a file, in every phase, merged."""
     found: set[str] = set()
     for name in PHASE_NAMES:

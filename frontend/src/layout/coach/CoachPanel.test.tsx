@@ -18,6 +18,7 @@ import {
   type RecordedCall,
   type StreamPart,
 } from '../../test/backend'
+import { noSeriesRoutes } from '../../test/benchmarks'
 import { itIs } from '../../test/clock'
 import { nothingToOfferRoutes } from '../../test/editOptions'
 import { noReportRoutes } from '../../test/report'
@@ -75,6 +76,7 @@ const SETTINGS = {
     Response.json(intervalsConnectionExample),
   'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
+  ...noSeriesRoutes,
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),
   'GET /api/v1/goals': () => Response.json(goalsExample),

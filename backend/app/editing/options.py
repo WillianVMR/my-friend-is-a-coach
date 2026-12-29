@@ -37,6 +37,7 @@ from app.editing.commands import (
     _whole,
     apply,
 )
+from app.methodology.benchmark_rides import Benchmark, is_benchmark
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner.fill import STEP, _down, _up
 from app.planner.sessions import can_resolve
@@ -131,7 +132,8 @@ class SessionOption:
 class TemplateOption:
     """A template a replace or an add may name: its id, name and sport, whether it is key,
     how many levels it has (None for a key template without levels and for an easy one)
-    and, for an easy one, its lengths (`lengths_of`; None for a key one)."""
+    and, for an easy one, its lengths (`lengths_of`; None for a key one). A benchmark ride
+    (step B2) is not key and has neither: it is always the same session."""
 
     id: str
     name: str
@@ -151,8 +153,10 @@ class TemplateOption:
             raise ValueError("a template is key or not")
         if self.key and self.lengths is not None:
             raise ValueError("a key template's length follows its level")
-        if not self.key and (self.levels is not None or self.lengths is None):
-            raise ValueError("an easy template has lengths and no levels")
+        if not self.key and self.levels is not None:
+            raise ValueError("an easy template and a benchmark have no levels")
+        if not self.key and (self.lengths is None) != is_benchmark(self.id):
+            raise ValueError("an easy template has lengths, and a benchmark has none")
         if self.levels is not None:
             _levels(self.levels)
         if self.lengths is not None:
@@ -212,10 +216,10 @@ def _changes(applying: _Applying, session_id: UUID, *, deleting: bool = False) -
     return _passes(lambda: applying.named(session_id, deleting=deleting))
 
 
-def _offered(applying: _Applying, template: KeyTemplate | FillTemplate) -> bool:
+def _offered(applying: _Applying, template: KeyTemplate | FillTemplate | Benchmark) -> bool:
     """Whether a replace or an add may name the template: the commands' own check of a
     template named by its id, which finds this one."""
-    found: list[KeyTemplate | FillTemplate] = []
+    found: list[KeyTemplate | FillTemplate | Benchmark] = []
     return _passes(lambda: found.append(applying.template(template.id))) and found[0] is template
 
 
@@ -259,7 +263,11 @@ def _session(applying: _Applying, at: int, others: Sequence[int]) -> SessionOpti
     )
 
 
-def _template(one: KeyTemplate | FillTemplate) -> TemplateOption:
+def _template(one: KeyTemplate | FillTemplate | Benchmark) -> TemplateOption:
+    if isinstance(one, Benchmark):
+        return TemplateOption(
+            id=one.id, name=one.name, sport=one.sport, key=False, levels=None, lengths=None
+        )
     if isinstance(one, KeyTemplate):
         return TemplateOption(
             id=one.id,
@@ -296,7 +304,8 @@ def options(
       snapshot can make it, with how many levels it has;
     - every key and easy template of the week's phase whose sport the plan plans
       and that the snapshot can make (the commands' own check of a template), keys
-      first and then easy ones, each in the file's order;
+      first and then easy ones, each in the file's order, then the benchmark ride when
+      the editing holds one (`Editing.benchmark`, step B2);
     - whether a session can be added: some day is open and there is a template;
     - whether the week can be made again (`regenerates`) and set on the thresholds in
       force (`applies_thresholds`): whether `[RegenerateWeek()]` and
@@ -305,7 +314,11 @@ def options(
       ruling approved with the plan, says (step 14 of stage 3).
     """
     applying = _Applying(sessions, editing)
-    every: tuple[KeyTemplate | FillTemplate, ...] = (*applying.keys, *applying.fills)
+    every: tuple[KeyTemplate | FillTemplate | Benchmark, ...] = (
+        *applying.keys,
+        *applying.fills,
+        *applying.benchmarks,
+    )
     days = tuple(
         DayOption(
             day=day,
