@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
 
 from app.api.check_in import CheckIn, RatingAnswer, RatingGroup
+from app.api.plan import FuelSaid
 from app.api.stats import CriticalPowerFit, CriticalPowerReading, PowerCurve, WindowCurve
 from app.api.stats_pace_curve import (
     CriticalSpeedFit,
@@ -270,6 +271,15 @@ def test_no_tool_has_a_field_of_a_rides_steady_work() -> None:
         assert not theirs & set(models_below(typing.get_type_hints(tool.run)["return"])), name
     named = {path.rsplit(".", 1)[-1] for path in every_field()}
     assert not named & {"decoupling_percent", "change_percent"}
+
+
+def test_no_tool_says_what_a_session_takes() -> None:
+    """The page of a planned session says how much carbohydrate it takes (step F1), and
+    `get_planned_session` reads the page's own read: none of it reaches the coach."""
+    for name, tool in TOOLS.items():
+        assert FuelSaid not in set(models_below(typing.get_type_hints(tool.run)["return"])), name
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert not named & {"fuel", *FuelSaid.model_fields} - {"kind"}
 
 
 def test_no_tool_has_a_field_of_the_check_in() -> None:

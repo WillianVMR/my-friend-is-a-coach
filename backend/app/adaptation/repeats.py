@@ -124,7 +124,7 @@ def repeats(
             starts_at, ends_at = _on_the_clock(moments[start], moments[end - 1])
             held = _held(channel, effort[start:end])
             if heart_rate is not None:
-                hr_end = _mean_beats(heart_rate[max(start, end - HR_END_SECONDS) : end])
+                hr_end = _held("heart_rate", heart_rate[max(start, end - HR_END_SECONDS) : end])
             if place.block is not None and place.part is not None:
                 key = (place.block, place.part)
                 if key not in references:
@@ -165,16 +165,25 @@ def _on_the_clock(first: float, last: float) -> tuple[int, int] | tuple[None, No
     return math.floor(first), math.floor(last) + 1
 
 
-def _held(channel: Channel, window: Sequence[float]) -> int | None:
-    """The one number a window held, None without a reading (rule 3)."""
+def held_in(channel: Channel, window: Sequence[float]) -> float | None:
+    """The one number a window of the recording's seconds held, before it is rounded, None
+    without a reading (rule 3): watts, seconds per kilometre from speeds in metres per
+    second, or beats per minute. The climbs of a recording read theirs here too
+    (`app.adaptation.ascents`)."""
     if channel == "heart_rate":
-        return _mean_beats(window)
+        # A sample that is not finite (a missing one is NaN) or is below the floor is no
+        # reading.
+        return _mean([one for one in window if math.isfinite(one) and one >= HEART_RATE_FLOOR])
     mean = _mean([one for one in window if not math.isnan(one)])
-    if mean is None:
-        return None
-    if channel == "power":
-        return nearest_whole(mean)
-    return nearest_whole(METRES_PER_KILOMETRE / mean) if mean > 0 else None
+    if mean is None or channel == "power":
+        return mean
+    return METRES_PER_KILOMETRE / mean if mean > 0 else None
+
+
+def _held(channel: Channel, window: Sequence[float]) -> int | None:
+    """What a window held, to a whole number of its unit."""
+    held = held_in(channel, window)
+    return None if held is None else nearest_whole(held)
 
 
 def _verdict(channel: Channel, step: WorkStep, held: int) -> Verdict:
@@ -183,13 +192,6 @@ def _verdict(channel: Channel, step: WorkStep, held: int) -> Verdict:
         return "in"
     # The larger number is more effort, but for a pace.
     return "above" if (held > step.high) != (channel == "pace") else "below"
-
-
-def _mean_beats(window: Sequence[float]) -> int | None:
-    """The mean heart rate to a whole beat; a sample that is not finite (a missing one is
-    NaN) or is below the floor is no reading."""
-    mean = _mean([one for one in window if math.isfinite(one) and one >= HEART_RATE_FLOOR])
-    return None if mean is None else nearest_whole(mean)
 
 
 def _mean(readings: Sequence[float]) -> float | None:

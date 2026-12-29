@@ -23,6 +23,7 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
+from app.adaptation.ascents import MIN_LENGTH_M, Ascent
 from app.adaptation.inweek import (
     AGAIN,
     CHANGE_RULE,
@@ -100,7 +101,7 @@ from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
-from app.planner import bricks, race
+from app.planner import bricks, fuel, race
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
@@ -299,6 +300,38 @@ def test_the_recordings_example_has_the_work_its_own_points_hold() -> None:
     ]
     assert drawn["work"]["hr_end_seconds"] == HR_END_SECONDS
     assert drawn["work"]["hr_rise_min_seconds"] == HR_RISE_MIN_SECONDS
+
+
+def test_the_recordings_example_has_a_climb_that_adds_up() -> None:
+    """Its numbers are the route's own rounding of one climb, and what it held is what the
+    example's points hold. A climb is at least 500 m long, which the twelve seconds and 92 m
+    of those points are too short for: its length and its gain are made up beside them."""
+    drawn = json.loads((_examples() / "activity-recording.json").read_text())
+    (row,) = drawn["climbs"]["climbs"]
+    span = range(row["starts_at"], row["ends_at"])
+
+    def held(channel: str) -> float:
+        read = [drawn[channel]["mean"][second] for second in span]
+        known = [float(one) for one in read if one is not None]
+        return sum(known) / len(known)
+
+    climb = Ascent(
+        start_m=0,
+        end_m=row["length_m"],
+        start_height=row["from_altitude_m"],
+        top_height=row["to_altitude_m"],
+        starts_at=row["starts_at"],
+        ends_at=row["ends_at"],
+        heart_rate=held("heart_rate"),
+        power=held("power"),
+        pace=None,
+    )
+    flags = [(one["start_seconds"], one["end_seconds"]) for one in drawn["flags"]]
+
+    assert row == recording.climb_row(climb, flags).model_dump()
+    assert row["ends_at"] <= drawn["seconds"][-1]
+    assert row["length_m"] >= drawn["climbs"]["min_length_m"] == MIN_LENGTH_M
+    assert row["gradient_percent"] >= drawn["climbs"]["min_gradient_percent"]
 
 
 def test_the_steady_works_example_says_what_its_halves_hold() -> None:
@@ -577,6 +610,24 @@ def test_the_page_of_a_planned_session_has_an_example() -> None:
 
     assert route.response_model is plan.PlannedSessionDetail
     assert MODELS["plan-session.json"] is plan.PlannedSessionDetail
+
+
+@pytest.mark.parametrize("name", [n for n, m in MODELS.items() if m is plan.PlannedSessionDetail])
+def test_the_page_examples_say_what_the_rule_says_they_take(name: str) -> None:
+    """Each a session read alone. The answer has no category, so the column is taken from
+    `key`: true of these made-up examples, not a rule, since a key session can be of
+    category low (step F1)."""
+    example = json.loads((_examples() / name).read_text())
+    assert example["brick"] is None
+
+    said = fuel.target(
+        fuel.shipped().file,
+        sport=example["sport"],
+        seconds=example["seconds"],
+        category="high" if example["key"] else "low",
+    )
+
+    assert example["fuel"] == asdict(said)
 
 
 def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:

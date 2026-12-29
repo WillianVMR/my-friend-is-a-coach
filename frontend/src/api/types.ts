@@ -1396,6 +1396,47 @@ export interface Recording {
    * drawn, and for an activity that carried out no key session with a work step.
    */
   work: RecordingWork | null
+  /**
+   * The climbs of the road. Null unless drawn, on a sport other than a bike ride or a run,
+   * indoors, and without a road and its altitude to look for them on.
+   */
+  climbs: RecordingClimbs | null
+}
+
+/** The climbs of an outdoor ride or run, and the least a climb is. */
+export interface RecordingClimbs {
+  /** In order. Empty when the road has none. */
+  climbs: ClimbRow[]
+  /** The two least numbers of the rule: whole metres, and whole percent. */
+  min_length_m: number
+  min_gradient_percent: number
+}
+
+/** One climb of the road, as its recording holds it. */
+export interface ClimbRow {
+  /** Whole seconds on the recording's clock, which its points and its flags count on. */
+  starts_at: number
+  ends_at: number
+  /** From one to the other on the clock, a pause counted. */
+  seconds: number
+  /** Whole metres: its length, and the gain from its start to its top. */
+  length_m: number
+  gain_m: number
+  /** The gain over the length, in percent to one decimal. */
+  gradient_percent: number
+  /** Whole metres climbed per hour of the clock. */
+  climb_rate_m_per_h: number
+  /** Whole metres above the sea at its start and at its top. */
+  from_altitude_m: number
+  to_altitude_m: number
+  /** Whole beats per minute. Null without a reading, as the two below. */
+  heart_rate: number | null
+  /** Whole watts; only on a ride whose power was measured. */
+  power: number | null
+  /** Whole seconds per kilometre; only on a run. */
+  pace: number | null
+  /** Whether a flagged stretch touches it. */
+  flagged: boolean
 }
 
 /** The averages of one half of the steady stretch, in whole numbers. */
@@ -3175,6 +3216,35 @@ export interface PlannedSessionDetail extends PlanSession {
   done: SessionDone | null
   /** True when the session is missed; then `done` is null. */
   missed: boolean
+  /** How much carbohydrate to take during it. */
+  fuel: FuelSaid
+}
+
+/**
+ * How much carbohydrate to take during a planned session, as the server works it
+ * out from its sport, its length and how hard it is; the page words it.
+ */
+export interface FuelSaid {
+  /**
+   * `optional` is a small amount or a mouth rinse, with no number; `not_in_water`
+   * a swim, which has no target.
+   */
+  kind: 'none' | 'optional' | 'range' | 'not_in_water'
+  /** Grams an hour. These two and the two below are null unless the kind is `range`. */
+  low_g_per_hour: number | null
+  high_g_per_hour: number | null
+  /** The same ends over this session's own planned time, in whole grams. */
+  low_g: number | null
+  high_g: number | null
+  /** True for a range of a session of low intensity, which a key session can be. */
+  lower_end_enough: boolean
+  /**
+   * The grams an hour above which a mix of glucose and fructose is needed; null
+   * when the range does not reach above it.
+   */
+  mix_above_g_per_hour: number | null
+  /** True for a leg of a brick, whose legs chose it together; never for a swim. */
+  by_brick: boolean
 }
 
 /** The activity that carried a planned session out, as the session's page shows it. */

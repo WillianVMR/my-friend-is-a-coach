@@ -16,6 +16,7 @@ Since the week brief (stage 3) Generate may be sent the week's brief, `GET
 the brief it was made with; none of them works out a number of its own.
 """
 
+import dataclasses
 import math
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -59,9 +60,9 @@ from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import NamedFormat, PhaseName, Sport
+from app.methodology.schema import Category, NamedFormat, PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests
-from app.planner import bricks, doubles, focus, store
+from app.planner import bricks, doubles, focus, fuel, store
 from app.planner.brief import (
     LEAST_PERCENT,
     STEP_PERCENT,
@@ -850,6 +851,28 @@ class SessionTest(BaseModel):
     after: Sentence
 
 
+class FuelSaid(BaseModel):
+    """How much carbohydrate to take during a planned session (step F1), as
+    `app.planner.fuel.target` works it out when the page is read; the page words it."""
+
+    # `optional` is a small amount or a mouth rinse, with no number; `not_in_water` a
+    # swim, which has no target.
+    kind: fuel.FuelKind
+    # Grams an hour. These two and the two below are null unless the kind is `range`.
+    low_g_per_hour: int | None
+    high_g_per_hour: int | None
+    # The same ends over this session's own planned time, in whole grams.
+    low_g: int | None
+    high_g: int | None
+    # Whether the lower end is enough: a range, and every leg's category is low.
+    lower_end_enough: bool
+    # The grams an hour above which a mix of glucose and fructose is needed; null when
+    # the range does not reach above it.
+    mix_above_g_per_hour: int | None
+    # Whether all the legs of its brick chose it, together.
+    by_brick: bool
+
+
 class PlannedSessionDetail(PlanSession):
     """One planned session, as its own page shows it."""
 
@@ -882,6 +905,8 @@ class PlannedSessionDetail(PlanSession):
     done: SessionDone | None
     # Its class is missed; then `done` is null. A skipped session is neither.
     missed: bool
+    # How much carbohydrate to take during it (step F1).
+    fuel: FuelSaid
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -1302,16 +1327,17 @@ def read_planned_session(
             steps=value.steps,
         )
     )
+    fields = session_fields(
+        row,
+        # Each row once, though a leg may also be a key session after an edit.
+        tuple({one.id: one for one in (*day_legs, *day_keys)}.values()),
+        [one.where for one in warnings],
+        phase,
+        outside,
+    )
     return PlannedSessionDetail.model_validate(
         {
-            **session_fields(
-                row,
-                # Each row once, though a leg may also be a key session after an edit.
-                tuple({one.id: one for one in (*day_legs, *day_keys)}.values()),
-                [one.where for one in warnings],
-                phase,
-                outside,
-            ),
+            **fields,
             "week_start": plan.week_start,
             "snapshot": SessionSnapshot(
                 ftp=value.snapshot.ftp,
@@ -1334,8 +1360,29 @@ def read_planned_session(
             "purpose": row.purpose,
             "done": done,
             "missed": missed,
+            # A leg whose day makes no brick is read alone.
+            "fuel": _fuel_said(row, day_legs if fields["brick"] is not None else None),
         }
     )
+
+
+def _fuel_said(row: PlannedSessionRow, legs: Sequence[PlannedSessionRow] | None) -> FuelSaid:
+    """What the session takes, by the file that ships; `legs` are the listed legs of its
+    brick, itself included, or None for a session that is no leg (step F1)."""
+
+    def leg(one: PlannedSessionRow) -> fuel.FuelLeg:
+        # The table takes only the sports and categories the plan knows.
+        return fuel.FuelLeg(cast(Sport, one.sport), one.seconds, cast(Category, one.category))
+
+    own = leg(row)
+    said = fuel.target(
+        fuel.shipped().file,
+        sport=own.sport,
+        seconds=own.seconds,
+        category=own.category,
+        legs=None if legs is None else [leg(one) for one in legs],
+    )
+    return FuelSaid.model_validate(dataclasses.asdict(said))
 
 
 def _session_test(
