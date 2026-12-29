@@ -28,6 +28,8 @@ with the table of repeats on an activity's page (spec 4.1), after a blind readin
 Portuguese by a model; the athlete has not read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
+The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
+planned session's page (spec 4.1), and nobody has read them yet.
 
 ## 1. How the app speaks
 
@@ -287,6 +289,11 @@ Rules for every translator.
 | Top level | "This is the top level" `B/words/catalogs/report.yaml:21` | Nível mais alto | Nivel más alto | "Último nível" / "último nivel" weighed. |
 | Becomes (an easy session) | "so it becomes an easy session" `B/words/catalogs/adapt.yaml:12` | Vira | Se convierte en | PT: "se torna" is formal. |
 | Sets (in training) | "Sets in training" `B/words/catalogs/proposals.yaml:50` | As séries dos treinos | Las series de los entrenamientos | **?** PT: "tiros", the word of Repeats, weighed: a set is of several. |
+| Fuel (the part's heading) | "Fuel" `P/calendar/fuelWords.ts` | Alimentação no treino | Alimentación en el entrenamiento | **?** "Combustível" / "combustible" reads as petrol. During the session only, never the day's meals. |
+| Carbohydrate | "g of carbohydrate an hour" `P/calendar/fuelWords.ts` | Carboidrato | Carbohidrato | The plural in a sentence, "carboidratos" / "carbohidratos", as the page has it. |
+| Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
+| Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
+| Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |
 
 ### Marks and verdicts on a session
 

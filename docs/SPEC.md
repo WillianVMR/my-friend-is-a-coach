@@ -95,7 +95,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 - Two-way sync with the Intervals.icu calendar. The application is the source of truth
   for the plan.
 - A native mobile app. The web application is responsive.
-- Strength training, nutrition and race-day fueling plans.
+- Strength training, nutrition beyond a carbohydrate target for a planned session (D24) and race-day fueling plans.
 - Medical advice. Recovery signals are decision support only.
 
 ---
@@ -127,6 +127,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D21 | Deployable unit | One service: the API also serves the built frontend | Same origin, one deploy, simple auth |
 | D22 | Spec language | English | Chosen by the author |
 | D23 | App languages | English, Brazilian Portuguese (`pt`) and one neutral Spanish (`es`). The language belongs to the account and is chosen in Settings. The server works in English inside and words its sentences as they leave, in the language the request asks for. Built in steps, and only English is offered in production until the last one (below). Decided by the athlete on 2026-12-22 | One place words a sentence, and nothing that compares, stores or computes depends on a language |
+| D24 | Nutrition | In, narrowly: grams of carbohydrate an hour for a planned session, from a table by its length and intensity (9.9, 10.7), and later a log of what was taken and how the gut felt. Out for good: calories, energy balance and energy availability; deficits and weight goals; a food diary, meals and daily carbohydrate; carbohydrate burned; fasted or "train low" prompts. Out for now, each a later decision of its own: fluid and a sweat test, sodium, caffeine, the race day's fuel, raising a target from what a log shows, strength. Decided by the athlete on 2026-12-29 | The published guidance goes by a session's length and intensity, which the plan already holds |
 
 **D1 and D2 since step C4 of the coach** (2026-12-11). The athlete wrote "If the AI is
 limited to create sessions based on code, its a useless platform for serious
@@ -1720,6 +1721,24 @@ draft card reads too (4.6).
   day, to the next message to the coach and opens the coach's panel (attach a
   workout, decided by the athlete on 2026-12-15; 4.6), on the same terms as on the
   page of an activity (above).
+- **Fuel** (step F1, 2026-12-29; 10.7). After the steps and before what is to be
+  sent, how much carbohydrate to take during the session, in sentences chosen by the
+  server's `fuel` alone (16): by its `kind`, its two flags and `by_brick`. The page
+  multiplies, rounds and compares nothing. Each sentence is a paragraph of its own, in
+  this order.
+  - Nothing to take: "No carbohydrate is needed during this session."
+  - Optional: "Carbohydrate is optional for this session: a small amount, or a mouth
+    rinse, can help."
+  - A range: "Take 30 to 60 g of carbohydrate an hour: 45 to 90 g over this session.",
+    the four numbers the server's. Then, when the lower end is enough, "At a low
+    intensity the lower end is enough.", worded by intensity since a key session can be
+    of category low (R660); and, when the range reaches above the number the server
+    gives for a mix, "More than 60 g an hour needs a mix of glucose and fructose."
+  - A swim: "Nothing is taken in the water, so a swim has no target."
+  - A leg of a brick but a swim, whatever its kind, says one sentence more, last: "This
+    session is a leg of a brick, so what to take goes by the whole brick's length."
+  - Under it, always: "A starting point from published guidance, not advice made for
+    you." No source is named on the page.
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
   published" between the heading and the text. A session the publisher has sent
   (14.2) says "Published on" and the time it was last sent instead (decided by the
@@ -9389,6 +9408,72 @@ no published source (R369).
   Newsome 2024, Swim Smooth 2017, Fujito 2025, Barrero 2014, Wakayoshi 1992 and Allen;
   for the warm-ups Hodges 2023, Johnson 2014 and Vance 2014, all coaches.
 
+### 9.9 The fuelling numbers
+
+How much carbohydrate a planned session takes (10.7) is data, in a file of its own,
+`backend/app/methodology/fuel/fuelling.yaml`, beside its schema and loader
+(`numbers.py`) and a `README.md`. It is apart from the methodology files for the race
+day's reason (9.8, R58), and a test holds every methodology file, the threshold tests
+and the race day's file to their pinned hashes (`test_no_other_file_of_numbers_changed`).
+Built in step F1 on 2026-12-29.
+
+**Proposed, and not yet accepted by the athlete.** The file's header says so, and a test
+holds that it does (R656).
+
+- **The table.** The columns are a session's category: `easy` is low, `key` is moderate
+  or high. A band runs from its `at_least`, included, up to where the next one starts.
+
+  | Planned length | Easy | Key |
+  |---|---|---|
+  | Under 45 min | None | None |
+  | 45 min to under 1 h 15 | None | Optional: a small amount or a mouth rinse, no number |
+  | 1 h 15 to under 2 h 30 | 30 to 60 g an hour | 30 to 60 g an hour |
+  | 2 h 30 and over | 60 to 90 g an hour | 60 to 90 g an hour |
+
+  A range that reaches above 60 g an hour needs a mix of glucose and fructose
+  (`mix_above_g_per_hour`). One table serves a ride and a run alike.
+- **The ceiling** is 90 g an hour (`ceiling_g_per_hour`): nothing above it is ever
+  advised. The code has a limit of its own, `CEILING_MOST_G_PER_HOUR`, 90 too, and
+  refuses a file whose ceiling is above it, so raising the ceiling takes a change of
+  code. Later reviews discuss 90 to 120 g an hour for trained athletes; the file does
+  not follow them.
+- **Where each number stands.** Every number, cut point and cell carries `sources`,
+  each an id worked out from the first author and the year as a methodology's are
+  (9.2), or `our_reading`, the words that say what no source gives, or both. The loader
+  refuses one with neither.
+
+  | Number | Stands on |
+  |---|---|
+  | None under 45 min; the cut point at 45 min; an option for a key session of 45 min to 1 h 15; 30 to 60 g an hour; the ceiling | `thomas-2016` |
+  | An easy session of 45 min to 1 h 15 takes none | Our reading, no published source (R9): the position's row for that length is about sustained hard work |
+  | The cut points at 1 h 15 and 2 h 30 | Our reading, no published source (R9): the position's rows overlap, 45 to 75 minutes and 1 to 2.5 hours, then beyond 2.5 to 3 hours |
+  | 90 as the high end of the longest band | `thomas-2016`, `jeukendrup-2014` |
+  | 60 as the low end of the longest band | Our reading of the review, which takes 2 to 3 hours up to about 60 g an hour |
+  | A mix above 60 g an hour | Our reading of `jeukendrup-2014`: a glucose transporter saturates at around 60 g an hour, and at about 90 the carbohydrate must be of more than one kind |
+  | One table for a ride and a run | Our reading, no published source (R9), said in the file's header |
+
+- **The two sources.** Thomas, Erdman and Burke 2016, the joint position of the Academy
+  of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports
+  Medicine (*Medicine & Science in Sports & Exercise* 48(3): 543-568). It was not read
+  again for this step: its amounts are as read in the research of 2026-12-22, and an
+  erratum to it (2017;49(1):222) was not read. And Jeukendrup 2014, one author's review
+  (*Sports Medicine* 44 (Suppl 1): 25-33). The article says that it was published in a
+  supplement supported by the Gatorade Sports Science Institute and that its author is an
+  employee of that institute, a division of PepsiCo (R658).
+- **Its form and what the loader checks.** The YAML is read as strictly as a methodology
+  file's (`read_yaml`), and its models are frozen and refuse a field they do not know.
+  `cross_checks` lists every problem at once, each at the field at fault: the first band
+  has no `at_least`, every other has one, and they rise; a range has both ends, in whole
+  grams from 1, the low one not above the high one and neither above the ceiling; `none`
+  and `optional` carry no number; the mix is needed from below the ceiling; every source
+  named is listed, and every source listed is named. The file is read once, when it is
+  first asked for (`shipped` in `app/planner/fuel.py`), as the race day's is, and not when
+  the application starts.
+- **The hash.** The file is pinned by its SHA-256 in
+  `backend/tests/methodology/test_shipped_fuelling.py`, which also holds every band,
+  number and source against the proposal. A change to it is made on purpose, reviewed
+  against its sources and accepted by the athlete.
+
 ---
 
 ## 10. Planner
@@ -12440,6 +12525,44 @@ olympic, a half and a full triathlon, a 10 km, a marathon, a ride of 2 hours and
 swim, kept as a fixture (`tests/planner/race_days.py`,
 `reference_race_days.json`), which `race_days.py --show` writes as tables for the athlete
 to read.
+
+### 10.7 A session's fuelling target
+
+How much carbohydrate to take during a planned session (step F1, built on 2026-12-29;
+D24). `target` in `app/planner/fuel.py` works it out, pure, from the session's sport, its
+planned length, its category and the numbers of 9.9, which are proposed and not yet
+accepted (R656).
+
+- **A swim has no target**, whatever its length, a brick's swim leg included: nothing is
+  taken in the water (`not_in_water`).
+- **The band** is that of the session's planned length, its lower bound included.
+- **The column** is `key` for a category moderate or high and `easy` for low. It is the
+  category that decides, not whether the session is a key one (R660).
+- **A brick is read as one session.** For a leg, the band is that of all the legs'
+  lengths added up, a swim leg's too, and the column is `key` when any leg's category is.
+  `by_brick` says so on every leg but a swim, also when the brick takes nothing or takes
+  it as an option. The legs are the listed ones, so a skipped leg still counts in the
+  brick's length and a deleted one does not. A leg whose day makes no brick (`brick`
+  null, 16) is read alone.
+- **The totals** are the range's two ends an hour over the session's own planned time, a
+  leg's own and not the brick's, each to the nearest whole gram, a half going up
+  (`nearest_whole`, 10.2). An easy ride of 1 h 15 takes 38 to 75 g.
+- **Two flags**, on a range alone: the lower end is enough, when the column is `easy`;
+  and the grams an hour above which a mix of glucose and fructose is needed, when the
+  range reaches above it.
+
+**It is worked out when read and stored nowhere**, as a race day is (10.6). So a number
+changed in the file changes what every session says, past ones too (R661). It follows the
+plan alone: not what was done, and not what was taken, which nothing records yet.
+
+**Where it is said.** On the page of a planned session alone (4.1, 16).
+
+- Nothing published says it. The hash of what is sent covers a whole event (14.2), so a
+  field or a line more would send every published session in the window that has a target
+  again; and whether our upsert may set a carbohydrate field at Intervals.icu, and whether
+  its calendar, a watch or Zwift would show it, is **Verify**. Tests hold the two pinned
+  event hashes, and that nothing of `app/publishing` imports the rule.
+- No tool of the coach returns it, which a test holds (R662).
 
 ---
 
@@ -20148,6 +20271,21 @@ the ceiling has no beats.", `work_not_found` "The work was not measured." and
 more when it measures, the activity's channels, and none otherwise; it still writes
 nothing. Called without a clock, as the coach's tools read it, `done` is null as
 before.
+Since step F1 (2026-12-29) it answers `fuel` (`FuelSaid`), how much carbohydrate to take
+during the session, worked out when read (10.7) and never null, for a skipped session too:
+
+- `kind`: `none`, `optional`, `range`, or `not_in_water` for a swim;
+- `low_g_per_hour` and `high_g_per_hour`, the range in whole grams an hour, and `low_g`
+  and `high_g`, the same ends over the session's own planned time in whole grams: all
+  four null unless `kind` is `range`;
+- `lower_end_enough`, true for a range when the session's category is low, or for a leg
+  of a brick when every leg's is;
+- `mix_above_g_per_hour`, the grams an hour above which a mix of glucose and fructose is
+  needed, null when the range does not reach above it;
+- `by_brick`, true when all the legs of its brick chose it together, and always false for
+  a swim.
+
+It carries no sentence: the page words it (4.1).
 
 **The commands** (12.1, "Commands as built"), built in step 11 of stage 3. Both
 routes are behind the login, and a request without a session is refused with 401
@@ -28239,6 +28377,38 @@ the route, which needs a decision of the athlete's first, because positions are 
 the table for a session that is not key; and a link to the repeats from the page of the
 planned session.
 
+### Fuelling
+
+Begun after stage 5 and outside its list, from a comparison with other products. The
+athlete approved the plan on 2026-12-29, two pull requests, and with it the decision that
+nutrition comes into this document, narrowly (D24, 1.5).
+
+**Step F1, the target.** Built on 2026-12-29 on `fuel/target`: the file of numbers and its
+loader (`app/methodology/fuel/`, 9.9), the rule (`app/planner/fuel.py`, 10.7), `fuel` on
+the answer of a planned session (16), and the part Fuel of its page (4.1) with its words
+in the three languages. No migration, no dependency, nothing stored, nothing published
+changed, and no tool of the coach gains a field. Risks R656 to R665.
+
+**It is not merged before the athlete has accepted the file's numbers** (9.9, R656).
+
+**Checks**, by the checker on 2026-12-29, before the push. On the backend: lint, the format
+check and the strict type check; the tests of the files touched and of what reads them (the
+file of numbers and its pinned hash, the rule and its properties, that nothing of it is
+published, the plan's routes, the examples, the coach's tools and the words); the new and
+changed test files once more with no database reachable; and the words exported again, with
+nothing changed. On the frontend: lint, the format check, the type check and the whole
+suite. All passed. The whole backend suite was left to CI on the pull request. The checker
+looked at the part in the mock, at desktop and at phone width, in English, Portuguese and
+Spanish: none, optional, a range with the lower end, a range with the mix, a leg of a brick
+and a swim.
+
+**Not done:**
+
+- **Step F2, the log**: what was taken and how the gut felt, as columns on the check-in's
+  table and one group of its form, so it waits for the check-in.
+- The target on the Calendar's card, on Planning's rows or in a published event (10.7).
+- The athlete has not read the Portuguese of the part, and Spanish has no reader (R663).
+
 ---
 
 ## 18. Risks and open items
@@ -28762,3 +28932,13 @@ planned session.
 | R587 | Over a year on a phone the bottom axis of the chart shows one label (4.3, pull request D of the Statistics lane) | The athlete cannot tell the months from the axis | Open, small: the day shown stands as text above the chart, and the table names every day |
 | R588 | The mock has no scene of a period with no value of a signal (17, pull request D of the Statistics lane) | "No night in this period has this signal." was not looked at | Left as it is: a test holds it |
 | R589 | The lines and the flag of a past day are worked out when read, from the values stored now (8.7, pull request D of the Statistics lane) | A night that arrived late, or was corrected, makes the section flag a day the Calendar did not when it was today, or the reverse | By design, as every number worked out when read. What readiness said on a day is kept nowhere |
+| R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session would advise amounts nobody has agreed to | Open. Step F1 is not merged before the athlete accepts the file; the file's header says so until then, and the file is pinned |
+| R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1) | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running | Open: the athlete's acceptance. Each is marked in the file with what it reads |
+| R658 | One of the two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported; the other, the position paper, was not read again for this step, and an erratum to it was not read (9.9, step F1) | The amounts may lean towards what the maker sells, or a number may be misread or have been corrected since | Open. The file and 9.9 say both. The ceiling and the ranges rest on the position paper; read it and its erratum before a number is changed |
+| R659 | The amounts are grams an hour, the same for every body size and every power (9.9, step F1). The review itself says to take less at a lower absolute intensity | Too much for a small or slower athlete, or for one whose gut is not used to it | Left as it is, with the file to be accepted: the page says that at a low intensity the lower end is enough and that the target is a starting point, not advice made for the athlete. Raising or lowering it from a log is a later decision (D24) |
+| R660 | The column is the session's category, one of two (10.7, step F1). A long session with one short harder step is read as `key`; and a key session of category low, as Long distance's outdoor long rides with a late race block (9.6), is read as `easy` | A mostly easy long session is not told that the lower end is enough, and a key long ride, perhaps the hardest of its week, is told that it is | Open. The page words it as low intensity, not as an easy session, so it does not contradict "Key session". Between 45 min and 1 h 15 the column decides whether anything is said to help; from 1 h 15 it decides that sentence alone |
+| R661 | The target is worked out when read, by the file as it is then (10.7, step F1) | A number accepted differently later changes what a past session says, and what it said before is kept nowhere | By design, as every number worked out when read. A log beside it would have to say which target it is set against (step F2) |
+| R662 | No tool gives the coach the target, so asked about fuelling it answers from general knowledge (10.7, 15.4, step F1) | It can name an amount other than the page's. The number check marks its numbers as not the application's, but not one that something else it was shown happens to hold, such as 60 | By the plan the athlete approved: a tool's new field is the athlete's decision, with the paid check of the coach. The target is not health data |
+| R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |
+| R664 | The mock answers `fuel` from a small table of its own (step F1) | The table can drift from the file, and a look at the mock would show amounts the server does not give | Left as it is: everything of the mock is invented. A test holds the examples the two sides share to the rule |
+| R665 | The length is the planned one, and a brick's includes its swim and a leg the athlete skipped (10.7, step F1) | With the ride of a brick skipped, its run alone is still advised as after the ride; a session that runs longer than planned has no other target | Left as it is: the page speaks of the plan. A deleted leg does not count |

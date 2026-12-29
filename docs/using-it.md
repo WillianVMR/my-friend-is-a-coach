@@ -492,6 +492,28 @@ range as shares of it and says so. They are ranges to hold, not a target time. T
 coach reads the same race day when you ask how to race an event. The race day is not
 a session of the week and is not published.
 
+## What to take during a session
+
+The page of a planned session has a part called **Fuel**: how much carbohydrate to take
+while you train, by the session's planned length and its intensity.
+
+- A short session needs none. A hard one of about an hour may be helped by a small
+  amount, or by a mouth rinse.
+- A longer one gives a range in grams an hour, and what that makes over the whole
+  session. At a low intensity the lower end is enough, and the page says so: a key session
+  can be one, like a long ride by heart rate. When the range goes above 60 g an hour, the
+  page says that you need a mix of glucose and fructose.
+- A leg of a brick goes by the whole brick's length, and its total is for that leg alone.
+- A swim has no target, since nothing is taken in the water.
+
+It is a starting point from published guidance, the same for every athlete, and not advice
+made for you. It does not know your weight, your stomach or the weather. It is on that page
+only: it is not sent to Intervals.icu, so it is not on your watch, and the coach does not
+read it.
+
+The application will never count calories or what you burn, set a deficit or a weight goal,
+keep a food diary, or tell you to train without eating.
+
 ## Publishing
 
 **Publish**, on Planning directly under the week, sends the planned sessions to your
