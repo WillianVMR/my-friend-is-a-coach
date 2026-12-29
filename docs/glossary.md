@@ -28,8 +28,8 @@ The eight rows with the path of `recordingWords.ts` and a line above 100 were ad
 with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
 Portuguese by a model; the athlete has not read them yet.
 The five rows from Climb to Height gained per hour were added on 2026-12-29 with the table of
-climbs on that page (spec 4.1), after a blind reading of both languages; the athlete has not read
-them yet.
+climbs on that page (spec 4.1), after a blind reading of its Portuguese by a model; nobody has
+read their Spanish, and the athlete has not read them yet.
 The rows whose path is `P/calendar/steadyWords.ts` were added on 2026-12-29 with the section
 Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
