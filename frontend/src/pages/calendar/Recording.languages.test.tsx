@@ -10,7 +10,7 @@ import { accountLanguageRoutes, speaking } from '../../test/language'
 import { figures } from '../../test/read'
 import { renderApp } from '../../test/render'
 import { wordsNow } from '../../words/catalog'
-import { recordingWords, repeatsWords } from './recordingWords'
+import { climbsWords, recordingWords, repeatsWords } from './recordingWords'
 
 /** What was recorded, in Portuguese and Spanish, from the made-up example thinned to 5 seconds a point. */
 
@@ -235,4 +235,102 @@ it.each(REPEATS)('has the repeats in $language', async (said) => {
   expect([words.placeInBlock(2, 1, 4), words.work, words.none]).toEqual(
     said.words,
   )
+})
+
+const CLIMBS = [
+  {
+    language: 'pt',
+    table: 'Subidas',
+    heads: [
+      'Subida',
+      'Início e fim',
+      'Extensão',
+      'Ganho de altitude',
+      'Inclinação',
+      'Tempo',
+      'Ganho de altitude por hora',
+      'FC',
+      'Potência',
+    ],
+    row: '1 Sinalizada 0:00:02–0:00:11 2,1 km 26 m 5,6% 9 s 1.050 m/h 126 bpm 759 W',
+    notes: [
+      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
+      'Sinalizada: uma verificação não confia em parte dessa subida. Os números estão como foram registrados.',
+      'Médias ao longo da subida: inclinação, FC e potência.',
+      'Aqui, uma subida tem 500 m ou mais, com inclinação média de 3% ou mais.',
+      'O tempo é contado do início ao fim da subida no registro, incluindo as pausas no caminho.',
+    ],
+    least: '3%',
+    words: [
+      'Nenhuma subida aqui de 500 m ou mais com inclinação média de 3% ou mais.',
+      'Ritmo',
+    ],
+  },
+  {
+    language: 'es',
+    table: 'Subidas',
+    heads: [
+      'Subida',
+      'Inicio y fin',
+      'Longitud',
+      'Desnivel',
+      'Pendiente',
+      'Tiempo',
+      'Desnivel por hora',
+      'FC',
+      'Potencia',
+    ],
+    row: '1 Señalada 0:00:02–0:00:11 2,1 km 26 m 5,6\u00a0% 9 s 1050 m/h 126 bpm 759 W',
+    notes: [
+      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
+      'Señalada: una comprobación no confía en parte de esa subida. Sus números están como se registraron.',
+      'Medias a lo largo de la subida: pendiente, FC y potencia.',
+      'Aquí, una subida tiene 500 m o más, con una pendiente media del 3 % o más.',
+      'El tiempo se cuenta del inicio al fin de la subida en el registro, incluidas las pausas en el camino.',
+    ],
+    least: '3 %',
+    words: [
+      'Ninguna subida aquí de 500 m o más con una pendiente media del 3 % o más.',
+      'Ritmo',
+    ],
+  },
+] as const
+
+it.each(CLIMBS)('has the climbs in $language', async (said) => {
+  speaking(said.language)
+  const found = activityRecordingExample.climbs!
+  stubBackend({
+    'GET /api/v1/auth/me': loggedIn,
+    ...accountLanguageRoutes(said.language),
+    ...coachOffRoutes,
+    [`GET /api/v1/activities/${activityExample.id}`]: () =>
+      Response.json(activityExample),
+    ...besideAnActivity(activityExample.id, {
+      ...activityRecordingExample,
+      climbs: {
+        ...found,
+        climbs: found.climbs.map((row) => ({
+          ...row,
+          length_m: 2140,
+          gradient_percent: 5.6,
+          climb_rate_m_per_h: 1050,
+        })),
+      },
+    }),
+  })
+  renderApp(`/calendar/activity/${activityExample.id}`)
+
+  const table = await screen.findByRole('table', { name: said.table })
+  const [heads, row] = within(table)
+    .getAllByRole('row')
+    .map((one) => [...one.children].map((cell) => cell.textContent))
+  expect(heads).toEqual(said.heads)
+  expect(row!.join(' ')).toBe(said.row)
+  // The space before a percent sign is a hard one, which the page's text is read without.
+  for (const note of said.notes) {
+    expect(screen.getByText(note)).toBeInTheDocument()
+  }
+
+  const words = wordsNow(climbsWords)
+  expect([words.noClimb('500 m', said.least), words.pace]).toEqual(said.words)
 })

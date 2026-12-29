@@ -207,6 +207,16 @@ when a workout was cut short. **Flagged** means that a check does not trust part
 repeat: its numbers are still as recorded. When the work cannot be measured, as in a swim,
 one sentence says why in place of the table.
 
+**The climbs of a ride or a run outdoors** are found on its altitude. A climb here is a
+stretch of road at least 500 m long that rises 3% or more on average; a small dip or a short
+flat on the way up is part of it. Each one is a shaded box on the altitude chart, from its
+start to its top. A table, **Climbs**, says where it is on the recording, its length, the
+height you gained, how steep it was, how long it took and how much height that is per hour,
+with your average heart rate and your power, on a ride with a power meter, or your pace, on a
+run. The time leaves out a stop at the foot or at the top, and counts a pause on the way up.
+**Flagged** means here what it means for a repeat. Nothing is judged: the application does not
+say whether a climb went well. When the road has no such climb, one sentence says so.
+
 ## Steady work
 
 The page of a ride on the trainer has one part more, **Steady work**, under the recording. In a

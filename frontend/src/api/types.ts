@@ -1334,6 +1334,47 @@ export interface Recording {
    * drawn, and for an activity that carried out no key session with a work step.
    */
   work: RecordingWork | null
+  /**
+   * The climbs of the road. Null unless drawn, on a sport other than a bike ride or a run,
+   * indoors, and without a road and its altitude to look for them on.
+   */
+  climbs: RecordingClimbs | null
+}
+
+/** The climbs of an outdoor ride or run, and the least a climb is. */
+export interface RecordingClimbs {
+  /** In order. Empty when the road has none. */
+  climbs: ClimbRow[]
+  /** The two least numbers of the rule: whole metres, and whole percent. */
+  min_length_m: number
+  min_gradient_percent: number
+}
+
+/** One climb of the road, as its recording holds it. */
+export interface ClimbRow {
+  /** Whole seconds on the recording's clock, which its points and its flags count on. */
+  starts_at: number
+  ends_at: number
+  /** From one to the other on the clock, a pause counted. */
+  seconds: number
+  /** Whole metres: its length, and the gain from its start to its top. */
+  length_m: number
+  gain_m: number
+  /** The gain over the length, in percent to one decimal. */
+  gradient_percent: number
+  /** Whole metres climbed per hour of the clock. */
+  climb_rate_m_per_h: number
+  /** Whole metres above the sea at its start and at its top. */
+  from_altitude_m: number
+  to_altitude_m: number
+  /** Whole beats per minute. Null without a reading, as the two below. */
+  heart_rate: number | null
+  /** Whole watts; only on a ride whose power was measured. */
+  power: number | null
+  /** Whole seconds per kilometre; only on a run. */
+  pace: number | null
+  /** Whether a flagged stretch touches it. */
+  flagged: boolean
 }
 
 /** The averages of one half of the steady stretch, in whole numbers. */

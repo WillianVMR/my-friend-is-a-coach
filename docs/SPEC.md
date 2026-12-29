@@ -1566,6 +1566,45 @@ panel over the month, and the Calendar stays marked in the navigation.
       the heading, then "Not measured." and the server's sentence of why (16).
     - Not built: the table for a session that is not key, and a link to it from the page
       of the planned session (17).
+  - **The climbs** (step P3 of the page of an activity, 17; 2026-12-29) are shown for a ride
+    or a run that is not indoors and whose recording has a distance and an altitude. The page
+    works out nothing: what counts as a climb and every number are the server's `climbs` (13.1,
+    16). Where they were not looked for, the page says nothing of them.
+    - **"Climbs"**, a table under the charts, "Show as table" and the repeats, has one row a
+      climb, in the order of the road. Its columns are the same at both widths, and on a phone
+      it scrolls inside its own frame:
+
+      | Column | What it says |
+      |---|---|
+      | Climb | Its number, from 1 |
+      | Start and end | Where it lies on the recording's clock |
+      | Length | In metres, and from 1 km in kilometres to one decimal |
+      | Height gained | From its start to its top, in metres |
+      | Gradient | The height gained over the length, in percent to one decimal |
+      | Time | From its start to its end on the clock |
+      | Height gained per hour | In m/h, by that time |
+      | Heart rate | The average over the climb |
+      | Power | The average, for a ride whose power was measured |
+      | Pace | The average as recorded, for a run |
+
+      The column of power, or of pace, is there when at least one climb has one. A heart rate,
+      a power or a pace with nothing recorded to give it says "no reading". No row has a
+      verdict, a category or a power per kilogram (17, pick 8.3).
+    - **A flagged climb**, which shares a moment with a stretch a check flagged (7.4), has the
+      mark "Flagged" under its number, and its numbers stay as recorded.
+    - **Three notes** stand under the table: which columns are averages, as "Averages over the
+      climb: gradient, heart rate and power."; "A climb here is 500 m or longer at an average
+      of 3% or steeper."; and "The time is on the recording's clock, so a pause on the way up
+      counts." The two least numbers are the server's. Before them, only when a climb is
+      flagged: "Flagged: a check does not trust part of that climb. Its numbers are as
+      recorded."
+    - **With no climb** on the road, one sentence stands under the heading in the table's
+      place: "No climb here of 500 m or longer at an average of 3% or steeper."
+    - **Shaded boxes** stand behind the altitude, one a climb, from its start to its end on the
+      clock and from the altitude at its start to that at its top. A sentence under the charts
+      says so: "On the altitude chart, the shaded boxes are the climbs: each from its start to
+      its top, as tall as the height gained." The boxes of the planned work stay on their own
+      chart, each kind with its sentence.
 - **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
   stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
   trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
@@ -15423,6 +15462,71 @@ which is the same for a block with one work step an iteration (R531). A row is f
 its span on the clock shares a moment with a flagged stretch (7.4), and a flag changes no
 number. No tool of the coach reads any of it.
 
+**The climbs of a recording** (step P3 of the page of an activity, 2026-12-29; 4.1, 16). The
+climbs of a ride or a run outdoors are found by a pure function, `ascents` in
+`app/adaptation/ascents.py` (no database, no clock), when the recording is read
+(`recording_climbs` in `app/api/recording.py`), and stored nowhere. They have nothing to do
+with a plan: they stand here beside the repeats, which the same read answers. Climbs alone:
+descents are not looked for. The rules:
+
+1. **The profile** is the grade factor's (8.3), by its own functions: the altitude along the
+   distance, a straight line between samples. With no altitude, no distance gained, or a road
+   shorter than 100 m, the climbs were not looked for, which is not the same as a road that has
+   none.
+2. **The grid.** The road is read at a point every 10 m from the profile's first distance, a
+   last partial step dropped. A point has two heights: the recorded one, and a smoothed one,
+   the mean of the profile's altitude at the points from 50 m before it to 50 m after it.
+   Only the walk reads the smoothed heights. Every other rule, and every number of a climb,
+   reads the recorded ones.
+3. **The walk** says roughly where a climb is. It keeps a start, the lowest point while nothing
+   was gained, and a top, the highest point since. The climb ends when the road has dropped
+   more than a fifth of what was gained from the start to the top; or when it has gone on from
+   the top with no new high for more than a third of the distance from the start to it; or
+   where the road ends. The walk goes on from the top, so the whole road is walked.
+4. **Its two ends are set on the road as recorded.** The start is the lowest recorded point
+   within 50 m either side of the walk's start, the last of them when several are as low, and
+   never before the top of the climb kept just before it, so no two climbs share road. The top
+   is the highest within 50 m either side of the walk's top, the first of them when several
+   are as high.
+5. **Flat ends are cut off.** While the first 100 m rise at under 2%, the start moves one
+   point on; then the same at the end, the top moving back.
+6. **What is kept:** a climb at least 500 m long whose height gained over its length is at
+   least 3%.
+7. **On the clock**, the recording's own, pauses included. A stop on the way up counts; one at
+   the foot or at the summit does not, nor one within 10 m of them on the climb's side, since
+   an end is known only to 10 m. A stop is a step from one distance to a farther one that takes
+   more than 10 seconds, whether the recording was silent or went on at one distance. The step
+   that crosses an end is looked at however long it is. The start is to the whole second before
+   and the end to the whole second after, and no climb starts before the one before it ended.
+   One that does not end after it starts, as when it lies whole between two samples, is left
+   out.
+8. **What it held** is worked out as a repeat's is (above), over the seconds from its start up
+   to its end: the mean heart rate, a reading under 30 being none; for a ride whose power was
+   measured, the mean power; for a run, 1000 over the mean speed as recorded, not adjusted for
+   the slope. It is flagged as a repeat is, and a flag changes no number. The height gained per
+   hour is over the climb's seconds on the clock.
+
+Where the numbers come from:
+
+| Number | Where it comes from |
+|---|---|
+| 500 m and 3%, the least a climb is | The rule Garmin publishes for its bike computers: a product's rule, not a study's, written for cycling. The athlete's pick 8.1, for a run too by pick 8.4 (R617) |
+| A fifth of the gain a dip may give back; a third of the length with no new high; flat ends under 2% over 100 m | Ours: no source gives any of the three. **Defaults until the athlete has run the check below and accepted them** (pick 8.2, R616) |
+| 100 m, the window of the smoothing, of the look for an end, 50 m either side, and of the flat ends | The grade factor's (`WINDOW_M` of 8.3), settled there on made-up noisy runs; nothing was measured on a bike (R621) |
+| 10 m, the grid, and how near to an end a stop is at the end | A technical step, a ruling of the checker's. No source |
+| 10 seconds, over which a step is a stop | The measure's own `PAUSE_OVER` (above, "Key sessions measured") |
+
+**The check** is `python -m app.athlete.climbs_check`: read-only, on a database as far behind
+as migration 0006 (it names only columns every revision since then has), over the outdoor
+rides and runs that count of the owner's athlete. It prints counts only, for rides and for
+runs: how many have a recording, how many a road with its altitude, how many a climb; the
+climbs, by bands of length and of gradient; how many are steeper than 25% or under a minute,
+which look like a fault of the altitude and which the rule does not read; and how many climbs
+there would be with a dip of up to 10%, 20% or 30% of the gain. Never a date, a name, or a
+number of one climb. A person runs it. **Nothing real was measured before the push.**
+
+No tool of the coach reads any of it (pick 8.6).
+
 ### 13.2 Rules
 
 The adaptation job runs at the end of each week and produces commands, which go
@@ -19076,7 +19180,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19279,6 +19383,32 @@ them. The session is the one the detail's `planned` names, on the route's clock 
 The channels are read once, for the charts and the work alike. One that is not as long as
 the time channel counts as not stored. The route runs 11 statements for a key session's
 activity, against 7 before: the matching's three and the row of the session paired.
+
+Since step P3 of the page of an activity (2026-12-29; 13.1, "The climbs of a recording") the
+answer has one field more, `climbs`. It is null unless `state` is `drawn`, for a swim or
+another sport, indoors, and where there is no road with an altitude to look for climbs on: no
+distance or altitude as long as the time channel, or a profile shorter than 100 m. An activity
+that does not say whether it was indoors is looked at.
+
+- `climbs`: one a climb, in the order of the road; an empty list when the road was looked at
+  and has none. Each has:
+  - `starts_at` and `ends_at`, whole seconds of the recording's clock, which `seconds` and
+    `flags` count on; and `seconds`, the one less the other;
+  - `length_m` and `gain_m`, whole metres;
+  - `gradient_percent`, in percent to one decimal;
+  - `climb_rate_m_per_h`, whole metres gained per hour of the clock;
+  - `from_altitude_m` and `to_altitude_m`, whole metres, at its start and at its top;
+  - `heart_rate`, whole beats per minute, null without a reading;
+  - `power`, whole watts, null but for a ride whose power was measured;
+  - `pace`, whole seconds per kilometre, null but for a run;
+  - `flagged`.
+- `min_length_m` and `min_gradient_percent`: 500 and 3, the least a climb is, for the page to
+  say them.
+
+Each number is rounded once, from the climb's own and not from another rounded one, a half
+going up, so a gain and the two altitudes beside it can differ by a metre (R623). There is no
+new route, and the climbs run no statement of their own: they are found on the channels
+already read.
 
 **`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
 rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
@@ -28906,10 +29036,81 @@ and not seen: nothing on the server, no real recording, and no real-call check o
 since no tool of the coach changed. `CLAUDE.md` is not changed by this step: its changes
 wait for the athlete's word.
 
-**Not built and not planned in detail:** P3, the climbs of a ride or a run; P4, a line of
-the route, which needs a decision of the athlete's first, because positions are not stored;
-the table for a session that is not key; and a link to the repeats from the page of the
-planned session.
+**Parts 3 and 4 of the page** were planned after those two steps, and the athlete approved
+the plan on 2026-12-29. Its picks have the plan's own numbers. Those step P3 is built on:
+
+- **8.1** A climb is at least 500 m long at an average of 3% or steeper, the rule Garmin
+  publishes for its bike computers.
+- **8.2** Where a climb begins and ends is our own rule. Its three numbers have no source and
+  are defaults until the athlete has run the check of 13.1 on their own data and accepted them.
+- **8.3** What a row says (4.1), with no verdict, no category and no power per kilogram.
+- **8.4** The same rule for a run.
+- **8.6** No tool of the coach gains anything.
+
+**Step P3, the climbs.** Built on 2026-12-29 on `activity-page/climbs`: the rule
+(`app/adaptation/ascents.py`, 13.1), which reads the grade factor's profile through its own
+functions, now public names of `app/athlete/grade.py`; the route's `climbs`
+(`recording_climbs` in `app/api/recording.py`, 16); the measuring command
+`app/athlete/climbs_check.py`; and on the page the table
+(`src/pages/calendar/ClimbsTable.tsx`, 4.1) and the boxes behind the altitude, with their
+words in the three languages. No migration, no dependency, nothing stored, `MODEL_VERSION`
+unchanged, no new sentence of the server's, and nothing published. Risks R616 to R629.
+
+- **Rulings of the checker**, made during the build and not in the approved plan: the walk
+  reads heights smoothed over 100 m, and every number of a climb is the road's as recorded; the
+  road is read every 10 m; and a stop within 10 m of a climb's foot or summit is outside its
+  time, while a pause further up counts.
+- **Tests hold** the rule on made-up roads with answers worked out by hand: the dip and the
+  flat stretch on both sides of their limits, the flat ends, 500 m at 3% kept and at 2.9% not,
+  a noisy sample, uneven sampling, a missing altitude, and stops at, near and away from both
+  ends, silent or recorded. Properties hold that climbs are in order and never overlap, that
+  each meets the two least numbers, that a gain is the one recorded, and that nothing raises.
+  The route's tests hold who has climbs and who has null, an empty list on a flat ride, and
+  the rounding. The check's hold that it prints counts only, writes nothing, and runs on the
+  schema of migration 0006. One test names every field of the climbs that no tool of the coach
+  may return (`tests/chat/tools/test_no_climbs.py`). The page's hold that the table shows every
+  number as sent.
+- **The mock** has them on the invented recordings, by a copy of the rule of its own
+  (`frontend/mock/climbs.ts`, R625): `/calendar/activity/long-ride`, a ride's long climb, with
+  `?recording=flagged` for the climb flagged, `?recording=flat` for a road with none and
+  `?sports=confirmed` for no power; and `/calendar/activity/key-run`, a run's.
+- **Nothing real was measured**: the check has not been run on real training (R616).
+
+**Checks**, by the checker on 2026-12-29. `main` was merged in at `e1d0b484` (pull requests 131
+and 133, the pace curve on Statistics and Steady work on the activity's page), with conflicts
+in the formatters, the mock, the test of the examples and the three documents, each kept on
+both sides. `main`'s `formatPercentToTenth` writes the gradient, so the step added no formatter
+of its own for it. On `6972a8f6`, which holds that merge and after which only documents
+changed:
+
+- **The backend:** ruff, the format check and mypy; with a test database, the tests of the files
+  touched and of what reads them (the climbs' rule and its properties, the rest of
+  `tests/adaptation`, the grade factor's and the run curve's, the recording's, the repeats',
+  the examples', the route walk of `test_whose_athlete.py`, the two-athletes test, the coach's
+  tools' and the words'); and the new and changed test files once more with no database to
+  reach.
+- **The frontend:** its whole suite, with the type check, lint, the format check and the build.
+
+All passed. The whole backend suite was not run locally, by the project's rule since
+2026-12-29: CI on the pull request is the only whole-suite run.
+
+- **The checker's look in the mock**, at a wide screen and at phone width, in the three
+  languages: the ride's climb, a flagged climb, a road with none, a ride without power, a run's
+  climb beside its repeats, and after the merge the page with Steady work.
+- **The words:** a model that saw only the Portuguese read it blind, and three wordings changed
+  after it: the 3% is said as an average, a note says which numbers are averages, and the
+  sentence about the box's height. What stays is R626.
+- **Not run and not seen:** nothing on the server, no real recording, not the climbs' check on
+  real training (R616), and no real-call check of the coach, since no tool of the coach changed.
+  `CLAUDE.md` is not changed by this step: its changes wait for the athlete's word.
+
+**Planned and not built:** P3b, the profile over distance; and P4, a line of the route. P4
+waits for the athlete's decision on positions, which are not stored, to be recorded as
+decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
+in, 7.5).
+
+**Not built and not planned in detail:** the table for a session that is not key; and a link to
+the repeats from the page of the planned session.
 
 **Steady work, the decoupling of a steady ride.** Built on 2026-12-29 on
 `benchmarks/decoupling`, the first pull request of the lane of the benchmark sessions, whose
@@ -29503,6 +29704,20 @@ and a swim.
 | R599 | In Spanish the sport's name alone is "Carrera", which the blind reader took for a race for a moment, and the event's form says "Carrera" for the discipline and "Carrera a pie" for the leg (step 8 of the languages) | A line of the earlier goals may be read as a race | Open: a question of `docs/glossary.md`, section 4 |
 | R600 | Words left with a doubt after the reading back: "Pedais leves" as a label can be read as the bike's pedals; "Mensagens hoje" counts turns as messages; "Ativa" / "Inativa" is said of a connection that is not there; "bloque de enfoque" and "rodaje largo" outside Spain; "Sem disponibilidade" for a day with no window (step 8 of the languages) | A label may be read as another thing | Open. "Pedais leves" is put to the athlete with the step, and most of the others are questions of `docs/glossary.md`, section 4 |
 | R601 | Spanish has no reader still (R443), and the athlete had not read the Portuguese of step 8 of the languages, nor that of step 5, step 6 or step 7, when step 8 was pushed (R512, R551, R578, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step |
+| R616 | The three numbers that say where a climb begins and ends, a fifth of its gain given back by a dip, a third of its length with no new high, and flat ends under 2% over 100 m, rest on no source and were tried on made-up roads only (13.1, step P3 of the page of an activity). The check has not been run on real data | One hill may be cut in two, two may be joined, or a climb may start or end where the athlete would not say it does | Defaults, open until the athlete has run `python -m app.athlete.climbs_check` and accepted them (pick 8.2). The check compares three sizes of the dip and does not vary the other two numbers. Each is one constant in `app/adaptation/ascents.py` |
+| R617 | The least a climb is, 500 m at 3%, is a product's rule written for cycling, not a study's, and it is applied to runs too (13.1, step P3 of the page of an activity) | A short steep hill is no climb, on a run above all, and the page says there is none | The athlete's picks 8.1 and 8.4. The page says the two numbers wherever it speaks of climbs |
+| R618 | A length is read to 10 m, the grid of the road (13.1, step P3 of the page of an activity) | A climb a few metres short of 500 m can be kept: one of 495 m reads as 500 | Accepted: tests hold it. The grid is one constant, `GRID_M` |
+| R619 | The ends of a climb are the lowest and the highest recorded points within 50 m of the walk's (13.1, step P3 of the page of an activity) | One faulty altitude sample there becomes the foot or the top, and moves the length, the height gained and the gradient with it. The smoothed heights of the walk do not help, since they set no number | By the checker's ruling: every number is the road's as recorded |
+| R620 | A stop is left out of a climb's time only within 10 m of its foot or its summit, or where no sample lies between the stop and that end (13.1, step P3 of the page of an activity) | A stop a little further in, or one where the distance creeps on while standing, counts in the climb's time and lowers its height gained per hour | By the checker's ruling. The note under the table says that a pause on the way up counts, and not where a stop at an end begins to |
+| R621 | The window of 100 m was settled for the grade factor, on made-up noisy runs (8.3, 13.1, step P3 of the page of an activity) | On a bike, where 100 m pass in a few seconds, another window might find the climbs better | Open: nothing was measured on a bike. The climbs read the grade factor's own constant, so a change of it there changes the climbs too |
+| R622 | No stream check looks at the altitude (7.4, step P3 of the page of an activity) | A barometer's drift, or the steps of a GPS altitude, can make or break a climb with nothing on the page to say so. The mark "Flagged" on a climb comes from the checks of power, heart rate and gaps alone | Open. The check of 13.1 counts the climbs steeper than 25% or under a minute, which look like such a fault |
+| R623 | The height gained and the altitudes at a climb's two ends are each rounded once, from the climb's own (16, step P3 of the page of an activity) | The height gained in the table can differ by a metre from what the answer's two altitudes, and the box drawn by them, give | Accepted: rounding from rounded numbers would be further off. The page does not write the two altitudes |
+| R624 | The climb of the example the two sides share, `activity-recording.json`, is not on its twelve points of one second, which are too short a road for one, as R537 says of the repeats (17, step P3 of the page of an activity) | The example does not show a climb the rule found: its length and its height gained are made up beside the points | Accepted: a test holds the row to the route's own rounding, and each side covers a real climb in its own tests |
+| R625 | The mock keeps its own copy of the rule, `frontend/mock/climbs.ts` (17, step P3 of the page of an activity) | It can drift from the server's, and a look at the mock would then show climbs the server would not give | Accepted: only the mock's invented roads read it. Whoever changes the rule changes the copy |
+| R626 | The athlete has not read the Portuguese of the climbs, and Spanish has no reader (R443; 4.1, step P3 of the page of an activity). The Portuguese was read blind once, by a model, which found that "uma verificação não confia em parte dessa subida" reads as translated. The Spanish was written by the writers and read by nobody | A wrong or odd word reaches the catalogs before anyone who speaks the language has read it | Open. That note was kept to match the repeats' sentence until the athlete reads the Portuguese of both. Only English is offered until the languages' last step |
+| R627 | On a phone the table of climbs scrolls sideways inside its own frame, as the repeats' does (4.1, step P3 of the page of an activity) | Its later columns, the heart rate and the power or the pace among them, can be out of sight until it is scrolled | Accepted: one order of columns at both widths |
+| R628 | An activity that does not say whether it was indoors is looked at for climbs (16, step P3 of the page of an activity) | A ride on a virtual road, stored with its altitude and not marked as indoors, would show climbs nobody rode outdoors | Left as it is: the altitude's chart follows the same rule |
+| R629 | The climbs are found again at each read of a drawn recording, and the time it takes was not measured on the server (step P3 of the page of an activity) | A long ride may be slower to open on Render's free server, on top of R515 and R534 | **Verify** on the server. The section waits by itself, so the page's numbers do not |
 | R636 | Critical power and critical speed on Statistics are fits of best efforts, not of all-out trials (4.3, 8.2, 8.3, pull request 1 of the curves), as the estimates that read the same fits are (R380, R394) | An effort held below its limit moves the fit, and the reading may be too high or too low | Accepted with the plan: the screen calls each a reading of best efforts and not a threshold, and no plan reads it |
 | R637 | The condition for a critical power to be shown asks how many efforts there are and how long, not what the fit gives; and a fit of the runs is refused for a critical speed of zero or below, not for the distance above it (`stands_alone`, `fit_or_why`, 8.2, 8.3, pull request 1 of the curves) | Best efforts that hang together badly could give a critical power, a work above it or a distance above critical speed of zero or below, and the screen would show it as given | Open. A guard would be a rule of the fit, and none was changed here |
 | R638 | The power curve's lines read the curves of every formula version, and its critical power only those of the current one (8.2, 16, pull request 1 of the curves). The section does not say how many rides wait | After a change of the formulas the lines show while the reading says there are too few efforts, until the syncs have worked through the rides | Open, small: the pace curve reads the current formulas in both and says how many runs wait |

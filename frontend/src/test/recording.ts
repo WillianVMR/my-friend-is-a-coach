@@ -22,6 +22,7 @@ export const noRecording: Recording = {
   pace: null,
   altitude: null,
   work: null,
+  climbs: null,
 }
 
 /** A route that answers it: with nothing to draw, unless a recording is given. */

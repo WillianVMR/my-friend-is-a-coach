@@ -521,6 +521,16 @@ export function formatMetres(metres: number): string {
   return `${whole().format(metres)} m`
 }
 
+/** The length of a stretch of road: 850 m, and from a kilometre up 2.1 km. */
+export function formatRoadLength(metres: number): string {
+  return metres < 1000 ? formatMetres(metres) : formatDistance(metres, 'bike')
+}
+
+/** Whole metres climbed in an hour: 934 m/h, 1,050 m/h. */
+export function formatClimbRate(metresPerHour: number): string {
+  return `${whole().format(metresPerHour)} m/h`
+}
+
 const kilometresAsSent = inEachLanguage(
   (locale) =>
     new Intl.NumberFormat(locale, {

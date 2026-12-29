@@ -113,8 +113,8 @@ def grade_factor(
     sample without a time is left out. None when no altitude is known, when no
     distance was gained, or when the profile spans less than one window.
     """
-    rises = _rises(time, distance, altitude)
-    profile = _profile(rises, window_m)
+    rises = rises_of(time, distance, altitude)
+    profile = profile_of(rises, window_m)
     if profile is None:
         return None
     profile_at, profile_height = profile
@@ -127,7 +127,7 @@ def grade_factor(
         if not (math.isfinite(start_height) and math.isfinite(end_height)):
             flat_equivalent += step
             continue
-        slope = _slope(profile_at, profile_height, (start + end) / 2, window_m)
+        slope = slope_at(profile_at, profile_height, (start + end) / 2, window_m)
         flat_equivalent += step * cost_ratio(slope, descents)
     if gained <= 0:
         return None
@@ -148,7 +148,7 @@ def cost_ratios(
     distance, and 1 where it cannot be told (no time, distance or altitude at the
     sample, or past the end of a shorter channel). None where `grade_factor` is.
     """
-    profile = _profile(_rises(time, distance, altitude), window_m)
+    profile = profile_of(rises_of(time, distance, altitude), window_m)
     if profile is None:
         return None
     at, height = profile
@@ -156,11 +156,11 @@ def cost_ratios(
     ratios = [1.0] * len(time)
     for k in range(n):
         if all(math.isfinite(value) for value in (time[k], distance[k], altitude[k])):
-            ratios[k] = cost_ratio(_slope(at, height, distance[k], window_m), descents)
+            ratios[k] = cost_ratio(slope_at(at, height, distance[k], window_m), descents)
     return ratios
 
 
-def _rises(
+def rises_of(
     time: Sequence[float], distance: Sequence[float], altitude: Sequence[float]
 ) -> list[tuple[float, float]]:
     """The samples whose distance rose above every one before it: (distance, altitude or NaN).
@@ -180,7 +180,7 @@ def _rises(
     return rises
 
 
-def _profile(
+def profile_of(
     rises: Sequence[tuple[float, float]], window_m: float
 ) -> tuple[list[float], list[float]] | None:
     """The distances and altitudes of the profile; None when it spans less than a window."""
@@ -193,14 +193,14 @@ def _profile(
     return at, height
 
 
-def _slope(at: Sequence[float], height: Sequence[float], middle: float, window_m: float) -> float:
+def slope_at(at: Sequence[float], height: Sequence[float], middle: float, window_m: float) -> float:
     """The rise of the profile over `window_m` metres centred on `middle`, held inside it."""
     low = middle - window_m / 2
     low = min(max(low, at[0]), at[-1] - window_m)
-    return (_height(at, height, low + window_m) - _height(at, height, low)) / window_m
+    return (height_at(at, height, low + window_m) - height_at(at, height, low)) / window_m
 
 
-def _height(at: Sequence[float], height: Sequence[float], point: float) -> float:
+def height_at(at: Sequence[float], height: Sequence[float], point: float) -> float:
     """The profile's altitude at `point`, a straight line between its samples."""
     right = bisect.bisect_left(at, point)
     if right <= 0:

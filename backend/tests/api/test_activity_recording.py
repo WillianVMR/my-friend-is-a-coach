@@ -50,6 +50,7 @@ NOTHING_DRAWN = {
     "pace": None,
     "altitude": None,
     "work": None,
+    "climbs": None,
 }
 
 
@@ -181,6 +182,8 @@ def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> N
         "pace": None,
         "altitude": [700, 700, 701, 702],
         "work": None,
+        # 24 m of road, too short to look for a climb on.
+        "climbs": None,
     }
 
 
