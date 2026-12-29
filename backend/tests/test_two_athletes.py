@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.adaptation.store import Nothing, write_report
 from app.api.activities import NOT_FOUND
 from app.api.plan import NO_SUCH_SESSION
-from app.athlete import css_check, ftp_check, grade_check, speed_check
+from app.athlete import climbs_check, css_check, ftp_check, grade_check, speed_check
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.check import (
     count_load_sources,
@@ -71,6 +71,7 @@ from tests.accounts import SECOND, TwoAccounts, an_athlete, second_athlete, whos
 from tests.api.made_up_plans import store_plan
 from tests.api.test_publish import easy
 from tests.athlete.test_check import add_ride
+from tests.athlete.test_climbs_check import store_rides as store_climbing_rides
 from tests.athlete.test_css_check import store_swims
 from tests.athlete.test_grade_check import store_runs as store_graded_runs
 from tests.athlete.test_speed_check import store_runs as store_paced_runs
@@ -475,8 +476,9 @@ def test_a_weekly_report_is_of_the_athlete_handed(engine: Engine, pair: Two) -> 
         (store_swims, css_check.run_check),
         (store_graded_runs, grade_check.run_check),
         (store_paced_runs, speed_check.run_check),
+        (store_climbing_rides, climbs_check.run_check),
     ],
-    ids=["css", "grade", "speed"],
+    ids=["css", "grade", "speed", "climbs"],
 )
 def test_a_measuring_command_measures_the_owners_athlete(
     engine: Engine, store: Callable[[Engine], None], run: Callable[..., Any]

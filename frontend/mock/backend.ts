@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import { climbsOf } from './climbs.ts'
 import { readWords, wordedJson } from './words.ts'
 import type {
   AccountLanguage,
@@ -103,6 +104,7 @@ import type {
   MissingCase,
   NoTarget,
   Plan,
+  FuelSaid,
   PlannedSessionDetail,
   PlannedZone,
   PlannedWeek,
@@ -3197,20 +3199,27 @@ function activity(
       ...flagged(serial, one),
       ...(recordingScene !== 'flagged' || seconds === null || elapsed === null
         ? []
-        : flaggedInWork(
-            keyWorkOf(
-              id,
-              one,
-              day,
-              recordedSeconds(one, seconds, elapsed),
-              planScene,
-              sports,
-              weighted,
-              scene,
+        : [
+            ...flaggedInWork(
+              keyWorkOf(
+                id,
+                one,
+                day,
+                recordedSeconds(one, seconds, elapsed),
+                planScene,
+                sports,
+                weighted,
+                scene,
+                recordingScene,
+              ),
               recordingScene,
             ),
-            recordingScene,
-          )),
+            ...flaggedOnTheClimb(
+              one,
+              recordedSeconds(one, seconds, elapsed),
+              recordingScene,
+            ),
+          ]),
     ],
     ...plannedOf(id, day, planScene, sports, weighted, scene),
     // An upload and a workout from Garmin have nothing of Intervals.icu's.
@@ -3250,12 +3259,15 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  *   short         a key session was one of six repeats of three minutes, too
  *                 short for a rise of heart rate
  *   flagged       no heart rate was read in part of a key session's second
- *                 repeat; the page lists it among what a check flagged
+ *                 repeat, or of the Saturday ride's climb; the page lists it
+ *                 among what a check flagged
+ *   flat          a ride outdoors had no long climb, so its road has none
  *
  * The planned work stands on the recording of an activity that carried out a
  * key session. An activity's id changes with the week, so the four of the week
- * two weeks before this one have an address of their own that does not
- * (`KEY_ACTIVITIES`), and every look at the repeats is one of these:
+ * two weeks before this one, and that week's Saturday ride, have an address of
+ * their own that does not (`KEY_ACTIVITIES`), and every look at the repeats is
+ * one of these:
  *
  *   /calendar/activity/key-ride                     four times 8 minutes by
  *                                                   power, with rises
@@ -3265,6 +3277,16 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  *   /calendar/activity/cut-short                    the fourth not found
  *   /calendar/activity/key-ride?recording=flagged   the second one flagged
  *   /calendar/activity/key-swim                     not measured
+ *
+ * And every look at the climbs is one of these:
+ *
+ *   /calendar/activity/long-ride                    a ride's long climb, with power
+ *   /calendar/activity/long-ride?sports=confirmed   the same with no power
+ *   /calendar/activity/long-ride?recording=flagged  the climb flagged
+ *   /calendar/activity/long-ride?recording=flat     no climb on the road
+ *   /calendar/activity/key-run                      a run's one or two short climbs
+ *   /calendar/activity/key-ride                     indoors: nothing of climbs
+ *   /calendar/activity/key-swim                     a swim: nothing of them
  */
 const RECORDING_SCENES = [
   'drawn',
@@ -3273,6 +3295,7 @@ const RECORDING_SCENES = [
   'none',
   'short',
   'flagged',
+  'flat',
 ] as const
 type RecordingScene = (typeof RECORDING_SCENES)[number]
 
@@ -3287,12 +3310,13 @@ function recordingSceneOf(referer: string | undefined): RecordingScene {
   return RECORDING_SCENES.find((one) => one === asked) ?? 'drawn'
 }
 
-/** The activities that have an address of their own, those of key sessions and a steady ride: days from this week's Monday, and what was done. */
+/** The activities that have an address of their own, those of key sessions, a ride outdoors and a steady ride: days from this week's Monday, and what was done. */
 const KEY_ACTIVITIES: Record<string, { after: number; name: string }> = {
   'key-ride': { after: -9, name: 'Evening threshold repeats' },
   'key-run': { after: -12, name: 'Easy run' },
   'cut-short': { after: -14, name: 'Threshold repeats, cut short' },
   'key-swim': { after: -14, name: 'Squad swim' },
+  'long-ride': { after: -9, name: 'Long ride with the Saturday group' },
   'steady-ride': { after: -11, name: 'Sweet spot on the trainer' },
 }
 
@@ -3323,6 +3347,7 @@ function notDrawn(
     pace: null,
     altitude: null,
     work: null,
+    climbs: null,
   }
 }
 
@@ -3351,7 +3376,12 @@ const swing = (second: number, period: number) =>
 const jitter = (second: number) => ((second * 7_919) % 101) / 100 - 0.5
 
 /** How hard a second of the workout is, 1 being its average or near it. */
-function effortAt(one: Invented, second: number, total: number): number {
+function effortAt(
+  one: Invented,
+  second: number,
+  total: number,
+  flat: boolean,
+): number {
   if (one.sport === 'swim') return second % 270 < 240 ? 1.1 : 0.7
   if (one.sport === 'bike' && isOnTheTrainer(one)) {
     // Ten minutes easy, four times eight minutes hard and three easy, then easy.
@@ -3361,7 +3391,7 @@ function effortAt(one: Invented, second: number, total: number): number {
     return into % 660 < 480 ? 1.35 : 0.65
   }
   if (one.sport === 'bike') {
-    const climb = onTheClimb(second / total)
+    const climb = flat ? null : onTheClimb(second / total)
     return (
       (climb === 'up' ? 1.35 : climb === 'down' ? 0.45 : 0.95) +
       0.2 * swing(second, 840) +
@@ -3383,16 +3413,40 @@ const steadyDriftAt = (second: number, total: number) =>
 const isOnTheTrainer = (one: Invented) =>
   one.type === 'VirtualRide' || one === watchCopy
 
+const isARideOutdoors = (one: Invented) =>
+  one.sport === 'bike' && !isOnTheTrainer(one)
+
 /** A ride outdoors has one long climb, and stops at its top. */
 function onTheClimb(share: number): 'up' | 'down' | null {
   if (share >= 0.35 && share < 0.55) return 'up'
   return share >= 0.6 && share < 0.75 ? 'down' : null
 }
 
-/** Metres above the sea, on a ride with the climb or a run over low hills. */
-function altitudeAt(one: Invented, second: number, total: number): number {
-  const low = 740 + 9 * swing(second, 900)
-  if (one.sport === 'run') return low + 14 * swing(second, 1_500)
+/** How fast a ride outdoors goes on its climb, 1 being its average or near it: slowly up, whatever the effort. */
+const ON_THE_CLIMB = { up: 0.5, down: 1.7 }
+
+/** The height of that climb, by the kilometres of the ride: 410 m on the Saturday's. */
+const CLIMB_M_PER_KM = 4.85
+
+/**
+ * Metres above the sea, on a ride with the climb or a run over low hills.
+ * `moved` is the second without what was stood still: a road does not rise
+ * under somebody who stops.
+ */
+function altitudeAt(
+  one: Invented,
+  second: number,
+  moved: number,
+  total: number,
+  flat: boolean,
+): number {
+  if (one.sport === 'run') {
+    return 740 + 9 * swing(moved, 900) + 14 * swing(moved, 1_500)
+  }
+  // The low hills are at their highest at the climb's top, so that the road
+  // goes on rising no further than where the rider stops.
+  const low = 740 + 9 * swing(moved - 0.55 * total + 900 / 4, 900)
+  if (flat) return low
   const share = second / total
   const climbed =
     share < 0.35 || share >= 0.75
@@ -3402,7 +3456,7 @@ function altitudeAt(one: Invented, second: number, total: number): number {
         : share < 0.6
           ? 1
           : (0.75 - share) / 0.15
-  return low + 410 * climbed
+  return low + CLIMB_M_PER_KM * (one.km ?? 0) * climbed
 }
 
 /** One step of a key session as it was done, and where: whole seconds from the start of the recording. */
@@ -3667,11 +3721,27 @@ function flaggedInWork(
   ]
 }
 
+/** Under `flagged`, the heart rate that dropped out on a ride's climb; else nothing. */
+function flaggedOnTheClimb(
+  one: Invented,
+  total: number,
+  recordingScene: RecordingScene,
+): FlaggedStretch[] {
+  if (recordingScene !== 'flagged' || !isARideOutdoors(one)) return []
+  const start = Math.round(0.4 * total)
+  return [
+    {
+      kind: 'hr_dropout',
+      start_seconds: start,
+      end_seconds: start + 180,
+      left_out_of: [],
+    },
+  ]
+}
+
 /** The length of the recording: a ride outdoors and a run hold their pauses. */
 const recordedSeconds = (one: Invented, moving: number, elapsed: number) =>
-  (one.sport === 'bike' && !isOnTheTrainer(one)) || one.sport === 'run'
-    ? elapsed
-    : moving
+  isARideOutdoors(one) || one.sport === 'run' ? elapsed : moving
 
 /**
  * What was recorded of the invented activity with this id, second by second
@@ -3716,7 +3786,8 @@ function recording(
     return NOT_RECORDED
   }
 
-  const outdoors = one.sport === 'bike' && !isOnTheTrainer(one)
+  const outdoors = isARideOutdoors(one)
+  const flat = recordingScene === 'flat'
   const run = one.sport === 'run'
   // What is not moving time is one stop, at the top of the ride's climb.
   const total = recordedSeconds(one, moving, elapsed)
@@ -3738,9 +3809,12 @@ function recording(
   const lastDone = done.at(-1)
   const stopFrom = lastDone
     ? Math.min(lastDone.from + lastDone.seconds + 60, moving)
-    : Math.round(total * 0.55)
+    : // Two seconds over the top, so that the climb's last metres are recorded.
+      Math.round(total * 0.55) + 2
   const stopped = (second: number) =>
     second >= stopFrom && second < stopFrom + total - moving
+  const moved = (second: number) =>
+    Math.min(second, Math.max(stopFrom, second - (total - moving)))
   const inFlag = (second: number, ...kinds: FlagKind[]) =>
     detail.flags.some(
       (flag) =>
@@ -3784,12 +3858,21 @@ function recording(
         ? (worked[second] ?? easy)
         : steady
           ? steadyEffortAt(second)
-          : effortAt(one, second, total),
+          : effortAt(one, second, total, flat),
   )
-  // As a share of the whole way, then in metres: it ends where the activity does.
   const wayTotal = efforts.reduce((sum, effort) => sum + effort, 0)
-  const speeds = efforts.map(
-    (effort) => (effort / wayTotal) * (detail.distance_m ?? 0),
+  // As a share of the whole way, then in metres: it ends where the activity does.
+  // A climb is ridden slowly up and fast down, whatever the effort.
+  const rates = efforts.map((effort, second) => {
+    const climb =
+      outdoors && !flat && workedFor.length === 0
+        ? onTheClimb(second / total)
+        : null
+    return climb === null || effort === 0 ? effort : ON_THE_CLIMB[climb]
+  })
+  const ratesTotal = rates.reduce((sum, rate) => sum + rate, 0)
+  const speeds = rates.map(
+    (rate) => (rate / ratesTotal) * (detail.distance_m ?? 0),
   )
   let gone = 0
   const metres = speeds.map((speed) => (gone += speed))
@@ -3856,6 +3939,10 @@ function recording(
       : heartRates[second]! + 3 * jitter(second),
   )
   const ran = kept((second) => speeds[second]! * (1 + 0.12 * jitter(second)))
+  const hilly = outdoors || (run && detail.indoor !== true)
+  const altitude = hilly
+    ? kept((second) => altitudeAt(one, second, moved(second), total, flat))
+    : null
   return {
     state: 'drawn',
     sentence: null,
@@ -3895,13 +3982,7 @@ function recording(
           ),
         }
       : null,
-    altitude:
-      outdoors || (run && detail.indoor !== true)
-        ? thinned(
-            kept((second) => altitudeAt(one, second, total)),
-            mean,
-          )
-        : null,
+    altitude: altitude && thinned(altitude, mean),
     work:
       work &&
       recordingWork(
@@ -3918,6 +3999,14 @@ function recording(
           : one.grade === undefined
             ? PACE_READ.recorded
             : PACE_READ.grade_adjusted,
+      ),
+    climbs:
+      altitude &&
+      climbsOf(
+        kept((second) => metres[second]!),
+        altitude,
+        { heart, power, speed: run ? ran : null },
+        detail.flags,
       ),
   }
 }
@@ -14714,11 +14803,63 @@ function plannedSession(
           // The coach's purpose of a session it wrote (step C4 of the coach).
           purpose: writtenKept.get(one.id)?.purpose ?? null,
           ...doneOf(one, monday, steps.steps, scene, sports, weighted, rides),
+          fuel: fuelOf(one, week.sessions),
         } satisfies PlannedSessionDetail,
       }
     }
   }
   return NO_SUCH_PLANNED_SESSION
+}
+
+/**
+ * How much carbohydrate to take during an invented session. THIS IS NOT THE
+ * RULE: that is the server's (`app/planner/fuel.py` and its file of numbers).
+ * This is a lookup by length and by whether the session is key, on the same
+ * four bands, so that the page has something plausible to show. The legs of a
+ * brick are looked up together, and a swim has no target. The states, each in a
+ * session of the scene's next week (`mock/fuel.test.ts`):
+ *
+ *   none               ?plan=planned, Thursday's easy ride of 1 h
+ *   optional           ?plan=triathlon, Wednesday's key run of 53 min
+ *   a range            ?plan=planned, Sunday's easy ride of 1 h 30 min, for
+ *                      which the lower end is enough
+ *   a range and a mix  ?plan=long-distance, Saturday's key ride of 3 h
+ *   a leg of a brick   ?plan=brick, Saturday's run of 30 min after a ride
+ *   a swim             ?plan=triathlon, Monday's
+ */
+function fuelOf(one: PlanSession, sessions: PlanSession[]): FuelSaid {
+  const without = (kind: FuelSaid['kind'], byBrick: boolean): FuelSaid => ({
+    kind,
+    low_g_per_hour: null,
+    high_g_per_hour: null,
+    low_g: null,
+    high_g: null,
+    lower_end_enough: false,
+    mix_above_g_per_hour: null,
+    by_brick: byBrick,
+  })
+  if (one.sport === 'swim') return without('not_in_water', false)
+  const byBrick = one.brick !== null
+  const whole = byBrick
+    ? sessions.filter((each) => each.day === one.day && each.brick !== null)
+    : [one]
+  const minutes = whole.reduce((sum, each) => sum + each.seconds, 0) / 60
+  const key = whole.some((each) => each.key)
+  if (minutes < 45) return without('none', byBrick)
+  if (minutes < 75) return without(key ? 'optional' : 'none', byBrick)
+  const [low, high] = minutes < 150 ? [30, 60] : [60, 90]
+  const inAll = (anHour: number) =>
+    Math.floor((anHour * one.seconds) / 3600 + 0.5)
+  return {
+    kind: 'range',
+    low_g_per_hour: low,
+    high_g_per_hour: high,
+    low_g: inAll(low),
+    high_g: inAll(high),
+    lower_end_enough: !key,
+    mix_above_g_per_hour: high > 60 ? 60 : null,
+    by_brick: byBrick,
+  }
 }
 
 /** The activity that carried an invented session out, or whether it is missed. */

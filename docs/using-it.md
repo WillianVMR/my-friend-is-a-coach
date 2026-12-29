@@ -207,6 +207,16 @@ when a workout was cut short. **Flagged** means that a check does not trust part
 repeat: its numbers are still as recorded. When the work cannot be measured, as in a swim,
 one sentence says why in place of the table.
 
+**The climbs of a ride or a run outdoors** are found on its altitude. A climb here is a
+stretch of road at least 500 m long that rises 3% or more on average; a small dip or a short
+flat on the way up is part of it. Each one is a shaded box on the altitude chart, from its
+start to its top. A table, **Climbs**, says where it is on the recording, its length, the
+height you gained, how steep it was, how long it took and how much height that is per hour,
+with your average heart rate and your power, on a ride with a power meter, or your pace, on a
+run. The time leaves out a stop at the foot or at the top, and counts a pause on the way up.
+**Flagged** means here what it means for a repeat. Nothing is judged: the application does not
+say whether a climb went well. When the road has no such climb, one sentence says so.
+
 ## Steady work
 
 The page of a ride on the trainer has one part more, **Steady work**, under the recording. In a
@@ -523,6 +533,28 @@ force today, so a threshold you confirm shows at once; a threshold not set leave
 range as shares of it and says so. They are ranges to hold, not a target time. The
 coach reads the same race day when you ask how to race an event. The race day is not
 a session of the week and is not published.
+
+## What to take during a session
+
+The page of a planned session has a part called **Fuel**: how much carbohydrate to take
+while you train, by the session's planned length and its intensity.
+
+- A short session needs none. A hard one of about an hour may be helped by a small
+  amount, or by a mouth rinse.
+- A longer one gives a range in grams an hour, and what that makes over the whole
+  session. At a low intensity the lower end is enough, and the page says so: a key session
+  can be one, like a long ride by heart rate. When the range goes above 60 g an hour, the
+  page says that you need a mix of glucose and fructose.
+- A leg of a brick goes by the whole brick's length, and its total is for that leg alone.
+- A swim has no target, since nothing is taken in the water.
+
+It is a starting point from published guidance, the same for every athlete, and not advice
+made for you. It does not know your weight, your stomach or the weather. It is on that page
+only: it is not sent to Intervals.icu, so it is not on your watch, and the coach does not
+read it.
+
+The application will never count calories or what you burn, set a deficit or a weight goal,
+keep a food diary, or tell you to train without eating.
 
 ## Publishing
 

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type {
+  ClimbRow,
   FlaggedStretch,
   Recording,
   RecordingWork,
@@ -823,5 +824,267 @@ describe('the repeats', () => {
     expect(screen.queryByRole('heading', { name: 'Repeats' })).toBeNull()
     expect(await boxes()).toEqual([0, 0, 0])
     expect(screen.queryByText(BOXES)).toBeNull()
+  })
+})
+
+/**
+ * The climbs of the road. Their numbers do not add up either, on purpose: a
+ * time that is not the end less the start, and a gradient and a gain per hour
+ * that are not of the other numbers, show that the screen works nothing out.
+ */
+
+const CLIMB: ClimbRow = {
+  starts_at: 0,
+  ends_at: 5,
+  seconds: 1500,
+  length_m: 2140,
+  gain_m: 118,
+  gradient_percent: 5.6,
+  climb_rate_m_per_h: 934,
+  from_altitude_m: 742,
+  to_altitude_m: 860,
+  heart_rate: 156,
+  power: 248,
+  pace: null,
+  flagged: false,
+}
+
+const climbing = (climbs: ClimbRow[]) => ({
+  climbs,
+  min_length_m: 500,
+  min_gradient_percent: 3,
+})
+
+const CLIMB_HEADS = [
+  'Climb',
+  'Start and end',
+  'Length',
+  'Height gained',
+  'Gradient',
+  'Time',
+  'Height gained per hour',
+  'Heart rate',
+]
+const CLIMB_BOXES =
+  'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.'
+const RULE = 'A climb here is 500 m or longer at an average of 3% or steeper.'
+const ON_THE_CLOCK =
+  "The time is on the recording's clock, so a pause on the way up counts."
+const FLAGGED_CLIMB =
+  'Flagged: a check does not trust part of that climb. Its numbers are as recorded.'
+
+const climbsTable = () => screen.findByRole('table', { name: 'Climbs' })
+
+describe('the climbs', () => {
+  it('of a ride are a table, with their power, every number as sent', async () => {
+    openWith({
+      ...RIDE,
+      climbs: climbing([
+        { ...CLIMB, starts_at: 720, ends_at: 2220 },
+        {
+          ...CLIMB,
+          starts_at: 3605,
+          ends_at: 3850,
+          seconds: 245,
+          length_m: 850,
+          gain_m: 1204,
+          gradient_percent: 5,
+          climb_rate_m_per_h: 1050,
+          power: null,
+        },
+      ]),
+    })
+
+    expect(cellsOf(await climbsTable())).toEqual([
+      [...CLIMB_HEADS, 'Power'],
+      [
+        '1',
+        '0:12:00–0:37:00',
+        '2.1 km',
+        '118 m',
+        '5.6%',
+        '25 min',
+        '934 m/h',
+        '156 bpm',
+        '248 W',
+      ],
+      [
+        '2',
+        '1:00:05–1:04:10',
+        '850 m',
+        '1,204 m',
+        '5.0%',
+        '4 min 5 s',
+        '1,050 m/h',
+        '156 bpm',
+        'no reading',
+      ],
+    ])
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Climbs' }),
+    ).toBeInTheDocument()
+    expect(
+      comesBefore(
+        screen.getByText(
+          'Averages over the climb: gradient, heart rate and power.',
+        ),
+        screen.getByText(RULE),
+      ),
+    ).toBe(true)
+    expect(screen.getByText(ON_THE_CLOCK)).toBeInTheDocument()
+    expect(screen.queryByText(FLAGGED_CLIMB)).toBeNull()
+  })
+
+  it('of a run have a pace, and no column of power', async () => {
+    openWith(
+      {
+        ...RUN,
+        climbs: climbing([{ ...CLIMB, power: null, pace: 352 }]),
+      },
+      activityRunExample,
+    )
+
+    const [heads, row] = cellsOf(await climbsTable())
+    expect(heads).toEqual([...CLIMB_HEADS, 'Pace'])
+    expect(row!.slice(-2)).toEqual(['156 bpm', '5:52/km'])
+    expect(
+      screen.getByText(
+        'Averages over the climb: gradient, heart rate and pace.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('have neither column where no climb has a power or a pace', async () => {
+    openWith({ ...RIDE, climbs: climbing([{ ...CLIMB, power: null }]) })
+
+    expect(cellsOf(await climbsTable())[0]).toEqual(CLIMB_HEADS)
+    expect(
+      screen.getByText('Averages over the climb: gradient and heart rate.'),
+    ).toBeInTheDocument()
+  })
+
+  it('have the same columns on a phone', async () => {
+    onAPhone()
+    openWith({ ...RIDE, climbs: climbing([CLIMB]) })
+
+    expect(cellsOf(await climbsTable())[0]).toEqual([...CLIMB_HEADS, 'Power'])
+  })
+
+  it("say there is none in the server's two numbers, with no table and no box", async () => {
+    openWith({
+      ...RIDE,
+      climbs: { climbs: [], min_length_m: 1200, min_gradient_percent: 4 },
+    })
+
+    expect(
+      await screen.findByText(
+        'No climb here of 1.2 km or longer at an average of 4% or steeper.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Climbs' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(ON_THE_CLOCK)).toBeNull()
+    expect(await boxes()).toEqual([0, 0, 0])
+    expect(screen.queryByText(CLIMB_BOXES)).toBeNull()
+  })
+
+  it('are not spoken of where they were not looked for', async () => {
+    openWith(RIDE)
+
+    await slider()
+    expect(within(await section()).queryByText(/climb/i)).toBeNull()
+    expect(await boxes()).toEqual([0, 0, 0])
+  })
+
+  it('say which one a check does not trust', async () => {
+    openWith({
+      ...RIDE,
+      climbs: climbing([CLIMB, { ...CLIMB, flagged: true }]),
+    })
+
+    expect(
+      within(await climbsTable())
+        .getAllByRole('rowheader')
+        .map((one) => one.textContent),
+    ).toEqual(['1', '2 Flagged'])
+    expect(screen.getByText(FLAGGED_CLIMB)).toBeInTheDocument()
+  })
+
+  it('say when no heart rate was read', async () => {
+    openWith({ ...RIDE, climbs: climbing([{ ...CLIMB, heart_rate: null }]) })
+
+    expect(cellsOf(await climbsTable())[1]!.slice(-2)).toEqual([
+      'no reading',
+      '248 W',
+    ])
+  })
+
+  it('stand after the repeats', async () => {
+    openWith({ ...RIDE, work: WORK, climbs: climbing([CLIMB]) })
+
+    expect(comesBefore(await repeatsTable(), await climbsTable())).toBe(true)
+  })
+})
+
+describe('the climbs behind the altitude', () => {
+  it('stand on that chart alone, a box each, with a note', async () => {
+    openWith({
+      ...RIDE,
+      climbs: climbing([CLIMB, { ...CLIMB, starts_at: 10, ends_at: 15 }]),
+    })
+
+    await slider()
+    expect(await boxes()).toEqual([0, 0, 2])
+    expect(screen.getByText(CLIMB_BOXES)).toBeInTheDocument()
+    expect(screen.queryByText(BOXES)).toBeNull()
+  })
+
+  it('reach from the start to the top, in time and in height', async () => {
+    openWith({
+      ...RIDE,
+      climbs: climbing([
+        { ...CLIMB, from_altitude_m: 742, to_altitude_m: 800 },
+        {
+          ...CLIMB,
+          starts_at: 5,
+          ends_at: 10,
+          from_altitude_m: 800,
+          to_altitude_m: 1050,
+        },
+      ]),
+    })
+
+    await slider()
+    const [low, high] = [
+      ...pictures(await section())[2]!.querySelectorAll('rect[data-box]'),
+    ].map((box) => {
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) =>
+        Number(box.getAttribute(name)),
+      )
+      return { left: x!, right: x! + width!, top: y!, bottom: y! + height! }
+    })
+    // One ends where and at the height the next begins; higher is further up.
+    expect(high!.left).toBeCloseTo(low!.right)
+    expect(high!.bottom).toBeCloseTo(low!.top)
+    expect(high!.bottom - high!.top).toBeGreaterThan(low!.bottom - low!.top)
+  })
+
+  it('leave the planned work on its own chart, each with its note', async () => {
+    openWith({ ...RIDE, work: WORK, climbs: climbing([CLIMB, CLIMB]) })
+
+    await slider()
+    expect(await boxes()).toEqual([1, 0, 2])
+    expect(screen.getByText(BOXES)).toBeInTheDocument()
+    expect(screen.getByText(CLIMB_BOXES)).toBeInTheDocument()
+  })
+
+  it('say nothing of boxes where there is no altitude to draw them on', async () => {
+    openWith({ ...RIDE, altitude: null, climbs: climbing([CLIMB]) })
+
+    await climbsTable()
+    expect(await boxes()).toEqual([0, 0])
+    expect(screen.queryByText(CLIMB_BOXES)).toBeNull()
   })
 })

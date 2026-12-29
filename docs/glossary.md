@@ -27,6 +27,9 @@ and nobody has read them yet.
 The eight rows with the path of `recordingWords.ts` and a line above 100 were added on 2026-12-28
 with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
 Portuguese by a model; the athlete has not read them yet.
+The five rows from Climb to Height gained per hour were added on 2026-12-29 with the table of
+climbs on that page (spec 4.1), after a blind reading of its Portuguese by a model; nobody has
+read their Spanish, and the athlete has not read them yet.
 The rows whose path is `P/calendar/steadyWords.ts` were added on 2026-12-29 with the section
 Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
@@ -35,6 +38,8 @@ The rows after those, of the pace curve, critical power and the fitted curve, we
 2026-12-29, and the athlete has not read them yet. Nor has the athlete read the row Strength, near
 the first rows under Statistics, added the same day.
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
+The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
+planned session's page (spec 4.1), and nobody has read them yet.
 
 ## 1. How the app speaks
 
@@ -156,6 +161,11 @@ Rules for every translator.
 | Furthest distance | "Your furthest distance" `P/settings/whatTrainingShowsWords.tsx:336` | Maior distância | Mayor distancia | In Portuguese and Spanish the line adds "in each duration". |
 | Hills (corrected for) | "corrected for hills" `B/words/catalogs/proposals.yaml:27` | Subidas e descidas | Subidas y bajadas | **?** "Ladeiras" / "cuestas" weighed. |
 | Altitude profile | "with an altitude profile" `B/words/catalogs/proposals.yaml:12` | Perfil de altitude | Perfil de altitud |  |
+| Climb / Climbs (of a road) | "Climbs" `P/calendar/recordingWords.ts:203` | Subida / Subidas | Subida / Subidas | A stretch of road, one row of a table. Of a heart rate say what rises: "a subida da FC". |
+| Length (of a climb) | "Length" `P/calendar/recordingWords.ts:207` | Extensão | Longitud | The head of a column. Not Distance, which is the whole activity's. |
+| Height gained | "Height gained" `P/calendar/recordingWords.ts:208` | Ganho de altitude | Desnivel | From a climb's start to its top. |
+| Gradient | "Gradient" `P/calendar/recordingWords.ts:209` | Inclinação | Pendiente | An average over the climb: "inclinação média" / "pendiente media" in a sentence. |
+| Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:211` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
@@ -309,6 +319,11 @@ Rules for every translator.
 | Top level | "This is the top level" `B/words/catalogs/report.yaml:21` | Nível mais alto | Nivel más alto | "Último nível" / "último nivel" weighed. |
 | Becomes (an easy session) | "so it becomes an easy session" `B/words/catalogs/adapt.yaml:12` | Vira | Se convierte en | PT: "se torna" is formal. |
 | Sets (in training) | "Sets in training" `B/words/catalogs/proposals.yaml:50` | As séries dos treinos | Las series de los entrenamientos | **?** PT: "tiros", the word of Repeats, weighed: a set is of several. |
+| Fuel (the part's heading) | "Fuel" `P/calendar/fuelWords.ts` | Alimentação no treino | Alimentación en el entrenamiento | **?** "Combustível" / "combustible" reads as petrol. During the session only, never the day's meals. |
+| Carbohydrate | "g of carbohydrate an hour" `P/calendar/fuelWords.ts` | Carboidrato | Carbohidrato | The plural in a sentence, "carboidratos" / "carbohidratos", as the page has it. |
+| Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
+| Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
+| Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |
 
 ### Marks and verdicts on a session
 
@@ -341,7 +356,7 @@ Rules for every translator.
 | Held (a ceiling) | "Held." `P/calendar/matchedWords.tsx:50` | Respeitado | Respetado | **?** Agrees with "teto" / "techo". "Mantido" / "Mantenido" weighed. |
 | Over (a ceiling) | "Over." `P/calendar/matchedWords.tsx:51` | Ultrapassado | Superado | **?** PT: it also means out of date. "Acima" / "Por encima" would repeat in the next line. |
 | Held (what a repeat held against its target) | "Held" `P/calendar/recordingWords.ts:114` | Média | Media | The head of a column: the mean of the whole repeat. "Mantido" / "Mantenido" weighed: alone as a column's head it read as a status. Apart from Held of a ceiling, "Respeitado" / "Respetado". |
-| Heart rate since the first (repeat) | "Heart rate since the first" `P/calendar/recordingWords.ts:115` | FC desde o 1º tiro | FC desde la 1.ª serie | The rise in a sentence: "a subida da FC" / "la subida de la FC". "Subida" alone is a climb. |
+| Heart rate since the first (repeat) | "Heart rate since the first" `P/calendar/recordingWords.ts:115` | FC desde o 1º tiro | FC desde la 1.ª serie | The rise in a sentence: "a subida da FC" / "la subida de la FC". "Subida" alone is a climb of the road, the row Climb. |
 | Heart rate at the end (of a repeat) | "Heart rate at the end" `P/calendar/recordingWords.ts:116` | FC no fim | FC al final |  |
 | Read by (a pace) | "Read by the pace as recorded." `B/words/catalogs/sessions.yaml:55` | Leitura pelo ritmo | Lectura por el ritmo | A noun, to avoid agreement. |
 | Already trained | "This session was already trained" `B/words/catalogs/adapt.yaml:29` | Já foi feito | Ya se hizo | **?** The opposite of "não foi feito" / "no se hizo", in the same words. "Já foi treinado" / "ya se entrenó" weighed: neither is said of a session. |

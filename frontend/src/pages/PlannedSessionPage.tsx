@@ -22,6 +22,7 @@ import { frameWords } from '../layout/frameWords'
 import { wordsNow } from '../words/catalog'
 import { useWords } from '../words/useLanguage'
 import styles from './calendar/activity.module.css'
+import { Fuel } from './calendar/Fuel'
 import { WhatWasDone } from './calendar/Matched'
 import { unpairedWords } from './calendar/matchingWords'
 import own from './calendar/planned.module.css'
@@ -227,6 +228,8 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         </div>
         <StepList steps={session.steps} sport={session.sport} />
       </section>
+
+      <Fuel fuel={session.fuel} />
 
       <section aria-labelledby={sentId} className={styles.section}>
         <h2 id={sentId} className={styles.heading}>

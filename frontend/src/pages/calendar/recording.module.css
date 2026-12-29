@@ -87,7 +87,7 @@
   font-weight: 400;
 }
 
-/* --- the repeats of a key session ----------------------------------------- */
+/* --- the repeats of a key session, and the climbs of the road -------------- */
 
 .repeats {
   margin-top: 1rem;
@@ -118,7 +118,7 @@
   font-size: 0.75rem;
 }
 
-/* A flagged repeat, under its place. */
+/* A flagged repeat or climb, under its place. */
 .mark {
   display: table;
   margin-top: 0.125rem;
