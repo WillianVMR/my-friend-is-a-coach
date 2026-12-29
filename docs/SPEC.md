@@ -29361,10 +29361,11 @@ whole test suite was run twice on a machine under heavy load from other sessions
 either time. The first run had three failures: a 5-second timeout in `mock/recording.test.ts`, one in
 `mock/words.test.ts`, and the test of `StatisticsPage.test.tsx` that goes back to the login page, which
 did not find the password field in time. The second run had one, the same timeout in
-`mock/recording.test.ts`. The three files run alone passed. Two of the three files are not touched by
-this step; no English test was edited (R727). By the repository's rule the whole run that counts is CI's
-on the pull request. The backend was not run: the step changes nothing in it. No model was called and
-nothing was sent to Intervals.icu.
+`mock/recording.test.ts`. The three files run alone passed. None of the three was edited by this step:
+two of them, `mock/recording.test.ts` and `mock/words.test.ts`, test parts of the application the step
+does not change, and the third tests the page it worded. No English test was edited (R727). By the
+repository's rule the whole run that counts is CI's on the pull request. The backend was not run: the
+step changes nothing in it. No model was called and nothing was sent to Intervals.icu.
 
 What it leaves:
 
