@@ -53,6 +53,7 @@ import type {
   CheckInReason,
   CheckInSent,
   ConditionMark,
+  ConditionsLog,
   CopyChoice,
   CurvePoint,
   DataCheck,
@@ -90,6 +91,8 @@ import type {
   LastBackfill,
   LoadDay,
   LoadSeries,
+  MarkedSession,
+  MarkedSessions,
   Methodologies,
   MethodologyChoice,
   MethodologyDetail,
@@ -912,11 +915,23 @@ const addedUp = (amounts: { seconds: number; load: number }[]) => ({
   load: round(amounts.reduce((sum, one) => sum + one.load, 0)),
 })
 
-/** No invented workout of these weeks is marked hot or at altitude. */
-const NONE_MARKED = { hot: 0, at_altitude: 0 }
+/** How many workouts of the log are marked in the `weeks` weeks that end with the one `back` ago. */
+function markedIn(
+  log: MarkedSession[],
+  back: number,
+  weeks: number,
+): MarkedSessions {
+  const last = daysAfter(mondayOf(dayBefore(0)), 6 - 7 * back)
+  const first = daysAfter(last, 1 - 7 * weeks)
+  const held = log.filter((one) => one.day >= first && one.day <= last)
+  return {
+    hot: held.filter((one) => one.hot.marked).length,
+    at_altitude: held.filter((one) => one.at_altitude.marked).length,
+  }
+}
 
 /** The invented week `back` weeks before the one under way. */
-function volumeWeek(back: number): VolumeWeek {
+function volumeWeek(back: number, log: MarkedSession[] = []): VolumeWeek {
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
   const bySport = volumeOf(back)
   const four = [0, 1, 2, 3].map((before) => volumeOf(back + before))
@@ -944,22 +959,22 @@ function volumeWeek(back: number): VolumeWeek {
             load: round((plannedMinutes / 60) * 51),
           }
         : null,
-    marked: NONE_MARKED,
+    marked: markedIn(log, back, 1),
     four_weeks: {
       ...addedUp(averages),
       by_sport: averages,
-      marked: NONE_MARKED,
+      marked: markedIn(log, back, 4),
     },
   }
 }
 
-function volume(weeks: number): Volume {
+function volume(weeks: number, log: MarkedSession[]): Volume {
   return {
     today: dayBefore(0),
     // Every period holds the recent weeks, and so strength.
     sports: volumeOf(0).map((one) => one.sport),
     weeks: Array.from({ length: weeks }, (_, index) =>
-      volumeWeek(weeks - 1 - index),
+      volumeWeek(weeks - 1 - index, log),
     ),
   }
 }
@@ -1029,28 +1044,28 @@ function sessionCounts(weeks: Classes[]): SessionCounts | null {
 }
 
 /** The invented week `back` weeks before the one under way. */
-function complianceWeek(back: number): ComplianceWeek {
+function complianceWeek(back: number, log: MarkedSession[]): ComplianceWeek {
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
-  const counted = (weeks: typeof COMPLIANCE_WEEKS) => ({
+  const counted = (weeks: typeof COMPLIANCE_WEEKS, bars: number) => ({
     sessions: sessionCounts(weeks.map(([all]) => all)),
     key: sessionCounts(weeks.map(([, key]) => key)),
     unplanned: weeks.reduce((sum, [, , unplanned]) => sum + unplanned, 0),
-    marked: NONE_MARKED,
+    marked: markedIn(log, back, bars),
   })
   return {
     first_day: monday,
     last_day: daysAfter(monday, 6),
     under_way: back === 0,
-    ...counted(COMPLIANCE_WEEKS.slice(back, back + 1)),
-    four_weeks: counted(COMPLIANCE_WEEKS.slice(back, back + 4)),
+    ...counted(COMPLIANCE_WEEKS.slice(back, back + 1), 1),
+    four_weeks: counted(COMPLIANCE_WEEKS.slice(back, back + 4), 4),
   }
 }
 
-function compliance(weeks: number): Compliance {
+function compliance(weeks: number, log: MarkedSession[]): Compliance {
   return {
     today: dayBefore(0),
     weeks: Array.from({ length: weeks }, (_, index) =>
-      complianceWeek(weeks - 1 - index),
+      complianceWeek(weeks - 1 - index, log),
     ),
   }
 }
@@ -1318,8 +1333,19 @@ function plannedIn(backs: number[]): DistributionWeek['planned'] {
   )
 }
 
+/** The server's sentence of a week or of four, once a workout in them is marked. */
+const heartRateNote = ({ hot, at_altitude }: MarkedSessions) =>
+  hot + at_altitude === 0
+    ? null
+    : 'Heart rate reads higher in heat and at altitude, so this view counts the work as harder than it was.'
+
 /** The invented week `back` weeks before the one under way. */
-function distributionWeek(back: number): DistributionWeek {
+function distributionWeek(
+  back: number,
+  log: MarkedSession[],
+): DistributionWeek {
+  const marked = markedIn(log, back, 1)
+  const markedInFour = markedIn(log, back, 4)
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
   const four = [back, back + 1, back + 2, back + 3]
   // Strength is one of the other sports here: only Volume tells it apart.
@@ -1340,8 +1366,8 @@ function distributionWeek(back: number): DistributionWeek {
     heart_rate: wayOf([back], 'heart_rate'),
     planned: plannedIn([back]),
     ...aimIn(back),
-    marked: NONE_MARKED,
-    heart_rate_note: null,
+    marked,
+    heart_rate_note: heartRateNote(marked),
     four_weeks: {
       power_pace: wayOf(four, 'power_pace'),
       heart_rate: wayOf(four, 'heart_rate'),
@@ -1349,13 +1375,13 @@ function distributionWeek(back: number): DistributionWeek {
       aim: shared,
       no_aim:
         shared === null ? { case: 'not_one_aim', sentence: NOT_ONE_AIM } : null,
-      marked: NONE_MARKED,
-      heart_rate_note: null,
+      marked: markedInFour,
+      heart_rate_note: heartRateNote(markedInFour),
     },
   }
 }
 
-function distribution(weeks: number): Distribution {
+function distribution(weeks: number, log: MarkedSession[]): Distribution {
   return {
     today: dayBefore(0),
     sports: [...ZONED],
@@ -1371,7 +1397,7 @@ function distribution(weeks: number): Distribution {
     },
     heart_rate_no_aim: HEART_RATE_NO_AIM,
     weeks: Array.from({ length: weeks }, (_, index) =>
-      distributionWeek(weeks - 1 - index),
+      distributionWeek(weeks - 1 - index, log),
     ),
   }
 }
@@ -1387,6 +1413,8 @@ function distribution(weeks: number): Distribution {
  *   24 to 33    resting heart rate high: flagged on some of those days
  *   9, 47, 71   a short night, flagged for sleep
  *   and one night in 23, from the 13th back, not recorded
+ * The day after a workout marked at altitude says so (see the log below, by
+ * `?conditions-log=`).
  */
 const FIRST_NIGHT = 350
 const SHORT_NIGHTS = [9, 47, 71]
@@ -1514,7 +1542,10 @@ function sleepOn(back: number): SleepSignalDay {
   }
 }
 
-function wellnessTrend(days: number): WellnessTrend {
+function wellnessTrend(days: number, log: MarkedSession[]): WellnessTrend {
+  const atAltitude = new Set(
+    log.filter((one) => one.at_altitude.marked).map((one) => one.day),
+  )
   return {
     today: dayBefore(0),
     label: 'Decision support, not a medical judgment.',
@@ -1537,7 +1568,7 @@ function wellnessTrend(days: number): WellnessTrend {
         hrv: bandedOn(back, 'hrv'),
         resting_hr: bandedOn(back, 'resting_hr'),
         sleep: sleepOn(back),
-        after_altitude: false,
+        after_altitude: atAltitude.has(dayBefore(back + 1)),
       }
     }),
   }
@@ -3476,12 +3507,17 @@ function checkIn(
  *
  *   (none)    a ride or a run outdoors has a device's temperature and a mean
  *             altitude, anything else has neither, and nothing is said; it is
- *             marked hot once heat is a reason saved in its check-in
+ *             marked hot once heat is a reason saved in its check-in, and by
+ *             the profile's two numbers. The workouts of `MARKED_HERE` have
+ *             more: they are the log's on Statistics, and open from there
  *   weather   a temperature by the weather record, and a mean altitude
  *   typed     a temperature the athlete typed over the device's, and marked hot
  *             by hand
  *   marked    marked hot by heat in the check-in, which the check-in's own part
  *             of the page does not show, and at altitude by hand
+ *   number    marked hot and at altitude by the profile's two numbers, 30 °C and
+ *             1,800 m until Settings changes them; hot only a ride or a run
+ *             outdoors, as `/calendar/activity/long-ride?conditions=number`
  *   indoors   a device's temperature alone, with no altitude
  *   none      nothing recorded and nothing said
  *
@@ -3492,6 +3528,7 @@ const CONDITIONS_SCENES = [
   'weather',
   'typed',
   'marked',
+  'number',
   'indoors',
   'none',
 ] as const
@@ -3546,6 +3583,11 @@ const UNDER_CONDITIONS: Record<
     said: { ...NOTHING_SAID, at_altitude: true },
     heat: true,
   },
+  number: {
+    recorded: { weather: 33, device: 36, altitude: 2140 },
+    said: NOTHING_SAID,
+    heat: false,
+  },
   indoors: {
     recorded: { weather: null, device: 26, altitude: null },
     said: NOTHING_SAID,
@@ -3567,15 +3609,30 @@ function recordedOf(one: Invented, serial: number): Recorded {
     : NOTHING_RECORDED
 }
 
+/** The two numbers of the profile that mark a workout. */
+type ConditionNumbers = Pick<Profile, 'hot_from_c' | 'altitude_from_m'>
+const NO_NUMBERS: ConditionNumbers = { hot_from_c: null, altitude_from_m: null }
+
+/** Whether heat may be marked by the number: a ride or a run not known to be indoors. */
+const isInTheAir = ({
+  sport,
+  indoor,
+}: {
+  sport: Sport
+  indoor: boolean | null
+}) => (sport === 'bike' || sport === 'run') && indoor !== true
+
 /** What is shown of a workout's conditions, as the server decides it. */
 function conditionsOf(
   recorded: Recorded,
   said: SaidConditions,
   heat: boolean,
+  numbers: ConditionNumbers = NO_NUMBERS,
+  inTheAir = false,
 ): ActivityConditions {
   const mark = (
     hand: boolean | null,
-    otherwise: 'check_in' | null,
+    otherwise: 'check_in' | 'number' | null,
   ): ConditionMark =>
     hand === null
       ? { marked: otherwise !== null, by: otherwise, removed: false }
@@ -3590,15 +3647,92 @@ function conditionsOf(
         : recorded.device !== null
           ? 'device'
           : null
+  const celsius = said.temperature_c ?? recorded.weather ?? recorded.device
+  const reaches = (value: number | null, from: number | null) =>
+    value !== null && from !== null && value >= from
+  const hotByNumber = inTheAir && reaches(celsius, numbers.hot_from_c)
   return {
-    temperature_c: said.temperature_c ?? recorded.weather ?? recorded.device,
+    temperature_c: celsius,
     temperature_source: source,
     altitude_m: recorded.altitude,
-    hot: mark(said.hot, heat ? 'check_in' : null),
-    at_altitude: mark(said.at_altitude, null),
+    hot: mark(said.hot, heat ? 'check_in' : hotByNumber ? 'number' : null),
+    at_altitude: mark(
+      said.at_altitude,
+      reaches(recorded.altitude, numbers.altitude_from_m) ? 'number' : null,
+    ),
     said,
   }
 }
+
+/** What a workout of the log has with no scene. */
+interface Here {
+  recorded: Recorded
+  said?: SaidConditions
+  /** Heat is a reason in its check-in, which that part of its page does not show. */
+  heat?: boolean
+}
+
+/**
+ * The workouts that are marked with no scene, by days from this week's Monday
+ * and by name: by hand, by the check-in and by each of the profile's numbers,
+ * with a temperature of each source, and some with both marks. None is one of
+ * `KEY_ACTIVITIES`, whose conditions the scenes above show.
+ */
+const MARKED_HERE: (Here & { after: number; name: string })[] = [
+  {
+    after: -2,
+    name: 'Long ride with the Saturday group',
+    recorded: { weather: 33, device: 36, altitude: 2080 },
+  },
+  {
+    after: -5,
+    name: 'Easy run',
+    recorded: { weather: null, device: 32, altitude: 760 },
+  },
+  {
+    after: -16,
+    name: 'Long ride with the Saturday group',
+    recorded: { weather: 27, device: 31, altitude: 1240 },
+    heat: true,
+  },
+  {
+    after: -18,
+    name: 'Sweet spot on the trainer',
+    recorded: NOTHING_RECORDED,
+    said: { hot: true, at_altitude: null, temperature_c: 29 },
+  },
+  {
+    after: -23,
+    name: 'Long ride with the Saturday group',
+    recorded: { weather: 19, device: 22, altitude: 1650 },
+    said: { hot: null, at_altitude: true, temperature_c: null },
+  },
+  {
+    after: -40,
+    name: 'Easy run',
+    recorded: { weather: null, device: 21, altitude: 2310 },
+  },
+  {
+    after: -117,
+    name: 'Easy run',
+    recorded: { weather: 34, device: null, altitude: 620 },
+  },
+  {
+    after: -247,
+    name: 'Long ride with the Saturday group',
+    recorded: { weather: 12, device: 15, altitude: 1910 },
+  },
+]
+
+/** What the workouts of `MARKED_HERE` have, by id: an id changes with the week. */
+const markedHere = (): Map<string, Here> =>
+  new Map(
+    MARKED_HERE.flatMap(({ after, name, ...here }) => {
+      const day = daysAfter(mondayOf(dayBefore(0)), after)
+      const done = doneOn(day).find(({ one }) => one.name === name)
+      return done === undefined ? [] : [[done.card.id, here] as const]
+    }),
+  )
 
 /** What was said of a workout's conditions, by scene and id. */
 const conditionsSaid = new Map<string, SaidConditions>()
@@ -3609,9 +3743,11 @@ function withConditions(
   found: ActivityDetail,
   scene: ConditionsScene,
   checkInScene: CheckInScene,
+  numbers: ConditionNumbers,
 ): ActivityDetail {
-  const under = scene === 'as-it-is' ? undefined : UNDER_CONDITIONS[scene]
-  // With no scene nothing was said yet, so the detail holds what was recorded.
+  const under: Here | undefined =
+    scene === 'as-it-is' ? markedHere().get(found.id) : UNDER_CONDITIONS[scene]
+  // Of any other, nothing was said yet, so the detail holds what was recorded.
   const recorded = under?.recorded ?? {
     ...NOTHING_RECORDED,
     device: found.conditions.temperature_c,
@@ -3628,7 +3764,10 @@ function withConditions(
     under?.heat === true ||
     checkInOf(found, checkInScene).rating.answer?.reasons.includes('heat') ===
       true
-  return { ...found, conditions: conditionsOf(recorded, said, heat) }
+  return {
+    ...found,
+    conditions: conditionsOf(recorded, said, heat, numbers, isInTheAir(found)),
+  }
 }
 
 /** The server's sentences, in English, as `words.json` has them. */
@@ -3645,6 +3784,7 @@ function sayConditions(
   sent: unknown,
   scene: ConditionsScene,
   checkInScene: CheckInScene,
+  numbers: ConditionNumbers,
 ): { status: number; body: unknown } {
   if (found === undefined) return NO_SUCH_ACTIVITY
   if (!found.counts) {
@@ -3668,7 +3808,100 @@ function sayConditions(
   conditionsSaid.set(conditionsKept(found.id, scene), said)
   return {
     status: 200,
-    body: withConditions(found, scene, checkInScene).conditions,
+    body: withConditions(found, scene, checkInScene, numbers).conditions,
+  }
+}
+
+// --- the log of heat and altitude (Statistics) -----------------------------------------------
+
+/**
+ * Scenes of the log of heat and altitude on Statistics. Open one with a scene
+ * in the address, `/statistics?conditions-log=none`; it goes with any other.
+ *
+ *   (none)   the workouts of `MARKED_HERE`, with the profile's two numbers, and
+ *            any other marked since: by hand or by the check-in on its page with
+ *            no scene, or by a number changed in Settings. Volume, Intensity,
+ *            Sessions done as planned and Recovery signals count the same ones
+ *   none     no workout is marked and neither number is set, so none of those
+ *            sections says anything of it
+ *
+ * With one number alone, or a year with none marked and the numbers set, clear
+ * or raise them on `/settings#profile` first.
+ */
+function conditionsLogIsEmpty(referer: string | undefined): boolean {
+  if (referer === undefined) return false
+  try {
+    return new URL(referer).searchParams.get('conditions-log') === 'none'
+  } catch {
+    // Not an address: the default scene.
+    return false
+  }
+}
+
+/** Every workout marked in the invented history, newest first, as its page says it with no scene. */
+function markedLog(numbers: ConditionNumbers): MarkedSession[] {
+  const marked = markedHere()
+  return Array.from({ length: DAYS }, (_, back) => dayBefore(back))
+    .flatMap((day) => doneOn(day).map((done) => ({ day, ...done })))
+    .filter(({ card: listed }) => listed.counts)
+    .map(({ day, card: listed, one }): MarkedSession => {
+      const { id } = listed
+      const here = marked.get(id)
+      const serial = Number(AN_INVENTED_ID.exec(id)![1])
+      const conditions = conditionsOf(
+        here?.recorded ?? recordedOf(one, serial),
+        conditionsSaid.get(conditionsKept(id, 'as-it-is')) ??
+          here?.said ??
+          NOTHING_SAID,
+        here?.heat === true ||
+          checkedIn
+            .get(checkInKept(id, 'as-it-is'))
+            ?.answer.reasons.includes('heat') === true,
+        numbers,
+        isInTheAir({
+          sport: one.sport,
+          indoor: isOnTheTrainer(one) || one.indoor === true,
+        }),
+      )
+      const logged = ({ marked: is, by }: ConditionMark) => ({ marked: is, by })
+      return {
+        activity_id: id,
+        day,
+        start: listed.start_time,
+        sport: listed.sport,
+        type: listed.type,
+        name: listed.name,
+        hot: logged(conditions.hot),
+        at_altitude: logged(conditions.at_altitude),
+        temperature_c: conditions.temperature_c,
+        temperature_source: conditions.temperature_source,
+        altitude_m: conditions.altitude_m,
+      }
+    })
+    .filter((one) => one.hot.marked || one.at_altitude.marked)
+    .sort((a, b) => b.start.localeCompare(a.start))
+}
+
+/** The log of the last `weeks` weeks; its counts are of the last days, whatever the weeks. */
+function conditionsLog(
+  weeks: number,
+  log: MarkedSession[],
+  numbers: ConditionNumbers,
+): ConditionsLog {
+  const first = daysAfter(mondayOf(dayBefore(0)), -7 * (weeks - 1))
+  const countsOf = (kind: 'hot' | 'at_altitude') => {
+    const since = (days: number) =>
+      log.filter((one) => one[kind].marked && one.day > dayBefore(days)).length
+    return { days_14: since(14), days_28: since(28) }
+  }
+  return {
+    today: dayBefore(0),
+    hot_from_c: numbers.hot_from_c,
+    altitude_from_m: numbers.altitude_from_m,
+    note: 'A record of the conditions you trained in. It is not advice on training in heat or at altitude.',
+    hot: countsOf('hot'),
+    at_altitude: countsOf('at_altitude'),
+    sessions: log.filter((one) => one.day >= first),
   }
 }
 
@@ -8289,13 +8522,13 @@ function savePreferences(
  * (`inputs=none`, or `history=first` before an import) there is no time zone,
  * no sport, and a save is refused in the server's sentence. The invented
  * athlete's heart-rate weighting is 1.67 under `sports=confirmed` and none
- * otherwise.
+ * otherwise, and the two numbers that mark a workout are 30 °C and 1,800 m.
  *
- * Each scene keeps the sports and the weighting saved while this server runs.
- * A save is held to what the server takes: exactly `sports`, one to three of
- * bike, run and swim, each once, `hr_weighting`, 1.67, 1.92 or null, and the two
- * numbers of the conditions, which are answered as none; the
- * sports are stored, and answered, in the order bike, run, swim. As on
+ * Each scene keeps the sports, the weighting and the two numbers saved while
+ * this server runs. A save is held to what the server takes: exactly `sports`,
+ * one to three of bike, run and swim, each once, `hr_weighting`, 1.67, 1.92 or
+ * null, and the two numbers, each null or a whole number in its bounds, refused
+ * in the server's sentences; the sports are stored, and answered, in the order bike, run, swim. As on
  * the server, a body it cannot take is refused first, and only a body it could
  * take is refused for want of an athlete.
  */
@@ -8304,7 +8537,27 @@ function savePreferences(
 // athlete practices all three with `all` and `confirmed`.
 const storedSports = new Map<string, PracticedSport[]>()
 const storedWeightings = new Map<string, HrWeighting | null>()
+const storedNumbers = new Map<string, ConditionNumbers>()
 const HR_WEIGHTINGS: (HrWeighting | null)[] = [1.67, 1.92, null]
+const NUMBERS_SET: ConditionNumbers = { hot_from_c: 30, altitude_from_m: 1800 }
+
+/** The two numbers with their bounds and the server's sentences, in the order it checks them. */
+const NUMBER_BOUNDS = [
+  {
+    of: 'hot_from_c',
+    least: -40,
+    most: 60,
+    sentence:
+      'The temperature a session counts as hot from is a whole number from -40 to 60',
+  },
+  {
+    of: 'altitude_from_m',
+    least: 1,
+    most: 9000,
+    sentence:
+      'The altitude a session counts as at altitude from is a whole number from 1 to 9000',
+  },
+] as const
 
 function profile(
   inputs: Inputs,
@@ -8331,8 +8584,7 @@ function profile(
       : sportScene === 'confirmed'
         ? 1.67
         : null,
-    hot_from_c: null,
-    altitude_from_m: null,
+    ...(storedNumbers.get(key) ?? NUMBERS_SET),
   }
 }
 
@@ -8352,11 +8604,15 @@ function saveProfile(
   const sent = body as { sports?: unknown; hr_weighting?: unknown } | null
   const sports = sent?.sports
   const weighting = sent?.hr_weighting
+  const numbers = sent as ConditionNumbers | null
+  const isNumber = (value: unknown) =>
+    value === null || typeof value === 'number'
   if (
     sent === null ||
     typeof sent !== 'object' ||
     Object.keys(sent).length !== 4 ||
-    !('hot_from_c' in sent && 'altitude_from_m' in sent) ||
+    !isNumber(numbers?.hot_from_c) ||
+    !isNumber(numbers?.altitude_from_m) ||
     !HR_WEIGHTINGS.includes(weighting as HrWeighting | null) ||
     !Array.isArray(sports) ||
     sports.length === 0 ||
@@ -8366,7 +8622,18 @@ function saveProfile(
     // The framework's own answer to a body it cannot take: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not sports' }] } }
   }
+  const { hot_from_c, altitude_from_m } = sent as ConditionNumbers
+  const said = { hot_from_c, altitude_from_m }
+  const refused = NUMBER_BOUNDS.find(({ of, least, most }) => {
+    const value = said[of]
+    return (
+      value !== null &&
+      !(Number.isInteger(value) && value >= least && value <= most)
+    )
+  })
+  if (refused) return { status: 422, body: { detail: refused.sentence } }
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  storedNumbers.set(`${inputs} ${sportScene}`, said)
   storedSports.set(
     `${inputs} ${sportScene}`,
     WINDOW_SPORTS.filter((one) => sports.includes(one)),
@@ -19490,10 +19757,14 @@ function answer(
   steadyScene: SteadyScene | null,
   checkInScene: CheckInScene,
   conditionsScene: ConditionsScene,
+  logIsEmpty: boolean,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
   if (!url.pathname.startsWith('/api/')) return undefined
+  const { hot_from_c, altitude_from_m } = profile(inputs, sportScene, history)
+  const numbers = logIsEmpty ? NO_NUMBERS : { hot_from_c, altitude_from_m }
+  const marked = () => (logIsEmpty ? [] : markedLog(numbers))
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
     const found = activity(
@@ -19507,7 +19778,7 @@ function answer(
     return found
       ? {
           status: 200,
-          body: withConditions(found, conditionsScene, checkInScene),
+          body: withConditions(found, conditionsScene, checkInScene, numbers),
         }
       : NO_SUCH_ACTIVITY
   }
@@ -19524,6 +19795,7 @@ function answer(
       sent,
       conditionsScene,
       checkInScene,
+      numbers,
     )
   }
   const wentHow = A_CHECK_IN.exec(route)
@@ -19628,7 +19900,7 @@ function answer(
   const chosen = A_CHOICE.exec(route)
   if (chosen) {
     return choose(chosen[1] ?? '', sent, scene, (found) =>
-      withConditions(found, conditionsScene, checkInScene),
+      withConditions(found, conditionsScene, checkInScene, numbers),
     )
   }
   const removal = A_REMOVAL.exec(route)
@@ -19728,26 +20000,32 @@ function answer(
     case 'GET /api/v1/stats/volume': {
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
-        ? { status: 200, body: volume(weeks) }
+        ? { status: 200, body: volume(weeks, marked()) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/compliance': {
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
-        ? { status: 200, body: compliance(weeks) }
+        ? { status: 200, body: compliance(weeks, marked()) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/distribution': {
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
-        ? { status: 200, body: distribution(weeks) }
+        ? { status: 200, body: distribution(weeks, marked()) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/wellness': {
       const days = Number(url.searchParams.get('days') ?? 90)
       return Number.isInteger(days) && days >= 1 && days <= 366
-        ? { status: 200, body: wellnessTrend(days) }
+        ? { status: 200, body: wellnessTrend(days, marked()) }
         : { status: 422, body: { detail: 'Not a number of days' } }
+    }
+    case 'GET /api/v1/stats/conditions': {
+      const weeks = Number(url.searchParams.get('weeks') ?? 12)
+      return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52
+        ? { status: 200, body: conditionsLog(weeks, marked(), numbers) }
+        : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve(scene) }
@@ -19961,6 +20239,7 @@ export function mockBackend(): Plugin {
             steadySceneOf(request.headers.referer),
             checkInSceneOf(request.headers.referer),
             conditionsSceneOf(request.headers.referer),
+            conditionsLogIsEmpty(request.headers.referer),
           )
           if (found === undefined) {
             next()
