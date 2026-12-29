@@ -444,6 +444,23 @@ POSITIONS_FEWER: list[dict[str, Any]] = [
     {"type": "latlng", "data": [0.0041, 0.0042], "data2": [0.0051, 0.0052]},
 ]
 
+# Three positions of exactly 0 and 0, one of them of a -0.0 and an integer. Two have one half
+# of 0, and one has its other half missing.
+POSITIONS_ZEROS_TWO_LISTS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2, 3, 4, 5, 6]},
+    {
+        "type": "latlng",
+        "data": [0.0, 0.0, 0, 0.0, 0.0083, 0, 0.0085],
+        "data2": [0.0, 0.0, -0.0, 0.0093, 0, None, 0.0095],
+    },
+]
+
+# Two such positions, one of them of integers, beside one with one half of 0 and a hole.
+POSITIONS_ZEROS_PAIRS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2, 3]},
+    {"type": "latlng", "data": [[0, 0], [0.0, 0.0086], None, [0.0, 0.0]]},
+]
+
 # A shape nobody described, with a key made of a value.
 POSITIONS_OTHER_SHAPE: list[dict[str, Any]] = [
     {"type": "time", "data": [0, 1]},
