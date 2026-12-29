@@ -17,10 +17,14 @@ from app.athlete import week as calendar_week
 from app.athlete.load import Brought
 from app.athlete.week import Week, summarize
 
-Sport = Literal["bike", "run", "swim", "other"]
+# The parts a week is told in: the three sports, then strength, taken out of the other
+# sports, and the rest of them. An activity's stored sport is never `strength`.
+Sport = Literal["bike", "run", "swim", "strength", "other"]
+
+_THE_THREE: tuple[Sport, ...] = ("bike", "run", "swim")
 
 # The order the sports are answered in.
-IN_ORDER: tuple[Sport, ...] = ("bike", "run", "swim", "other")
+IN_ORDER: tuple[Sport, ...] = (*_THE_THREE, "strength", "other")
 
 # "Four weeks": a week and the three before it.
 FOUR = 4
@@ -31,7 +35,10 @@ class Done:
     """What the sums need to know about one activity that counts."""
 
     day: date
+    # The stored one.
     sport: str
+    # `app.ingestion.sport.is_strength`'s of its type.
+    strength: bool
     # `app.athlete.week.duration`'s; None when the activity has no time.
     seconds: int | None
     # `app.athlete.load.load_brought`'s; None when it brings no load.
@@ -76,7 +83,7 @@ def by_week(weeks: Sequence[Week], done: Iterable[Done]) -> list[WeekVolume]:
     """What each of the weeks adds up to, in the order given, one with nothing included.
 
     An activity on a day outside every week given is left out, and one of a sport
-    that is none of the four counts as `other`.
+    that is none of the three counts as `strength` or as `other`.
     """
     week_of_day = {day: week for week in weeks for day in week.days}
     held: dict[Week, dict[Sport, list[Done]]] = {
@@ -85,7 +92,7 @@ def by_week(weeks: Sequence[Week], done: Iterable[Done]) -> list[WeekVolume]:
     for one in done:
         week = week_of_day.get(one.day)
         if week is not None:
-            held[week][_sport(one.sport)].append(one)
+            held[week][_sport(one)].append(one)
     return [
         WeekVolume(
             week=week,
@@ -137,8 +144,11 @@ def sports_present(volumes: Iterable[WeekVolume]) -> list[Sport]:
     return [sport for sport in IN_ORDER if sport in found]
 
 
-def _sport(name: str) -> Sport:
-    return name if name in IN_ORDER else "other"
+def _sport(one: Done) -> Sport:
+    for sport in _THE_THREE:
+        if one.sport == sport:
+            return sport
+    return "strength" if one.strength else "other"
 
 
 def _amount(week: Week, done: Iterable[Done]) -> Amount:

@@ -401,8 +401,11 @@ export interface PowerCurveCheck {
   rides_set_aside: RideCurveCheck[]
 }
 
-/** A sport of the hours and load by week. */
-export type VolumeSport = 'bike' | 'run' | 'swim' | 'other'
+/**
+ * A sport of the hours and load by week. Strength is taken out of the other
+ * sports, so `other` is the rest of them. No activity's own `sport` is strength.
+ */
+export type VolumeSport = 'bike' | 'run' | 'swim' | 'strength' | 'other'
 
 /** What one sport adds up to in a week, from its activities that count. */
 export interface SportAmount {

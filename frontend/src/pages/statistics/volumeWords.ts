@@ -11,7 +11,8 @@ export const volumeWords = catalog({
     swim: 'Swim',
     bike: 'Bike',
     run: 'Run',
-    /** Any other sport. */
+    strength: 'Strength',
+    /** Any other sport, strength aside. */
     other: 'Other',
     total: 'Total',
     planned: 'Planned',
@@ -29,6 +30,7 @@ export const volumeWords = catalog({
     swim: 'Natação',
     bike: 'Bike',
     run: 'Corrida',
+    strength: 'Força',
     other: 'Outros',
     total: 'Total',
     planned: 'Planejado',
@@ -46,6 +48,7 @@ export const volumeWords = catalog({
     swim: 'Natación',
     bike: 'Bici',
     run: 'Carrera',
+    strength: 'Fuerza',
     other: 'Otros',
     total: 'Total',
     planned: 'Planificado',

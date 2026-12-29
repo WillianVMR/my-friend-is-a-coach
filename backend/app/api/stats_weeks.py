@@ -54,7 +54,7 @@ from app.db.models import Activity, ActivityLap, Athlete
 from app.db.session import get_session
 from app.ingestion.encoding import decode_hr_time, decode_samples
 from app.ingestion.origin import INTERVALS
-from app.ingestion.sport import POOL_SWIM
+from app.ingestion.sport import POOL_SWIM, is_strength
 from app.methodology.loader import LoadedMethodology
 from app.planner import zones
 from app.planner.store import PlannedZones, newest_plans, planned_totals, planned_zones
@@ -143,7 +143,7 @@ class Volume(BaseModel):
     # Today on the athlete's calendar. Null before the first sync.
     today: date | None
     # The sports with an activity in any week read, those before the first week
-    # answered included.
+    # answered included. Strength is one of them, and `other` is then the rest.
     sports: list[Sport]
     # Oldest first.
     weeks: list[VolumeWeek]
@@ -891,6 +891,7 @@ def _done(session: Session, athlete: Athlete, first_day: date, last_day: date) -
         select(
             Activity.local_date,
             Activity.sport,
+            Activity.type,
             Activity.moving_seconds,
             Activity.elapsed_seconds,
             Activity.load,
@@ -908,6 +909,7 @@ def _done(session: Session, athlete: Athlete, first_day: date, last_day: date) -
         Done(
             day=row.local_date,
             sport=row.sport,
+            strength=is_strength(row.type),
             seconds=duration(
                 moving_seconds=row.moving_seconds, elapsed_seconds=row.elapsed_seconds
             ),

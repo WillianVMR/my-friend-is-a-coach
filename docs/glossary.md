@@ -35,7 +35,8 @@ Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
 The rows after those, of the pace curve, critical power and the fitted curve, were added on
-2026-12-29, and the athlete has not read them yet.
+2026-12-29, and the athlete has not read them yet. Nor has the athlete read the row Strength, near
+the first rows under Statistics, added the same day.
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
 The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
 planned session's page (spec 4.1), and nobody has read them yet.
@@ -686,6 +687,7 @@ Rules for every translator.
 | Volume | "Volume" `P/statistics/volumeWords.ts:6` | Volume | Volumen | The heading: the hours and the load of each week. |
 | Show (hours or load) | "Show" `P/statistics/volumeWords.ts:8` | Mostrar | Mostrar | Before the choice between the two. |
 | Hours | "Hours" `P/statistics/volumeWords.ts:9` | Horas | Horas |  |
+| Strength | "Strength" `P/statistics/volumeWords.ts:14` | Força | Fuerza | A part of the week's volume. The Calendar names the session by its type: Weight training. |
 | Other (any other sport) | "Other" `P/statistics/volumeWords.ts:15` | Outros | Otros | Agrees with "esportes" / "deportes". |
 | Total | "Total" `P/statistics/volumeWords.ts:16` | Total | Total |  |
 | Period | "Period" `P/statistics/weeksWords.ts:7` | Período | Periodo | ES: "período" is also correct. |

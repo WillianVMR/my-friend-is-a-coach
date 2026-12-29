@@ -858,25 +858,49 @@ const PLANNED_WEEKS = 10
 /** A holiday: nothing trained, so a week of zeros is seen too. */
 const NOTHING_TRAINED = 19
 
-/** What each sport adds up to in the invented week `back` weeks before the one under way. */
+/** How many weeks ago strength was taken up: none before. */
+const STRENGTH_WEEKS = 14
+/** Of strength: the minutes of a session, and its load an hour. */
+const STRENGTH_SESSION = { minutes: 40, anHour: 22 }
+
+/** One or two strength sessions in a recent week, one of the weeks missed. */
+function strengthOf(back: number): SportAmount {
+  const none = back >= STRENGTH_WEEKS || back === 6
+  const activities = none ? 0 : back === 0 || back % 4 === 1 ? 1 : 2
+  const minutes = activities * (STRENGTH_SESSION.minutes + (back % 3) * 5)
+  return {
+    sport: 'strength',
+    activities,
+    seconds: minutes * 60,
+    load: round((minutes / 60) * STRENGTH_SESSION.anHour),
+  }
+}
+
+/**
+ * What each sport adds up to in the invented week `back` weeks before the one under way, in the
+ * server's order: strength before the other sports.
+ */
 function volumeOf(back: number): SportAmount[] {
   // A year that grows, a lighter week every fourth, and the first half of this one.
   const size =
     (1.1 - back * 0.008) *
     (back % 4 === 1 ? 0.65 : 1) *
     (back === 0 ? 0.5 : back === NOTHING_TRAINED ? 0 : 1)
-  return VOLUME_SPORTS.map(({ sport, minutes, each, anHour }, index) => {
-    const wave = 1 + 0.18 * Math.sin(back * 1.7 + index * 2.1)
-    // A little of another sport, and only now and then.
-    const now = sport === 'other' && back % 3 !== 0 ? 0 : 1
-    const whole = Math.round(minutes * size * wave * now)
-    return {
-      sport,
-      activities: whole === 0 ? 0 : back === 0 ? 1 : each,
-      seconds: whole * 60,
-      load: round((whole / 60) * anHour),
-    }
-  })
+  const amounts = VOLUME_SPORTS.map(
+    ({ sport, minutes, each, anHour }, index) => {
+      const wave = 1 + 0.18 * Math.sin(back * 1.7 + index * 2.1)
+      // A little of another sport, and only now and then.
+      const now = sport === 'other' && back % 3 !== 0 ? 0 : 1
+      const whole = Math.round(minutes * size * wave * now)
+      return {
+        sport,
+        activities: whole === 0 ? 0 : back === 0 ? 1 : each,
+        seconds: whole * 60,
+        load: round((whole / 60) * anHour),
+      }
+    },
+  )
+  return [...amounts.slice(0, -1), strengthOf(back), ...amounts.slice(-1)]
 }
 
 const addedUp = (amounts: { seconds: number; load: number }[]) => ({
@@ -889,7 +913,7 @@ function volumeWeek(back: number): VolumeWeek {
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
   const bySport = volumeOf(back)
   const four = [0, 1, 2, 3].map((before) => volumeOf(back + before))
-  const averages = VOLUME_SPORTS.map(({ sport }, index) => {
+  const averages = bySport.map(({ sport }, index) => {
     const sums = addedUp(four.map((week) => week[index]!))
     return {
       sport,
@@ -920,7 +944,8 @@ function volumeWeek(back: number): VolumeWeek {
 function volume(weeks: number): Volume {
   return {
     today: dayBefore(0),
-    sports: VOLUME_SPORTS.map((one) => one.sport),
+    // Every period holds the recent weeks, and so strength.
+    sports: volumeOf(0).map((one) => one.sport),
     weeks: Array.from({ length: weeks }, (_, index) =>
       volumeWeek(weeks - 1 - index),
     ),
@@ -1284,14 +1309,20 @@ function plannedIn(backs: number[]): DistributionWeek['planned'] {
 function distributionWeek(back: number): DistributionWeek {
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
   const four = [back, back + 1, back + 2, back + 3]
-  const other = volumeOf(back).find((one) => one.sport === 'other')!
+  // Strength is one of the other sports here: only Volume tells it apart.
+  const others = volumeOf(back).filter(
+    (one) => one.sport === 'other' || one.sport === 'strength',
+  )
   const { aim } = aimIn(back)
   const shared = four.every((one) => aimIn(one).aim === aim) ? aim : null
   return {
     first_day: monday,
     last_day: daysAfter(monday, 6),
     under_way: back === 0,
-    other: { activities: other.activities, seconds: other.seconds },
+    other: {
+      activities: others.reduce((sum, one) => sum + one.activities, 0),
+      seconds: others.reduce((sum, one) => sum + one.seconds, 0),
+    },
     power_pace: wayOf([back], 'power_pace'),
     heart_rate: wayOf([back], 'heart_rate'),
     planned: plannedIn([back]),

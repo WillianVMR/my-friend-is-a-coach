@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -32,10 +33,15 @@ NOTHING = Amount(activities=0, seconds=0, load=0.0)
 
 
 def done(
-    day: date, sport: str = "bike", *, seconds: int | None = 3600, load: float | None = None
+    day: date,
+    sport: str = "bike",
+    *,
+    seconds: int | None = 3600,
+    load: float | None = None,
+    strength: bool = False,
 ) -> Done:
     brought = None if load is None else Brought(load=load, source="ours")
-    return Done(day=day, sport=sport, seconds=seconds, brought=brought)
+    return Done(day=day, sport=sport, strength=strength, seconds=seconds, brought=brought)
 
 
 # --- a week -----------------------------------------------------------------------------------
@@ -56,6 +62,7 @@ def test_a_week_adds_up_its_activities_by_sport() -> None:
         "bike": Amount(activities=1, seconds=3600, load=50.0),
         "run": Amount(activities=1, seconds=1800, load=30.5),
         "swim": NOTHING,
+        "strength": NOTHING,
         "other": NOTHING,
     }
     assert tuple(volume.by_sport) == IN_ORDER
@@ -104,10 +111,25 @@ def test_a_day_outside_the_weeks_is_left_out() -> None:
     assert volume.total == NOTHING
 
 
-def test_a_sport_that_is_none_of_the_four_counts_as_other() -> None:
+def test_a_sport_that_is_none_of_the_three_counts_as_other() -> None:
     (volume,) = by_week([WEEK], [done(MONDAY, "rowing", load=15.0), done(MONDAY, "other")])
 
     assert volume.by_sport["other"] == Amount(activities=2, seconds=7200, load=15.0)
+
+
+def test_strength_is_taken_out_of_the_other_sports() -> None:
+    (volume,) = by_week(
+        [WEEK],
+        [
+            done(MONDAY, "other", seconds=2700, load=14.5, strength=True),
+            done(MONDAY, "other", seconds=1800, load=11.0),
+        ],
+    )
+
+    assert volume.by_sport["strength"] == Amount(activities=1, seconds=2700, load=14.5)
+    assert volume.by_sport["other"] == Amount(activities=1, seconds=1800, load=11.0)
+    assert volume.total == Amount(activities=2, seconds=4500, load=25.5)
+    assert sports_present([volume]) == ["strength", "other"]
 
 
 def test_the_total_is_summarize_s() -> None:
@@ -158,6 +180,7 @@ def test_four_weeks_average_per_week() -> None:
         "bike": Averaged(seconds=900, load=3.75),
         "run": Averaged(seconds=450, load=5.0),
         "swim": Averaged(seconds=0, load=0.0),
+        "strength": Averaged(seconds=0, load=0.0),
         "other": Averaged(seconds=0, load=0.0),
     }
 
@@ -228,6 +251,7 @@ _activities = st.lists(
         Done,
         day=st.dates(FOUR_WEEKS[0].first_day - timedelta(days=3), SUNDAY + timedelta(days=3)),
         sport=st.sampled_from(["bike", "run", "swim", "other", "rowing"]),
+        strength=st.booleans(),
         seconds=st.none() | st.integers(0, 6 * 3600),
         brought=st.none()
         | st.builds(
@@ -254,3 +278,26 @@ def test_the_sports_add_up_to_the_week_in_whatever_order_the_activities_come(
     again = by_week(FOUR_WEEKS, data.draw(st.permutations(activities)))
     assert again == volumes
     assert four_weeks(again, 3) == four_weeks(volumes, 3)
+
+
+@given(activities=_activities)
+def test_telling_strength_apart_only_splits_the_other_sports(activities: list[Done]) -> None:
+    """The totals and the three sports are what they are with no strength named, and strength
+    and the rest add up to what the other sports were."""
+    named = by_week(FOUR_WEEKS, activities)
+    unnamed = by_week(FOUR_WEEKS, [replace(one, strength=False) for one in activities])
+
+    for with_it, without in zip(named, unnamed, strict=True):
+        assert with_it.total == without.total
+        for sport in ("bike", "run", "swim"):
+            assert with_it.by_sport[sport] == without.by_sport[sport]
+        strength, rest, was = (
+            with_it.by_sport["strength"],
+            with_it.by_sport["other"],
+            without.by_sport["other"],
+        )
+        assert without.by_sport["strength"] == NOTHING
+        assert strength.activities + rest.activities == was.activities
+        assert strength.seconds + rest.seconds == was.seconds
+        assert strength.load + rest.load == pytest.approx(was.load)
+    assert four_weeks(named, 3).total == four_weeks(unnamed, 3).total

@@ -242,13 +242,16 @@ export const paceCurveExample = checkedPaceCurve as PaceCurve
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
-/** Three weeks: one no plan generated, one whole beside its plan, and the one under way. */
+/**
+ * Three weeks: one no plan generated, with a strength session, one whole beside its plan, and
+ * the one under way.
+ */
 export const volumeExample = checkedVolume as Volume
 /** Three weeks: one no plan generated, one whole, and the one under way, most of it open. */
 export const complianceExample = checkedCompliance as Compliance
 /**
- * The same three weeks as the volume's: one no plan generated, one whole beside its plan and
- * its aim with a run not counted by pace, and the one under way, thin by power and pace.
+ * The volume's three weeks but for its strength: one no plan generated, one whole beside its
+ * plan and its aim with a run not counted by pace, and the one under way, thin by power and pace.
  */
 export const distributionExample = checkedDistribution as Distribution
 /**
