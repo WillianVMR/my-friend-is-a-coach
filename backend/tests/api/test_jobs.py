@@ -24,7 +24,7 @@ from app.ingestion.garmin import Answer, GarminReads, Outcome, ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import an_athlete
-from tests.conftest import TEST_PASSWORD, make_settings
+from tests.conftest import TEST_PASSWORD, GarminGuard, make_settings
 from tests.ingestion import payloads
 from tests.ingestion.fake import API_KEY, FakeIntervals
 
@@ -416,6 +416,21 @@ def test_the_application_asks_garmin_itself(
     assert isinstance(api.app, FastAPI)
     assert api.app.state.ask_garmin is ask_for_a_token
     assert api.app.state.open_garmin is GarminReads
+
+
+def test_a_job_that_reaches_garmin_fails_its_test_though_it_answers_204(
+    make_app_client: Callable[..., TestClient], server: FakeIntervals, garmin_guard: GarminGuard
+) -> None:
+    client = make_app_client(garmin_api_key=GARMIN_KEY)
+    serve_a_sync(server)
+
+    assert client.post(JOB, headers=WITH_THE_SECRET).status_code == 204
+
+    # What the guard does at the end of every test.
+    with pytest.raises(AssertionError, match="a test reached Garmin by ask_for_a_token") as failed:
+        garmin_guard.check()
+    assert GARMIN_KEY not in str(failed.value)
+    garmin_guard.reached.clear()
 
 
 @pytest.mark.parametrize("outcome", get_args(Outcome.__value__))

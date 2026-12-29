@@ -702,6 +702,23 @@ def test_a_file_whose_headers_come_too_late_is_not_read() -> None:
     assert body.taken == 0
 
 
+@pytest.mark.parametrize(
+    ("status", "kind"), [(401, "unauthorized"), (429, "rate_limited"), (500, "other")]
+)
+def test_a_refusal_that_comes_late_is_still_that_refusal(status: int, kind: ErrorKind) -> None:
+    # Taken for a silence, a run would go on past a limit.
+    data = Data(httpx2.Response(status), takes=10.5)
+
+    with pytest.raises(GarminError) as raised:
+        data.reads.activity_file(1001, within=10.0)
+
+    assert (raised.value.kind, raised.value.status_code) == (kind, status)
+
+
+def test_a_late_answer_that_there_is_no_file_is_that_answer() -> None:
+    assert Data(httpx2.Response(404), takes=10.5).reads.activity_file(1001, within=10.0) is None
+
+
 def test_the_wait_between_two_requests_is_not_the_files() -> None:
     data = Data(httpx2.Response(404), httpx2.Response(200, content=b"PK made up"), takes=0.25)
     data.reads.activity_file(1000)

@@ -119,23 +119,42 @@ def _no_real_way_out_for_the_check_of_garmin(monkeypatch: pytest.MonkeyPatch) ->
 _WAYS_TO_GARMIN = {name: vars(main)[name] for name in ("ask_for_a_token", "GarminReads")}
 
 
+class GarminGuard:
+    """Stands where an application would reach Garmin, and remembers who tried."""
+
+    def __init__(self) -> None:
+        # The names of the ways taken, never what was passed: that is a key or a token.
+        self.reached: list[str] = []
+
+    def refuse(self, name: str) -> Callable[..., NoReturn]:
+        def refused(*args: object, **kwargs: object) -> NoReturn:
+            self.reached.append(name)
+            raise AssertionError("a test reached Garmin")
+
+        return refused
+
+    def check(self) -> None:
+        """Fail if any was taken, since a job catches what its try raises."""
+        assert self.reached == [], f"a test reached Garmin by {', '.join(self.reached)}"
+
+
 @pytest.fixture(autouse=True)
-def _no_way_to_garmin_for_an_application(monkeypatch: pytest.MonkeyPatch) -> None:
+def garmin_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[GarminGuard]:
     """No application a test makes, wherever it calls `create_app`, may reach Garmin.
 
-    Its `ask_garmin` and `open_garmin` fail the call unless the test puts others there.
+    Its `ask_garmin` and `open_garmin` fail the call, and then the test, unless the test puts
+    others there.
     """
-
-    def refuse(*args: object, **kwargs: object) -> NoReturn:
-        raise AssertionError("a test reached Garmin")
-
+    guard = GarminGuard()
     for name in _WAYS_TO_GARMIN:
-        monkeypatch.setattr(main, name, refuse)
+        monkeypatch.setattr(main, name, guard.refuse(name))
+    yield guard
+    guard.check()
 
 
 @pytest.fixture
 def the_ways_to_garmin_as_shipped(
-    _no_way_to_garmin_for_an_application: None, monkeypatch: pytest.MonkeyPatch
+    garmin_guard: GarminGuard, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """For a test that looks at which they are, and calls neither."""
     for name, way in _WAYS_TO_GARMIN.items():

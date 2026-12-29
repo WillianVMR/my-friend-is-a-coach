@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.athlete import thresholds
 from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DailyLoad, GarminUnread
-from app.ingestion import reading
+from app.ingestion import garmin_take, reading
 from app.ingestion.dedup import mark_duplicates
 from app.ingestion.garmin import ListedActivity
 from app.ingestion.garmin_take import (
@@ -730,6 +730,39 @@ def test_a_fault_of_our_reader_is_remembered_and_logged_by_its_class_alone(
     (record,) = caplog.records
     assert record.getMessage() == "The file of a Garmin workout could not be read: IndexError"
     assert record.exc_info is None
+
+
+def test_what_our_reader_said_does_not_travel_with_a_failure_to_remember_it(
+    engine: Engine, athlete_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise IndexError("heart rate 141")
+
+    def remember_nothing(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("the database is away")
+
+    monkeypatch.setattr(reading, "read_file", read)
+    monkeypatch.setattr(garmin_take, "remember_unread", remember_nothing)
+
+    with pytest.raises(RuntimeError, match="away") as raised:
+        take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert raised.value.__context__ is None
+
+
+def test_running_out_of_memory_is_no_fault_of_the_file(
+    engine: Engine, athlete_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(reading, "read_file", read)
+
+    with pytest.raises(MemoryError):
+        take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert unread(engine) == []
+    assert ask(engine, athlete_id, listed()) == [900001]
 
 
 def test_while_a_sync_runs_nothing_is_written_and_the_workout_is_still_wanted(

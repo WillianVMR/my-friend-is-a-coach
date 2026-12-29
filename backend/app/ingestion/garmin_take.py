@@ -196,14 +196,21 @@ def take_file(
         return _remembered(engine, athlete_id, garmin_id, "no_file", now)
     with Session(engine) as session:
         timezone = session.scalars(select(Athlete.timezone).where(Athlete.id == athlete_id)).one()
+    fault: str | None = None
     try:
         _, recordings = reading.read_file(data, timezone)
     except NotAnActivityFile as refused:
         return _remembered(engine, athlete_id, garmin_id, refused.reason, now)
+    except MemoryError:
+        # The server's trouble, not the file's: the workout is still wanted.
+        raise
     except Exception as error:
-        # A file our reader breaks on would stop every fetch at the same workout. The class
-        # alone: a message may hold what the athlete trained.
-        logger.error("The file of a Garmin workout could not be read: %s", type(error).__name__)
+        fault = type(error).__name__
+    # Out here, so that what the reader raised, which may hold what the athlete trained, is not
+    # carried along by a failure to remember. A file it breaks on would stop every fetch at the
+    # same workout.
+    if fault is not None:
+        logger.error("The file of a Garmin workout could not be read: %s", fault)
         return _remembered(engine, athlete_id, garmin_id, "reader_fault", now)
     if any(recording.start > now + reading.AHEAD for recording in recordings):
         return _remembered(engine, athlete_id, garmin_id, "in_the_future", now)

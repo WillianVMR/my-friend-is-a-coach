@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 import httpx2
 from pydantic import SecretStr
@@ -54,13 +54,19 @@ class FakeGarmin:
     """What Garmin holds, and every call made of it, in order.
 
     `requests` names each call as `fail` does, a file's with its id: "list", "file 900001".
-    Each page of the list is a call of its own. A request it does not know is an
-    AssertionError.
+    Each page of the list is a call of its own.
+
+    A call the application must never make is kept in `violations` and raised as
+    AssertionError, which a job would swallow: a fixture that hands this out ends by holding
+    `violations` to be empty. `opened_with` keeps the token of each `open`, in order, whether
+    `ask` granted it or a test made it up; a read that bears any other is a violation.
     """
 
     def __init__(self, *, now: datetime) -> None:
         self.now = now
         self.requests: list[str] = []
+        self.violations: list[str] = []
+        self.opened_with: list[SecretStr] = []
         self._seconds = 0.0
         self._listed: dict[int, dict[str, Any]] = {}
         self._starts: dict[int, datetime] = {}
@@ -125,6 +131,7 @@ class FakeGarmin:
         return request_token(key, transport=httpx2.MockTransport(self.handle))
 
     def open(self, token: SecretStr) -> GarminReads:
+        self.opened_with.append(token)
         return GarminReads(
             token, transport=httpx2.MockTransport(self.handle), wait=self.wait, clock=self.clock
         )
@@ -141,7 +148,13 @@ class FakeGarmin:
         path, params = request.url.path, request.url.params
         if request.method == "POST" and path == _TOKEN:
             return self._told("token") or httpx2.Response(200, text=self._a_token())
-        assert request.method == "GET", f"Garmin was sent a {request.method}"
+        if request.method != "GET":
+            self._violation(f"{request.method} {path}: the application only reads")
+        # The token itself is never told, made up as it is.
+        if request.headers.get("authorization") not in [
+            f"Bearer {token.get_secret_value()}" for token in self.opened_with
+        ]:
+            self._violation(f"{path}: not with a token the reads were opened with")
         if path == _LIST:
             return self._told("list") or self._page(params)
         if file := _FILE.fullmatch(path):
@@ -163,12 +176,17 @@ class FakeGarmin:
                 if night.hrv is not None
             }
             return self._told("hrv") or httpx2.Response(200, json=payloads.hrv(values=values))
-        assert path == _SUMMARIES, "Garmin was asked for something it does not know"
+        if path != _SUMMARIES:
+            self._violation(f"{path}: not a call Garmin knows")
         resting = {
             day: night.resting
             for day, night in self._between(params["startDate"], params["endDate"])
         }
         return self._told("summaries") or httpx2.Response(200, json=payloads.summaries(resting))
+
+    def _violation(self, sentence: str) -> NoReturn:
+        self.violations.append(sentence)
+        raise AssertionError(sentence)
 
     def _told(self, call: Call, garmin_id: int | None = None) -> httpx2.Response | None:
         """Write the call down, and answer the fault it meets, if any."""

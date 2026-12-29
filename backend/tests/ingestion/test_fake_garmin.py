@@ -1,13 +1,15 @@
 """The stand-in for Garmin itself, read with the real client, and that no test goes past it."""
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
+import httpx2
 import pytest
 from pydantic import SecretStr
 
 from app.ingestion.garmin import Answer, ErrorKind, GarminError, GarminReads, Outcome
 from app.main import create_app
-from tests.conftest import make_settings
+from tests.conftest import GarminGuard, make_settings
 from tests.ingestion.fake_garmin import Call, FakeGarmin
 
 NOW = datetime(2026, 5, 12, 15, 0, tzinfo=UTC)
@@ -18,8 +20,10 @@ FILE = b"PK, a made-up file of some length"
 
 
 @pytest.fixture
-def garmin() -> FakeGarmin:
-    return FakeGarmin(now=NOW)
+def garmin() -> Iterator[FakeGarmin]:
+    garmin = FakeGarmin(now=NOW)
+    yield garmin
+    assert garmin.violations == [], f"Garmin saw violations: {garmin.violations}"
 
 
 @pytest.fixture
@@ -27,13 +31,56 @@ def reads(garmin: FakeGarmin) -> GarminReads:
     return garmin.open(TOKEN)
 
 
-def test_a_test_cannot_reach_garmin() -> None:
+def test_a_test_cannot_reach_garmin(garmin_guard: GarminGuard) -> None:
     app = create_app(make_settings())
 
     with pytest.raises(AssertionError, match="a test reached Garmin"):
         app.state.ask_garmin(KEY)
     with pytest.raises(AssertionError, match="a test reached Garmin"):
         app.state.open_garmin(TOKEN)
+
+    # Whoever catches those, the test fails when it ends.
+    with pytest.raises(AssertionError, match="by ask_for_a_token, GarminReads"):
+        garmin_guard.check()
+    garmin_guard.reached.clear()
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "token", "said"),
+    [
+        ("DELETE", "/download-service/files/activity/1", TOKEN, "only reads"),
+        ("GET", "/another-service/anything", TOKEN, "not a call Garmin knows"),
+        (
+            "GET",
+            "/download-service/files/activity/1",
+            SecretStr("another-token"),
+            "not with a token",
+        ),
+    ],
+)
+def test_a_call_that_must_never_be_made_is_kept_and_raised(
+    garmin: FakeGarmin, method: str, path: str, token: SecretStr, said: str
+) -> None:
+    garmin.open(TOKEN)
+    bearing = {"Authorization": f"Bearer {token.get_secret_value()}"}
+
+    with pytest.raises(AssertionError, match=said):
+        garmin.handle(httpx2.Request(method, f"https://garmin.test{path}", headers=bearing))
+
+    (kept,) = garmin.violations
+    assert said in kept
+    assert token.get_secret_value() not in kept
+    garmin.violations.clear()
+
+
+def test_it_keeps_the_token_of_each_reads_it_opened(garmin: FakeGarmin) -> None:
+    _, granted = garmin.ask(KEY)
+    assert granted is not None
+
+    garmin.open(TOKEN)
+    garmin.open(granted.value)
+
+    assert garmin.opened_with == [TOKEN, granted.value]
 
 
 def test_the_list_comes_in_pages_of_20_and_ends_with_an_empty_one(

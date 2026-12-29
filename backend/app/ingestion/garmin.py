@@ -343,9 +343,10 @@ class GarminReads:
     def activity_file(self, garmin_id: int, *, within: float | None = None) -> bytes | None:
         """The ZIP that holds the file of one workout, as sent; None when it has none.
 
-        `within` is the most seconds the whole answer may take, from the request to its last
-        byte. Whatever comes later is no answer: `unreachable`, with no status. It is looked
-        at as each part arrives, so silence is cut by the client's own limit of 30 seconds.
+        `within` is the most seconds a file may take, from the request to its last byte; one
+        that takes longer is `unreachable`, with no status. A late refusal, or a late 404, is
+        still what it says. The time is looked at as each part arrives, so silence is cut by
+        the client's own limit of 30 seconds.
         """
         path = f"/download-service/files/activity/{garmin_id}"
         body = self._get(path, accept=_ZIP, nothing=404, within=within)
@@ -433,11 +434,13 @@ class GarminReads:
         self.requests += 1
         try:
             with self._http.stream("GET", path, params=params, headers={"Accept": accept}) as reply:
-                self._hold_to(until)
+                # A status that is not 200 is an answer however late: a limit taken for a
+                # silence would be gone past.
                 if reply.status_code == nothing:
                     return None
                 if reply.status_code != 200:
                     raise GarminError(_kind(reply.status_code), reply.status_code)
+                self._hold_to(until)
                 return self._body(reply, until)
         except httpx2.RequestError:
             pass
