@@ -45,10 +45,11 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    -2. A point without a distance has none. Null as a whole without a distance or where the
    profile is shorter than the window; when it is not null, the altitude and the distance
    are not either.
-13. **The route is offered** on a drawn recording of an activity that may have one, which
-   `no_route` alone decides, here and in the route's own read (`app.api.route`): one from
-   Intervals.icu, outdoors and not in a pool. Whether it has positions is not known before
-   it is asked for.
+13. **The route is offered** on a drawn recording by `offers_route` alone: of an activity
+   that may have one, which `no_route` decides here and in the route's own read
+   (`app.api.route`), one from Intervals.icu, outdoors and not in a pool; and that has a
+   stored distance above 0, so that strength work or yoga is not offered one. Whether it has
+   positions is not known before it is asked for.
 
 `drawn` is the arithmetic of rules 4 to 8 and 12, with `gradients` for the last, and
 `recording_climbs` that of rule 11, all pure: no database and no clock. They answer the
@@ -229,6 +230,7 @@ def get_recording(
             Activity.local_date,
             Activity.measured_power,
             Activity.indoor,
+            Activity.distance_m,
             Activity.streams_error,
             Activity.streams_fetched_at,
         ).where(
@@ -272,8 +274,11 @@ def get_recording(
         indoor=found.indoor,
         flagged=flagged,
     )
-    recording.route_offered = (
-        no_route(origin=found.origin, activity_type=found.type, indoor=found.indoor) is None
+    recording.route_offered = offers_route(
+        origin=found.origin,
+        activity_type=found.type,
+        indoor=found.indoor,
+        distance_m=found.distance_m,
     )
     return recording
 
@@ -291,6 +296,14 @@ def no_route(
     if indoor is True or is_pool_swim(activity_type):
         return "indoors"
     return None
+
+
+def offers_route(
+    *, origin: str, activity_type: str | None, indoor: bool | None, distance_m: float | None
+) -> bool:
+    """Whether the page of a drawn recording offers its route, by stored columns (rule 13)."""
+    may_have_one = no_route(origin=origin, activity_type=activity_type, indoor=indoor) is None
+    return may_have_one and distance_m is not None and distance_m > 0
 
 
 def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) -> Recording:

@@ -1542,8 +1542,8 @@ export interface Recording {
   climbs: RecordingClimbs | null
   /**
    * Whether to offer the route, which is asked for by itself and only on a press. False
-   * unless drawn, indoors, in a pool and for a recording that did not come from
-   * Intervals.icu.
+   * unless drawn, indoors, in a pool, without a distance and for a recording that did not
+   * come from Intervals.icu.
    */
   route_offered: boolean
 }

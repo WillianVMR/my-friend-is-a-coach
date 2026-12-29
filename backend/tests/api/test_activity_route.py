@@ -425,7 +425,7 @@ def test_a_workout_indoors_has_none_and_is_not_offered_one(
     athlete: Athlete,
     values: dict[str, Any],
 ) -> None:
-    activity = recorded(engine, athlete, **values)
+    activity = recorded(engine, athlete, distance_m=1000.0, **values)
 
     assert route(api, activity) == INDOORS
     assert server.requests == []
@@ -450,13 +450,33 @@ def test_a_drawn_recording_outdoors_is_offered_its_route(
     athlete: Athlete,
     values: dict[str, Any],
 ) -> None:
-    activity = recorded(engine, athlete, **values)
+    activity = recorded(engine, athlete, distance_m=1000.0, **values)
 
     assert recording(api, activity)["route_offered"] is True
     # Reading the recording asks for nothing.
     assert server.requests == []
     server.reply(SMALL)
     assert route(api, activity)["state"] == "drawn"
+
+
+@pytest.mark.parametrize("distance_m", [None, 0.0])
+def test_a_workout_with_no_distance_is_not_offered_a_route(
+    api: TestClient,
+    server: FakeIntervals,
+    engine: Engine,
+    athlete: Athlete,
+    distance_m: float | None,
+) -> None:
+    """Strength work, whose `indoor` nobody said. The route itself has no state for it: asked
+    all the same, it finds no positions."""
+    activity = recorded(
+        engine, athlete, sport="other", type="WeightTraining", indoor=None, distance_m=distance_m
+    )
+
+    drawn = recording(api, activity)
+    assert (drawn["state"], drawn["route_offered"]) == ("drawn", False)
+    server.reply(payloads.POSITIONS_NONE)
+    assert route(api, activity) == NONE
 
 
 @pytest.mark.parametrize(

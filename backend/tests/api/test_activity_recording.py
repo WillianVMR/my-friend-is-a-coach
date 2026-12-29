@@ -157,7 +157,7 @@ def test_each_account_reads_its_own_recording(two: TwoAccounts) -> None:
 
 
 def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> None:
-    ride = recorded(engine, athlete, flags=[("power_spike", 2.0, 2.0)])
+    ride = recorded(engine, athlete, flags=[("power_spike", 2.0, 2.0)], distance_m=24.0)
 
     response = api.get(path(ride))
 
