@@ -12,6 +12,14 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
 
+from app.api.stats import CriticalPowerFit, CriticalPowerReading, PowerCurve, WindowCurve
+from app.api.stats_pace_curve import (
+    CriticalSpeedFit,
+    CriticalSpeedReading,
+    PaceCurve,
+    PacePoint,
+    WindowPaceCurve,
+)
 from app.api.stats_wellness import BandedDay, SleepDay, WellnessTrend
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
@@ -219,6 +227,34 @@ def test_no_tool_has_a_field_of_the_recovery_signals_over_time() -> None:
         "recent",
         "usual",
         "short_under",
+    }
+
+
+def test_no_tool_has_a_field_of_the_power_and_pace_curves() -> None:
+    """Neither curve of Statistics, nor the critical power and the critical speed read from it
+    (`GET /stats/power-curve`, `GET /stats/pace-curve`), leaves the machine."""
+    theirs = set(models_below(PowerCurve)) | set(models_below(PaceCurve))
+    assert theirs >= {
+        *(WindowCurve, CriticalPowerReading, CriticalPowerFit),
+        *(WindowPaceCurve, PacePoint, CriticalSpeedReading, CriticalSpeedFit),
+    }
+
+    for name, tool in TOOLS.items():
+        assert not theirs & set(models_below(typing.get_type_hints(tool.run)["return"])), name
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert not named & {
+        "curves",
+        "points",
+        "flat",
+        "recorded",
+        "critical_power",
+        "critical_speed",
+        "w_prime_joules",
+        "d_prime_metres",
+        "fit",
+        "no_fit",
+        "efforts",
+        "fitted",
     }
 
 

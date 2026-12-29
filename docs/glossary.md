@@ -29,6 +29,8 @@ with the table of repeats on an activity's page (spec 4.1), after a blind readin
 Portuguese by a model; the athlete has not read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
+The rows after those, of the pace curve, critical power and the fitted curve, were added on
+2026-12-29, and the athlete has not read them yet.
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
 
 ## 1. How the app speaks
@@ -712,6 +714,26 @@ Rules for every translator.
 | By night | "by night" `P/statistics/recoveryWords.ts:34` | por noite | por noche | The table's caption, after the signal's name. |
 | Sleep below your usual (any night) | "Sleep more than 90 minutes below your usual." `B/words/catalogs/statistics.yaml:16` | Sono mais de 90 minutos abaixo do seu habitual. | Sueño más de 90 minutos por debajo de lo habitual en ti. | Readiness says "Last night's sleep" of last night alone. |
 | Not enough nights for an average | "Not enough nights for an average: it needs 4 of the 7 that end with this one." `B/words/catalogs/statistics.yaml:19` | Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta. | No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta. | **?** The ending: this one is the night shown. |
+| Pace curve | "Pace curve" `P/statistics/paceCurveWords.ts:11` | Curva de ritmo | Curva de ritmo | The heading. Follows Power curve. |
+| Hill-corrected | "Hill-corrected" `P/statistics/paceCurveWords.ts:22` | Ajustado à inclinação | Ajustado a la pendiente | **?** Said of the pace. Follows Grade-adjusted pace. |
+| As recorded | "As recorded" `P/statistics/paceCurveWords.ts:23` | Como registrado | Como se registró | The other form: the hills left in. |
+| On the flat | "would have given on the flat" `P/statistics/paceCurveWords.ts:25` | no plano | en llano | **?** PT: "plano" is also a training plan, in the same section. |
+| The hills left in | "with the hills left in" `P/statistics/paceCurveWords.ts:27` | sem corrigir as subidas e descidas | sin corregir las subidas y bajadas |  |
+| Last 90 days | "Last 90 days" `P/statistics/paceCurveWords.ts:28` | Últimos 90 dias | Últimos 90 días | The name of a line, as the two after it. |
+| The 90 days before | "The 90 days before" `P/statistics/paceCurveWords.ts:29` | 90 dias anteriores | 90 días anteriores |  |
+| All time | "All time" `P/statistics/paceCurveWords.ts:30` | Todo o histórico | Todo el historial |  |
+| No run this long | "No run this long" `P/statistics/paceCurveWords.ts:32` | Nenhuma tão longa | Ninguna tan larga | **?** Short, for a phone: the run is not named, and the feminine agrees with "corrida" / "sesión". |
+| Duration shown | "Duration shown" `P/statistics/paceCurveWords.ts:34` | Duração mostrada | Duración mostrada | Follows Week shown. |
+| Best pace | "Best pace" `P/statistics/paceCurveWords.ts:36` | Melhor ritmo | Mejor ritmo |  |
+| Set on (the day of a best) | "Set on" `P/statistics/paceCurveWords.ts:37` | Dia | Día | The head of a column of days. |
+| Critical speed | "critical speed" `P/statistics/paceCurveWords.ts:45` | velocidade crítica | velocidad crítica | Said as a pace. |
+| With 172 m above it | "with 172 m above it" `P/statistics/paceCurveWords.ts:45` | acima dela | por encima de ella | **?** The distance above critical speed. The number is the server's. |
+| A reading of your best efforts | "a reading of your best efforts" `P/statistics/paceCurveWords.ts:47` | uma leitura dos seus melhores esforços | una lectura de tus mejores esfuerzos | **?** Not a threshold. The same of critical power, in `P/statistics/powerCurveWords.ts`. |
+| Work above it | "of work above it" `P/statistics/powerCurveWords.ts:12` | trabalho acima dela | trabajo por encima de ella | **?** The work above critical power, in kilojoules. |
+| Fitted curve | "Fitted curve" `P/statistics/fittedCurveWords.ts:6` | Curva ajustada | Curva ajustada | **?** The curve fitted to the best efforts, in both sections. |
+| Outside the fit | "Outside the fit" `P/statistics/fittedCurveWords.ts:8` | Fora do ajuste | Fuera del ajuste | **?** At a length of time the fitted curve does not reach. |
+| The thin line with dots | "The thin line with dots" `P/statistics/fittedCurveWords.ts:10` | A linha fina com pontos | La línea fina con puntos | How the chart draws it. |
+| No critical power to show | "Your rides with power of the last 90 days do not reach 3 of the durations" `B/words/catalogs/statistics.yaml:5` | Seus pedais com potência dos últimos 90 dias não cobrem 3 das durações entre 3 e 15 minutos, sendo uma de 5 minutos ou menos e outra de 12 minutos ou mais, por isso não há potência crítica para mostrar | Tus sesiones en bici con potencia de los últimos 90 días no cubren 3 de las duraciones entre 3 y 15 minutos, una de ellas de 5 minutos o menos y otra de 12 minutos o más, por eso no hay ninguna potencia crítica que mostrar | The whole sentence. The screen adds its full stop. |
 
 ## 3. The methodology and template names
 
@@ -839,11 +861,16 @@ de esta forma", the sentence of too little time counted, "sem potência registra
 registrada", "ainda sem cálculo" / "aún sin calcular", and "traços curtos" / "líneas cortas" for the
 lines of the aim.
 
-The 17 rows of Recovery signals, the last under Statistics, were written by the builders of that section
+The 17 rows of Recovery signals, under Statistics too, were written by the builders of that section
 and of its route on 2026-12-28 (spec 4.3), and the athlete has not read them yet. The Spanish has no
 reader. The 3 marked **?** are the first to look at: "Sono curto abaixo de" / "Sueño corto por debajo
 de" for Short under; the endings "com base nos 60 dias anteriores" / "a partir de los 60 días
 anteriores"; and "que terminam com esta" / "que terminan con esta".
+
+The rows of the pace curve, critical power and the fitted curve, the last under Statistics, were
+written by the builders of those sections and of their routes on 2026-12-29 (spec 4.3), and the
+athlete has not read them yet. The Spanish has no reader. The ones marked **?** are the first to look
+at, and "no plano" before the others: the same section says "plano" of a training plan.
 
 Step 5 of the languages, the rules a week breaks, added these. All are open: the athlete had not
 read the step's Portuguese when it was pushed, and for each the wording in the catalogs stands

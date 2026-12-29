@@ -14,6 +14,10 @@ leads wherever it exists; the one from shorter efforts speaks only where there
 is no 20-minute estimate, or where that one is not above the FTP in force and
 the other is. Neither ever proposes a lower FTP.
 
+The same fit is also a reading of its own, `critical_power_of`, which Statistics shows
+beside the power curve (spec 4.3) on the condition of the estimate from shorter efforts.
+It is no threshold and proposes nothing.
+
 The rules do not choose a period. Their input is the athlete's best efforts as
 `app.athlete.curve.best_efforts` returns them for whichever period the caller
 picked, and the FTP in force on the day it asks about.
@@ -40,6 +44,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE, to_compute
 from app.athlete.curve import BestEffort, RideCurve, best_efforts, windows
+from app.athlete.power import CURVE_DURATIONS
 from app.db.models import Activity, ActivityCurve
 from app.ingestion.streams import to_fetch
 
@@ -143,6 +148,15 @@ SHORTER_ASSUMES = (
     " low."
 )
 
+# Why there is no critical power to show, a fixed sentence a screen repeats: the three
+# conditions of `stands_alone`, and no value of the athlete's.
+NO_CRITICAL_POWER = (
+    f"Your rides with power of the last 90 days do not reach {SHORTER_DURATIONS_AT_LEAST} of"
+    f" the durations from {FIT_SECONDS[0] // 60} to {FIT_SECONDS[-1] // 60} minutes, one of"
+    f" them {SHORTER_SHORTEST_AT_MOST // 60} minutes or less and one"
+    f" {SHORTER_LONGEST_AT_LEAST // 60} minutes or more, so there is no critical power to show"
+)
+
 
 @dataclass(frozen=True)
 class Estimate:
@@ -168,6 +182,36 @@ class CrossCheck:
     # (critical power - estimate) / estimate, with the unrounded estimate.
     difference: float
     supports: bool
+
+
+@dataclass(frozen=True)
+class CriticalPower:
+    """The fit of the efforts from 3 to 15 minutes, as a reading of its own."""
+
+    # The efforts that entered the fit, shortest first.
+    efforts: tuple[BestEffort, ...]
+    # Unrounded, in watts.
+    critical_power: float
+    # The work above critical power, in joules: the intercept of the fit. Unrounded.
+    w_prime: float
+
+    @property
+    def watts(self) -> int:
+        """Critical power in whole watts, a half going up."""
+        return math.floor(self.critical_power + 0.5)
+
+    @property
+    def w_prime_joules(self) -> int:
+        """The work above it in whole joules, a half going up."""
+        return math.floor(self.w_prime + 0.5)
+
+
+@dataclass(frozen=True)
+class FittedPower:
+    """What the fit gives at one duration, in whole watts."""
+
+    seconds: int
+    watts: int
 
 
 @dataclass(frozen=True)
@@ -285,9 +329,9 @@ def stands_alone(efforts: Sequence[BestEffort]) -> bool:
     )
 
 
-def shorter_estimate(efforts: Sequence[BestEffort]) -> ShorterEstimate | None:
-    """SHORTER_SHARE of the critical power of the fit over whichever of FIT_SECONDS the efforts
-    have, or None when that fit may not stand alone (`stands_alone`).
+def critical_power_of(efforts: Sequence[BestEffort]) -> CriticalPower | None:
+    """The fit over whichever of FIT_SECONDS the efforts have, or None when it may not stand
+    alone (`stands_alone`), which NO_CRITICAL_POWER says.
 
     Efforts at any other duration, the 20-minute one included, are left out: the fit is
     the cross-check's own.
@@ -296,11 +340,41 @@ def shorter_estimate(efforts: Sequence[BestEffort]) -> ShorterEstimate | None:
         return None
     used = _fitted(efforts)
     critical_power, w_prime = fit(used)
-    watts = critical_power * SHORTER_NUMERATOR / SHORTER_DENOMINATOR
+    return CriticalPower(efforts=used, critical_power=critical_power, w_prime=w_prime)
+
+
+def fitted_curve(found: CriticalPower) -> tuple[FittedPower, ...]:
+    """The power the fit gives, critical power plus the work above it over the seconds, at each
+    of the power curve's durations from the shortest effort fitted to the longest.
+
+    In whole watts, a half going up.
+    """
+    first, last = found.efforts[0].seconds, found.efforts[-1].seconds
+    return tuple(
+        FittedPower(
+            seconds=seconds,
+            watts=math.floor(found.critical_power + found.w_prime / seconds + 0.5),
+        )
+        for seconds in CURVE_DURATIONS
+        if first <= seconds <= last
+    )
+
+
+def shorter_estimate(efforts: Sequence[BestEffort]) -> ShorterEstimate | None:
+    """SHORTER_SHARE of the critical power of the fit over whichever of FIT_SECONDS the efforts
+    have, or None when that fit may not stand alone (`stands_alone`).
+
+    Efforts at any other duration, the 20-minute one included, are left out: the fit is
+    the cross-check's own.
+    """
+    found = critical_power_of(efforts)
+    if found is None:
+        return None
+    watts = found.critical_power * SHORTER_NUMERATOR / SHORTER_DENOMINATOR
     return ShorterEstimate(
-        efforts=used,
-        critical_power=critical_power,
-        w_prime=w_prime,
+        efforts=found.efforts,
+        critical_power=found.critical_power,
+        w_prime=found.w_prime,
         watts=watts,
         value=math.floor(watts + 0.5),
     )

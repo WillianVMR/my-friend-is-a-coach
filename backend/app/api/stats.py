@@ -4,7 +4,8 @@ Reads only. Everything here was computed and stored by the passes that follow a
 sync (spec 8.9). A request works out only what follows from stored numbers at
 once and cannot be stored for good: ramp, the distance between our value and
 Intervals.icu's, the best of the rides' stored curves over periods that end
-today, and the data check's loads and daily series worked out with the FTP
+today, the critical power of the last 90 days' best efforts, which `app.athlete.ftp` fits,
+and the data check's loads and daily series worked out with the FTP
 Intervals.icu used (`app.athlete.check`).
 
 The data check gives real values of single days. That is the athlete's own
@@ -18,11 +19,12 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client, work_of_the_session
+from app.athlete import ftp
 from app.athlete.check import (
     CHECK_DURATIONS,
     CURVE_SHARE,
@@ -67,6 +69,7 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad
 from app.db.session import get_session
+from app.words.door import Sentence
 
 router = APIRouter(
     prefix="/api/v1/stats", tags=["statistics"], dependencies=[Depends(require_session)]
@@ -195,11 +198,47 @@ class WindowCurve(BaseModel):
     points: list[CurvePoint]
 
 
+class FittedCurvePoint(BaseModel):
+    seconds: int
+    # Whole watts, a half going up.
+    watts: int
+
+
+class CriticalPowerFit(BaseModel):
+    """The fit of the best efforts from 3 to 15 minutes. Every number is `app.athlete.ftp`'s."""
+
+    # Critical power in whole watts, a half going up.
+    watts: int
+    # The work above it, in whole joules, a half going up.
+    w_prime_joules: int
+    # The efforts fitted, shortest first.
+    efforts: list[CurvePoint]
+    # What the fit gives from the shortest of them to the longest.
+    fitted: list[FittedCurvePoint]
+
+
+class CriticalPowerReading(BaseModel):
+    """Critical power read from the efforts the FTP's proposal reads (spec 8.2). A reading of
+    best efforts: no threshold, and no plan reads it."""
+
+    # The period read: the last 90 days, both days included.
+    first_day: date
+    last_day: date
+    # Null when the efforts are too few or too close together; `no_fit` then says so, and is
+    # null otherwise.
+    fit: CriticalPowerFit | None
+    no_fit: Sentence | None
+
+
 class PowerCurve(BaseModel):
     # The day the periods end on: today on the athlete's calendar. Null before the first sync.
     today: date | None
     # The last 90 days, the 90 before them, and all of the history, in that order.
     curves: list[WindowCurve]
+    # Over the last 90 days. Left out before the first sync, when there is no period to read.
+    critical_power: CriticalPowerReading | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 @router.get("/power-curve")
@@ -213,6 +252,9 @@ def get_power_curve(
     The best of the stored curves of the rides that count, over three periods.
     It is worked out here because the periods end today: a best effort leaves
     the last 90 days as the days pass, whether or not anything was synced.
+
+    With the critical power of the last 90 days, from the efforts and the fit
+    `GET /athlete/threshold-proposals` rests on.
     """
     if athlete is None:
         return PowerCurve(today=None, curves=[])
@@ -245,7 +287,33 @@ def get_power_curve(
                 ],
             )
         )
-    return PowerCurve(today=today, curves=curves)
+    return PowerCurve(
+        today=today, curves=curves, critical_power=_critical_power(session, athlete, today)
+    )
+
+
+def _critical_power(session: Session, athlete: Athlete, today: date) -> CriticalPowerReading:
+    evidence = ftp.evidence(session, athlete.id, today)
+    found = ftp.critical_power_of(evidence.efforts)
+    return CriticalPowerReading(
+        first_day=evidence.first_day,
+        last_day=evidence.last_day,
+        fit=None
+        if found is None
+        else CriticalPowerFit(
+            watts=found.watts,
+            w_prime_joules=found.w_prime_joules,
+            efforts=[
+                CurvePoint(seconds=one.seconds, watts=one.watts, day=one.day)
+                for one in found.efforts
+            ],
+            fitted=[
+                FittedCurvePoint(seconds=one.seconds, watts=one.watts)
+                for one in ftp.fitted_curve(found)
+            ],
+        ),
+        no_fit=ftp.NO_CRITICAL_POWER if found is None else None,
+    )
 
 
 class Agreement(BaseModel):
