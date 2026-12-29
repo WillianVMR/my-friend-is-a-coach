@@ -722,7 +722,7 @@ def test_three_failures_on_two_days_give_up_nothing(
     assert taken(engine) == {1}
 
 
-@pytest.mark.parametrize("status", [400, 403, 500, 503, 302, None])
+@pytest.mark.parametrize("status", [400, 403, 404, 500, 503, 302, None])
 def test_a_file_that_garmin_fails_on_ends_the_files(
     engine: Engine, garmin: FakeGarmin, run: Run, status: int | None
 ) -> None:
@@ -736,25 +736,27 @@ def test_a_file_that_garmin_fails_on_ends_the_files(
     assert runs(engine)[0].stopped_at == 2
 
 
-def test_a_403_at_a_file_gives_it_up_on_the_third_day_and_not_before(
-    engine: Engine, garmin: FakeGarmin, run: Run
+@pytest.mark.parametrize(("status", "reason"), [(403, "not_answered"), (404, "no_file")])
+def test_a_file_refused_or_not_there_is_given_up_on_the_third_day_and_not_before(
+    engine: Engine, garmin: FakeGarmin, run: Run, status: int, reason: Unread
 ) -> None:
     rides(garmin, 2, 1)
-    garmin.fail("file", 403, garmin_id=2)
+    garmin.fail("file", status, garmin_id=2)
 
     assert run() == "unreachable"
     assert (files(garmin), unread(engine), runs(engine)[0].stopped_at) == ([2], {}, 2)
     assert run(NOW + DAY) == "unreachable"
     assert (taken(engine), unread(engine)) == ({1}, {})
     assert run(NOW + 2 * DAY) == "unreachable"
-    assert unread(engine) == {2: "not_answered"}
+    assert unread(engine) == {2: reason}
 
 
-def test_a_403_to_every_file_on_one_day_gives_up_nothing(
-    engine: Engine, garmin: FakeGarmin, run: Run
+@pytest.mark.parametrize("status", [403, 404])
+def test_the_same_answer_to_every_file_on_one_day_gives_up_nothing(
+    engine: Engine, garmin: FakeGarmin, run: Run, status: int
 ) -> None:
     rides(garmin, 3, 2, 1)
-    garmin.fail("file", 403)
+    garmin.fail("file", status)
 
     # 15:00, 18:00 and 21:00 of one day, in UTC.
     for hours in (0, 3, 6):
@@ -762,23 +764,22 @@ def test_a_403_to_every_file_on_one_day_gives_up_nothing(
     assert files(garmin) == [3, 2, 1]
     assert (taken(engine), unread(engine)) == (set(), {})
 
-    garmin.fail("file", 403, times=0)
+    garmin.fail("file", status, times=0)
     assert run(NOW + DAY) == "done"
     assert taken(engine) == {3, 2, 1}
 
 
-def test_a_workout_with_no_file_is_remembered_and_the_run_goes_on(
+def test_the_reason_for_giving_a_file_up_is_the_last_answer(
     engine: Engine, garmin: FakeGarmin, run: Run
 ) -> None:
-    rides(garmin, 1, newest=NOW - 2 * DAY)
-    garmin.add_workout(2, NOW - DAY, LASTS, file=None)
+    rides(garmin, 2, 1)
+    for days, (of_2, of_1) in enumerate([(404, 500), (404, 500), (500, 404)]):
+        garmin.fail("file", of_2, garmin_id=2)
+        garmin.fail("file", of_1, garmin_id=1)
+        assert run(NOW + days * DAY) == "unreachable"
+        assert run(NOW + days * DAY + 3 * HOUR) == "unreachable"
 
-    assert run() == "done"
-
-    assert (taken(engine), unread(engine)) == ({1}, {2: "no_file"})
-    (row,) = runs(engine)
-    assert row.stopped_at is None
-    assert counts(row) == {"listed": 2, "from_garmin": 1, "unread": 1, "added": 1}
+    assert unread(engine) == {2: "not_answered", 1: "no_file"}
 
 
 def test_a_file_over_12_mb_is_remembered_as_too_large_and_asked_for_once(

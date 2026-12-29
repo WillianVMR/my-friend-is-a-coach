@@ -35,7 +35,7 @@ SETTLED_AFTER = timedelta(hours=3)
 FILE_SECONDS = 30.0
 # When it is too late to begin a file, on the caller's clock: a default no source backs.
 NO_FILE_AFTER_SECONDS = 75.0
-# On how many days Garmin may fail on a file before it is given up: a default no source backs.
+# On how many days Garmin may not give a file before it is given up: a default no source backs.
 GIVEN_UP_AFTER_DAYS = 3
 # How long a run with no end keeps the next from beginning: a default no source backs.
 RUNS_APART = timedelta(minutes=5)
@@ -184,7 +184,12 @@ def _fill_the_days(run: _Run, first: date, last: date) -> tuple[Ended | None, Fi
 def _take_the_files(
     run: _Run, listed: Sequence[ListedActivity], wanted: Sequence[int]
 ) -> tuple[Ended, int]:
-    """Take the files that are due, a few at most. How the run ends, and how many were stored."""
+    """Take the files that are due, a few at most. How the run ends, and how many were stored.
+
+    One too large is remembered at once. Any other that Garmin does not give, whatever it
+    answers, ends the files, and only a later day gives it up: a day on which Garmin refuses
+    every file loses none.
+    """
     added = 0
     for asked, garmin_id in enumerate(_due(run, listed, wanted)):
         if asked == FILES_A_RUN:
@@ -197,12 +202,15 @@ def _take_the_files(
             if error.kind == "rate_limited" or error.kind == "unauthorized":
                 return error.kind, added
             if error.kind != "too_large":
-                # Whatever the status: a day on which Garmin refuses every file gives up none.
-                _stop_at(run, garmin_id)
+                _stop_at(run, garmin_id, "not_answered")
                 return "unreachable", added
             with Session(run.engine) as session, session.begin():
                 remember_unread(session, run.athlete_id, garmin_id, "too_large", now=run.now)
             continue
+        if data is None:
+            # A 404: an address of Garmin's that changed would answer it for every file.
+            _stop_at(run, garmin_id, "no_file")
+            return "unreachable", added
         taken = take_file(run.engine, run.athlete_id, garmin_id, data, now=run.now)
         if taken == "busy":
             return "busy", added
@@ -238,8 +246,11 @@ def _due(run: _Run, listed: Sequence[ListedActivity], wanted: Sequence[int]) -> 
     )
 
 
-def _stop_at(run: _Run, garmin_id: int) -> None:
-    """Write down the file Garmin failed on, and give it up once it failed on enough days."""
+def _stop_at(run: _Run, garmin_id: int, reason: Literal["no_file", "not_answered"]) -> None:
+    """Write down the file Garmin did not give, and give it up once that was on enough days.
+
+    `reason` is what this last answer makes of it, and what is remembered when it is given up.
+    """
     with Session(run.engine) as session, session.begin():
         session.execute(
             update(GarminFetch).where(GarminFetch.id == run.id).values(stopped_at=garmin_id)
@@ -250,4 +261,4 @@ def _stop_at(run: _Run, garmin_id: int) -> None:
             )
         )
         if len({at.astimezone(UTC).date() for at in began}) >= GIVEN_UP_AFTER_DAYS:
-            remember_unread(session, run.athlete_id, garmin_id, "not_answered", now=run.now)
+            remember_unread(session, run.athlete_id, garmin_id, reason, now=run.now)
