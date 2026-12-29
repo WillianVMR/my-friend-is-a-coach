@@ -1402,6 +1402,45 @@ class ActivityFlag(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ActivityCheckIn(Base):
+    """What the athlete said of one completed activity: how hard, how it felt, and why (spec 6).
+
+    Health data. Written only by the athlete's own answer (`app.athlete.check_in`), and read
+    by no load, plan or rule. No row means no answer. The athlete is reached through the
+    activity.
+
+    The table holds no rule that a row has an effort or a feel: that rule is the
+    application's. Something else said of the same activity may get columns of its own here,
+    each nullable, and a row may then hold only those.
+    """
+
+    __tablename__ = "activity_check_in"
+    __table_args__ = (
+        CheckConstraint("effort is null or effort between 1 and 10", name="effort"),
+        CheckConstraint(
+            "feel is null or feel in ('strong', 'good', 'normal', 'poor', 'weak')", name="feel"
+        ),
+        CheckConstraint(
+            "reasons <@ array['too_hard', 'tired', 'slept_badly', 'ill', 'short_of_food', "
+            "'heat', 'no_time', 'pain', 'equipment']::text[]",
+            name="reasons",
+        ),
+    )
+
+    # One row an activity: the activity's id is the key.
+    activity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("activity.id", ondelete="CASCADE"), primary_key=True
+    )
+    # From 1 to 10.
+    effort: Mapped[int | None] = mapped_column(SmallInteger)
+    # A word, never a number.
+    feel: Mapped[str | None] = mapped_column(Text)
+    # In the application's order, each once.
+    reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # When the row was last changed.
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class WellnessDay(Base):
     """What the watch recorded about one day on the athlete's calendar (spec 6)."""
 
