@@ -14792,8 +14792,10 @@ function plannedSession(
  *   optional           ?plan=triathlon, Wednesday's key run of 53 min
  *   a range            ?plan=planned, Sunday's easy ride of 1 h 30 min, for
  *                      which the lower end is enough
- *   a range and a mix  ?plan=long-distance, Saturday's key ride of 3 h
- *   a leg of a brick   ?plan=brick, Saturday's run of 30 min after a ride
+ *   a range and a mix, and what some take with practice
+ *                      ?plan=long-distance, Saturday's key ride of 3 h
+ *   a leg of a brick   ?plan=brick, Saturday's run of 30 min after an easy
+ *                      ride, so with a mix and nothing said of practice
  *   a swim             ?plan=triathlon, Monday's
  */
 function fuelOf(one: PlanSession, sessions: PlanSession[]): FuelSaid {
@@ -14805,6 +14807,7 @@ function fuelOf(one: PlanSession, sessions: PlanSession[]): FuelSaid {
     high_g: null,
     lower_end_enough: false,
     mix_above_g_per_hour: null,
+    practised_up_to_g_per_hour: null,
     by_brick: byBrick,
   })
   if (one.sport === 'swim') return without('not_in_water', false)
@@ -14827,6 +14830,7 @@ function fuelOf(one: PlanSession, sessions: PlanSession[]): FuelSaid {
     high_g: inAll(high),
     lower_end_enough: !key,
     mix_above_g_per_hour: high > 60 ? 60 : null,
+    practised_up_to_g_per_hour: key && minutes >= 150 ? 120 : null,
     by_brick: byBrick,
   }
 }

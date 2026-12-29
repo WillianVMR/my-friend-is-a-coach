@@ -59,6 +59,7 @@ const NO_NUMBERS = {
   high_g: null,
   lower_end_enough: false,
   mix_above_g_per_hour: null,
+  practised_up_to_g_per_hour: null,
   by_brick: false,
 }
 
@@ -88,11 +89,12 @@ describe('the fuel of a planned session of the mock', () => {
       high_g: 90,
       lower_end_enough: true,
       mix_above_g_per_hour: null,
+      practised_up_to_g_per_hour: null,
       by_brick: false,
     })
   })
 
-  it('is a range that needs a mix for a key ride of 3 h', () => {
+  it('is a range that needs a mix, and what some take with practice, for a key ride of 3 h', () => {
     expect(
       fuelOf('long-distance', '2027-01-09', 'Made-up half durability ride'),
     ).toEqual({
@@ -103,6 +105,7 @@ describe('the fuel of a planned session of the mock', () => {
       high_g: 270,
       lower_end_enough: false,
       mix_above_g_per_hour: 60,
+      practised_up_to_g_per_hour: 120,
       by_brick: false,
     })
   })
@@ -116,6 +119,7 @@ describe('the fuel of a planned session of the mock', () => {
       high_g: 45,
       lower_end_enough: true,
       mix_above_g_per_hour: 60,
+      practised_up_to_g_per_hour: null,
       by_brick: true,
     })
   })

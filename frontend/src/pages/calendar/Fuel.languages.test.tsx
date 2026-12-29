@@ -17,6 +17,7 @@ const SWIM: FuelSaid = {
   high_g: null,
   lower_end_enough: false,
   mix_above_g_per_hour: null,
+  practised_up_to_g_per_hour: null,
   by_brick: false,
 }
 
@@ -28,6 +29,7 @@ const LEG: FuelSaid = {
   high_g: 1333,
   lower_end_enough: true,
   mix_above_g_per_hour: 53,
+  practised_up_to_g_per_hour: 97,
   by_brick: true,
 }
 
@@ -39,6 +41,8 @@ describe.each([
       'Consuma de 37 a 71 g de carboidratos por hora: de 11 a 1.333 g neste treino.',
       'Em intensidade baixa, o limite inferior basta.',
       'Mais de 53 g por hora exige uma mistura de glicose e frutose.',
+      'Com prática nos treinos, alguns atletas consomem até 97 g por hora de uma mistura assim.',
+      'Até agora, os estudos não mostraram que isso faça você ir mais rápido do que com 71 g por hora.',
       'Este treino é um trecho de um brick, por isso o que consumir depende da duração do brick inteiro.',
       'Um ponto de partida baseado em recomendações publicadas, não um conselho feito para você.',
     ],
@@ -51,6 +55,8 @@ describe.each([
       'Toma de 37 a 71 g de carbohidratos por hora: de 11 a 1333 g en esta sesión.',
       'A intensidad baja, basta con el límite inferior.',
       'Más de 53 g por hora requiere una mezcla de glucosa y fructosa.',
+      'Con práctica en los entrenamientos, algunos atletas toman hasta 97 g por hora de una mezcla así.',
+      'Hasta ahora, los estudios no han mostrado que eso te haga ir más rápido que con 71 g por hora.',
       'Esta sesión es un segmento de un brick, por eso lo que conviene tomar depende de la duración del brick entero.',
       'Un punto de partida basado en recomendaciones publicadas, no un consejo hecho para ti.',
     ],
